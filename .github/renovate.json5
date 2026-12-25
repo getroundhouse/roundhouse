@@ -395,22 +395,6 @@
       ],
     },
     {
-      description: [
-        "ONNX Runtime, which the Windows and Linux packages carry and the ONNX encoder's tests and the speech eval",
-        "load, is pinned by checksum too, which Renovate can't work out. It's held at 1.24.4, since the repository",
-        "Microsoft builds it from is gone, unexplained, so a newer release's source, and the patches to the Eigen",
-        "inside it that `tools/package/onnxruntime/` keeps for 1.24.4, can't be read.",
-      ],
-      matchDepNames: [
-        'Microsoft.ML.OnnxRuntime',
-      ],
-      allowedVersions: '/^1\\.24\\.4$/',
-      dependencyDashboardApproval: true,
-      prBodyNotes: [
-        "> [!WARNING]\n> Renovate can't update the checksums in `tools/onnxruntime-fetch.sh`. Replace `ONNXRUNTIME_SHA256` with the SHA-256 of the new version's package from `https://api.nuget.org/v3-flatcontainer/`, raise `ort`'s `api-` feature in `Cargo.toml` to the new minor version, and run the speech eval's `--engine onnx` before merging.",
-      ],
-    },
-    {
       description: "The file icons are made from Catppuccin's release by a script, which checks it against a pinned checksum.",
       matchDepNames: [
         'catppuccin/vscode-icons',
@@ -459,16 +443,28 @@
     {
       description: [
         "tools/nemotron-export makes the dictation model's files from NVIDIA's checkpoint with NeMo, torch and ONNX",
-        'Runtime, so a new version of any of them can change what it makes. Its updates wait for approval, in one PR.',
+        'Runtime. Only ONNX Runtime moves separately, with the app.',
       ],
       matchFileNames: [
         'tools/nemotron-export/**',
       ],
+      matchDepNames: ['!onnxruntime'],
       groupName: 'the dictation model export',
       groupSlug: 'nemotron-export',
       dependencyDashboardApproval: true,
       prBodyNotes: [
         '> [!WARNING]\n> Merging this changes no model the app downloads. Run `nemotron-export export` and `check` on this branch, as `tools/nemotron-export/README.md` says, and compare the check with the last one before merging. A new checkpoint revision needs its `SHA256` in `checkpoint.py` too.',
+      ],
+    },
+    {
+      description: 'Use the same ONNX Runtime for the Python export and the Windows and Linux apps.',
+      matchDatasources: ['nuget', 'pypi'],
+      matchDepNames: ['Microsoft.ML.OnnxRuntime', 'onnxruntime'],
+      groupName: 'ONNX Runtime',
+      groupSlug: 'onnxruntime',
+      prBodyNotes: [
+        '> [!WARNING]\n> Review telemetry and Eigen before merging. Microsoft enabled cross-platform telemetry by default in 1.29. Version 1.32.0 patches Eigen on x86, outside the decision in `docs/decisions/onnxruntime-with-eigen.md`.',
+        'Match the NuGet and PyPI versions. Check the Eigen commit and patches at the source revision in the NuGet package and update `tools/package/onnxruntime/`. Verify `ONNXRUNTIME_SHA256` in `tools/onnxruntime-fetch.sh`, check the `ort` API feature in `Cargo.toml` and run the speech eval with `--engine onnx`.',
       ],
     },
     {

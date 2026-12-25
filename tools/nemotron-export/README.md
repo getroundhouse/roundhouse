@@ -33,7 +33,10 @@ uv run --group publish python -m nemotron_export publish
 
 **NeMo is its 3.0.0 release,** the first that loads the unified checkpoint, pinned in `pyproject.toml`.
 
-**ONNX Runtime is 1.24.4,** the version `tools/onnxruntime-fetch.sh` gives the app's tests and the speech eval.
+**ONNX Runtime** in [pyproject.toml](pyproject.toml) matches the version [the app and speech eval use](../onnxruntime-fetch.sh).
+Renovate proposes both in one PR. Check the [Eigen source and patches](../package/onnxruntime/) against the commit in the NuGet package before updating its checksum. [The decision to ship Eigen](../../docs/decisions/onnxruntime-with-eigen.md) covers unchanged code on x64 and ARM.
+
+Review telemetry before moving past 1.28. [Microsoft's 1.29 builds](https://github.com/microsoft/onnxruntime/blob/v1.29.0/docs/Privacy.md#disabling-telemetry) can send a startup event on Linux before an API call can disable telemetry. Setting `ORT_DISABLE_TELEMETRY=1` before loading the library prevents that.
 
 **Core ML Tools is 9.0,** in the `coreml` group. It holds NumPy below 2.4, since it converts one-element arrays with `int()`, which NumPy 2.4 refuses. It warns that it was tested with PyTorch only up to 2.7, and `check` is what shows the conversion is right.
 
