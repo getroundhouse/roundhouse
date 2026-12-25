@@ -342,14 +342,12 @@
       groupSlug: 'ci',
     },
     {
-      description: "Each workflow chose its runner, and a new image changes what's installed, so they wait for approval.",
-      matchManagers: [
-        'github-actions',
+      description: 'Runner releases can change the tools installed, so review them separately.',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['github-runner'],
+      prBodyNotes: [
+        'Check that the new runner has the tools each affected job needs before merging.',
       ],
-      matchDepTypes: [
-        'github-runner',
-      ],
-      dependencyDashboardApproval: true,
     },
     {
       description: "The relay's image in infra/relay/iroh-relay.container, which reaches the relay only when someone applies infra/.",
@@ -384,15 +382,10 @@
       ],
     },
     {
-      description: "nasm for Windows x64 runners is pinned by checksum too, which Renovate can't work out. Its tags are `nasm-<version>`.",
-      matchDepNames: [
-        'netwide-assembler/nasm',
-      ],
-      extractVersion: '^nasm-(?<version>\\d+\\.\\d+(?:\\.\\d+)?)$',
+      description: 'A changed checksum for the same NASM release needs investigation before CI runs it.',
+      matchDepNames: ['netwide-assembler/nasm'],
+      matchUpdateTypes: ['digest'],
       dependencyDashboardApproval: true,
-      prBodyNotes: [
-        "> [!WARNING]\n> Renovate can't update the checksum in `.github/actions/nasm/action.yml`. Replace `NASM_SHA256` with the SHA-256 of the new release's `https://www.nasm.us/pub/nasm/releasebuilds/{{{newVersion}}}/win64/nasm-{{{newVersion}}}-win64.zip` before merging.",
-      ],
     },
     {
       description: "The file icons are made from Catppuccin's release by a script, which checks it against a pinned checksum.",
@@ -405,27 +398,10 @@
       ],
     },
     {
-      description: 'A reminder to recapture Claude fixtures, independent of the CLI the adapter pins.',
-      matchFileNames: [
-        '/^crates/agents/tests/fixtures/claude[^/]*\\.jsonl$/',
-      ],
-      additionalBranchPrefix: 'fixtures-',
-      matchDepNames: [
-        '@anthropic-ai/claude-code',
-      ],
-      dependencyDashboardApproval: true,
-      prBodyNotes: [
-        "> [!WARNING]\n> Don't merge this: it only renames the release in the fixtures. Capture them again with `tools/smoke/capture_claude_fixture.py` on the new CLI, then run `cargo test -p agents`.",
-      ],
-    },
-    {
-      description: "infra/ is applied by hand, so its updates wait for approval, and come in one PR, as its providers have to agree with RunsOn's module.",
-      matchFileNames: [
-        'infra/**',
-      ],
+      description: "The providers have to agree with RunsOn's module. The relay image follows the iroh crates separately.",
+      matchFileNames: ['infra/**', '!infra/relay/iroh-relay.container'],
       groupName: "the AWS account's Terraform",
       groupSlug: 'infra',
-      dependencyDashboardApproval: true,
       prBodyNotes: [
         "> [!WARNING]\n> Merging this changes nothing in AWS. Plan from `infra/` on this branch before merging, and apply once it's merged, as `infra/README.md` says, so `main` describes what the account runs.",
       ],
@@ -441,17 +417,13 @@
       enabled: false,
     },
     {
-      description: [
-        "tools/nemotron-export makes the dictation model's files from NVIDIA's checkpoint with NeMo, torch and ONNX",
-        'Runtime. Only ONNX Runtime moves separately, with the app.',
-      ],
+      description: 'Keep the export tools together except for ONNX Runtime, which moves with the app.',
       matchFileNames: [
         'tools/nemotron-export/**',
       ],
       matchDepNames: ['!onnxruntime'],
       groupName: 'the dictation model export',
       groupSlug: 'nemotron-export',
-      dependencyDashboardApproval: true,
       prBodyNotes: [
         '> [!WARNING]\n> Merging this changes no model the app downloads. Run `nemotron-export export` and `check` on this branch, as `tools/nemotron-export/README.md` says, and compare the check with the last one before merging. A new checkpoint revision needs its `SHA256` in `checkpoint.py` too.',
       ],
@@ -468,7 +440,7 @@
       ],
     },
     {
-      description: 'Its uv.lock moves only with the updates above, not with the lockfile refresh for Cargo.lock.',
+      description: 'Keep uv.lock out of the lockfile refresh for Cargo.lock.',
       matchFileNames: [
         'tools/nemotron-export/**',
       ],
@@ -479,6 +451,17 @@
     },
   ],
   customDatasources: {
+    nasm: {
+      defaultRegistryUrlTemplate: 'https://raw.githubusercontent.com/ScoopInstaller/Main/master/bucket/nasm.json',
+      format: 'json',
+      // Use Scoop's checksum only for the exact archive the Windows action downloads from NASM.
+      transformTemplates: [
+        '{"version": version, "zip": architecture.`64bit`}',
+        '$[$match(version, /^[0-9]+[.][0-9]+([.][0-9]+)?$/) and $match(zip.hash, /^[a-f0-9]{64}$/)]',
+        '$[zip.url = "https://www.nasm.us/pub/nasm/releasebuilds/" & version & "/win64/nasm-" & version & "-win64.zip"]',
+        '{"releases": [{"version": version, "digest": zip.hash}]}',
+      ],
+    },
     antigravity: {
       defaultRegistryUrlTemplate: 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json',
       format: 'json',
@@ -487,6 +470,17 @@
     },
   },
   customManagers: [
+    {
+      customType: 'regex',
+      description: "NASM's Windows x64 release and its SHA-256.",
+      managerFilePatterns: ['/^\\.github/actions/nasm/action\\.yml$/'],
+      matchStrings: [
+        'NASM_VERSION: "(?<currentValue>[0-9.]+)"\\s+NASM_SHA256: (?<currentDigest>[a-f0-9]{64})',
+      ],
+      depNameTemplate: 'netwide-assembler/nasm',
+      datasourceTemplate: 'custom.nasm',
+      versioningTemplate: 'loose',
+    },
     {
       customType: 'regex',
       description: 'The releases whose checksums Roundhouse Bot refreshes on Renovate branches.',
@@ -609,18 +603,6 @@
       depNameTemplate: 'ziglang/zig',
       datasourceTemplate: 'forgejo-tags',
       registryUrlTemplate: 'https://codeberg.org',
-    },
-    {
-      customType: 'regex',
-      description: 'The Claude CLI release each fixture was captured from.',
-      managerFilePatterns: [
-        '/^crates/agents/tests/fixtures/claude[^/]*\\.jsonl$/',
-      ],
-      matchStrings: [
-        '"claude_code_version": "(?<currentValue>\\d+\\.\\d+\\.\\d+)"',
-      ],
-      depNameTemplate: '@anthropic-ai/claude-code',
-      datasourceTemplate: 'npm',
     },
   ],
 }

@@ -52,6 +52,8 @@ Use Renovate's own digest updates when it can identify the release asset. For [a
 
 Renovate opens rustup PRs automatically on its Monday schedule. They wait for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
+Renovate updates [NASM for Windows](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction. A new hash for the same version waits for investigation on the dashboard.
+
 ## Measuring macOS CI
 
 In addition to Rust, CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.

@@ -6,9 +6,8 @@ runs:
   steps:
     - shell: bash
       env:
-        # renovate: datasource=github-tags depName=netwide-assembler/nasm
+        # Renovate takes the version and the Windows x64 ZIP's checksum from Scoop's nasm manifest.
         NASM_VERSION: "3.02"
-        # Of nasm-$NASM_VERSION-win64.zip, which Renovate can't update.
         NASM_SHA256: 161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7
       run: |
         zip="$RUNNER_TEMP/nasm.zip"

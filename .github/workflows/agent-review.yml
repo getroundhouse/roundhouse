@@ -64,6 +64,10 @@ jobs:
               since[name] = start;
               const [label, link] = notes[name] ?? [name];
               lines.push(`- **${label}** ${start} → ${now}${link ? `: [what's new](${link})` : ''}`);
+              if (name === 'claude') {
+                lines.push('  Check whether the Claude fixtures need recapturing with '
+                  + '`tools/smoke/capture_claude_fixture.py` and run `cargo test --locked -p agents` if they change.');
+              }
             }
             if (!lines.length) return;
 
