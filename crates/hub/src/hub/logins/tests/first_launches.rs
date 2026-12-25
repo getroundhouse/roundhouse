@@ -7,6 +7,7 @@ use protocol::model::{AccountId, AgentKind, TitleSource};
 
 use super::two_accounts::{Chats, TwoAccounts, announced_on};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, titling};
+use crate::store::SessionLogin;
 
 async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i64) -> i64 {
     loop {
@@ -109,25 +110,29 @@ async fn a_new_chat_isnt_put_on_a_default_it_cant_launch_under_and_choosing_anot
 #[tokio::test]
 async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login_and_stays_on_it() {
     let dir = tempfile::tempdir().unwrap();
-    let accounts = TwoAccounts::start(dir.path()).await;
-    let chats = &accounts.chats;
-    let fresh = accounts.another_chat().await;
+    // The worker handles titles for the whole workspace. An earlier turn could still be asking for its title.
+    let chats = Chats::new(dir.path());
+    let work = chats.connect("Work").await;
+    let personal = chats.connect("Personal").await;
+    let default = chats.hub.login_for(AgentKind::Claude, SessionLogin::NoneYet).await.unwrap().unwrap();
+    assert_eq!(default.account, work.id);
+    let (workspace, chat) = a_chat(&chats.hub).await;
     let titled_under = Arc::new(Mutex::new(Vec::new()));
     let kept = titled_under.clone();
-    titling(&chats.hub, &accounts.workspace.id, &chats.asked, move |call| {
+    titling(&chats.hub, &workspace.id, &chats.asked, move |call| {
         kept.lock().push(call.login.as_ref().map(|login| login.token.as_str().to_string()));
         Ok("Under Personal".to_string())
     });
 
-    chats.assign(&fresh, &accounts.personal.id, false).await.unwrap();
-    let launched_under = chats.token_in_turn(&fresh, None).await;
-    let titled = || chats.record(&fresh).title_source == TitleSource::Generated;
+    chats.assign(&chat.id, &personal.id, false).await.unwrap();
+    let launched_under = chats.token_in_turn(&chat.id, None).await;
+    let titled = || chats.record(&chat.id).title_source == TitleSource::Generated;
     waiting::task::until(TIMEOUT, "the chat's generated title", titled).await;
 
-    assert_eq!(chats.record(&fresh).title.as_deref(), Some("Under Personal"));
+    assert_eq!(chats.record(&chat.id).title.as_deref(), Some("Under Personal"));
     assert_eq!(*titled_under.lock(), [Some("personal-token".to_string())]);
     assert_eq!(launched_under.as_deref(), Some("personal-token"));
-    assert_eq!(chats.on(&fresh), Some(accounts.personal.id.clone()));
+    assert_eq!(chats.on(&chat.id), Some(personal.id));
 }
 
 /// Nobody is logged in on the machine, so the login's account is the only one filed.
