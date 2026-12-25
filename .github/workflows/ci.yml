@@ -74,7 +74,8 @@ jobs:
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
-            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools');
+            const isRustSetup = (p) => p === 'tools/ci/setup-rust.sh' || p === 'tools/ci/rustup.json';
+            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools') || isRustSetup(p);
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -158,7 +159,8 @@ jobs:
                   // A page can link to any file, so deleting or renaming one anywhere builds the guide too.
                   out.guide =
                     any((p) => under(p, 'docs/guide') || under(p, 'docs/spec/screens') || under(p, 'tools/guide') ||
-                      p === 'README.md' || p === 'Cargo.lock' || p === 'rust-toolchain.toml') ||
+                      p === 'README.md' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
+                      isRustSetup(p)) ||
                     files.some((f) => f.status === 'removed' || f.status === 'renamed');
                   const linuxToolchain = (p) =>
                     p === 'tools/ci/pinned-mold.sh' || p === 'tools/ci/linux-toolchain.sh';
@@ -401,14 +403,18 @@ jobs:
   guide:
     needs: changes
     if: needs.changes.outputs.guide == 'true' && github.event_name != 'push'
-    runs-on: ubuntu-latest
+    runs-on: homelab=${{ github.run_id }}/os=linux/arch=arm64/image=linux-ci/cpu=8/ram=8/sticky=guide:32gb
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The guide reads each picture's size from the screens.
-          lfs: true
+          persist-credentials: false
+      - uses: zlangbert/homelab-ci-action@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
+        with:
+          sticky_cache: rustup
+      - run: tools/ci/setup-rust.sh
       - run: tools/ci/pinned-mold.sh
+      - run: tools/guide/pull-screens.sh
       - run: cargo run --locked -p guide -- "$RUNNER_TEMP/docs"
 
   # The copy of gpui-kit's own checks, which ours don't reach. Only when it changes, since it builds GPUI a second time.
@@ -534,7 +540,7 @@ jobs:
           sticky_cache: |
             rustup
             zig
-      - run: .github/mac-tools/rust.sh
+      - run: tools/ci/setup-rust.sh
       - run: .github/mac-tools/zig.sh
       - run: .github/mac-tools/nextest.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com

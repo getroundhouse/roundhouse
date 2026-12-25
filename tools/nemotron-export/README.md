@@ -31,9 +31,12 @@ uv run --group publish python -m nemotron_export publish
 - **`sweep`** writes the fixture `mel.rs`'s tests compare its features with: half a second of a made-up tone sweep with noise, then padding, and NeMo's features for that window. It's the same bytes each time.
 - **`publish`** uploads what the app downloads to [`getroundhouse/nemotron-labs-unified-asr-0.6b`](https://huggingface.co/getroundhouse/nemotron-labs-unified-asr-0.6b) on Hugging Face, as one revision. That's `vocab.json` and `transducer.safetensors`, `onnx/encoder-int8.onnx` for Windows and Linux, and `coreml/encoder-int8.mlmodelc` for Apple's systems, file by file, at the paths the export has them. It refuses to change a file the repository's head already has, unless `--replace PATH` names it, since every platform's pin moves to the revision it makes, and a file that changed unasked, such as the ONNX encoder when only Core ML's was meant to, would reach the app unnoticed. Beside them go `CONTRACT.md`, NVIDIA's `LICENSE.md` and a model card, from `nemotron_export/card.md`. It prints the revision, and each downloaded file's size and SHA-256, which `ModelFiles` in `crates/model-asr-nemotron` pins. It needs a Hugging Face login that can write to the repository, as `hf auth login` makes.
 
-**NeMo is its 3.0.0 release,** the first that loads the unified checkpoint, pinned in `pyproject.toml`.
+**NeMo** must be at least 3.1.0 so its pointwise layers trace as matrix multiplies, which the ONNX exporter quantizes to 8 bits. [pyproject.toml](pyproject.toml) pins the version.
 
-**ONNX Runtime is 1.24.4,** the version `tools/onnxruntime-fetch.sh` gives the app's tests and the speech eval.
+**ONNX Runtime** in [pyproject.toml](pyproject.toml) matches the version [the app and speech eval use](../onnxruntime-fetch.sh).
+Renovate proposes both in one PR. Check the [Eigen source and patches](../package/onnxruntime/) against the commit in the NuGet package before updating its checksum. [The decision to ship Eigen](../../docs/decisions/onnxruntime-with-eigen.md) covers unchanged code on x64 and ARM.
+
+Review telemetry before moving past 1.28. [Microsoft's 1.29 builds](https://github.com/microsoft/onnxruntime/blob/v1.29.0/docs/Privacy.md#disabling-telemetry) can send a startup event on Linux before an API call can disable telemetry. Setting `ORT_DISABLE_TELEMETRY=1` before loading the library prevents that.
 
 **Core ML Tools is 9.0,** in the `coreml` group. It holds NumPy below 2.4, since it converts one-element arrays with `int()`, which NumPy 2.4 refuses. It warns that it was tested with PyTorch only up to 2.7, and `check` is what shows the conversion is right.
 

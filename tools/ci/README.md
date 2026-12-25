@@ -1,12 +1,12 @@
 # CI builds and caches
 
-Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects, how Linux builds share a cache, and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
 
 ## PR checks and releases
 
 The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. Windows remains advisory.
 
-For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh a separate cache for each job. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh the caches for those jobs. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
 [Release · Edge](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
 
@@ -38,9 +38,29 @@ The Linux test job caches crate archives. Each runner unpacks them into `~/.carg
 
 To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
 
+## Rust setup
+
+The Mac jobs and the Linux guide use the `rustup` preset to keep Cargo and rustup on each job's sticky disk. [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
+
+The guide has its own disk. Its checkout and `target/` start fresh. A new PR can start cold because the guide skips pushes to `main`, leaving the Linux slot free. Later runs on that PR can reuse the toolchain and Cargo downloads.
+
+The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
+
+## Refreshing Renovate manifests
+
+The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) opens PRs on schedule without waiting for dashboard approval. Only agent CLI updates use automerge.
+
+Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. Only the final job can use [Roundhouse Bot](../../infra/README.md#roundhouse-bot) to commit the manifest, and only if the branch still points to the proposal.
+
+Renovate opens rustup PRs automatically on its Monday schedule. They wait for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
+
+Renovate updates [NASM for Windows](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
+
+If an action tag moves or a NASM checksum changes for the same release, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
+
 ## Measuring macOS CI
 
-Each Studio job maps its caches once and runs the [installers](../../.github/mac-tools/) it needs. All three install Rust. CI and Release also install Zig for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
+In addition to Rust, CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
 
 ### Timing a TestFlight build
 

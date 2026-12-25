@@ -20,7 +20,7 @@ fn every_adapter_pins_the_publishers_package_for_each_platform() {
         for os in ["macos", "windows", "linux", "linux-musl"] {
             for arch in ["aarch64", "x86_64"] {
                 let platform = match os {
-                    "linux-musl" if agent == AgentKind::Codex => continue,
+                    "linux-musl" if agent != AgentKind::Claude => continue,
                     "linux-musl" => format!("linux-{arch}-musl"),
                     _ => format!("{os}-{arch}"),
                 };

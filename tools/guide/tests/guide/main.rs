@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use guide::{Built, Error, Source, build};
+use guide::{Built, Error, Source, build, lfs_include};
 use tempfile::TempDir;
 
 mod refused;
@@ -214,6 +214,40 @@ fn a_link_out_of_the_guide_goes_where_its_read() {
     assert!(first.contains(design), "{first}");
     assert!(first.contains("<a class=\"link\" href=\"https://example.com/a\">the web</a>"), "{first}");
     assert!(first.contains("<a class=\"link\" href=\"mailto:a@example.com\">us</a>"), "{first}");
+}
+
+#[test]
+fn the_lfs_pull_includes_each_screen_the_guide_checks_once() {
+    let fixture = Fixture::new(&[
+        ("docs/guide/README.md", b"# Guide\n\n![A](../spec/screens/a.png 'Title')\n\n![Local](local.png)\n"),
+        ("docs/guide/local.png", &png(4, 4)),
+        ("docs/guide/b/c.md", b"# C\n\n![A](../../spec/screens/./a.png) and [B](../../spec/screens/b.png).\n"),
+        ("docs/guide/b/later.md", b"---\npublished: false\n---\n\n# Later\n\n> ![C](../../spec/screens/c.png)\n"),
+        ("docs/spec/screens/a.png", b"pointer"),
+        ("docs/spec/screens/b.png", b"pointer"),
+        ("docs/spec/screens/c.png", b"pointer"),
+    ]);
+
+    let include = lfs_include(&Source::in_repo(fixture.repo.path())).unwrap();
+
+    assert_eq!(include, "docs/spec/screens/a.png,docs/spec/screens/c.png");
+}
+
+#[test]
+fn a_guide_with_only_an_example_of_a_picture_needs_no_screens() {
+    let fixture = Fixture::of_one_page("# Guide\n\n`![A](../spec/screens/a.png)`\n");
+
+    assert_eq!(lfs_include(&Source::in_repo(fixture.repo.path())).unwrap(), "");
+}
+
+#[test]
+fn a_screen_name_cant_add_a_pattern_to_the_lfs_pull() {
+    let fixture = Fixture::new(&[
+        ("docs/guide/README.md", b"# Guide\n\n![A](../spec/screens/a,b.png)\n"),
+        ("docs/spec/screens/a,b.png", b"pointer"),
+    ]);
+
+    assert!(matches!(lfs_include(&Source::in_repo(fixture.repo.path())), Err(Error::LfsPattern(_))));
 }
 
 #[test]

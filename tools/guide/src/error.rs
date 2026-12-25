@@ -40,6 +40,8 @@ pub enum Error {
     Unsupported { page: PagePath, what: NotDrawn },
     #[error("{page}: shows {picture}, which isn't a PNG")]
     NotAPng { page: PagePath, picture: RepoPath },
+    #[error("Git LFS would read part of the screen name `{0}` as a pattern or a separator")]
+    LfsPattern(RepoPath),
 }
 
 /// Each is refused rather than left out, so a page reads the same on the site as it does on GitHub.

@@ -13,14 +13,13 @@ const USAGE: &str = "usage: cargo run --locked -p agents-managed-sync -- <claude
 
 pub(super) fn refresh(args: impl Iterator<Item = String>) -> Result<()> {
     match args.collect::<Vec<_>>().as_slice() {
-        [flag, base, head] if flag == "--renovate" => super::renovate::refresh(base, head),
         [agent] => update(AgentKind::parse(agent).context(USAGE)?, None),
         [agent, version] => update(AgentKind::parse(agent).context(USAGE)?, Some(version)),
         _ => anyhow::bail!(USAGE),
     }
 }
 
-pub(super) fn update(agent: AgentKind, version: Option<&str>) -> Result<()> {
+fn update(agent: AgentKind, version: Option<&str>) -> Result<()> {
     let path = Path::new("crates/agents/src").join(agent.as_str()).join("package.json");
     let original = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     let mut pin: serde_json::Value = serde_json::from_slice(&original)?;

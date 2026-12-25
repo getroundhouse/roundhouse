@@ -54,6 +54,7 @@ test('the first update since a review opens an issue from the version it replace
   assert.equal(create.title, 'Review what changed in the agent CLIs');
   assert.deepEqual(create.labels, ['kind/task', 'area/agents']);
   assert.deepEqual(state(create.body), { claude: '2.1.347' });
+  assert.match(create.body, /capture_claude_fixture\.py/);
   assert.match(create.body, /^- \*\*Claude Code\*\* 2\.1\.347 → 2\.1\.351: \[what's new\]\(https:\/\/github\.com\/anthropics\/claude-code\/blob\/main\/CHANGELOG\.md\)$/m);
   assert.doesNotMatch(create.body, /Codex|Antigravity/);
 });
@@ -97,4 +98,5 @@ test('a pull request carrying the marker is not mistaken for the issue', async (
   const writes = await run({ issues: [pull], pins: { base: main, head: { ...main, codex: '0.178.0' } } });
   assert.equal(writes.length, 1);
   assert.ok(writes[0].create);
+  assert.doesNotMatch(writes[0].create.body, /capture_claude_fixture\.py/);
 });

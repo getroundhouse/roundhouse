@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
+
+use markdown::mdast::Node;
 
 use crate::contents::Contents;
 use crate::draw::draw;
 use crate::error::{Error, io_error};
+use crate::links::{Target, target};
 use crate::page::{Page, PagePath};
 use crate::picture::Pictures;
 use crate::shell::{FIRST_LABEL, Placed, around};
@@ -14,6 +17,30 @@ use crate::source::{GUIDE_DIR, RepoPath, Source};
 pub struct Built {
     pub pages: usize,
     pub pictures: usize,
+}
+
+/// The screens to fetch before building, including those checked only on unpublished pages.
+/// An empty list means to skip the pull, since Git LFS takes an empty filter to mean every file.
+pub fn lfs_include(source: &Source) -> Result<String, Error> {
+    let mut screens = BTreeSet::new();
+    for page in read_pages(source)?.values() {
+        let mut nodes = vec![&page.root];
+        while let Some(node) = nodes.pop() {
+            nodes.extend(node.children().into_iter().flatten());
+            let Node::Image(image) = node else { continue };
+            let Target::File { file, fragment: None } = target(source, &page.path, &image.url)? else { continue };
+            let path = file.as_str();
+            if !path.starts_with("docs/spec/screens/") || Path::new(path).extension().is_none_or(|ext| ext != "png") {
+                continue;
+            }
+            // Git LFS reads a comma-separated list of patterns. Each must match just this file.
+            if path.contains([',', '*', '?', '[', ']', '\\', '\n', '\r']) {
+                return Err(Error::LfsPattern(file));
+            }
+            screens.insert(path.to_owned());
+        }
+    }
+    Ok(screens.into_iter().collect::<Vec<_>>().join(","))
 }
 
 /// Builds the guide into `out`, which must not exist, so a page that has gone from the guide can't be left there.

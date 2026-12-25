@@ -95,7 +95,8 @@ test('only the extra main builds depend on cache history', async () => {
   for (const [options, expected] of [
     [{ files: ['Cargo.lock'] }, 'true'], [{ files: ['crates/hub/Cargo.toml'] }, 'true'],
     [{ files: ['rust-toolchain.toml'] }, 'true'], [{ files: ['.github/workflows/ci.yml'] }, 'true'],
-    [{ files: ['.github/mac-tools/rust.sh'] }, 'true'], [{ files: ['.github/mac-tools/zig.sh'] }, 'true'],
+    [{ files: ['tools/ci/setup-rust.sh'] }, 'true'], [{ files: ['.github/mac-tools/zig.sh'] }, 'true'],
+    [{ files: ['tools/ci/rustup.json'] }, 'true'],
     [{ files: ['.github/mac-tools/nextest.sh'] }, 'true'], [{ files: ['tools/ci/pinned-zig.sh'] }, 'true'],
     [{ files: ['README.md'] }, 'false'], [{ files: ['site/page.rs'] }, 'false'],
     [{ attempt: '2' }, 'false'], [{ attempt: '2', files: ['Cargo.toml'] }, 'true'],
@@ -106,6 +107,16 @@ test('only the extra main builds depend on cache history', async () => {
     const { out, calls } = await decide(options);
     assert.equal(out.macos, expected);
     assert.deepEqual(calls, ['diff']);
+  }
+});
+
+test('changes to shared Rust setup exercise both the Mac and the Linux guide', async () => {
+  for (const eventName of ['pull_request', 'merge_group']) {
+    for (const file of ['tools/ci/setup-rust.sh', 'tools/ci/rustup.json', 'rust-toolchain.toml']) {
+      const { out } = await decide({ eventName, files: [file] });
+      assert.equal(out.guide, 'true', file);
+      assert.equal(out.macos, 'true', file);
+    }
   }
 });
 
@@ -120,6 +131,7 @@ test('a change to the linker or toolchain hash exercises both Linux architecture
 
 test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
   const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
+  assert.equal(out.guide, 'false');
   assert.equal(out.macos, 'false');
   assert.deepEqual(calls, []);
 });

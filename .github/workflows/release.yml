@@ -30,6 +30,8 @@ on:
       - tools/ci/linux-toolchain.sh
       - tools/ci/pinned-mold.sh
       - tools/ci/pinned-zig.sh
+      - tools/ci/setup-rust.sh
+      - tools/ci/rustup.json
       - tools/onnxruntime-fetch.sh
       - rust-toolchain.toml
       - .cargo/config.toml
@@ -41,7 +43,6 @@ on:
       - .github/actions/nasm/**
       - .github/actions/zig/**
       - .github/install-linux-packages.sh
-      - .github/mac-tools/rust.sh
       - .github/mac-tools/zig.sh
   workflow_dispatch:
 

@@ -53,6 +53,8 @@ cargo test --locked -p agents --test conformance codex
 
 ### Choosing a CLI package
 
+The [package updater](../../tools/agents-managed-sync/src/publishers.rs) checks ARM64 and x86-64 on macOS, Windows and Linux. Roundhouse ships Linux builds for glibc. Google now publishes Antigravity only for glibc on Linux. Anthropic offers separate Claude Code packages for glibc and musl, and the Codex musl package runs on both.
+
 The CLI's version alone can't identify what a trial ran. On an Apple silicon Mac, Codex 0.177.4 copied alone printed the expected version and completed a turn, but `plain_turn` failed because the CLI couldn't start `codex-code-mode-host`. Adding that executable beside `codex` let the command run.
 
 - **Claude Code.** Anthropic's [signed manifest](https://code.claude.com/docs/en/setup#verify-the-manifest-signature) gives the size and SHA-256 of each platform's executable. For [2.1.347](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json), the [compressed files](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.zst.json) have separate checksums. Check the executable after decompression. The [installer](https://claude.ai/install.sh) fetches the latest CLI to perform the install even when asked for a particular version. The scripted trial sets [`DISABLE_AUTOUPDATER=1`](https://code.claude.com/docs/en/setup#disable-auto-updates).
@@ -89,7 +91,7 @@ Codex can return a session ID from `exec_command` while the command is still run
 
 ## After a CLI upgrade
 
-Renovate can propose a new Claude Code, Codex or Antigravity release on any run. The [refresh workflow](../../.github/workflows/agent-update.yml) uses [`agents-managed-sync`](../../tools/agents-managed-sync/) to read the proposed version and regenerate the platform entries from the publisher. It runs the tests for both the tool and [`agents-managed`](../../crates/agents-managed/). [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the result to the same branch. GitHub queues the PR once the required checks pass.
+Renovate can propose a new Claude Code, Codex or Antigravity release on any run. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) validates the proposed version and passes it to [`agents-managed-sync`](../../tools/agents-managed-sync/) to regenerate the platform entries from the publisher. It runs the tests for both the tool and [`agents-managed`](../../crates/agents-managed/). [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the result to the same branch. GitHub queues the PR once the required checks pass.
 
 If the publisher hasn't released every platform yet, rerun the failed refresh when they're available. If the update needs a fix, push it to the same PR. Turn off auto-merge first if you want to review the result before it queues. The refresh workflow skips pushes by people, so [refresh the packages locally](../decisions/agent-cli-version.md#changing-a-pin) if the manifest still needs updating.
 

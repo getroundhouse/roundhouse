@@ -40,9 +40,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The guide publishes the screens.
-          lfs: true
       - run: tools/ci/pinned-mold.sh
+      - run: tools/guide/pull-screens.sh
       - name: Put the site together
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
