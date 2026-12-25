@@ -30,6 +30,8 @@ mod door;
 pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;
+#[cfg(any(test, feature = "testing"))]
+mod test_keys;
 
 pub use client_keys::{ClientKeys, paired_key, use_client_keys};
 pub use connecting::{ConnectError, Starting, connect, connect_or_start, connect_with_start};
@@ -42,3 +44,5 @@ pub use door::Door;
 use new_copy::temporary_prefix;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;
+#[cfg(any(test, feature = "testing"))]
+pub use test_keys::use_test_keys;

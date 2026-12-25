@@ -18,6 +18,7 @@ pub(in crate::app) fn remote(link: &str) -> PairedHub {
 pub(crate) fn host(
     cx: &mut TestAppContext,
 ) -> (tempfile::TempDir, client_dial::ClientRuntime, AnyWindowHandle, Entity<Hubs>) {
+    local_hub::use_test_keys();
     // The link's thread wakes the window's tasks, such as when the hub goes as a test ends.
     cx.executor().allow_parking();
     let dir = tempfile::tempdir().unwrap();
