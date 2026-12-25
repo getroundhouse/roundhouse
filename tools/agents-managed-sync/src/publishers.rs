@@ -58,7 +58,7 @@ pub(super) fn packages(fetcher: &Fetcher, agent: AgentKind, version: &str) -> Re
             let prefix = format!("https://downloads.claude.ai/claude-code-releases/{version}");
             let release: Claude = manifest(fetcher, &format!("{prefix}/manifest.json"))?;
             ensure!(release.version == version, "Anthropic returned {}", release.version);
-            for (target, platform) in targets() {
+            for (target, platform) in targets(agent) {
                 let key = platform.replace("windows", "win32").replace("amd64", "x64").replace('_', "-");
                 let file = release.platforms.get(&key).with_context(|| format!("missing Claude package for {key}"))?;
                 let url = format!("{prefix}/{key}/{}", file.binary);
@@ -87,7 +87,7 @@ pub(super) fn packages(fetcher: &Fetcher, agent: AgentKind, version: &str) -> Re
             }
         }
         AgentKind::Antigravity => {
-            for (target, platform) in targets() {
+            for (target, platform) in targets(agent) {
                 let release: Antigravity = manifest(fetcher, &format!("{GOOGLE}/{platform}.json"))?;
                 ensure!(release.version == version, "{platform} is on {}, expected {version}", release.version);
                 let package =
@@ -100,15 +100,32 @@ pub(super) fn packages(fetcher: &Fetcher, agent: AgentKind, version: &str) -> Re
     Ok(platforms)
 }
 
-fn targets() -> Vec<(String, String)> {
+fn targets(agent: AgentKind) -> Vec<(String, String)> {
     let mut targets = Vec::new();
     for (os, platform) in [("macos", "darwin"), ("linux", "linux"), ("windows", "windows")] {
         for (arch, cpu) in [("aarch64", "arm64"), ("x86_64", "amd64")] {
             targets.push((format!("{os}-{arch}"), format!("{platform}_{cpu}")));
-            if os == "linux" {
+            if os == "linux" && agent == AgentKind::Claude {
                 targets.push((format!("{os}-{arch}-musl"), format!("{platform}_{cpu}_musl")));
             }
         }
     }
     targets
+}
+
+#[test]
+fn only_claude_publishes_separate_musl_packages() {
+    let claude = targets(AgentKind::Claude);
+    let google = targets(AgentKind::Antigravity);
+
+    assert_eq!(google.len(), 6);
+    assert_eq!(claude.len(), 8);
+    for (arch, cpu) in [("aarch64", "arm64"), ("x86_64", "amd64")] {
+        let linux = (format!("linux-{arch}"), format!("linux_{cpu}"));
+        let musl = (format!("linux-{arch}-musl"), format!("linux_{cpu}_musl"));
+        assert!(google.contains(&linux));
+        assert!(!google.contains(&musl));
+        assert!(claude.contains(&linux));
+        assert!(claude.contains(&musl));
+    }
 }

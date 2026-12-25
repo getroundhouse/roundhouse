@@ -53,6 +53,8 @@ cargo test --locked -p agents --test conformance codex
 
 ### Choosing a CLI package
 
+The [package updater](../../tools/agents-managed-sync/src/publishers.rs) checks ARM64 and x86-64 on macOS, Windows and Linux. Roundhouse ships Linux builds for glibc. Google now publishes Antigravity only for glibc on Linux. Anthropic offers separate Claude Code packages for glibc and musl, and the Codex musl package runs on both.
+
 The CLI's version alone can't identify what a trial ran. On an Apple silicon Mac, Codex 0.177.4 copied alone printed the expected version and completed a turn, but `plain_turn` failed because the CLI couldn't start `codex-code-mode-host`. Adding that executable beside `codex` let the command run.
 
 - **Claude Code.** Anthropic's [signed manifest](https://code.claude.com/docs/en/setup#verify-the-manifest-signature) gives the size and SHA-256 of each platform's executable. For [2.1.347](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json), the [compressed files](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.zst.json) have separate checksums. Check the executable after decompression. The [installer](https://claude.ai/install.sh) fetches the latest CLI to perform the install even when asked for a particular version. The scripted trial sets [`DISABLE_AUTOUPDATER=1`](https://code.claude.com/docs/en/setup#disable-auto-updates).
