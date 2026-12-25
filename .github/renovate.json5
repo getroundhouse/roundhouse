@@ -23,6 +23,8 @@
   },
   osvVulnerabilityAlerts: true,
   cargo: {
+    // Cargo needs nightly for artifact dependencies. Renovate doesn't infer it from a dated rust-toolchain.toml.
+    constraints: { rust: 'nightly' },
     rangeStrategy: 'bump',
   },
   lockFileMaintenance: {
@@ -407,13 +409,16 @@
       ],
     },
     {
-      description: 'Renovate refreshes every lockfile in the one PR for Cargo.lock, which nobody applies.',
-      matchFileNames: [
-        'infra/**',
-      ],
-      matchUpdateTypes: [
-        'lockFileMaintenance',
-      ],
+      description: 'Move Python only once the pinned ONNX Runtime and the other export tools have wheels for it.',
+      matchFileNames: ['tools/nemotron-export/pyproject.toml'],
+      matchDepTypes: ['requires-python'],
+      enabled: false,
+    },
+    {
+      description: 'Keep the NumPy ceiling until Core ML Tools can convert with NumPy 2.4. The lower bound can move.',
+      matchFileNames: ['tools/nemotron-export/pyproject.toml'],
+      matchDepNames: ['numpy'],
+      matchCurrentValue: '/^</',
       enabled: false,
     },
     {
@@ -440,8 +445,9 @@
       ],
     },
     {
-      description: 'Keep uv.lock out of the lockfile refresh for Cargo.lock.',
+      description: 'Keep Terraform and uv.lock out of the lockfile refresh for Cargo.lock.',
       matchFileNames: [
+        'infra/**',
         'tools/nemotron-export/**',
       ],
       matchUpdateTypes: [
@@ -590,19 +596,6 @@
       depNameTemplate: 'rust',
       datasourceTemplate: 'rust-version',
       versioningTemplate: 'rust-release-channel',
-    },
-    {
-      customType: 'regex',
-      description: 'The Docker command in docs/reference/commands.md installs the same Zig as the workflows.',
-      managerFilePatterns: [
-        '/^docs/reference/commands\\.md$/',
-      ],
-      matchStrings: [
-        '\\bv=(?<currentValue>\\d+\\.\\d+\\.\\d+); z=zig-',
-      ],
-      depNameTemplate: 'ziglang/zig',
-      datasourceTemplate: 'forgejo-tags',
-      registryUrlTemplate: 'https://codeberg.org',
     },
   ],
 }
