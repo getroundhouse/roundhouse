@@ -230,6 +230,17 @@ async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
 }
 
 #[test]
+fn listing_a_client_doesnt_recreate_a_missing_hub_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+
+    let result = client_list::add(&home.join("list"), "abc", "desktop");
+
+    assert!(matches!(result, Err(EndpointError::ClientList { .. })));
+    assert!(!home.exists());
+}
+
+#[test]
 fn a_client_is_listed_once_by_its_key_and_name() {
     let dir = tempfile::tempdir().unwrap();
     let list = dir.path().join("list");

@@ -18,14 +18,11 @@ pub struct Listed {
     pub name: String,
 }
 
-/// A `name` with a control character in it, which would break the file's lines, or none, is
-/// [`EndpointError::ClientList`].
+/// The hub creates the directory. If it disappears during a dial, the client mustn't recreate it.
+/// An empty `name` or one with a control character returns [`EndpointError::ClientList`].
 pub fn add(path: &Path, key: &str, name: &str) -> Result<(), EndpointError> {
     let failed = |why: String| EndpointError::ClientList { path: path.to_path_buf(), why };
     check(path, key, name)?;
-    if let Some(dir) = path.parent() {
-        private_files::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
-    }
     let _locked = Locked::take(path).map_err(|e| failed(e.to_string()))?;
     if is_listed(path, key).map_err(|e| failed(e.to_string()))? {
         return Ok(());
