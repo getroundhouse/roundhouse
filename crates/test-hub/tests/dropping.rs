@@ -13,7 +13,9 @@ use protocol::client::titles::RenameOutcome;
 use protocol::model::SessionStatus;
 use protocol::terminal::TerminalSize;
 use protocol::worker::WorkerRequest;
-use test_hub::{GithubAnswer, GithubScript, TestHub, live_tasks, rename_chat, rename_workspace};
+use test_hub::{
+    GithubAnswer, GithubScript, TestHub, ToolServerGate, ToolServerScript, live_tasks, rename_chat, rename_workspace,
+};
 
 const ROUNDS: usize = 7;
 
@@ -78,6 +80,7 @@ fn busy_hub(stage: Stage) -> Busy {
             return Busy { hub, github, worker: Some(Box::new(greeting)), held };
         }
         Stage::AtWork => {
+            held.push(Box::new(held_tool_request(&hub)));
             let workers = hub.agent();
             waiting::thread::wait("the turn to start", || !workers.started_specs().is_empty());
             let terminal = hub.terminal(&workspace, TerminalSize { cols: 80, rows: 24 }, b"shown");
@@ -99,6 +102,19 @@ fn busy_hub(stage: Stage) -> Busy {
         }
     }
     Busy { hub, github, worker: None, held }
+}
+
+/// Leave the client connected so both the listener and a pending reply have to end with the stand-in.
+fn held_tool_request(hub: &TestHub) -> TcpStream {
+    let server = TestHub::start_tool_server(ToolServerScript {
+        metadata_after: Some(ToolServerGate::closed()),
+        ..ToolServerScript::default()
+    });
+    let mut client = TcpStream::connect(server.server().host()).unwrap();
+    client.write_all(b"GET /metadata HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    waiting::thread::wait("the tool server to be asked", || !server.asked().is_empty());
+    hub.keep_alive(server);
+    client
 }
 
 /// A separate client for each, so what each is sent can't hold back what the others are.

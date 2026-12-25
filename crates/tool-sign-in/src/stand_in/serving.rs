@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 use protocol::model::ToolServerUrl;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::task::{JoinHandle, JoinSet};
 use url::Url;
 
 use super::authorization::{sends_back, visited};
@@ -22,9 +23,16 @@ use super::{Asked, metadata, registering};
 use crate::AuthorizationPage;
 use crate::failure::host_of;
 
-/// Serves until the runtime it was started on ends.
+/// Dropping the stand-in stops the listener and any pending replies, even on a shared runtime.
 pub struct StandIn {
     state: Arc<State>,
+    serving: JoinHandle<()>,
+}
+
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        self.serving.abort();
+    }
 }
 
 struct State {
@@ -67,20 +75,22 @@ impl StandIn {
         let at = Addresses { host: format!("http://{}", listener.local_addr().unwrap()) };
         let (tokens, asked) = (Mutex::default(), Mutex::default());
         let state = Arc::new(State { at, script: Mutex::new(script), tokens, asked });
-        let serving = state.clone();
-        tokio::spawn(async move {
+        let shared = state.clone();
+        let serving = tokio::spawn(async move {
+            let mut connections = JoinSet::new();
             loop {
                 let (stream, _) = listener.accept().await.unwrap();
-                let state = serving.clone();
+                let state = shared.clone();
                 let service = service_fn(move |request| {
                     let state = state.clone();
                     async move { Ok::<_, Infallible>(state.answer(request).await) }
                 });
                 // One that breaks off is the client's to notice.
-                tokio::spawn(http1::Builder::new().serve_connection(TokioIo::new(stream), service));
+                connections.spawn(http1::Builder::new().serve_connection(TokioIo::new(stream), service));
+                while connections.try_join_next().is_some() {}
             }
         });
-        Self { state }
+        Self { state, serving }
     }
 
     pub fn server(&self) -> ToolServerUrl {
