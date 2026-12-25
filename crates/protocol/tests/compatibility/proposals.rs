@@ -1,5 +1,5 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer, ProposalRevisions, ProposalRevisionsRead};
+use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
 use protocol::client::{ClientRequest, ClientResponse, HubNotice};
 use protocol::event::LinkedImage;
 use protocol::model::{
@@ -166,21 +166,6 @@ fn answering_a_proposal_and_the_answered_proposal_keep_their_form() {
     let form =
         form.replace(r#""made_at_ms":1}"#, r#""made_at_ms":1,"response":{"kind":"chose","chosen":[1],"at_ms":3}}"#);
     keeps_its_form(&ClientResponse::Proposal(proposal), &format!(r#"{{"result":"proposal",{form}}}"#));
-}
-
-#[test]
-fn reading_a_proposals_revisions_and_the_revisions_keep_their_form() {
-    let read = ProposalRevisionsRead { id: "p".into(), from: RevisionNumber::FIRST, limit: 8 };
-    keeps_its_form(
-        &ClientRequest::ProposalRevisionsRead(read),
-        r#"{"method":"proposal_revisions_read","id":"p","from":1,"limit":8}"#,
-    );
-
-    let (revision, form) = revision();
-    keeps_its_form(
-        &ClientResponse::ProposalRevisions(ProposalRevisions { revisions: vec![revision], newest: RevisionNumber(2) }),
-        &format!(r#"{{"result":"proposal_revisions","revisions":[{form}],"newest":2}}"#),
-    );
 }
 
 #[test]

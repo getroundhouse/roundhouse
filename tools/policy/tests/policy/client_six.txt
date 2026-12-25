@@ -51,7 +51,6 @@ project_github_set
 proposal_another_round
 proposal_answer
 proposal_reply
-proposal_revisions_read
 read_build_log
 references_read
 session_assign_account

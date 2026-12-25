@@ -124,8 +124,6 @@ async fn perform<T: protocol::client::Respond>(
         R::ProposalAnswer(answer, reply) => reply(hub.answer_proposal(answer).await?),
         R::ProposalReply(answer, reply) => reply(hub.reply_to_proposal(answer).await?),
         R::ProposalAnotherRound(round, reply) => reply(hub.ask_another_round(round).await?),
-        // Goes at client protocol 8. Clients on 6 ask for history by ID alone.
-        R::ProposalRevisionsRead(read, reply) => reply(hub.proposal_revisions(read).await?),
         R::SessionPrompt(agent::SessionPrompt { id, client_msg_id, prompt }, reply) => {
             let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, Some(device)).await?;
             reply(agent::PromptRecorded { seq, duplicate })

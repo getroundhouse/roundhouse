@@ -1,4 +1,3 @@
-use protocol::client::proposals::{ProposalRevisions, ProposalRevisionsRead};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Proposal, ProposalId, ProposalRevision, RevisionNumber, SessionId, Withdrawal, WorkspaceId};
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
@@ -127,18 +126,10 @@ impl Hub {
         let Some(number) = revision.filter(|number| *number != proposal.current.number) else {
             return Ok(ProposalRecord { proposal, revision: None });
         };
-        let (mut read, _) = self.blocking(move |store| store.proposal_revisions(&id, number, 1)).await?;
-        let revision = read
-            .pop()
-            .filter(|read| read.number == number)
+        let revision = self
+            .blocking(move |store| store.proposal_revision(&id, number))
+            .await?
             .ok_or_else(|| ApiError::new(ErrorCode::NotFound, format!("the proposal has no revision {number}")))?;
         Ok(ProposalRecord { proposal, revision: Some(Box::new(revision)) })
-    }
-
-    pub(crate) async fn proposal_revisions(&self, read: ProposalRevisionsRead) -> Result<ProposalRevisions, ApiError> {
-        let ProposalRevisionsRead { id, from, limit } = read;
-        let limit = limit.clamp(1, ProposalRevisionsRead::MOST);
-        let (revisions, newest) = self.blocking(move |store| store.proposal_revisions(&id, from, limit)).await?;
-        Ok(ProposalRevisions { revisions, newest })
     }
 }

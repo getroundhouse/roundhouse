@@ -57,7 +57,7 @@ pinned! {
     "client_calls/tool_servers.rs" => [ToolServerAdd(_), ToolServerEdit(_), ToolServerRemove(_)],
     "client_calls/tool_sign_ins.rs" => [ToolSignInStart(_), ToolSignInFinish(_), ToolSignInCancel(_)],
     "replies_heard.rs" => [SessionReplyHeard(_), SessionSpeaking(_)],
-    "proposals.rs" => [ProposalAnswer(_), ProposalReply(_), ProposalAnotherRound(_), ProposalRevisionsRead(_)],
+    "proposals.rs" => [ProposalAnswer(_), ProposalReply(_), ProposalAnotherRound(_)],
     "references.rs" => [ReferencesRead(_)],
     "subscribe.rs" => [Subscribe(_)],
     "terminals.rs" => [TerminalOpen(_), TerminalClose(_)],

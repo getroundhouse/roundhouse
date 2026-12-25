@@ -12,7 +12,7 @@ pub const HISTORY_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[rrpc::service]
 pub trait Proposals {
-    /// Oldest first, starting at `from`. Discard earlier pages on a change or loss of access.
+    /// Oldest first, starting at `from`. Discard earlier pages on a change, reconnect or loss of access.
     #[rpc(timeout = HISTORY_TIMEOUT)]
     fn revisions(proposal: ProposalRef, from: RevisionNumber, limit: PageLimit) -> Query<RevisionsOutcome>;
 }
@@ -43,6 +43,12 @@ pub struct PageLimit {
     /// Maximum uncompressed reply frame for a page, including its reference and continuation.
     #[n(2)]
     pub bytes: NonZeroU32,
+}
+
+impl PageLimit {
+    pub fn item_limit(self) -> u32 {
+        self.items.get().min(History::MOST)
+    }
 }
 
 #[must_use]
@@ -99,7 +105,7 @@ impl RevisionsOutcome {
                     && page.session_id == *chat
                     && page.next == expected
                     && (!page.items.is_empty() || page.next.is_none())
-                    && u32::try_from(page.items.len()).is_ok_and(|n| n <= limit.items.get())
+                    && u32::try_from(page.items.len()).is_ok_and(|n| n <= limit.item_limit())
             }
         };
         valid.then_some(()).ok_or(rrpc::Error::Malformed)
@@ -147,27 +153,6 @@ pub struct ProposalAnotherRound {
     pub revision: RevisionNumber,
     pub note: String,
     pub client_request_id: ClientRequestId,
-}
-
-/// Goes at client protocol 8. Clients on 6 ask for history without a record version.
-///
-/// Oldest first, at most `limit`, and at least one when there are any from `from`, but never more than
-/// [`ProposalRevisionsRead::MOST`]. A proposal lists only its newest, whose number says how many there are.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ProposalRevisionsRead {
-    pub id: ProposalId,
-    pub from: RevisionNumber,
-    pub limit: u32,
-}
-
-impl ProposalRevisionsRead {
-    pub const MOST: u32 = History::MOST;
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ProposalRevisions {
-    pub revisions: Vec<ProposalRevision>,
-    pub newest: RevisionNumber,
 }
 
 #[cfg(test)]

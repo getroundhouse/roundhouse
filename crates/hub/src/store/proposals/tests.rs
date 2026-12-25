@@ -1,4 +1,5 @@
 use protocol::client::listed::SessionRecords;
+use protocol::client::proposals::{ProposalRef, RevisionsOutcome};
 use protocol::fixtures;
 use protocol::model::{AnswerProblem, Choice, ClientRequestId, OptionPlace, Proposal, Response, RevisionNumber};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -129,7 +130,7 @@ fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {
 
 /// A chat's list stays as small however often its proposals are revised.
 #[test]
-fn only_a_proposals_newest_revision_is_listed_and_the_rest_are_read_a_page_at_a_time() {
+fn only_a_proposals_newest_revision_is_listed_in_full() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let (first, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
@@ -140,17 +141,8 @@ fn only_a_proposals_newest_revision_is_listed_and_the_rest_are_read_a_page_at_a_
     let newest = &listed[0];
     assert_eq!((newest.current.number, newest.current.proposed.title.as_str()), (RevisionNumber(5), "Revision 5"));
     assert!(newest.rev > first.rev, "the feed's copy is newer");
-    let numbers = |from, limit| {
-        let (revisions, newest) = store.proposal_revisions(&"p".into(), RevisionNumber(from), limit).unwrap();
-        (revisions.iter().map(|revision| revision.number.0).collect::<Vec<_>>(), newest.0)
-    };
-    assert_eq!(numbers(1, 2), (vec![1, 2], 5));
-    assert_eq!(numbers(4, 8), (vec![4, 5], 5));
-    assert_eq!(numbers(6, 8), (vec![], 5));
-    let (revisions, _) = store.proposal_revisions(&"p".into(), RevisionNumber::FIRST, 1).unwrap();
-    assert_eq!(revisions, [first.current], "each as it was written");
-    let unknown = store.proposal_revisions(&"nothing".into(), RevisionNumber::FIRST, 8);
-    assert!(matches!(unknown, Err(StoreError::NotFound { .. })));
+    assert_eq!(newest.revisions.first(), Some(&first.current.summary()));
+    assert_eq!(newest.revisions.len(), 5);
 }
 
 /// An answer to the revision before is left unkept, and one to a revision there isn't is refused.
@@ -175,8 +167,8 @@ fn only_the_newest_revision_can_be_answered() {
     assert!(matches!(unwritten, Err(StoreError::NotFound { .. })));
     let Answering::Kept { proposal, .. } = kept else { panic!("the newest is answered") };
     assert_eq!(proposal.current.response.as_ref(), Some(&answered));
-    let (revisions, _) = store.proposal_revisions(&"p".into(), RevisionNumber::FIRST, 8).unwrap();
-    assert_eq!(revisions[0].response, None, "the one before is left as it was");
+    let earlier = store.proposal_revision(&"p".into(), RevisionNumber::FIRST).unwrap().unwrap();
+    assert_eq!(earlier.response, None, "the one before is left as it was");
     let queued = store.get_session(&"s".into()).unwrap().session.queued;
     let told_of = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber(2) };
     assert_eq!(queued.iter().map(|queued| &queued.from).collect::<Vec<_>>(), [&told_of], "it names the revision");
@@ -278,6 +270,8 @@ fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_referen
         told: &|_, _| Prompt::new("I chose A"),
     };
     let Answering::Kept { proposal: kept, .. } = store.answer_proposal(&proposal.id, answer).unwrap() else { panic!() };
+    revise_to(&store, 2);
+    let pinned = ProposalRef::from(&store.get_proposal(&proposal.id).unwrap());
 
     // As the reader takes the version, commit a real unqueue on the other connection before it reads the answer.
     let writer = std::sync::Arc::downgrade(&store);
@@ -296,12 +290,15 @@ fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_referen
             )
             .unwrap();
     }
-    let page = store.read_revisions(&proposal.id, RevisionNumber::FIRST, 1).unwrap();
+    let answer = store.read_revisions(&pinned, RevisionNumber::FIRST, 1).unwrap();
     lock(&store.reader).execute_batch("DROP VIEW temp.proposals").unwrap();
 
-    assert_eq!(page.proposal, (&kept).into());
+    let RevisionsOutcome::Found(page) = answer else { panic!("{answer:?}") };
+    assert_eq!(page.proposal, pinned);
     assert_eq!(page.items, [kept.current]);
     let now = store.get_proposal(&proposal.id).unwrap();
+    assert_eq!(page.proposal.number, now.current.number);
     assert_ne!(page.proposal.rev, now.rev);
-    assert_eq!(now.current.response, None);
+    assert_eq!(store.read_revisions(&pinned, page.next.unwrap(), 1).unwrap(), RevisionsOutcome::Changed((&now).into()));
+    assert!(store.proposal_revision(&proposal.id, RevisionNumber::FIRST).unwrap().unwrap().response.is_none());
 }

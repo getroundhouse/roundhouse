@@ -1,4 +1,4 @@
-use protocol::client::proposals::{History, ProposalRef};
+use protocol::client::proposals::{History, ProposalRef, RevisionsOutcome};
 use protocol::model::{Proposal, ProposalId, ProposalRevision, Proposed, Response, RevisionNumber, RevisionSummary};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
@@ -152,27 +152,31 @@ columns! {
 }
 
 impl Store {
-    /// Client 6 and agent tools read the rows oldest first and the newest number in the same snapshot.
-    pub fn proposal_revisions(
+    pub(crate) fn proposal_revision(
         &self,
         id: &ProposalId,
-        from: RevisionNumber,
-        limit: u32,
-    ) -> Result<(Vec<ProposalRevision>, RevisionNumber), StoreError> {
-        let page = self.read_revisions(id, from, limit)?;
-        Ok((page.items, page.proposal.number))
+        number: RevisionNumber,
+    ) -> Result<Option<ProposalRevision>, StoreError> {
+        Ok(lock(&self.reader)
+            .prepare_cached(&format!(
+                "SELECT {} FROM proposal_revisions r WHERE proposal_id = ? AND number = ?",
+                RevisionColumns::LIST
+            ))?
+            .query_row(rusqlite::params![id.as_str(), number.0], |row| revision_from_row(row, RevisionColumns::at(0)))
+            .optional()?)
     }
 
     /// Keep the origin, newest number and record version in the same snapshot as the full answers.
     pub(crate) fn read_revisions(
         &self,
-        id: &ProposalId,
+        requested: &ProposalRef,
         from: RevisionNumber,
         limit: u32,
-    ) -> Result<History, StoreError> {
+    ) -> Result<RevisionsOutcome, StoreError> {
+        let id = &requested.id;
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
-        let (proposal, session_id) = tx
+        let Some((proposal, session_id)) = tx
             .query_row(
                 &format!("SELECT {} FROM {PROPOSAL_WITH_NEWEST} WHERE p.id = ?", Reference::LIST),
                 [id.as_str()],
@@ -187,7 +191,12 @@ impl Store {
                 },
             )
             .optional()?
-            .ok_or_else(|| StoreError::NotFound { kind: "proposal", id: id.to_string() })?;
+        else {
+            return Ok(RevisionsOutcome::Missing);
+        };
+        if proposal != *requested {
+            return Ok(RevisionsOutcome::Changed(proposal));
+        }
         let items = tx
             .prepare_cached(&format!(
                 "SELECT {} FROM proposal_revisions r WHERE proposal_id = ? AND number >= ? ORDER BY number LIMIT ?",
@@ -199,6 +208,6 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         tx.commit()?;
         let next = items.last().filter(|row| row.number < proposal.number).map(|row| row.number.next());
-        Ok(History { proposal, session_id, items, next })
+        Ok(RevisionsOutcome::Found(History { proposal, session_id, items, next }))
     }
 }

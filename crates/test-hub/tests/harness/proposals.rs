@@ -1,19 +1,18 @@
 use std::num::NonZeroU32;
 
-use client_core::{ClientError, Connection, Hub, Introduction, Subscription, SubscriptionItem};
+use client_core::{Connection, Hub, Subscription, SubscriptionItem};
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::HubNotice;
 use protocol::client::listed::Listed;
-use protocol::client::proposals::{
-    History, PageLimit, ProposalRef, ProposalReply, ProposalRevisionsRead, RevisionsOutcome,
-};
+use protocol::client::proposals::{History, PageLimit, ProposalRef, ProposalReply, RevisionsOutcome};
 use protocol::client::queue::SessionUnqueue;
-use protocol::client::{ApiError, ClientRequest, ErrorCode, HubNotice};
 use protocol::event::LinkedImage;
 use protocol::model::{
     OptionLetter, OptionPlace, Proposal, ProposalPart, ProposalResponse, ProposalRevision, Response, RevisionNumber,
     Seq, SessionStatus,
 };
-use test_hub::TestHub;
+use rrpc::Error;
+use test_hub::{TestHub, block_on};
 
 const ONE: PageLimit = PageLimit { items: NonZeroU32::MIN, bytes: NonZeroU32::MAX };
 
@@ -28,29 +27,39 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
     assert_eq!(listed.proposals, std::slice::from_ref(&proposal));
     let original = &listed.proposals[0];
 
-    check_six(&hub, &observer, original, &first);
-    let asked = hub.asked();
-    let connect = || hub.connector_with_seven()(&Introduction::from("reader")).unwrap();
+    let legacy = Hub::caught_up_on(&observer);
+    assert!(matches!(legacy.proposal_revisions(original, RevisionNumber::FIRST, ONE), Err(Error::Unsupported)));
+    let connect = || hub.connector_with_seven()(&"reader".into()).unwrap();
     let reader = Hub::caught_up_on(&connect());
-    let read = |at: &Proposal, from| reader.proposal_revisions(at, from, ONE).wait().unwrap();
+    let read = |at: &Proposal, from| block_on(reader.proposal_revisions(at, from, ONE).unwrap()).unwrap();
     let RevisionsOutcome::Found(page) = read(original, RevisionNumber::FIRST) else { panic!() };
     assert_eq!(page.items, [first]);
     assert_eq!(page.proposal, ProposalRef::from(original));
     assert_eq!(page.session_id, original.session_id);
     let next = page.next.unwrap();
     assert_eq!(next, RevisionNumber(2));
-    assert_eq!(asked.count("attachment_read"), 0);
+    assert_eq!(hub.asked().count("attachment_read"), 0);
     check_image(&hub, &observer, &reader, original, &page);
     let answered = reply(&hub, &observer, &feed, original);
     assert_eq!(read(original, next), RevisionsOutcome::Changed(ProposalRef::from(&answered)));
+    let replied = RevisionsOutcome::Found(History {
+        proposal: ProposalRef::from(&answered),
+        session_id: answered.session_id.clone(),
+        items: vec![answered.current.clone()],
+        next: None,
+    });
+    assert_eq!(read(&answered, next), replied);
+
+    let held = hub.wire().hold_seven_replies("Proposals.revisions", replied);
+    let pending = reader.proposal_revisions(&answered, next, ONE).unwrap();
+    assert_eq!(held.held(), 1);
+    reader.carry_on_to(&connect());
+    held.let_go();
+    assert_eq!(block_on(pending), Err(Error::Disconnected));
     assert_eq!(
         read(&answered, RevisionNumber::FIRST),
         RevisionsOutcome::Found(History { proposal: ProposalRef::from(&answered), ..page })
     );
-
-    let pending = reader.proposal_revisions(&answered, next, ONE);
-    reader.carry_on_to(&connect());
-    assert!(matches!(pending.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     let session = hub.session(&answered.session_id).unwrap();
     let queued = session.queued[0].client_msg_id.clone();
     observer.call(SessionUnqueue { id: session.id, client_msg_id: queued }).unwrap();
@@ -68,25 +77,6 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
             items: vec![reopened.current],
             next: None
         })
-    );
-    assert_eq!(asked.count("proposal_revisions_read"), 2);
-}
-
-fn check_six(hub: &TestHub, observer: &Connection, reference: &Proposal, first: &ProposalRevision) {
-    let old = ProposalRevisionsRead { id: reference.id.clone(), from: RevisionNumber::FIRST, limit: 1 };
-    assert_eq!(observer.call(old.clone()).unwrap().revisions, std::slice::from_ref(first));
-    hub.wire().refuse(
-        |r| matches!(r, ClientRequest::ProposalRevisionsRead(_)),
-        ApiError::new(ErrorCode::Unsupported, "history disabled on six"),
-    );
-    assert!(observer.call(old).unwrap_err().is_unsupported());
-    assert_eq!(hub.asked().count("proposal_revisions_read"), 2);
-    assert!(
-        Hub::caught_up_on(observer)
-            .proposal_revisions(reference, RevisionNumber::FIRST, ONE)
-            .wait()
-            .unwrap_err()
-            .is_unsupported()
     );
 }
 
@@ -133,8 +123,8 @@ fn check_image(hub: &TestHub, observer: &Connection, reader: &Hub, original: &Pr
     assert!(observer.attachment_read(other, id).unwrap_err().is_not_found());
     hub.attachments().add_from_agent(other, &first.images[0].attachment, b"<svg id='2'/>".to_vec());
     let wrong_chat = Proposal { session_id: other.clone(), ..original.clone() };
-    let rejected = reader.proposal_revisions(&wrong_chat, RevisionNumber::FIRST, ONE).wait();
-    assert!(matches!(rejected, Err(ClientError::Rpc(rrpc::Error::Malformed))));
+    let rejected = block_on(reader.proposal_revisions(&wrong_chat, RevisionNumber::FIRST, ONE).unwrap());
+    assert_eq!(rejected, Err(Error::Malformed));
     assert_eq!(observer.attachment_read(chat, id).unwrap(), b"<svg id='1'/>");
     assert_eq!(observer.attachment_read(other, id).unwrap(), b"<svg id='2'/>");
 }

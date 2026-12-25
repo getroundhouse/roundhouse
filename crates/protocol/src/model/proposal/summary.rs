@@ -5,8 +5,8 @@ use super::{
 };
 use crate::model::ToolUseId;
 
-/// In characters, the start of a note a timeline shows. `get_proposal`, `Proposals.revisions` and
-/// [`ProposalRevisionsRead`](crate::client::proposals::ProposalRevisionsRead) read it whole. *Unconfirmed.*
+/// In characters, the start of a note a timeline shows. `get_proposal` and `Proposals.revisions` read it whole.
+/// *Unconfirmed.*
 pub const NOTE_START_CHARS: usize = 200;
 
 #[rrpc::message]

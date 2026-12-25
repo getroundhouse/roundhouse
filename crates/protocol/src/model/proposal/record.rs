@@ -7,8 +7,7 @@ use crate::event::LinkedImage;
 use crate::model::{ProposalId, Rev, SessionId, ToolUseId, WorkspaceId};
 
 /// Only the newest revision can be answered. A list carries only that revision in full.
-/// Read earlier bodies with `Proposals.revisions` on Client 7 or
-/// [`ProposalRevisionsRead`](crate::client::proposals::ProposalRevisionsRead) on Client 6.
+/// Read earlier bodies with [`Proposals.revisions`](crate::client::proposals::Proposals::revisions).
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
