@@ -234,13 +234,14 @@ fn serve(dir: Option<&Path>, jobs: &mpsc::Receiver<Job>) {
                 continue;
             }
             Some(Job::Client(access, batch, now, permit, reply)) => {
+                // Dropping the reply also wakes the caller, which can retry immediately.
                 if reply.is_closed() || !(access.registered)() {
+                    drop(permit);
                     continue;
                 }
-                if let Some(db) = &mut database
-                    && let Ok(receipt) = db.client(&access, &batch, now)
-                {
-                    drop(permit);
+                let receipt = database.as_mut().and_then(|db| db.client(&access, &batch, now).ok());
+                drop(permit);
+                if let Some(receipt) = receipt {
                     let _ = reply.send(receipt);
                     true
                 } else {
@@ -290,6 +291,43 @@ mod tests {
         let (committed, receipt) = oneshot::channel();
         let slot = Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap();
         (Write { input, deadline, _slot: slot, committed }, receipt)
+    }
+
+    #[test]
+    fn a_failed_client_write_releases_its_slot_before_waking_the_caller() {
+        use std::sync::{OnceLock, Weak};
+        use std::task::{Context, Wake, Waker};
+
+        use protocol::client::telemetry::Signal;
+
+        struct OnWake {
+            permit: Weak<()>,
+            released: OnceLock<bool>,
+        }
+
+        impl Wake for OnWake {
+            fn wake(self: Arc<Self>) {
+                self.released.set(self.permit.strong_count() == 0).unwrap();
+            }
+        }
+
+        let blocked = tempfile::NamedTempFile::new().unwrap();
+        for (dir, registered) in [(Some(blocked.path()), true), (None, false)] {
+            let (send, jobs) = mpsc::sync_channel(1);
+            let access = Client { device: "phone".into(), registered: Box::new(move || registered) };
+            let batch = crate::testing::batch(Signal::Logs, 1);
+            let permit = Arc::new(());
+            let check = Arc::new(OnWake { permit: Arc::downgrade(&permit), released: OnceLock::new() });
+            let waker = Waker::from(check.clone());
+            let (reply, mut result) = oneshot::channel();
+            send.try_send(Job::Client(access, batch, 0, permit, reply)).unwrap();
+            drop(send);
+            assert!(std::pin::Pin::new(&mut result).poll(&mut Context::from_waker(&waker)).is_pending());
+
+            serve(dir, &jobs);
+
+            assert_eq!(check.released.get(), Some(&true), "registered = {registered}");
+        }
     }
 
     #[test]
