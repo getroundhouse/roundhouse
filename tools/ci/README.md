@@ -40,7 +40,9 @@ To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry 
 
 ## Rust setup
 
-The Mac jobs use the `rustup` preset to keep Cargo and rustup on each job's sticky disk. [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
+The Mac jobs and the Linux guide use the `rustup` preset to keep Cargo and rustup on each job's sticky disk. [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
+
+The guide has its own disk. Its checkout and `target/` start fresh. A new PR can start cold because the guide skips pushes to `main`, leaving the Linux slot free. Later runs on that PR can reuse the toolchain and Cargo downloads.
 
 The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 

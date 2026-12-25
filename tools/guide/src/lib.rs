@@ -14,7 +14,7 @@ mod shell;
 mod slug;
 mod source;
 
-pub use build::{Built, build};
+pub use build::{Built, build, lfs_include};
 pub use error::{Error, NotDrawn};
 pub use page::PagePath;
 pub use source::{RepoPath, Source};

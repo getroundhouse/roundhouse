@@ -33,6 +33,8 @@ The guide is the product doc, owned by the owner and written for someone using R
 
 ## What building it checks
 
+CI checks the guide on the Studio in a fresh Linux ARM64 VM from the [`linux-ci` image](../../.github/runner-images.yml). GitHub hosts the site build. Both check out Git LFS pointers, then [pull the screens](pull-screens.sh) in one batch. `guide --lfs-include` lists the screens the Markdown shows, including those on unpublished pages. A local build reads the files on disk.
+
 The tool stops, and writes nothing, when:
 
 - A link points to a page, a file or a picture that isn't there, or to a heading its page doesn't have, or its address is neither a path nor on the web.

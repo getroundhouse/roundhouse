@@ -110,6 +110,16 @@ test('only the extra main builds depend on cache history', async () => {
   }
 });
 
+test('changes to shared Rust setup exercise both the Mac and the Linux guide', async () => {
+  for (const eventName of ['pull_request', 'merge_group']) {
+    for (const file of ['tools/ci/setup-rust.sh', 'tools/ci/rustup.json', 'rust-toolchain.toml']) {
+      const { out } = await decide({ eventName, files: [file] });
+      assert.equal(out.guide, 'true', file);
+      assert.equal(out.macos, 'true', file);
+    }
+  }
+});
+
 test('a change to the linker or toolchain hash exercises both Linux architectures and the kit', async () => {
   for (const file of ['tools/ci/pinned-mold.sh', 'tools/ci/linux-toolchain.sh']) {
     const { out } = await decide({ eventName: 'pull_request', files: [file] });
@@ -121,6 +131,7 @@ test('a change to the linker or toolchain hash exercises both Linux architecture
 
 test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
   const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
+  assert.equal(out.guide, 'false');
   assert.equal(out.macos, 'false');
   assert.deepEqual(calls, []);
 });
