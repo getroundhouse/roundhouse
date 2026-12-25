@@ -13,8 +13,8 @@ use protocol::model::{
     AnswerSoFar, ApprovalId, CommentDraft, CommitId, DecisionDraft, DiffSide, FileContents, GitDiff, Level,
     RunCapabilities, RunId, SessionId, SessionStatus, SoFar, UseChoice, WorkspaceId,
 };
+use test_hub::TestHub;
 use test_hub::events::{command, first_turn, typed_call, user_prompt};
-use test_hub::{Asked, TestHub};
 
 use crate::support::{BASE_COMMIT, Diff, Ui, id, one_chat, open_on_the_chat};
 
@@ -235,11 +235,6 @@ fn decision_draft_elsewhere(hub: &TestHub, chat: &SessionId, draft: Option<Decis
     hub.update_session(chat, |session| session.decision_draft = draft);
 }
 
-fn last_decision_draft(asked: &Asked) -> Option<DecisionDraft> {
-    let value = asked.last("session_decision_draft")?;
-    serde_json::from_value(value.get("draft")?.clone()).ok()?
-}
-
 /// Going to the typing row with nothing chosen keeps nothing, so it doesn't undo it.
 #[gpui_kit::test]
 fn an_answer_changed_elsewhere_shows_in_the_question_and_going_to_the_typing_row_doesnt_undo_it(
@@ -297,16 +292,16 @@ fn whats_chosen_and_typed_for_a_tools_use_is_kept_and_shows_wherever_its_asked(c
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the request", |ui| ui.has(id("question")));
 
+    // Asked records a request before the hub saves it. A pending save could overwrite the choice made elsewhere.
+    let kept = || hub.session(&chat).unwrap().decision_draft;
     ui.click(id("question-answer-0"));
     let chose =
         |draft: &DecisionDraft, choice| matches!(draft.so_far, SoFar::Use { chosen, .. } if chosen == Some(choice));
-    ui.wait("Allow to be kept", |_| last_decision_draft(&asked).is_some_and(|draft| chose(&draft, UseChoice::Allow)));
+    ui.wait("Allow to be kept", |_| kept().is_some_and(|draft| chose(&draft, UseChoice::Allow)));
 
     ui.click(id("question-other"));
     ui.input("Use its full path");
-    ui.wait("what's typed to be kept", |_| {
-        typed_in_answer(last_decision_draft(&asked).as_ref()) == Some("Use its full path")
-    });
+    ui.wait("what's typed to be kept", |_| typed_in_answer(kept().as_ref()) == Some("Use its full path"));
 
     // Chosen elsewhere, it's chosen here, and an Enter as it comes, meant for what was chosen here, sends nothing.
     ui.press("escape");
