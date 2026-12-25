@@ -16,6 +16,7 @@ use super::{Store, StoreError, schema};
 /// Every copy has the hub ID a migration chose at random for this one, so a test of what that migration gives opens its
 /// own store with [`Store::open`].
 static MIGRATED: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    process::testing::raise_open_file_limit();
     let kept = process::testing::kept("migrated.db", |path| migrate(path).map_err(io::Error::other));
     if let Some(bytes) = kept.and_then(|path| fs::read(path).ok()) {
         return bytes;
@@ -55,6 +56,7 @@ pub fn give_a_migrated_database(paths: &protocol::paths::Paths) {
 /// each store runs the migrations itself.
 pub fn migrated_for_memory() -> Option<&'static Path> {
     static KEPT: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+        process::testing::raise_open_file_limit();
         process::testing::kept("migrated-memdb.db", |path| {
             let mut conn = schema::open_connection(path).map_err(io::Error::other)?;
             // Only ever copied, so it's made without what keeps a database whole through a crash.
