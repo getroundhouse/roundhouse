@@ -56,6 +56,12 @@ use crate::{AutoScroll, StepAction, TestSupportExt as _};
 
 pub(super) const EDITOR_ELEMENT_ID: &str = "input-state";
 
+/// A paste delivered with its contents by the platform input handler.
+/// Dispatching it lets a parent intercept it before the editor inserts text.
+#[derive(Action, Clone, PartialEq, Eq)]
+#[action(namespace = input, no_json)]
+pub struct PasteItem(pub ClipboardItem);
+
 /// Vertical clearance to retain when revealing a text position.
 pub(crate) enum ScrollPadding {
     Minimal,
@@ -3586,7 +3592,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             return;
         }
         if let Some(clipboard) = cx.read_from_clipboard() {
-            self.insert_clipboard(clipboard, window, cx);
+            self.insert_clipboard(&clipboard, window, cx);
             return;
         }
         // The synchronous read is empty on platforms whose clipboard is
@@ -3608,7 +3614,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                         && this.focus_handle.is_focused(window)
                         && this.paste_target() == target
                     {
-                        this.insert_clipboard(clipboard, window, cx);
+                        this.insert_clipboard(&clipboard, window, cx);
                     }
                 })
                 .ok();
@@ -3636,7 +3642,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// nothing.
     fn insert_clipboard(
         &mut self,
-        clipboard: ClipboardItem,
+        clipboard: &ClipboardItem,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -5421,6 +5427,12 @@ impl<M: InputModeKind> InputBaseState<M> {
 }
 
 impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_editable() && self.focus_handle.is_focused(window) {
+            window.dispatch_action(Box::new(PasteItem(item)), cx);
+        }
+    }
+
     fn accepts_text_input(&self, window: &mut Window, _cx: &mut Context<Self>) -> bool {
         self.focus_handle.is_focused(window)
     }
@@ -6138,6 +6150,12 @@ impl<M: InputModeKind> InputBaseState<M> {
                     .on_action(window.listener_for(&entity, InputBaseState::enter))
                     .on_action(window.listener_for(&entity, InputBaseState::escape))
                     .on_action(window.listener_for(&entity, InputBaseState::paste))
+                    .on_action(window.listener_for(
+                        &entity,
+                        |state, item: &PasteItem, window, cx| {
+                            state.insert_clipboard(&item.0, window, cx);
+                        },
+                    ))
                     .on_action(window.listener_for(&entity, InputBaseState::cut))
                     .on_action(window.listener_for(&entity, InputBaseState::correct_spelling))
                     .on_action(window.listener_for(&entity, InputBaseState::learn_spelling))

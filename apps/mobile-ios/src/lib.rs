@@ -23,7 +23,9 @@ mod vault;
 pub use app::open_window_connecting;
 pub use app::{DICTATION, KEEP_RECORDINGS, LANGUAGE, MobileApp, PAUSE_MEDIA, Startup, open_window};
 pub use assets::Assets;
-pub use chat::{HIDE, MICROPHONE, OPEN_SETTINGS, TURN_ON};
+#[cfg(all(feature = "testing", not(target_os = "ios")))]
+pub use chat::supply_photos;
+pub use chat::{HIDE, MICROPHONE, OPEN_SETTINGS, PhotoSource, TURN_ON};
 #[cfg(target_os = "ios")]
 pub use diagnostics::start as start_telemetry;
 pub use dictating::{DOWNLOAD_ON_MOBILE_DATA, start as start_dictation};

@@ -1,0 +1,129 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 7038ecf..7e9da1c 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -55,6 +55,12 @@ use crate::{AutoScroll, StepAction, TestSupportExt as _};
+ 
+ pub(super) const EDITOR_ELEMENT_ID: &str = "input-state";
+ 
++/// A paste delivered with its contents by the platform input handler.
++/// Dispatching it lets a parent intercept it before the editor inserts text.
++#[derive(Action, Clone, PartialEq, Eq)]
++#[action(namespace = input, no_json)]
++pub struct PasteItem(pub ClipboardItem);
++
+ /// Vertical clearance to retain when revealing a text position.
+ pub(crate) enum ScrollPadding {
+     Minimal,
+@@ -3585,7 +3591,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             return;
+         }
+         if let Some(clipboard) = cx.read_from_clipboard() {
+-            self.insert_clipboard(clipboard, window, cx);
++            self.insert_clipboard(&clipboard, window, cx);
+             return;
+         }
+         // The synchronous read is empty on platforms whose clipboard is
+@@ -3607,7 +3613,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+                         && this.focus_handle.is_focused(window)
+                         && this.paste_target() == target
+                     {
+-                        this.insert_clipboard(clipboard, window, cx);
++                        this.insert_clipboard(&clipboard, window, cx);
+                     }
+                 })
+                 .ok();
+@@ -3635,7 +3641,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+     /// nothing.
+     fn insert_clipboard(
+         &mut self,
+-        clipboard: ClipboardItem,
++        clipboard: &ClipboardItem,
+         window: &mut Window,
+         cx: &mut Context<Self>,
+     ) {
+@@ -5420,6 +5426,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+ }
+ 
+ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
++    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
++        if self.is_editable() && self.focus_handle.is_focused(window) {
++            window.dispatch_action(Box::new(PasteItem(item)), cx);
++        }
++    }
++
+     fn accepts_text_input(&self, window: &mut Window, _cx: &mut Context<Self>) -> bool {
+         self.focus_handle.is_focused(window)
+     }
+@@ -6137,6 +6149,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     .on_action(window.listener_for(&entity, InputBaseState::enter))
+                     .on_action(window.listener_for(&entity, InputBaseState::escape))
+                     .on_action(window.listener_for(&entity, InputBaseState::paste))
++                    .on_action(window.listener_for(
++                        &entity,
++                        |state, item: &PasteItem, window, cx| {
++                            state.insert_clipboard(&item.0, window, cx);
++                        },
++                    ))
+                     .on_action(window.listener_for(&entity, InputBaseState::cut))
+                     .on_action(window.listener_for(&entity, InputBaseState::correct_spelling))
+                     .on_action(window.listener_for(&entity, InputBaseState::learn_spelling))
+diff --git a/crates/component/src/input/group/tests.rs b/crates/component/src/input/group/tests.rs
+index 20e862f..d9dc2f0 100644
+--- a/crates/component/src/input/group/tests.rs
++++ b/crates/component/src/input/group/tests.rs
+@@ -267,6 +267,20 @@ mod interaction {
+                     if ix < 2 { "" } else { "text" }
+                 );
+             }
++            // A platform paste supplies its own item. The clipboard still holds "text".
++            cx.update(|window, cx| {
++                let item = payloads[0].clone();
++                if multiline {
++                    let input = probe.read(cx).textarea.clone();
++                    input.update(cx, |state, cx| state.paste(item, window, cx));
++                } else {
++                    let input = probe.read(cx).input.clone();
++                    input.update(cx, |state, cx| state.paste(item, window, cx));
++                }
++            });
++            draw(&mut cx);
++            assert_eq!(received.borrow_mut().pop(), Some(payloads[0].clone()));
++            assert_eq!(cx.update(|_, cx| state.text(cx).to_string()), "text");
+             for (disabled, readonly) in [(true, false), (false, true)] {
+                 probe.update(&mut cx, |probe, cx| {
+                     probe.disabled = disabled;
+diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
+index dc492b0..b7b31a0 100644
+--- a/crates/component/src/input/input.rs
++++ b/crates/component/src/input/input.rs
+@@ -534,11 +534,9 @@ impl Input {
+     /// belong in app-owned state beside the input (e.g. `Attachment`s), never
+     /// inside it.
+     ///
+-    /// Known limit: on web `read_from_clipboard()` is `None`, so the handler
+-    /// is skipped there and the input inserts the plain text itself (a
+-    /// keyboard paste arrives through the platform input handler, a menu
+-    /// paste through the asynchronous clipboard read); image paste there
+-    /// needs `read_from_clipboard_async` and permission, out of scope here.
++    /// Receives items delivered by the platform input handler as well as
++    /// synchronous clipboard reads. An asynchronous menu read on web
++    /// still goes straight to the editor.
+     pub fn on_paste(
+         mut self,
+         handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
+@@ -1003,7 +1001,13 @@ impl RenderOnce for Input {
+             .children(overlays.floating)
+             .when_some(list_popup, |this, popup| popup.attach(this, cx))
+             .when_some(paste_handler, |this, handler| {
+-                this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {
++                let native = handler.clone();
++                this.capture_action(move |item: &gpui_base::input::PasteItem, window, cx| {
++                    if native(&item.0, window, cx) {
++                        cx.stop_propagation();
++                    }
++                })
++                .capture_action(move |_: &gpui_base::input::Paste, window, cx| {
+                     if let Some(clipboard) = cx.read_from_clipboard() {
+                         if handler(&clipboard, window, cx) {
+                             cx.stop_propagation();

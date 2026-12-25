@@ -18,7 +18,10 @@ To copy a prompt's text, hover over its row in the chat and click the copy butto
 
 A prompt can carry files, and one with files needs no text.
 
-- **Add them** by pasting an image, dropping files on the composer, or choosing `Attach files…` from the `+`'s menu. Images and filenames appear above your text. Use the × to remove a file before sending.
+Images and filenames appear above your text. Use the × to remove a file before sending.
+
+- **On desktop**, paste an image, drop files on the composer or choose `Attach files…` from the `+` menu.
+- **On iPhone or iPad**, tap `+` to [take a photo or choose photos from your library](../../guides/send-photos-on-iphone.md). To paste one or more copied photos, tap the photo suggestion above the keyboard. You can also touch and hold the message field and tap **Paste**.
 - **Any kind of file can go,** up to 100 MB, and at most 10 with a prompt.
 - **Each file is saved in the workspace's `.context/attachments/`,** and the agent is told where, so it can open it then or later. Git is told to ignore that folder.
 - **Images go in the prompt itself too,** up to 32 MB between them, and so does a text file up to 32 KB, so the agent sees them without opening anything.

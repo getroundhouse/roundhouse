@@ -49,6 +49,8 @@ impl<T> CallbackSlot<T> {
 
 pub(crate) use display::*;
 pub use platform::*;
+// Changed for Roundhouse: use the same conversion for photos picked in the app.
+pub use text_input::image_from_data;
 pub use window::set_status_bar_style;
 pub(crate) use window::*;
 

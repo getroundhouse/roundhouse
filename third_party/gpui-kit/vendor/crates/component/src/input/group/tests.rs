@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use super::*;
 use crate::input::{InputState, TextareaState};
 use gpui::{AppContext as _, TestAppContext};
@@ -267,6 +268,20 @@ mod interaction {
                     if ix < 2 { "" } else { "text" }
                 );
             }
+            // A platform paste supplies its own item. The clipboard still holds "text".
+            cx.update(|window, cx| {
+                let item = payloads[0].clone();
+                if multiline {
+                    let input = probe.read(cx).textarea.clone();
+                    input.update(cx, |state, cx| state.paste(item, window, cx));
+                } else {
+                    let input = probe.read(cx).input.clone();
+                    input.update(cx, |state, cx| state.paste(item, window, cx));
+                }
+            });
+            draw(&mut cx);
+            assert_eq!(received.borrow_mut().pop(), Some(payloads[0].clone()));
+            assert_eq!(cx.update(|_, cx| state.text(cx).to_string()), "text");
             for (disabled, readonly) in [(true, false), (false, true)] {
                 probe.update(&mut cx, |probe, cx| {
                     probe.disabled = disabled;

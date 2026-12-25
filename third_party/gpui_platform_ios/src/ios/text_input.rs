@@ -1,6 +1,6 @@
 use super::window::{IosWindowState, WindowReference};
 use gpui::{
-    Autocapitalize, PlatformInputHandler, TextInputAction, TextInputConfiguration,
+    Autocapitalize, ClipboardItem, Image, ImageFormat, PlatformInputHandler, TextInputAction, TextInputConfiguration,
     TextInputStateChange, px,
 };
 use objc2::rc::{Retained, Weak};
@@ -8,8 +8,8 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSArray, NSAttributedStringKey, NSComparisonResult, NSCopying, NSDictionary,
-    NSObjectNSDelayedPerforming, NSObjectProtocol, NSRange, NSString,
+    NSArray, NSAttributedStringKey, NSComparisonResult, NSCopying, NSData, NSDictionary,
+    NSObjectNSDelayedPerforming, NSObjectProtocol, NSRange, NSString, ns_string,
 };
 use objc2_ui_kit::*;
 use std::{
@@ -143,6 +143,27 @@ define_class!(
         fn can_become_first_responder(&self) -> bool {
             self.ivars().keyboard_desired.get()
                 && self.ivars().keyboard_eligible.get()
+        }
+
+        // Changed for Roundhouse: UIKit sends the keyboard's Paste command to
+        // the first responder. Querying availability must not read the clipboard.
+        #[unsafe(method(canPerformAction:withSender:))]
+        fn can_perform_action(&self, action: objc2::runtime::Sel, sender: Option<&AnyObject>) -> bool {
+            if action == sel!(paste:) {
+                self.isFirstResponder() && can_paste(&UIPasteboard::generalPasteboard())
+            } else {
+                // SAFETY: Forward UIKit's selector and sender unchanged to UIView.
+                unsafe { msg_send![super(self), canPerformAction: action, withSender: sender] }
+            }
+        }
+
+        #[unsafe(method(paste:))]
+        fn paste(&self, _sender: Option<&AnyObject>) {
+            self.edit(|handler| {
+                if let Some(item) = read_pasteboard(&UIPasteboard::generalPasteboard()) {
+                    handler.paste(item);
+                }
+            });
         }
 
         #[unsafe(method(resignFirstResponder))]
@@ -664,6 +685,49 @@ impl TextInputView {
     }
 }
 
+// Changed for Roundhouse: hasImages can be false for an HEIC photo, even
+// though the same public.image query used to read it finds it.
+fn can_paste(board: &UIPasteboard) -> bool {
+    let images = NSArray::from_slice(&[ns_string!("public.image")]);
+    // SAFETY: UIKit queries its responder on the main thread.
+    board.containsPasteboardTypes_inItemSet(&images, None) || unsafe { board.hasStrings() }
+}
+
+// Photos puts each selection in a separate item.
+// Asking for public.image across the whole set returns one representation
+// per matching item in order. The singular image and data APIs read only the first.
+pub(super) fn read_pasteboard(board: &UIPasteboard) -> Option<ClipboardItem> {
+    let mut entries = Vec::new();
+    if let Some(images) = board.dataForPasteboardType_inItemSet(ns_string!("public.image"), None) {
+        for data in images.iter() {
+            // Release decoded pixels before converting the next full-size photo.
+            if let Some(image) = objc2::rc::autoreleasepool(|_| image_from_data(&data)) {
+                entries.push(image.into());
+            }
+        }
+    }
+    // SAFETY: GPUI reads the non-atomic string on the main thread. Inputs
+    // without an image handler still need the alternate text.
+    if let Some(text) = unsafe { board.string() } {
+        entries.push(text.to_string().into());
+    }
+    (!entries.is_empty()).then_some(ClipboardItem { entries })
+}
+
+/// Changed for Roundhouse: the system photo picker and pasteboard offer the same encoded data.
+pub fn image_from_data(data: &NSData) -> Option<Image> {
+    let bytes = data.to_vec();
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some(Image::from_bytes(ImageFormat::Png, bytes));
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Some(Image::from_bytes(ImageFormat::Jpeg, bytes));
+    }
+    // UIKit can decode HEIC. A full-resolution photo as PNG can be tens of MB.
+    let jpeg = UIImage::imageWithData(data)?.jpeg_representation(0.9)?;
+    Some(Image::from_bytes(ImageFormat::Jpeg, jpeg.to_vec()))
+}
+
 fn native_rect(bounds: gpui::Bounds<gpui::Pixels>) -> CGRect {
     CGRect::new(
         CGPoint::new(f64::from(bounds.origin.x), f64::from(bounds.origin.y)),
@@ -804,6 +868,7 @@ pub(super) mod tests {
         reason = "called by the main-thread integration-test harness"
     )]
     pub(crate) fn native_protocol_smoke_test(main_thread: MainThreadMarker) {
+        photos_keep_their_order_and_only_paste_once();
         stale_native_objects_test(main_thread);
         let view = TextInputView::new(CGRect::ZERO, main_thread);
         let position = view.new_position(3);
@@ -971,6 +1036,40 @@ pub(super) mod tests {
         view.resignFirstResponder();
         assert!(view.ivars().keyboard_desired.get());
         window.setHidden(true);
+    }
+
+    // Changed for Roundhouse: exercise UIKit's multiple-item API without
+    // reading or replacing anything on the device's general pasteboard.
+    fn photos_keep_their_order_and_only_paste_once() {
+        let pixel = NSData::with_bytes(
+            b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;",
+        );
+        let image = UIImage::imageWithData(&pixel).unwrap();
+        let png = image.png_representation().unwrap();
+        let jpeg = image.jpeg_representation(0.8).unwrap();
+        let heic = image.heic_representation().unwrap();
+        let board = UIPasteboard::pasteboardWithUniqueName();
+        let as_png = ns_string!("public.png");
+        let as_jpeg = ns_string!("public.jpeg");
+        board.setData_forPasteboardType(&heic, ns_string!("public.heic"));
+        assert!(can_paste(&board));
+
+        let items = NSArray::from_retained_slice(&[
+            NSDictionary::<NSString, AnyObject>::from_slices(&[as_jpeg], &[&jpeg]),
+            NSDictionary::from_slices(&[as_png], &[&png]),
+            NSDictionary::from_slices(&[as_png, as_jpeg], &[&png, &jpeg]),
+            NSDictionary::from_slices(&[ns_string!("public.heic")], &[&heic]),
+        ]);
+        // SAFETY: The keys are UTIs and the values are encoded image data on the main thread.
+        unsafe { board.setItems(&items) };
+        let pasted = read_pasteboard(&board).unwrap();
+        let [gpui::ClipboardEntry::Image(first), gpui::ClipboardEntry::Image(second),
+            gpui::ClipboardEntry::Image(_), gpui::ClipboardEntry::Image(last)] = pasted.entries() else {
+            panic!("expected one image per pasteboard item");
+        };
+        assert_eq!(first.bytes, jpeg.to_vec());
+        assert_eq!(second.bytes, png.to_vec());
+        assert_eq!(last.format, ImageFormat::Jpeg);
     }
 
     fn stale_native_objects_test(main_thread: MainThreadMarker) {

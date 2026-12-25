@@ -13,7 +13,9 @@ IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo clippy -p mobile-ios --target aarch64-appl
 
 The UI tests tap what someone would tap. The app pairs and connects as it does on a phone, over TLS, to a hub that listens only on loopback, so no firewall asks. What only runs on a phone, such as the Keychain and the Camera app opening a link, is checked by hand.
 
-The Mac tests start with an image on GPUI's clipboard. To check the iOS pasteboard, copy a screenshot on an iPhone or iPad, touch and hold the composer and tap **Paste**. Send the image without typing and check that it appears in the chat.
+To check the camera on a phone, tap **+**, then **Take Photo**. Check that declining access leaves the draft intact. Allow camera access in Settings and try again. Retake a photo, accept it and check that it appears in the draft. Under **Choose Photos**, check that the system picker offers only the remaining places, that cancelling leaves the draft intact and that selecting several photos keeps their order.
+
+To check the iOS pasteboard, copy two photos in Photos, touch and hold the message field and tap **Paste**. Check that both appear once, in order. Copy a screenshot and tap the photo suggestion above the keyboard. Send the three images without typing and check that they appear in the chat.
 
 The gallery draws scenes from `tools/scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
 
@@ -138,7 +140,7 @@ From a checkout, `cargo run -p cli -- device pair` pairs with the checkout's own
 ## How it's put together
 
 - **The Rust binary is the app.** `ios/project.yml` describes an app whose only source is a stub, so that Xcode signs it, and its last build phase puts the Rust binary in the stub's place. XcodeGen makes the Xcode project from it on each build, and the project isn't kept.
-- **`ios/Info.plist` says what iOS should know before the app runs:** the `roundhouse` link scheme for pairing, why it reaches the local network, GPUI's scene delegate, the 120 Hz opt-in, which ways a phone and an iPad turn it, the launch colour, and that it uses no encryption App Store Connect needs documents for. Each has a comment.
+- **`ios/Info.plist` says what iOS should know before the app runs:** the `roundhouse` link scheme for pairing, why it reaches the local network and uses the camera and microphone, GPUI's scene delegate, the 120 Hz opt-in, which ways a phone and an iPad turn it, the launch colour, and that it uses no encryption App Store Connect needs documents for. Each has a comment.
 - **`ios/PrivacyInfo.xcprivacy` declares what App Store Connect asks of every app:** nothing collected, no tracking, and why it calls the file APIs Apple asks a reason for. A new dependency can call others, which `nm -u` on the binary shows.
 - **GPUI's iOS backend and its Apple text system are copies,** in `third_party/`, with Zed's font-kit, as `third_party/README.md` lists, through `[patch.crates-io]` in the root `Cargo.toml`. Each change is marked `Changed for Roundhouse`: asking the display for 120 Hz, reading images from the pasteboard, giving the keyboard a document range from an input that reports none, without which it never appears for the kit's inputs, drawing after the keyboard edits before saying where text is, so the box around a word autocorrect would replace covers the letter just typed, and loading a font whose traits iOS gives as booleans, as it does every face of Menlo, the code font.
 - **The icon is drawn in code, like the desktop's.** `look::phone_icon` draws it, and the gallery checks it against `ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, kept without an alpha channel, since App Store Connect refuses one with it.

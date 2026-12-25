@@ -535,11 +535,9 @@ impl Input {
     /// belong in app-owned state beside the input (e.g. `Attachment`s), never
     /// inside it.
     ///
-    /// Known limit: on web `read_from_clipboard()` is `None`, so the handler
-    /// is skipped there and the input inserts the plain text itself (a
-    /// keyboard paste arrives through the platform input handler, a menu
-    /// paste through the asynchronous clipboard read); image paste there
-    /// needs `read_from_clipboard_async` and permission, out of scope here.
+    /// Receives items delivered by the platform input handler as well as
+    /// synchronous clipboard reads. An asynchronous menu read on web
+    /// still goes straight to the editor.
     pub fn on_paste(
         mut self,
         handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
@@ -1004,7 +1002,13 @@ impl RenderOnce for Input {
             .children(overlays.floating)
             .when_some(list_popup, |this, popup| popup.attach(this, cx))
             .when_some(paste_handler, |this, handler| {
-                this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {
+                let native = handler.clone();
+                this.capture_action(move |item: &gpui_base::input::PasteItem, window, cx| {
+                    if native(&item.0, window, cx) {
+                        cx.stop_propagation();
+                    }
+                })
+                .capture_action(move |_: &gpui_base::input::Paste, window, cx| {
                     if let Some(clipboard) = cx.read_from_clipboard() {
                         if handler(&clipboard, window, cx) {
                             cx.stop_propagation();

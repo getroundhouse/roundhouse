@@ -9,8 +9,9 @@ use look::{ButtonKind, Type, Typeset as _};
 use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::agent_catalog::Resolved;
 use protocol::client::sessions::{SessionConfigure, SessionSelect};
-use protocol::model::Session;
+use protocol::model::{AgentDescription, Session};
 
+use super::photos::PhotoSource;
 use super::view::ChatView;
 use crate::chrome::TAPPED;
 
@@ -29,7 +30,7 @@ impl ChatView {
 
     pub(super) fn settings_row(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(session) = self.shown.as_ref().map(|shown| &shown.session) else { return Vec::new() };
-        let mut row: Vec<AnyElement> = self.plus_menu(session, cx).into_iter().collect();
+        let mut row = vec![self.plus_menu(session, cx)];
         let status = self.models.status_for_session(&self.hub, session, &self.workspace.provider, cx);
         let picker = status.unwrap_or_else(|| {
             let models = self.chat_models(session);
@@ -49,20 +50,34 @@ impl ChatView {
         row
     }
 
-    fn plus_menu(&self, session: &Session, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.feed.snapshot().agents().of(session.agent)?.plan_mode()?;
+    fn plus_menu(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
+        let has_plan = self.feed.snapshot().agents().of(session.agent).and_then(AgentDescription::plan_mode).is_some();
         let (this, planning) = (cx.weak_entity(), session.mode.plan);
         let button = look::icon_button("composer-menu", ButtonKind::Borderless, TAPPED, IconName::Plus)
-            .accessibility_label(plan_mode::LABEL)
+            .accessibility_label("More options")
             .menu(Anchor::BottomLeft, move |menu, _, _| {
+                let photo = |label, icon: IconName, source| {
+                    let this = this.clone();
+                    look::menu_row(label).icon(icon).on_choose(move |_, cx| {
+                        let _ = this.update(cx, |chat, cx| chat.pick_photos(source, cx));
+                    })
+                };
+                let menu = menu.row(photo("Take Photo", IconName::Camera, PhotoSource::Camera)).row(photo(
+                    "Choose Photos",
+                    IconName::Images,
+                    PhotoSource::Library,
+                ));
+                if !has_plan {
+                    return menu;
+                }
                 let this = this.clone();
                 let row =
                     look::menu_row(plan_mode::LABEL).icon(IconName::Map).chosen(planning).on_choose(move |_, cx| {
                         let _ = this.update(cx, |chat, cx| chat.plan(!planning, cx));
                     });
-                menu.row(row)
+                menu.separator().row(row)
             });
-        Some(button.into_any_element())
+        button.into_any_element()
     }
 
     fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {

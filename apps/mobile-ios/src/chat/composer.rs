@@ -14,8 +14,13 @@ use super::view::{ChatView, Shown};
 use crate::chrome::TAPPED;
 
 impl ChatView {
+    fn waiting_to_send(&self) -> bool {
+        self.shown.as_ref().is_none_or(|shown| shown.selecting || shown.picking_photos.is_some())
+            || self.kept.restoring()
+    }
+
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selecting() || self.kept.restoring() || self.submit_goal(window, cx) {
+        if self.waiting_to_send() || self.submit_goal(window, cx) {
             return;
         }
         let Some(Shown { transcript, session, .. }) = &self.shown else { return };
@@ -110,7 +115,7 @@ impl ChatView {
         let send = || {
             look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
                 .accessibility_label("Send")
-                .off(self.shown.is_none() || self.selecting() || self.kept.restoring())
+                .off(self.waiting_to_send())
                 .on_click(cx.listener(|chat, _, window, cx| chat.send_tapped(window, cx)))
         };
         if !working {
