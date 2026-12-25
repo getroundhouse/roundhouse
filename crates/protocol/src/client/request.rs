@@ -88,8 +88,6 @@ pub trait Client {
     fn proposal_reply(request: proposals::ProposalReply) -> Proposal;
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_another_round(request: proposals::ProposalAnotherRound) -> Proposal;
-    #[call(stream = independent, retry = safe)]
-    fn proposal_revisions_read(request: proposals::ProposalRevisionsRead) -> proposals::ProposalRevisions;
 
     #[call(stream = independent, retry = durable(client_msg_id, id))]
     fn session_prompt(request: agent::SessionPrompt) -> agent::PromptRecorded;

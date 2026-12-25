@@ -1,30 +1,36 @@
-use std::time::Instant;
-
-use protocol::client::proposals::{HISTORY_TIMEOUT, PageLimit, ProposalRef, ProposalsClient, RevisionsOutcome};
+use protocol::client::proposals::{PageLimit, ProposalRef, ProposalsClient, RevisionsOutcome};
 use protocol::model::{Proposal, RevisionNumber};
-use rrpc::Error;
+use rrpc::PendingQuery;
+use rrpc_runtime::Limits;
 
-use crate::{Hub, Reply};
+use crate::Hub;
 
 impl Hub {
-    /// Read earlier revisions of the proposal listed in the chat (see `docs/reference/layout.md`).
-    /// Pass the same record for every page. Start over after a change or reconnect.
+    /// Read earlier revisions of the proposal listed in the chat. Dropping the query cancels it.
+    /// Pass the same record for every page. Discard earlier pages on a change, reconnect or loss of access.
     pub fn proposal_revisions(
         &self,
         proposal: &Proposal,
         from: RevisionNumber,
         limit: PageLimit,
-    ) -> Reply<RevisionsOutcome> {
-        let deadline = Instant::now() + HISTORY_TIMEOUT;
+    ) -> rrpc::Result<PendingQuery<RevisionsOutcome>> {
+        let client: ProposalsClient = self.client();
         let chat = proposal.session_id.clone();
         let proposal = ProposalRef::from(proposal);
-        self.start_read(move |connection| {
-            let client = connection.application_client::<ProposalsClient>().ok_or(Error::Unsupported)?;
-            let call = client.revisions(proposal.clone(), from, limit);
-            let answer = call.until(deadline).enqueue()?.wait()?;
+        let call = client.revisions(proposal.clone(), from, limit);
+        let method = *call.method()?;
+        Ok(call.enqueue()?.map(move |answer| {
+            let answer = answer?;
             answer.validate(&proposal, &chat, from, limit)?;
+            if matches!(answer, RevisionsOutcome::Found(_)) {
+                let limits = Limits {
+                    frame_bytes: usize::try_from(limit.bytes.get()).unwrap_or(usize::MAX),
+                    ..Limits::default()
+                };
+                limits.check_reply(method, &answer)?;
+            }
             Ok(answer)
-        })
+        }))
     }
 }
 
@@ -32,33 +38,22 @@ impl Hub {
 mod tests {
     use std::num::NonZeroU32;
 
-    use protocol::attachment::{Attachment, MediaType};
-    use protocol::client::proposals::History;
+    use protocol::client::proposals::{HISTORY_TIMEOUT, History};
     use protocol::client::v7::ClientToHub;
-    use protocol::event::LinkedImage;
     use protocol::model::Rev;
+    use rrpc::Error;
 
     use super::*;
-    use crate::ClientError;
     use crate::client::queries::{Peer, Query, control_pipe};
 
-    #[test]
-    fn a_mismatched_or_incomplete_page_cannot_be_used_or_retried_on_the_companion() {
-        let (connection, heard) = control_pipe("device");
+    #[tokio::test]
+    async fn a_mismatched_or_incomplete_page_cannot_be_used() {
+        let (connection, _heard) = control_pipe("device");
         let (send, checks) = flume::unbounded();
         connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!()).unwrap();
         let hub = Hub::caught_up_on(&connection);
         let mut proposal = protocol::fixtures::proposal("p");
-        let mut first = proposal.current.clone();
-        first.images.push(LinkedImage {
-            address: "map.svg".into(),
-            attachment: Attachment {
-                id: "map".into(),
-                name: "map.svg".into(),
-                media_type: MediaType::Svg,
-                size_bytes: 6,
-            },
-        });
+        let first = proposal.current.clone();
         proposal.current.number = RevisionNumber(2);
         proposal.rev = Rev::new(42);
         let at = ProposalRef::from(&proposal);
@@ -69,19 +64,16 @@ mod tests {
             items: vec![first],
             next: Some(at.number),
         };
-        let read = |outcome: rrpc::Result<RevisionsOutcome>| {
+        let read = async |outcome: rrpc::Result<RevisionsOutcome>, limit| {
             let from = RevisionNumber::FIRST;
-            let before = Instant::now();
-            let pending = hub.proposal_revisions(&proposal, from, limit);
-            let after = Instant::now();
-            let Query { request, respond } = checks.recv_timeout(HISTORY_TIMEOUT).unwrap();
+            let pending = hub.proposal_revisions(&proposal, from, limit).unwrap();
+            let Query { request, respond } = checks.try_recv().unwrap();
             assert_eq!(request.method.name, "Proposals.revisions");
             assert_eq!(request.method.kind, rrpc::Kind::Query);
             assert_eq!(request.method.timeout, Some(HISTORY_TIMEOUT));
-            assert!((before + HISTORY_TIMEOUT..=after + HISTORY_TIMEOUT).contains(&request.deadline.unwrap()));
             assert_eq!(request.input, rrpc::encode((&at, from, limit)).unwrap());
             respond.send(outcome.and_then(rrpc::encode)).unwrap();
-            pending.wait()
+            pending.await
         };
 
         for proposal in [
@@ -90,14 +82,17 @@ mod tests {
             ProposalRef { rev: Rev::new(43), ..at.clone() },
         ] {
             let bad = History { proposal, ..page.clone() };
-            assert!(matches!(read(Ok(RevisionsOutcome::Found(bad))), Err(ClientError::Rpc(Error::Malformed))));
+            assert_eq!(read(Ok(RevisionsOutcome::Found(bad)), limit).await, Err(Error::Malformed));
         }
         let wrong_chat = History { session_id: "another".into(), ..page.clone() };
-        assert!(matches!(read(Ok(RevisionsOutcome::Found(wrong_chat))), Err(ClientError::Rpc(Error::Malformed))));
+        assert_eq!(read(Ok(RevisionsOutcome::Found(wrong_chat)), limit).await, Err(Error::Malformed));
         let bad = History { next: None, ..page.clone() };
-        assert!(read(Ok(RevisionsOutcome::Found(bad))).is_err());
-        assert!(read(Err(Error::Unsupported)).unwrap_err().is_unsupported());
-        assert_eq!(read(Ok(RevisionsOutcome::Found(page.clone()))).unwrap(), RevisionsOutcome::Found(page));
-        assert!(!heard.try_iter().any(|r| matches!(r, protocol::client::ClientRequest::ProposalRevisionsRead(_))));
+        assert_eq!(read(Ok(RevisionsOutcome::Found(bad)), limit).await, Err(Error::Malformed));
+        let found = RevisionsOutcome::Found(page);
+        let tiny = PageLimit { bytes: NonZeroU32::MIN, ..limit };
+        assert_eq!(read(Ok(found.clone()), tiny).await, Err(Error::TooLarge));
+        for outcome in [Ok(found), Ok(RevisionsOutcome::Missing), Err(Error::Unsupported), Err(Error::Unauthorized)] {
+            assert_eq!(read(outcome.clone(), limit).await, outcome);
+        }
     }
 }

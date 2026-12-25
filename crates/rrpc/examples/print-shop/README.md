@@ -85,8 +85,6 @@ The test drives the disconnect explicitly. A host can use [the reconnect loop](.
 
 Start with [the service declarations](src/catalog.rs), [handlers](tests/consumer/shop.rs) and [callers](tests/consumer/rename.rs). A direct `.await` makes one attempt, which may still take effect after a timeout or disconnect. The desk can confirm an order entered its queue. Only the press can confirm it printed a page.
 
-On a dedicated blocking thread, use `call.until(deadline).enqueue()?.wait()` as in [the proposal history read](../../../client-core/src/client/proposals.rs). Keep `wait()` off the UI and executor threads.
-
 The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query and a command reply over Iroh and stdio. See what frees the single call slot and what each side waits for during shutdown.
 
 | Roundhouse use case | Example | What to copy |
@@ -103,6 +101,8 @@ The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query 
 [Project rename](../../../hub/src/server/projects/service.rs) also checks that a variable-size reply will fit before committing. It passes the caller's deadline to the local writer.
 
 ## Reads and subscriptions
+
+[Proposal history](../../../client-core/src/client/proposals.rs) admits an independent query and validates the page as the caller awaits it. The caller discards earlier pages on a change, reconnect or loss of access.
 
 | Roundhouse use case | Example | What to copy |
 |---|---|---|

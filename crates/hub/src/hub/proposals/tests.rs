@@ -1,9 +1,8 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::client::proposals::{ProposalRevisions, ProposalRevisionsRead};
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::LinkedImage;
 use protocol::fixtures;
-use protocol::model::{Proposed, RevisionNumber, ToolUseId};
+use protocol::model::{Proposed, ToolUseId};
 use protocol::worker::{Propose, WorkerAsk};
 
 use crate::attachment_files::FileFor;
@@ -98,21 +97,6 @@ async fn a_chat_reads_its_own_proposals_and_not_anothers() {
 
     assert_eq!(read, made);
     assert_eq!(refused.code, ErrorCode::NotFound);
-}
-
-#[tokio::test]
-async fn a_proposals_revisions_are_read_at_least_one_and_at_most_the_most_at_a_time() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
-    let id = made.id.clone();
-    let read = |limit| ProposalRevisionsRead { id: id.clone(), from: RevisionNumber::FIRST, limit };
-
-    let none_asked = hub.proposal_revisions(read(0)).await.unwrap();
-    let unknown = ProposalRevisionsRead { id: "nothing".into(), ..read(1) };
-
-    assert_eq!(none_asked, ProposalRevisions { revisions: vec![made.current], newest: RevisionNumber::FIRST });
-    assert_eq!(hub.proposal_revisions(unknown).await.unwrap_err().code, ErrorCode::NotFound);
 }
 
 #[tokio::test]
