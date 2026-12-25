@@ -12,9 +12,9 @@ dependencies = [
 ]
 
 [dependency-groups]
-# What making an export needs: NVIDIA's NeMo, from 3.0.0 on, the first release that loads the unified checkpoint.
+# NeMo 3.1.0 traces the pointwise layers as matrix multiplies for ONNX quantization.
 nemo = [
-    "nemo-toolkit[asr]==3.0.0",
+    "nemo-toolkit[asr]==3.1.0",
     "onnx==1.23.2",
     "onnxscript==0.7.2",
     "torch==2.15.0",
