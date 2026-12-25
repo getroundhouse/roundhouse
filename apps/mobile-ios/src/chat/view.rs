@@ -60,6 +60,7 @@ pub(crate) struct ChatView {
 pub(super) struct Shown {
     pub(super) session: Session,
     pub(super) selecting: bool,
+    pub(super) picking_photos: Option<Task<()>>,
     pub(super) transcript: Entity<Transcript>,
     pub(super) todos: Option<TodoList>,
     pub(super) goal: client_ui::goals::Bar,
@@ -253,7 +254,16 @@ impl ChatView {
         steps.sync(todos.as_ref());
         let mut goal = client_ui::goals::Bar::default();
         goal.sync(&records, &session, self.hub.round());
-        self.shown = Some(Shown { session, selecting: false, transcript, todos, steps, goal, _events: events });
+        self.shown = Some(Shown {
+            session,
+            selecting: false,
+            picking_photos: None,
+            transcript,
+            todos,
+            steps,
+            goal,
+            _events: events,
+        });
         if let Some((id, proposal)) = self.pending_proposal.take() {
             self.open_linked_proposal(id, proposal, cx);
         }

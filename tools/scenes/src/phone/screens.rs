@@ -116,14 +116,6 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Type("And show it in Home too, in the same colours."),
         ],
     },
-    Screen {
-        name: "chat-paste",
-        hub: Hub::Holds(worlds::hub),
-        steps: &[
-            Step::OpenChat(worlds::FOCUS_ROW),
-            Step::PasteScreenshot { caption: "How can we make this easier to read?" },
-        ],
-    },
     Screen { name: "chat-working", hub: Hub::Holds(worlds::working), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "chat-steering",

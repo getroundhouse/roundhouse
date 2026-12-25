@@ -1,4 +1,5 @@
 use super::changes::CHANGES;
+use super::photo_screens::PHOTOS;
 use super::question_screens::QUESTIONS;
 use super::screens::{Device, ON_AN_IPAD, SCREENS, Screen};
 use super::voice_screens::VOICE;
@@ -6,6 +7,7 @@ use super::voice_screens::VOICE;
 pub(crate) fn screens() -> impl Iterator<Item = (&'static Screen, Device)> {
     SCREENS
         .iter()
+        .chain(PHOTOS)
         .chain(QUESTIONS)
         .chain(CHANGES)
         .chain(VOICE)

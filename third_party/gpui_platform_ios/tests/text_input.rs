@@ -23,6 +23,9 @@ mod window {
     pub(crate) struct IosWindowState;
 
     impl IosWindowState {
+        // Changed for Roundhouse: the protocol fixture has no window to draw.
+        pub(crate) fn draw_now(&self) {}
+
         pub(crate) fn with_input_handler<R>(
             &self,
             _callback: impl FnOnce(&mut PlatformInputHandler) -> R,

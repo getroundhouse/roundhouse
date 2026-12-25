@@ -49,6 +49,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Find out why a chat stopped](guides/chat-diagnostics.md) by checking what happened to your prompt
 - [Restart with fresh context](guides/restart-with-fresh-context.md) when the model keeps refusing a request
 - [Steer or queue while it works](guides/steer-or-queue.md): send a prompt now, or for when the agent finishes
+- [Send photos from an iPhone or iPad](guides/send-photos-on-iphone.md) with the camera, photo picker or clipboard
 - [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your computer
 - [Talk with the agent](guides/talk-with-the-agent.md): out loud, hearing it answer, while it goes on working
 - [Answer its questions](guides/answer-its-questions.md): questions, and approvals in plan mode

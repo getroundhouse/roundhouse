@@ -1,4 +1,4 @@
-use client_core::{DraftChange, Drafts, FilesFor, KeptDraft, ReadBack};
+use client_core::{DraftChange, Drafts, FileToSend, FilesFor, KeptDraft, NotAttached, ReadBack};
 use client_ui::attached::{self, Attachments};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{ClipboardEntry, ClipboardItem, Context};
@@ -40,16 +40,30 @@ impl Kept {
 
 impl ChatView {
     pub(super) fn paste(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
+        let files = item.entries().iter().filter_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(attached::pasted_image(image.clone())),
+            ClipboardEntry::String(_) | ClipboardEntry::ExternalPaths(_) => None,
+        });
+        self.attach(files, cx)
+    }
+
+    pub(super) fn space_for_files(&self) -> usize {
+        MAX_PER_PROMPT.saturating_sub(self.kept.missing.len() + self.kept.files.len())
+    }
+
+    pub(super) fn attach(
+        &mut self,
+        files: impl Iterator<Item = Result<FileToSend, NotAttached>>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let mut handled = false;
-        for entry in item.entries() {
-            let ClipboardEntry::Image(image) = entry else { continue };
+        for file in files {
             handled = true;
-            if self.kept.missing.len() + self.kept.files.len() >= MAX_PER_PROMPT {
+            if self.space_for_files() == 0 {
                 self.say(&PromptProblem::TooManyFiles.to_string(), cx);
                 break;
             }
-            let file = attached::pasted_image(image.clone()).map_err(|e| e.to_string());
-            if let Err(problem) = file.and_then(|file| self.kept.files.add(file)) {
+            if let Err(problem) = file.map_err(|e| e.to_string()).and_then(|file| self.kept.files.add(file)) {
                 self.say(&problem, cx);
             }
         }

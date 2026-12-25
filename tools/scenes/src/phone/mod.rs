@@ -3,6 +3,7 @@ mod catalog;
 mod changes;
 mod drawer;
 mod microphones;
+mod photo_screens;
 mod question_screens;
 mod screens;
 mod voice_screens;
