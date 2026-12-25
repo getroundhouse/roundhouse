@@ -64,6 +64,13 @@ impl Commands {
     pub fn finished(&self) -> flume::Receiver<()> {
         self.0.finished()
     }
+
+    /// Whether anyone still holds a pending [`Self::finished`] receiver. Quit can also be
+    /// waiting for drafts or app tasks, so a pending Quit alone can't show it kept this wait.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn has_waiter(&self) -> bool {
+        self.0.state.lock().waiting.iter().any(|done| !done.is_disconnected())
+    }
 }
 
 /// Ends a started call however its thread ends, even by panicking, or by never starting, in the count it began in.
@@ -301,11 +308,15 @@ mod tests {
             let _ = wait.recv();
             Ok(5)
         });
+        drop(client.commands().finished());
+        assert!(!client.commands().has_waiter());
         let finished = client.commands().finished();
 
+        assert!(client.commands().has_waiter());
         assert!(finished.try_recv().is_err(), "the call is still under way");
         go.send(()).unwrap();
         finished.recv_timeout(waiting::LIMIT).unwrap();
+        assert!(!client.commands().has_waiter());
         assert_eq!(reply.answer.recv_timeout(waiting::LIMIT).unwrap().unwrap(), 5);
     }
 

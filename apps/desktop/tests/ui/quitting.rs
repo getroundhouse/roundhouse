@@ -5,6 +5,7 @@ use std::task::{Context, Waker};
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
+use protocol::client::ClientRequest;
 use protocol::model::SessionStatus;
 use test_hub::{Asked, HeldList, TestHub};
 
@@ -36,14 +37,34 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     let asked = test_hub.asked();
     let mut ui = open_on_the_chat(cx, &test_hub, &chat);
     let hub = ui.view().hub().clone();
+    let prompt = test_hub.wire().hold(|request| matches!(request, ClientRequest::SessionSubmit(_)));
+    ui.allow_quit_to_finish();
+    let tasks = ui.cx.read(desktop::app_tasks).unwrap();
     ui.paste_text("say:hi");
+    assert!(!hub.commands().has_waiter());
 
     // Straight after, with nothing let run in between.
     ui.cx.update_window(ui.handle, |_, window, cx| window.press("enter", cx)).unwrap();
-    ui.cx.update(gpui_kit::App::shutdown);
+    let wait = ui.cx.update(desktop::app::native_quit);
 
-    // The app's threads end once it has quit, so nothing it started may still be under way.
+    // Drive the callback ourselves so GPUI's shutdown limit can't cut off the held prompt.
+    tasks.handle().block_on(async {
+        let mut wait = std::pin::pin!(wait);
+        tokio::select! {
+            biased;
+            () = &mut wait => panic!("Quit finished while the prompt was held"),
+            () = waiting::task::wait("Quit to start waiting and the prompt to reach the wire", || {
+                tasks.wait_started() && prompt.held() == 1
+            }) => {}
+        }
+        assert!(hub.is_sending(&chat));
+        assert!(hub.commands().has_waiter(), "Quit didn't wait for the prompt command");
+        prompt.let_go();
+        waiting::task::for_signal("native Quit", wait).await;
+    });
+
     assert!(hub.commands().finished().try_recv().is_ok(), "quitting didn't wait for the prompt");
+    assert_eq!(asked.count("session_submit"), 1);
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:hi"));
 }
 
@@ -56,11 +77,13 @@ fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
     ui.input("half");
     ui.view().drafts().flushed().recv().unwrap();
     assert_eq!(last_draft_text(&asked).as_deref(), Some("half"));
+    assert_eq!(asked.command_drains(), 0);
     ui.input(" a thought");
 
     // Straight after, with nothing let run in between.
     ui.cx.update(gpui_kit::App::shutdown);
 
+    assert_eq!(asked.command_drains(), 1, "native shutdown must run the registered Quit callback");
     assert_eq!(
         last_draft_text(&asked).as_deref(),
         Some("half a thought"),
