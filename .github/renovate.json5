@@ -92,20 +92,12 @@
       ],
     },
     {
-      description: [
-        "A breaking update, by Cargo's rules, waits for approval: many of our crates are the version GPUI uses, so one",
-        "can't move on its own, and most need code changes.",
-      ],
-      matchManagers: [
-        'cargo',
-      ],
-      matchUpdateTypes: [
-        'major',
-        'minor',
-        'patch',
-      ],
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['major', 'minor', 'patch'],
       matchIsBreaking: true,
-      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        '> [!WARNING]\n> This is a breaking Cargo update. Check whether GPUI also uses this crate and whether both need to move together.',
+      ],
     },
     {
       description: [
@@ -159,18 +151,15 @@
       ],
     },
     {
-      description: [
-        'The crate reads the packages vpk makes, so both are pinned to one version. The updater delivers every later',
-        "fix, and a broken one can't be fixed by an update, so it waits for approval.",
-      ],
+      description: 'The Velopack crate reads the packages vpk makes, so both are pinned to one version.',
       matchPackageNames: [
         'velopack',
         'vpk',
       ],
       groupName: 'Velopack',
       groupSlug: 'velopack',
-      dependencyDashboardApproval: true,
       prBodyNotes: [
+        "Check that the updater can still install the next release. A broken updater can't deliver its own fix.",
         "> [!WARNING]\n> Move `zip` in `Cargo.toml` to the version this Velopack uses, so `Cargo.lock` holds one copy. Velopack 1.2.161 is on zip 8, and zip 9 fixes advisories that #3521 would have taken alone. In zip 9, `name()` returns a `Result`, so `crates/browser/src/unpacking/archive.rs` needs `entry.name()?.into_owned()`. Once both are on zip 9, remove this note from `.github/renovate.json5`.",
       ],
     },
@@ -247,7 +236,7 @@
       groupSlug: 'ci',
     },
     {
-      description: "Ghostty's build needs the Zig its release was written for, so a new Zig waits for approval.",
+      description: "Review Zig minor and major releases separately because Ghostty needs a compatible compiler.",
       matchDepNames: [
         'ziglang/zig',
       ],
@@ -255,39 +244,26 @@
         'minor',
         'major',
       ],
-      dependencyDashboardApproval: true,
       prBodyNotes: [
         "> [!WARNING]\n> Ghostty's build script needs the Zig its release was written for. Check that the pinned `libghostty-vt` builds with this one, and change the Zig that `AGENTS.md`, `README.md` and `Cargo.toml` name with it, before merging.",
       ],
     },
     {
-      description: [
-        'libghostty-vt is pinned to the commit of its bindings that builds the Ghostty it needs, which Cargo.toml',
-        'names, so a newer commit waits for approval.',
-      ],
+      description: 'Cargo.toml names the Ghostty release the pinned bindings build.',
       matchDepNames: [
         'libghostty-vt',
       ],
-      dependencyDashboardApproval: true,
       prBodyNotes: [
         '> [!WARNING]\n> This moves the bindings to their newest commit, which may build another Ghostty, with another Zig. Check which before merging.',
       ],
     },
     {
-      description: [
-        'Every action is pinned to the commit of an exact version, so a new commit for the same version means its tag',
-        'was moved, which is how a compromised action reaches the repos that use it. It waits for approval.',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['action'],
+      matchUpdateTypes: ['digest'],
+      prBodyNotes: [
+        '> [!WARNING]\n> This action tag now points to a different commit. A moved tag can indicate a compromise. Verify the new commit with the publisher before merging.',
       ],
-      matchManagers: [
-        'github-actions',
-      ],
-      matchDepTypes: [
-        'action',
-      ],
-      matchUpdateTypes: [
-        'digest',
-      ],
-      dependencyDashboardApproval: true,
     },
     {
       description: 'A new version of an action waits three days too, for someone to notice a bad one.',
@@ -309,7 +285,7 @@
       description: [
         "The owner publishes zlangbert/homelab-ci-action for the Studio's CI, so there's no stranger's release to wait",
         "three days on. A new version gets a separate PR on the next run, rather than going in Monday's PR for the other",
-        'actions. Its tag moving still waits for approval, as the rule above has it.',
+        'actions. The warning for a moved tag still applies.',
       ],
       matchPackageNames: [
         'zlangbert/homelab-ci-action',
@@ -384,17 +360,17 @@
       ],
     },
     {
-      description: 'A changed checksum for the same NASM release needs investigation before CI runs it.',
       matchDepNames: ['netwide-assembler/nasm'],
       matchUpdateTypes: ['digest'],
-      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        '> [!WARNING]\n> The Windows x64 ZIP checksum changed for the same NASM version. Verify the archive with NASM and investigate why it changed before merging.',
+      ],
     },
     {
       description: "The file icons are made from Catppuccin's release by a script, which checks it against a pinned checksum.",
       matchDepNames: [
         'catppuccin/vscode-icons',
       ],
-      dependencyDashboardApproval: true,
       prBodyNotes: [
         "> [!WARNING]\n> This changes only `VERSION`. Set `INTEGRITY` in `tools/file-icons/update.py` to the new release's, run the script, then `cargo test -p look` and accept the gallery's screens if the icons look different, before merging.",
       ],
