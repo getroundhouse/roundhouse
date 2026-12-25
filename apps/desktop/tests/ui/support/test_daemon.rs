@@ -42,7 +42,7 @@ impl TestDaemon {
 
     /// [`hub_environment`] gives `environment` with what a test adds.
     pub(crate) fn in_environment(environment: &WholeEnvironment) -> Self {
-        super::client_key::keep_this_processs_client_key_apart();
+        local_hub::use_test_keys();
         let dir = process::testing::tmp_dir("ahui-");
         let root = dir.path();
         process::testing::repository_with_a_commit(&root.join("repo"));

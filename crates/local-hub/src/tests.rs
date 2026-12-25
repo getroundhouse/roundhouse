@@ -8,6 +8,7 @@ use process::testing::{Shipped, files_under};
 use protocol::paths::{DaemonFiles, daemon_version_line, worker_file, worker_version_line};
 
 use super::*;
+pub(super) use crate::use_test_keys;
 
 pub(super) const VERSION: &str = "abc123";
 
@@ -29,15 +30,6 @@ pub(super) fn paths_in(dir: &Path) -> Paths {
         _ => None,
     })
     .unwrap()
-}
-
-/// Keys made for the tests, not the user's, set once for the process.
-pub(super) fn use_test_keys() {
-    static KEYS: std::sync::Once = std::sync::Once::new();
-    KEYS.call_once(|| {
-        let keys = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-        crate::use_client_keys(crate::ClientKeys::in_file_at(keys.path().join("cli.key")));
-    });
 }
 
 /// Installs `script` as the daemon in a folder `name` of `dir`, through a rename, as an update replaces it.

@@ -7,8 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Starting a hub in an environment a test gives it, and keeping each hub started for the test to stop.
-testing = ["dep:rrpc", "dep:rrpc-iroh", "dep:rrpc-runtime"]
+# A test's client key, hub environment and record of hubs to stop.
+testing = ["process/testing", "dep:rrpc", "dep:rrpc-iroh", "dep:rrpc-runtime"]
 
 [dependencies]
 client-core.workspace = true

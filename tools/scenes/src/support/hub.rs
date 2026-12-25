@@ -28,6 +28,8 @@ pub fn install_a_service(paths: &Paths, at: &Path) -> Definition {
 /// the app shows it when it can't start one.
 #[expect(clippy::unwrap_used, reason = "a broken fixture must fail the test")]
 pub fn hub_source(runtime: &tokio::runtime::Handle, dir: &Path, version: &'static str, number: u64) -> HubSource {
+    // Even a window on a direct connection can switch to a paired hub.
+    local_hub::use_test_keys();
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(dir.join("home").to_string_lossy().into_owned()),
         protocol::paths::ENV_WORKSPACES => Some(dir.join("workspaces").to_string_lossy().into_owned()),
