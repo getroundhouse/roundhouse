@@ -266,11 +266,13 @@ pub(in super::super) fn reloaded(hub: &TestHub) {
 fn connections(agent: AgentKind) -> TestHub {
     let hub = codex_hub();
     context_in(&hub);
-    if agent == AgentKind::Codex {
-        on_codex(&hub);
-    }
+    // on_codex connects the worker. If it acknowledges a server update after we report a failure,
+    // the hub can schedule a retry for the end of the turn.
     for name in ["Figma", "Linear", "Notion"] {
         hub.tool_servers().add(&named(name, tool_server(&name.to_lowercase())));
+    }
+    if agent == AgentKind::Codex {
+        on_codex(&hub);
     }
     hub.update_session(&hub.last_session_id().unwrap(), |session| {
         session.agent = agent;
