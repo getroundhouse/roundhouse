@@ -9,6 +9,9 @@ use spec_screens::{PHONE, report};
 
 use super::components::{self, SHEETS};
 
+// Each phone runtime uses four file descriptors on macOS. Leave room for the other UI tests under the 256 limit.
+const MAX_SCREEN_WORKERS: usize = 12;
+
 fn names() -> impl Iterator<Item = &'static str> {
     let screens = mobile().map(|screen| screen.name);
     screens.chain(SHEETS.iter().map(|sheet| sheet.name))
@@ -24,7 +27,8 @@ fn every_phone_screen_looks_as_approved() {
     look::preload_highlighting();
     let all: Vec<Work> = mobile().map(Work::Screen).chain(SHEETS.iter().map(Work::Sheet)).collect();
     let next = AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get).min(all.len().max(1));
+    let available = std::thread::available_parallelism().map_or(4, usize::from);
+    let workers = available.min(MAX_SCREEN_WORKERS).min(all.len().max(1));
     let mut per_item: Vec<Vec<String>> = vec![Vec::new(); all.len()];
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
