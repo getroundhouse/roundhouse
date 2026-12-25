@@ -89,7 +89,7 @@ Codex can return a session ID from `exec_command` while the command is still run
 
 ## After a CLI upgrade
 
-Renovate can propose a new Claude Code, Codex or Antigravity release on any run. The [refresh workflow](../../.github/workflows/agent-update.yml) uses [`agents-managed-sync`](../../tools/agents-managed-sync/) to read the proposed version and regenerate the platform entries from the publisher. It runs the tests for both the tool and [`agents-managed`](../../crates/agents-managed/). [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the result to the same branch. GitHub queues the PR once the required checks pass.
+Renovate can propose a new Claude Code, Codex or Antigravity release on any run. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) validates the proposed version and passes it to [`agents-managed-sync`](../../tools/agents-managed-sync/) to regenerate the platform entries from the publisher. It runs the tests for both the tool and [`agents-managed`](../../crates/agents-managed/). [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the result to the same branch. GitHub queues the PR once the required checks pass.
 
 If the publisher hasn't released every platform yet, rerun the failed refresh when they're available. If the update needs a fix, push it to the same PR. Turn off auto-merge first if you want to review the result before it queues. The refresh workflow skips pushes by people, so [refresh the packages locally](../decisions/agent-cli-version.md#changing-a-pin) if the manifest still needs updating.
 

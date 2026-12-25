@@ -74,7 +74,8 @@ jobs:
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
-            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools');
+            const isRustSetup = (p) => p === 'tools/ci/setup-rust.sh' || p === 'tools/ci/rustup.json';
+            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools') || isRustSetup(p);
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -534,7 +535,7 @@ jobs:
           sticky_cache: |
             rustup
             zig
-      - run: .github/mac-tools/rust.sh
+      - run: tools/ci/setup-rust.sh
       - run: .github/mac-tools/zig.sh
       - run: .github/mac-tools/nextest.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com

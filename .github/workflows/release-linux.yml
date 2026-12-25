@@ -41,33 +41,19 @@ jobs:
         nasm
         build-essential ca-certificates curl git jq
         zstd xz-utils
-      # renovate: datasource=github-tags depName=rust-lang/rustup
-      RUSTUP_VERSION: 1.29.3
     steps:
       # Before the checkout, which needs git for the history.
       - name: Install what the build needs
         run: |
           apt-get update -qq
           xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
-      - name: Install rustup
-        run: |
-          case "$(uname -m)" in
-            x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
-            aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
-          esac
-          init="$RUNNER_TEMP/rustup-init"
-          curl -sSf -o "$init" \
-            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init"
-          echo "$sum  $init" | sha256sum -c -
-          chmod +x "$init"
-          "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: tools/ci/setup-rust.sh
       - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
       - uses: ./.github/actions/release-cache

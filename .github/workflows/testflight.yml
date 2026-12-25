@@ -52,7 +52,7 @@ jobs:
           sticky_cache: |
             rustup
             cargo-target
-      - run: .github/mac-tools/rust.sh
+      - run: tools/ci/setup-rust.sh
       - run: rustup target add aarch64-apple-ios
       - name: Find the last successful TestFlight run on main
         env:

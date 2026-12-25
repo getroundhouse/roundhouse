@@ -264,7 +264,6 @@ dependencies = [
 name = "agents-managed-sync"
 version = "0.1.0"
 dependencies = [
- "agents",
  "agents-managed",
  "anyhow",
  "fetching",

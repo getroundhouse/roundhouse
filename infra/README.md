@@ -4,7 +4,7 @@ Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https:
 
 [`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. Terraform generates the new publisher key. Other workflow secrets come from `secrets.enc.yaml` as described under [Secrets](#secrets).
 
-One setting isn't in Terraform, since the GitHub provider has no resource for it: the repository's Actions policy that lets `.github/workflows/agent-update.yml` run on `pull_request_target`, which GitHub blocks in a public repository by default. It's under **Settings → Actions → Policies**, and allows that event for that workflow alone.
+Under **Settings → Actions → Policies**, allow `pull_request_target` only for `.github/workflows/renovate-refresh.yml`. GitHub blocks this event by default in public repositories. The Terraform provider has no resource for this policy. If the workflow moves, replace the exact path in the policy when the rename lands on `main`. Until the paths match, Renovate's manifests won't refresh.
 
 `relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
 
@@ -117,7 +117,7 @@ To change a value, edit it the same way, and apply. A variable, whose value the 
 
 ### Roundhouse Bot
 
-Roundhouse Bot is the repository's GitHub App for automation. Each workflow requests a short-lived installation token with the permissions it needs. The [agent package refresh](../.github/workflows/agent-update.yml) uses **Contents** write access to commit new checksums to Renovate's branch. With GitHub's built-in token, [the PR checks would wait for approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
+Roundhouse Bot is the repository's GitHub App for automation. Each workflow requests a short-lived installation token with the permissions it needs. The [refresh workflow](../.github/workflows/renovate-refresh.yml) uses **Contents** write access to commit checksums for agent packages and rustup installers to Renovate's branches. With GitHub's built-in token, [the PR checks would wait for approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
 
 The [private App](https://github.com/organizations/getroundhouse/settings/apps/roundhouse-bot) has webhooks off and is installed only on `getroundhouse/roundhouse`. Terraform restricts the `roundhouse-bot` environment to `main` before setting its secrets. [Renovate](../.github/renovate.json5) recognizes the bot's commits so it can still update those branches.
 

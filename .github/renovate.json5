@@ -49,7 +49,7 @@
       automergeType: 'pr',
       platformAutomerge: true,
       prBodyNotes: [
-        'The agent update workflow refreshes the packages for every platform. GitHub queues the updated PR after CI passes. If the publisher is still rolling out the release, retry the refresh once all platforms are available.',
+        'The Renovate refresh workflow checks the packages for every platform and commits the updated manifest. GitHub queues the updated PR after CI passes. If the publisher is still rolling out the release, retry the refresh once all platforms are available.',
       ],
     },
     {
@@ -305,7 +305,7 @@
     },
     {
       description: [
-        "The owner publishes zlangbert/homelab-ci-action for the Mac's CI, so there's no stranger's release to wait",
+        "The owner publishes zlangbert/homelab-ci-action for the Studio's CI, so there's no stranger's release to wait",
         "three days on. A new version gets a separate PR on the next run, rather than going in Monday's PR for the other",
         'actions. Its tag moving still waits for approval, as the rule above has it.',
       ],
@@ -361,13 +361,13 @@
       ],
     },
     {
-      description: "rustup's installer is pinned by checksum too, which Renovate can't work out.",
+      description: "The Renovate refresh workflow expects a rustup version change on its own branch.",
       matchDepNames: [
         'rust-lang/rustup',
       ],
-      dependencyDashboardApproval: true,
+      branchTopic: 'rustup',
       prBodyNotes: [
-        "> [!WARNING]\n> Renovate can't update the installer's checksums in `release-linux.yml`. Replace both with the new release's, from `https://static.rust-lang.org/rustup/archive/{{{newVersion}}}/<x86_64 or aarch64>-unknown-linux-gnu/rustup-init.sha256`, before merging.",
+        "Roundhouse Bot verifies the installers against Rust's published checksums and commits the new pins to this PR.",
       ],
     },
     {
@@ -493,8 +493,8 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'The release each agent adapter pins in its package manifest.',
-      managerFilePatterns: ['crates/agents/src/*/package.json'],
+      description: 'The releases whose checksums Roundhouse Bot refreshes on Renovate branches.',
+      managerFilePatterns: ['crates/agents/src/*/package.json', 'tools/ci/rustup.json'],
       matchStrings: [
         '"datasource": "(?<datasource>[^"]+)",\\s+"depName": "(?<depName>[^"]+)",\\s+"version": "(?<currentValue>[^"]+)"',
       ],

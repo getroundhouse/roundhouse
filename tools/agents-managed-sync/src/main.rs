@@ -2,7 +2,6 @@
 
 mod download;
 mod publishers;
-mod renovate;
 mod run;
 
 fn main() -> anyhow::Result<()> {

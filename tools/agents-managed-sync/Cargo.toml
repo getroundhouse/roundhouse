@@ -7,7 +7,6 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-agents.workspace = true
 agents-managed.workspace = true
 anyhow.workspace = true
 fetching.workspace = true

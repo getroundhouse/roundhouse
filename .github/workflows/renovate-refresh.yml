@@ -1,10 +1,10 @@
-name: Refresh agent packages
+name: Refresh Renovate manifests
 
 on:
   pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened]
-    paths: ['crates/agents/src/*/package.json']
+    paths: ['crates/agents/src/*/package.json', 'tools/ci/rustup.json']
 
 permissions:
   contents: read
@@ -14,12 +14,13 @@ jobs:
     if: >-
       github.actor == 'renovate[bot]' && github.event.pull_request.user.login == 'renovate[bot]' &&
       github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id &&
-      startsWith(github.head_ref, 'renovate/agent-cli-')
+      (startsWith(github.head_ref, 'renovate/agent-cli-') || github.head_ref == 'renovate/rustup')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
-      agent: ${{ steps.refresh.outputs.agent }}
-      version: ${{ steps.refresh.outputs.version }}
+      file: ${{ steps.proposal.outputs.file }}
+      name: ${{ steps.proposal.outputs.name }}
+      version: ${{ steps.proposal.outputs.version }}
       manifest: ${{ steps.package.outputs.manifest }}
     steps:
       # Only run code from main. Read the proposed version through the API without checking out the PR.
@@ -27,20 +28,41 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - run: tools/ci/pinned-mold.sh
-      - run: rustup toolchain install --no-self-update
-      - id: refresh
+      - run: node --test tools/ci/renovate-proposal.test.mjs
+      - id: proposal
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: cargo run --locked -p agents-managed-sync -- --renovate "$BASE" "$HEAD"
-      - run: cargo test --locked -p agents-managed -p agents-managed-sync
+        run: node tools/ci/renovate-proposal.mjs
+
+      - if: steps.proposal.outputs.kind == 'agent'
+        run: tools/ci/pinned-mold.sh
+      - name: Refresh agent packages
+        if: steps.proposal.outputs.kind == 'agent'
+        env:
+          AGENT: ${{ steps.proposal.outputs.name }}
+          VERSION: ${{ steps.proposal.outputs.version }}
+        run: |
+          rustup toolchain install --no-self-update
+          cargo run --locked -p agents-managed-sync -- "$AGENT" "$VERSION"
+          cargo test --locked -p agents-managed -p agents-managed-sync
+      - name: Refresh rustup installers
+        if: steps.proposal.outputs.kind == 'rustup'
+        env:
+          VERSION: ${{ steps.proposal.outputs.version }}
+        run: |
+          node tools/ci/refresh-rustup.mjs "$VERSION"
+          node --test tools/ci/refresh-rustup.test.mjs
+
+      # Only the manifest named by the validated proposal can reach the writer.
       - id: package
         env:
-          AGENT: ${{ steps.refresh.outputs.agent }}
+          FILE: ${{ steps.proposal.outputs.file }}
+          VERSION: ${{ steps.proposal.outputs.version }}
         run: |
-          manifest=$(base64 -w 0 "crates/agents/src/$AGENT/package.json")
+          jq -e --arg version "$VERSION" '.version == $version' "$FILE" > /dev/null
+          manifest=$(base64 -w 0 "$FILE")
           echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
 
   # Only this job has the App key. It runs no code from the checkout or the downloaded packages.
@@ -58,11 +80,12 @@ jobs:
           private-key: ${{ secrets.ROUNDHOUSE_BOT_PRIVATE_KEY }}
           permission-contents: write
       # GitHub rejects the commit if anyone pushed during the refresh. The App's push starts regular PR checks.
-      - name: Commit the refreshed package to Renovate's branch
+      - name: Commit the refreshed manifest to Renovate's branch
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          AGENT: ${{ needs.refresh.outputs.agent }}
+          FILE: ${{ needs.refresh.outputs.file }}
+          NAME: ${{ needs.refresh.outputs.name }}
           VERSION: ${{ needs.refresh.outputs.version }}
           MANIFEST: ${{ needs.refresh.outputs.manifest }}
           QUERY: |
@@ -76,6 +99,7 @@ jobs:
               }) { commit { url } }
             }
         run: |
+          test -n "$MANIFEST"
+          test -n "$FILE"
           gh api graphql -f query="$QUERY" -f repo="$GITHUB_REPOSITORY" -f branch="$GITHUB_HEAD_REF" -f head="$HEAD" \
-            -f title="Refresh $AGENT packages for $VERSION" \
-            -f path="crates/agents/src/$AGENT/package.json" -f contents="$MANIFEST"
+            -f title="Refresh $NAME manifest for $VERSION" -f path="$FILE" -f contents="$MANIFEST"
