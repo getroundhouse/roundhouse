@@ -27,6 +27,10 @@ impl Drop for TestDaemon {
             outlived.is_empty(),
             "hubs the test started were still running after it, and were killed: {outlived:?}"
         );
+        // A reconnect can still list its key. Move the directory before TempDir starts unlinking files
+        // so the client can't put them back during removal.
+        std::fs::rename(&self.hub.paths.data_dir, self.dir.path().join("stopped-home"))
+            .expect("move the stopped hub's directory");
     }
 }
 
