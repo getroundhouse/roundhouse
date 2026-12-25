@@ -123,11 +123,12 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     use protocol::client::ClientRequest;
+    use protocol::client::subscriptions::Subscribe;
     use protocol::client::v7::ClientToHub;
     use rrpc::{Delivery, Error, Kind, Opening, Pending};
 
     use super::*;
-    use crate::stand_in_hub::{Does, StandIn};
+    use crate::client::queries::control_pipe;
 
     enum Peer {
         TimesOut(flume::Sender<&'static str>),
@@ -190,25 +191,38 @@ mod tests {
     #[test]
     fn neither_start_nor_revoke_is_sent_again_on_either_connection_after_a_timeout() {
         let (calls, sent) = flume::unbounded();
-        let (client, control) =
-            StandIn::default().dialed_as("desktop").connect_pipe("test", |_| Does::HangsUp).unwrap();
-        client
-            .use_client_seven(ClientToHub::client(Peer::TimesOut(calls)), |_| panic!("unexpected scheduled read"))
-            .unwrap();
+        let attempts = || sent.drain().collect::<Vec<_>>();
+        let connect = || {
+            let (client, control) = control_pipe("desktop");
+            let peer = ClientToHub::client(Peer::TimesOut(calls.clone()));
+            client.use_client_seven(peer, |_| panic!("unexpected scheduled read")).unwrap();
+            (client, control)
+        };
+        let (client, control) = connect();
         let hub = Hub::caught_up_on(&client);
 
-        assert!(matches!(client.pairing_start(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
-        assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
+        let result = client.pairing_start();
+        assert!(matches!(result, Err(ClientError::Rpc(Error::Timeout))), "{:?}", result.err());
+        assert_eq!(attempts(), ["Pairing.start"]);
+
         let mut start = std::pin::pin!(hub.pairing_start());
         let result = start.as_mut().poll(&mut Context::from_waker(Waker::noop()));
-        assert!(matches!(result, Poll::Ready(Err(ClientError::Rpc(rrpc::Error::Timeout)))));
-        assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
+        assert!(matches!(result, Poll::Ready(Err(ClientError::Rpc(Error::Timeout)))));
+        assert_eq!(attempts(), ["Pairing.start"]);
+
         let result = client.device_revoke(&"phone".into());
-        assert!(matches!(result, Err(ClientError::Rpc(rrpc::Error::Timeout))));
-        assert_eq!(sent.try_recv().unwrap(), "Pairing.revoke");
+        assert!(matches!(result, Err(ClientError::Rpc(Error::Timeout))));
+        assert_eq!(attempts(), ["Pairing.revoke"]);
+
+        let (next, next_control) = connect();
+        hub.carry_on_to(&next);
+
+        let until = std::time::Instant::now() + waiting::LIMIT;
+        for (connection, requests) in [(client, control), (next, next_control)] {
+            // The reply to an empty subscription change proves the stand-in read every earlier control request.
+            connection.call_until(Subscribe::default(), Some(until)).unwrap();
+            assert!(requests.try_iter().all(|r| matches!(r, ClientRequest::Hello(_) | ClientRequest::Subscribe(_))));
+        }
         assert!(sent.is_empty());
-        // The hub subscribes to its records there from another thread, sometimes before this looks.
-        let expected = |request| matches!(request, ClientRequest::Hello(_) | ClientRequest::Subscribe(_));
-        assert!(control.try_iter().all(expected));
     }
 }
