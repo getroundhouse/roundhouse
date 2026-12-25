@@ -5,15 +5,12 @@ use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::ToolFileKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::oneshot;
 
 use super::super::Caller;
 use crate::attachment_files::FileFor;
-use crate::error::internal;
 use crate::hub::attachments::checked_files;
 use crate::hub::tools::reads::status;
 use crate::hub::{Hub, new_id};
-use crate::session::Command;
 use crate::store::operations::{Operation, Saved};
 
 #[derive(Default, Deserialize, Serialize)]
@@ -88,9 +85,7 @@ pub(super) async fn queue(
         }
     };
     let between_turns = delivery == QueueDelivery::Queue;
-    let (reply, checked) = oneshot::channel();
-    session.command(Command::DeliverMessage { between_turns, reply }).await?;
-    checked.await.map_err(|_| internal("the session has stopped"))?;
+    session.deliver_message(between_turns).await;
     Ok(saved)
 }
 

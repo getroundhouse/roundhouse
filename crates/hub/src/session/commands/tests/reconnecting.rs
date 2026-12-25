@@ -36,7 +36,7 @@ pub(super) struct Worker {
     running: Arc<Mutex<Option<RunId>>>,
     /// What the next set's answer, the next launch's, or the next of the agent's waits for.
     pub(super) next_set: Held<Answered>,
-    next_start: Held<()>,
+    pub(super) next_start: Held<()>,
     pub(super) next_control: Held<Answered>,
 }
 
@@ -68,6 +68,8 @@ impl Worker {
             if let WorkerRequest::AgentControl(AgentControl { control: asked, .. }) = &request {
                 if let Control::Prompt { .. } = asked {
                     telling.lock().push("prompt".into());
+                } else if let Control::Cancel = asked {
+                    telling.lock().push("Stop".into());
                 } else if let Control::SetToolServers { servers } = asked {
                     let servers: Vec<String> = servers.iter().map(ToString::to_string).collect();
                     telling.lock().push(format!("give {}", servers.join(" ")));

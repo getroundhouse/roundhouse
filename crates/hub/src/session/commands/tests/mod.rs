@@ -4,6 +4,8 @@ mod edited;
 mod given;
 mod goals;
 mod launching;
+mod order;
+mod queued;
 mod reconnecting;
 mod reloading;
 mod tool_servers;

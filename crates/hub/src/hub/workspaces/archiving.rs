@@ -6,7 +6,6 @@ use std::sync::Arc;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{BranchName, Session, SessionStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::worker::{ArchiveScript, CancelSetup, GitStatus, RemoveWorkspace, RestoreWorkspace};
-use tokio::sync::oneshot;
 use tracing::{error, warn};
 
 use super::ephemeral::uses_ephemeral_clone;
@@ -14,7 +13,6 @@ use crate::error::internal;
 use crate::hub::Hub;
 use crate::hub::children::{archive_would_lose, would_lose};
 use crate::hub::ready::ReadyWorkspace;
-use crate::session::Command;
 use crate::store::{Ended, Move};
 use crate::worker_link::WorkerLink;
 
@@ -161,9 +159,7 @@ impl Hub {
                 }
                 continue;
             }
-            let (reply, done) = oneshot::channel();
-            live.command(Command::StopForArchive { reply }).await?;
-            done.await.map_err(|_| internal("the session has stopped"))??;
+            live.stop_for_archive().await?;
         }
         Ok(())
     }

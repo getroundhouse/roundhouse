@@ -12,7 +12,7 @@ use tracing::{error, info, warn};
 
 use super::super::chat_settings::ChatSettings;
 use super::super::had_servers::HadServers;
-use super::super::{AgentRun, Command, LiveSession, Origin};
+use super::super::{AgentRun, LiveSession, Origin};
 use crate::hub::Hub;
 use crate::logins::{Handed, Launching, NO_ACCOUNT_TO_SPARE};
 use crate::store::Store;
@@ -78,14 +78,7 @@ impl LiveSession {
     /// Asks for the agent to be started, if the chat waits on nothing, once what's asked of the session before this is
     /// done.
     pub(crate) fn wake_agent(&self) {
-        if let Err(e) = self.commands.try_send(Command::WakeAgent) {
-            warn!(
-                name: "session.start_unasked",
-                session_id = %self.id,
-                error = %e,
-                "Couldn't ask for the agent to be started"
-            );
-        }
+        self.outgoing.wake(crate::session::commands::Wake::Agent);
     }
 
     /// It needs no prompt: a CLI started again lists its tasks again and asks after them, as

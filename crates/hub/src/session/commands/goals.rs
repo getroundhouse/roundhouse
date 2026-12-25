@@ -3,9 +3,9 @@ use protocol::capability::turns::{GoalAction, GoalResolution, GoalStatus};
 use protocol::client::agent::GoalChange;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
+use protocol::worker::Delivery;
 
 use super::super::{LiveSession, Origin};
-use super::requests::Sent;
 
 impl LiveSession {
     pub(super) async fn change_goal(
@@ -20,8 +20,8 @@ impl LiveSession {
         };
         let _handing = tokio::select! {
             biased;
-            _=stopped.changed()=>return Err(ApiError::new(ErrorCode::Conflict,"stopped before changing the goal")),
-            guard=handing=>guard,
+            _ = stopped.changed() => return Err(withdrawn()),
+            guard = handing => guard,
         };
         self.can_be_asked(&hub).await?;
         let decision = match &change {
@@ -29,21 +29,7 @@ impl LiveSession {
             GoalChange::Clear { target } => Some((target.clone(), GoalAction::Cleared)),
             GoalChange::Pause { .. } | GoalChange::Start { .. } | GoalChange::Budget { .. } => None,
         };
-        let control = match change {
-            GoalChange::Start { objective, budget_tokens } => {
-                let objective = objective.trim();
-                if objective.is_empty() {
-                    return Err(ApiError::new(ErrorCode::InvalidRequest, "a goal needs an objective"));
-                }
-                Control::SetGoal { objective: objective.into(), budget_tokens: checked(budget_tokens)? }
-            }
-            GoalChange::Pause { target } => Control::PauseGoal { target },
-            GoalChange::Resume { target } => Control::ResumeGoal { target },
-            GoalChange::Budget { target, budget_tokens } => {
-                Control::SetGoalBudget { target, budget_tokens: checked(budget_tokens)? }
-            }
-            GoalChange::Clear { target } => Control::ClearGoal { target },
-        };
+        let control = goal_control(change)?;
         if !self.available_claims(&hub).is_some_and(|claims| control.allowed(&claims)) {
             return Err(ApiError::new(ErrorCode::Unsupported, "this agent doesn't support goals"));
         }
@@ -54,8 +40,23 @@ impl LiveSession {
         } else {
             None
         };
-        match self.send_to_agent(|_| control.clone()).await? {
-            Sent::Took => {
+        if stopped.has_changed().unwrap_or(true) {
+            return Err(withdrawn());
+        }
+        let link = self.ensure_agent().await?;
+        if stopped.has_changed().unwrap_or(true) {
+            return Err(withdrawn());
+        }
+        let run = self.state.lock().agent;
+        match self.control_agent(&link, control).await? {
+            Delivery::AgentNotRunning => {
+                let mut state = self.state.lock();
+                if state.agent == run {
+                    state.agent = None;
+                }
+                Err(ApiError::new(ErrorCode::Conflict, "the agent exited before confirming the goal change"))
+            }
+            Delivery::Delivered => {
                 if let Some((blocked, at, action)) = block {
                     let wait_ms = hub.now_ms().checked_sub(at).and_then(|ms| u64::try_from(ms).ok());
                     let resolution = GoalResolution { action, wait_ms };
@@ -63,7 +64,7 @@ impl LiveSession {
                 }
                 Ok(())
             }
-            Sent::AfterTheTurn => Err(ApiError::new(ErrorCode::Conflict, "try changing the goal after this turn")),
+            Delivery::AfterTheTurn => Err(ApiError::new(ErrorCode::Conflict, "try changing the goal after this turn")),
         }
     }
 }
@@ -73,4 +74,26 @@ fn checked(budget: Option<u64>) -> Result<Option<u64>, ApiError> {
         return Err(ApiError::new(ErrorCode::InvalidRequest, "enter a positive token budget"));
     }
     Ok(budget)
+}
+
+fn withdrawn() -> ApiError {
+    ApiError::new(ErrorCode::Conflict, "stopped before changing the goal")
+}
+
+fn goal_control(change: GoalChange) -> Result<Control, ApiError> {
+    Ok(match change {
+        GoalChange::Start { objective, budget_tokens } => {
+            let objective = objective.trim();
+            if objective.is_empty() {
+                return Err(ApiError::new(ErrorCode::InvalidRequest, "a goal needs an objective"));
+            }
+            Control::SetGoal { objective: objective.into(), budget_tokens: checked(budget_tokens)? }
+        }
+        GoalChange::Pause { target } => Control::PauseGoal { target },
+        GoalChange::Resume { target } => Control::ResumeGoal { target },
+        GoalChange::Budget { target, budget_tokens } => {
+            Control::SetGoalBudget { target, budget_tokens: checked(budget_tokens)? }
+        }
+        GoalChange::Clear { target } => Control::ClearGoal { target },
+    })
 }

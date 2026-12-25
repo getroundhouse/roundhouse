@@ -16,8 +16,10 @@ impl LiveSession {
     /// account does, and then has the delivery task start the next run, in order with what it hands the agent, which
     /// may have started one first.
     pub(crate) async fn restart_agent(&self, run: RunId, force: bool) -> Result<Session, ApiError> {
+        let slot = self.reserve()?;
         let hub = self.hub()?;
         {
+            let _handing = self.handing.lock().await;
             let _starts = self.configuring.lock().await;
             let letting_go = self.deciding_restart(run, force).await?;
             if letting_go == LettingGo::Nothing {
@@ -32,7 +34,7 @@ impl LiveSession {
             self.let_go(letting_go).await?;
         }
         let (started, starting) = oneshot::channel();
-        self.hand_over(Outgoing::StartAgain(started));
+        self.outgoing.push(Outgoing::StartAgain(slot, started));
         starting.await.map_err(|_| internal("the session has stopped"))??;
         hub.session_get(self.id.clone()).await
     }

@@ -14,12 +14,11 @@ use protocol::model::{
     RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
-use tokio::sync::oneshot;
 
 use super::super::Hub;
 use crate::error::internal;
 use crate::hub::SessionKey;
-use crate::session::{Command, LiveSession, ReadingOn, Unready};
+use crate::session::{LiveSession, ReadingOn, Unready};
 use crate::store::{Reading, Store, StoreError};
 
 #[derive(Default)]
@@ -130,19 +129,7 @@ impl Hub {
         unready: Unready,
     ) -> Result<PromptSent, ApiError> {
         prompt.check()?;
-        let session = self.live_session(&id).await?;
-        let (reply, sent) = oneshot::channel();
-        session
-            .command(Command::Prompt {
-                operation: crate::store::operations::Operation::current(),
-                client_msg_id,
-                prompt,
-                device,
-                unready,
-                reply,
-            })
-            .await?;
-        sent.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.send(client_msg_id, prompt, device.as_ref(), unready).await
     }
 
     pub(crate) async fn session_decide(
@@ -151,10 +138,7 @@ impl Hub {
         approval_id: ApprovalId,
         decision: Decision,
     ) -> Result<(), ApiError> {
-        let session = self.live_session(&id).await?;
-        let (reply, done) = oneshot::channel();
-        session.command(Command::Decide { approval_id, decision, reply }).await?;
-        done.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.handle_decide(approval_id, decision).await
     }
 
     pub(crate) async fn session_configure(
@@ -164,8 +148,6 @@ impl Hub {
     ) -> Result<Session, ApiError> {
         crate::session::ChatSettings::keeps(&change)?;
         let session = self.live_session(&id).await?;
-        // A prompt waiting on setup holds the command queue. Approval mode can change meanwhile,
-        // but the model and effort of the outstanding prompt have already been chosen.
         session.configure(change, None).await
     }
 
@@ -273,16 +255,7 @@ impl Hub {
     ) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
         self.compacts(session.agent())?;
-        let (reply, done) = oneshot::channel();
-        session
-            .command(Command::Compact {
-                operation: crate::store::operations::Operation::current(),
-                client_msg_id,
-                keeping,
-                reply,
-            })
-            .await?;
-        done.await.map_err(|_| internal("the session has stopped"))?
+        session.compact(client_msg_id, keeping).await
     }
 
     pub(crate) async fn session_goal(
@@ -290,11 +263,7 @@ impl Hub {
         id: SessionId,
         change: protocol::client::agent::GoalChange,
     ) -> Result<(), ApiError> {
-        let session = self.live_session(&id).await?;
-        let (reply, done) = oneshot::channel();
-        let stopped = session.stops.subscribe();
-        session.command(Command::Goal { change, reply, stopped }).await?;
-        done.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.goal(change).await
     }
 
     pub(crate) async fn session_reload_tool_server(
@@ -302,10 +271,7 @@ impl Hub {
         id: SessionId,
         server: ServerName,
     ) -> Result<(), ApiError> {
-        let session = self.live_session(&id).await?;
-        let (reply, done) = oneshot::channel();
-        session.command(Command::ReloadToolServer { server, reply }).await?;
-        done.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.reload(server).await
     }
 
     pub(crate) async fn session_restart_agent(

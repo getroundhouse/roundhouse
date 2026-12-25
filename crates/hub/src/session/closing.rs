@@ -34,6 +34,7 @@ impl LiveSession {
     /// reading it and sending in it wait for no worker.
     pub(crate) async fn close(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
+        let slot = self.reserve()?;
         let closed_at = hub.now_ms();
         let id = self.id.clone();
         let (told, stopping) = {
@@ -41,7 +42,7 @@ impl LiveSession {
             let starts = self.configuring.lock().await;
             let (let_go_of, told) = hub.committing(move |store| store.set_session_closed(&id, Some(closed_at))).await?;
             self.announce_questions(&hub).await;
-            let stopping = self.close_live(closed_at);
+            let stopping = self.close_live(closed_at, slot);
             // Closing it ended its waits, whose records keep what they last read from now, and which may have been
             // keeping the machine awake.
             hub.wait_reads_settled().await;
@@ -69,14 +70,14 @@ impl LiveSession {
     /// Closes the live copy and has the delivery task carry the close out, in one step, so each prompt is either
     /// recorded before it, and withdrawn, or handed on after it, for the chat as it is by then. Returns what will
     /// tell of the stop, if there's an agent to stop.
-    fn close_live(&self, closed_at: i64) -> Option<StopAnswer> {
+    fn close_live(&self, closed_at: i64, slot: tokio::sync::OwnedSemaphorePermit) -> Option<StopAnswer> {
         let (stopped, stopping) = oneshot::channel();
         let running = {
             let mut state = self.state.lock();
             state.closed_at_ms = Some(closed_at);
             let through = state.last_seq;
             state.closing = Some(through);
-            self.hand_over(Outgoing::CarryOutClose { through, stopped });
+            self.outgoing.push(Outgoing::CarryOutClose { through, stopped, slot });
             state.agent.is_some()
         };
         self.stops.send_replace(());

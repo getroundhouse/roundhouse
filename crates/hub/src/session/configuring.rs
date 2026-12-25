@@ -18,6 +18,7 @@ impl LiveSession {
     /// Refused unless the chat's kind takes the settings the change leaves it with, so this is the only check a change
     /// needs. They're judged under the lock that keeps changes in order.
     pub(crate) async fn configure(&self, mut change: Settings, title: Option<Title>) -> Result<Session, ApiError> {
+        let _slot = self.reserve()?;
         let hub = self.hub()?;
         // Before the lock, which a launch takes, since the agent may be asked what it offers, which can take a while.
         let kind = self.agent();

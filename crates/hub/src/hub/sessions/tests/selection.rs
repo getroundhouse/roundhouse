@@ -227,7 +227,8 @@ async fn an_unavailable_queued_model_holds_the_whole_queue_without_a_handoff() {
     hub.session_queue(id.clone(), "review".into(), prompt, None).await.unwrap();
     hub.session_queue(id.clone(), "next".into(), Prompt::new("second"), None).await.unwrap();
 
-    let held = hub.session_send_queued(id.clone(), "not queued".into()).await.unwrap();
+    hub.live_session(id).await.unwrap().delivered().await;
+    let held = hub.session_get(id.clone()).await.unwrap();
 
     assert!(held.queue_held);
     assert_eq!(held.agent, chat.agent);

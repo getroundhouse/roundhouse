@@ -84,10 +84,7 @@ impl Following {
         self.caught_up().await;
     }
 
-    /// The chat takes what it's asked in turn, so asking it to send a prompt that isn't queued, which does nothing
-    /// else, comes after it sends what the hub queued, and its delivery task hands the agent each in that order.
     pub(super) async fn caught_up(&self) {
-        self.hub.session_send_queued(self.chat.clone(), "not queued".into()).await.unwrap();
         self.hub.live_session(&self.chat).await.unwrap().delivered().await;
     }
 

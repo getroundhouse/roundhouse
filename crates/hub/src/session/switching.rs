@@ -24,6 +24,7 @@ struct Handoff {
 
 impl LiveSession {
     pub(crate) async fn switch_agent(&self, asked: SessionSwitchAgent) -> Result<Session, ApiError> {
+        let _slot = self.reserve()?;
         let hub = self.hub()?;
         let SessionSwitchAgent { from, to, reply_seq, .. } = asked;
         let handoff = Handoff { from, new_agent: Some(to), reply_seq };
@@ -54,6 +55,8 @@ impl LiveSession {
     /// prompt to go first or for a second client to retry the same failed request.
     pub(crate) async fn retry_fresh(&self, reply_seq: Seq) -> Result<(), ApiError> {
         let hub = self.hub()?;
+        let slot = self.reserve()?;
+        let _order = self.submitting.lock().await;
         let from = self.agent();
         let handoff = Handoff { from, new_agent: None, reply_seq };
         let plan = self.check_handoff(&hub, handoff).await?;
@@ -71,7 +74,7 @@ impl LiveSession {
             from: PromptFrom::FreshContext,
         };
         let seq = self.handoff(&hub, handoff, plan, event, None).await?;
-        self.hand_over_line(seq).await;
+        self.hand_over_line(seq, Some(slot)).await;
         Ok(())
     }
 

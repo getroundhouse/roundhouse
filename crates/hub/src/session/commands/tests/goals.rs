@@ -87,14 +87,14 @@ async fn stop_withdraws_a_goal_that_has_not_been_handed_over() {
     let (_link, asked) = worker(&hub, None, claims);
     let live = hub.live_session(&"s".into()).await.unwrap();
     let gate = live.handing.lock().await;
-    let (reply, answer) = tokio::sync::oneshot::channel();
     let change = GoalChange::Start { objective: "Build".into(), budget_tokens: None };
-    live.command(crate::session::Command::Goal { stopped: live.stops.subscribe(), change, reply }).await.unwrap();
+    let mut answer = std::pin::pin!(live.goal(change));
+    super::order::pending(answer.as_mut());
     let cancel = hub.session_cancel(live.id.clone());
     tokio::pin!(cancel);
     tokio::select! {
         result=&mut cancel=>panic!("stop passed a handover in progress: {result:?}"),
-        result=answer=>assert_eq!(result.unwrap().unwrap_err().code,ErrorCode::Conflict),
+        result=answer=>assert_eq!(result.unwrap_err().code,ErrorCode::Conflict),
     }
     drop(gate);
     cancel.await.unwrap();

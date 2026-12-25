@@ -13,7 +13,6 @@ use protocol::worker::Delivery;
 use tracing::{info, warn};
 
 use super::had_servers::{Asks, HadServers, Running};
-use super::messages::Command;
 use super::{AgentRun, LiveSession, LiveState};
 use crate::hub::{Hub, SessionToolServers};
 use crate::tool_servers::{ServerAsSent, ServersAsSent};
@@ -43,14 +42,7 @@ impl LiveSession {
     }
 
     pub(super) fn ask_for_reconnects(&self) {
-        if let Err(e) = self.commands.try_send(Command::ReconnectToolServers) {
-            warn!(
-                name: "session.reconnects_unasked",
-                session_id = %self.id,
-                error = %e,
-                "Couldn't ask for an agent's tool servers to be connected to again"
-            );
-        }
+        self.outgoing.wake(crate::session::commands::Wake::ReconnectToolServers);
     }
 
     /// What asking comes to is only logged: a run that has gone has none, and one whose ask doesn't reach the agent is

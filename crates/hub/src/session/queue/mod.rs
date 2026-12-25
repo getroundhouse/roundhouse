@@ -12,6 +12,7 @@ use protocol::model::Seq;
 pub(super) mod tests;
 
 mod delivery;
-mod the_hubs;
+mod waking;
 
 pub(super) use delivery::{IfOneIsQueued, QueueWatch};
+pub(super) use waking::Due;

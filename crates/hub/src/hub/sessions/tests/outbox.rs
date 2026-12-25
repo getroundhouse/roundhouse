@@ -154,7 +154,6 @@ async fn a_stop_kept_for_the_worker_holds_the_queue_though_the_turn_ends_by_itse
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
     waiting::task::wait("the agent to be told to stop", || told(&cut.asked, &cut.chat, is_cancel) == 1).await;
     crate::hub::tests::flushed(&live).await;
-    waiting::task::for_signal("session commands to settle", live.commands_flushed()).await;
     waiting::task::for_signal("session delivery to settle", live.delivered()).await;
 
     let session = cut.hub.store.get_session(&cut.chat).unwrap().session;

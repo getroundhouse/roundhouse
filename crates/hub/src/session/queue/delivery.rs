@@ -7,16 +7,12 @@ use protocol::model::{
     SessionStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom, PromptProblem};
-use tokio::sync::oneshot;
-use tracing::{error, warn};
 
 use super::super::commands::{Asked, Unable, read_as_compaction};
 use super::super::conversation::{Sending, has_the_conversation};
-use super::super::{Command, LiveSession, LiveState};
+use super::super::{LiveSession, LiveState};
 use crate::hub::Hub;
 use crate::store::{Changed, Queuing, Reading, Store, StoreError, Unqueued};
-
-type Delivery = Seq;
 
 /// What becomes of a compaction to queue when one is queued already.
 pub(in super::super) enum IfOneIsQueued {
@@ -79,6 +75,10 @@ impl QueueWatch {
 
     pub(in super::super) fn idle_is_stale(&self) -> bool {
         !self.untaken.is_empty()
+    }
+
+    pub(in super::super) fn full(&self) -> bool {
+        self.untaken.len() >= super::super::commands::CAPACITY
     }
 
     pub(in super::super) fn untaken(&self) -> &[Seq] {
@@ -222,79 +222,17 @@ impl LiveSession {
         self.state.lock().ready_for_queue()
     }
 
-    /// It looks again whether the agent is ready when it gets there, so asking when it's no longer ready, or twice,
-    /// does nothing.
-    pub(in super::super) fn wake_queue(&self) {
-        if let Err(e) = self.commands.try_send(Command::SendQueued) {
-            warn!(name: "queue.unasked", session_id = %self.id, error = %e, "Couldn't ask for the queue to be sent");
-        }
-    }
-
-    pub(in super::super) async fn send_queued(&self) {
-        let Ok(hub) = self.hub() else { return };
-        let to_deliver = {
-            let _no_changes_meanwhile = self.queue_lock.lock().await;
-            if !self.ready_for_queue() {
-                return;
-            }
-            let id = self.id.clone();
-            let mut next = match hub.blocking(move |store| store.first_queued(&id)).await {
-                Ok(Some(next)) => next,
-                Ok(None) => return,
-                Err(e) => {
-                    return error!(
-                        name: "queue.unread",
-                        session_id = %self.id,
-                        error = %e,
-                        "Couldn't read the queue"
-                    );
-                }
-            };
-            next.prompt.separate_turn = true;
-            match self.send_from_queue(&hub, next, Sending::Automatic).await {
-                Ok(to_deliver) => to_deliver,
-                Err(_) if !self.ready_for_queue() => return,
-                Err(e) => {
-                    self.hold_the_queue().await;
-                    self.record_or_log(
-                        super::super::Origin::Hub,
-                        EventBody::Notice {
-                            level: protocol::event::NoticeLevel::Error,
-                            message: e.message.clone(),
-                            subagent: None,
-                        },
-                    )
-                    .await;
-                    return warn!(
-                        name: "queue.prompt_unsent",
-                        session_id = %self.id,
-                        error = e.message,
-                        "Couldn't send a queued prompt"
-                    );
-                }
-            }
-        };
-        if let Some(seq) = to_deliver {
-            self.hand_over_line(seq).await;
-        }
-    }
-
     /// Sends a queued prompt now, into the turn the agent is working on, which steers it, or as a new turn.
     /// Answers once the prompt is recorded.
-    pub(in super::super) async fn send_queued_now(
+    pub(crate) async fn send_queued_now(
         &self,
         client_msg_id: ClientMessageId,
         by_agent: bool,
-        reply: oneshot::Sender<Result<Session, ApiError>>,
-    ) {
-        let hub = match self.hub() {
-            Ok(hub) => hub,
-            Err(e) => {
-                let _ = reply.send(Err(e));
-                return;
-            }
-        };
-        let sent = {
+    ) -> Result<Session, ApiError> {
+        let slot = self.reserve()?;
+        let _order = self.submitting.lock().await;
+        let hub = self.hub()?;
+        let to_deliver = {
             let _no_changes_meanwhile = self.queue_lock.lock().await;
             let (id, wanted) = (self.id.clone(), client_msg_id);
             match hub.blocking(move |store| store.queued_prompt(&id, &wanted)).await {
@@ -308,19 +246,11 @@ impl LiveSession {
                 Ok(None) => Ok(None),
                 Err(e) => Err(e),
             }
-        };
-        let to_deliver = match sent {
-            Ok(to_deliver) => to_deliver,
-            Err(e) => {
-                let _ = reply.send(Err(e));
-                return;
-            }
-        };
-        let id = self.id.clone();
-        let _ = reply.send(hub.blocking(move |store| store.get_session(&id)).await.map(|stored| stored.session));
+        }?;
         if let Some(seq) = to_deliver {
-            self.hand_over_line(seq).await;
+            self.hand_over_line(seq, Some(slot)).await;
         }
+        hub.session_get(self.id.clone()).await
     }
 
     /// The caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
@@ -332,7 +262,7 @@ impl LiveSession {
         hub: &Arc<Hub>,
         prompt: QueuedPrompt,
         sending: Sending<'_>,
-    ) -> Result<Option<Delivery>, ApiError> {
+    ) -> Result<Option<Seq>, ApiError> {
         let intent = prompt.intent();
         if intent.origin == QueueOrigin::Unknown
             || intent.delivery == QueueDelivery::Unknown
@@ -355,8 +285,8 @@ impl LiveSession {
                 }
             };
         }
-        let (seq, prompt) = self.record_carrying(hub, Some(client_msg_id), prompt, from, sending).await?;
-        Ok(prompt.map(|_| seq))
+        let (seq, duplicate) = self.record_carrying(hub, Some(client_msg_id), prompt, from, sending).await?;
+        Ok((!duplicate).then_some(seq))
     }
 
     pub(super) fn changed_queue(&self, reading: Reading) -> Session {
@@ -370,6 +300,10 @@ impl LiveSession {
 }
 
 impl LiveState {
+    pub(in super::super) fn takes_the_hubs(&self) -> bool {
+        !self.progress.queue.is_held() && self.progress.approvals.is_empty() && self.is_open()
+    }
+
     pub(in super::super) fn ready_for_queue(&self) -> bool {
         self.progress.approvals.is_empty() && self.progress.queue.ready(self.progress.status, !self.is_open())
     }

@@ -19,7 +19,7 @@ impl LiveSession {
         client_msg_id: Option<ClientMessageId>,
         prompt: Prompt<AttachmentId>,
         device: Option<&ClientDevice>,
-    ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
+    ) -> Result<(Seq, bool), ApiError> {
         let id = self.id.clone();
         let asked = prompt.files.clone();
         let prompt = prompt.with_files(hub.blocking(move |store| store.attachments(&id, &asked)).await?);
@@ -27,7 +27,7 @@ impl LiveSession {
         self.record_carrying(hub, client_msg_id, prompt, PromptFrom::Person, sent).await
     }
 
-    /// `None` for the prompt if it had been recorded already. Only a written one names an untitled chat. `sending`
+    /// The flag says whether it had been recorded already. Only a written one names an untitled chat. `sending`
     /// decides what it does to conversation mode, and whether it goes as said out loud.
     pub(in super::super) async fn record_carrying(
         &self,
@@ -36,10 +36,13 @@ impl LiveSession {
         prompt: Prompt<Attachment>,
         from: PromptFrom,
         sending: Sending<'_>,
-    ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
+    ) -> Result<(Seq, bool), ApiError> {
         // A retry cannot switch the agent back or disturb the turn that took the first submission.
         if let Some(seq) = self.sent_before(hub, client_msg_id.clone()).await? {
-            return Ok((seq, None));
+            return Ok((seq, true));
+        }
+        if self.state.lock().progress.queue.full() {
+            return Err(super::busy());
         }
         self.can_be_asked(hub).await?;
         let written = from.is_written();
@@ -62,13 +65,10 @@ impl LiveSession {
             }
             (event, duplicate, prompt)
         };
-        if duplicate {
-            return Ok((event.seq, None));
-        }
-        if written {
+        if written && !duplicate {
             hub.title_from_prompt(&self.id, &self.workspace_id, &prompt).await;
         }
-        Ok((event.seq, Some(prompt)))
+        Ok((event.seq, duplicate))
     }
 
     /// A retry of a recorded prompt gets its original reply even if the hub would refuse it now.

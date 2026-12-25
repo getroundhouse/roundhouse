@@ -27,7 +27,7 @@ async fn a_worker_that_holds_some_of_the_untaken_prompts_is_handed_only_the_rest
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
 
     // The worker was handed the first before the hub went, and holds it.
-    live.take_up_line(Some(vec![sent[0]]), None).await;
+    live.take_up_line(live.last_seq(), Some(vec![sent[0]]), None).await;
     cut.reached_again();
     waiting::task::for_signal("the rest to be handed over", live.delivered()).await;
 
@@ -41,7 +41,7 @@ async fn a_worker_that_says_nothing_of_what_it_holds_is_given_none_of_what_was_w
     let (waiting, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("never"), None).await.unwrap();
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
 
-    live.take_up_line(None, None).await;
+    live.take_up_line(live.last_seq(), None, None).await;
     cut.reached_again();
     waiting::task::for_signal("delivery to settle", live.delivered()).await;
 
@@ -76,7 +76,7 @@ async fn an_answer_the_log_has_is_given_again_to_an_agent_that_still_waits_on_it
     let given = told(&cut.asked, &cut.chat, is_decision);
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
 
-    live.take_up_line(Some(Vec::new()), Some(vec!["q".into()])).await;
+    live.take_up_line(live.last_seq(), Some(Vec::new()), Some(vec!["q".into()])).await;
 
     assert_eq!((given, told(&cut.asked, &cut.chat, is_decision)), (1, 2), "the answer went to the agent again");
 }
@@ -88,7 +88,7 @@ async fn an_answer_with_a_secret_in_it_is_asked_for_again_rather_than_left_as_an
     let given = told(&cut.asked, &cut.chat, is_decision);
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
 
-    live.take_up_line(Some(Vec::new()), Some(vec!["q".into()])).await;
+    live.take_up_line(live.last_seq(), Some(Vec::new()), Some(vec!["q".into()])).await;
 
     assert_eq!(told(&cut.asked, &cut.chat, is_decision), given, "nothing with a blank secret went to the agent");
     let events = log(&cut.hub, &cut.chat);
@@ -126,14 +126,13 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
     // other.
     cut.cut(None);
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
-    live.take_up_line(Some(Vec::new()), None).await;
+    live.take_up_line(live.last_seq(), Some(Vec::new()), None).await;
     cut.reached_again();
     waiting::task::for_signal("delivery to settle while turn runs", live.delivered()).await;
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), given, "not handed over while its turn runs");
 
     let idle = EventBody::AgentState { state: AgentRunState::Idle };
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [turn_ended(TurnOutcome::Success), idle]).await;
-    waiting::task::for_signal("turn end command to run", live.commands_flushed()).await;
     waiting::task::for_signal("it to go at the turn's end", live.delivered()).await;
 
     let after = cut.asked.prompts_given(&cut.chat);
@@ -187,7 +186,6 @@ async fn given_and_taken(cut: &Cut, text: &str) -> Seq {
 
 async fn dropped_once_given(cut: &Cut, times: usize, prompt: Seq) -> bool {
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
-    waiting::task::for_signal("session commands to settle", live.commands_flushed()).await;
     waiting::task::for_signal("delivery to settle", live.delivered()).await;
     waiting::task::for_signal("ingested events to settle", crate::hub::tests::flushed(&live)).await;
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), times, "{:?}", cut.asked.prompts_given(&cut.chat));
@@ -214,7 +212,7 @@ async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_s
         ));
         assert!(history.failure().is_none(), "a disconnect leaves delivery undecided");
         let live = cut.hub.live_session(&cut.chat).await.unwrap();
-        live.take_up_line(Some(if worker_holds_it { vec![sent] } else { Vec::new() }), None).await;
+        live.take_up_line(live.last_seq(), Some(if worker_holds_it { vec![sent] } else { Vec::new() }), None).await;
         cut.reached_again();
         let dropped_since = dropped_once_given(&cut, given + 1 + handed_again, sent).await;
 
@@ -238,7 +236,7 @@ async fn a_prompt_kept_for_the_turns_end_and_on_its_way_as_the_connection_drops_
 
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [turn_ended(TurnOutcome::Success), idle()]).await;
     let dropped_at_once = dropped_once_given(&cut, given + 1, kept).await;
-    live.take_up_line(Some(Vec::new()), None).await;
+    live.take_up_line(live.last_seq(), Some(Vec::new()), None).await;
     cut.reached_again();
     let dropped_since = dropped_once_given(&cut, given + 3, kept).await;
 
@@ -276,7 +274,7 @@ async fn a_prompt_for_a_worker_that_says_nothing_of_what_it_holds_is_recorded_as
 async fn a_secret_question_asked_again_after_a_restart_can_be_answered_and_the_agent_gets_the_answer_once() {
     let (cut, _dir) = answered_then_restarted(true).await;
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
-    live.take_up_line(Some(Vec::new()), Some(vec!["q".into()])).await;
+    live.take_up_line(live.last_seq(), Some(Vec::new()), Some(vec!["q".into()])).await;
     let typed_to_agent = || {
         cut.asked.requests(|request| {
             let WorkerRequest::AgentControl(sent) = request else { return None };
