@@ -11,41 +11,65 @@ use protocol::capability::approvals::Decision;
 use protocol::client::ApiError;
 use protocol::event::EventBody;
 use protocol::model::{ApprovalId, RunId, Seq};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, oneshot};
 use tracing::{error, warn};
 
-use super::super::{LiveSession, LiveState, Origin, Stopping};
-use super::requests::Asking;
+use super::super::{AgentRun, LiveSession, LiveState, Origin, Stopping};
 use crate::hub::Hub;
-use crate::store::Store;
 
 pub(in super::super) enum Outgoing {
-    /// The prompt, or the request to compact, recorded at `seq`.
-    Deliver { seq: Seq },
+    Wake(Wake),
+    /// A log range can also come from recovery or from the persistent queue without a client slot.
+    Deliver {
+        seq: Seq,
+        slots: Option<OwnedSemaphorePermit>,
+    },
     Goal {
+        slot: OwnedSemaphorePermit,
         stopped: tokio::sync::watch::Receiver<()>,
         change: protocol::client::agent::GoalChange,
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
-    /// Starts the agent, if it's waiting on nothing but a wait, as [`LiveSession::handle_wake_agent`] says.
-    WakeAgent,
+    Reload {
+        slot: OwnedSemaphorePermit,
+        server: protocol::capability::setup::ServerName,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
     /// Starts the agent a restart stopped, as [`LiveSession::start_again`] says.
-    StartAgain(oneshot::Sender<Result<(), ApiError>>),
+    StartAgain(OwnedSemaphorePermit, oneshot::Sender<Result<(), ApiError>>),
+    /// The answer to an approval the run `run` asked, which was recorded while its worker couldn't be reached.
+    Answer {
+        slot: OwnedSemaphorePermit,
+        approval: ApprovalId,
+        decision: Decision,
+        run: RunId,
+    },
+    /// Carries out the close that withdrew every prompt through `through`, as [`LiveSession::carry_out_close`] says.
+    CarryOutClose {
+        slot: OwnedSemaphorePermit,
+        through: Seq,
+        stopped: oneshot::Sender<Result<(), ApiError>>,
+    },
+    /// Resolves once everything handed on before it has been carried out, for a test to look at what that did.
+    #[cfg(test)]
+    Flush(oneshot::Sender<()>),
+}
+
+/// Only these notifications can replace an earlier one. They read current state or a range of the log.
+#[derive(PartialEq, Eq)]
+pub(in super::super) enum Wake {
+    /// Starts the agent, if it's waiting on nothing but a wait, as [`LiveSession::handle_wake_agent`] says.
+    Agent,
     /// Tells the run how the person talks with the agent, if that changed.
     TellTheMode,
     /// Asks the run to connect again to each tool server that's due.
     ReconnectToolServers,
     /// Sends what was kept for the turn's end, which has come.
     AfterTheTurn,
-    /// The answer to an approval the run `run` asked, which was recorded while its worker couldn't be reached.
-    Answer { approval: ApprovalId, decision: Decision, run: RunId },
+    /// Decisions made automatically on this connection. Reconnect handles earlier connections.
+    Allowed { agent: AgentRun, first: Seq, through: Seq },
     /// Carries out the stop or cancel kept for when the worker can be reached.
     PendingStop,
-    /// Carries out the close that withdrew every prompt through `through`, as [`LiveSession::carry_out_close`] says.
-    CarryOutClose { through: Seq, stopped: oneshot::Sender<Result<(), ApiError>> },
-    /// Resolves once everything handed on before it has been carried out, for a test to look at what that did.
-    #[cfg(test)]
-    Flush(oneshot::Sender<()>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -58,41 +82,47 @@ pub(super) enum Handed {
     LeftForItsWorker,
 }
 
-pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::UnboundedReceiver<Outgoing>) {
-    loop {
-        let next = tokio::select! {
-            next = outgoing.recv() => next,
-            () = session.until_ended() => None,
-        };
-        let Some(next) = next else { return };
-        let carrying_out = async {
-            match next {
-                Outgoing::Deliver { seq } => session.deliver_recorded(seq).await,
-                Outgoing::Goal { change, reply, stopped } => {
+pub(crate) async fn run_delivery(session: Arc<LiveSession>) {
+    let deliver = async {
+        loop {
+            match session.outgoing.next().await {
+                Outgoing::Deliver { seq, slots: _slots } => session.deliver_recorded(seq).await,
+                Outgoing::Goal { slot: _slot, change, reply, stopped } => {
                     let _ = reply.send(session.change_goal(change, stopped).await);
                 }
-                Outgoing::WakeAgent => session.handle_wake_agent().await,
-                Outgoing::StartAgain(started) => drop(started.send(session.start_again().await)),
-                Outgoing::TellTheMode => session.tell_the_mode().await,
-                Outgoing::ReconnectToolServers => session.reconnect_tool_servers().await,
-                Outgoing::AfterTheTurn => {
+                Outgoing::Reload { slot: _slot, server, reply } => {
+                    drop(reply.send(session.reload_tool_server(&server).await));
+                }
+                Outgoing::Wake(Wake::Agent) => session.handle_wake_agent().await,
+                Outgoing::StartAgain(_slot, started) => drop(started.send(session.start_again().await)),
+                Outgoing::Wake(Wake::TellTheMode) => session.tell_the_mode().await,
+                Outgoing::Wake(Wake::ReconnectToolServers) => session.reconnect_tool_servers().await,
+                Outgoing::Wake(Wake::AfterTheTurn) => {
                     session.reconnect_tool_servers().await;
                     session.after_the_turn().await;
                 }
-                Outgoing::Answer { approval, decision, run } => session.deliver_answer(approval, decision, run).await,
-                Outgoing::PendingStop => {
+                Outgoing::Answer { slot: _slot, approval, decision, run } => {
+                    session.deliver_answer(approval, decision, run).await;
+                }
+                Outgoing::Wake(Wake::Allowed { agent, first, through }) => {
+                    session.give_allowed(agent, first, through).await;
+                }
+                Outgoing::Wake(Wake::PendingStop) => {
                     session.wait_for_the_worker().await;
                     session.carry_out_pending_stop().await;
                 }
-                Outgoing::CarryOutClose { through, stopped } => session.carry_out_close(through, stopped).await,
+                Outgoing::CarryOutClose { slot: _slot, through, stopped } => {
+                    session.carry_out_close(through, stopped).await;
+                }
                 #[cfg(test)]
                 Outgoing::Flush(done) => drop(done.send(())),
             }
-        };
-        tokio::select! {
-            () = carrying_out => {}
-            () = session.until_ended() => return,
         }
+    };
+    tokio::select! {
+        biased;
+        () = session.until_ended() => {}
+        () = deliver => {}
     }
 }
 
@@ -110,11 +140,11 @@ impl LiveSession {
     /// Hands the prompts through `seq` over to the agent, unless the worker can't be reached and is one that doesn't
     /// say what it holds of its agents' lines: a hub that restarted before it was back couldn't tell what it was
     /// handed, so the prompt is recorded as dropped. A worker the hub hasn't heard from is waited for.
-    pub(in super::super) async fn hand_over_line(&self, seq: Seq) {
+    pub(in super::super) async fn hand_over_line(&self, seq: Seq, slot: Option<OwnedSemaphorePermit>) {
         let unsayable =
             self.hub().is_ok_and(|hub| hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(false));
         if !unsayable {
-            return self.hand_over(Outgoing::Deliver { seq });
+            return self.outgoing.push(Outgoing::Deliver { seq, slots: slot });
         }
         self.drop_if_untaken(seq).await;
         let message = "The agent's machine can't be reached, and its worker can't be sent a prompt to keep for when it can, so the prompt wasn't sent.";
@@ -129,24 +159,32 @@ impl LiveSession {
         self.hub().is_ok_and(|hub| hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(false))
     }
 
-    pub(in super::super) fn hand_over(&self, next: Outgoing) {
-        if self.outgoing.send(next).is_err() {
-            warn!(name: "session.delivery_stopped", session_id = %self.id, "Handed on to a chat that's stopped");
+    pub(crate) async fn goal(&self, change: protocol::client::agent::GoalChange) -> Result<(), ApiError> {
+        let slot = self.reserve()?;
+        let stopped = self.stops.subscribe();
+        let (reply, answer) = oneshot::channel();
+        {
+            let _order = self.submitting.lock().await;
+            self.outgoing.push(Outgoing::Goal { change, stopped, reply, slot });
         }
+        answer.await.map_err(|_| crate::error::internal("the session has stopped"))?
     }
 
-    #[cfg(test)]
-    pub(crate) async fn commands_flushed(&self) {
-        let (done, flushed) = oneshot::channel();
-        if self.commands.send(crate::session::Command::Flush(done)).await.is_ok() {
-            let _ = flushed.await;
+    pub(crate) async fn reload(&self, server: protocol::capability::setup::ServerName) -> Result<(), ApiError> {
+        let slot = self.reserve()?;
+        let (reply, answer) = oneshot::channel();
+        {
+            let _order = self.submitting.lock().await;
+            self.outgoing.push(Outgoing::Reload { server, reply, slot });
         }
+        answer.await.map_err(|_| crate::error::internal("the session has stopped"))?
     }
 
     #[cfg(test)]
     pub(crate) async fn delivered(&self) {
+        self.queue_read().await;
         let (done, delivered) = oneshot::channel();
-        self.hand_over(Outgoing::Flush(done));
+        self.outgoing.push(Outgoing::Flush(done));
         let _ = delivered.await;
     }
 
@@ -155,28 +193,32 @@ impl LiveSession {
     /// log, since no agent will say so.
     async fn deliver_recorded(&self, through: Seq) {
         let Ok(hub) = self.hub() else { return };
-        hub.wait_for_setup(&self.workspace_id).await;
-        // A worker whose connection dropped is waited for, and the prompt, recorded, reaches its agent once it's back.
-        hub.wait_until_connected(&self.workspace_id).await;
+        let mut stopped = self.stops.subscribe();
+        if self.next_to_hand_over(through).is_none() || self.cancelling.try_lock().is_err() {
+            return;
+        }
+        tokio::select! {
+            () = async {
+                hub.wait_for_setup(&self.workspace_id).await;
+                hub.wait_until_connected(&self.workspace_id).await;
+            } => {}
+            _ = stopped.changed() => return,
+        }
         let Ok(_prompt) = hub.prompt_guard().await else { return };
         // A stop asked meanwhile comes first, so what it stops isn't what's handed over now.
         self.carry_out_pending_stop().await;
         // Before it, as a tool server the person has signed in to may not have reached the run, which then has it. It
         // isn't handed over yet, so it starts no turn that would put that off.
-        self.reconnect_tool_servers().await;
-        loop {
+        while self.next_to_hand_over(through).is_some() {
+            self.reconnect_tool_servers().await;
             let _handing = self.handing.lock().await;
+            // Stop can still be recording the queue hold when the previous handoff finishes.
+            if stopped.has_changed().unwrap_or(true) || self.cancelling.try_lock().is_err() {
+                return;
+            }
             let Some(seq) = self.next_to_hand_over(through) else { return };
             self.state.lock().handed_through = Some(seq);
-            let asking = match self.read_asking(&hub, seq).await {
-                Ok(asking) => asking,
-                Err(e) => {
-                    error!(name: "session.prompt_unread", session_id = %self.id, error = %e, "Couldn't read a prompt back");
-                    self.drop_if_untaken(seq).await;
-                    continue;
-                }
-            };
-            if self.deliver(&hub, seq, asking).await == Handed::LeftForItsWorker {
+            if self.deliver(&hub, seq).await == Handed::LeftForItsWorker {
                 // The rest follow it, in order, once the worker is back and the line is taken up.
                 return;
             }
@@ -202,12 +244,12 @@ impl LiveSession {
     /// Records each prompt not yet handed over as dropped, as a stop does, so it's never sent. One being handed over
     /// now is waited for, and is the agent's to drop.
     pub(in super::super) async fn take_back_what_wasnt_handed_over(&self) {
+        let _handing = self.handing.lock().await;
         self.take_back(None).await;
     }
 
-    /// Those recorded through `through`, or all of them.
-    async fn take_back(&self, through: Option<Seq>) {
-        let _handing = self.handing.lock().await;
+    /// Those recorded through `through`, or all of them. The caller holds `handing`.
+    pub(super) async fn take_back(&self, through: Option<Seq>) {
         let asked_before = |seq: &Seq| through.is_none_or(|through| *seq <= through);
         let waiting: Vec<Seq> = self.state.lock().waiting_to_deliver().filter(asked_before).collect();
         for prompt in waiting {
@@ -220,7 +262,10 @@ impl LiveSession {
     /// close, what it keeps for the turn's end among it, and it started no agent since the chat closed, so the agent
     /// stopped here is the one the chat had then. What was asked since the chat was opened again comes after.
     async fn carry_out_close(&self, through: Seq, stopped: oneshot::Sender<Result<(), ApiError>>) {
-        self.take_back(Some(through)).await;
+        {
+            let _handing = self.handing.lock().await;
+            self.take_back(Some(through)).await;
+        }
         self.take_back_what_waited_for_the_turns_end().await;
         {
             let mut state = self.state.lock();
@@ -239,7 +284,7 @@ impl LiveSession {
                 _ => Stopping::Cancel,
             });
         }
-        self.hand_over(Outgoing::PendingStop);
+        self.outgoing.wake(Wake::PendingStop);
     }
 
     /// Hold it before interrupting. Even a turn which finishes normally while a stop is on the way must leave it held.
@@ -286,20 +331,6 @@ impl LiveSession {
         }
         if let Err(e) = self.pass_on(approval, decision).await {
             warn!(name: "session.answer_unsent", session_id = %self.id, error = %e, "Couldn't give the agent an answer");
-        }
-    }
-
-    async fn read_asking(&self, hub: &Arc<Hub>, seq: Seq) -> Result<Asking, ApiError> {
-        let id = self.id.clone();
-        let read = move |store: &Store| store.read_events(&id, seq, 1, u64::MAX, false);
-        let events = hub.blocking(read).await?;
-        match events.into_iter().find(|event| event.seq == seq).map(|event| event.body) {
-            Some(EventBody::UserPrompt { prompt, from, .. }) => Ok(Asking::Prompt { prompt, from }),
-            Some(EventBody::CompactionAsked { keeping, .. }) => Ok(Asking::Compact { keeping }),
-            _ => Err(ApiError::new(
-                protocol::client::ErrorCode::Internal,
-                format!("event {seq} isn't something the agent is asked"),
-            )),
         }
     }
 }

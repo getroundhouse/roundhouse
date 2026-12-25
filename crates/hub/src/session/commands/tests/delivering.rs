@@ -161,7 +161,7 @@ async fn another_chats_prompt_comes_with_a_line_saying_which_chat_sent_it_if_its
         hub.blocking(move |store| store.queue_prompt(&"s".into(), &brief)).await.unwrap();
         let live = hub.live_session(&"s".into()).await.unwrap();
 
-        live.send_the_hubs().await;
+        live.deliver_message(false).await;
         live.delivered().await;
 
         let sent = asked.lock().iter().find(|request| request["method"] == "agent_control").unwrap().clone();

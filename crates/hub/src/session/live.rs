@@ -1,9 +1,8 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use commands::{Sendable, run_commands};
 use ingest::run_ingest;
-use messages::{Command, Item};
+use messages::Item;
 use parking_lot::Mutex;
 use progress::Progress;
 use protocol::client::ApiError;
@@ -112,9 +111,8 @@ pub(super) struct LiveState {
     pub(super) had_servers: Option<HadServers>,
     pub(super) reloading: Option<Reloading>,
     pub(super) mode_told: Option<(RunId, protocol::model::InteractionMode)>,
-    /// Oldest first. Only this hub has them, so a hub that goes before the turn ends loses them, and they stay
-    /// untaken.
-    pub(super) after_the_turn: Vec<Sendable>,
+    /// Untaken prompts refused for this turn. Their contents stay in the log.
+    pub(super) after_the_turn: Vec<Seq>,
     /// The newest prompt handed over, or being handed over, to the agent, as were the untaken ones before it. The
     /// untaken ones past it are still in the line, so they start no turn. It starts as what was recorded before the
     /// session was made, which the worker's report of what it holds then settles.
@@ -140,8 +138,11 @@ pub(crate) struct LiveSession {
     pub(super) hub: Weak<Hub>,
     /// Copied as the session starts, since it holds the hub weakly.
     pub(super) picks_up_within: Duration,
-    pub(super) commands: mpsc::Sender<Command>,
-    pub(super) outgoing: mpsc::UnboundedSender<commands::Outgoing>,
+    pub(super) outgoing: commands::Outbox,
+    /// Taken before attachment lookup so later controls cannot pass a prompt still being prepared.
+    pub(super) submitting: tokio::sync::Mutex<()>,
+    pub(super) cancelling: tokio::sync::Mutex<()>,
+    pub(super) queued: super::queue::Due,
     /// Stops the tasks that wait on the worker.
     pub(super) ended: tokio::sync::watch::Sender<bool>,
     /// A stop withdraws goal controls still waiting for setup or their place in delivery.
@@ -220,20 +221,19 @@ impl LiveSession {
         let (agent, recorded, untaken) = CarriedOver::parts(carried);
         // The agent still running is the one that asked whatever is open, and runs on what it runs in the background.
         let asked_by = agent.map(|agent| agent.run);
-        // What's in the background is as the record lists it: the agent's work if an agent carries on, or else only a
-        // wait, which outlives it.
+        // A wait outlives its agent. Other background work belongs to the carried run.
         let progress = Progress::recorded(&stored.session, &open_approvals, asked_by, untaken, failing);
-        let (commands_tx, commands_rx) = mpsc::channel(64);
         let (ingest_tx, ingest_rx) = mpsc::channel(1024);
-        let (outgoing_tx, outgoing_rx) = mpsc::unbounded_channel();
         let session = Arc::new(LiveSession {
             id: stored.session.id.clone(),
             workspace_id: stored.session.workspace_id.clone(),
             warned_about_setup: std::sync::atomic::AtomicBool::new(false),
             hub: Arc::downgrade(hub),
             picks_up_within: hub.timers.picks_up_within,
-            commands: commands_tx,
-            outgoing: outgoing_tx,
+            outgoing: commands::Outbox::new(),
+            submitting: tokio::sync::Mutex::new(()),
+            cancelling: tokio::sync::Mutex::new(()),
+            queued: super::queue::Due::default(),
             ended: tokio::sync::watch::channel(false).0,
             stops: tokio::sync::watch::channel(()).0,
             handing: tokio::sync::Mutex::new(()),
@@ -274,19 +274,10 @@ impl LiveSession {
             configuring: tokio::sync::Mutex::new(()),
             settling: tokio::sync::Mutex::new(()),
         });
-        session.spawn_tasks(commands_rx, outgoing_rx, ingest_rx);
+        tokio::spawn(commands::run_delivery(session.clone()).instrument(session.span()));
+        tokio::spawn(session.clone().run_queue().instrument(session.span()));
+        tokio::spawn(run_ingest(session.clone(), ingest_rx).instrument(session.span()));
         (session, agent, has_queue)
-    }
-
-    fn spawn_tasks(
-        self: &Arc<Self>,
-        commands: mpsc::Receiver<Command>,
-        outgoing: mpsc::UnboundedReceiver<commands::Outgoing>,
-        ingest: mpsc::Receiver<Item>,
-    ) {
-        tokio::spawn(run_commands(self.clone(), commands).instrument(self.span()));
-        tokio::spawn(commands::run_delivery(self.clone(), outgoing).instrument(self.span()));
-        tokio::spawn(run_ingest(self.clone(), ingest).instrument(self.span()));
     }
 
     pub(crate) async fn until_ended(&self) {
@@ -297,16 +288,10 @@ impl LiveSession {
         self.hub.upgrade().ok_or_else(|| internal("the hub is shutting down"))
     }
 
-    pub(crate) async fn command(&self, command: Command) -> Result<(), ApiError> {
-        self.commands.send(command).await.map_err(|_| internal("the session has stopped"))
-    }
-
-    /// Its two tasks each hold it, and so does everyone following it, so both tasks stop, and every follower does once
-    /// what it waits on is gone.
     pub(crate) async fn end(&self) {
         self.ended.send_replace(true);
         self.state.lock().live = None;
-        let _ = self.command(Command::End).await;
+        self.outgoing.close();
         self.send_item(Item::End).await;
     }
 

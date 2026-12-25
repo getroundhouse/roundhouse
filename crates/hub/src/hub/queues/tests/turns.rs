@@ -40,10 +40,7 @@ impl Chat {
         waiting::task::until_ok(TIMEOUT, given).await
     }
 
-    /// A chat takes what it's asked in turn, so asking it to send a prompt that isn't queued, which does nothing else,
-    /// comes after the rest, and its delivery task hands the agent what each needs in that order.
     pub(super) async fn caught_up(&self) {
-        self.hub.session_send_queued(self.id.clone(), "not queued".into()).await.unwrap();
         self.hub.live_session(&self.id).await.unwrap().delivered().await;
     }
 

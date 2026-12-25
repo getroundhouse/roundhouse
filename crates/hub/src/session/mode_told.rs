@@ -5,19 +5,11 @@ use protocol::worker::Delivery;
 use tracing::warn;
 
 use super::LiveSession;
-use super::messages::Command;
 
 impl LiveSession {
     /// Asks for the agent to be told the mode, after whatever was asked of the session before.
     pub(super) fn wake_the_mode(&self) {
-        if let Err(e) = self.commands.try_send(Command::TellTheMode) {
-            warn!(
-                name: "session.mode_unasked",
-                session_id = %self.id,
-                error = %e,
-                "Couldn't ask for the agent to be told the mode"
-            );
-        }
+        self.outgoing.wake(crate::session::commands::Wake::TellTheMode);
     }
 
     /// Tells the agent the mode, unless it was told already, doesn't claim to say lines for it, or none is running,

@@ -177,3 +177,42 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     assert!(hub.store().queue(&id).unwrap().is_empty());
     assert!(hub.store().open_question(&id, &"q".into()).unwrap().draft.is_empty());
 }
+
+#[tokio::test]
+async fn a_recorded_prompt_keeps_its_identity_while_delivery_is_full() {
+    use protocol::client::agent::{PromptSent, SessionSend};
+    use protocol::prompt::Prompt;
+    use protocol::worker::WorkerRequest;
+
+    use crate::hub::tests::{hub_with_worktree, serving, taken};
+    use crate::worker_link::{Answer, WorkerLink};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let (_release, launch) = tokio::sync::oneshot::channel();
+    let held = parking_lot::Mutex::new(Some(launch));
+    let worker = WorkerLink::answering_in_time(move |request| {
+        if matches!(request, WorkerRequest::AgentStart(_)) {
+            return Some(Answer::Later(held.lock().take().unwrap()));
+        }
+        Some(Answer::Now(Ok(taken(&request))))
+    });
+    serving(&hub, &worker);
+    let connection = unread_connection();
+    let send = |key: &str, receipt: bool| {
+        let message = SessionSend { id: "s".into(), client_msg_id: key.into(), prompt: Prompt::new(key) };
+        let greeting = unread_greeting(receipt.then_some(key));
+        dispatch::handle::<ClientResponse>(&hub, &connection, greeting, ClientRequest::SessionSend(message))
+    };
+    let first = send("saved", true).await.unwrap();
+    let second = send("legacy", false).await.unwrap();
+    for n in 2..64 {
+        send(&n.to_string(), false).await.unwrap();
+    }
+    assert_eq!(send("excess", false).await.unwrap_err().code, ErrorCode::Conflict);
+    for (key, receipt, sent) in [("saved", true, first), ("legacy", false, second)] {
+        let ClientResponse::PromptSent(PromptSent::Recorded { seq, duplicate: false }) = sent else { panic!() };
+        let retry = send(key, receipt).await.unwrap_or_else(|e| panic!("{key} retry failed: {e:?}"));
+        assert_eq!(retry, ClientResponse::PromptSent(PromptSent::Recorded { seq, duplicate: true }));
+    }
+}

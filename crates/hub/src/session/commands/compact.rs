@@ -4,7 +4,6 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
 use protocol::model::{ClientMessageId, QueueIntent, QueuedCompaction, QueuedPrompt, Seq, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
-use tokio::sync::oneshot;
 
 use super::super::conversation::Sending;
 use super::super::queue::IfOneIsQueued;
@@ -36,30 +35,28 @@ pub(in super::super) enum Asked {
 
 impl LiveSession {
     /// The hub names one it queues without a `client_msg_id`.
-    pub(super) async fn handle_compact(
+    pub(crate) async fn compact(
         &self,
         client_msg_id: Option<ClientMessageId>,
         keeping: Option<String>,
-        reply: oneshot::Sender<Result<(), ApiError>>,
-    ) {
-        let hub = match self.hub() {
-            Ok(hub) => hub,
-            Err(e) => {
-                let _ = reply.send(Err(e));
-                return;
-            }
+    ) -> Result<(), ApiError> {
+        let slot = match self.reserve() {
+            Ok(slot) => slot,
+            Err(e) => return self.recover_recorded(client_msg_id, e).await.map(drop),
         };
+        let _order = self.submitting.lock().await;
+        let hub = self.hub()?;
         let said = keeping.as_deref().and_then(said);
         let compaction = QueuedCompaction { keeping: to_keep(said.as_deref(), self.available_claims(&hub).as_ref()) };
         let asked = self.ask_to_compact(&hub, client_msg_id.clone(), &compaction, Sending::Sent { device: None }).await;
-        match asked {
-            Ok(Asked::Recorded { seq, duplicate }) => {
-                let _ = reply.send(Ok(()));
+        match asked? {
+            Asked::Recorded { seq, duplicate } => {
                 if !duplicate {
-                    self.hand_over_line(seq).await;
+                    self.hand_over_line(seq, Some(slot)).await;
                 }
+                Ok(())
             }
-            Ok(Asked::Unable(Unable::Busy)) => {
+            Asked::Unable(Unable::Busy) => {
                 let text =
                     compaction.keeping.as_ref().map_or_else(|| "/compact".to_string(), |k| format!("/compact {k}"));
                 let queued = QueuedPrompt {
@@ -69,14 +66,9 @@ impl LiveSession {
                     from: PromptFrom::Person,
                     compaction: Some(compaction),
                 };
-                let _ = reply.send(self.queue_compaction(queued, IfOneIsQueued::Leave).await.map(drop));
+                self.queue_compaction(queued, IfOneIsQueued::Leave).await.map(drop)
             }
-            Ok(Asked::Unable(why)) => {
-                let _ = reply.send(Err(why.error()));
-            }
-            Err(e) => {
-                let _ = reply.send(Err(e));
-            }
+            Asked::Unable(why) => Err(why.error()),
         }
     }
 

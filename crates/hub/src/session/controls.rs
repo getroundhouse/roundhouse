@@ -15,19 +15,14 @@ impl LiveState {
 }
 
 impl LiveSession {
-    pub(crate) async fn cancel(&self, by: protocol::model::StoppedBy) -> Result<(), ApiError> {
-        let (reply, done) = tokio::sync::oneshot::channel();
-        self.command(super::Command::Cancel { by, reply }).await?;
-        done.await.map_err(|_| crate::error::internal("the session has stopped"))?
-    }
-
     /// The exit can arrive before the worker answers the stop. A later run after restore must still report
     /// interruptions of its background work.
-    pub(super) async fn stop_for_archive(&self) -> Result<(), ApiError> {
+    pub(crate) async fn stop_for_archive(&self) -> Result<(), ApiError> {
         {
             let mut state = self.state.lock();
             state.progress.archive_stop = state.agent.map(|agent| agent.run);
         }
+        let _handing = self.handing.lock().await;
         if let Err(error) = self.handle_stop().await {
             self.state.lock().progress.archive_stop = None;
             return Err(error);

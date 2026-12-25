@@ -3,11 +3,8 @@ use std::sync::Arc;
 use protocol::client::ApiError;
 use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, Session, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
-use tokio::sync::oneshot;
 
-use crate::error::internal;
 use crate::hub::Hub;
-use crate::session::Command;
 use crate::store::Store;
 
 impl Hub {
@@ -44,19 +41,7 @@ impl Hub {
         id: SessionId,
         client_msg_id: ClientMessageId,
     ) -> Result<Session, ApiError> {
-        self.send_queued_now(&id, client_msg_id, None).await
-    }
-
-    pub(in crate::hub) async fn send_queued_now(
-        self: &Arc<Self>,
-        id: &SessionId,
-        client_msg_id: ClientMessageId,
-        agent: Option<crate::store::operations::Operation>,
-    ) -> Result<Session, ApiError> {
-        let session = self.live_session(id).await?;
-        let (reply, sent) = oneshot::channel();
-        session.command(Command::SendQueuedNow { agent, client_msg_id, reply }).await?;
-        sent.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.send_queued_now(client_msg_id, false).await
     }
 
     /// Opening the chat wakes an idle queue. An agent still working after a restart can also take a steer

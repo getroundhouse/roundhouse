@@ -233,8 +233,7 @@ impl Hub {
             let claims = Some(agent.claims());
             self.carry_on_session(&agent.session_id, link.id, agent.run, take(&agent.session_id), claims).await;
         }
-        link.release(self, &running).await;
-        self.take_up_lines(&running).await;
+        self.take_up_lines(&link, &running).await;
         let terminals = self.carry_on_terminals(workspace_id, &link).await;
         // After what its worker said, so an agent that said it exited isn't said to have gone twice.
         for id in gone {
@@ -253,12 +252,18 @@ impl Hub {
         Carried::Done(told)
     }
 
-    async fn take_up_lines(&self, running: &[RunningAgent]) {
-        for agent in running {
-            let live = self.sessions.lock().live.get(&agent.session_id).cloned();
-            if let Some(live) = live {
-                live.take_up_line(agent.unread.clone(), agent.approvals.clone()).await;
-            }
+    async fn take_up_lines(self: &Arc<Self>, link: &WorkerLink, running: &[RunningAgent]) {
+        // Answers recorded while ingesting the released requests already have a delivery on this link.
+        let lines: Vec<_> = running
+            .iter()
+            .filter_map(|agent| {
+                let live = self.sessions.lock().live.get(&agent.session_id).cloned()?;
+                Some((agent, live.last_seq(), live))
+            })
+            .collect();
+        link.release(self, running).await;
+        for (agent, through, live) in lines {
+            live.take_up_line(through, agent.unread.clone(), agent.approvals.clone()).await;
         }
     }
 

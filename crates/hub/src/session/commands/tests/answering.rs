@@ -102,9 +102,9 @@ async fn approval_during_delivery(steer: bool) {
 
     // Reading its queue, and held from before that read until the approval is recorded.
     let in_order = live.recording.lock().await;
-    let mut sending =
-        std::pin::pin!(async { if steer { live.send_the_hubs().await } else { live.send_queued().await } });
-    assert!(sending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+    let mut sending = std::pin::pin!(live.deliver_message(!steer));
+    super::order::pending(sending.as_mut());
+    waiting::task::wait("reader holding the queue", || live.queue_lock.try_lock().is_err()).await;
     let origin = Origin::Run { run, current: true, numbered: None, timing: None };
     let request = approval_request("a", to_run("ls")).into();
     live.record_in_order(origin, request, None, |_| Ok(Admitted::default())).await.unwrap();

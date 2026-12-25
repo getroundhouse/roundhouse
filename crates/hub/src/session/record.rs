@@ -127,6 +127,10 @@ impl LiveSession {
             .await?;
         let told = both.each_mut().map(|appended| std::mem::take(&mut appended.told));
         let [request, answer] = &both;
+        if let Some(agent) = self.state.lock().agent.filter(|a| Some(a.run) == run) {
+            let first = answer.event.seq;
+            self.outgoing.wake(super::commands::Wake::Allowed { agent, first, through: first });
+        }
         self.after_commit(&hub, vec![(origin, request, asked.next), (Origin::Hub, answer, answered.next)], made).await;
         for told in told {
             hub.after_judging(told).await;
@@ -140,9 +144,9 @@ impl LiveSession {
             super::diagnostics::log_diagnostic(&item.event, Some(self));
         }
         let appended: Vec<&Appended> = recorded.iter().map(|(_, appended, _)| *appended).collect();
-        let (ready, turn_ended, between_turns, left, mode_changed, answered) = {
+        let (ready, turn_ended, between_turns, left, mode_changed, steers) = {
             let mut state = self.state.lock();
-            let was_ready = state.ready_for_queue();
+            let (was_ready, full) = (state.ready_for_queue(), state.progress.queue.full());
             let (was_in_turn, stood) = (state.progress.status.in_turn(), state.stands());
             let asked = !state.progress.approvals.is_empty();
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
@@ -163,8 +167,9 @@ impl LiveSession {
             let mode_changed = state.interaction.mode() != was;
             let ready = !was_ready && state.ready_for_queue();
             let after_the_turn = turn_ended && !state.after_the_turn.is_empty();
-            let answered = asked && state.progress.approvals.is_empty() && state.progress.status.in_turn();
-            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed, answered)
+            let steers = (asked && state.progress.approvals.is_empty() && state.progress.status.in_turn())
+                || (full && !state.progress.queue.full());
+            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed, steers)
         };
         if mode_changed {
             self.wake_the_mode();
@@ -178,8 +183,7 @@ impl LiveSession {
             self.clear_finished_todos(hub).await;
         }
         self.wake_between_turns(between_turns, turn_ended, ready);
-        // What the hub queued while the agent waited on the person goes once they've answered.
-        if answered {
+        if steers {
             self.send_the_hubs_soon();
         }
         if made.waits {

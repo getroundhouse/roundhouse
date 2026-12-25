@@ -6,7 +6,7 @@ use protocol::event::{CompactionOutcome, EventBody, ExitReason};
 use protocol::model::{ApprovalId, RunId};
 use protocol::tail::{Retrying, StreamDelta, Tail};
 use tokio::sync::mpsc;
-use tracing::{Instrument as _, error, warn};
+use tracing::error;
 
 use super::{Item, LiveItem, LiveSession, Origin, publish};
 use crate::store::cancelled_approval;
@@ -158,18 +158,11 @@ pub(super) fn the_hub_allows(
         && matches!(request.asks, Asks::Call { .. })
 }
 
-/// Passed on from a spawned task, since the agent's worker replies on the connection whose events this task takes
-/// in, so waiting for the reply here could leave each waiting on the other.
-async fn allow(
-    session: &Arc<LiveSession>,
-    origin: Origin,
-    asked: (EventBody, Option<String>),
-    approval_id: ApprovalId,
-) {
-    let allowed = Decision::Allow { remember: Remember::Once };
+/// A worker replies on the connection this task reads. Only record here, even when delivery is full.
+async fn allow(session: &LiveSession, origin: Origin, asked: (EventBody, Option<String>), approval_id: ApprovalId) {
     let answer = EventBody::ApprovalResolved {
-        approval_id: approval_id.clone(),
-        decision: Some(Box::new(allowed.clone())),
+        approval_id,
+        decision: Some(Box::new(Decision::Allow { remember: Remember::Once })),
         by_setting: true,
     };
     if let Err(e) = session.record_answered(origin, asked, answer).await {
@@ -179,22 +172,7 @@ async fn allow(
             error = %e,
             "Couldn't record a tool's use the hub allowed"
         );
-        return;
     }
-    let session = session.clone();
-    tokio::spawn(
-        async move {
-            if let Err(e) = session.pass_on(approval_id, allowed).await {
-                warn!(
-                    name: "session.allowed_undelivered",
-                    session_id = %session.id,
-                    error = %e,
-                    "Couldn't pass on a tool's use the hub allowed"
-                );
-            }
-        }
-        .in_current_span(),
-    );
 }
 
 async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &EventBody) {

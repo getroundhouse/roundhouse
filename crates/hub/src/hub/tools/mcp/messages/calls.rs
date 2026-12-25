@@ -136,7 +136,7 @@ async fn apply(
             operation.run(hub.live_session(chat).await?.unqueue(client_msg_id, true)).await?;
         }
         Change::SendNow { .. } => {
-            hub.send_queued_now(chat, client_msg_id, Some(operation)).await?;
+            operation.run(hub.live_session(chat).await?.send_queued_now(client_msg_id, true)).await?;
         }
     }
     Ok(())

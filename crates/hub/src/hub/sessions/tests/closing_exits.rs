@@ -322,7 +322,7 @@ async fn what_failed_for_an_exit_that_wasnt_heard_can_be_sent_again_once_the_exi
         the_agent_says(&hub, &asked, &chat, [opened(&next.start), EventBody::PromptTaken { prompt: again }]).await;
         let ended = [turn_ended(TurnOutcome::Success), EventBody::AgentState { state: AgentRunState::Idle }];
         the_agent_says(&hub, &asked, &chat, ended).await;
-        live.take_up_line(Some(Vec::new()), None).await;
+        live.take_up_line(live.last_seq(), Some(Vec::new()), None).await;
         timeout(TIMEOUT, live.delivered()).await.expect("nothing more to hand on");
 
         let then = [ToAgent::Start, ToAgent::Prompt(again)];
@@ -368,7 +368,7 @@ async fn what_failed_for_an_exit_that_wasnt_heard_can_be_sent_again_once_its_wor
         the_agent_says(&hub, &asked, &chat, [opened(&next.start), EventBody::PromptTaken { prompt: again }]).await;
         let ended = [turn_ended(TurnOutcome::Success), EventBody::AgentState { state: AgentRunState::Idle }];
         the_agent_says(&hub, &asked, &chat, ended).await;
-        live.take_up_line(Some(Vec::new()), None).await;
+        live.take_up_line(live.last_seq(), Some(Vec::new()), None).await;
         timeout(TIMEOUT, live.delivered()).await.expect("nothing more to hand on");
 
         let then = [ToAgent::Start, ToAgent::Prompt(again)];

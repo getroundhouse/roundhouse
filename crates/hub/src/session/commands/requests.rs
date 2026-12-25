@@ -1,35 +1,18 @@
-use std::sync::Arc;
-
-use protocol::attachment::Attachment;
 use protocol::capability::approvals::Decision;
 use protocol::capability::prompts::Extras;
 use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::model::{ApprovalId, Seq, SetupStatus};
-use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{AgentStop, Delivery};
-use tokio::sync::mpsc;
 use tracing::warn;
 
 use super::super::controls::Askable;
 use super::super::decisions::refusal;
-use super::super::{Command, LiveSession, LiveState, Origin, Stopping};
+use super::super::{LiveSession, LiveState, Origin, Stopping};
 use super::Outgoing;
-use super::after_the_turn::Sendable;
 use super::delivery::Handed;
 use crate::hub::Hub;
-
-pub(super) enum Asking {
-    /// `from` says who wrote it, which the agent is told in its hidden context.
-    Prompt {
-        prompt: Prompt<Attachment>,
-        from: PromptFrom,
-    },
-    Compact {
-        keeping: Option<String>,
-    },
-}
 
 pub(super) enum Sent {
     Took,
@@ -37,95 +20,39 @@ pub(super) enum Sent {
     AfterTheTurn,
 }
 
-pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::Receiver<Command>) {
-    while let Some(command) = commands.recv().await {
-        match command {
-            Command::Prompt { operation, client_msg_id, prompt, device, unready, reply } => {
-                crate::store::operations::Operation::resume(
-                    operation,
-                    session.handle_prompt(client_msg_id, prompt, device, unready, reply),
-                )
-                .await;
-            }
-            Command::Decide { approval_id, decision, reply } => {
-                let _ = reply.send(session.handle_decide(approval_id, decision).await);
-            }
-            Command::Cancel { by, reply } => {
-                let _ = reply.send(session.handle_cancel(by).await);
-            }
-            Command::Compact { operation, client_msg_id, keeping, reply } => {
-                crate::store::operations::Operation::resume(
-                    operation,
-                    session.handle_compact(client_msg_id, keeping, reply),
-                )
-                .await;
-            }
-            Command::Goal { change, reply, stopped } => {
-                session.hand_over(Outgoing::Goal { change, reply, stopped });
-            }
-            Command::ReloadToolServer { server, reply } => {
-                let _ = reply.send(session.reload_tool_server(&server).await);
-            }
-            Command::StopForArchive { reply } => {
-                let _ = reply.send(session.stop_for_archive().await);
-            }
-            Command::SendQueued => session.send_queued().await,
-            Command::SendTheHubs => session.send_the_hubs().await,
-            Command::DeliverMessage { between_turns, reply } => {
-                if between_turns {
-                    session.send_queued().await;
-                } else {
-                    session.send_the_hubs().await;
-                }
-                let _ = reply.send(());
-            }
-            Command::SendQueuedNow { agent, client_msg_id, reply } => {
-                crate::store::operations::Operation::resume(
-                    agent,
-                    session.send_queued_now(client_msg_id, agent.is_some(), reply),
-                )
-                .await;
-            }
-            // What reaches the agent is the delivery task's, after whatever was handed on before it.
-            Command::WakeAgent => session.hand_over(Outgoing::WakeAgent),
-            Command::TellTheMode => session.hand_over(Outgoing::TellTheMode),
-            Command::ReconnectToolServers => session.hand_over(Outgoing::ReconnectToolServers),
-            Command::SendAfterTheTurn => session.hand_over(Outgoing::AfterTheTurn),
-            #[cfg(test)]
-            Command::Flush(done) => drop(done.send(())),
-            Command::End => break,
-        }
-    }
-}
-
 impl LiveSession {
-    pub(super) async fn forward(&self, seq: Seq, asking: Asking) -> Result<(), ApiError> {
-        match asking {
-            Asking::Prompt { prompt, from } => {
-                // Only now, after waiting on setup, since the worktree has to be ready for them.
-                let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
-                // Its worker can take long enough over the files for the chat to close, which withdraws this.
-                if self.closed_since_asked() {
-                    self.drop_if_untaken(seq).await;
-                    return Ok(());
+    async fn forward(&self, seq: Seq, asking: EventBody) -> Result<(), ApiError> {
+        if let EventBody::CompactionAsked { keeping, .. } = asking {
+            return match self.send_to_agent(|_| Control::Compact { asked: seq, keeping: keeping.clone() }).await? {
+                Sent::Took => Ok(()),
+                Sent::AfterTheTurn => {
+                    Err(ApiError::new(ErrorCode::Worker, "the agent won't compact while its turn runs"))
                 }
-                let mut prompt = prompt.with_files(placed);
-                // The queue and log keep the human-readable line for clients, including older apps.
-                if let Some(event) = protocol::worker::reads::follow_prompt(&from) {
-                    prompt.text = event.to_string();
-                }
-                let extras = Extras { context: from.hidden_context(), ..Extras::default() };
-                self.send_prompt(Sendable { seq, prompt, extras }).await
-            }
-            Asking::Compact { keeping } => {
-                match self.send_to_agent(|_| Control::Compact { asked: seq, keeping: keeping.clone() }).await? {
-                    Sent::Took => Ok(()),
-                    Sent::AfterTheTurn => {
-                        Err(ApiError::new(ErrorCode::Worker, "the agent won't compact while its turn runs"))
-                    }
-                }
-            }
+            };
         }
+        let EventBody::UserPrompt { prompt, from, .. } = asking else {
+            return Err(crate::error::internal(format!("event {seq} isn't something the agent is asked")));
+        };
+        if self.keep_behind_any(seq) {
+            return Ok(());
+        }
+        // Only now, after waiting on setup, since the worktree has to be ready for them.
+        let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
+        // Its worker can take long enough over the files for the chat to close, which withdraws this.
+        if self.closed_since_asked() {
+            self.drop_if_untaken(seq).await;
+            return Ok(());
+        }
+        let mut prompt = prompt.with_files(placed);
+        // The queue and log keep the human-readable line for clients, including older apps.
+        if let Some(event) = protocol::worker::reads::follow_prompt(&from) {
+            prompt.text = event.to_string();
+        }
+        self.send_prompt(seq, |claims| {
+            let context = if claims.prompts.hidden_context.is_some() { from.hidden_context() } else { None };
+            Control::Prompt { seq, prompt: prompt.clone(), extras: Extras { context, ..Extras::default() } }
+        })
+        .await
     }
 
     /// `control` is made for the claims of the run it goes to, which may be a new one the second time.
@@ -148,13 +75,27 @@ impl LiveSession {
 
     /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.
     /// Only the delivery task does this, once setup has ended and the worker is connected.
-    pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) -> Handed {
+    pub(super) async fn deliver(&self, hub: &Hub, seq: Seq) -> Handed {
         if self.closed_since_asked() {
             self.drop_if_untaken(seq).await;
             return Handed::Settled;
         }
+        let read = hub.read_page(self.id.clone(), seq, seq).await.and_then(|events| {
+            events
+                .into_iter()
+                .find(|e| e.seq == seq)
+                .ok_or_else(|| crate::error::internal(format!("missing event {seq}")))
+        });
+        let event = match read {
+            Ok(event) => event,
+            Err(e) => {
+                tracing::error!(name: "session.prompt_unread", session_id = %self.id, error = %e, "Couldn't read a prompt back");
+                self.drop_if_untaken(seq).await;
+                return Handed::Settled;
+            }
+        };
         self.warn_if_setup_failed(hub).await;
-        let Err(e) = self.forward(seq, asking).await else { return Handed::Settled };
+        let Err(e) = self.forward(seq, event.body).await else { return Handed::Settled };
         if self.left_for_its_worker(hub) {
             return Handed::LeftForItsWorker;
         }
@@ -203,10 +144,15 @@ impl LiveSession {
         }
     }
 
-    pub(super) async fn handle_decide(&self, approval_id: ApprovalId, decision: Decision) -> Result<(), ApiError> {
+    pub(crate) async fn handle_decide(&self, approval_id: ApprovalId, decision: Decision) -> Result<(), ApiError> {
+        let slot = self.reserve()?;
+        let agent = self.state.lock().agent;
+        let order = self.submitting.lock().await;
         if approval_id.is_project_change() {
             return self.decide_project(approval_id, decision).await;
         }
+        let gone = || ApiError::new(ErrorCode::Conflict, "the agent that asked has exited");
+        let run = agent.ok_or_else(gone)?.run;
         let request = self.approval_request(&approval_id).await?;
         // Recorded without what's typed in answer to a secret question, which reaches the agent and nothing else.
         let resolved = EventBody::ApprovalResolved {
@@ -224,12 +170,11 @@ impl LiveSession {
                     format!("approval {approval_id} isn't waiting for an answer"),
                 ));
             };
-            if asked_by.is_none() || state.agent.map(|agent| agent.run) != *asked_by {
-                return Some(ApiError::new(ErrorCode::Conflict, "the agent that asked has exited"));
+            if *asked_by != Some(run) || state.agent.map(|agent| agent.run) != Some(run) {
+                return Some(gone());
             }
             refusal(&request, &decision, state.run_claims())
         };
-        let asked_by = self.state.lock().agent.map(|agent| agent.run);
         if self.worker_unreachable() && self.worker_cant_keep_an_answer() {
             let why =
                 "the agent's machine can't be reached, and its worker can't be given an answer to keep for when it can";
@@ -237,10 +182,14 @@ impl LiveSession {
         }
         self.record_unless(Origin::Hub, resolved, None, refused).await?;
         // Recorded, and kept for the agent once its worker can be reached, if it can't be now.
-        if let (true, Some(run)) = (self.worker_unreachable(), asked_by) {
+        if self.worker_unreachable() {
             self.state.lock().kept_answers.insert(approval_id.clone());
-            self.hand_over(Outgoing::Answer { approval: approval_id, decision, run });
+            self.outgoing.push(Outgoing::Answer { approval: approval_id, decision, run, slot });
             return Ok(());
+        }
+        drop(order);
+        if self.state.lock().agent.map(|a| a.run) != Some(run) {
+            return Err(gone());
         }
         self.pass_on(approval_id, decision).await
     }
@@ -275,8 +224,10 @@ impl LiveSession {
     /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
     /// way what the agent hasn't been handed is taken back, so it's never sent. A running setup is stopped only after
     /// that, since its end hands the agent whatever still waits for it.
-    pub(super) async fn handle_cancel(&self, by: protocol::model::StoppedBy) -> Result<(), ApiError> {
+    pub(crate) async fn cancel(&self, by: protocol::model::StoppedBy) -> Result<(), ApiError> {
+        let _only = self.cancelling.try_lock().map_err(|_| super::busy())?;
         self.stops.send_replace(());
+        let _order = self.submitting.lock().await;
         {
             let mut state = self.state.lock();
             if state.progress.status.in_turn() {
@@ -295,9 +246,10 @@ impl LiveSession {
         self.handle_cancel_now().await
     }
 
+    /// The caller holds `handing`, before `configuring` when it needs both, as launching a prompt does.
     pub(in super::super) async fn handle_stop(&self) -> Result<(), ApiError> {
         self.stops.send_replace(());
-        self.take_back_what_wasnt_handed_over().await;
+        self.take_back(None).await;
         if self.worker_unreachable() {
             self.hold_the_queue().await;
             self.stop_when_reached(Stopping::Stop);
