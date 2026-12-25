@@ -111,7 +111,7 @@ pub struct PairedV7 {
 pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Route) -> Result<PairedV7> {
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
-    let dialed = reach(runtime, hub, key, route, WITHIN, saved.clone())?;
+    let (dialed, _) = reach(runtime, hub, key, route, WITHIN, saved.clone())?;
     let wire = dialed.connection().clone();
     let (_, endpoint) = dialed.into_parts();
     discovery.check_current()?;

@@ -68,7 +68,8 @@ pub fn pair(
         PairRequest { discovery: discovery.enabled(), code: link.code.clone(), device_name: device_name.to_string() };
     let (address, dialing_as) = (hub.address(), key.clone());
     let paired = block_on(runtime, async move {
-        with_paired_endpoint(&dialing_as, route, &address, WITHIN, "no answer", async |endpoint| {
+        let deadline = Instant::now() + WITHIN;
+        with_paired_endpoint(&dialing_as, route, &address, deadline, WITHIN, "no answer", async |endpoint| {
             endpoint.pair_with_discovery(&address, &request).await
         })
         .await
@@ -94,8 +95,7 @@ fn connect_within(
 ) -> Result<Connection> {
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
-    let deadline = Instant::now() + within;
-    let dialed = reach(runtime, hub, key, route, within, saved.clone())?;
+    let (dialed, deadline) = reach(runtime, hub, key, route, within, saved.clone())?;
     let wire = dialed.connection().clone();
     let channel = Channel::new(dialed, runtime.clone(), None);
     discovery.check_current()?;
@@ -125,28 +125,40 @@ pub(super) fn reach(
     route: Route,
     within: Duration,
     nearby: Option<DiscoveryKey>,
-) -> Result<Negotiated> {
+) -> Result<(Negotiated, Instant)> {
+    let deadline = Instant::now() + within;
     let (address, dialing_as) = (hub.address(), key.clone());
-    block_on(runtime, async move {
-        with_paired_endpoint(&dialing_as, route, &address, within, "no handshake", async |endpoint| {
+    // The link thread can outlive the app runtime. Let Tokio cancel the dial before it stops the timers.
+    let dial = spawn_owned(runtime, async move {
+        with_paired_endpoint(&dialing_as, route, &address, deadline, within, "no handshake", async |endpoint| {
             endpoint.negotiate_with_discovery(&address, Offer::Application, nearby).await
         })
         .await
-    })?
-    .map_err(refused_or_unreached)
+    });
+    match block_on(runtime, dial)? {
+        Ok(result) => Ok((result.map_err(refused_or_unreached)?, deadline)),
+        Err(error) if error.is_cancelled() => Err(rrpc::Error::Disconnected.into()),
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
 }
 
-/// Bounds acquisition, the paired operation, and waiting for last-owner cleanup to one deadline `within`. Cleanup still
-/// starts synchronously and finishes in the background if `within` expires, without discarding a completed result.
+/// Acquisition, the paired operation and last-owner cleanup share one deadline. Cleanup can finish in the
+/// background once the deadline passes, without discarding a completed result.
 async fn with_paired_endpoint<T>(
     key: &ClientKey,
     route: Route,
     address: &HubAddress,
+    deadline: Instant,
     within: Duration,
     timeout_message: &str,
     op: impl AsyncFnOnce(&PairedEndpoint) -> std::result::Result<T, DialError>,
 ) -> std::result::Result<T, DialError> {
-    let deadline = tokio::time::Instant::now() + within;
+    let timed_out = || TransportError::Dial(format!("{timeout_message} within {within:?}")).into();
+    // A queued dial can already be out of time. timeout_at polls its future first.
+    if Instant::now() >= deadline {
+        return Err(timed_out());
+    }
+    let deadline = tokio::time::Instant::from_std(deadline);
     let mut acquired = None;
     let result = match tokio::time::timeout_at(deadline, async {
         let endpoint = acquired.insert(PairedEndpoint::of(key, route, address).await?);
@@ -155,7 +167,7 @@ async fn with_paired_endpoint<T>(
     .await
     {
         Ok(result) => result,
-        Err(_) => Err(TransportError::Dial(format!("{timeout_message} within {within:?}")).into()),
+        Err(_) => Err(timed_out()),
     };
     if let Some(endpoint) = acquired {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -210,6 +222,49 @@ mod tests {
         let paired =
             PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
         (paired, hub)
+    }
+
+    #[tokio::test]
+    async fn a_dial_that_expired_in_the_queue_does_not_start_even_on_a_ready_endpoint() {
+        let key = ClientKey::make();
+        let address =
+            HubAddress { key: ClientKey::make().public(), relay: None, direct: vec!["127.0.0.1:9".parse().unwrap()] };
+        let endpoint = PairedEndpoint::of(&key, Route::Any, &address).await.unwrap();
+        let expired = Instant::now();
+
+        let result =
+            with_paired_endpoint(&key, Route::Any, &address, expired, WITHIN, "no handshake", async |_| Ok(())).await;
+
+        assert!(matches!(result, Err(DialError::Transport(TransportError::Dial(_)))));
+        endpoint.let_go().await;
+    }
+
+    #[tokio::test]
+    async fn shutting_down_the_client_runtime_ends_a_pending_dial_and_refuses_a_late_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (address, hub) = offering(dir.path(), Some(&key), ClientProtocol::SUPPORTED).await;
+        // Keep the shared endpoint alive so that closing its socket cannot end the dial first.
+        let endpoint = PairedEndpoint::of(&key, Route::Any, &address.address()).await.unwrap();
+        let runtime = crate::ClientRuntime::new("test-client").unwrap();
+        let handle = runtime.handle().clone();
+        let (done, finished) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let dial = || connect(&handle, &address, &key, Route::Any, "desktop").map(drop);
+            done.send([dial(), dial()]).unwrap();
+        });
+
+        // The hub has received the first packet. Hold its answer so the handshake stays pending.
+        let incoming = waiting::task::for_signal("the first dial", hub.accept()).await.unwrap();
+        drop(runtime);
+
+        for result in waiting::task::for_signal("both dials to return", finished).await.unwrap() {
+            let error = result.unwrap_err();
+            assert!(error.is_disconnected(), "{error:?}");
+        }
+        drop(incoming);
+        endpoint.let_go().await;
+        hub.close().await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
