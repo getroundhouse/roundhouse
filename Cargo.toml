@@ -437,7 +437,7 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
 # Without its timeouts, which the hub's own limit on each call covers, or its tracing, which would turn on tracing's
 # `log` wherever the hub is built.
-octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "rustls", "rustls-aws-lc-rs"] }
+octocrab = { version = "0.55.6", default-features = false, features = ["default-client", "rustls", "rustls-aws-lc-rs"] }
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
 # Only the OTLP protobuf messages. No transport or async runtime.
