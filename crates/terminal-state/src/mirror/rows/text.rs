@@ -3,7 +3,6 @@
 use libghostty_vt::Terminal;
 use libghostty_vt::fmt::{Format, Formatter};
 use libghostty_vt::point::{Coordinate, Point, Space};
-use libghostty_vt::selection::{SelectLineOptions, SelectWordOptions, Selection};
 use protocol::terminal::{
     Bounds, MOST_TEXT_BYTES, Numbering, RowNumber, TerminalBoundsReply, TerminalPoint, TerminalRange, TerminalTextReply,
 };
@@ -23,13 +22,13 @@ impl Mirror {
         let Some(at) = self.kept(now, numbering, at)? else { return Ok(reply) };
         let at = self.terminal.grid_ref(at)?;
         let selection = match of {
-            Bounds::Word => self.terminal.select_word(SelectWordOptions::new(at))?,
-            Bounds::Line => self.terminal.select_line(SelectLineOptions::new(at))?,
+            Bounds::Word => self.terminal.select_word(at).finish()?,
+            Bounds::Line => self.terminal.select_line(at).finish()?,
             Bounds::Unknown => None,
         };
         if let Some(selection) = selection {
-            let from = numbered(&self.terminal, now, &selection.start())?;
-            let to = numbered(&self.terminal, now, &selection.end())?;
+            let from = numbered(&self.terminal, now, selection.start())?;
+            let to = numbered(&self.terminal, now, selection.end())?;
             reply.range = from.zip(to).map(|(from, to)| TerminalRange { from, to });
         }
         Ok(reply)
@@ -175,12 +174,10 @@ impl Mirror {
         let cols = self.terminal.cols()?;
         let to = TerminalPoint { col: to.col.min(cols - 1), ..to };
         let (start, end) = (self.terminal.grid_ref(place(now, from))?, self.terminal.grid_ref(place(now, to))?);
-        let selection = Selection::new(start, end, rectangle);
+        let selection = self.terminal.select(start, end, rectangle);
         let mut formatter = Formatter::new(&self.terminal)?;
         formatter.set_format(Format::Plain)?.set_unwrap(!rectangle)?.set_trim(trims)?;
-        // SAFETY: Both ends are this terminal's, from its screen showing, and nothing changes it before they're read,
-        // since this holds it borrowed throughout.
-        unsafe { formatter.set_selection(Some(&selection))? };
+        formatter.set_selection(Some(selection))?;
         self.history_read();
         Ok(String::from_utf8_lossy(&formatter.format_alloc(None)?).into_owned())
     }
@@ -206,9 +203,9 @@ fn place(now: Numbered, at: TerminalPoint) -> Point {
 }
 
 pub(super) fn numbered(
-    terminal: &Terminal<'_, '_>,
+    terminal: &Terminal<'_>,
     now: Numbered,
-    at: &libghostty_vt::grid_ref::GridRef<'_>,
+    at: libghostty_vt::grid_ref::GridRef<'_>,
 ) -> Result<Option<TerminalPoint>, MirrorError> {
     let point = terminal.point_from_grid_ref(at, Space::Screen)?;
     Ok(point.map(|point| TerminalPoint { row: now.first.plus(u64::from(point.y)), col: point.x }))

@@ -21,12 +21,12 @@ impl Mirror {
         press.set_position(x * CELL, y * CELL).unwrap().set_behaviors(&behaviors).unwrap();
         let under = self.terminal.grid_ref(Point::Viewport(Coordinate { x: col, y: u32::from(row) })).unwrap();
         let selection = press.apply(&mut gesture, &self.terminal, under).unwrap();
-        self.terminal.set_selection(selection.as_ref()).unwrap();
+        self.terminal.set_selection(selection).unwrap();
     }
 
     pub(in crate::mirror) fn select_all(&mut self) {
         let all = self.terminal.select_all().unwrap();
-        self.terminal.set_selection(all.as_ref()).unwrap();
+        self.terminal.set_selection(all).unwrap();
     }
 
     pub(in crate::mirror) fn clear_selection(&mut self) {
@@ -35,7 +35,9 @@ impl Mirror {
 
     /// As Ghostty copies it. None while nothing is selected.
     pub(in crate::mirror) fn selected_text(&self) -> Option<String> {
-        let mut formatter = Formatter::new_selection(&self.terminal).unwrap()?;
+        let selection = self.terminal.selection().unwrap()?;
+        let mut formatter = Formatter::new(&self.terminal).unwrap();
+        formatter.set_selection(Some(selection)).unwrap();
         self.history_read();
         formatter.set_format(Format::Plain).unwrap().set_unwrap(true).unwrap().set_trim(true).unwrap();
         Some(String::from_utf8_lossy(&formatter.format_alloc(None).unwrap()).into_owned())

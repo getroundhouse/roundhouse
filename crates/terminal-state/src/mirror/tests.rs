@@ -21,7 +21,7 @@ fn a_terminal_keeps_its_lines_of_history_unless_they_take_too_much() {
     }
 
     let rows = |mirror: &Mirror| mirror.terminal.scrollback_rows().unwrap();
-    let bytes = |mirror: &Mirror| usize::try_from(mirror.terminal.memory_usage().unwrap().primary_resident_bytes);
+    let bytes = |mirror: &Mirror| usize::try_from(mirror.terminal.memory_usage().unwrap().primary.resident_bytes);
     assert!(rows(&narrow) > HISTORY_LINES * 9 / 10, "{} rows", rows(&narrow));
     let colourful_bytes = bytes(&colourful).unwrap();
     assert!((HISTORY_BYTES * 9 / 10..HISTORY_BYTES * 11 / 10).contains(&colourful_bytes), "{colourful_bytes} bytes");
@@ -44,6 +44,23 @@ fn answers(write: impl FnOnce(&mut Mirror)) -> Vec<u8> {
 fn the_workers_copy_says_where_the_cursor_is_and_what_the_terminal_is() {
     assert_eq!(answers(|worker| worker.write(b"ab\x1b[6n")), b"\x1b[1;3R");
     assert_eq!(answers(|worker| worker.write(b"\x1b[c")), b"\x1b[?62;22c");
+}
+
+#[test]
+fn a_program_cant_read_or_write_the_clipboard() {
+    let replies = answers(|worker| {
+        worker.write(b"\x1b]52;c;YWJj\x07\x1b]52;c;?\x07");
+        worker.write(b"\x1b]5522;type=write:id=w\x1b\\");
+        worker.write(b"\x1b]5522;type=wdata:mime=dGV4dC9wbGFpbg==;YWJj\x1b\\");
+        worker.write(b"\x1b]5522;type=wdata\x1b\\");
+        worker.write(b"\x1b]5522;type=read:id=r;dGV4dC9wbGFpbg==\x1b\\");
+        worker.write(b"\x1b[6n");
+    });
+
+    assert_eq!(
+        replies,
+        b"\x1b]5522;type=write:status=ENOSYS:id=w\x1b\\\x1b]5522;type=read:status=EPERM:id=r\x1b\\\x1b[1;1R"
+    );
 }
 
 /// It's told nothing since a picture has no images, as `Mirror::new` says. A program asks by sending an image, with

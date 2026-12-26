@@ -71,7 +71,7 @@ impl Place {
     }
 }
 
-pub(in crate::mirror) fn row(terminal: &Terminal<'_, '_>, place: Place) -> Result<TerminalRow, MirrorError> {
+pub(in crate::mirror) fn row(terminal: &Terminal<'_>, place: Place) -> Result<TerminalRow, MirrorError> {
     let mut building = Building::default();
     let mut wraps = false;
     for x in 0..terminal.cols()? {
@@ -89,16 +89,17 @@ pub(in crate::mirror) fn row(terminal: &Terminal<'_, '_>, place: Place) -> Resul
         };
         let mut style = if cell.has_styling()? { cell_style(at.style()?) } else { CellStyle::default() };
         let text = match cell.content_tag()? {
-            CellContentTag::Codepoint => {
-                char::from_u32(cell.codepoint()?).filter(|c| *c != '\0').map_or(Text::None, Text::Char)
-            }
+            CellContentTag::Codepoint => match cell.codepoint()? {
+                '\0' => Text::None,
+                c => Text::Char(c),
+            },
             CellContentTag::CodepointGrapheme => Text::Cluster(graphemes(&at)?),
             CellContentTag::BgColorPalette => {
                 style.background = Some(CellColor::Palette(cell.bg_color_palette()?.0));
                 Text::None
             }
             CellContentTag::BgColorRgb => {
-                let rgb = cell.bg_color_rgb()?;
+                let rgb = cell.bg_rgb_color()?;
                 style.background = Some(CellColor::Rgb { r: rgb.r, g: rgb.g, b: rgb.b });
                 Text::None
             }

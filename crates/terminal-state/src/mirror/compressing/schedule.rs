@@ -53,12 +53,12 @@ impl Mirror {
             let Some(since) = &mut self.compressing.since else { return Ok(()) };
             match compressed {
                 Ok(CompressionResult::Pending) => {}
-                Ok(CompressionResult::Complete) => {
-                    since.done = true;
-                    return Ok(());
-                }
                 Ok(CompressionResult::Unsupported) => {
                     since.unsupported = true;
+                    return Ok(());
+                }
+                Ok(_) => {
+                    since.done = true;
                     return Ok(());
                 }
                 // Until the terminal changes, rather than trying again at once.
