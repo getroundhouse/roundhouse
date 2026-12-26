@@ -21,7 +21,10 @@ impl FileView {
             Contents::Lines(_) if is_markdown(path) => (None, Some(self.preview_switch(cx))),
             _ => (None, None),
         };
-        let options = self.lines_shown(cx).map(|_| crate::long_lines::menu());
+        let lines_show = self.lines_shown(cx).is_some();
+        // So File and Diff stay put. An SVG's file and diff both show lines or neither does, so they line up without.
+        let keeps_room = self.following.changed() && matches!(self.contents, Contents::Loading | Contents::Lines(_));
+        let options = (lines_show || keeps_room).then(|| crate::long_lines::menu(lines_show, window));
         let mode = self.following.changed().then(|| {
             let view = cx.weak_entity();
             let to_diff = move |cx: &mut App| {
@@ -30,14 +33,13 @@ impl FileView {
             file_header::mode(true, to_diff).into_any_element()
         });
         let typed = typed.map(IntoElement::into_any_element);
-        let options = options.map(IntoElement::into_any_element);
         let tools: Vec<_> = typed.into_iter().chain(end).chain(mode).chain(options).collect();
         let tools = (!tools.is_empty()).then(|| file_header::tools().children(tools));
         // A file the changes list is one git doesn't ignore, as one added by force, which no read has said since.
         let ignored = self.ignored && !self.following.changed();
         let machine = self.outside().then(|| self.machine.clone());
         let named = file_header::Named { path, ignored, renamed: None, machine };
-        Some(file_header::header(named, None, said, tools, window, cx).into_any_element())
+        Some(file_header::header(named, said, tools, window, cx).into_any_element())
     }
 
     /// What the read numbered `read` says of whether git ignores the file, if it's the newest, whether or not what

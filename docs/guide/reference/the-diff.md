@@ -85,8 +85,8 @@ A file opened from All files can be typed in, as in an editor, with a caret. A d
 - **Changes show with three lines either side,** and the lines between fold into a row that says how many there are.
 - **Arrows on that row show 20 more lines at a time,** or all of them when there are no more than 20.
 - **Lines added and removed are tinted green and red,** and the words that changed more strongly.
-- **The icons in the middle of the bar** show the diff in one column or side by side. Switching layouts keeps your place and leaves the find bar open.
-- **The arrows beside the layout icons** show all unchanged lines or collapse them again. They work in either layout.
+- **The icons beside File and Diff** show the diff in one column or side by side. Switching layouts keeps your place and leaves the find bar open.
+- **The arrows to the left of those icons** show all unchanged lines or collapse them again. They work in either layout. A rendered diff always shows the whole file, so it has no arrows.
 - **A diff's lines select and copy as a file's do,** tabs and all. Side by side, what you select keeps to its side, and the two sides scroll as one.
 - **`Cmd-F` finds in the lines shown,** in both sides at once side by side. Folded lines aren't found until you open them.
 - **Click the eye to see a Markdown diff rendered.** The text the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.

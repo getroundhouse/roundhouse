@@ -5,6 +5,7 @@ use std::sync::Arc;
 use client_transcript::Document;
 use client_ui::diff::{Comparison, Host, Opened, Versions};
 use code_view::CodeView;
+use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -17,13 +18,12 @@ use view::{DiffView, WholeFile};
 use super::viewer::Shared;
 use super::{layout, view};
 use crate::file_comments::{Comments, LayoutChanged};
-use crate::file_header::{self, Unchanged};
 use crate::file_view::FilePreview;
 use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
 use crate::patch::FilePatch;
 use crate::review::{Diffed, Review, ReviewEvent};
-use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen};
-use crate::{FlipImage, image_diff};
+use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen, switch_of};
+use crate::{FlipImage, file_header, image_diff, long_lines};
 
 #[derive(Clone, Debug)]
 pub enum FileDiffEvent {
@@ -191,30 +191,16 @@ impl FileDiff {
         chosen::<DiffView>(cx).of(self.path.as_deref().unwrap_or_default())
     }
 
-    fn layout_controls(&self, file: &FilePatch, window: &Window, cx: &App) -> gpui_kit::Div {
+    /// The switch keeps its place beside File and Diff, so the button that comes and goes is before it.
+    fn view_controls(&self, file: &FilePatch, cx: &App) -> gpui_kit::Div {
         let view = self.view(cx);
-        let mut choices = look::switch(look::SwitchKind::Trackless);
-        for &choice in DiffView::for_file(file.path()) {
-            choices = choices
-                .icon(choice.id(), choice.icon(), choice.name(), choice == view, move |_, cx| choose(choice, cx));
-        }
+        let mut views = switch_of(DiffView::for_file(file.path()), view);
         if has_lines_too(file) {
             let preview = FilePreview::Preview;
-            choices =
-                choices.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| choose(preview, cx));
+            views = views.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| choose(preview, cx));
         }
-        if file.new_path().is_none() {
-            return file_header::tools().child(choices);
-        }
-        let whole = chosen::<WholeFile>(cx).0;
-        let state = if view == DiffView::Rendered {
-            Unchanged::Rendered
-        } else if whole {
-            Unchanged::All
-        } else {
-            Unchanged::Folded
-        };
-        state.beside(choices, move |cx| choose(WholeFile(!whole), cx), window, cx)
+        let folds = file.new_path().is_some() && view != DiffView::Rendered;
+        file_header::tools().children(folds.then(|| unchanged_lines(cx))).child(views)
     }
 
     pub(super) fn open(&mut self, lines: Range<u32>, cx: &mut Context<Self>) {
@@ -228,6 +214,20 @@ impl FileDiff {
         self.comparison.invalidate();
         cx.notify();
     }
+}
+
+/// The button that shows all the unchanged lines, or folds them again.
+fn unchanged_lines(cx: &App) -> look::Button {
+    let whole = chosen::<WholeFile>(cx).0;
+    let (icon, tooltip) = if whole {
+        (Lucide::FoldVertical, "Collapse unchanged lines")
+    } else {
+        (Lucide::ChevronsUpDown, "Show all unchanged lines")
+    };
+    look::icon_button("diff-whole-file", look::ButtonKind::Borderless, look::ControlSize::Regular, icon)
+        .on(whole)
+        .tooltip(tooltip)
+        .on_click(move |_, _, cx| choose(WholeFile(!whole), cx))
 }
 
 impl Render for FileDiff {
@@ -248,31 +248,29 @@ impl Render for FileDiff {
             Ok(file) => {
                 let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
                 let deleted = file.new_path().is_none();
-                let tools = if deleted {
-                    file_header::tools().child(div().text_color(look::colors(cx).text_muted).child("Deleted"))
+                let mode = if deleted {
+                    div().text_color(look::colors(cx).text_muted).child("Deleted").into_any_element()
                 } else {
                     let diff = cx.weak_entity();
-                    file_header::tools().child(file_header::mode(false, move |cx| {
+                    file_header::mode(false, move |cx| {
                         let _ = diff.update(cx, |_, cx| cx.emit(FileDiffEvent::File));
-                    }))
+                    })
+                    .into_any_element()
                 };
-                let (layout, tools, body) = if pictured {
-                    let choices = ImageDiff::choices(&self.image, cx);
-                    (None, file_header::tools().children(choices).child(tools), self.image.clone().into_any_element())
+                let rendered = self.view(cx) == DiffView::Rendered;
+                let (views, body) = if pictured {
+                    let choices = ImageDiff::choices(&self.image, cx).map(IntoElement::into_any_element);
+                    (choices, self.image.clone().into_any_element())
                 } else {
-                    let layout = self.layout_controls(&file, window, cx);
-                    if self.view(cx) == DiffView::Rendered {
-                        let room = div().w(look::ControlSize::Regular.height(window));
-                        (Some(layout), tools.child(room), self.rendered_file(cx))
-                    } else {
-                        (Some(layout), tools.child(crate::long_lines::menu()), self.lines(window, cx))
-                    }
+                    let body = if rendered { self.rendered_file(cx) } else { self.lines(window, cx) };
+                    (Some(self.view_controls(&file, cx).into_any_element()), body)
                 };
+                let options = (!pictured).then(|| long_lines::menu(!rendered, window));
+                let tools = file_header::tools().children(views).child(mode).children(options);
                 v_flex()
                     .size_full()
                     .child(file_header::header(
                         file_header::Named { path: file.path(), ignored: false, renamed, machine: None },
-                        layout,
                         None,
                         Some(tools),
                         window,

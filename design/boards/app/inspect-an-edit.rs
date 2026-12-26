@@ -49,14 +49,14 @@ fn open() -> Part {
 
 fn switch() -> Part {
     section("Move between File and Diff").id("switch").of([
-        says("Keep both choices in the same spot beside the menu. File shows the current code. Diff shows the change against the base. Switching leaves the sidebar alone."),
+        says("Keep both choices in the same spot at the right, even in a view with no menu beside them. File shows the current code. Diff shows the change against the base. Switching leaves the sidebar alone."),
         says("Follow the same line where possible, or the nearest surviving line for a deletion. Keep the caret, opened folds and comment draft when you come back."),
         pair().id("same-line").of([
             part("File · edit line 9").of([pane("file", "edit-file", 460)]),
             part("Diff · review line 9").of([pane("diff", "edit-diff", 460)]),
         ]),
         says("Keep the relative path under the tabs so the folder distinguishes files with the same name. Hover over the path to copy it."),
-        says("Use the icons in the middle to show changes in one column or side by side. The arrows show or collapse unchanged lines in either layout."),
+        says("Put each view’s own switch just before File and Diff. In a diff, its icons show changes in one column or side by side. The arrows before them show or collapse unchanged lines in either layout."),
         pair().id("arrows").of([
             part("Show the rest of the file").of([pane("show-lines", "edit-show-lines", 206)]),
             part("Return to the changes").of([pane("fold-lines", "edit-fold-lines", 206)]),
@@ -69,7 +69,7 @@ fn switch() -> Part {
             part("One column · whole file").of([pane("context", "edit-context", 564)]),
             part("Side by side · whole file").of([pane("split-context", "edit-split-context", 668)]),
         ]),
-        says("For Markdown, the eye shows the formatted document. It shows the whole file, so there are no lines to unfold."),
+        says("For Markdown, the eye shows the formatted document. It shows the whole file, so leave out the arrows."),
         pair().id("markdown").of([
             part("Markdown · unified").of([pane("markdown-source", "edit-markdown", 540)]),
             part("Markdown · rendered").of([pane("rendered", "edit-rendered", 540)]),
