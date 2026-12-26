@@ -390,7 +390,7 @@ hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = "1.1.1"
-jsonschema = { version = "0.46.10", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 libc = "0.2.191"
 log = "0.4.35"
 mach2 = "0.6.0"
