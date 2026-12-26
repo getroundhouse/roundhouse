@@ -31,8 +31,8 @@ pub const ONNX_NOTICES: &[&str] = &[
     "onnxruntime-LICENSE.txt",
     "onnxruntime-ThirdPartyNotices.txt",
     "onnxruntime-eigen-source.txt",
-    "onnxruntime-eigen-s390x-build.patch",
     "onnxruntime-eigen-s390x-build-werror.patch",
+    "onnxruntime-eigen-sse2-pcmp-lt-int64-sign.patch",
 ];
 
 impl Contents {

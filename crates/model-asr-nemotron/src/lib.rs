@@ -39,7 +39,7 @@ mod weights;
 mod windows;
 
 pub use doesnt_run_here::DoesntRunHere;
-pub use engine::{HINT_BOOST, MODEL, Nemotron, OLDEST_MACOS, runs_here};
+pub use engine::{HINT_BOOST, MODEL, Nemotron, OLDEST_MACOS, ONNX_TELEMETRY_OPT_OUT, runs_here};
 pub use files::onnx::Precision;
 pub use hearing::{Engine, EngineError, Finalizer, Heard, Listening, Session};
 pub use hints::{Hint, Hints};

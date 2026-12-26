@@ -27,6 +27,11 @@ pub const HINT_BOOST: f32 = 2.0;
 pub const MODEL: ModelFiles =
     if cfg!(any(target_os = "macos", target_os = "ios")) { files::core_ml::MODEL } else { files::onnx::MODEL };
 
+/// Set to `1` before starting threads. The C API can only turn telemetry off after the first event.
+/// Microsoft's Windows DLL ignores the public 1DS switch. Its internal test switch skips registering
+/// the telemetry provider with Windows. Check both switches on every upgrade.
+pub const ONNX_TELEMETRY_OPT_OUT: &str = if cfg!(windows) { "ORT_RUNNING_UNIT_TESTS" } else { "ORT_DISABLE_TELEMETRY" };
+
 /// The oldest macOS that runs the model, since Core ML loads a function of a model by name from macOS 15 on.
 pub const OLDEST_MACOS: u8 = 15;
 

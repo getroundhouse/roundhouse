@@ -9,6 +9,10 @@ const BUILD: protocol::Build = protocol::this_build!();
 const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 
 fn main() {
+    if !cfg!(target_os = "macos") {
+        // SAFETY: main hasn't started any other threads that could read the environment.
+        unsafe { std::env::set_var(dictation::ONNX_TELEMETRY_OPT_OUT, "1") };
+    }
     desktop::appimage::leave_behind();
     let installed = desktop::updates::run_hooks();
     let mut args: Vec<String> = std::env::args().skip(1).collect();

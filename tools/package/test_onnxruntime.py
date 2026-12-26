@@ -21,7 +21,10 @@ class OnnxRuntime(unittest.TestCase):
         project = tomllib.loads((FETCH.parent / "nemotron-export/pyproject.toml").read_text())
         self.assertIn(f"onnxruntime=={version}", project["project"]["dependencies"])
         notice = FETCH.parent / "package/onnxruntime/onnxruntime-eigen-source.txt"
-        self.assertIn(f"ONNX Runtime {version} ", notice.read_text())
+        text = notice.read_text()
+        self.assertIn(f"ONNX Runtime {version} ", text)
+        named = {line.strip() for line in text.splitlines() if line.endswith(".patch")}
+        self.assertEqual(named, {path.name for path in notice.parent.glob("*.patch")})
 
     def test_the_fetch_refuses_a_runtime_it_has_no_build_for_without_downloading(self) -> None:
         ran = subprocess.run([str(FETCH), "linux-riscv64"], capture_output=True, text=True,

@@ -35,6 +35,8 @@ use crate::model::{Encoder, Model};
 use crate::results::{Baseline, Run};
 
 fn main() -> ExitCode {
+    // SAFETY: main hasn't started any other threads that could read the environment.
+    unsafe { std::env::set_var(dictation::ONNX_TELEMETRY_OPT_OUT, "1") };
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
