@@ -407,7 +407,7 @@ markdown = "1.0.0"
 # Parse the text of HTML blocks with the same parser as gpui-kit.
 html5ever = "0.27.0"
 matroska-demuxer = "0.8.2"
-mdns-sd = { version = "0.22.1", default-features = false, features = ["async"] }
+mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
 # Only the kinds of diagram the transcript draws, since each adds to the build.
 merman = { version = "0.10.0", default-features = false }
 memchr = "2.8.4"
