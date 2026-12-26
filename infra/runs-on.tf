@@ -1,7 +1,8 @@
 # RunsOn's Flex control plane, which launches an EC2 runner for each job whose label names one of
-# .github/runs-on.yml's runners. From GitHub rather than the Registry, which doesn't list v3.8.0 yet.
+# .github/runs-on.yml's runners.
 module "runs_on" {
-  source = "git::https://github.com/runs-on/terraform-aws-runs-on.git//modules/flex?ref=v3.8.0"
+  source  = "runs-on/runs-on/aws//modules/flex"
+  version = "3.8.1"
 
   github_organization = "getroundhouse"
   license_key         = local.secrets["runs_on_license_key"]

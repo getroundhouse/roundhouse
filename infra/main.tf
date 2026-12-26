@@ -11,7 +11,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "6.73.0"
+      version = "6.75.0"
     }
     b2 = {
       source  = "Backblaze/b2"
@@ -31,7 +31,7 @@ terraform {
     }
     vultr = {
       source  = "vultr/vultr"
-      version = "2.33.2"
+      version = "2.34.1"
     }
   }
 }
