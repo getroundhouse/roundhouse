@@ -6,13 +6,13 @@ arch=$(uname -m)
 case "$(uname -s)-$arch" in
   Linux-aarch64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.0.0
-    sha256=52c759d3689babaea4c42af2f31062a74ab83e17ffb5a8090232534c67b70577
+    tag=v3.1.0
+    sha256=0d909d590c4e4bdba49722cf7a6c5afabc1475823d27e5af677eb58bb8f4118e
     ;;
   Linux-x86_64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.0.0
-    sha256=6c90d4a474c7c0409dfb575be03a5345878ac14fdba18de8b40fa58c60121189
+    tag=v3.1.0
+    sha256=9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d
     ;;
   *) echo "error: no mold pin for $(uname -s)-$arch" >&2; exit 1 ;;
 esac
