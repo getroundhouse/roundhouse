@@ -18,6 +18,8 @@ Always fetch the cheap summary. Fetch checks, reviews, stack or comments only wh
 
 ## Credentials
 
+**Local uses the machine's logins unless the person chooses ones the hub manages.** By default, agents there act as the person's terminal does. Workspaces on other providers get logins from the hub, unless the provider says to use the machine's. *Not built:* hub logins for Antigravity.
+
 **If the chosen login is unavailable, block the operation and explain why.** Keep the selection. Never fall back to another account, including the machine's login. This covers GitHub, agent defaults and individual chats. *Unconfirmed.*
 
 Keep secrets for the hub and outside systems out of the database, worktree and command line. Migration backups would retain revoked logins. Agents and git can read the worktree.
