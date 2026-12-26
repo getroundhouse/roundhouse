@@ -57,12 +57,10 @@ pub(crate) enum Error {
 impl Cua {
     fn start() -> Result<Self, Error> {
         let cua = CuaDriver::create_configured(ConfiguredDriverOptions {
-            claude_code_compatibility: false,
             authorization: RuntimeAuthorizationOptions {
                 allowed_modes: vec![SessionPermissionMode::Standard],
                 compatibility_mode: SessionPermissionMode::Standard,
                 compatibility_capability_manifest_path: None,
-                compatibility_bounded_manifest_path: None,
                 unrestricted_acknowledged: false,
                 max_session_ttl_seconds: SESSION_SECONDS,
                 max_idle_ttl_seconds: SESSION_SECONDS,
@@ -74,7 +72,6 @@ impl Cua {
             ttl_seconds: SESSION_SECONDS,
             idle_ttl_seconds: SESSION_SECONDS,
             capability_manifest_path: None,
-            bounded_manifest_path: None,
         })?;
         Ok(Self { session, _driver: cua })
     }
@@ -90,7 +87,6 @@ impl Cua {
             screenshot_out_file: None,
             max_elements: None,
             max_depth: None,
-            max_dimension: None,
             max_image_dimension: None,
             timeout_ms: None,
             tree_format: None,
@@ -187,25 +183,20 @@ impl Driver for Cua {
     }
 
     async fn type_text(&self, window: Window, text: &str) -> Result<(), Error> {
-        let input = TypeTextInput { text: text.to_owned(), target: Some(target(window)), scope: None, session: None };
+        let input = TypeTextInput { text: text.to_owned(), target: Some(target(window)), session: None };
         succeeded("type_text", self.session.type_text(input).await?)
     }
 
     /// A shortcut for a menu item chooses the item, which keys sent to an app behind others don't reach.
     async fn press_key(&self, window: Window, key: &str, modifiers: Vec<String>) -> Result<(), Error> {
         if modifiers.is_empty() {
-            let input = PressKeyInput {
-                key: key.to_owned(),
-                target: Some(target(window)),
-                scope: None,
-                session: None,
-                modifiers: None,
-            };
+            let input =
+                PressKeyInput { key: key.to_owned(), target: Some(target(window)), session: None, modifiers: None };
             return succeeded("press_key", self.session.press_key(input).await?);
         }
         let mut keys = modifiers;
         keys.push(key.to_owned());
-        let input = HotkeyInput { keys, target: Some(target(window)), scope: None, session: None };
+        let input = HotkeyInput { keys, target: Some(target(window)), session: None };
         succeeded("hotkey", self.session.hotkey(input).await?)
     }
 

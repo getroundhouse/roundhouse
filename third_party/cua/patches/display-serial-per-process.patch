@@ -1,16 +1,16 @@
 diff --git a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
-index d631ea7..e632d32 100644
+index fa792b8..4d65c63 100644
 --- a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
 +++ b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
-@@ -3,7 +3,6 @@
- 
+@@ -4,7 +4,6 @@
+ use crate::tools::set_window_frame::parking;
  use std::collections::HashMap;
  use std::ffi::c_void;
 -use std::sync::atomic::{AtomicU32, Ordering};
  use std::sync::Mutex;
  
- use core_graphics::display::CGDisplayBounds;
-@@ -13,6 +12,9 @@ use objc2::{msg_send, msg_send_id, sel};
+ use core_graphics::display::{
+@@ -17,6 +16,9 @@ use objc2::{msg_send, msg_send_id, sel};
  use objc2_foundation::{NSArray, NSPoint, NSSize, NSString};
  
  const MAX_DISPLAYS: usize = 8;
@@ -20,7 +20,7 @@ index d631ea7..e632d32 100644
  const MIN_EDGE: u32 = 640;
  const MAX_EDGE: u32 = 7680;
  const PIXELS_PER_INCH: f64 = 110.0;
-@@ -40,9 +42,6 @@ pub struct DisplayInfo {
+@@ -46,9 +48,6 @@ pub struct DisplayInfo {
  }
  
  static DISPLAYS: Mutex<Option<HashMap<u32, Handle>>> = Mutex::new(None);
@@ -30,7 +30,7 @@ index d631ea7..e632d32 100644
  
  pub fn validate_size(width: u32, height: u32) -> Result<(), String> {
      for (label, edge) in [("width", width), ("height", height)] {
-@@ -73,9 +72,10 @@ pub fn list() -> Vec<DisplayInfo> {
+@@ -87,9 +86,10 @@ pub fn list() -> Vec<DisplayInfo> {
          .map(|map| map.keys().copied().collect())
          .unwrap_or_default();
      ids.sort_unstable();
@@ -43,17 +43,22 @@ index d631ea7..e632d32 100644
      if status != 0 {
          return Vec::new();
      }
-@@ -93,8 +93,7 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
-     if map.len() >= MAX_DISPLAYS {
-         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
-     }
+@@ -111,13 +111,12 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+     // Capture before creation: WindowServer may immediately mirror the new
+     // display and change the physical screen's mode and origin (#9185).
+     let layout = SavedLayout::capture()?;
 -    let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
--    let handle = unsafe { build(width, height, name, serial)? };
-+    let handle = unsafe { build(width, height, name)? };
-     let display_id: u32 = unsafe { msg_send![&*handle.0, displayID] };
-     if display_id == 0 {
-         return Err("CGVirtualDisplay returned display id 0".into());
-@@ -173,7 +172,14 @@ fn classes() -> Result<Classes, String> {
+     let mut restore_error = None;
+     let created = (|| -> Result<_, String> {
+         // Declared before `handle` so `handle` always drops first on error or
+         // unwind, letting the virtual display finish tearing down before restore.
+         let mut rollback = CreateRollbackGuard::new(&layout, &mut restore_error);
+-        let handle = unsafe { build(width, height, name, serial)? };
++        let handle = unsafe { build(width, height, name)? };
+         let id: u32 = unsafe { msg_send![&*handle.0, displayID] };
+         if id == 0 {
+             return Err("CGVirtualDisplay returned display id 0".into());
+@@ -729,7 +728,14 @@ fn classes() -> Result<Classes, String> {
      })
  }
  
@@ -69,7 +74,7 @@ index d631ea7..e632d32 100644
      let Classes {
          descriptor: descriptor_class,
          settings: settings_class,
-@@ -198,11 +204,12 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
+@@ -754,11 +760,12 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
      let _: () = msg_send![&*descriptor, setRedPrimary: NSPoint::new(0.6797, 0.3203)];
      let _: () = msg_send![&*descriptor, setVendorID: VENDOR_ID];
      let _: () = msg_send![&*descriptor, setProductID: PRODUCT_ID];
@@ -85,9 +90,9 @@ index d631ea7..e632d32 100644
      let display = display.ok_or("CGVirtualDisplay initWithDescriptor failed")?;
  
      let settings: Retained<AnyObject> = msg_send_id![settings_class, new];
-@@ -227,6 +234,28 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
- mod tests {
-     use super::*;
+@@ -1184,6 +1191,28 @@ mod tests {
+         }
+     }
  
 +    #[test]
 +    fn a_new_display_skips_busy_serials_and_reuses_released_ones() {

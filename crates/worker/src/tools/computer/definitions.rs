@@ -85,8 +85,8 @@ fn open_app() -> Value {
     definition(
         Tool::OpenApp.name(),
         "Open an app",
-        "Opens a separate copy of an app for this chat, by the app's name, such as `TextEdit`, or the path to it, with \
-         `files` open in it, and lists its windows, each with its number.",
+        "Opens an app by name, such as `TextEdit`, or path, with `files` open in it, and lists its windows by number. \
+         This requests a separate copy. On Windows a single-instance app can reuse an existing window.",
         &json!({
             "app": { "type": "string", "description": "The app's name, or the path to it." },
             "files": {
@@ -149,7 +149,8 @@ fn type_text() -> Value {
     definition(
         Tool::Type.name(),
         "Type",
-        "Types `text` where the window has its keyboard's focus, or into `element` once it's clicked.",
+        "Clicks `element` if given, then types `text` where the window has keyboard focus. On Windows, an unfocused \
+         window can accept text in its only editable field. If typing is refused, try `set_value` to replace a field's text.",
         &json!({
             "window": window(),
             "text": { "type": "string", "description": "What to type." },
@@ -164,8 +165,8 @@ fn press_key() -> Value {
     definition(
         Tool::PressKey.name(),
         "Press a key",
-        "Presses a key in the window, or a key with modifiers, such as `cmd+s`. A shortcut chooses the menu item it \
-         stands for.",
+        "Presses a key or shortcut in the window, such as `cmd+s` on a Mac or `ctrl+s` on Windows. A shortcut can \
+         choose a menu item. If the app can't take the shortcut in the background, try `choose_menu_item` by title.",
         &json!({
             "window": window(),
             "key": {
@@ -184,7 +185,7 @@ fn set_value() -> Value {
         Tool::SetValue.name(),
         "Set a value",
         "Sets an element's value without typing, such as a field's text, a slider's position, or the item a pop-up \
-         menu shows.",
+         menu shows. On Windows, a covered Chromium window can refuse the change.",
         &json!({
             "window": window(),
             "element": element("The element's number, as `read_window` lists it."),
@@ -199,7 +200,8 @@ fn scroll() -> Value {
     definition(
         Tool::Scroll.name(),
         "Scroll",
-        "Scrolls what's under `element`, or under the middle of the window.",
+        "Scrolls at `element`, or at the middle of the window on a Mac. On Windows give an element, since the \
+         window can't take a scroll at a point in the background.",
         &json!({
             "window": window(),
             "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
