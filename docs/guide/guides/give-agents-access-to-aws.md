@@ -62,7 +62,7 @@ Workspaces on **Local** use the machine's AWS login. To use each project's role 
 - **Roles don't isolate projects.** An agent can ask one in another project to use its role, and agents on Local can read the hub's signing key. Scope each role to what you'd allow any agent on the hub.
 - **Credentials last an hour** and renew automatically. Removing the role or archiving a workspace stops renewal. To cut off credentials already issued, revoke the role's active sessions in IAM.
 - **Sessions are tagged** with the IDs of the project and workspace, as `RoundhouseProject` and `RoundhouseWorkspace`. CloudTrail records both, and IAM policies can match them.
-- **The hub's public address serves only** the OIDC discovery document and public keys. Traffic passes through Roundhouse's gateway, which can't decrypt it and keeps minimal connection logs for 7 days.
+- **The hub's public address serves only** the OIDC discovery document and public keys. Traffic passes through Roundhouse's gateway, which can't decrypt it.
 - **Roundhouse controls the address's domain,** so it could impersonate a hub to AWS. That would take a new certificate, which public Certificate Transparency logs would show.
 
 ## Limitations
