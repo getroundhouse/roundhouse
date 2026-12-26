@@ -450,7 +450,7 @@ plist = { version = "1.11.0", default-features = false }
 proptest = "1.12.0"
 prost = "0.14.6"
 # Without its own downloading, `hub`, so the model comes through `models`, checked.
-ptts = { version = "0.7.1", default-features = false, features = ["hf"] }
+ptts = { version = "0.10.0", default-features = false, features = ["hf"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 raw-window-handle = "0.6.2"
