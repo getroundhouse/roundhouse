@@ -30,7 +30,8 @@ impl SvgPostprocessor for Tints {
 // SVG text, which takes its ink from fill. Give the shape and its text one rule each per distinct colour.
 fn tinted(svg: &str, pane: Hsla) -> Option<String> {
     let doc = Document::parse(svg).ok()?;
-    let mut rules = String::new();
+    // Mermaid makes the ground behind the words on a line half see-through, so the line shows through them.
+    let mut rules = String::from(".edgeLabel rect{opacity:1!important;}");
     let mut seen = HashSet::new();
     let mut output = String::new();
     let mut start = 0;
@@ -51,9 +52,6 @@ fn tinted(svg: &str, pane: Hsla) -> Option<String> {
             write!(rules, "{selector} .label-container{{fill:{fill}!important;stroke:{edge}!important;}}").ok()?;
             write!(rules, "{selector} text,{selector} tspan{{fill:{text}!important;}}").ok()?;
         }
-    }
-    if rules.is_empty() {
-        return None;
     }
     output.push_str(&svg[start..]);
     // usvg takes the first important declaration, including when a Mermaid class sets its own text fill.
