@@ -111,6 +111,12 @@ impl Job<'_> {
         if self.plan.target.system() == System::Mac { packed.join(self.plan.desktop.program_directory) } else { packed }
     }
 
+    /// macOS takes a file beside a Mac's programs for one of them, and keeps its signature in extended attributes. An
+    /// update doesn't carry those.
+    fn notices(&self) -> PathBuf {
+        if self.plan.target.system() == System::Mac { self.packed().join(mac::RESOURCES) } else { self.bins() }
+    }
+
     pub(super) fn releases(&self) -> PathBuf {
         self.out.join("releases")
     }
@@ -129,8 +135,10 @@ impl Job<'_> {
                 archive::executable(&dest)?;
             }
         }
+        let notices = self.notices();
+        fs::create_dir_all(&notices)?;
         for notice in distributions::NOTICES {
-            copy(&Path::new("tools/package").join(notice), &bins.join(notice))?;
+            copy(&Path::new("tools/package").join(notice), &notices.join(notice))?;
         }
         match target.system() {
             System::Mac => mac::stage(self, source)?,
@@ -139,7 +147,7 @@ impl Job<'_> {
         }
         let full = desktop::pack(self)?;
         match target.system() {
-            System::Mac => mac::check(self)?,
+            System::Mac => mac::check(self, &full)?,
             System::Windows => windows::check(self, &full, source)?,
             System::Linux => linux::check(self, &full)?,
         }
