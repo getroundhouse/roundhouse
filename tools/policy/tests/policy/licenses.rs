@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::workspace::{is_proc_macro, metadata_for, workspace};
+use super::workspace::{is_proc_macro, metadata, workspace};
 
 /// Fine in anything that ships, App Store apps included, as `docs/decisions/no-strong-copyleft.md` says.
 const ALLOWED: &[&str] = &[
@@ -113,8 +113,8 @@ fn the_license_check_itself_works() {
     assert!(!may_ship("MPL-2.0 AND GPL-3.0", Some(CRATES_IO)));
 }
 
-/// Leaves out build tools and proc macros, which only run while compiling. Each maps to its license expression and its
-/// source.
+/// Leaves out build tools and proc macros, which only run while compiling. Each name and version maps to its license
+/// expression and its source.
 fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, Option<String>)> {
     let packages: HashMap<&str, &Value> =
         metadata["packages"].as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap(), p)).collect();
@@ -129,7 +129,8 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
         let package = packages[id];
         let license = package["license"].as_str().unwrap_or("none declared").to_string();
         let source = package["source"].as_str().map(str::to_string);
-        shipped.insert(package["name"].as_str().unwrap().to_string(), (license, source));
+        let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
+        shipped.insert(format!("{name} {version}"), (license, source));
         for dep in nodes[id]["deps"].as_array().unwrap() {
             let dep_id = dep["pkg"].as_str().unwrap();
             let linked = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
@@ -141,7 +142,10 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
     shipped
 }
 
-/// Add each platform here as it starts shipping.
+/// Add each app here as it starts shipping.
+///
+/// It follows every platform's dependencies, including platforms the app doesn't ship on. Reading only the platforms
+/// that ship takes a `cargo metadata` for each, which wait for each other on Cargo's lock.
 ///
 /// It can't see what ships without being a crate in the graph:
 /// - Velopack's prebuilt programs, which are MIT. `docs/decisions/linux-appimage.md` has the `AppImage` runtime's
@@ -153,32 +157,12 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
 ///   `docs/decisions/onnxruntime-with-eigen.md` says.
 #[test]
 fn only_allowed_licenses_ship() {
-    const MAC: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
-    const LINUX: [&str; 2] = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"];
-    const WINDOWS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
-    const IOS: &str = "aarch64-apple-ios";
-    let roots = [
-        ("desktop", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("worker-app", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("daemon", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("cli", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("mobile-ios", &[IOS][..]),
-    ];
-    // Read at once, since Cargo does part of each outside its lock.
-    let read: HashMap<&str, Value> = std::thread::scope(|scope| {
-        let reading: Vec<_> = (MAC.into_iter().chain(LINUX).chain(WINDOWS).chain([IOS]))
-            .map(|target| (target, scope.spawn(move || metadata_for(target))))
-            .collect();
-        reading.into_iter().map(|(target, read)| (target, read.join().unwrap())).collect()
-    });
-    for (root, targets) in roots {
-        for target in targets {
-            let shipped = shipped_packages(&read[target], root);
-            assert!(shipped.len() > 1, "{root} on {target} should have dependencies");
-            let bad: BTreeMap<_, _> =
-                shipped.into_iter().filter(|(_, (license, source))| !may_ship(license, source.as_deref())).collect();
-            assert!(bad.is_empty(), "{root} on {target} would ship licenses we can't: {bad:#?}");
-        }
+    for app in ["desktop", "worker-app", "daemon", "cli", "mobile-ios"] {
+        let shipped = shipped_packages(metadata(), app);
+        assert!(shipped.len() > 1, "{app} should have dependencies");
+        let bad: BTreeMap<_, _> =
+            shipped.into_iter().filter(|(_, (license, source))| !may_ship(license, source.as_deref())).collect();
+        assert!(bad.is_empty(), "{app} depends on licenses we can't ship, on at least one platform: {bad:#?}");
     }
 }
 
