@@ -1,6 +1,6 @@
 # Ship Microsoft's fix for 64-bit comparisons in Eigen
 
-**Status:** Proposed. Replaces the unchanged-code condition in [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md).
+**Status:** Decided by the owner on 2026-12-25. Replaces the unchanged-code condition in [onnxruntime-with-eigen.md](onnxruntime-with-eigen.md) for this fix.
 **First recorded:** 2026-12-25, in #4454.
 
 The Windows and Linux packages can include the Eigen in Microsoft's ONNX Runtime 1.32.0. The exception to [the licence rule](no-strong-copyleft.md) extends to one change compiled on x64.

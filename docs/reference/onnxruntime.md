@@ -18,7 +18,23 @@ Both Windows DLLs use [Event Tracing for Windows](https://github.com/microsoft/o
 
 ETW ignores `ORT_DISABLE_TELEMETRY`. The [internal test flag](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/onnxruntime/core/platform/telemetry_environment.h#L268) `ORT_RUNNING_UNIT_TESTS=1` skips registering the telemetry provider. It has no compatibility guarantee. A build with `--no_telemetry` removes the dependency on these switches.
 
+**The 1.32.0 NuGet DLLs behave alike on Windows Server 2025 x64 (26100.34034) and Windows 11 ARM64 (26200.10251).** Each result below held twice on each system with C API 28 and a small multiplication model.
+
+| Before loading the DLL | After creating the environment | Events per process |
+|---|---|---|
+| Default | Default | 14, including model load, session creation, evaluation and performance |
+| Default | `DisableTelemetryEvents` | 3, the process details and the start and end of provider registration |
+| `ORT_RUNNING_UNIT_TESTS=1` | Default or `DisableTelemetryEvents` | 0 |
+
+None of the runtime processes made a DNS lookup or attempted a connection. The default still emitted events that Windows could collect.
+
 ## Checking an upgrade
 
 - On Linux, run outside CI, which suppresses 1DS. In a container with networking disabled and DNS pointing to loopback, use `strace -f -e trace=network` through environment creation, inference and shutdown. Compare the default, the API alone and the environment switch. Allow time for batching. Check for `deviceid` and `onnxruntime.db` under the Microsoft cache.
-- On Windows, trace `Microsoft.ML.ONNXRuntime` from before library load and watch outbound connections. Check that the default produces events and the switch suppresses them. A quiet network alone doesn't establish whether ETW collected anything.
+
+**Recheck Windows on every update.** Use disposable x64 and ARM64 runners and the exact DLLs from the checked package.
+
+1. Block outbound connections for the probe and audit Windows Filtering Platform events 5156 and 5157. Start ETW for `Microsoft.ML.ONNXRuntime` (`{3a26b1ff-7484-7484-7484-15261f42614d}`) and `Microsoft-Windows-DNS-Client` before starting the probe. Include all keywords through verbose level.
+2. Run each case twice in fresh processes, testing the switch both alone and with the API. Load the DLL, create the environment and session, run inference, check the output, release the session and environment, unload the DLL and exit.
+3. Count events by process ID through shutdown. Allow for delayed security log writes. Verify the monitors with a separate lookup and blocked connection before and after the series. Reject a trace with lost events or a silent default control.
+4. With the switch set, require zero ONNX Runtime events, DNS lookups and connection attempts. A quiet network alone doesn't establish whether ETW collected anything.
