@@ -14,7 +14,7 @@
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.ML.OnnxRuntime
-ONNXRUNTIME_VERSION=1.28.0
+ONNXRUNTIME_VERSION=1.32.0
 ONNXRUNTIME_SHA256=769d1d3ea8ab6cd69f737c9dd4d4462aa4ad0ccfa106eaf506efc40d7bead5db
 
 case "$(uname -s)" in
