@@ -1,6 +1,6 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 #[cfg(feature = "gpui-fast")]
-use gpui_fast as gpui;
+extern crate gpui_fast as gpui;
 
 use std::sync::{
     Arc, Mutex,

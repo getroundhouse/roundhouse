@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/clipboard.rs b/crates/component/src/clipboard.rs
-index 35aeb75..5814624 100644
+index 35f7e0e..1a8d45c 100644
 --- a/crates/component/src/clipboard.rs
 +++ b/crates/component/src/clipboard.rs
 @@ -1,7 +1,7 @@
@@ -11,23 +11,23 @@ index 35aeb75..5814624 100644
      prelude::FluentBuilder,
  };
  use rust_i18n::t;
-@@ -23,6 +23,7 @@ pub struct Clipboard {
-     tooltip_show_delay: Option<Duration>,
+@@ -24,6 +24,7 @@ pub struct Clipboard {
      accessibility_label: Option<SharedString>,
+     accessibility_id: Option<SharedString>,
      size: Size,
 +    icon_size: Option<Size>,
  }
  
  impl Sizable for Clipboard {
-@@ -45,6 +46,7 @@ impl Clipboard {
-             tooltip_show_delay: None,
+@@ -47,6 +48,7 @@ impl Clipboard {
              accessibility_label: None,
+             accessibility_id: None,
              size: Size::XSmall,
 +            icon_size: None,
          }
      }
  
-@@ -77,6 +79,13 @@ impl Clipboard {
+@@ -85,6 +87,13 @@ impl Clipboard {
          self
      }
  
@@ -41,7 +41,7 @@ index 35aeb75..5814624 100644
      /// Set the value for copying to the clipboard. Default is an empty string.
      pub fn value(mut self, value: impl Into<SharedString>) -> Self {
          self.value = value.into();
-@@ -125,6 +134,9 @@ impl RenderOnce for Clipboard {
+@@ -133,6 +142,9 @@ impl RenderOnce for Clipboard {
              .when_some(self.label, |this, label| this.label(label))
              .ghost()
              .with_size(self.size)

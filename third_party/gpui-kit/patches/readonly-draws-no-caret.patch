@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 29b86bb..186f354 100644
+index ce7c7b9..0f4147b 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -1098,8 +1098,13 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1115,8 +1115,13 @@ impl<M: InputModeKind> InputBaseState<M> {
                      }
                  }
              }),
@@ -18,7 +18,7 @@ index 29b86bb..186f354 100644
              // Blink the cursor when the window is active, pause when it's not.
              cx.observe_window_activation(window, |input, window, cx| {
                  if !window.is_window_active() {
-@@ -4909,10 +4914,14 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4955,10 +4960,14 @@ impl<M: InputModeKind> InputBaseState<M> {
          self.clamp_offset_to_visible_forward(offset)
      }
  
@@ -35,7 +35,7 @@ index 29b86bb..186f354 100644
              && self.blink_cursor.read(cx).visible()
              && window.is_window_active()
      }
-@@ -8928,6 +8937,46 @@ mod tests {
+@@ -9102,6 +9111,46 @@ mod tests {
          assert_eq!(seen.get(), Some((11, Some(2))));
      }
  

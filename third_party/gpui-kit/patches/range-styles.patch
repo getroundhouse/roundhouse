@@ -26,11 +26,21 @@ index 44bc356..c8afded 100644
      pub fn with_markdown_extensions(mut self, extensions: Arc<MarkdownExtensions>) -> Self {
          self.node.markdown_extensions = extensions;
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index be4fe17..4208085 100644
+index 1c27921..4af9b17 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -187,28 +187,30 @@ pub(super) fn combine_highlights(
-     combined
+@@ -195,36 +195,38 @@ pub(super) fn range_foreground_highlights(
+     text: &str,
+     paints: &[(Range<usize>, RangePaint)],
+ ) -> Option<Vec<(Range<usize>, InlineHighlight)>> {
+-    let foregrounds: Vec<(Range<usize>, Hsla)> = paints
++    let foregrounds: Vec<(Range<usize>, HighlightStyle)> = paints
+         .iter()
+-        .filter_map(|(range, paint)| paint.foreground.map(|color| (range.clone(), color)))
++        .filter_map(|(range, paint)| paint.foreground.map(|color| (range.clone(), color.into())))
+         .collect();
+     (!foregrounds.is_empty())
+         .then(|| foreground_highlights(highlights.to_vec(), text, 0, &foregrounds))
  }
  
 -/// Layers host foregrounds after mark/link styling, independent of where a
@@ -67,7 +77,7 @@ index be4fe17..4208085 100644
          })
          .collect();
      if ranges.is_empty() {
-@@ -216,20 +218,20 @@ where
+@@ -232,20 +234,20 @@ where
      }
      let mut highlights = combine_highlights(
          highlights.as_ref().iter().cloned(),
@@ -101,10 +111,10 @@ index be4fe17..4208085 100644
      }
      highlights.into()
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 155387c..a7abac7 100644
+index 3f28bbc..1fbf1e8 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1954,7 +1954,7 @@ impl Paragraph {
+@@ -1969,7 +1969,7 @@ impl Paragraph {
                      cached.highlights.clone(),
                      &cached.text,
                      0,
@@ -113,7 +123,7 @@ index 155387c..a7abac7 100644
                  ),
                  cached.drawn_links(),
              );
-@@ -1999,7 +1999,7 @@ impl Paragraph {
+@@ -2014,7 +2014,7 @@ impl Paragraph {
              *cache = Some(render);
          }
          let highlights =
@@ -122,7 +132,7 @@ index 155387c..a7abac7 100644
          (text, highlights, links)
      }
  
-@@ -3124,6 +3124,9 @@ pub(crate) struct NodeContext {
+@@ -3172,6 +3172,9 @@ pub(crate) struct NodeContext {
      pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
      /// Render-local glyph colors supplied by an external editor, keyed by leaf.
      pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
@@ -132,7 +142,7 @@ index 155387c..a7abac7 100644
      /// The line being scrolled into view, when there is one.
      pub(crate) reveal: Option<RevealRequest>,
      /// The font size the text view inherits this frame, or zero when not
-@@ -3161,9 +3164,33 @@ impl NodeContext {
+@@ -3206,9 +3209,33 @@ impl NodeContext {
          })
      }
  
@@ -169,7 +179,7 @@ index 155387c..a7abac7 100644
      }
  
      fn image_source(&self, image: &ImageNode) -> ImageSource {
-@@ -3657,7 +3684,7 @@ impl Paragraph {
+@@ -3570,7 +3597,7 @@ impl Paragraph {
              }
          }
  
@@ -178,7 +188,7 @@ index 155387c..a7abac7 100644
          if !foregrounds.is_empty() {
              let mut offset = 0;
              for item in &mut items {
-@@ -3666,17 +3693,18 @@ impl Paragraph {
+@@ -3579,17 +3606,18 @@ impl Paragraph {
                          text, highlights, ..
                      } => {
                          *highlights =
@@ -201,7 +211,7 @@ index 155387c..a7abac7 100644
                          }
                          offset = end;
                      }
-@@ -5324,6 +5352,45 @@ mod tests {
+@@ -5283,6 +5311,45 @@ mod tests {
          });
      }
  
@@ -248,14 +258,14 @@ index 155387c..a7abac7 100644
      fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
          let mut app = gpui::TestApp::new();
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index ebc54e5..114f895 100644
+index 5016429..14044cc 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1430,6 +1430,7 @@ impl Render for TextViewState {
+@@ -1470,6 +1470,7 @@ impl Render for TextViewState {
              stream_fade,
              range_highlights: self.range_highlights.clone(),
              foregrounds: Default::default(),
 +            range_styles: Default::default(),
              reveal,
              body_font_size,
-             hit_testable: self.hit_testable,
+         };

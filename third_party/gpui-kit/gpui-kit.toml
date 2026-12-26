@@ -1,8 +1,8 @@
 # The release of https://github.com/longbridge/gpui-kit that third_party/gpui-kit/vendor was made from, what it kept of
 # it, and our patches on top of it, which tools/third-party-sync writes, and reads to bring the next release in.
-release = "v1.0.0"
-commit = "9c586e3a6ee147841a75aed97a33dcc8f47a870f"
-tree = "3ff427fef7f689c2e5e749c2217890da1bcc44cd78d51400031be123567b5619"
+release = "v1.1.0"
+commit = "69b14e8f8481e4e675b179c38dfff33e29b304f5"
+tree = "293804b73a4d37c67272a61dda0cdbede06f2d8e1381857ace1edda55608362f"
 kept = [
     "crates/kit",
     "crates/base",
@@ -20,7 +20,6 @@ kept = [
 ]
 patches = [
     "code-block-actions",
-    "strong-style",
     "ghost-and-outline-button-tokens",
     "button-content-style",
     "input-placeholder-color",
@@ -73,4 +72,5 @@ patches = [
     "table-word-wrapping",
     "scrollbar-touch-drag",
     "platform-paste",
+    "window-controls-priority",
 ]

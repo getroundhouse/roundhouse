@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/menu/context_menu.rs b/crates/component/src/menu/context_menu.rs
-index fa234b9..7e5a53b 100644
+index 213daf2..08ce394 100644
 --- a/crates/component/src/menu/context_menu.rs
 +++ b/crates/component/src/menu/context_menu.rs
 @@ -5,14 +5,14 @@ use std::{
@@ -20,7 +20,16 @@ index fa234b9..7e5a53b 100644
  
  actions!(
      menu,
-@@ -52,7 +52,7 @@ pub(crate) fn open_from_keyboard(
+@@ -42,7 +42,7 @@ pub(crate) fn open_at_position(
+     let Some(trigger) = trigger.borrow().clone() else {
+         return false;
+     };
+-    open_menu(&trigger, at, window, cx);
++    open_menu(&trigger, at, false, window, cx);
+     true
+ }
+ 
+@@ -67,7 +67,7 @@ pub(crate) fn open_from_keyboard(
          bounds.left()
      };
      let at = point(x, (bounds.bottom() - px(1.)).max(bounds.top()));
@@ -29,7 +38,7 @@ index fa234b9..7e5a53b 100644
      true
  }
  
-@@ -192,6 +192,10 @@ struct ContextMenuSharedState {
+@@ -207,6 +207,10 @@ struct ContextMenuSharedState {
      selection_input: Option<AnyInputState>,
      open: bool,
      position: Point<Pixels>,
@@ -40,7 +49,7 @@ index fa234b9..7e5a53b 100644
      /// Registered on this element's dispatch node every frame and never
      /// focused, so the menu can resolve its shortcut hints against the
      /// trigger's key contexts on the frame it opens: GPUI looks a handle up in
-@@ -223,6 +227,7 @@ impl Default for ContextMenuState {
+@@ -238,6 +242,7 @@ impl Default for ContextMenuState {
                  selection_input: None,
                  open: false,
                  position: Default::default(),
@@ -48,7 +57,7 @@ index fa234b9..7e5a53b 100644
                  trigger_focus_handle: None,
                  _subscription: None,
              })),
-@@ -239,15 +244,19 @@ struct DeferredMenu {
+@@ -254,15 +259,19 @@ struct DeferredMenu {
      draws: Rc<Cell<bool>>,
      menu_view: Entity<PopupMenu>,
      position: Point<Pixels>,
@@ -67,21 +76,21 @@ index fa234b9..7e5a53b 100644
 -        deferred(anchored().child(self.scroll_blocker(window).child(self.menu())))
 +    fn build_menu(&self, window: &mut Window, cx: &App) -> AnyElement {
 +        deferred(anchored().child(self.scroll_blocker(window, cx).child(self.menu(window))))
-             .with_priority(gpui_base::POPUP_PRIORITY)
+             .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
              .into_any()
      }
-@@ -260,38 +269,102 @@ impl DeferredMenu {
+@@ -275,38 +284,102 @@ impl DeferredMenu {
  
          div()
              .child(
 -                deferred(anchored().child(self.scroll_blocker(window)))
 +                deferred(anchored().child(self.scroll_blocker(window, cx)))
-                     .with_priority(gpui_base::POPUP_PRIORITY),
+                     .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)),
              )
              .child(
 -                deferred(self.menu())
 +                deferred(self.menu(window))
-                     .with_priority(gpui_base::POPUP_PRIORITY)
+                     .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
                      .extend_beyond_window(cx),
              )
              .into_any_element()
@@ -183,7 +192,7 @@ index fa234b9..7e5a53b 100644
  impl Element for DeferredMenu {
      type RequestLayoutState = ();
      type PrepaintState = ();
-@@ -380,9 +453,13 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -395,9 +468,13 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
              window,
              cx,
              |this, state: &mut ContextMenuState, window, cx| {
@@ -199,7 +208,7 @@ index fa234b9..7e5a53b 100644
                  };
                  state
                      .shared_state
-@@ -397,6 +474,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -412,6 +489,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                          draws: draws_menu.clone(),
                          menu_view,
                          position,
@@ -207,7 +216,7 @@ index fa234b9..7e5a53b 100644
                          anchor,
                          occlude: this.occlude,
                          menu: None,
-@@ -479,7 +557,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -494,7 +572,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                      && !gpui_base::TextSelection::is_selectable_at(event.start_position, window, cx)
                  {
                      window.prevent_default();
@@ -216,7 +225,7 @@ index fa234b9..7e5a53b 100644
                  }
              }
          });
-@@ -494,7 +572,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -509,7 +587,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                      && trigger.hitbox.is_hovered(window)
                  {
                      cx.stop_propagation();
@@ -225,7 +234,7 @@ index fa234b9..7e5a53b 100644
                  }
              }
          });
-@@ -528,13 +606,20 @@ thread_local! {
+@@ -543,13 +621,20 @@ thread_local! {
  }
  
  /// Opens the menu of the innermost trigger with something to offer at
@@ -248,7 +257,7 @@ index fa234b9..7e5a53b 100644
      // A managed tooltip on the trigger (a Kit `Button`'s, say) only hides on a
      // left press; the menu opening over it must not leave it up.
      if let Some(overlay) = WindowState::tooltip_overlay(window, cx) {
-@@ -601,18 +686,20 @@ fn open_menu(trigger: &Rc<Trigger>, position: Point<Pixels>, window: &mut Window
+@@ -616,18 +701,20 @@ fn open_menu(trigger: &Rc<Trigger>, position: Point<Pixels>, window: &mut Window
                      .or(previous_selection_input);
              // An empty menu is never drawn, so nothing would dismiss it and
              // hand focus back: skip it and leave focus where it is.
@@ -271,7 +280,7 @@ index fa234b9..7e5a53b 100644
                  shared_state.open = true;
              }
              let trigger_focus_handle = shared_state.borrow().trigger_focus_handle.clone();
-@@ -678,8 +765,8 @@ mod tests {
+@@ -696,8 +783,8 @@ mod tests {
      use crate::menu::PopupMenuItem;
      use crate::theme::Theme;
      use gpui::{
@@ -282,7 +291,7 @@ index fa234b9..7e5a53b 100644
      };
      use std::cell::Cell;
  
-@@ -917,6 +1004,145 @@ mod tests {
+@@ -935,6 +1022,145 @@ mod tests {
          );
      }
  

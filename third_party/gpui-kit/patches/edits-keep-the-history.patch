@@ -38,10 +38,10 @@ index 6246e51..eb47e81 100644
  
  impl From<Range<usize>> for CursorSelection {
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 186f354..7d641ab 100644
+index 0f4147b..5ef05f7 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -472,7 +472,11 @@ struct ViewportTop {
+@@ -481,7 +481,11 @@ struct ViewportTop {
  /// [`Bias::Left`], as the end of a selection stays with the text before it,
  /// and after it with [`Bias::Right`], as the start of a selection, or the line
  /// at the top of the viewport, stays with the text after it.
@@ -54,7 +54,7 @@ index 186f354..7d641ab 100644
      let mut delta: isize = 0;
      for (range, new_len) in made {
          let put_in_here = range.is_empty() && offset == range.start && bias == Bias::Right;
-@@ -5317,9 +5321,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5382,9 +5386,10 @@ impl<M: InputModeKind> InputBaseState<M> {
      /// top of the viewport stays there, unless it was replaced.
      ///
      /// The edits are made whether or not the input is editable, and emit no
@@ -68,7 +68,7 @@ index 186f354..7d641ab 100644
      pub fn apply_edits(
          &mut self,
          edits: &[(Range<usize>, String)],
-@@ -5337,7 +5342,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5402,7 +5407,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              made = state.edit_ranges(edits, SelectionsAfterEdit::Kept, window, cx);
          });
          self.undo_manager.set_ignoring(false);
@@ -77,7 +77,7 @@ index 186f354..7d641ab 100644
          self.emit_events = emitting;
          if let Some(top) = top {
              self.keep_viewport_top(top, &made, cx);
-@@ -5621,19 +5626,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5687,19 +5692,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              }
              SelectionsAfterEdit::Kept => original_selections
                  .into_iter()
@@ -98,7 +98,7 @@ index 186f354..7d641ab 100644
                  .collect(),
          };
          self.selections.replace_all(new_selections);
-@@ -11283,6 +11276,63 @@ mod tests {
+@@ -11647,6 +11640,63 @@ mod tests {
          });
      }
  
@@ -163,7 +163,7 @@ index 186f354..7d641ab 100644
      /// above it, and an edit below it doesn't scroll.
      #[gpui::test]
 diff --git a/crates/base/src/input/base/undo_manager.rs b/crates/base/src/input/base/undo_manager.rs
-index 3c23b69..b4b8714 100644
+index 6f959b5..60cfd73 100644
 --- a/crates/base/src/input/base/undo_manager.rs
 +++ b/crates/base/src/input/base/undo_manager.rs
 @@ -1,4 +1,4 @@
@@ -172,7 +172,7 @@ index 3c23b69..b4b8714 100644
  use web_time::Instant;
  
  use super::auto_close::AutoClosedPairs;
-@@ -356,6 +356,30 @@ impl UndoManager {
+@@ -376,6 +376,30 @@ impl UndoManager {
          }
      }
  
@@ -203,7 +203,7 @@ index 3c23b69..b4b8714 100644
      pub(super) fn clear(&mut self) {
          self.undo_transactions.clear();
          self.redo_transactions.clear();
-@@ -411,6 +435,55 @@ impl UndoTransaction {
+@@ -431,6 +455,55 @@ impl UndoTransaction {
      fn trailing_batch(&self) -> &[Change] {
          &self.changes[self.changes.len() - self.last_batch_len..]
      }
@@ -259,7 +259,7 @@ index 3c23b69..b4b8714 100644
  }
  
  /// True when a chain of changes that each rewrite the region the previous one
-@@ -512,6 +585,73 @@ mod tests {
+@@ -532,6 +605,73 @@ mod tests {
          assert!(manager.undo().is_none());
      }
  

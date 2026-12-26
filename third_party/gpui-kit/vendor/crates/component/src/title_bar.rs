@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::rc::Rc;
 
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
@@ -73,6 +74,19 @@ impl TitleBar {
     pub fn window_controls(mut self, visible: bool) -> Self {
         self.window_controls = visible;
         self
+    }
+
+    /// Deferred paint priority for custom window buttons above the front
+    /// dialog's backdrop but below menus opened in that dialog. With no
+    /// dialog, the buttons sit below the window's own menus.
+    pub fn window_controls_priority(window: &Window, cx: &App) -> usize {
+        let layer = crate::root::WindowState::try_read(window, cx).and_then(|state| {
+            state
+                .active_dialogs
+                .iter()
+                .rposition(|dialog| !dialog.closing)
+        });
+        layer.map_or(0, gpui_base::dialog_layer_base) + gpui_base::POPUP_PRIORITY - 1
     }
 
     /// Returns the default title bar options for compatible with the [`crate::TitleBar`].

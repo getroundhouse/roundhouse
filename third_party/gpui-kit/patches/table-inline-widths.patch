@@ -68,10 +68,10 @@ index c8afded..70feab3 100644
      fn keyed_leaves_report_geometry_and_unkeyed_leaves_do_not(cx: &mut TestAppContext) {
          let blocks = vec![
 diff --git a/crates/base/src/text/inline_flow.rs b/crates/base/src/text/inline_flow.rs
-index fe80498..0a1d507 100644
+index dcaa7c2..0864951 100644
 --- a/crates/base/src/text/inline_flow.rs
 +++ b/crates/base/src/text/inline_flow.rs
-@@ -1008,12 +1008,13 @@ impl MeasureItem {
+@@ -1070,12 +1070,13 @@ impl MeasureItem {
      }
  }
  
@@ -88,7 +88,7 @@ index fe80498..0a1d507 100644
      let items = items.iter().map(MeasureItem::from).collect::<Vec<_>>();
      let line_height = window.line_height();
      let rem_size = window.rem_size();
-@@ -1043,9 +1044,17 @@ pub(super) fn intrinsic_width(
+@@ -1105,9 +1106,17 @@ pub(super) fn intrinsic_width(
              _ => None,
          })
          .collect::<Vec<_>>();
@@ -109,7 +109,7 @@ index fe80498..0a1d507 100644
  }
  
  fn prepare_objects(
-@@ -3042,7 +3051,8 @@ mod tests {
+@@ -3074,7 +3083,8 @@ mod tests {
                                      window.rem_size(),
                                      window,
                                  );
@@ -120,7 +120,7 @@ index fe80498..0a1d507 100644
                                  measured.set(Some((width, broken, font_size)));
                              },
 diff --git a/crates/base/src/text/inline_object.rs b/crates/base/src/text/inline_object.rs
-index 12125f1..63e6560 100644
+index 9788350..469ffbb 100644
 --- a/crates/base/src/text/inline_object.rs
 +++ b/crates/base/src/text/inline_object.rs
 @@ -112,6 +112,11 @@ impl MeasuredInlineObject {
@@ -136,10 +136,10 @@ index 12125f1..63e6560 100644
          // GPUI has no general subtree scale. Only our own plain-text fallback
          // can be proportionally fitted; custom elements retain their real size.
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index a7abac7..de8cebc 100644
+index 1fbf1e8..12e7460 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3919,26 +3919,37 @@ fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels) -> f32 {
+@@ -3832,26 +3832,37 @@ fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels) -> f32 {
      let padding = &style.table_cell().padding;
      let side = |length: Option<DefiniteLength>| match length {
          Some(DefiniteLength::Absolute(length)) => f32::from(length.to_pixels(rem_size)),
@@ -184,7 +184,7 @@ index a7abac7..de8cebc 100644
      let text_styles = TableTextStyles::new(&node_cx.style, window);
      let rem_size = window.rem_size();
      let mono_family = cx.theme().tokens.typography.mono;
-@@ -3977,22 +3988,29 @@ fn measure_table_columns(
+@@ -3893,22 +3904,29 @@ fn measure_table_columns(
      // Resource-backed cells must be measured again, even when their text is
      // unchanged. Keep callbacks outside the cache lock and do not retain their
      // widths: a loaded image or a plugin can get narrower as well as wider.
@@ -219,7 +219,7 @@ index a7abac7..de8cebc 100644
  }
  
  // The first measurement still visits all ordinary cells. This cache avoids
-@@ -4614,13 +4632,15 @@ impl BlockNode {
+@@ -4530,13 +4548,15 @@ impl BlockNode {
          let columns: Vec<TableColumn> = col_w
              .iter()
              .enumerate()
@@ -237,7 +237,7 @@ index a7abac7..de8cebc 100644
                          .min(w)
                  } else {
                      w.min(wrap_min_px)
-@@ -6267,9 +6287,10 @@ mod tests {
+@@ -6175,9 +6195,10 @@ mod tests {
                  let measured = measure_table_columns(&table, 1, &node_cx, window, cx)[0];
                  let current = cached_column_widths(&table);
                  assert_eq!(
@@ -249,7 +249,7 @@ index a7abac7..de8cebc 100644
                  assert_eq!(current.custom_cells, vec![(1, 0)]);
                  if let Some(cached) = cached.replace(current.clone()) {
                      assert!(Arc::ptr_eq(&cached, &current));
-@@ -6278,6 +6299,19 @@ mod tests {
+@@ -6186,6 +6207,19 @@ mod tests {
          });
      }
  
@@ -269,7 +269,7 @@ index a7abac7..de8cebc 100644
      fn cached_column_widths(table: &Table) -> Arc<TableColumnWidths> {
          table.column_widths_cache.0.lock().unwrap().clone().unwrap()
      }
-@@ -6419,9 +6453,8 @@ mod tests {
+@@ -6327,9 +6361,8 @@ mod tests {
              };
              let cached =
                  window.with_text_style(Some(style.subtract(&Default::default())), |window| {
@@ -281,7 +281,7 @@ index a7abac7..de8cebc 100644
                      assert_eq!(widths, vec![40960. + CELL_PAD_PX + CELL_BORDER_PX, 184.]);
                      assert!(shaped.iter().any(|line| line == &long));
                      assert_eq!(
-@@ -6434,7 +6467,7 @@ mod tests {
+@@ -6342,7 +6375,7 @@ mod tests {
                      let cloned = table.clone();
                      for same in [&table, &cloned] {
                          let (again, shaped) = record_shaped_lines(|| {
@@ -290,7 +290,7 @@ index a7abac7..de8cebc 100644
                          });
                          assert_eq!(again, widths);
                          assert!(shaped.is_empty());
-@@ -6443,14 +6476,13 @@ mod tests {
+@@ -6351,14 +6384,13 @@ mod tests {
  
                      // A different column count changes which cells draw borders.
                      assert_eq!(
@@ -307,7 +307,7 @@ index a7abac7..de8cebc 100644
                      );
                      cached
                  });
-@@ -6463,7 +6495,7 @@ mod tests {
+@@ -6371,7 +6403,7 @@ mod tests {
              window.with_text_style(
                  Some(cached.text_styles.body.subtract(&Default::default())),
                  |window| {
@@ -316,7 +316,7 @@ index a7abac7..de8cebc 100644
                      assert!(!Arc::ptr_eq(&cached, &cached_column_widths(&table)));
                  },
              );
-@@ -6529,7 +6561,7 @@ mod tests {
+@@ -6437,7 +6469,7 @@ mod tests {
                      ..Default::default()
                  };
                  window.with_text_style(Some(style.subtract(&Default::default())), |window| {
@@ -325,7 +325,7 @@ index a7abac7..de8cebc 100644
                      for (width, expected) in widths.iter().zip(expected) {
                          assert!((width - expected).abs() < 0.01, "{width} != {expected}");
                      }
-@@ -6537,10 +6569,7 @@ mod tests {
+@@ -6445,10 +6477,7 @@ mod tests {
                      if let Some(previous) = previous.replace(cached.clone()) {
                          assert!(!Arc::ptr_eq(&previous, &cached));
                      }
@@ -337,7 +337,7 @@ index a7abac7..de8cebc 100644
                      assert!(Arc::ptr_eq(&cached, &cached_column_widths(&table)));
                  });
              }
-@@ -6572,7 +6601,7 @@ mod tests {
+@@ -6480,7 +6509,7 @@ mod tests {
                      };
                      assert!(table.column_widths_cache.0.lock().unwrap().is_none());
                      assert_eq!(
@@ -346,7 +346,7 @@ index a7abac7..de8cebc 100644
                          vec![expected]
                      );
                      let cached = cached_column_widths(table);
-@@ -6619,7 +6648,7 @@ mod tests {
+@@ -6527,7 +6556,7 @@ mod tests {
              cx.set_global(theme);
              let font_size = window.text_style().font_size.to_pixels(window.rem_size());
              (
@@ -355,7 +355,7 @@ index a7abac7..de8cebc 100644
                  font_size,
              )
          });
-@@ -6677,7 +6706,7 @@ mod tests {
+@@ -6585,7 +6614,7 @@ mod tests {
              };
              window.with_text_style(Some(style.subtract(&Default::default())), |window| {
                  assert_eq!(

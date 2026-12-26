@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index b2f4a58..daf3b72 100644
+index 72a1bc6..fed5219 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -442,6 +442,47 @@ impl PrepaintCaretGeometry {
+@@ -451,6 +451,47 @@ impl PrepaintCaretGeometry {
      }
  }
  
@@ -50,7 +50,7 @@ index b2f4a58..daf3b72 100644
  /// The shared text-editing engine behind [`crate::input::InputState`],
  /// [`crate::input::TextareaState`] and [`crate::input::EditorState`].
  ///
-@@ -5221,9 +5262,102 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5286,9 +5327,102 @@ impl<M: InputModeKind> InputBaseState<M> {
          window: &mut Window,
          cx: &mut Context<Self>,
      ) {
@@ -154,7 +154,7 @@ index b2f4a58..daf3b72 100644
  
          // Every edit invalidates provider responses for the previous document,
          // including deletion and indentation which do not trigger completion.
-@@ -5381,19 +5515,74 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5446,19 +5580,74 @@ impl<M: InputModeKind> InputBaseState<M> {
          M::refresh_language_features(self, window, cx);
          self.update_search(cx);
  
@@ -236,7 +236,7 @@ index b2f4a58..daf3b72 100644
          for selection in original_selections {
              if let Ok(index) = edit_results
                  .binary_search_by_key(&(selection.start, selection.end), |(range, _)| {
-@@ -5417,30 +5606,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5482,30 +5671,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                  ));
              }
          }
@@ -267,8 +267,8 @@ index b2f4a58..daf3b72 100644
 +        new_selections
      }
  
-     /// Replacing the whole text can change how many digits the line-number gutter shows, and so
-@@ -10809,6 +10975,133 @@ mod tests {
+     /// Apply an accepted completion and the edits that come with it, such as an
+@@ -11172,6 +11338,133 @@ mod tests {
          });
      }
  

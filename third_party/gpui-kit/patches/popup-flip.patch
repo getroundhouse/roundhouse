@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/popup.rs b/crates/base/src/popup.rs
-index 148a6a7..2a50cc3 100644
+index 9fa76f6..6b021b2 100644
 --- a/crates/base/src/popup.rs
 +++ b/crates/base/src/popup.rs
 @@ -7,7 +7,7 @@ use gpui::{
@@ -11,7 +11,7 @@ index 148a6a7..2a50cc3 100644
      beyond_window::ExtendBeyondWindow as _,
  };
  
-@@ -34,6 +34,7 @@ pub struct Popup {
+@@ -138,6 +138,7 @@ pub struct Popup {
      base: gpui::Stateful<Div>,
      style: StyleRefinement,
      anchor: Anchor,
@@ -19,7 +19,7 @@ index 148a6a7..2a50cc3 100644
      offset: Pixels,
      boundary: Option<Bounds<Pixels>>,
      on_position: Option<Box<dyn Fn(ResolvedPosition, Bounds<Pixels>)>>,
-@@ -49,6 +50,7 @@ impl Popup {
+@@ -153,6 +154,7 @@ impl Popup {
              id,
              style: StyleRefinement::default(),
              anchor: Anchor::TopLeft,
@@ -27,7 +27,7 @@ index 148a6a7..2a50cc3 100644
              offset: px(0.),
              boundary: None,
              on_position: None,
-@@ -62,6 +64,13 @@ impl Popup {
+@@ -166,6 +168,13 @@ impl Popup {
          self
      }
  
@@ -41,7 +41,7 @@ index 148a6a7..2a50cc3 100644
      /// Gap from the trigger along the anchor's outward direction, zero by default.
      pub fn offset(mut self, offset: Pixels) -> Self {
          self.offset = offset;
-@@ -145,6 +154,23 @@ fn anchor_position(anchor: Anchor, trigger: Bounds<Pixels>, offset: Pixels) -> P
+@@ -249,6 +258,23 @@ fn anchor_position(anchor: Anchor, trigger: Bounds<Pixels>, offset: Pixels) -> P
      }
  }
  
@@ -65,7 +65,7 @@ index 148a6a7..2a50cc3 100644
  impl Styled for Popup {
      fn style(&mut self) -> &mut StyleRefinement {
          &mut self.style
-@@ -163,14 +189,17 @@ impl RenderOnce for Popup {
+@@ -267,14 +293,17 @@ impl RenderOnce for Popup {
      fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
          let state =
              window.use_keyed_state((self.id, "anchor"), cx, |_, _| PopupAnchorState::default());
@@ -89,7 +89,7 @@ index 148a6a7..2a50cc3 100644
  
          // A closed popup places nothing: it notes its trigger's bounds, for when
          // it opens, without asking for another frame.
-@@ -182,11 +211,13 @@ impl RenderOnce for Popup {
+@@ -286,11 +315,13 @@ impl RenderOnce for Popup {
                  canvas(
                      {
                          let state = state.clone();
@@ -105,7 +105,7 @@ index 148a6a7..2a50cc3 100644
                              let first = state.update(cx, |state, _| {
                                  let first = !state.captured;
                                  state.bounds = bounds;
-@@ -214,8 +245,15 @@ impl RenderOnce for Popup {
+@@ -318,8 +349,15 @@ impl RenderOnce for Popup {
              return root;
          }
  
@@ -123,7 +123,7 @@ index 148a6a7..2a50cc3 100644
          let positioner = match self.boundary {
              Some(boundary) => positioner.boundary(boundary),
              None => positioner,
-@@ -407,6 +445,43 @@ mod tests {
+@@ -511,6 +549,43 @@ mod tests {
          );
      }
  
@@ -168,7 +168,7 @@ index 148a6a7..2a50cc3 100644
      /// not fit below its trigger in the window opens there anyway.
      #[cfg(feature = "gpui-fast")]
 diff --git a/crates/base/src/positioner.rs b/crates/base/src/positioner.rs
-index 69f3253..b147e1b 100644
+index ca5c765..4bf7d63 100644
 --- a/crates/base/src/positioner.rs
 +++ b/crates/base/src/positioner.rs
 @@ -74,7 +74,7 @@ pub struct ResolvedPosition {
@@ -243,7 +243,7 @@ index 69f3253..b147e1b 100644
              let origin = side_origin(
                  trigger_bounds,
                  popup_size,
-@@ -471,10 +484,14 @@ impl Element for Positioner {
+@@ -474,10 +487,14 @@ impl Element for Positioner {
  
          let popup_size = (child_max - child_min).into();
          let mut strategy = self.strategy;

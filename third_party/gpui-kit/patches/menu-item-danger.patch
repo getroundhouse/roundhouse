@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index e65bcf8..93bb7db 100644
+index 2e44260..ba1d978 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
-@@ -120,6 +120,8 @@ pub enum PopupMenuItem {
+@@ -121,6 +121,8 @@ pub enum PopupMenuItem {
          accessibility_label: Option<SharedString>,
          disabled: bool,
          checked: bool,
@@ -11,7 +11,7 @@ index e65bcf8..93bb7db 100644
          action: Option<Box<dyn Action>>,
          render: Box<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>,
          handler: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
-@@ -162,6 +164,7 @@ impl PopupMenuItem {
+@@ -163,6 +165,7 @@ impl PopupMenuItem {
              accessibility_label: None,
              disabled: false,
              checked: false,
@@ -19,7 +19,7 @@ index e65bcf8..93bb7db 100644
              action: None,
              render: Box::new(move |window, cx| builder(window, cx).into_any_element()),
              handler: None,
-@@ -283,10 +286,13 @@ impl PopupMenuItem {
+@@ -284,10 +287,13 @@ impl PopupMenuItem {
      /// Uses the theme danger color for the label, icon, and hover/selection highlight;
      /// a disabled destructive item falls back to `muted_foreground`.
      ///
@@ -36,7 +36,7 @@ index e65bcf8..93bb7db 100644
          }
          self
      }
-@@ -1393,6 +1399,7 @@ impl PopupMenu {
+@@ -1417,6 +1423,7 @@ impl PopupMenu {
          checked: bool,
          icon: Option<Icon>,
          style: &PopupMenuStyle,
@@ -44,7 +44,7 @@ index e65bcf8..93bb7db 100644
          _: &mut Window,
          _: &mut Context<Self>,
      ) -> Option<impl IntoElement> {
-@@ -1400,8 +1407,11 @@ impl PopupMenu {
+@@ -1424,8 +1431,11 @@ impl PopupMenu {
              return None;
          }
  
@@ -57,7 +57,7 @@ index e65bcf8..93bb7db 100644
          } else if checked {
              Icon::new(IconName::Check)
          } else {
-@@ -1544,6 +1554,7 @@ impl PopupMenu {
+@@ -1570,6 +1580,7 @@ impl PopupMenu {
                              false,
                              None,
                              style,
@@ -65,7 +65,7 @@ index e65bcf8..93bb7db 100644
                              window,
                              cx,
                          ))
-@@ -1554,18 +1565,21 @@ impl PopupMenu {
+@@ -1580,18 +1591,21 @@ impl PopupMenu {
                  icon,
                  disabled,
                  action,
@@ -87,7 +87,7 @@ index e65bcf8..93bb7db 100644
                  .child(
                      h_flex()
                          .flex_row_dir(cx)
-@@ -1581,6 +1595,7 @@ impl PopupMenu {
+@@ -1607,6 +1621,7 @@ impl PopupMenu {
                              is_left_check,
                              icon.clone(),
                              style,
@@ -95,7 +95,7 @@ index e65bcf8..93bb7db 100644
                              window,
                              cx,
                          ))
-@@ -1602,10 +1617,6 @@ impl PopupMenu {
+@@ -1628,10 +1643,6 @@ impl PopupMenu {
                  let action = action.as_ref().map(|action| action.boxed_clone());
                  let key = self.render_key_binding(action, window, cx);
                  let danger_text = danger_text_color(*danger, *disabled, cx.theme());
@@ -106,7 +106,7 @@ index e65bcf8..93bb7db 100644
  
                  this.when(!disabled, |this| {
                      this.on_click(cx.listener(move |this, event, window, cx| {
-@@ -1619,8 +1630,9 @@ impl PopupMenu {
+@@ -1645,8 +1656,9 @@ impl PopupMenu {
                  .children(Self::render_icon(
                      has_left_icon,
                      is_left_check,
@@ -117,7 +117,7 @@ index e65bcf8..93bb7db 100644
                      window,
                      cx,
                  ))
-@@ -1708,6 +1720,7 @@ impl PopupMenu {
+@@ -1734,6 +1746,7 @@ impl PopupMenu {
                              false,
                              icon.clone(),
                              style,

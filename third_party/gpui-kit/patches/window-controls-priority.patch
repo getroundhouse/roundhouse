@@ -1,0 +1,80 @@
+diff --git a/crates/base/src/lib.rs b/crates/base/src/lib.rs
+index c33bee1..d853689 100644
+--- a/crates/base/src/lib.rs
++++ b/crates/base/src/lib.rs
+@@ -174,7 +174,9 @@ pub use otp_input::{OtpEvent, OtpInput, OtpState};
+ pub use pagination::{Pagination, PaginationItem, PaginationState};
+ pub use plot::PlotMotion;
+ pub use popover::{Popover, PopoverState};
+-pub use popup::{POPUP_PRIORITY, Popup, TOP_PRIORITY, layer_priority, logical_anchor};
++pub use popup::{
++    POPUP_PRIORITY, Popup, TOP_PRIORITY, dialog_layer_base, layer_priority, logical_anchor,
++};
+ pub use positioner::{Align, Positioner, ResolvedPosition};
+ pub use progress::{Progress, ProgressIndicator, ProgressTrack};
+ pub use radio::{Radio, RadioStyles};
+diff --git a/crates/base/src/popup.rs b/crates/base/src/popup.rs
+index 6b021b2..8532a9e 100644
+--- a/crates/base/src/popup.rs
++++ b/crates/base/src/popup.rs
+@@ -34,7 +34,8 @@ thread_local! {
+ }
+ 
+ /// The priority base of dialog layer `layer`.
+-pub(crate) fn dialog_layer_base(layer: usize) -> usize {
++#[doc(hidden)]
++pub fn dialog_layer_base(layer: usize) -> usize {
+     (layer + 1).saturating_mul(LAYER_STRIDE)
+ }
+ 
+diff --git a/crates/component/src/root.rs b/crates/component/src/root.rs
+index 9cba369..8050ed6 100644
+--- a/crates/component/src/root.rs
++++ b/crates/component/src/root.rs
+@@ -1246,12 +1246,20 @@ mod tests {
+                 window.open_dialog(cx, |dialog, _, _| dialog);
+             }
+             let lower = order.clone();
+-            window.open_dialog(cx, move |dialog, _, _| dialog.child(lower.mark("lower")));
++            window.open_dialog(cx, move |dialog, window, cx| {
++                let priority = crate::TitleBar::window_controls_priority(window, cx);
++                dialog
++                    .child(lower.mark("lower"))
++                    .child(gpui::deferred(lower.mark("buttons")).with_priority(priority))
++            });
+         });
+         open_select_dialog(cx, &order);
+         order.notify(cx);
+         settle(cx);
+-        assert_eq!(order.draw(cx), ["lower", "dialog", "popup", "notification"]);
++        assert_eq!(
++            order.draw(cx),
++            ["lower", "dialog", "buttons", "popup", "notification"]
++        );
+     }
+ 
+     #[derive(IntoElement)]
+diff --git a/crates/component/src/title_bar.rs b/crates/component/src/title_bar.rs
+index b47b4ea..40ca6ac 100644
+--- a/crates/component/src/title_bar.rs
++++ b/crates/component/src/title_bar.rs
+@@ -75,6 +75,19 @@ impl TitleBar {
+         self
+     }
+ 
++    /// Deferred paint priority for custom window buttons above the front
++    /// dialog's backdrop but below menus opened in that dialog. With no
++    /// dialog, the buttons sit below the window's own menus.
++    pub fn window_controls_priority(window: &Window, cx: &App) -> usize {
++        let layer = crate::root::WindowState::try_read(window, cx).and_then(|state| {
++            state
++                .active_dialogs
++                .iter()
++                .rposition(|dialog| !dialog.closing)
++        });
++        layer.map_or(0, gpui_base::dialog_layer_base) + gpui_base::POPUP_PRIORITY - 1
++    }
++
+     /// Returns the default title bar options for compatible with the [`crate::TitleBar`].
+     pub fn title_bar_options() -> TitlebarOptions {
+         TitlebarOptions {

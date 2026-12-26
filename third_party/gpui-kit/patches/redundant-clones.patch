@@ -23,10 +23,10 @@ index 670508e..882143a 100644
              move |_, _| Root { handle, thumb }
          });
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index 4208085..692884a 100644
+index 4af9b17..17d786d 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -2348,7 +2348,7 @@ mod row_selection_tests {
+@@ -2580,7 +2580,7 @@ mod row_selection_tests {
                          let y = origin.y + line_height * (row as f32 + 0.5);
                          let before = point(origin.x - px(4.), y);
                          let after = point(origin.x + px(wrap_width + 40.), y);
@@ -36,10 +36,10 @@ index 4208085..692884a 100644
                              for selection in [
                                  project_selection(text, &layout, None, start, end),
 diff --git a/crates/base/src/virtual_list.rs b/crates/base/src/virtual_list.rs
-index 6b287cd..1c91086 100644
+index 124762b..5289ec1 100644
 --- a/crates/base/src/virtual_list.rs
 +++ b/crates/base/src/virtual_list.rs
-@@ -1006,7 +1006,6 @@ mod tests {
+@@ -1010,7 +1010,6 @@ mod tests {
          scroll_handle.scroll_to_bottom();
          let (view, cx) = cx.add_window_view({
              let visible_ranges = visible_ranges.clone();
@@ -63,3 +63,29 @@ index e318542..43bd6d0 100644
      for _ in 0..3 {
          cx.run_until_parked();
          cx.update(|window, cx| {
+diff --git a/crates/component/src/dock/tab_panel.rs b/crates/component/src/dock/tab_panel.rs
+index 074ddf3..61150c9 100644
+--- a/crates/component/src/dock/tab_panel.rs
++++ b/crates/component/src/dock/tab_panel.rs
+@@ -3374,7 +3374,7 @@ mod tests {
+             let wide_id = wide.panel_id(cx);
+             let layout = DockLayout::tabs()
+                 .panel_view(panel_handle(first.clone()), cx)
+-                .panel_view(panel_handle(second.clone()), cx)
++                .panel_view(panel_handle(second), cx)
+                 .panel_view(wide, cx);
+             area.update(cx, |area, cx| {
+                 area.set_center(layout, window, cx);
+diff --git a/crates/kit/tests/integration/input/hover.rs b/crates/kit/tests/integration/input/hover.rs
+index f549a5c..3bbd0fc 100644
+--- a/crates/kit/tests/integration/input/hover.rs
++++ b/crates/kit/tests/integration/input/hover.rs
+@@ -336,7 +336,7 @@ fn a_long_hover_wraps_at_the_readable_width(cx: &mut TestAppContext) {
+     let fixture = Fixture::new(
+         cx,
+         Some(Docs {
+-            text: Some(text.clone()),
++            text: Some(text),
+             ..Default::default()
+         }),
+     );

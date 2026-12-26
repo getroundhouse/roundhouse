@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
-index c1f6a2d..98b8a3b 100644
+index 344557e..ec08d26 100644
 --- a/crates/component/src/switch.rs
 +++ b/crates/component/src/switch.rs
-@@ -200,7 +200,11 @@ impl RenderOnce for Switch {
+@@ -208,7 +208,11 @@ impl RenderOnce for Switch {
          // would let the track show through the thumb. Fading the track alone
          // lands on the pixels a grouped fade would: the thumb is `background`.
          let disabled_bg = if checked { checked_bg } else { unchecked_bg }.opacity(0.5);

@@ -1,5 +1,5 @@
 diff --git a/crates/component/Cargo.toml b/crates/component/Cargo.toml
-index 3802289..e40c0b5 100644
+index 657ce46..da4598f 100644
 --- a/crates/component/Cargo.toml
 +++ b/crates/component/Cargo.toml
 @@ -215,7 +215,7 @@ tree-sitter-sequel = { version = "0.3.8", optional = true }

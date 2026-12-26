@@ -76,7 +76,7 @@ index 0000000..e932335
 +    }
 +}
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 7d641ab..48371c4 100644
+index 5ef05f7..0835018 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -33,6 +33,7 @@ use super::{
@@ -87,7 +87,7 @@ index 7d641ab..48371c4 100644
      mask_pattern::normalize_number_input,
      mode::LayoutMode,
      selection::SelectionUnit,
-@@ -709,6 +710,9 @@ pub struct InputBaseState<M: InputModeKind> {
+@@ -720,6 +721,9 @@ pub struct InputBaseState<M: InputModeKind> {
      _pending_update: bool,
      /// A flag to indicate if we should ignore the next completion event.
      pub(super) silent_replace_text: bool,
@@ -97,7 +97,7 @@ index 7d641ab..48371c4 100644
      /// A flag to indicate if we should emit InputEvents.
      pub(super) emit_events: bool,
  
-@@ -1236,6 +1240,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1254,6 +1258,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              completion_inserting: false,
              overlay_action_handler: None,
              silent_replace_text: false,
@@ -105,7 +105,7 @@ index 7d641ab..48371c4 100644
              emit_events: true,
              _subscriptions,
              _pending_update: false,
-@@ -1661,6 +1666,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1700,6 +1705,19 @@ impl<M: InputModeKind> InputBaseState<M> {
          self
      }
  
@@ -125,7 +125,7 @@ index 7d641ab..48371c4 100644
      /// Set read-only mode. Making the input read-only clears its undo and redo history.
      pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
          if self.readonly == readonly {
-@@ -2701,7 +2719,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2740,7 +2758,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      } else {
                          String::new()
                      };
@@ -134,7 +134,7 @@ index 7d641ab..48371c4 100644
                  }
                  edits.sort_by_key(|(range, _)| range.start);
                  self.replace_text_in_ranges(&edits, window, cx);
-@@ -2750,9 +2768,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2789,9 +2807,10 @@ impl<M: InputModeKind> InputBaseState<M> {
                                          }
                                      }
                                  }
@@ -147,7 +147,7 @@ index 7d641ab..48371c4 100644
                                  self.update_preferred_column();
                                  let cursors = self.selections.iter().copied().collect::<Vec<_>>();
                                  self.undo_manager
-@@ -2772,7 +2791,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2811,7 +2830,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      };
  
                      // Add newline and indent
@@ -156,7 +156,7 @@ index 7d641ab..48371c4 100644
                      self.replace_text_in_range_silent(None, &new_line_text, window, cx);
                      self.pause_blink_cursor(cx);
                  }
-@@ -3818,6 +3837,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3864,6 +3883,9 @@ impl<M: InputModeKind> InputBaseState<M> {
          };
          // A paste is one atomic edit, never part of a typing run.
          self.undo_manager.set_pending_intent(EditIntent::Atomic);
@@ -166,7 +166,7 @@ index 7d641ab..48371c4 100644
  
          if !self.is_multi_line() {
              // Each line break in pasted text becomes one space, as browsers do
-@@ -11333,6 +11355,44 @@ mod tests {
+@@ -11697,6 +11719,44 @@ mod tests {
          });
      }
  
@@ -212,7 +212,7 @@ index 7d641ab..48371c4 100644
      /// above it, and an edit below it doesn't scroll.
      #[gpui::test]
 diff --git a/crates/base/src/input/mod.rs b/crates/base/src/input/mod.rs
-index a3b0f99..d6e39b4 100644
+index 4958ae5..d3ecfdb 100644
 --- a/crates/base/src/input/mod.rs
 +++ b/crates/base/src/input/mod.rs
 @@ -57,6 +57,8 @@ pub mod language_config;
@@ -224,7 +224,7 @@ index a3b0f99..d6e39b4 100644
  #[path = "base/long_lines.rs"]
  mod long_lines;
  #[path = "editor/lsp/mod.rs"]
-@@ -127,6 +129,7 @@ pub(crate) use language_config::LanguageConfig;
+@@ -129,6 +131,7 @@ pub(crate) use language_config::LanguageConfig;
  pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
  pub use layout::{GutterColumn, InputHit, InputHitArea};
  pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};
