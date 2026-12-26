@@ -65,6 +65,7 @@ jobs:
             zig
             custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
       - run: tools/ci/setup-rust.sh
+      - run: tools/ci/pinned-mold.sh
       - run: .github/mac-tools/zig.sh
       - name: Build the tool that publishes the release
         run: cargo build --release --locked -p publish

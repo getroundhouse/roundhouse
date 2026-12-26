@@ -541,6 +541,7 @@ jobs:
             rustup
             zig
       - run: tools/ci/setup-rust.sh
+      - run: tools/ci/pinned-mold.sh
       - run: .github/mac-tools/zig.sh
       - run: .github/mac-tools/nextest.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
