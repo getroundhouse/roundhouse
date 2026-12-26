@@ -75,6 +75,10 @@ async fn two_clients_that_follow_the_hub_are_both_sent_the_newer_summary_by_its_
     }
 
     hub.workspace_pull_request("w".into()).await.unwrap();
+    // A separate task sends what a read found. Another read before it runs would leave only the newer summary to send.
+    for client in [&mut one, &mut two] {
+        client.until("the open pull request", |sent| sent.iter().any(|frame| stands(frame).is_some())).await;
+    }
     pull_requests.set(7, PullRequestState::Merged);
     hub.workspace_pull_request("w".into()).await.unwrap();
 
