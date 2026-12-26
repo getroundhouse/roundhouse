@@ -8147,7 +8147,7 @@ dependencies = [
 [[package]]
 name = "libghostty-vt"
 version = "0.2.1"
-source = "git+https://github.com/Uzaaft/libghostty-rs?rev=483ea3d5247b214060da58ef6037a95f30ae89fb#483ea3d5247b214060da58ef6037a95f30ae89fb"
+source = "git+https://github.com/Uzaaft/libghostty-rs?rev=2ebb50de3415da4fe3c473f3a10951347a268c87#2ebb50de3415da4fe3c473f3a10951347a268c87"
 dependencies = [
  "bitflags 2.13.2",
  "int-enum",
@@ -8157,7 +8157,10 @@ dependencies = [
 [[package]]
 name = "libghostty-vt-sys"
 version = "0.2.1"
-source = "git+https://github.com/Uzaaft/libghostty-rs?rev=483ea3d5247b214060da58ef6037a95f30ae89fb#483ea3d5247b214060da58ef6037a95f30ae89fb"
+source = "git+https://github.com/Uzaaft/libghostty-rs?rev=2ebb50de3415da4fe3c473f3a10951347a268c87#2ebb50de3415da4fe3c473f3a10951347a268c87"
+dependencies = [
+ "pkg-config",
+]
 
 [[package]]
 name = "libloading"
