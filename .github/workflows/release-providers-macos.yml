@@ -29,6 +29,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/release-cache
       - name: Build
         run: |

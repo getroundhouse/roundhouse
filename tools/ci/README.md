@@ -64,7 +64,7 @@ If an action tag moves or a NASM checksum changes for the same release, the PR w
 
 ## Measuring macOS CI
 
-In addition to Rust, CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
+In addition to Rust, every Mac job that builds [installs mold](pinned-mold.sh) to link with. CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
 
 ### Timing a TestFlight build
 
