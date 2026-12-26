@@ -106,14 +106,14 @@ pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Ve
     hub
 }
 
-/// Its second edge's label is quoted only in part, which Mermaid refuses.
+/// Its last node's label is never closed.
 pub(super) fn not_drawn() -> TestHub {
     let reply = "Here's where a train's route is checked:\n\n\
                  ```mermaid\n\
                  flowchart LR\n  \
                    R[Route asked for] --> S{Signals clear?}\n  \
-                   S -- \"yes\", and points set --> G[Green aspect]\n  \
-                   S -->|No| H[Held at the signal]\n\
+                   S -->|Yes| G[Green aspect]\n  \
+                   S -->|No| H[Held at the signal\n\
                  ```\n\n\
                  The depot asks the same check before a train leaves.";
     let drawn = reply.find("```").map(|starts| format!("diagram/{starts}"));

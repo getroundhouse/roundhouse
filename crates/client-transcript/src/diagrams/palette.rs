@@ -59,6 +59,9 @@ impl Palette {
             "htmlLabels": false,
             "flowchart": { "htmlLabels": false },
             "themeVariables": variables,
+            // A diagram can't pick its own layout, since one that names a layout merman isn't built with, such as
+            // `elk`, isn't drawn at all.
+            "secure": ["layout"],
         })
     }
 }
