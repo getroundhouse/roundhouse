@@ -4,7 +4,7 @@ use browser::{Challenge, DialogKind, Evaluated, Load, Refusal};
 use fetching::serving::{NOWHERE, Reply, serve};
 use tokio::time::Instant;
 
-use super::acting::{NEVER_WAIT, STAYS, answered_later, numbers};
+use super::acting::{NEVER_WAIT, STAYS, answered_later, click_at_once, numbers};
 use super::chrome::{Chrome, READ, openable, show};
 
 /// Far longer than any page here takes, so a test that waits it out fails as one that took too long.
@@ -288,5 +288,33 @@ async fn a_page_that_goes_to_another_while_a_click_waits_for_its_network_says_th
     assert_eq!(
         (saving.load, saving.showing.title.as_str(), saving.text.as_deref()),
         (Load::NewPage, "Saved", Some("Your changes are saved"))
+    );
+}
+
+const STOPS: &str = r##"<!doctype html><title>Stops</title>
+<a href="#below">Below</a> <a href="/nocontent">No content</a>
+<div id="below" style="margin-top: 2000px">The end</div>"##;
+
+/// A click on a link answered with 204, or on one to a part of the page, starts a load and stops it within
+/// milliseconds, so it's said as soon as it stops, not once the wait for a load has passed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_click_whose_load_stops_at_once_says_so_at_once() {
+    let site = serve(vec![
+        ("stops".to_string(), vec![Reply::page(STOPS)]),
+        ("nocontent".to_string(), vec![Reply::page_with("204 No Content", "")]),
+    ])
+    .unwrap();
+    let chrome = Chrome::start().await;
+    let tab = chrome.tab_showing(&format!("{}/stops", site.base)).await;
+    let numbered = numbers(&tab).await;
+
+    let no_content = click_at_once(&tab, numbered["No content"], "204 click waited out load_begins").await;
+    let below = click_at_once(&tab, numbered["Below"], "fragment click waited out load_begins").await;
+    chrome.stop().await;
+
+    assert_eq!(no_content.load, Load::SamePage);
+    assert_eq!(
+        (below.load, below.showing.address, below.text),
+        (Load::Changed, format!("{}/stops#below", site.base), None)
     );
 }
