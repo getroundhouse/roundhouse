@@ -12,6 +12,7 @@ mod mcp_oauth;
 mod model_selection;
 mod performance;
 mod project_archive;
+mod project_aws;
 mod project_providers;
 mod request_icons;
 mod settings_rows;
@@ -40,6 +41,7 @@ pub use model_selection::{
 };
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};
+pub use project_aws::{AddressState, AwsPage, AwsRequest, AwsWindow, RoleState, Service, aws_approval, aws_window};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,

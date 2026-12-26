@@ -17,7 +17,6 @@ gpui_kit::assets::icon_assets!(
         House,
         Image,
         Keyboard,
-        Laptop,
         ListTree,
         Lock,
         QrCode,

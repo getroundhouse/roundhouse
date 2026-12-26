@@ -40,6 +40,7 @@ gpui_kit::assets::icon_assets!(
         GripVertical,
         ImagePlus,
         KeyRound,
+        Laptop,
         LayoutGrid,
         Lightbulb,
         Link,
