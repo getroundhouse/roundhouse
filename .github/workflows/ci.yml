@@ -362,15 +362,15 @@ jobs:
         run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
       # Cache every target's crates on main and unpack them before the policy tests contend for Cargo's cache lock.
       - run: cargo fetch --locked
-      # The report the cache brought back goes first, so the next step reads only this run's report.
-      - if: github.event_name != 'push'
-        run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
-      # The queue has already run the tests; build the test binaries (and their stand-in artifacts) and the examples
-      # to save the warm tree.
+      # A separate step, since a big build pushes the crates' manifests out of memory. Running nextest again reads them
+      # back before it times the policy tests, which would otherwise wait for the disk while holding Cargo's lock.
+      # The report the cache brought back goes first, so the check of its times reads only this run's report.
+      - run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked --no-run
+      # The queue has already run the tests, so a push only builds what the warm tree saves.
       - if: github.event_name == 'push'
-        run: |
-          cargo nextest run --profile ci --workspace --locked --no-run
-          cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
+      - if: github.event_name != 'push'
+        run: cargo nextest run --profile ci --workspace --locked
       # After a run with a failure too, so both are said.
       - if: ${{ github.event_name != 'push' && !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml

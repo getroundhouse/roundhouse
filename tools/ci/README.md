@@ -36,6 +36,8 @@ When adding a tool that affects compiled output, include its version in the scri
 
 The Linux test job caches crate archives. Each runner unpacks them into `~/.cargo/registry/src`. The Linux build alone leaves out crates that the license and dependency checks need for other targets. Cargo holds its package cache lock while unpacking them.
 
+A big build pushes the unpacked manifests out of memory, even if plenty is free once it ends. The job builds the tests in one step and runs them in the next. The second step's Cargo check reads the manifests back before nextest starts timing.
+
 To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
 
 ## Rust setup
