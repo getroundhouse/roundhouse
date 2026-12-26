@@ -101,6 +101,25 @@ pub fn list() -> Vec<DisplayInfo> {
         .collect()
 }
 
+// Two SDK hosts capturing the same layout would both extend it at the same
+// origin. Share the lock even when their environments give them different
+// temporary directories. Leave the file in place so waiters lock the same inode.
+fn lock_layout() -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let dir = crate::apps::launch_env::user_temp_dir()
+        .ok_or_else(|| std::io::Error::other("cannot find the user's temporary directory"))?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(std::path::Path::new(&dir).join("cua-virtual-display.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
 pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String> {
     validate_size(width, height)?;
     let _guard = parking::lock();
@@ -109,6 +128,7 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
     if map.len() >= MAX_DISPLAYS {
         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
     }
+    let _layout_lock = lock_layout().map_err(|e| format!("cannot lock display layout: {e}"))?;
     // Capture before creation: WindowServer may immediately mirror the new
     // display and change the physical screen's mode and origin (#9185).
     let layout = SavedLayout::capture()?;

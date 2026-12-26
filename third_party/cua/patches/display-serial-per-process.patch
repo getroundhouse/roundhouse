@@ -1,5 +1,5 @@
 diff --git a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
-index fa792b8..4d65c63 100644
+index fa792b8..49e7177 100644
 --- a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
 +++ b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
 @@ -4,7 +4,6 @@
@@ -43,7 +43,37 @@ index fa792b8..4d65c63 100644
      if status != 0 {
          return Vec::new();
      }
-@@ -111,13 +111,12 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+@@ -100,6 +100,25 @@ pub fn list() -> Vec<DisplayInfo> {
+         .collect()
+ }
+ 
++// Two SDK hosts capturing the same layout would both extend it at the same
++// origin. Share the lock even when their environments give them different
++// temporary directories. Leave the file in place so waiters lock the same inode.
++fn lock_layout() -> std::io::Result<std::fs::File> {
++    use std::os::unix::fs::OpenOptionsExt;
++
++    let dir = crate::apps::launch_env::user_temp_dir()
++        .ok_or_else(|| std::io::Error::other("cannot find the user's temporary directory"))?;
++    let file = std::fs::OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .write(true)
++        .mode(0o600)
++        .custom_flags(libc::O_NOFOLLOW)
++        .open(std::path::Path::new(&dir).join("cua-virtual-display.lock"))?;
++    file.lock()?;
++    Ok(file)
++}
++
+ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String> {
+     validate_size(width, height)?;
+     let _guard = parking::lock();
+@@ -108,16 +127,16 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+     if map.len() >= MAX_DISPLAYS {
+         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
+     }
++    let _layout_lock = lock_layout().map_err(|e| format!("cannot lock display layout: {e}"))?;
      // Capture before creation: WindowServer may immediately mirror the new
      // display and change the physical screen's mode and origin (#9185).
      let layout = SavedLayout::capture()?;
@@ -58,7 +88,7 @@ index fa792b8..4d65c63 100644
          let id: u32 = unsafe { msg_send![&*handle.0, displayID] };
          if id == 0 {
              return Err("CGVirtualDisplay returned display id 0".into());
-@@ -729,7 +728,14 @@ fn classes() -> Result<Classes, String> {
+@@ -729,7 +748,14 @@ fn classes() -> Result<Classes, String> {
      })
  }
  
@@ -74,7 +104,7 @@ index fa792b8..4d65c63 100644
      let Classes {
          descriptor: descriptor_class,
          settings: settings_class,
-@@ -754,11 +760,12 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
+@@ -754,11 +780,12 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
      let _: () = msg_send![&*descriptor, setRedPrimary: NSPoint::new(0.6797, 0.3203)];
      let _: () = msg_send![&*descriptor, setVendorID: VENDOR_ID];
      let _: () = msg_send![&*descriptor, setProductID: PRODUCT_ID];
@@ -90,7 +120,7 @@ index fa792b8..4d65c63 100644
      let display = display.ok_or("CGVirtualDisplay initWithDescriptor failed")?;
  
      let settings: Retained<AnyObject> = msg_send_id![settings_class, new];
-@@ -1184,6 +1191,28 @@ mod tests {
+@@ -1184,6 +1211,28 @@ mod tests {
          }
      }
  
