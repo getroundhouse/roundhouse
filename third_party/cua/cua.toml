@@ -23,4 +23,5 @@ patches = [
     "sdk-without-linux",
     "zune-core-unpinned",
     "display-serial-per-process",
+    "displays-that-went",
 ]
