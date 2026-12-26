@@ -28,6 +28,7 @@ impl Program {
 /// The one program no build makes, as `docs/decisions/launcher-on-a-mac.md` says.
 pub const LAUNCHER: &str = "Roundhouse Hub.app/Contents/Helpers/Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub";
 pub const LIBRARY: &str = "libroundhouse_now_playing.dylib";
+/// In a Mac's app these are in `Contents/Resources`, and beside the programs elsewhere.
 pub const NOTICES: &[&str] = &["minicbor.txt", "zstd.txt", "duckdb.txt"];
 pub const ONNX_NOTICES: &[&str] = &[
     "onnxruntime-LICENSE.txt",
@@ -53,15 +54,16 @@ impl Contents {
     pub(crate) fn desktop(target: Target) -> Self {
         let mut contents = Self::local(target);
         contents.programs.insert(0, target.program("desktop", "roundhouse-desktop"));
-        contents.resources.extend_from_slice(NOTICES);
         match target.system() {
             System::Mac => contents.resources.extend([LIBRARY, "UpdateMac", "sq.version"]),
             System::Linux => {
                 contents.resources.extend(["libonnxruntime.so", "UpdateNix"]);
+                contents.resources.extend_from_slice(NOTICES);
                 contents.resources.extend_from_slice(ONNX_NOTICES);
             }
             System::Windows => {
                 contents.resources.extend(["onnxruntime.dll", "sq.version"]);
+                contents.resources.extend_from_slice(NOTICES);
                 contents.resources.extend_from_slice(ONNX_NOTICES);
             }
         }

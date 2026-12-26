@@ -14,6 +14,9 @@ use crate::program::{copy, run, text, version};
 
 const HUB: &str = "Roundhouse Hub.app";
 const ICON: &str = "AppIcon.icns";
+pub(super) const RESOURCES: &str = "Contents/Resources";
+/// What Velopack adds to the name of a file that holds where a link points.
+const LINK: &str = ".__symlink";
 /// Where macOS looks for a job the app registers.
 const LAUNCH_AGENT: &str = "Contents/Library/LaunchAgents/dev.getroundhouse.hub-launcher.plist";
 /// The desktop app's copy of the launcher is here because macOS can't find one inside the hub's bundle. It would then
@@ -143,7 +146,8 @@ fn app(job: &Job<'_>, path: &Path, bins: &Path) -> anyhow::Result<()> {
     let starts = text(Command::new("plutil").args(["-extract", "BundleProgram", "raw"]).arg(agent))?;
     launcher(job, &path.join(starts))?;
     for notice in distributions::NOTICES {
-        ensure!(fs::read(bins.join(notice))? == fs::read(job.bins().join(notice))?, "wrong {notice}");
+        let shipped = path.join(RESOURCES).join(notice);
+        ensure!(fs::read(shipped)? == fs::read(job.packed().join(RESOURCES).join(notice))?, "wrong {notice}");
     }
     for package in ["worker-app", "daemon"] {
         let name = contents.program(package)?.binary;
@@ -177,7 +181,20 @@ fn app(job: &Job<'_>, path: &Path, bins: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn check(job: &Job<'_>) -> anyhow::Result<()> {
+/// Checks the app as the updater unpacks it. The portable zip keeps extended attributes, and this has none.
+fn check_update(full: &Path, into: &Path) -> anyhow::Result<()> {
+    run(Command::new("unzip").arg("-q").arg(full).arg("lib/app/*").arg("-d").arg(into))?;
+    for name in text(Command::new("unzip").arg("-Z1").arg(full))?.lines() {
+        if let Some(link) = name.strip_suffix(LINK) {
+            let points_at = into.join(name);
+            run(Command::new("ln").arg("-s").arg(fs::read_to_string(&points_at)?).arg(into.join(link)))?;
+            fs::remove_file(points_at)?;
+        }
+    }
+    verify(&into.join("lib/app"))
+}
+
+pub(super) fn check(job: &Job<'_>, full: &Path) -> anyhow::Result<()> {
     let desktop = &job.plan.desktop;
     let portable = job.releases().join(&desktop.downloads.first().context("missing portable zip")?.file);
     let extracted = job.staging.join("portable");
@@ -185,6 +202,9 @@ pub(super) fn check(job: &Job<'_>) -> anyhow::Result<()> {
     let path = extracted.join("Roundhouse.app");
     let bins = path.join(desktop.program_directory);
     app(job, &path, &bins)?;
+    if job.signing.sign.is_some() {
+        check_update(full, &job.staging.join("update"))?;
+    }
     let archive = &job.plan.hub.as_ref().context("missing Mac hub")?.archive;
     let packed = archive::pack(archive, &bins, &job.releases())?;
     let unpacked = job.staging.join("hub");
