@@ -54,7 +54,7 @@ jobs:
         id: sdk
         run: |
           # renovate: datasource=dotnet-version depName=dotnet-sdk versioning=npm
-          channel=10.0
+          channel=11.0
           version="$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/Sdk/$channel/latest.version")"
           [[ "$version" == "$channel".* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
