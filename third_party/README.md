@@ -47,7 +47,7 @@ When a release adds a crate the copy needs, or drops one, what the pin keeps cha
 
 While a sync waits for a patch's conflicts to be settled, `third_party/<copy>/settling/` holds the patches as they were on the release it's moving from, since those before the conflict are on the new release by then, and those after it are brought from commits of the old patches each on all those before it. The tool deletes it once nothing is left to settle.
 
-Renovate opens a pull request for each new release, on its weekly schedule. It changes only the pin's release and the commit that release tags, and the policy test checks offline that each copy is on the release its pin names, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to a copy can merge.
+Renovate can open a pull request for a new release any day. It changes only the pin's release and the commit that release tags, and the policy test checks offline that each copy is on the release its pin names, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to a copy can merge.
 
 ## gpui-kit
 

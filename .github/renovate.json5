@@ -8,9 +8,6 @@
   semanticCommits: 'disabled',
   // Let Renovate replace a superseded release even after the App has refreshed its checksums.
   gitIgnoredAuthors: ['/^\\d+\\+roundhouse-bot\\[bot\\]@users\\.noreply\\.github\\.com$/'],
-  schedule: [
-    '* * * * 1',
-  ],
   ignorePaths: [
     '**/node_modules/**',
     'third_party/**',
@@ -44,7 +41,6 @@
       matchManagers: ['custom.regex'],
       matchFileNames: ['crates/agents/src/*/package.json'],
       additionalBranchPrefix: 'agent-cli-',
-      schedule: ['* * * * *'],
       minimumReleaseAge: null,
       prPriority: 1,
       // Asking GitHub to queue during a rebase can queue the previous revision. Roundhouse Bot has the refreshed SHA.
@@ -127,8 +123,7 @@
     {
       description: [
         'docs/decisions/gpui-kit-copy.md: the app builds its own copy of gpui-kit, which tools/third-party-sync brings to a release,',
-        'merged with our changes. The newest release is taken at least once a week, as third_party/README.md says, so',
-        'its PR opens on the schedule, for a person to finish.',
+        'merged with our changes. A person finishes the sync as third_party/README.md describes.',
       ],
       matchDepNames: [
         'longbridge/gpui-kit',
@@ -180,12 +175,13 @@
       ],
     },
     {
-      description: 'rust-toolchain.toml enforces a standard, so its PR needs the owner.',
+      description: 'Review a new nightly once a week. rust-toolchain.toml enforces a standard, so its PR needs the owner.',
       matchDatasources: [
         'rust-version',
       ],
       groupName: 'Rust',
       groupSlug: 'rust',
+      schedule: ['* * * * 1'],
       minimumReleaseAge: '3 days',
       internalChecksFilter: 'strict',
       labels: [
@@ -283,8 +279,7 @@
     {
       description: [
         "The owner publishes zlangbert/homelab-ci-action for the Studio's CI, so there's no stranger's release to wait",
-        "three days on. A new version gets a separate PR on the next run, rather than going in Monday's PR for the other",
-        'actions. The warning for a moved tag still applies.',
+        'three days on. A new version gets a separate PR on the next run. The warning for a moved tag still applies.',
       ],
       matchPackageNames: [
         'zlangbert/homelab-ci-action',
@@ -296,9 +291,6 @@
       ],
       groupName: null,
       minimumReleaseAge: null,
-      schedule: [
-        'at any time',
-      ],
     },
     {
       description: [

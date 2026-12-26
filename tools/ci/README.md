@@ -48,13 +48,15 @@ The Studio and [Linux release builds](../../.github/workflows/release-linux.yml)
 
 ## Refreshing Renovate manifests
 
-The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) opens PRs on schedule without waiting for dashboard approval. Only agent CLI updates use automerge.
+The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) can open PRs on any run once releases meet their age requirements and there's room under the PR limits. No update needs dashboard approval. Only agent CLI updates use auto-merge.
+
+Two schedules limit when Renovate opens PRs. On Mondays it proposes a new Rust nightly and includes any update to the Rust Docker image in the command examples. Every third day of the month (the 1st, 4th and so on), it can open separate PRs for compatible crates, `Cargo.lock` maintenance and microsandbox. Both schedules use UTC. Renovate can update an open PR any day.
 
 Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the manifest only if the branch still points to the proposal.
 
 GitHub can still report the previous PR head after accepting a push. For agent CLIs, the bot requests auto-merge when GitHub sends the `synchronize` event for its push. The request requires the event’s `after` SHA. A later rebase gets its own refresh. If the request failed and the same commit still heads the PR, rerun the `auto-merge` job.
 
-Renovate opens rustup PRs automatically on its Monday schedule. They wait for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
+Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
 Renovate updates [NASM for Windows](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
 
