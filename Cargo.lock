@@ -174,7 +174,7 @@ dependencies = [
  "age-core",
  "base64 0.21.7",
  "bech32",
- "chacha20poly1305 0.10.1",
+ "chacha20poly1305",
  "cookie-factory",
  "futures",
  "hmac 0.12.1",
@@ -200,7 +200,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2bf6a89c984ca9d850913ece2da39e1d200563b0a94b002b253beee4c5acf99"
 dependencies = [
  "base64 0.21.7",
- "chacha20poly1305 0.10.1",
+ "chacha20poly1305",
  "cookie-factory",
  "hkdf 0.12.4",
  "io_tee",
@@ -1930,10 +1930,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cipher 0.5.2",
  "cpufeatures 0.3.1",
  "rand_core 0.10.1",
- "zeroize",
 ]
 
 [[package]]
@@ -1945,20 +1943,7 @@ dependencies = [
  "aead 0.5.2",
  "chacha20 0.9.1",
  "cipher 0.4.4",
- "poly1305 0.8.0",
- "zeroize",
-]
-
-[[package]]
-name = "chacha20poly1305"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
-dependencies = [
- "aead 0.6.1",
- "chacha20 0.10.2",
- "cipher 0.5.2",
- "poly1305 0.9.1",
+ "poly1305",
  "zeroize",
 ]
 
@@ -2777,16 +2762,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "coset"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1eb98d5e9155e2cf7cd942c8b3033097d4563b6fb0a00b9caecb74669555c058"
-dependencies = [
- "ciborium",
- "ciborium-io",
-]
-
-[[package]]
 name = "cosmic-text"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3089,14 +3064,14 @@ dependencies = [
 
 [[package]]
 name = "cua-cursor-motion"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cua-driver-contract"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "schemars",
  "serde",
@@ -3106,26 +3081,21 @@ dependencies = [
 
 [[package]]
 name = "cua-driver-core"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.22.1",
- "chacha20poly1305 0.11.0",
- "ciborium",
- "coset",
  "cua-driver-contract",
  "fs2",
  "futures-util",
- "getrandom 0.4.3",
- "hkdf 0.12.4",
- "hmac 0.12.1",
  "icu_normalizer",
  "image",
  "indexmap",
  "jsonschema",
- "keyring",
  "libc",
+ "memmap2",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -3139,13 +3109,12 @@ dependencies = [
  "url",
  "uuid",
  "windows 0.61.3",
- "zeroize",
  "zune-core",
 ]
 
 [[package]]
 name = "cua-driver-sdk"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "async-trait",
  "core-foundation 0.10.1",
@@ -3166,7 +3135,7 @@ dependencies = [
 
 [[package]]
 name = "cursor-overlay"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "anyhow",
  "cua-cursor-motion",
@@ -7932,18 +7901,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "keyring"
-version = "4.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2270074a3d26bcac93c1dc5d2845eb4c089e8d761ccf6e0ea266a16004640627"
-dependencies = [
- "apple-native-keyring-store",
- "keyring-core",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
-]
-
-[[package]]
 name = "keyring-core"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9097,7 +9054,7 @@ dependencies = [
  "age",
  "base64 0.23.1",
  "cap-primitives",
- "chacha20poly1305 0.10.1",
+ "chacha20poly1305",
  "chrono",
  "ciborium-ll",
  "dirs 7.0.0",
@@ -11743,7 +11700,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform-macos"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11757,7 +11714,6 @@ dependencies = [
  "cursor-overlay",
  "foreign-types 0.5.0",
  "futures-util",
- "getrandom 0.4.3",
  "image",
  "libc",
  "objc2 0.5.3",
@@ -11768,6 +11724,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 1.0.69",
  "time",
  "tiny-skia 0.11.4",
@@ -11775,12 +11732,11 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "uuid",
- "zeroize",
 ]
 
 [[package]]
 name = "platform-windows"
-version = "0.73.7"
+version = "0.85.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11789,7 +11745,6 @@ dependencies = [
  "cua-driver-contract",
  "cua-driver-core",
  "cursor-overlay",
- "getrandom 0.4.3",
  "image",
  "serde",
  "serde_json",
@@ -11798,7 +11753,6 @@ dependencies = [
  "tokio",
  "tracing",
  "windows 0.61.3",
- "zeroize",
 ]
 
 [[package]]
@@ -11912,16 +11866,6 @@ dependencies = [
  "cpufeatures 0.2.17",
  "opaque-debug",
  "universal-hash 0.5.1",
-]
-
-[[package]]
-name = "poly1305"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
-dependencies = [
- "cpufeatures 0.3.1",
- "universal-hash 0.6.1",
 ]
 
 [[package]]
@@ -18264,7 +18208,6 @@ checksum = "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8"
 dependencies = [
  "byteorder",
  "keyring-core",
- "regex",
  "windows-sys 0.61.2",
  "zeroize",
 ]

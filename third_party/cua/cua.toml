@@ -1,8 +1,8 @@
 # The release of https://github.com/trycua/cua that third_party/cua/vendor was made from, what it kept of
 # it, and our patches on top of it, which tools/third-party-sync writes, and reads to bring the next release in.
-release = "cua-driver-rs-v0.73.7"
-commit = "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9"
-tree = "fd6ef8429fec95b906905f776b07005415d18202807da35db5b927a9c2e9bd47"
+release = "cua-driver-rs-v0.85.1"
+commit = "de6e88501b0c150458bd32c76f528d5635394f73"
+tree = "ca8ef7b79d2f87e64a1f183f43d0bd6eb9134f71979d65375eaba3800302e36d"
 kept = [
     "libs/cua-driver/rust/crates/cua-driver-sdk",
     "libs/cua-driver/rust/crates/cua-driver-contract",

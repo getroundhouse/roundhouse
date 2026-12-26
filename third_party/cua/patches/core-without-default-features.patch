@@ -1,8 +1,8 @@
 diff --git a/libs/cua-driver/rust/crates/platform-macos/Cargo.toml b/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
-index 6799276..aeb9169 100644
+index 1dafa5b..f710c7e 100644
 --- a/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
 +++ b/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
-@@ -19,7 +19,7 @@ time = { workspace = true }
+@@ -20,7 +20,7 @@ time = { workspace = true }
  # Insertion-ordered map for the keyed per-session cursor render collection.
  # IndexMap gives deterministic iteration order = stable cursor z-order frame
  # to frame (a plain HashMap would flicker overlapping cursors).
@@ -12,7 +12,7 @@ index 6799276..aeb9169 100644
  cursor-overlay = { path = "../cursor-overlay" }
  
 diff --git a/libs/cua-driver/rust/crates/platform-windows/Cargo.toml b/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
-index c62976b..411ce81 100644
+index f760950..0854ba9 100644
 --- a/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
 +++ b/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
 @@ -12,7 +12,7 @@ anyhow = { workspace = true }
@@ -23,13 +23,12 @@ index c62976b..411ce81 100644
 +cua-driver-core = { path = "../cua-driver-core", default-features = false }
  cua-driver-contract = { path = "../cua-driver-contract" }
  cursor-overlay = { path = "../cursor-overlay" }
- zeroize = { workspace = true }
-@@ -25,7 +25,7 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+ # IndexMap gives the keyed cursor render collection deterministic
+@@ -23,7 +23,6 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
  
  [target.'cfg(target_os = "windows")'.dependencies]
  clipboard-rs = "0.3.5"
--cua-driver-core = { path = "../cua-driver-core", features = ["keyring"] }
-+cua-driver-core = { path = "../cua-driver-core", default-features = false, features = ["keyring"] }
+-cua-driver-core = { path = "../cua-driver-core" }
  image = { workspace = true }
  windows = { version = "0.61", features = [
      "Win32_Foundation",

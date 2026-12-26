@@ -38,9 +38,9 @@ const GPUI_KIT_KEPT: &[&str] = &[
 const CUA_UPSTREAM: &str = "https://github.com/trycua/cua.git";
 
 // renovate: datasource=github-tags depName=trycua/cua extractVersion=^cua-driver-rs-v(?<version>.+)$
-const CUA_VERSION: &str = "0.73.7";
+const CUA_VERSION: &str = "0.85.1";
 /// The commit Cua Driver's release [`CUA_VERSION`] tags.
-const CUA_COMMIT: &str = "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9";
+const CUA_COMMIT: &str = "de6e88501b0c150458bd32c76f528d5635394f73";
 
 /// The crates a program needs to run the driver in its own process, on a Mac and on Windows, and what their code reads
 /// from elsewhere in upstream's repository.

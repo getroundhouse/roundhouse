@@ -1,5 +1,5 @@
 diff --git a/libs/cua-driver/rust/Cargo.toml b/libs/cua-driver/rust/Cargo.toml
-index cfe3d5b..0aac79c 100644
+index 602c514..ad93938 100644
 --- a/libs/cua-driver/rust/Cargo.toml
 +++ b/libs/cua-driver/rust/Cargo.toml
 @@ -32,7 +32,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
