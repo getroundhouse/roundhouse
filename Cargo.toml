@@ -459,7 +459,7 @@ raw-window-handle = "0.6.2"
 rayon = "1.12.0"
 realfft = "3.5.1"
 ring = "0.17.14"
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 safetensors = { version = "0.8.0", default-features = false, features = ["alloc"] }
 # Whether two handles are the same file, on every platform.
 same-file = "1.0.6"
