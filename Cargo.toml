@@ -396,7 +396,8 @@ log = "0.4.35"
 mach2 = "0.6.0"
 # Build Ghostty VT 1.1.0 with Zig 0.17 on the PATH. Without vendored, the bindings look for a system library.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87", features = ["vendored"] }
-microsandbox = { version = "0.8.4", default-features = false, features = ["local", "net"] }
+# Exact, since apps/microsandbox-provider/src/msb.rs pins the msb archives from the same release.
+microsandbox = { version = "=0.8.7", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
 simplecss = "0.2.2"
 svgtypes = "0.16.2"
