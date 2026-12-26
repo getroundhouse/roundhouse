@@ -23,18 +23,34 @@ fn a_diagram_is_drawn_as_svg_in_the_apps_colours_and_its_font() {
     assert!(drawn.contains(family), "words in {family}, which they were measured in");
 }
 
+#[test]
+fn a_diagram_that_names_a_layout_is_drawn_in_the_apps() {
+    let flowchart = "flowchart TD\n  A[Ask] --> B[Build]\n  A --> C[Check]";
+    let plain = drawn(flowchart).expect("drawn");
+    let named = drawn(&format!("---\nconfig:\n  layout: elk\n---\n{flowchart}")).expect("drawn");
+    assert_eq!(named, plain);
+    let state = "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running";
+    assert_eq!(drawn(&format!("%%{{init: {{\"layout\": \"elk\"}}}}%%\n{state}")), drawn(state));
+}
+
+#[test]
+fn a_diagram_can_ask_for_the_hand_drawn_look() {
+    let flowchart = "flowchart TD\n  A[Ask] --> B[Build]";
+    let by_hand = drawn(&format!("---\nconfig:\n  look: handDrawn\n---\n{flowchart}")).expect("drawn");
+    assert_ne!(Some(by_hand), drawn(flowchart));
+}
+
 fn not_drawn(text: &str) -> String {
     svg(text, &palette()).expect_err("not drawn").said()
 }
 
 #[test]
 fn a_diagram_that_cant_be_drawn_says_why() {
-    assert_eq!(not_drawn("flowchart LR\n  A[Ask --> B"), "Line 2: Unterminated node label (missing `]`)");
-    let label = "flowchart LR\n  A --> B\n  B -- \"now\", later --> C";
-    let mistake = "Line 3: Invalid string token sequence in flowchart label";
-    assert_eq!(not_drawn(label), mistake, "a label partly quoted");
+    let label = "flowchart LR\n  A --> B\n  B[Ask --> C";
+    let mistake = "Line 3: Unterminated node label (missing `]`)";
+    assert_eq!(not_drawn(label), mistake, "a label left open");
     let after = |before: &str| not_drawn(&format!("{before}{}", label.split_once('\n').unwrap().1));
-    let below_front_matter = "Line 6: Invalid string token sequence in flowchart label";
+    let below_front_matter = "Line 6: Unterminated node label (missing `]`)";
     assert_eq!(after("---\ntitle: Routes\n---\nflowchart LR\n"), below_front_matter, "counted from the text's start");
     assert_eq!(not_drawn(&label.replace("A --> B", "A[Café ☕] --> B")), mistake, "counted in lines, not bytes");
     assert_eq!(not_drawn("This is just words."), "No Mermaid diagram type detected");

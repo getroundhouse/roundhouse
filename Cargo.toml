@@ -410,7 +410,7 @@ html5ever = "0.27.0"
 matroska-demuxer = "0.8.3"
 mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
 # Only the kinds of diagram the transcript draws, since each adds to the build.
-merman = { version = "0.10.0", default-features = false }
+merman = { version = "0.13.1", default-features = false }
 memchr = "2.8.4"
 minicbor = { version = "2.3.1", features = ["std", "derive"] }
 n0-future = "0.3.2"

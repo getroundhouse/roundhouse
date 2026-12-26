@@ -32,6 +32,9 @@ dictation-ui.workspace = true
 parking_lot.workspace = true
 # Draws a Mermaid diagram the agent writes, measuring its words with the font GPUI draws them in.
 merman = { workspace = true, features = [
+    "layout-dagre",
+    "parity-svg",
+    "rough-svg",
     "svg",
     "diagram-class",
     "diagram-er",
