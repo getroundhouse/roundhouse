@@ -26,6 +26,21 @@ impl<'a> Ui<'a> {
         ui
     }
 
+    pub(crate) fn wait_for_editable_sidebar(&mut self) {
+        self.wait("the sidebar to allow edits", |ui| ui.view().sidebar_editable());
+    }
+
+    pub(crate) fn pin_workspace(&mut self, id: &WorkspaceId) {
+        self.wait_for_editable_sidebar();
+        self.right_click(sidebar_row(id));
+        self.click_menu_item("Pin workspace");
+    }
+
+    pub(crate) fn start_adding_section(&mut self) {
+        self.wait_for_editable_sidebar();
+        self.pick_item("sidebar-add", "Add section");
+    }
+
     pub(crate) fn first_project_id(&self) -> ProjectId {
         self.view().records().projects()[0].id.clone()
     }

@@ -64,7 +64,7 @@ fn adding_a_section_switches_to_my_sections_only_on_save(cx: &mut TestAppContext
     let (hub, [first, _], _) = two_projects_hub();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the first project", |ui| ui.has(project_row(&first)));
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Draft");
     ui.click("section-cancel");
     ui.wait_out_the_dialog_going();
@@ -72,7 +72,7 @@ fn adding_a_section_switches_to_my_sections_only_on_save(cx: &mut TestAppContext
     assert_eq!(hub.asked().count("Sidebar.edit"), 0);
 
     arrange(&mut ui, "Status");
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Launch");
     assert!(ui.has("group-Idle"));
     ui.click("section-confirm");
@@ -86,8 +86,7 @@ fn pins_follow_the_filter_and_return_to_their_project_when_unpinned(cx: &mut Tes
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("both projects", |ui| ui.has(project_row(&signals)));
     ui.click(sidebar_row(&other));
-    ui.right_click(sidebar_row(&first));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&first);
     ui.wait("pinned above the projects", |ui| ui.has("group-Pinned"));
     assert!(top(&mut ui, sidebar_row(&first)) < top(&mut ui, project_row(&ledger)));
     assert!(ui.label(sidebar_row(&first)).unwrap().ends_with(", ledger"));
@@ -150,10 +149,9 @@ fn dragging_into_pinned_keeps_the_section_and_dragging_out_chooses_one(cx: &mut 
     let (hub, _, [first, second, other, _]) = two_projects_hub();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("both projects", |ui| ui.has(sidebar_row(&other)));
-    ui.right_click(sidebar_row(&first));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&first);
     ui.wait("the first pin", |ui| ui.has("group-Pinned"));
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Autumn");
     ui.click("section-confirm");
     ui.wait("the named section", |ui| !ui.labelled("Autumn").is_empty());
@@ -184,8 +182,7 @@ fn pins_can_be_dragged_in_and_back_to_their_group_in_each_automatic_layout(cx: &
     let (hub, [ledger, _], [first, second, other, _]) = two_projects_hub();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("both projects", |ui| ui.has(sidebar_row(&other)));
-    ui.right_click(sidebar_row(&other));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&other);
     ui.wait("the first pin", |ui| ui.has("group-Pinned"));
     for (layout, group) in
         [("Project", project_row(&ledger)), ("Status", "group-Idle".into()), ("Activity date", "group-Today".into())]
@@ -207,7 +204,7 @@ fn one_section_across_projects_folds_independently_and_a_pin_keeps_membership(cx
     ui.click(project_row(&ledger));
     arrange(&mut ui, "My sections");
     assert!(ui.has(sidebar_row(&first)));
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Autumn");
     ui.click("section-icon-flag");
     ui.click("section-confirm");
@@ -221,8 +218,7 @@ fn one_section_across_projects_folds_independently_and_a_pin_keeps_membership(cx
     assert!(!ui.has(sidebar_row(&first)) && !ui.has(sidebar_row(&other)));
     arrange(&mut ui, "Project");
     assert!(!ui.has(sidebar_row(&first)) && ui.has(sidebar_row(&other)));
-    ui.right_click(sidebar_row(&other));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&other);
     ui.wait("pin", |ui| ui.has("group-Pinned"));
     arrange(&mut ui, "My sections");
     assert!(ui.has(sidebar_row(&other)));
@@ -251,7 +247,7 @@ fn the_section_plus_uses_the_filtered_project_and_create_returns_to_unsorted(cx:
     ui.input("ledger");
     ui.press("enter");
     arrange(&mut ui, "My sections");
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Invoices");
     ui.click("section-confirm");
     ui.wait("the section plus", |ui| !ui.labelled("New workspace in Invoices").is_empty());
@@ -303,7 +299,7 @@ fn my_sections_stay_while_the_hub_is_away_and_cant_be_changed(cx: &mut TestAppCo
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the workspace", |ui| ui.has(sidebar_row(&first)));
     arrange(&mut ui, "My sections");
-    ui.pick_item("sidebar-add", "Add section");
+    ui.start_adding_section();
     ui.input("Autumn");
     ui.click("section-confirm");
     ui.wait("the named section", |ui| !ui.labelled("Autumn").is_empty());

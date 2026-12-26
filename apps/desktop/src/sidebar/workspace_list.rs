@@ -100,6 +100,14 @@ pub(crate) struct Arranged {
     pub(super) end: Pixels,
 }
 
+#[cfg(any(test, feature = "testing"))]
+impl AppView {
+    // Rows can appear before the hub sends the pins and sections that decide which edits their menus offer.
+    pub fn sidebar_editable(&self) -> bool {
+        self.sidebar.editable
+    }
+}
+
 /// Done on every frame, even while the sidebar is hidden, so a line that moved meanwhile is in place once it shows.
 pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) -> Arranged {
     app.keep_up_with_a_drag(window, cx);

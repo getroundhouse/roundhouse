@@ -128,8 +128,7 @@ fn arrows_count_only_unread_rows_that_match_the_filter_and_never_count_a_pin_twi
     unread(&hub, &hidden);
     fill(&hub, &other, "extra");
     let mut ui = open(cx, &hub);
-    ui.right_click(row(&pinned));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&pinned);
     ui.wait("the pin", |ui| ui.has("group-Pinned"));
     ui.pick_item("sort-workspaces", "Status");
     assert!(ui.shows_label("unread-below", "1 unread below"));
