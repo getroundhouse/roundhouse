@@ -4,14 +4,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
+use notify::{PathOp, RecommendedWatcher, RecursiveMode, Watcher as _};
 use tracing::warn;
 
 use super::heard::Heard;
 use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
 
-/// Whether each top folder is watched on its own, which it is on Windows, since notify ends a watch whose 16 KB buffer
-/// a build's burst into `target/` fills, without saying. So `target/`, and a `node_modules/` at the top, aren't watched
+/// Whether each top folder is watched on its own, which it is on Windows, since a build's burst into `target/` can fill
+/// notify's buffer, and then the watch starts again. So `target/`, and a `node_modules/` at the top, aren't watched
 /// there.
 #[cfg_attr(
     target_os = "linux",
@@ -44,22 +44,22 @@ impl FromTheTop {
 
     fn watching(heard: &Arc<Heard>, each_top_folder: bool) -> notify::Result<Self> {
         let mut watcher = os_watcher(heard)?;
-        let mut paths = watcher.paths_mut();
+        let mut paths = Vec::new();
         if each_top_folder {
-            paths.add(&heard.root, RecursiveMode::NonRecursive)?;
+            paths.push(PathOp::watch_non_recursive(&heard.root));
             let ignored = heard.ignored.read();
             for folder in folders_in(&heard.root) {
                 if folder.strip_prefix(&heard.root).is_ok_and(|from_top| !ignored.covers(from_top)) {
-                    paths.add(&folder, RecursiveMode::Recursive)?;
+                    paths.push(PathOp::watch_recursive(folder));
                 }
             }
         } else {
-            paths.add(&heard.root, RecursiveMode::Recursive)?;
+            paths.push(PathOp::watch_recursive(&heard.root));
         }
         if let Some(git_dir) = heard.git_dir.as_ref().filter(|git_dir| !git_dir.starts_with(&heard.root)) {
-            paths.add(git_dir, RecursiveMode::NonRecursive)?;
+            paths.push(PathOp::watch_non_recursive(git_dir));
         }
-        paths.commit()?;
+        watcher.update_paths(paths)?;
         Ok(Self { watcher, root: heard.root.clone(), each_top_folder })
     }
 }

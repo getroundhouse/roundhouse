@@ -27,9 +27,6 @@ const SETTLING: Settling = Settling {
 /// Every ten seconds, which the hub still counts as keeping the summary current.
 const WHERE_THE_OS_WONT_WATCH: Settling = Settling { at_least_every: Duration::from_secs(10), ..SETTLING };
 
-/// Only on Windows, where notify ends a watch whose buffer filled without saying so.
-const WATCH_AGAIN_EVERY: Option<Duration> = if cfg!(windows) { Some(SETTLING.at_least_every) } else { None };
-
 pub(crate) struct Watched {
     /// As the hub named it, which the frames name it as.
     pub(crate) worktree: PathBuf,
@@ -62,7 +59,7 @@ pub(super) async fn watch_with(
     let first = given.borrow().clone();
     let heard = heard_of(&first, &worktree).await;
     // Watching before the first read, so a change made while it reads is heard.
-    let (mut os, mut watched_at) = (system::start(&heard).await, Instant::now());
+    let mut os = system::start(&heard).await;
     let mut last: Option<Result<ChangeSummary, ()>> = None;
     // Held until a frame has been written, so a hub slow to read holds up the next summary rather than queueing them.
     let sending = Arc::new(Semaphore::new(1));
@@ -101,19 +98,10 @@ pub(super) async fn watch_with(
             Woke::Stopping => return,
             Woke::Due | Woke::Heard => {}
         }
-        if due_again(WATCH_AGAIN_EVERY, watched_at, Instant::now()) {
-            // Before the next watch starts, so the two don't hold the OS's watches at once.
-            drop(os.take());
-            (os, watched_at) = (system::start(&heard).await, Instant::now());
-        }
         if !paced(began + took * 2, &mut stopping).await {
             return;
         }
     }
-}
-
-pub(super) fn due_again(every: Option<Duration>, started: Instant, now: Instant) -> bool {
-    every.is_some_and(|every| now.duration_since(started) >= every)
 }
 
 pub(super) fn settling(os: Option<&dyn Watching>) -> Settling {

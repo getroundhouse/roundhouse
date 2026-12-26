@@ -414,9 +414,7 @@ merman = { version = "0.10.0", default-features = false }
 memchr = "2.8.4"
 minicbor = { version = "2.3.1", features = ["std", "derive"] }
 n0-future = "0.3.2"
-# Not 9, which tells of a Windows watch that overflowed, since the worker's watches are built around 8, which
-# doesn't, as docs/reference/file-watching.md says.
-notify = "8.2.2"
+notify = "9.0.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDockTile", "NSHapticFeedback", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices"] }

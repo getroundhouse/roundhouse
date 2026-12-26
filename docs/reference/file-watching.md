@@ -1,6 +1,6 @@
 # Watching files
 
-What the OS's file watchers do through `notify`, which a worker uses to watch a worktree's branches and its changes, as found by experiment or read from notify 8.2.2's source. `crates/worker/src/changes_watch/` and `crates/worker/src/branch_watch/` depend on it. The measurements behind the choice of watch on each platform are in #2393.
+What the OS's file watchers do through `notify`, which a worker uses to watch a worktree's branches and its changes, as found by experiment or read from notify 9.0.1's source. `crates/worker/src/changes_watch/` and `crates/worker/src/branch_watch/` depend on it. The measurements behind the choice of watch on each platform are in #2393.
 
 ## Linux
 
@@ -11,11 +11,11 @@ What the OS's file watchers do through `notify`, which a worker uses to watch a 
 
 ## macOS
 
-- **FSEvents tells of a whole tree for about the same at any size,** about 2 ms and 1 MB to start, and notify puts every folder it's given into one stream, checking each event against each, so a watch of thousands of folders one by one costs more per event, and past about 7,000 doesn't start. FSEvents names paths with every link followed, so `/tmp` is `/private/tmp`, and a watch compares what it's told with the worktree's path canonicalized.
+- **FSEvents tells of a whole tree for about the same at any size,** about 2 ms and 1 MB to start. It names paths with every link followed, so `/tmp` is `/private/tmp`, and a watch compares what it's told with the worktree's path canonicalized.
+- **notify refuses to watch more folders than a twelfth of the process's limit on open files,** counted over all its watchers, since past about a tenth, macOS closes a file the process is using. A folder inside one watched whole doesn't count. With the limit at 256, 213 folders could be watched, as macOS 27.3 raises it to 2,560 once a watch starts. Past that, a worker reads the worktree or its branches on a timer.
 
 ## Windows
 
-Read from notify 8.2.2's source, and not run.
-
-- **notify gives each watch a buffer of 16 KB for `ReadDirectoryChangesW`,** and doesn't look at how many bytes a completion returned, so a buffer that overflowed isn't told of as a rescan. An error it doesn't know, such as `ERROR_NOTIFY_ENUM_DIR`, it logs, and ends that watch without telling the program. So a worker watches each folder at the top of a worktree that git doesn't ignore on its own, rather than the top with all in it, and watches again every five minutes, counted from when it last did, whatever it heard meanwhile.
+- **notify gives each watch a buffer of 64 KB for `ReadDirectoryChangesW`,** and tells of one that overflowed as a rescan, which starts the worktree's watch again. With notify's thread held up while 3,000 files were written, it said so each time, on Windows Server 2025 and on Windows 11 for ARM. notify 8.2.2 lost the same changes without saying so.
+- **A worker watches each folder at the top of a worktree that git doesn't ignore on its own,** rather than the top with all in it, so a build writing into `target/` doesn't fill the buffer. How often it would hasn't been measured with notify 9.
 - **Dropping a watcher only tells notify's thread to stop.** That thread then cancels each read and closes each folder's handle, so a folder can still be open a moment after the watcher has gone.

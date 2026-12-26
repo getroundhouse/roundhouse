@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
+use notify::{PathOp, RecommendedWatcher, RecursiveMode, Watcher as _};
 use tracing::{info, warn};
 
 use super::heard::Heard;
@@ -56,19 +56,7 @@ impl EachFolder {
                 return None;
             }
         };
-        let mut paths = watcher.paths_mut();
-        for folder in &folders {
-            if let Err(e) = paths.add(folder, RecursiveMode::NonRecursive) {
-                warn!(
-                    name: "changes.watch_failed",
-                    worktree = %heard.root.display(),
-                    error = %e,
-                    "The OS can't watch a worktree's folders, so it's read on a timer"
-                );
-                return None;
-            }
-        }
-        if let Err(e) = paths.commit() {
+        if let Err(e) = watcher.update_paths(folders.iter().map(PathOp::watch_non_recursive).collect()) {
             warn!(
                 name: "changes.watch_failed",
                 worktree = %heard.root.display(),
