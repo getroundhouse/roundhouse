@@ -125,7 +125,7 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     ui.press("enter");
     ui.wait_idle_with("the second answer", |text| text.contains("and test it"));
     ui.right_click(SharedString::from(row.clone()));
-    ui.click_label("Regenerate title");
+    ui.click_menu_item("Regenerate title");
     ui.wait("the new title", |ui| ui.shows_label(&row, "Fix and test the login"));
     assert!(ui.shows_label("workspace-title", "Fix and test the login"), "the header too");
 
