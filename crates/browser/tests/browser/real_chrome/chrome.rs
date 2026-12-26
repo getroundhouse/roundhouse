@@ -155,8 +155,9 @@ impl Search<'_> {
             }
         } else if metadata.is_file() {
             match self.read(path) {
-                // ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION.
-                Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => {
+                // ERROR_ACCESS_DENIED, as for a file being removed that Chrome still has open, ERROR_SHARING_VIOLATION
+                // or ERROR_LOCK_VIOLATION.
+                Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
                     self.locked.push(path.to_path_buf());
                 }
                 read => read?,
