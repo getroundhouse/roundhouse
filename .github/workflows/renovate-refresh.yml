@@ -28,7 +28,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - run: node --test tools/ci/renovate-proposal.test.mjs
+      - run: node --test tools/ci/renovate-*.test.mjs
       - id: proposal
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +65,7 @@ jobs:
           manifest=$(base64 -w 0 "$FILE")
           echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
 
-  # Only this job has the App key. It runs no code from the checkout or the downloaded packages.
+  # Neither job with the App key runs code from a checkout or a downloaded package.
   publish:
     needs: refresh
     runs-on: ubuntu-latest
@@ -73,7 +73,8 @@ jobs:
     environment: roundhouse-bot
     permissions: {}
     steps:
-      - id: app
+      - &bot
+        id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.ROUNDHOUSE_BOT_CLIENT_ID }}
@@ -103,3 +104,33 @@ jobs:
           test -n "$FILE"
           gh api graphql -f query="$QUERY" -f repo="$GITHUB_REPOSITORY" -f branch="$GITHUB_HEAD_REF" -f head="$HEAD" \
             -f title="Refresh $NAME manifest for $VERSION" -f path="$FILE" -f contents="$MANIFEST"
+
+  # The branch can move before GitHub updates the PR. Ask on the bot's push event, which names the new PR head.
+  auto-merge:
+    if: >-
+      github.event.action == 'synchronize' && github.actor == 'roundhouse-bot[bot]' &&
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id &&
+      startsWith(github.head_ref, 'renovate/agent-cli-') &&
+      github.event.after == github.event.pull_request.head.sha &&
+      !github.event.pull_request.draft && !github.event.pull_request.auto_merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: roundhouse-bot
+    permissions: {}
+    steps:
+      - *bot
+      - name: Request auto-merge for the refreshed agent manifest
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.node_id }}
+          HEAD: ${{ github.event.after }}
+          QUERY: |
+            mutation($pr: ID!, $head: GitObjectID!) {
+              enablePullRequestAutoMerge(input: {
+                pullRequestId: $pr
+                expectedHeadOid: $head
+                mergeMethod: SQUASH
+              }) { pullRequest { number } }
+            }
+        run: gh api graphql -f query="$QUERY" -f pr="$PR" -f head="$HEAD"

@@ -1,6 +1,6 @@
 # CI builds and caches
 
-Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals and publication, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
 
 ## PR checks and releases
 
@@ -50,7 +50,9 @@ The Studio and [Linux release builds](../../.github/workflows/release-linux.yml)
 
 The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) opens PRs on schedule without waiting for dashboard approval. Only agent CLI updates use automerge.
 
-Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. Only the final job can use [Roundhouse Bot](../../infra/README.md#roundhouse-bot) to commit the manifest, and only if the branch still points to the proposal.
+Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the manifest only if the branch still points to the proposal.
+
+GitHub can still report the previous PR head after accepting a push. For agent CLIs, the bot requests auto-merge when GitHub sends the `synchronize` event for its push. The request requires the event’s `after` SHA. A later rebase gets its own refresh. If the request failed and the same commit still heads the PR, rerun the `auto-merge` job.
 
 Renovate opens rustup PRs automatically on its Monday schedule. They wait for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 

@@ -47,11 +47,10 @@
       schedule: ['* * * * *'],
       minimumReleaseAge: null,
       prPriority: 1,
-      automerge: true,
-      automergeType: 'pr',
-      platformAutomerge: true,
+      // Asking GitHub to queue during a rebase can queue the previous revision. Roundhouse Bot has the refreshed SHA.
+      automerge: false,
       prBodyNotes: [
-        'The Renovate refresh workflow checks the packages for every platform and commits the updated manifest. GitHub queues the updated PR after CI passes. If the publisher is still rolling out the release, retry the refresh once all platforms are available.',
+        'Roundhouse Bot checks the packages for every platform, commits the manifest and requests auto-merge for that commit. GitHub queues the PR once required checks pass. If a platform is missing, retry the refresh when the publisher releases it.',
       ],
     },
     {
