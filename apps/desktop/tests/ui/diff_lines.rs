@@ -260,6 +260,7 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
     ui.open_diff_of(&diff, "notes.md");
     ui.click(DiffView::Rendered.id());
     ui.wait("the diff, rendered", |ui| rendered(ui).as_deref() == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end."));
+    assert!(!ui.has("diff-whole-file"), "nothing is folded, so there's nothing to show or collapse");
 
     ui.open_diff_of(&diff, "new.md");
     ui.wait("the file it adds, rendered", |ui| rendered(ui).as_deref() == Some("A new file."));

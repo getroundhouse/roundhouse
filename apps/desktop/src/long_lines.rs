@@ -4,7 +4,7 @@
 use client_core::this_device::LongLines;
 use code_view::CodeView;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{Anchor, AnyElement, App, AppContext as _, Entity, IntoElement as _, Window};
+use gpui_kit::{Anchor, AnyElement, App, AppContext as _, Entity, IntoElement as _, Styled as _, Window, div};
 
 use crate::preferences;
 
@@ -28,10 +28,14 @@ fn chosen(cx: &App) -> code_view::LongLines {
     }
 }
 
-/// The button at the end of a file's bar and a diff's, while lines show, whose menu has the row that wraps long lines,
-/// ticked while they wrap.
-pub(crate) fn menu() -> AnyElement {
-    look::icon_button("view-options", look::ButtonKind::Borderless, look::ControlSize::Regular, Lucide::Ellipsis)
+/// The button at the end of a file's bar and a diff's, whose menu has the row that wraps long lines, ticked while they
+/// wrap. Until lines show there's nothing to wrap, so only its room is kept, and the controls before it stay put.
+pub(crate) fn menu(lines_show: bool, window: &Window) -> AnyElement {
+    let size = look::ControlSize::Regular;
+    if !lines_show {
+        return div().flex_none().w(size.height(window)).into_any_element();
+    }
+    look::icon_button("view-options", look::ButtonKind::Borderless, size, Lucide::Ellipsis)
         .tooltip("View options")
         .menu(Anchor::TopRight, |menu: look::Menu, _: &mut Window, cx| {
             let wraps = preferences::long_lines(cx) == LongLines::Wrap;

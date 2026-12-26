@@ -8,7 +8,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, StyleRefinement, Styled, StyledText, TestSupportExt as _, TextLayout, Window, div,
     relative,
 };
-use look::{BarKind, BarSize, ButtonKind, ControlSize, IconSizing as _, Region, Space, SwitchKind, Tooltipped as _};
+use look::{BarKind, BarSize, IconSizing as _, Region, Space, SwitchKind, Tooltipped as _};
 
 pub(crate) fn mode(file: bool, switch: impl Fn(&mut App) + Clone + 'static) -> look::Switch {
     let to_file = switch.clone();
@@ -27,41 +27,6 @@ pub(crate) fn mode(file: bool, switch: impl Fn(&mut App) + Clone + 'static) -> l
         .tooltip("Open workspace diff")
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Unchanged {
-    Folded,
-    All,
-    Rendered,
-}
-
-impl Unchanged {
-    fn tooltip(self) -> &'static str {
-        match self {
-            Self::Rendered => "Rendered Markdown shows the whole file",
-            Self::All => "Collapse unchanged lines",
-            Self::Folded => "Show all unchanged lines",
-        }
-    }
-
-    pub(crate) fn beside(
-        self,
-        layout: look::Switch,
-        toggle: impl Fn(&mut App) + 'static,
-        window: &Window,
-        cx: &App,
-    ) -> Div {
-        let divider = div().w(look::EDGE).h(look::IconSize::Regular.size(window)).bg(look::colors(cx).edge);
-        let all = !matches!(self, Self::Folded);
-        let icon = if all { IconName::FoldVertical } else { IconName::ChevronsUpDown };
-        let context = look::icon_button("diff-whole-file", ButtonKind::Borderless, ControlSize::Regular, icon)
-            .on(all)
-            .off(matches!(self, Self::Rendered))
-            .tooltip(self.tooltip())
-            .on_click(move |_, _, cx| toggle(cx));
-        tools().child(layout).child(divider).child(context)
-    }
-}
-
 pub(crate) fn tools() -> Div {
     h_flex().flex_none().gap(Space::Small).whitespace_nowrap()
 }
@@ -75,13 +40,11 @@ pub(crate) struct Named<'a> {
     pub(crate) machine: Option<SharedString>,
 }
 
-/// A worktree file's path keeps to half the bar, and a diff's to what its `layout` leaves it at one side of the middle,
-/// short of [`CLEAR`]. What's `said` of the file takes the room the path and the controls leave, and where that's too
-/// little, it leaves. Short of room for the controls, the folders give way, then the name. Reserve the copy button's
-/// space even while the pointer is elsewhere.
+/// A worktree file's path keeps to half the bar. What's `said` of the file takes the room the path and the controls
+/// leave, and where that's too little, it leaves. Short of room for the controls, the folders give way, then the name.
+/// Reserve the copy button's space even while the pointer is elsewhere.
 pub(crate) fn header(
     named: Named<'_>,
-    layout: Option<Div>,
     said: Option<String>,
     controls: Option<Div>,
     window: &Window,
@@ -100,22 +63,16 @@ pub(crate) fn header(
         .child(copy.flex_none())
         .children(renamed.map(|note| div().min_w_0().truncate().text_color(colors.text_muted).child(note)));
     let bar = look::bar(BarKind::Words, BarSize::Regular).group("file-bar").region(Region::FileBar);
-    if let Some(layout) = layout {
-        // Inside the path's side, which stays as wide as the other, so the layout stays in the middle.
-        let start = h_flex().flex_1().min_w_0().child(start.mr(CLEAR));
-        bar.child(start).child(layout).child(h_flex().flex_1().justify_end().children(controls))
-    } else {
-        // As far from the controls as from the path, so what's said isn't taken for part of the control beside it.
-        let end = h_flex().flex_1().gap(Space::XLarge).child(said_of_it(said, window, cx)).children(controls);
-        // Outside the worktree the absolute path and machine share the room up to the controls.
-        let start = match machine {
-            Some(name) => {
-                start.child(div().flex_none().max_w(relative(0.5)).truncate().text_color(colors.text_muted).child(name))
-            }
-            None => start.max_w(relative(0.5)),
-        };
-        bar.child(start).child(end)
-    }
+    // As far from the controls as from the path, so what's said isn't taken for part of the control beside it.
+    let end = h_flex().flex_1().gap(Space::XLarge).child(said_of_it(said, window, cx)).children(controls);
+    // Outside the worktree the absolute path and machine share the room up to the controls.
+    let start = match machine {
+        Some(name) => {
+            start.child(div().flex_none().max_w(relative(0.5)).truncate().text_color(colors.text_muted).child(name))
+        }
+        None => start.max_w(relative(0.5)),
+    };
+    bar.child(start).child(end)
 }
 
 /// A path's folders and its name. While the bar has cut any of it short, the pointer resting on it shows it whole on a
@@ -188,7 +145,7 @@ impl Written {
 /// So much more than the name's that no part of what the path gives up comes from the name while a folder shows.
 const GIVES_WAY_FIRST: f32 = 1_000_000.0;
 
-/// With the bar's own gap, the room the path keeps clear of what comes after it on the bar.
+/// With the bar's own gap, the room what's said of the file keeps clear of the path.
 const CLEAR: Space = Space::Large;
 
 /// A line that fills the room it's given, wraps, and shows only its first line. So short of room for what's said, it

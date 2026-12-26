@@ -97,21 +97,43 @@ fn a_narrowing_bar_drops_what_it_says_whole_and_keeps_the_name_whole_meanwhile(c
     assert!(ui.has(image_view::ZOOM_SAID_ID));
 }
 
-/// The controls in the middle stay where they are, and a path with more to it than its side of the bar holds stops
-/// short of them.
+/// A path with more to it than its half of the bar holds stops short of the first of them.
 #[gpui_kit::test]
-fn a_diff_s_long_path_keeps_clear_of_the_controls_in_the_middle(cx: &mut TestAppContext) {
+fn a_diff_s_long_path_keeps_clear_of_its_controls(cx: &mut TestAppContext) {
     let deep = deep("notes.txt");
     let patch = format!("diff --git a/{deep} b/{deep}\n--- a/{deep}\n+++ b/{deep}\n@@ -1 +1 @@\n-one\n+two\n");
     let (_hub, mut ui, diff, _) = open_on_changes(cx, |hub, workspace| {
         hub.set_diff(workspace, GitDiff { base_commit: CommitId::from(BASE_COMMIT), patch, truncated: false });
     });
     ui.open_diff_of(&diff, &deep);
-    ui.wait("the diff's bar", |ui| ui.has("diff-unified") && ui.has("copy-file-path"));
+    ui.wait("the diff's bar", |ui| ui.has("diff-whole-file") && ui.has("copy-file-path"));
 
-    let (copy, layout) = (ui.bounds("copy-file-path"), ui.bounds("diff-unified"));
+    let (copy, first) = (ui.bounds("copy-file-path"), ui.bounds("diff-whole-file"));
     assert!(
-        layout.left() - copy.right() >= px(24.0),
-        "the path's side ends at {copy:?}, the controls start at {layout:?}"
+        first.left() - copy.right() >= px(24.0),
+        "the path's side ends at {copy:?}, the controls start at {first:?}"
     );
+}
+
+/// Someone going back and forth clicks the same spot each time, whatever a view leaves out of the bar.
+#[gpui_kit::test]
+fn file_and_diff_stay_put_in_every_view_of_a_markdown_file(cx: &mut TestAppContext) {
+    let text = |text: &str| FileContents::Text { text: text.into(), version: None };
+    let patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-One.\n+Two.\n";
+    let (_hub, mut ui, diff, _) = open_on_changes(cx, |hub, workspace| {
+        let base_commit = CommitId::from(BASE_COMMIT);
+        hub.set_diff(workspace, GitDiff { base_commit, patch: patch.into(), truncated: false });
+        hub.set_base_file("notes.md", text("One.\n"));
+        hub.set_worktree_file("notes.md", text("Two.\n"));
+    });
+    ui.open_diff_of(&diff, "notes.md");
+
+    let views = ["diff-unified", "diff-split", "diff-rendered", "show-current-file", "file-source", "file-preview"];
+    let places = views.map(|view| {
+        ui.wait(view, |ui| ui.has(view));
+        ui.click(view);
+        (view, ui.bounds("show-workspace-diff"))
+    });
+
+    assert!(places.iter().all(|(_, place)| *place == places[0].1), "{places:?}");
 }
