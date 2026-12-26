@@ -1,4 +1,4 @@
-//! Phonon 31m in English, at the revision `ptts` 0.7.1 loads by default, and only what the engine loads, with the
+//! Phonon 31m in English, at the revision `ptts` 0.10.0 loads by default, and only what the engine loads, with the
 //! weights quantized to 8 bits, which the CPU runs fastest.
 
 use models::{ModelFile, ModelFiles};
