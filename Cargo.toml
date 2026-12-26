@@ -445,7 +445,7 @@ opentelemetry-proto = { version = "0.33.1", default-features = false, features =
 # Loads ONNX Runtime's library at run time, from where it's given, so nothing downloads while building. `api-28` is
 # the C API we use. Newer libraries also supply it, so the speech eval can compare them with 1.28.
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-28"] }
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 portable-pty = "0.9.0"
 percent-encoding = "2.3.2"
 plist = { version = "1.11.0", default-features = false }
