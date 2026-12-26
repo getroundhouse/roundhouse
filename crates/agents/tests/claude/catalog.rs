@@ -148,8 +148,7 @@ done"#,
 async fn cancellation_stops_and_reaps_the_cli_process_group() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("claude.pid");
-    let script =
-        write_fake_cli(dir.path(), &format!("printf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display()));
+    let script = write_fake_cli(dir.path(), &agents::testing::wait_for_cancellation(&pid_file));
     let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
     let pid_path = pid_file.clone();
     let trigger = tokio::spawn(async move {

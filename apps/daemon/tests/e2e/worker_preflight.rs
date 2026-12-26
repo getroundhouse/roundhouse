@@ -102,10 +102,7 @@ fn cancelling_a_worker_seven_preflight_job_stops_the_cli_and_reaches_cancelled()
     let hub = test.hub();
     hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
     hub.store().instance_made(&instance).unwrap();
-    let machine = machine_with_fake_codex(
-        dir.path(),
-        &format!("printf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display()),
-    );
+    let machine = machine_with_fake_codex(dir.path(), &agents::testing::wait_for_cancellation(&pid_file));
 
     within(async {
         let listener = listen(dir.path()).await;

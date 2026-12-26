@@ -199,8 +199,7 @@ done
 async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
-    let body = format!("printf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display());
-    let clis = fake_codex(dir.path(), &body);
+    let clis = fake_codex(dir.path(), &agents::testing::wait_for_cancellation(&pid_file));
     let jobs = Arc::new(PreflightJobs::for_test(
         clis,
         dir.path().join("scratch"),
