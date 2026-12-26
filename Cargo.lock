@@ -2276,7 +2276,7 @@ dependencies = [
  "kept-recordings",
  "libc",
  "look",
- "mach2 0.6.0",
+ "mach2 0.8.1",
  "model-asr-nemotron",
  "models",
  "parking_lot 0.12.5",
@@ -9041,7 +9041,7 @@ name = "model-asr-nemotron"
 version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
- "mach2 0.6.0",
+ "mach2 0.8.1",
  "models",
  "objc2 0.6.5",
  "objc2-core-ml",
