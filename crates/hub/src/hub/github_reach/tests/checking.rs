@@ -188,8 +188,8 @@ async fn every_half_hour_each_repository_is_checked_again() {
     let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
     let mut feed = hub.subscribe_feed();
     let (_credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
-    let _checking = checking(&hub, following);
     says_cli(&hub).await;
+    let _checking = checking(&hub, following);
     told(&mut feed).await;
     hub.observations.keep_as_read::<RepositoryReach>("repo-r".into(), Reach::NotOnGithub, 0);
 
