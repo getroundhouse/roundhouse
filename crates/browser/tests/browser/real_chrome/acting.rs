@@ -37,7 +37,7 @@ pub(super) async fn numbers(tab: &Tab) -> HashMap<String, ElementNumber> {
 
 /// Clicks with a 10-minute `load_begins` and deadline, wrapped in `waiting::task::for_signal`, so a click that waits
 /// out `load_begins` instead of returning on the page event fails without a wall-clock stopwatch.
-async fn click_at_once(tab: &Tab, number: ElementNumber, what: &str) -> browser::Acted {
+pub(super) async fn click_at_once(tab: &Tab, number: ElementNumber, what: &str) -> browser::Acted {
     waiting::task::for_signal(what, tab.click(number, LOADS_NEVER_WAIT, by(NEVER_WAIT))).await.unwrap()
 }
 
@@ -48,22 +48,16 @@ pub(super) fn not_acted<T: std::fmt::Debug>(done: Result<T, ActError>) -> NotAct
     }
 }
 
-const ACTS: &str = r##"<!doctype html><title>Acts</title>
-<a href="/next">Next</a> <a href="#below">Below</a> <a href="/nocontent">No content</a>
-<button onclick="document.body.append('Added')">Add</button> <button>Nothing</button>
-<div id="below" style="margin-top: 2000px">The end</div>"##;
+const ACTS: &str = r#"<!doctype html><title>Acts</title>
+<a href="/next">Next</a>
+<button onclick="document.body.append('Added')">Add</button> <button>Nothing</button>"#;
 const NEXT: &str = "<!doctype html><title>Next</title><p>The next page";
 
-/// A click on a link answered with 204, or on one to a part of the page, starts a load and stops it within
-/// milliseconds, so it's said as soon as it stops, not once the wait for a load has passed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_click_says_whether_a_page_loaded_with_its_text_or_that_the_page_stayed_or_changed_in_place() {
-    let site = serve(vec![
-        ("acts".to_string(), vec![Reply::page(ACTS)]),
-        ("next".to_string(), vec![Reply::page(NEXT)]),
-        ("nocontent".to_string(), vec![Reply::page_with("204 No Content", "")]),
-    ])
-    .unwrap();
+    let site =
+        serve(vec![("acts".to_string(), vec![Reply::page(ACTS)]), ("next".to_string(), vec![Reply::page(NEXT)])])
+            .unwrap();
     let chrome = Chrome::start().await;
     let tab = chrome.tab_showing(&format!("{}/acts", site.base)).await;
     let numbered = numbers(&tab).await;
@@ -71,18 +65,11 @@ async fn a_click_says_whether_a_page_loaded_with_its_text_or_that_the_page_staye
     let nothing = tab.click(numbered["Nothing"], STAYS, by(PATIENT)).await.unwrap();
     let added = tab.click(numbered["Add"], STAYS, by(PATIENT)).await.unwrap();
     let clicks_heard = run(&tab, "document.body.textContent.split('Added').length - 1").await.unwrap();
-    let no_content = click_at_once(&tab, numbered["No content"], "204 click waited out load_begins").await;
-    let below = click_at_once(&tab, numbered["Below"], "fragment click waited out load_begins").await;
     let next = tab.click(numbered["Next"], LOADS, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!((nothing.load, nothing.text, nothing.opened), (Load::SamePage, None, Vec::new()));
     assert_eq!((added.load, added.text, clicks_heard), (Load::Changed, None, json!(1)));
-    assert_eq!(no_content.load, Load::SamePage);
-    assert_eq!(
-        (below.load, below.showing.address, below.text),
-        (Load::Changed, format!("{}/acts#below", site.base), None)
-    );
     assert_eq!(
         (next.load, next.showing.title.as_str(), next.text.as_deref()),
         (Load::NewPage, "Next", Some("The next page"))
