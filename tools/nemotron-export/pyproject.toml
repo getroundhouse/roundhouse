@@ -15,7 +15,7 @@ dependencies = [
 # NeMo 3.1.0 traces the pointwise layers as matrix multiplies for ONNX quantization.
 nemo = [
     "nemo-toolkit[asr]==3.1.0",
-    "onnx==1.23.2",
+    "onnx==1.24.0",
     "onnxscript==0.7.2",
     "torch==2.15.0",
 ]
