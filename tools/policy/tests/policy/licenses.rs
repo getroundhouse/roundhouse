@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
+use cargo_platform::{Cfg, Platform};
 use serde_json::Value;
 
-use super::workspace::{is_proc_macro, metadata_for, workspace};
+use super::workspace::{is_proc_macro, metadata, workspace};
 
 /// Fine in anything that ships, App Store apps included, as `docs/decisions/no-strong-copyleft.md` says.
 const ALLOWED: &[&str] = &[
@@ -115,7 +117,7 @@ fn the_license_check_itself_works() {
 
 /// Leaves out build tools and proc macros, which only run while compiling. Each maps to its license expression and its
 /// source.
-fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, Option<String>)> {
+fn shipped_packages(metadata: &Value, root: &str, target: &Target) -> BTreeMap<String, (String, Option<String>)> {
     let packages: HashMap<&str, &Value> =
         metadata["packages"].as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap(), p)).collect();
     let nodes: HashMap<&str, &Value> =
@@ -129,16 +131,38 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
         let package = packages[id];
         let license = package["license"].as_str().unwrap_or("none declared").to_string();
         let source = package["source"].as_str().map(str::to_string);
-        shipped.insert(package["name"].as_str().unwrap().to_string(), (license, source));
+        let version = package["version"].as_str().unwrap();
+        shipped.insert(format!("{} {version}", package["name"].as_str().unwrap()), (license, source));
         for dep in nodes[id]["deps"].as_array().unwrap() {
             let dep_id = dep["pkg"].as_str().unwrap();
-            let linked = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
+            let linked =
+                dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null() && target.uses(kind));
             if linked && !is_proc_macro(packages[dep_id]) && seen.insert(dep_id) {
                 stack.push(dep_id);
             }
         }
     }
     shipped
+}
+
+struct Target {
+    name: &'static str,
+    cfgs: Vec<Cfg>,
+}
+
+impl Target {
+    fn new(name: &'static str) -> Self {
+        let output = Command::new("rustc").args(["--print", "cfg", "--target", name]).output().expect("running rustc");
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let cfgs = String::from_utf8(output.stdout).unwrap().lines().map(|cfg| cfg.parse().unwrap()).collect();
+        Self { name, cfgs }
+    }
+
+    /// Whether a build for it uses a dependency declared as `kind` says.
+    fn uses(&self, kind: &Value) -> bool {
+        let Some(platform) = kind["target"].as_str() else { return true };
+        platform.parse::<Platform>().unwrap().matches(self.name, &self.cfgs)
+    }
 }
 
 /// Add each platform here as it starts shipping.
@@ -153,31 +177,27 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
 ///   `docs/decisions/onnxruntime-with-eigen.md` says.
 #[test]
 fn only_allowed_licenses_ship() {
-    const MAC: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
-    const LINUX: [&str; 2] = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"];
-    const WINDOWS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
-    const IOS: &str = "aarch64-apple-ios";
-    let roots = [
-        ("desktop", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("worker-app", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("daemon", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("cli", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
-        ("mobile-ios", &[IOS][..]),
+    const DESKTOP: &[&str] = &[
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
     ];
-    // Read at once, since Cargo does part of each outside its lock.
-    let read: HashMap<&str, Value> = std::thread::scope(|scope| {
-        let reading: Vec<_> = (MAC.into_iter().chain(LINUX).chain(WINDOWS).chain([IOS]))
-            .map(|target| (target, scope.spawn(move || metadata_for(target))))
-            .collect();
-        reading.into_iter().map(|(target, read)| (target, read.join().unwrap())).collect()
-    });
-    for (root, targets) in roots {
-        for target in targets {
-            let shipped = shipped_packages(&read[target], root);
-            assert!(shipped.len() > 1, "{root} on {target} should have dependencies");
-            let bad: BTreeMap<_, _> =
-                shipped.into_iter().filter(|(_, (license, source))| !may_ship(license, source.as_deref())).collect();
-            assert!(bad.is_empty(), "{root} on {target} would ship licenses we can't: {bad:#?}");
+    for (roots, targets) in
+        [(&["desktop", "worker-app", "daemon", "cli"][..], DESKTOP), (&["mobile-ios"], &["aarch64-apple-ios"])]
+    {
+        for target in targets.iter().map(|name| Target::new(name)) {
+            for root in roots {
+                let shipped = shipped_packages(metadata(), root, &target);
+                assert!(shipped.len() > 1, "{root} on {} should have dependencies", target.name);
+                let bad: BTreeMap<_, _> = shipped
+                    .into_iter()
+                    .filter(|(_, (license, source))| !may_ship(license, source.as_deref()))
+                    .collect();
+                assert!(bad.is_empty(), "{root} on {} would ship licenses we can't: {bad:#?}", target.name);
+            }
         }
     }
 }

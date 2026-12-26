@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
-/// Read once per process; only one test calls this so nextest processes never contend on Cargo's lock.
+/// Read once per process. Each test that calls this waits for Cargo's lock under nextest, so few do.
 pub(super) fn metadata() -> &'static Value {
     static READ: OnceLock<Value> = OnceLock::new();
     READ.get_or_init(|| serde_json::from_slice(&cargo_metadata(&[])).unwrap())
@@ -14,10 +14,6 @@ pub(super) fn metadata() -> &'static Value {
 pub(super) fn workspace() -> &'static Value {
     static READ: OnceLock<Value> = OnceLock::new();
     READ.get_or_init(|| serde_json::from_slice(&cargo_metadata(&["--no-deps"])).unwrap())
-}
-
-pub(super) fn metadata_for(target: &str) -> Value {
-    serde_json::from_slice(&cargo_metadata(&["--filter-platform", target])).unwrap()
 }
 
 /// Cargo lists procedural macros as normal dependencies even though they run only in the compiler.

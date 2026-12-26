@@ -11830,6 +11830,7 @@ dependencies = [
 name = "policy"
 version = "0.1.0"
 dependencies = [
+ "cargo-platform 0.3.3",
  "memchr",
  "proc-macro2",
  "ring",
