@@ -82,7 +82,7 @@ jobs:
           restore-keys: test-windows-amd64-windows-2025-vs2026-
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.22.0
+          version: v0.23.0
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
