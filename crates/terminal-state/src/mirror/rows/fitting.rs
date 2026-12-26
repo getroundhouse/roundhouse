@@ -8,7 +8,7 @@ use protocol::terminal::{Numbering, TerminalFitReply, TerminalPoint};
 use crate::{Mirror, MirrorError};
 
 /// Each kept on its text until this goes, as Ghostty frees a reference when it's dropped.
-pub struct Tracked(Vec<Option<TrackedGridRef>>);
+pub struct Tracked(Vec<Option<TrackedGridRef<'static>>>);
 
 impl Mirror {
     /// Keeps a reference to each of `points`, in `numbering`, until what this returns goes. None for one in another

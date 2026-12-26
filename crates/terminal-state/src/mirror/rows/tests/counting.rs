@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use libghostty_vt::terminal::CompressionMode;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
-use protocol::terminal::{Numbering, RowNumber, TerminalRow, TerminalSize};
+use protocol::terminal::{CellColor, CellStyle, Numbering, RowNumber, Span, TerminalRow, TerminalSize};
 
 use super::pair::{Pair, SIZE, lines};
 use crate::mirror::HISTORY_LINES;
@@ -44,6 +44,24 @@ fn a_numbering_starts_again_when_its_count_is_lost() {
     next(&mut pair, "a reset", b"\x1bc");
     let resized = pair.resize(TerminalSize { cols: 30, rows: 5 }).numbering;
     assert!(resized > numbering, "a resize kept the numbering");
+}
+
+#[test]
+fn inserting_a_line_at_the_top_keeps_the_number_of_the_row_that_wrapped_onto_it() {
+    let mut pair = Pair::new(SIZE);
+    // The wide character leaves a spacer in the last column of the row that scrolls into history.
+    let before = pair.write("abcdefghijklmnopqrs\x1b[41m中\x1b[0m\r\n2\r\n3\r\n4\r\n".as_bytes());
+    let mut expected = pair.copy.history_row(before.first).unwrap().row();
+    assert!(expected.wraps);
+
+    let after = pair.write(b"\x1b[H\x1b[L");
+
+    assert_eq!(after.numbering, before.numbering);
+    // Breaking the wrap frees the spacer as a blank with the wide character's background.
+    expected.wraps = false;
+    expected.styles.push(CellStyle { background: Some(CellColor::Palette(1)), ..CellStyle::default() });
+    expected.spans.push(Span { blank: 1, style: Some(0), ..Span::default() });
+    assert_eq!(pair.copy.history_row(before.first).unwrap().row(), expected);
 }
 
 #[test]
@@ -153,7 +171,7 @@ fn bytes(op: &Op, n: &mut usize) -> Vec<Vec<u8>> {
 proptest! {
     #![proptest_config(Config { cases: 48, rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// A row of history read once holds the same under its number for as long as the terminal keeps it.
+    /// A row of history keeps its text and styles under its number for as long as the terminal keeps it.
     #[test]
     fn a_row_number_never_names_another_row(ops in proptest::collection::vec(op(), 1..40)) {
         let mut pair = Pair::nearly_full(SIZE);
@@ -170,13 +188,19 @@ proptest! {
             if !now.shell {
                 continue;
             }
-            for number in [now.first.get(), u64::midpoint(now.first.get(), now.top.get()), now.top.get().saturating_sub(1)] {
+            let first = now.first.get();
+            let top = now.top.get();
+            for number in [first, first + 1, u64::midpoint(first, top), top.saturating_sub(1)] {
                 let number = RowNumber::new(number);
                 if number < now.first || number >= now.top {
                     continue;
                 }
                 let read = row(&pair.copy.terminal, Place::Kept(number.get() - now.first.get())).unwrap();
                 let held = seen.entry((now.numbering, number)).or_insert_with(|| read.clone());
+                // A wrap onto the screen can break. These lines are ASCII, so none leaves a wide character's spacer.
+                if !read.wraps {
+                    held.wraps = false;
+                }
                 prop_assert_eq!(&*held, &read, "row {:?} changed under its number", number);
             }
         }

@@ -394,9 +394,8 @@ jsonschema = { version = "0.46.10", default-features = false }
 libc = "0.2.191"
 log = "0.4.35"
 mach2 = "0.6.0"
-# Pinned to the commit that builds Ghostty 1.0.1, which isn't on crates.io yet. Its build script needs Zig 0.17 on
-# the PATH.
-libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "483ea3d5247b214060da58ef6037a95f30ae89fb" }
+# Build Ghostty VT 1.1.0 with Zig 0.17 on the PATH. Without vendored, the bindings look for a system library.
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87", features = ["vendored"] }
 microsandbox = { version = "0.8.4", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
 simplecss = "0.2.2"

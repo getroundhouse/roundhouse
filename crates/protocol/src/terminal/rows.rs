@@ -56,7 +56,7 @@ pub struct TerminalRow {
     #[serde(rename = "s", default, skip_serializing_if = "Vec::is_empty")]
     #[n(1)]
     pub spans: Vec<Span>,
-    /// Whether its line goes on in the next row, so the two are one line to select or copy.
+    /// Whether the line continued onto the next row when read. A wrap onto the screen can break later.
     #[serde(rename = "w", default, skip_serializing_if = "is_false")]
     #[n(2)]
     pub wraps: bool,

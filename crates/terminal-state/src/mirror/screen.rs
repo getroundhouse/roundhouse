@@ -1,7 +1,7 @@
 use libghostty_vt::Terminal;
 use libghostty_vt::effect::{
-    ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, PrimaryDeviceAttributes,
-    SecondaryDeviceAttributes, TertiaryDeviceAttributes,
+    ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, OnDeviceAttributes, OnPtyWrite,
+    PrimaryDeviceAttributes, SecondaryDeviceAttributes, TertiaryDeviceAttributes,
 };
 use protocol::terminal::TerminalSize;
 
@@ -31,7 +31,7 @@ pub enum MirrorError {
 /// A mirror isn't `Send`, since Ghostty's terminal isn't, so it lives on the thread that reads its terminal's output.
 #[derive(Debug)]
 pub struct Mirror {
-    pub(super) terminal: Terminal<'static, 'static>,
+    pub(super) terminal: Terminal<'static>,
     pub(super) typing: Option<super::typing::Typing>,
     pub(super) compressing: Compressing,
     pub(super) rows: Option<super::rows::Counting>,
@@ -52,9 +52,10 @@ impl Mirror {
 
     /// Gives `answer` what the program reads back when it asks something of its terminal, such as where the cursor is.
     /// Only the worker's copy answers, so each question is answered once, whether several clients watch or none.
-    pub fn answering(size: TerminalSize, mut answer: impl FnMut(&[u8]) + 'static) -> Result<Self, MirrorError> {
+    pub fn answering(size: TerminalSize, answer: impl FnMut(&[u8]) + 'static) -> Result<Self, MirrorError> {
         let mut mirror = Self::new(size)?;
-        mirror.terminal.on_pty_write(move |_, bytes| answer(bytes))?.on_device_attributes(|_| Some(ATTRIBUTES))?;
+        // Leave clipboard effects unregistered so programs can't read or replace a client's clipboard.
+        mirror.terminal.register_effects(Answers(answer))?.with_on_pty_write()?.with_on_device_attributes()?;
         Ok(mirror)
     }
 
@@ -85,5 +86,19 @@ impl Mirror {
 
     pub(in crate::mirror) fn size(&self) -> Result<TerminalSize, MirrorError> {
         Ok(TerminalSize { cols: self.terminal.cols()?, rows: self.terminal.rows()? })
+    }
+}
+
+struct Answers<F>(F);
+
+impl<F: FnMut(&[u8]) + 'static> OnPtyWrite for Answers<F> {
+    fn on_pty_write(&mut self, _: &Terminal<'_>, bytes: &[u8]) {
+        (self.0)(bytes);
+    }
+}
+
+impl<F: 'static> OnDeviceAttributes for Answers<F> {
+    fn on_device_attributes(&mut self, _: &Terminal<'_>) -> Option<DeviceAttributes> {
+        Some(ATTRIBUTES)
     }
 }

@@ -1,7 +1,8 @@
 use libghostty_vt::color::Rgb;
 use libghostty_vt::mode::Mode;
-use libghostty_vt::render::{CursorVisualStyle, Dirty, RenderState};
+use libghostty_vt::render::{Dirty, RenderState};
 use libghostty_vt::screen::Screen;
+use libghostty_vt::terminal::CursorStyle;
 use protocol::terminal::{
     CellColor, CursorShape, PaletteColor, RowJson, RowNumber, ScreenState, Shown, TerminalCursor, TerminalSize, Wheel,
 };
@@ -99,12 +100,12 @@ const fn color(rgb: Rgb) -> CellColor {
     CellColor::Rgb { r: rgb.r, g: rgb.g, b: rgb.b }
 }
 
-fn shape(style: CursorVisualStyle) -> CursorShape {
+fn shape(style: CursorStyle) -> CursorShape {
     match style {
-        CursorVisualStyle::Bar => CursorShape::Bar,
-        CursorVisualStyle::Block => CursorShape::Block,
-        CursorVisualStyle::Underline => CursorShape::Underline,
-        CursorVisualStyle::BlockHollow => CursorShape::BlockHollow,
+        CursorStyle::Bar => CursorShape::Bar,
+        CursorStyle::Block => CursorShape::Block,
+        CursorStyle::Underline => CursorShape::Underline,
+        CursorStyle::BlockHollow => CursorShape::BlockHollow,
         _ => CursorShape::Unknown,
     }
 }

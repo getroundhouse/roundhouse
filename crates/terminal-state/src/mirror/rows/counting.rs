@@ -35,13 +35,13 @@ pub(in crate::mirror) struct Counting {
 struct Count {
     numbering: Numbering,
     /// On the newest row of history, or the screen's first row while there's no history.
-    mark: TrackedGridRef,
+    mark: TrackedGridRef<'static>,
     marked: RowNumber,
     top: RowNumber,
 }
 
 impl Counting {
-    pub(in crate::mirror) fn new(terminal: &mut Terminal<'_, '_>) -> Result<Self, MirrorError> {
+    pub(in crate::mirror) fn new(terminal: &mut Terminal<'static>) -> Result<Self, MirrorError> {
         let start = RowNumber::new(0);
         let now = Numbered { numbering: Numbering::new(0), first: start, top: start, shell: false };
         let mut counting = Self { next: Numbering::new(0), shell: None, program: None, now };
@@ -49,7 +49,7 @@ impl Counting {
         Ok(counting)
     }
 
-    pub(in crate::mirror) fn written(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<(), MirrorError> {
+    pub(in crate::mirror) fn written(&mut self, terminal: &mut Terminal<'static>) -> Result<(), MirrorError> {
         if terminal.active_screen()? == Screen::Alternate {
             let numbering = if let Some(numbering) = self.program {
                 numbering
@@ -79,7 +79,7 @@ impl Counting {
     }
 
     /// Starts a new numbering, since a terminal of a new size has wrapped every line again.
-    pub(in crate::mirror) fn resized(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<(), MirrorError> {
+    pub(in crate::mirror) fn resized(&mut self, terminal: &mut Terminal<'static>) -> Result<(), MirrorError> {
         self.shell = None;
         self.program = None;
         self.written(terminal)
@@ -106,7 +106,7 @@ impl Counting {
 }
 
 impl Count {
-    fn start(terminal: &mut Terminal<'_, '_>, numbering: Numbering) -> Result<Self, MirrorError> {
+    fn start(terminal: &mut Terminal<'static>, numbering: Numbering) -> Result<Self, MirrorError> {
         let mark = terminal.track_grid_ref(Point::Screen(Coordinate { x: 0, y: 0 }))?;
         let mut count = Self { numbering, mark, marked: RowNumber::new(0), top: RowNumber::new(0) };
         let history = history(terminal)?;
@@ -117,7 +117,7 @@ impl Count {
 
     /// False if it can't tell how many rows scrolled into history, as when the mark's row was dropped or cleared, or
     /// rows were put above it.
-    fn written(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<bool, MirrorError> {
+    fn written(&mut self, terminal: &mut Terminal<'_>) -> Result<bool, MirrorError> {
         let Some(at) = self.mark.point(Space::Screen)? else { return Ok(false) };
         let history = history(terminal)?;
         // The mark's row is `history - at.y` rows above the screen's first, or the first itself.
@@ -128,7 +128,7 @@ impl Count {
         Ok(true)
     }
 
-    fn mark_newest(&mut self, terminal: &mut Terminal<'_, '_>, history: u64) -> Result<(), MirrorError> {
+    fn mark_newest(&mut self, terminal: &mut Terminal<'_>, history: u64) -> Result<(), MirrorError> {
         let (y, marked) = match history.checked_sub(1) {
             Some(newest) => (newest, RowNumber::new(self.top.get() - 1)),
             None => (0, self.top),
@@ -140,6 +140,6 @@ impl Count {
     }
 }
 
-fn history(terminal: &Terminal<'_, '_>) -> Result<u64, MirrorError> {
+fn history(terminal: &Terminal<'_>) -> Result<u64, MirrorError> {
     Ok(u64::try_from(terminal.scrollback_rows()?).unwrap_or(u64::MAX))
 }

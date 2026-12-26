@@ -27,7 +27,7 @@ fn compresses(mirror: &Mirror) -> bool {
 }
 
 fn held(mirror: &Mirror) -> u64 {
-    mirror.terminal.memory_usage().unwrap().primary_resident_bytes
+    mirror.terminal.memory_usage().unwrap().primary.resident_bytes
 }
 
 /// Returns when `compress_at` said there's no more to do, and how many calls it took.
