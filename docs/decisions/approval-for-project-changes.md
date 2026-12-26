@@ -1,6 +1,6 @@
 # A person approves each change an agent makes to project settings
 
-**Status:** Implemented.
+**Status:** Implemented. Extended to the hub's settings by [agents-ask-to-change-hub-settings.md](agents-ask-to-change-hub-settings.md).
 **First recorded:** 2026-12-12.
 
 An agent finds that every new workspace has to install a compiler. In the same chat it can ask to change the project's [image script](base-image-script.md). It explains why. Roundhouse shows the project, the provider, the exact edit and what saving it will do, including starting a build.

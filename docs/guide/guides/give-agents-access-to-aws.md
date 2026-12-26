@@ -1,0 +1,71 @@
+---
+published: false
+---
+
+# Give agents access to AWS
+
+Agents can assume an IAM role through OIDC, with no static credentials. Your hub is the identity provider, and you choose a role for each project that needs AWS.
+
+## Set up
+
+Ask an agent:
+
+```prompt
+Set up AWS access for this project, with read access to CloudWatch logs and the staging S3 buckets.
+```
+
+It works in the project's infrastructure code, or uses the `aws` CLI if there isn't any. On **Local** it has your AWS login. Elsewhere it has none yet, so it writes the change for you to apply.
+
+You approve two requests in the chat: turning on the hub's public address, and setting the project's role and region. You can also do both in the project's **Credentials** settings, under **AWS**.
+
+## AWS resources
+
+**An OIDC provider** in each AWS account. Turn on the hub's public address before creating it.
+
+| | |
+|---|---|
+| **URL** | `https://HUB_ADDRESS` |
+| **Audience** | `sts.amazonaws.com` |
+| **Thumbprint** | Leave it out. AWS reads it from the hub |
+
+**An IAM role** for the project, with this trust policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {
+      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/HUB_ADDRESS"
+    },
+    "Action": ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"],
+    "Condition": {
+      "StringEquals": {
+        "HUB_ADDRESS:aud": "sts.amazonaws.com",
+        "HUB_ADDRESS:sub": "project:PROJECT_ID"
+      }
+    }
+  }]
+}
+```
+
+Copy this policy from the project's **Credentials** settings with `HUB_ADDRESS` and `PROJECT_ID` filled in. Agents get it from `get_project`.
+
+To share a role between projects, list each one's `sub`. To trust every project on the hub, including new ones, match `project:*` with `StringLike`.
+
+## Local
+
+Workspaces on **Local** use the machine's AWS login. To use each project's role there instead, open **Settings → Machine providers → Local → Credentials** and choose **Project roles** under **AWS**. Projects without a role keep the machine's login.
+
+## Security
+
+- **Roles don't isolate projects.** An agent can ask one in another project to use its role, and agents on Local can read the hub's signing key. Scope each role to what you'd allow any agent on the hub.
+- **Credentials last an hour** and renew automatically. Removing the role or archiving a workspace stops renewal. To cut off credentials already issued, revoke the role's active sessions in IAM.
+- **Sessions are tagged** with the IDs of the project and workspace, as `RoundhouseProject` and `RoundhouseWorkspace`. CloudTrail records both, and IAM policies can match them.
+- **The hub's public address serves only** the OIDC discovery document and public keys. Traffic passes through Roundhouse's gateway, which can't decrypt it and keeps minimal connection logs for 7 days.
+- **Roundhouse controls the address's domain,** so it could impersonate a hub to AWS. That would take a new certificate, which public Certificate Transparency logs would show.
+
+## Limitations
+
+- **One role per project.** For other accounts, let it assume roles there.
+- **Each hub is a separate OIDC provider,** so its roles don't work from another hub.

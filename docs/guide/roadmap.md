@@ -28,6 +28,7 @@ These are part of the design, and the app is built to take them. None is built.
 - **Antigravity logins managed by the hub.** The hub already supports Claude Code and [Codex](guides/connect-codex.md).
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
 - **Computer use,** agents working in the apps on your computer.
+- **AWS access with no static credentials,** through an IAM role you choose for a project.
 - **A project with several repositories,** such as an app and the API behind it.
 
 ## Smaller things that aren't built
