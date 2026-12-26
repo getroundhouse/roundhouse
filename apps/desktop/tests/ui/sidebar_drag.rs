@@ -225,6 +225,7 @@ fn a_project_let_go_while_the_list_scrolls_on_under_it_stays_where_it_was_let_go
 #[gpui_kit::test]
 fn a_workspace_held_near_the_bottom_of_the_list_scrolls_it_on_as_a_project_does(cx: &mut TestAppContext) {
     let (_hub, mut ui, _, [first, ..], newest) = one_long(cx, 1);
+    ui.wait_for_editable_sidebar();
     ui.pick_item("sort-workspaces", "Oldest first");
     ui.pick_item("sort-workspaces", "My sections");
     assert!(!ui.has(row(&newest)), "the end of the list is below the window");
@@ -252,7 +253,7 @@ fn a_section_and_its_rows_follow_the_pointer_and_only_the_drop_changes_the_hub(c
     let (hub, mut ui, _, [first, second, other, _]) = two_projects(cx);
     ui.pick_item("sort-workspaces", "My sections");
     for name in ["Routes", "Tickets"] {
-        ui.pick_item("sidebar-add", "Add section");
+        ui.start_adding_section();
         ui.input(name);
         ui.click("section-confirm");
         ui.wait("the new heading", |ui| !ui.labelled(name).is_empty());
@@ -305,8 +306,7 @@ fn a_drag_reveals_the_first_pin_and_its_empty_return_group_in_a_filtered_list(cx
     let other = with_a_chat(&hub, &hub.project("signals"), "station");
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("both projects", |ui| ui.has(row(&other)));
-    ui.right_click(row(&other));
-    ui.click_menu_item("Pin workspace");
+    ui.pin_workspace(&other);
     ui.wait("a pin in signals", |ui| ui.has("group-Pinned"));
     ui.click("filter-projects");
     ui.input("ledger");
