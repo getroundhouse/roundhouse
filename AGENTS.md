@@ -56,7 +56,7 @@ Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for comman
 | add a dependency | `docs/standards/dependencies.md` |
 | run a timing test | `docs/reference/performance.md` |
 | split a change | `docs/standards/stacks.md` |
-| leave something undone, or file an issue | `docs/standards/issues.md` |
+| leave something undone, or file, change or comment on an issue | `docs/standards/issues.md` |
 | open a PR | `docs/standards/pull-requests.md` |
 | push, queue or merge | `docs/standards/merging.md` |
 | review a change | `docs/standards/reviews.md` |
