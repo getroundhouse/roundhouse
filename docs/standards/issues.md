@@ -23,9 +23,21 @@ An issue closes as soon as what it asks is true, and whoever makes it true close
 
 ## The description
 
-- **It's written for whoever builds it next,** so it holds what happens, why, what to build, and what's still open. How it was found, the evidence for each claim, and counts and dates go in a comment, such as which processes were found running and when, as `docs/standards/documentation.md` puts results there. A reader who wants the proof can find it, and one who's building doesn't have to read past it.
-- **Once something is decided, rewrite the description around it,** and move the options that weren't chosen to the comment that records who decided and when. Paragraphs added below leave the reader to work out which still holds. A question is the exception, since its options are what it's about: the answer goes at the top, and the options stay.
+- **It's written for whoever builds it next,** so it holds what happens, why, what to build, and what's still open. Leave out how it was found, and the counts and dates behind each claim. Evidence worth keeping goes in a comment, as "Comments" below says.
+- **Once something is decided, rewrite the description around it,** and take out the options that weren't chosen. Paragraphs added below leave the reader to work out which still holds. A question is the exception, since its options are what it's about: the answer goes at the top, and the options stay.
 - **Before filing, read it once as that reader, and cut whatever wouldn't change what they do.** One that runs past about 500 words is usually holding a plan, so split it into sub-issues, as "What a plan holds" below says.
+
+## Comments
+
+**Most changes to an issue need no comment.** The description says where things stand, and GitHub keeps its earlier versions. Don't comment to say that it changed, that something was decided or that work moved on.
+
+Comment with what someone would look for later and couldn't find in the description, a doc or a PR:
+
+- **Evidence,** such as what a trial or a measurement found, or how a bug was reproduced. Write one comment when the work is done, and edit it if a later run changes the result.
+- **Why something was decided,** when neither a decision record nor a PR will say. Write one comment once the decisions are settled, rather than one for each.
+- **Why an issue closed,** when no PR closed it.
+
+**The test:** if the comment weren't there, would the next person do something different, or have to find something out again?
 
 ## Each kind's outline
 

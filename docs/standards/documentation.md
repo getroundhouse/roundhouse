@@ -49,11 +49,12 @@ A decision record is written once, with its date, and only its status changes af
 | Questions and decisions | Anything not settled yet, and the discussion that settles it | Issues |
 | Risks | What could go wrong | Issues, as bugs or questions |
 | Plans | What comes next, in what order, and why | Milestones, and issues that order other issues |
-| Status and results | Progress, and what a run, measurement or review found | Issue comments and PRs |
+| Status | What's left to do | Issue descriptions |
+| Results | What a run, measurement or review found | Issue comments and PRs |
 
 What a change leaves undone is finished, dropped with a reason, or filed, as "When to file" in `docs/standards/issues.md` says. What's filed is an issue, even when a chat or a PR mentions it. A local agent review files nothing: it reports its findings to whoever asked for it, and they decide.
 
-An issue's description says where things stand, and changes when they do. Its comments are the record, and each one says what it holds, not where it came from.
+An issue's description says where things stand, and changes when they do. Its comments hold the few things "Comments" in `docs/standards/issues.md` lists. Each one says what it holds, not where it came from.
 
 ## Kept private
 
@@ -62,7 +63,7 @@ The product's name and trademarks, its domains and accounts, and other legal or 
 ## Where they meet
 
 1. **Nothing lives only in a chat or an agent's memory.** Whatever a conversation settles goes in a doc or an issue, as part of the same work.
-2. **A decision moves when it's made.** It's discussed in an issue. When the issue closes, its outcome and a short reason go where the table above puts them, in the same PR. The issue keeps the options, the discussion, and who decided and when.
+2. **A decision moves when it's made.** It's discussed in an issue. When the issue closes, its outcome and a short reason go where the table above puts them, in the same PR. A decision record or the PR says what it was chosen over. An issue that asked the question keeps its options.
 3. **The reason stays with the design.** A doc says why things are as they are, in a sentence or two. The evidence behind it stays in the issue, or in git.
 4. **A bug's lesson goes where it'll be seen:** a comment at the fix, or a rule in a standard. The story stays in its issue and PR.
 5. **Issues link to docs, and docs don't link to issues.** An issue closes, and a doc that pointed at it goes stale. A doc can link to a decision record, which doesn't change. When a doc or section that an issue links to moves or goes, the same change fixes the issue.
