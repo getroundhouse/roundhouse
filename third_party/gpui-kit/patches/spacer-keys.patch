@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index b4f0610..020cc9e 100644
+index f3f10d8..46ea4f1 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -619,22 +619,23 @@ fn clamp_vertical_scroll_offset(
+@@ -620,22 +620,23 @@ fn clamp_vertical_scroll_offset(
      ) as f32)
  }
  
@@ -34,7 +34,7 @@ index b4f0610..020cc9e 100644
          })
          .collect()
  }
-@@ -4056,14 +4057,19 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4267,14 +4268,19 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
          };
          // The display rows of the spacers that have a background; placed once
          // the layout knows where its rows are.
@@ -59,7 +59,7 @@ index b4f0610..020cc9e 100644
          let visible_start_offset = state.text.line_start_offset(visible_range.start);
          let visible_end_offset = state
              .text
-@@ -4116,6 +4122,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4327,6 +4333,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
              gutter_decorations_width: Self::gutter_decorations_width(state),
              ghost_lines: None,
              spacer_rows,
@@ -67,7 +67,7 @@ index b4f0610..020cc9e 100644
              gutter_side,
              gutter_order: state.gutter_order,
              text_origin_x,
-@@ -4418,8 +4425,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4684,8 +4691,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                  .buffer_line_to_display_row_range(row)?;
              Some(rows.end)
          });
@@ -78,7 +78,7 @@ index b4f0610..020cc9e 100644
          // Completion/code-action menus position at the active caret.
          last_layout.cursor_bounds = cursor_infos
              .iter()
-@@ -8349,13 +8356,46 @@ mod tests {
+@@ -8866,13 +8873,46 @@ mod tests {
                      .display_map
                      .spacer_backgrounds(0..state.display_map.buffer_line_count())
                      .collect();
@@ -126,7 +126,7 @@ index b4f0610..020cc9e 100644
      #[gpui::test]
      fn the_caret_and_a_click_never_stand_on_a_spacer_row(cx: &mut TestAppContext) {
          use crate::input::{MoveDown, MoveUp, Spacer};
-@@ -10318,6 +10358,7 @@ mod tests {
+@@ -10835,6 +10875,7 @@ mod tests {
                      gutter_decorations_width: px(0.),
                      ghost_lines: None,
                      spacer_rows: Vec::new(),
@@ -194,10 +194,10 @@ index 6c7a245..1b30804 100644
 +    }
 +}
 diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
-index 93aeec1..1068a5a 100644
+index 1153d6c..60e340b 100644
 --- a/crates/base/src/input/editor/display_map/display_map.rs
 +++ b/crates/base/src/input/editor/display_map/display_map.rs
-@@ -240,6 +240,17 @@ impl DisplayMap {
+@@ -243,6 +243,17 @@ impl DisplayMap {
              .filter_map(|(start, run)| Some((start..start + run.rows, run.background?)))
      }
  
@@ -236,10 +236,10 @@ index 0c8011b..0a8bb28 100644
                  })
              })
 diff --git a/crates/base/src/input/editor/display_map/text_wrapper.rs b/crates/base/src/input/editor/display_map/text_wrapper.rs
-index 4bf0955..8619ac6 100644
+index a968e7a..db23b5c 100644
 --- a/crates/base/src/input/editor/display_map/text_wrapper.rs
 +++ b/crates/base/src/input/editor/display_map/text_wrapper.rs
-@@ -2523,6 +2523,7 @@ mod tests {
+@@ -2728,6 +2728,7 @@ mod tests {
              gutter_decorations_width: px(0.),
              ghost_lines: None,
              spacer_rows: Vec::new(),
@@ -247,7 +247,7 @@ index 4bf0955..8619ac6 100644
              gutter_side: crate::Side::Left,
              gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
              text_origin_x: px(0.),
-@@ -2867,6 +2868,7 @@ mod tests {
+@@ -3072,6 +3073,7 @@ mod tests {
              gutter_decorations_width: px(0.),
              ghost_lines: None,
              spacer_rows: Vec::new(),

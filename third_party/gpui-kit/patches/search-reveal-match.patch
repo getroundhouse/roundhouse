@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 1136346..c6554c6 100644
+index 2e051af..0b627a5 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -8762,6 +8762,55 @@ mod tests {
+@@ -9254,6 +9254,55 @@ mod tests {
          });
      }
  
@@ -59,10 +59,10 @@ index 1136346..c6554c6 100644
      /// the matches again must see the edited text, not the text at close.
      #[gpui::test]
 diff --git a/crates/base/src/input/editor/search.rs b/crates/base/src/input/editor/search.rs
-index 6468035..fb47923 100644
+index 3ee18d5..c89008b 100644
 --- a/crates/base/src/input/editor/search.rs
 +++ b/crates/base/src/input/editor/search.rs
-@@ -204,6 +204,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -240,6 +240,19 @@ impl<M: InputModeKind> InputBaseState<M> {
          cx.notify();
      }
  

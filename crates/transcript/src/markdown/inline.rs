@@ -53,14 +53,15 @@ struct Run {
     text: String,
     images: usize,
     trim: bool,
+    quotes: html::Quotes,
     leading_space: bool,
 }
 
 impl Run {
-    /// The kit merges each styled span into a single run. It folds whitespace against preceding text only
-    /// at the start of that run. Only a break on its own starts a new line for this purpose.
+    /// A line break splits a styled run too. Other spaces fold against preceding text only between runs.
     fn append(&mut self, source: &str, nodes: &[Node], merged: bool) {
-        for node in nodes {
+        let mut unpaired = None;
+        for (index, node) in nodes.iter().enumerate() {
             let before = self.text.len();
             match node {
                 Node::Text(run) => {
@@ -79,12 +80,7 @@ impl Run {
                     self.images += 1;
                     self.text.push(ATOM);
                 }
-                Node::Html(tag) => {
-                    if let Some(c) = html::inline(&tag.value) {
-                        self.images += usize::from(c == ATOM);
-                        self.text.push(c);
-                    }
-                }
+                Node::Html(tag) => self.tag(&tag.value, nodes, index, &mut unpaired),
                 Node::FootnoteReference(reference) => {
                     let _ = write!(self.text, "[{}]", reference.identifier);
                 }
@@ -117,8 +113,20 @@ impl Run {
                 | Node::Yaml(_) => {}
             }
             if self.text.len() != before {
-                let line_break = matches!(node, Node::Break(_) | Node::Html(_)) && self.text.ends_with('\n');
-                self.trim = !merged && (line_break || self.text.ends_with([' ', '\t']));
+                self.trim = self.text.ends_with('\n') || (!merged && self.text.ends_with([' ', '\t']));
+            }
+        }
+    }
+
+    fn tag(&mut self, tag: &str, nodes: &[Node], index: usize, unpaired: &mut Option<Vec<usize>>) {
+        if let Some(c) = html::inline(tag, &mut self.quotes) {
+            self.images += usize::from(c == ATOM);
+            self.text.push(c);
+            if matches!(c, '“' | '‘')
+                && (tag.ends_with("/>")
+                    || unpaired.get_or_insert_with(|| unpaired_quotes(nodes)).binary_search(&index).is_ok())
+            {
+                self.text.extend(self.quotes.mark(false));
             }
         }
     }
@@ -137,4 +145,20 @@ impl Run {
             self.text.push_str(literal);
         }
     }
+}
+
+/// A lone opening tag is a complete HTML fragment, so the kit draws both marks there.
+/// Only sibling tags can form a pair in Markdown.
+fn unpaired_quotes(nodes: &[Node]) -> Vec<usize> {
+    let mut open = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let Node::Html(tag) = node else { continue };
+        let name = tag.value.split([' ', '\t', '\r', '\n', '>']).next().unwrap_or_default();
+        if name.eq_ignore_ascii_case("</q") {
+            open.pop();
+        } else if name.eq_ignore_ascii_case("<q") && !tag.value.ends_with("/>") {
+            open.push(index);
+        }
+    }
+    open
 }

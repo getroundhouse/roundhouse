@@ -143,7 +143,7 @@ impl ClickOptions {
 /// Whether input renders a frame before it and after each event it sends, so each change shows at once, or leaves
 /// rendering to the caller, as input between the frames a display asks for does.
 #[derive(Clone, Copy)]
-enum Frames {
+pub(crate) enum Frames {
     Rendered,
     LeftToCaller,
 }
@@ -191,7 +191,7 @@ fn target_position(
     }
 }
 
-fn move_pointer(
+pub(crate) fn move_pointer(
     window: &mut Window,
     position: Point<Pixels>,
     pressed_button: Option<MouseButton>,
@@ -211,7 +211,7 @@ fn move_pointer(
     frames.render(window, cx);
 }
 
-fn mouse_down(
+pub(crate) fn mouse_down(
     window: &mut Window,
     position: Point<Pixels>,
     button: MouseButton,
@@ -234,7 +234,7 @@ fn mouse_down(
     frames.render(window, cx);
 }
 
-fn mouse_up(
+pub(crate) fn mouse_up(
     window: &mut Window,
     position: Point<Pixels>,
     button: MouseButton,
@@ -280,7 +280,7 @@ fn click_target(
     }
 }
 
-fn change_modifiers(window: &mut Window, modifiers: Modifiers, cx: &mut App) {
+pub(crate) fn change_modifiers(window: &mut Window, modifiers: Modifiers, cx: &mut App) {
     if window.modifiers() != modifiers {
         window.dispatch_event(
             ModifiersChangedEvent {
@@ -534,7 +534,8 @@ impl BetweenFrames<'_> {
     }
     /// Types one character where focus is, as [`TestWindowExt::input`] does each.
     pub fn type_character(&mut self, character: char, cx: &mut App) {
-        type_character(self.window, character, cx);
+        dispatch_character(self.window, character, cx)
+            .expect("a Unicode character is a valid GPUI keystroke");
     }
 }
 
@@ -665,7 +666,7 @@ fn parse_key(key: &str, cx: &App) -> Keystroke {
         .unwrap_or_else(|error| panic!("invalid test keystroke: {error}"))
 }
 
-fn press_key(window: &mut Window, key: Keystroke, cx: &mut App) {
+pub(crate) fn press_key(window: &mut Window, key: Keystroke, cx: &mut App) {
     let key = key_down(window, key, cx);
     // Buttons activate on key-up, so every press must complete the pair even
     // if its key-down handler consumed the event or changed focus.
@@ -705,17 +706,32 @@ fn input_text(window: &mut Window, text: &str, scope: Option<&[ElementId]>, cx: 
         if let Some(scope) = scope {
             require_scope_focus(window, scope);
         }
-        type_character(window, character, cx);
-        window.render_frame(cx);
+        type_character(window, character, cx)
+            .expect("a Unicode character is a valid GPUI keystroke");
     }
 }
 
-fn type_character(window: &mut Window, character: char, cx: &mut App) {
+/// Dispatches one character as a keystroke carrying it as text, then completes a frame.
+pub(crate) fn type_character(
+    window: &mut Window,
+    character: char,
+    cx: &mut App,
+) -> Result<(), crate::InvalidKeystrokeError> {
+    dispatch_character(window, character, cx)?;
+    window.render_frame(cx);
+    Ok(())
+}
+
+fn dispatch_character(
+    window: &mut Window,
+    character: char,
+    cx: &mut App,
+) -> Result<(), crate::InvalidKeystrokeError> {
     let text = character.to_string();
-    let mut key = Keystroke::parse_with_os(&text, cx.platform_info().os)
-        .expect("a Unicode character is a valid GPUI keystroke");
+    let mut key = Keystroke::parse_with_os(&text, cx.platform_info().os)?;
     key.key_char = Some(text);
     window.dispatch_keystroke(key, cx);
+    Ok(())
 }
 
 /// Executor-aware operations which must run outside a borrowed window update.

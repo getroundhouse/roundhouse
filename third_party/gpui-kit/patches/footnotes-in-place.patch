@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index d1a1f99..8635ad9 100644
+index e00ca3a..14e03ca 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -1233,6 +1233,14 @@ fn parse_paragraph(
+@@ -1336,6 +1336,14 @@ fn parse_paragraph(
                  text.push_str(&val.value);
              }
          },
@@ -17,7 +17,7 @@ index d1a1f99..8635ad9 100644
          Node::FootnoteReference(reference) => {
              match cx.footnotes.reference(&reference.identifier, span) {
                  // Its number, raised and linked to the footnote, standing for
-@@ -1586,7 +1594,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
+@@ -1689,7 +1697,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
          cx.add_ref(identifier.into(), definition);
      }
      let mut footnote_definitions = Vec::new();
@@ -28,7 +28,7 @@ index d1a1f99..8635ad9 100644
      let defines_footnotes = !footnote_definitions.is_empty();
      cx.footnotes = Footnotes::new(footnote_definitions);
  
-@@ -1934,6 +1944,19 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
+@@ -2037,6 +2047,19 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
              title: def.title.clone().map(|s| s.into()),
              span: new_span(def.position, cx),
          },
@@ -48,7 +48,7 @@ index d1a1f99..8635ad9 100644
          _ => {
              if cfg!(debug_assertions) {
                  tracing::warn!("unsupported node: {:#?}", value);
-@@ -3914,6 +3937,52 @@ mod tests {
+@@ -4090,6 +4113,52 @@ mod tests {
          assert_eq!(links(second), [("↩".into(), "#fnref-2".into())]);
      }
  

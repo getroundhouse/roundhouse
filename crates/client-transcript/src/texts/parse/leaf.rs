@@ -84,7 +84,7 @@ impl Leaf {
         Cow::Owned(said)
     }
 
-    /// The kit keeps spaces on both sides of a chip. When the label is empty or ends in a space,
+    /// The kit keeps spaces on both sides of a chip. When the label is empty or ends in whitespace,
     /// the following space can fold away in the link's text. Include it in the bytes Find skips.
     fn labels(&self) -> impl Iterator<Item = (Range<usize>, &str)> {
         let mut trim = true;
@@ -96,7 +96,7 @@ impl Leaf {
             }
             let label = atom.search(trim);
             if !label.is_empty() {
-                trim = label.ends_with([' ', '\t']);
+                trim = label.ends_with([' ', '\t', '\n']);
             }
             from = start + ATOM.len_utf8();
             if trim && !atom.code_follows && self.shows[from..].starts_with(' ') {

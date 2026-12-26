@@ -1,8 +1,8 @@
 # The release of https://github.com/longbridge/gpui-kit that third_party/gpui-kit/vendor was made from, what it kept of
 # it, and our patches on top of it, which tools/third-party-sync writes, and reads to bring the next release in.
-release = "v0.13.0"
-commit = "24bbe05a8345e463355792e6d070f2269aec2e7a"
-tree = "f0d7f771e025b708443f9d93b26cd459c7c7eaf1556c7282f2873f59cd2bb3ce"
+release = "v1.0.0"
+commit = "9c586e3a6ee147841a75aed97a33dcc8f47a870f"
+tree = "3ff427fef7f689c2e5e749c2217890da1bcc44cd78d51400031be123567b5619"
 kept = [
     "crates/kit",
     "crates/base",
@@ -54,15 +54,12 @@ patches = [
     "spacers-keep-the-view",
     "search-choose-match",
     "editor-least-text-width",
-    "edits-project-rows-once",
     "readonly-draws-no-caret",
     "edits-keep-the-history",
     "editor-line-ending",
     "editor-wrap-ahead",
     "editor-scroll-stretch",
     "newer-clippy-lints",
-    "official-gpui",
-    "upstream-window-tasks",
     "footnotes-in-place",
     "candlestick-test-ignored",
     "clipboard-icon-size",

@@ -1,6 +1,6 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
-use instant::{Duration, Instant};
-use std::ops::Range;
+use std::{ops::Range, time::Duration};
+use web_time::Instant;
 
 use super::auto_close::AutoClosedPairs;
 use crate::input::change::Change;
@@ -70,6 +70,7 @@ pub(crate) struct Replay {
 pub(crate) struct UndoManager {
     undo_transactions: Vec<UndoTransaction>,
     redo_transactions: Vec<UndoTransaction>,
+    enabled: bool,
     ignoring: bool,
     transaction_depth: usize,
     pending: Option<PendingTransaction>,
@@ -84,6 +85,7 @@ impl UndoManager {
         Self {
             undo_transactions: Vec::new(),
             redo_transactions: Vec::new(),
+            enabled: true,
             ignoring: false,
             transaction_depth: 0,
             pending: None,
@@ -110,7 +112,7 @@ impl UndoManager {
     }
 
     pub(super) fn record_transaction(&mut self, change: Change, intent: EditIntent) -> bool {
-        if self.ignoring {
+        if self.is_ignoring() {
             return false;
         }
         if change.token_delta.is_none()
@@ -263,7 +265,7 @@ impl UndoManager {
         before: Vec<CursorSelection>,
         after: Vec<CursorSelection>,
     ) {
-        if self.ignoring {
+        if self.is_ignoring() {
             return;
         }
         self.record_selections_before(before);
@@ -275,7 +277,7 @@ impl UndoManager {
         before: AutoClosedPairs,
         after: AutoClosedPairs,
     ) {
-        if self.ignoring {
+        if self.is_ignoring() {
             return;
         }
         if let Some(pending) = self.pending.as_mut() {
@@ -287,7 +289,7 @@ impl UndoManager {
     }
 
     pub(super) fn record_auto_closed_pairs_after(&mut self, after: AutoClosedPairs) {
-        if self.ignoring {
+        if self.is_ignoring() {
             return;
         }
         if let Some(pending) = self.pending.as_mut() {
@@ -337,7 +339,15 @@ impl UndoManager {
     }
 
     pub(super) fn is_ignoring(&self) -> bool {
-        self.ignoring
+        self.ignoring || !self.enabled
+    }
+
+    /// Disabling history discards both stacks and any open transaction.
+    pub(super) fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.clear();
+        }
     }
 
     pub(super) fn set_ignoring(&mut self, ignoring: bool) {

@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/resizable/resize_handle.rs b/crates/base/src/resizable/resize_handle.rs
-index e02c58f..e14a713 100644
+index 41c84ac..6a50992 100644
 --- a/crates/base/src/resizable/resize_handle.rs
 +++ b/crates/base/src/resizable/resize_handle.rs
-@@ -1095,7 +1095,6 @@ mod tests {
+@@ -1179,7 +1179,6 @@ mod tests {
          let show_overlay = Rc::new(Cell::new(false));
          let (view, cx) = cx.add_window_view({
              let show_overlay = show_overlay.clone();
@@ -10,11 +10,23 @@ index e02c58f..e14a713 100644
              let left_panel_focus = left_panel_focus.clone();
              let right_panel_focus = right_panel_focus.clone();
              let overlay_focus = overlay_focus.clone();
+diff --git a/crates/base/src/scrollbar.rs b/crates/base/src/scrollbar.rs
+index 670508e..882143a 100644
+--- a/crates/base/src/scrollbar.rs
++++ b/crates/base/src/scrollbar.rs
+@@ -3474,7 +3474,6 @@ mod tests {
+         handle.set_offset(point(px(-400.), px(0.)));
+         let thumb = Rc::new(Cell::new(Bounds::default()));
+         let (_, cx) = cx.add_window_view({
+-            let handle = handle.clone();
+             let thumb = thumb.clone();
+             move |_, _| Root { handle, thumb }
+         });
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index 644b7ce..d3b2952 100644
+index 4208085..692884a 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -2391,7 +2391,7 @@ mod row_selection_tests {
+@@ -2348,7 +2348,7 @@ mod row_selection_tests {
                          let y = origin.y + line_height * (row as f32 + 0.5);
                          let before = point(origin.x - px(4.), y);
                          let after = point(origin.x + px(wrap_width + 40.), y);
@@ -23,3 +35,31 @@ index 644b7ce..d3b2952 100644
                          for (start, end) in [(before, after), (after, before)] {
                              for selection in [
                                  project_selection(text, &layout, None, start, end),
+diff --git a/crates/base/src/virtual_list.rs b/crates/base/src/virtual_list.rs
+index 6b287cd..1c91086 100644
+--- a/crates/base/src/virtual_list.rs
++++ b/crates/base/src/virtual_list.rs
+@@ -1006,7 +1006,6 @@ mod tests {
+         scroll_handle.scroll_to_bottom();
+         let (view, cx) = cx.add_window_view({
+             let visible_ranges = visible_ranges.clone();
+-            let scroll_handle = scroll_handle.clone();
+             move |_, _| VirtualListHarness {
+                 axis: Axis::Vertical,
+                 item_sizes: Rc::new(vec![size(px(10.), px(20.)); 20]),
+diff --git a/crates/component/src/diff/header_tests.rs b/crates/component/src/diff/header_tests.rs
+index e318542..43bd6d0 100644
+--- a/crates/component/src/diff/header_tests.rs
++++ b/crates/component/src/diff/header_tests.rs
+@@ -116,10 +116,7 @@ impl Render for Host {
+ 
+ /// The text painted into a window showing the diff.
+ fn painted_texts(cx: &mut TestAppContext, state: Entity<DiffState>) -> Vec<String> {
+-    let (_, cx): (_, &mut VisualTestContext) = cx.add_window_view({
+-        let state = state.clone();
+-        move |_, _| Host { state }
+-    });
++    let (_, cx): (_, &mut VisualTestContext) = cx.add_window_view(move |_, _| Host { state });
+     for _ in 0..3 {
+         cx.run_until_parked();
+         cx.update(|window, cx| {

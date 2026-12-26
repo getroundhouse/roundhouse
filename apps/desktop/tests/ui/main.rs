@@ -4,9 +4,6 @@
 
 #![cfg(test)]
 
-// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
-extern crate gpui_kit as gpui;
-
 mod account_moves;
 mod add_project;
 mod add_project_creation;

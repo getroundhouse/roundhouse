@@ -1,8 +1,5 @@
 //! The desktop app. It only talks to a hub, through `client-core`, as the CLI does.
 
-// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
-extern crate gpui_kit as gpui;
-
 mod accessibility_focus;
 pub mod all_files;
 pub mod app;

@@ -76,18 +76,18 @@ index 0000000..e932335
 +    }
 +}
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 34b70ca..73cda5c 100644
+index 7d641ab..48371c4 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -34,6 +34,7 @@ use super::{
+@@ -33,6 +33,7 @@ use super::{
          clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
      },
      kind::InputModeKind,
 +    line_ending::LineEnding,
      mask_pattern::normalize_number_input,
      mode::LayoutMode,
-     undo_manager::{EditIntent, UndoManager},
-@@ -698,6 +699,9 @@ pub struct InputBaseState<M: InputModeKind> {
+     selection::SelectionUnit,
+@@ -709,6 +710,9 @@ pub struct InputBaseState<M: InputModeKind> {
      _pending_update: bool,
      /// A flag to indicate if we should ignore the next completion event.
      pub(super) silent_replace_text: bool,
@@ -97,7 +97,7 @@ index 34b70ca..73cda5c 100644
      /// A flag to indicate if we should emit InputEvents.
      pub(super) emit_events: bool,
  
-@@ -1208,6 +1212,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1236,6 +1240,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              completion_inserting: false,
              overlay_action_handler: None,
              silent_replace_text: false,
@@ -105,7 +105,7 @@ index 34b70ca..73cda5c 100644
              emit_events: true,
              _subscriptions,
              _pending_update: false,
-@@ -1628,6 +1633,19 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1661,6 +1666,19 @@ impl<M: InputModeKind> InputBaseState<M> {
          self
      }
  
@@ -122,10 +122,10 @@ index 34b70ca..73cda5c 100644
 +        self.line_ending.unwrap_or_default().as_str()
 +    }
 +
+     /// Set read-only mode. Making the input read-only clears its undo and redo history.
      pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
          if self.readonly == readonly {
-             return;
-@@ -2647,7 +2665,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2701,7 +2719,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      } else {
                          String::new()
                      };
@@ -134,7 +134,7 @@ index 34b70ca..73cda5c 100644
                  }
                  edits.sort_by_key(|(range, _)| range.start);
                  self.replace_text_in_ranges(&edits, window, cx);
-@@ -2696,9 +2714,10 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2750,9 +2768,10 @@ impl<M: InputModeKind> InputBaseState<M> {
                                          }
                                      }
                                  }
@@ -147,7 +147,7 @@ index 34b70ca..73cda5c 100644
                                  self.update_preferred_column();
                                  let cursors = self.selections.iter().copied().collect::<Vec<_>>();
                                  self.undo_manager
-@@ -2718,7 +2737,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -2772,7 +2791,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                      };
  
                      // Add newline and indent
@@ -156,7 +156,7 @@ index 34b70ca..73cda5c 100644
                      self.replace_text_in_range_silent(None, &new_line_text, window, cx);
                      self.pause_blink_cursor(cx);
                  }
-@@ -3617,6 +3636,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3818,6 +3837,9 @@ impl<M: InputModeKind> InputBaseState<M> {
          };
          // A paste is one atomic edit, never part of a typing run.
          self.undo_manager.set_pending_intent(EditIntent::Atomic);
@@ -165,20 +165,8 @@ index 34b70ca..73cda5c 100644
 +        }
  
          if !self.is_multi_line() {
-             new_text = new_text.replace('\n', "");
-@@ -3629,7 +3651,10 @@ impl<M: InputModeKind> InputBaseState<M> {
-         if !self.selections.is_single() {
-             self.selections.merge_overlapping();
-         }
--        let lines: Vec<String> = new_text.split('\n').map(|s| s.to_string()).collect();
-+        let lines: Vec<String> = new_text
-+            .split(self.newline())
-+            .map(|s| s.to_string())
-+            .collect();
-         let count = self.selections.len();
-         if count > 1 && lines.len() == count {
-             let mut selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
-@@ -10650,6 +10675,44 @@ mod tests {
+             // Each line break in pasted text becomes one space, as browsers do
+@@ -11333,6 +11355,44 @@ mod tests {
          });
      }
  
@@ -224,19 +212,19 @@ index 34b70ca..73cda5c 100644
      /// above it, and an edit below it doesn't scroll.
      #[gpui::test]
 diff --git a/crates/base/src/input/mod.rs b/crates/base/src/input/mod.rs
-index 6b8b057..680c58b 100644
+index a3b0f99..d6e39b4 100644
 --- a/crates/base/src/input/mod.rs
 +++ b/crates/base/src/input/mod.rs
-@@ -55,6 +55,8 @@ pub mod language_config;
+@@ -57,6 +57,8 @@ pub mod language_config;
  mod layout;
  #[path = "editor/line_decorations.rs"]
  mod line_decorations;
 +#[path = "base/line_ending.rs"]
 +mod line_ending;
+ #[path = "base/long_lines.rs"]
+ mod long_lines;
  #[path = "editor/lsp/mod.rs"]
- mod lsp;
- #[path = "base/mask_pattern.rs"]
-@@ -123,6 +125,7 @@ pub(crate) use language_config::LanguageConfig;
+@@ -127,6 +129,7 @@ pub(crate) use language_config::LanguageConfig;
  pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
  pub use layout::{GutterColumn, InputHit, InputHitArea};
  pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};

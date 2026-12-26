@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
-index dcac9f8..01a7675 100644
+index c1f6a2d..98b8a3b 100644
 --- a/crates/component/src/switch.rs
 +++ b/crates/component/src/switch.rs
 @@ -200,7 +200,11 @@ impl RenderOnce for Switch {

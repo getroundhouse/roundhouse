@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 8f40eff..2970748 100644
+index e723f65..9ea171d 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -11078,7 +11078,7 @@ mod tests {
+@@ -11947,7 +11947,7 @@ mod tests {
                  state.set_value("fn main() {}", window, cx);
                  let no_highlighter: InputHighlighterFactory = Rc::new(|_: &str| None);
                  state.set_highlighter_factory(no_highlighter, cx);
@@ -11,7 +11,7 @@ index 8f40eff..2970748 100644
  
                  state.replace_text_in_ranges(&[(12..12, "\n".to_string())], window, cx);
                  assert_eq!(state.value(), "fn main() {}\n");
-@@ -11107,10 +11107,10 @@ mod tests {
+@@ -11976,10 +11976,10 @@ mod tests {
          cx.update(|window, cx| {
              input.update(cx, |state, cx| {
                  state.replace_text_in_ranges(&[(5..5, "!".to_string())], window, cx);
@@ -25,10 +25,10 @@ index 8f40eff..2970748 100644
                  state.replace_text_in_ranges(&[(8..8, "?".to_string())], window, cx);
                  let edits = state.last_input_edits.as_slice();
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index ab7cece..59eb602 100644
+index 114f895..16d359a 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -2562,7 +2562,7 @@ mod tests {
+@@ -2703,7 +2703,7 @@ mod tests {
              .unwrap();
          }
  
@@ -38,7 +38,7 @@ index ab7cece..59eb602 100644
          let mut task_cx = std::task::Context::from_waker(&waker);
  
 diff --git a/crates/component/src/searchable_list/vec.rs b/crates/component/src/searchable_list/vec.rs
-index 12542d5..67c419a 100644
+index acfc710..07276b7 100644
 --- a/crates/component/src/searchable_list/vec.rs
 +++ b/crates/component/src/searchable_list/vec.rs
 @@ -52,7 +52,7 @@ impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {

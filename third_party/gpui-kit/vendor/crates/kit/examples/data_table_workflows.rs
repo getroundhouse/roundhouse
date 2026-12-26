@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Column filters, collapsible groups, and inline editing for application-owned data.
 
 extern crate gpui_kit as gpui;

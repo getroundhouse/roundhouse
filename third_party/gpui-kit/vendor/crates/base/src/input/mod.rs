@@ -33,6 +33,8 @@ mod element;
 mod highlighting;
 #[path = "editor/indent.rs"]
 mod indent;
+#[path = "editor/indent_guides.rs"]
+mod indent_guides;
 #[path = "base/inline_tokens.rs"]
 mod inline_tokens;
 mod input;
@@ -58,6 +60,8 @@ mod layout;
 mod line_decorations;
 #[path = "base/line_ending.rs"]
 mod line_ending;
+#[path = "base/long_lines.rs"]
+mod long_lines;
 #[path = "editor/lsp/mod.rs"]
 mod lsp;
 #[path = "base/mask_pattern.rs"]

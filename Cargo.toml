@@ -338,9 +338,9 @@ cua-driver-contract = { path = "third_party/cua/vendor/libs/cua-driver/rust/crat
 cua-driver-sdk = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-sdk" }
 flume = "0.12.0"
 flate2 = "1.1.11"
-# Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/third-party-sync` moves this
+# Our copy, as `third_party/README.md` says. It pins exact GPUI releases, so `tools/third-party-sync` moves this
 # version with the copy.
-gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.13.0", features = [
+gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=1.0.0", features = [
     "tree-sitter",
     "tree-sitter-astro",
     "tree-sitter-bash",

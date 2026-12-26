@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Fixtures mount the Base Root in synchronous test windows with deterministic bounds.
 #![allow(dead_code)]
 use gpui_kit::{
