@@ -2,9 +2,6 @@
 //! `docs/principles/layers.md` says of every view.
 #![warn(clippy::wildcard_enum_match_arm)]
 
-// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
-extern crate gpui_kit as gpui;
-
 mod color;
 mod fitting;
 mod grid;

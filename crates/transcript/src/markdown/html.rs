@@ -7,20 +7,36 @@ use html5ever::tokenizer::{BufferQueue, StartTag, Tag, Token, TokenSink, TokenSi
 use super::ATOM;
 
 pub(super) fn blocks(source: &str, emit: &mut dyn FnMut(&str)) {
-    read(source, emit, false);
+    read(source, emit, false, &mut Quotes::default());
 }
 
-/// An inline tag can break the line or put an image in it. Its words are separate Markdown nodes.
-pub(super) fn inline(tag: &str) -> Option<char> {
+/// Inline tags arrive one at a time, with their words in separate Markdown nodes.
+pub(super) fn inline(tag: &str, quotes: &mut Quotes) -> Option<char> {
     let mut character = None;
-    read(tag, &mut |run| character = run.chars().next(), true);
+    read(tag, &mut |run| character = run.chars().next(), true, quotes);
     character
 }
 
-fn read(source: &str, emit: &mut dyn FnMut(&str), inline: bool) {
+/// The kit alternates double and single quotation marks with each nested `<q>`.
+#[derive(Default)]
+pub(super) struct Quotes(usize);
+
+impl Quotes {
+    pub(super) fn mark(&mut self, opening: bool) -> Option<char> {
+        if opening {
+            self.0 += 1;
+            Some(if self.0.is_multiple_of(2) { '‘' } else { '“' })
+        } else {
+            self.0 = self.0.checked_sub(1)?;
+            Some(if self.0.is_multiple_of(2) { '”' } else { '’' })
+        }
+    }
+}
+
+fn read(source: &str, emit: &mut dyn FnMut(&str), inline: bool, quotes: &mut Quotes) {
     let mut input = BufferQueue::default();
     input.push_back(source.into());
-    let sink = Html { emit, line: String::new(), inline, mode: Mode::Text };
+    let sink = Html { emit, line: String::new(), inline, quotes, mode: Mode::Text };
     let mut reader = Tokenizer::new(sink, TokenizerOpts::default());
     let _ = reader.feed(&mut input);
     reader.end();
@@ -30,6 +46,7 @@ struct Html<'a> {
     emit: &'a mut dyn FnMut(&str),
     line: String,
     inline: bool,
+    quotes: &'a mut Quotes,
     mode: Mode,
 }
 
@@ -94,8 +111,9 @@ impl Html<'_> {
                 }
                 self.line.push('\n');
             }
-            "img" if opening => {
-                if self.inline && tag.attrs.iter().any(|attr| attr.name.local.as_ref() == "src") {
+            "q" if !self.mode.pre() => self.line.extend(self.quotes.mark(opening)),
+            "img" if opening && tag.attrs.iter().any(|attr| attr.name.local.as_ref() == "src") => {
+                if self.inline {
                     self.line.push(ATOM);
                 } else {
                     self.finish();

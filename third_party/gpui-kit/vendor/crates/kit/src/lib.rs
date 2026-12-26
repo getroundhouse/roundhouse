@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! GPUI Kit: one dependency for building desktop applications with GPUI.
 //!
 //! GPUI itself is published as a family of `gpui-pre-*` crates that move
@@ -107,6 +106,9 @@ pub use ::gpui::*;
 pub use ::gpui_fast::*;
 
 // Kit-only consumers must keep facade-aware macro paths on either backend.
+// `gpui_macros` is the `gpui-pre-macros` snapshot, whose expansion names GPUI
+// through this crate; official `gpui-macros` emits `::gpui::`, which binds to
+// the official crate even when the Kit is built on GPUI Fast.
 #[cfg(any(feature = "inspector", debug_assertions))]
 pub use gpui_macros::derive_inspector_reflection;
 pub use gpui_macros::{
@@ -129,6 +131,9 @@ pub const GPUI_FAST: bool = cfg!(feature = "gpui-fast");
 /// Run tests with `#[gpui_kit::test]`; use this module to interact with their UI.
 #[cfg(feature = "test-support")]
 pub mod test;
+
+#[cfg(all(feature = "driver", not(target_family = "wasm")))]
+pub mod driver;
 
 pub use ::gpui_base as base;
 #[cfg(all(
@@ -192,10 +197,14 @@ pub fn open_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
+    #[cfg(all(feature = "driver", not(target_family = "wasm")))]
+    let options = driver::prepare_window(options, cx);
     let built = std::rc::Rc::new(std::cell::RefCell::new(None));
     let window = cx.open_window(options, {
         let built = built.clone();
         move |window, cx| {
+            #[cfg(all(feature = "driver", not(target_family = "wasm")))]
+            driver::window_opened(window);
             let view = build(window, cx);
             *built.borrow_mut() = Some(view.clone());
             cx.new(|cx| base::Root::new(view, window, cx))

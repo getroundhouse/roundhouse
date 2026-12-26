@@ -15,12 +15,6 @@ pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
 
-pub(crate) fn menu_key(action: &dyn gpui_kit::Action, window: &Window) -> Option<impl IntoElement> {
-    Kbd::binding_for_action(action, None, window)
-        .or_else(|| Kbd::global_binding_for_action(action, window))
-        .map(|key| key.p_0().border_0().bg(gpui_kit::transparent_white()))
-}
-
 /// A capped key's height, taller on a handheld by as much as its text is, so what it says has the same room.
 fn height(window: &Window) -> Pixels {
     match Reach::of(window) {

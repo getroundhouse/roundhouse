@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/notification.rs b/crates/component/src/notification.rs
-index 306f4ca..879a131 100644
+index 9e5c6e2..8a028c8 100644
 --- a/crates/component/src/notification.rs
 +++ b/crates/component/src/notification.rs
-@@ -583,11 +583,42 @@ impl Default for NotificationSettings {
+@@ -601,11 +601,42 @@ impl Default for NotificationSettings {
  /// gpui keeps a single such handler (later registrations replace earlier
  /// ones), so gpui-component owns it: applications must not call
  /// [`gpui::App::on_system_notification_response`] after `gpui_component::init`.
@@ -46,7 +46,7 @@ index 306f4ca..879a131 100644
  struct SystemNotificationEntry {
      window: AnyWindowHandle,
      list: WeakEntity<NotificationList>,
-@@ -668,6 +699,7 @@ impl SystemNotificationRegistry {
+@@ -686,6 +717,7 @@ impl SystemNotificationRegistry {
  
      fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
          if !response.tag.starts_with(SYSTEM_TAG_PREFIX) {
@@ -54,7 +54,7 @@ index 306f4ca..879a131 100644
              return;
          }
          // Platforms usually remove a clicked notification themselves; retract
-@@ -1658,6 +1690,32 @@ mod tests {
+@@ -1681,6 +1713,32 @@ mod tests {
          assert!(cx.dismissed_system_notifications().is_empty());
      }
  

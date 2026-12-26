@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/clipboard.rs b/crates/component/src/clipboard.rs
-index 65f8ec4..1ea64aa 100644
+index 35aeb75..5814624 100644
 --- a/crates/component/src/clipboard.rs
 +++ b/crates/component/src/clipboard.rs
 @@ -1,7 +1,7 @@

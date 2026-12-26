@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 58de597..8b925a1 100644
+index 8411a5e..32593c4 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3120,9 +3120,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
+@@ -3189,9 +3189,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
              highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
          }
      }
@@ -15,7 +15,7 @@ index 58de597..8b925a1 100644
          (false, Some(_)) => Some(0.75),
          (false, None) => None,
      };
-@@ -5013,6 +5014,14 @@ mod tests {
+@@ -5084,6 +5085,14 @@ mod tests {
                  ..Default::default()
              };
              let measured = paragraph.inline_highlights(&context, cx);

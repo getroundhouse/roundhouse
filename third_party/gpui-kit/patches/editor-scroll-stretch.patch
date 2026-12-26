@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 372b8b3..23d5a99 100644
+index f0d8285..981623c 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -3935,7 +3935,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4164,7 +4164,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
              } else if state.overscroll.step(cx.background_executor().now()) {
                  window.request_animation_frame();
              }
@@ -14,28 +14,28 @@ index 372b8b3..23d5a99 100644
  
          let state = self.state.read(cx);
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 52302e5..8f40eff 100644
+index 3413c66..e723f65 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -614,6 +614,9 @@ pub struct InputBaseState<M: InputModeKind> {
-     scroll_bounce: bool,
-     /// The text's stretch past an end, while it lasts.
-     pub(super) overscroll: Overscroll,
+@@ -623,6 +623,9 @@ pub struct InputBaseState<M: InputModeKind> {
+     pub(super) wheel_taken: Option<bool>,
+     /// A pending physical start transferred with this dispatch's claim.
+     pub(super) wheel_start: bool,
 +    /// A stretch to draw in place of the one it holds, see
 +    /// [`Self::set_scroll_stretch_override`].
 +    pub(super) scroll_stretch_override: Option<Pixels>,
      /// The deferred scroll offset to apply on next layout.
      pub(crate) deferred_scroll_offset: Option<Point<Pixels>>,
      /// Authoritative `f64` vertical scroll offset (`<= 0.0`) to preserve precision past `2^24` px.
-@@ -1178,6 +1181,7 @@ impl<M: InputModeKind> InputBaseState<M> {
-             scroll_handle: ScrollHandle::new(),
-             scroll_bounce: crate::ScrollBounce::enabled_by_default(),
-             overscroll: Overscroll::default(),
+@@ -1205,6 +1208,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             wheel_hold: Default::default(),
+             wheel_taken: None,
+             wheel_start: false,
 +            scroll_stretch_override: None,
              scroll_size: gpui::size(px(0.), px(0.)),
              scroll_y_f64: 0.0,
              deferred_scroll_y_f64: None,
-@@ -3940,6 +3944,27 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4369,6 +4373,27 @@ impl<M: InputModeKind> InputBaseState<M> {
          self.text_width.get()
      }
  
@@ -63,7 +63,7 @@ index 52302e5..8f40eff 100644
      /// Scrolls sideways as if its longest unwrapped line were at least
      /// `width` wide, from the next layout, so two editors side by side can
      /// scroll over the width of the wider one.
-@@ -7700,6 +7725,68 @@ mod tests {
+@@ -8178,6 +8203,68 @@ mod tests {
          })
      }
  
@@ -133,11 +133,11 @@ index 52302e5..8f40eff 100644
      fn test_scroll_bounce_stays_put_under_reduced_motion(cx: &mut TestAppContext) {
          cx.update(|cx| cx.set_reduce_motion(true));
 diff --git a/crates/base/src/overscroll.rs b/crates/base/src/overscroll.rs
-index c7a0642..25d1ff0 100644
+index 3da72f1..ae05d3b 100644
 --- a/crates/base/src/overscroll.rs
 +++ b/crates/base/src/overscroll.rs
-@@ -77,6 +77,11 @@ impl Overscroll {
-         self.physics.offset()
+@@ -98,6 +98,11 @@ impl Overscroll {
+         moving || self.offset() != before
      }
  
 +    /// Whether a released edge is still on its way.

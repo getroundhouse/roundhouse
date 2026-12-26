@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index f0e28a8..665bd0c 100644
+index fec0435..2f04a7d 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
 @@ -93,6 +93,26 @@ pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument
@@ -38,7 +38,7 @@ index f0e28a8..665bd0c 100644
                  if cx
                      .markdown_extensions
                      .parse_inline(&children[ix], &parse_cx)
-@@ -1010,12 +1030,41 @@ fn parse_paragraph(
+@@ -1110,12 +1130,41 @@ fn parse_paragraph(
          paragraph.set_span(span);
      }
  
@@ -83,7 +83,7 @@ index f0e28a8..665bd0c 100644
          return text;
      }
  
-@@ -1088,18 +1137,12 @@ fn parse_paragraph(
+@@ -1191,18 +1240,12 @@ fn parse_paragraph(
              );
          }
          Node::Link(val) => {
@@ -103,7 +103,7 @@ index f0e28a8..665bd0c 100644
                      ..Default::default()
                  },
                  cx,
-@@ -1211,7 +1254,7 @@ fn parse_paragraph(
+@@ -1314,7 +1357,7 @@ fn parse_paragraph(
                  // footnote is defined as `label`, so this keeps what was
                  // written should that ever not hold.
                  None => {
@@ -112,7 +112,7 @@ index f0e28a8..665bd0c 100644
                          .node_source(node)
                          .map_or_else(|| format!("[^{}]", reference.identifier), str::to_string);
                      paragraph.push(mapped_inline(source, text.clone(), node, cx));
-@@ -1724,7 +1767,7 @@ fn task_marker_span(source: &str, item: &mdast::ListItem, cx: &NodeContext) -> O
+@@ -1827,7 +1870,7 @@ fn task_marker_span(source: &str, item: &mdast::ListItem, cx: &NodeContext) -> O
  
  fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockNode {
      let span = new_span(value.position().cloned(), cx);
@@ -121,7 +121,7 @@ index f0e28a8..665bd0c 100644
      if let Some(mut node) = cx.markdown_extensions.parse_block(&value, &parse_cx) {
          node.set_span(span);
          return BlockNode::Custom {
-@@ -3347,6 +3390,84 @@ mod tests {
+@@ -3505,6 +3548,84 @@ mod tests {
          assert!(document.to_markdown().contains("**before $x^2$ after**"));
      }
  

@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Tab stops for shaped lines.
 //!
 //! The platform shapers do not agree on what a `\t` is: DirectWrite gives it

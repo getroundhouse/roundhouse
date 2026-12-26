@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/scrollbar.rs b/crates/base/src/scrollbar.rs
-index f025d71..309f9eb 100644
+index 882143a..8c93077 100644
 --- a/crates/base/src/scrollbar.rs
 +++ b/crates/base/src/scrollbar.rs
-@@ -864,6 +864,7 @@ pub struct Scrollbar {
+@@ -865,6 +865,7 @@ pub struct Scrollbar {
      scroll_viewport_size: Option<Size<Pixels>>,
      horizontal_viewport_bounds: Option<Bounds<Pixels>>,
      use_layout_bounds: bool,
@@ -10,7 +10,7 @@ index f025d71..309f9eb 100644
      /// Maximum frames per second for scrolling by drag. Default is 120 FPS.
      ///
      /// This is used to limit the update rate of the scrollbar when it is
-@@ -891,6 +892,7 @@ impl Scrollbar {
+@@ -892,6 +893,7 @@ impl Scrollbar {
              scroll_viewport_size: None,
              horizontal_viewport_bounds: None,
              use_layout_bounds: false,
@@ -18,7 +18,7 @@ index f025d71..309f9eb 100644
              styles: ScrollbarStyles::default(),
          }
      }
-@@ -989,6 +991,16 @@ impl Scrollbar {
+@@ -990,6 +992,16 @@ impl Scrollbar {
          self
      }
  
@@ -35,7 +35,7 @@ index f025d71..309f9eb 100644
      pub fn styles(mut self, build: impl FnOnce(ScrollbarStyles) -> ScrollbarStyles) -> Self {
          self.styles = build(self.styles);
          self
-@@ -1771,12 +1783,14 @@ impl Element for Scrollbar {
+@@ -1776,12 +1788,14 @@ impl Element for Scrollbar {
                          let state = scrollbar_state.clone();
                          let scroll_handle = self.scroll_handle.clone();
                          let max_fps_duration = Duration::from_secs_f64(1. / self.max_fps as f64);
@@ -51,7 +51,7 @@ index f025d71..309f9eb 100644
                                      || window.default_prevented()
                                      || !thumb_bounds.contains(&event.start_position)
                                  {
-@@ -3329,6 +3343,47 @@ mod tests {
+@@ -3334,6 +3348,47 @@ mod tests {
          assert_eq!(handle.drag_ends.get(), 1);
      }
  

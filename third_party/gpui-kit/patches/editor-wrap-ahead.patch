@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index e0e931b..372b8b3 100644
+index 31258ec..f0d8285 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -8578,6 +8578,106 @@ mod tests {
+@@ -9095,6 +9095,106 @@ mod tests {
          });
      }
  
@@ -110,10 +110,10 @@ index e0e931b..372b8b3 100644
      /// a host draws there, keeps them at its top as lines are put in at that
      /// line's start, which come below them.
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 73cda5c..52302e5 100644
+index 48371c4..3413c66 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -5015,6 +5015,25 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5445,6 +5445,25 @@ impl<M: InputModeKind> InputBaseState<M> {
          }
      }
  
@@ -139,7 +139,7 @@ index 73cda5c..52302e5 100644
      /// Replace the spacers, keeping the line at the top of the viewport there
      /// if [`Self::set_keeps_its_view_as_rows_change`] says to.
      pub(super) fn put_spacers(
-@@ -15317,10 +15336,15 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
+@@ -16722,10 +16741,15 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
      pub fn set_soft_wrap(&mut self, wrap: bool, _: &mut Window, cx: &mut Context<Self>) {
          self.soft_wrap = wrap;
          if wrap {
@@ -157,10 +157,10 @@ index 73cda5c..52302e5 100644
  
              self.rewrap(Some(wrap_width), cx);
 diff --git a/crates/base/src/input/editor/display_map/display_map.rs b/crates/base/src/input/editor/display_map/display_map.rs
-index 54888a0..951a825 100644
+index e08b2b9..6292332 100644
 --- a/crates/base/src/input/editor/display_map/display_map.rs
 +++ b/crates/base/src/input/editor/display_map/display_map.rs
-@@ -110,8 +110,12 @@ impl DisplayMap {
+@@ -113,8 +113,12 @@ impl DisplayMap {
  
      /// Like [`Self::version`], without the spacers: what the spacers are
      /// placed by and asked for again at, so that an answer does not ask anew.
@@ -174,7 +174,7 @@ index 54888a0..951a825 100644
          self.wrap_map
              .wrapper()
              .version()
-@@ -475,7 +479,7 @@ impl DisplayMap {
+@@ -580,7 +584,7 @@ impl DisplayMap {
      }
  
      /// The width text is wrapped at, or `None` when it is not wrapped.

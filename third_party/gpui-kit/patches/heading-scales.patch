@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index ba08a43..f6402da 100644
+index e8a3ca2..8803b23 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3644,18 +3644,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
+@@ -3715,18 +3715,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
      }
  }
  
@@ -29,7 +29,7 @@ index ba08a43..f6402da 100644
      }
  }
  
-@@ -3666,7 +3663,7 @@ const HEADING_BOTTOM_GAP: f32 = 0.35;
+@@ -3737,7 +3734,7 @@ const HEADING_BOTTOM_GAP: f32 = 0.35;
  /// refinement pins, which its gaps follow.
  fn heading_size(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
      node_cx.style.heading(level).text.font_size.map_or_else(
@@ -38,7 +38,7 @@ index ba08a43..f6402da 100644
          |size| size.to_pixels(window.rem_size()),
      )
  }
-@@ -4749,7 +4746,7 @@ impl BlockNode {
+@@ -4820,7 +4817,7 @@ impl BlockNode {
                  children,
                  span,
              } => {

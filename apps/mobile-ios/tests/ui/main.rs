@@ -1,6 +1,3 @@
-// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
-extern crate gpui_kit as gpui;
-
 mod agent_selection;
 mod attachments;
 mod catching_up;
