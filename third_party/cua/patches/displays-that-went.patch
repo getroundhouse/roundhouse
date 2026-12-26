@@ -1,0 +1,216 @@
+diff --git a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
+index 49e7177..f74dbb8 100644
+--- a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
+@@ -8,7 +8,8 @@ use std::sync::Mutex;
+ 
+ use core_graphics::display::{
+     CGBeginDisplayConfiguration, CGCancelDisplayConfiguration, CGCompleteDisplayConfiguration,
+-    CGConfigureOption, CGDisplay, CGDisplayBounds, CGDisplayConfigRef, CGDisplayMode, CGError,
++    CGConfigureOption, CGDisplay, CGDisplayBounds, CGDisplayConfigRef, CGDisplayIsOnline,
++    CGDisplayMode, CGError,
+ };
+ use objc2::rc::Retained;
+ use objc2::runtime::{AnyClass, AnyObject, Sel};
+@@ -128,14 +129,36 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
+     }
+     let _layout_lock = lock_layout().map_err(|e| format!("cannot lock display layout: {e}"))?;
+-    // Capture before creation: WindowServer may immediately mirror the new
+-    // display and change the physical screen's mode and origin (#9185).
+-    let layout = SavedLayout::capture()?;
++    let (handle, info) = loop {
++        // Capture before creation: WindowServer may immediately mirror the new
++        // display and change the physical screen's mode and origin (#9185).
++        let layout = SavedLayout::capture()?;
++        match create_beside(&layout, width, height, name) {
++            Ok(created) => break created,
++            // Another process's display goes when that process ends, whoever
++            // holds the lock, and macOS then moves the displays left. Start
++            // again from where it put them.
++            Err(error) if layout.lost_a_display() => {
++                tracing::info!("a display went while another was being created: {error}");
++            }
++            Err(error) => return Err(error),
++        }
++    };
++    map.insert(info.display_id, handle);
++    Ok(info)
++}
++
++fn create_beside(
++    layout: &SavedLayout,
++    width: u32,
++    height: u32,
++    name: &str,
++) -> Result<(Handle, DisplayInfo), String> {
+     let mut restore_error = None;
+     let created = (|| -> Result<_, String> {
+         // Declared before `handle` so `handle` always drops first on error or
+         // unwind, letting the virtual display finish tearing down before restore.
+-        let mut rollback = CreateRollbackGuard::new(&layout, &mut restore_error);
++        let mut rollback = CreateRollbackGuard::new(layout, &mut restore_error);
+         let handle = unsafe { build(width, height, name)? };
+         let id: u32 = unsafe { msg_send![&*handle.0, displayID] };
+         if id == 0 {
+@@ -146,17 +169,10 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+         rollback.disarm();
+         Ok((handle, info))
+     })();
+-    let (handle, info) = match created {
+-        Ok(pair) => pair,
+-        Err(error) => {
+-            return Err(match restore_error {
+-                Some(restore) => format!("{error}; restoring display layout failed: {restore}"),
+-                None => error,
+-            });
+-        }
+-    };
+-    map.insert(info.display_id, handle);
+-    Ok(info)
++    created.map_err(|error| match restore_error {
++        Some(restore) => format!("{error}; restoring display layout failed: {restore}"),
++        None => error,
++    })
+ }
+ 
+ pub fn remove(display_id: u32) -> Result<(), String> {
+@@ -476,11 +492,23 @@ impl SavedLayout {
+         Ok(Self { main, displays })
+     }
+ 
++    // A display that has gone can't be restored. macOS says it mirrors display
++    // `u32::MAX`, and refuses the whole configuration if asked to change it.
++    fn remaining(&self) -> impl Iterator<Item = &SavedDisplay> {
++        self.displays
++            .iter()
++            .filter(|s| is_online(s.info.display_id))
++    }
++
++    fn lost_a_display(&self) -> bool {
++        self.remaining().count() < self.displays.len()
++    }
++
+     fn check_saved_displays(&self) -> Result<(), String> {
+         if CGDisplay::main().id != self.main {
+             return Err("macOS changed the primary display".into());
+         }
+-        for saved in &self.displays {
++        for saved in self.remaining() {
+             let id = saved.info.display_id;
+             let screen = CGDisplay::new(id);
+             let current_mirror_of = screen.mirrors_display();
+@@ -518,14 +546,14 @@ impl SavedLayout {
+         self.apply(Some(id))?;
+         self.check_saved_displays()?;
+         let actual = bounds_of(id);
+-        let (x, y) = extension_origin(self.displays.iter().map(|s| &s.info));
+-        if !CGDisplay::new(id).is_online()
++        let (x, y) = extension_origin(self.remaining().map(|s| &s.info));
++        if !is_online(id)
+             || CGDisplay::new(id).is_in_mirror_set()
+             || actual.width <= 0.0
+             || actual.height <= 0.0
+             || actual.x != f64::from(x)
+             || actual.y != f64::from(y)
+-            || self.displays.iter().any(|s| overlaps(&actual, &s.info))
++            || self.remaining().any(|s| overlaps(&actual, &s.info))
+         {
+             return Err("macOS did not preserve an extended agent display layout".into());
+         }
+@@ -541,8 +569,7 @@ impl SavedLayout {
+             in_mirror_set: CGDisplay::new(id).is_in_mirror_set(),
+         });
+         let inputs: Vec<_> = self
+-            .displays
+-            .iter()
++            .remaining()
+             .map(|saved| {
+                 let screen = CGDisplay::new(saved.info.display_id);
+                 let current_mirror_of = screen.mirrors_display();
+@@ -636,12 +663,15 @@ fn saved_mode_matches(saved: Option<&CGDisplayMode>, current: Option<&CGDisplayM
+     saved.is_none_or(|mode| current.map(mode_key) == Some(mode_key(mode)))
+ }
+ 
++// macOS answers -1 for a display that has gone, which `CGDisplay::is_online`
++// takes for yes.
++fn is_online(id: u32) -> bool {
++    unsafe { CGDisplayIsOnline(id) == 1 }
++}
++
+ fn wait_for_online(id: u32) -> Result<(), String> {
+     let deadline = std::time::Instant::now() + DISPLAY_WAIT_TIMEOUT;
+-    while !CGDisplay::new(id).is_online()
+-        || bounds_of(id).width <= 0.0
+-        || bounds_of(id).height <= 0.0
+-    {
++    while !is_online(id) || bounds_of(id).width <= 0.0 || bounds_of(id).height <= 0.0 {
+         if std::time::Instant::now() >= deadline {
+             return Err(format!("agent display {id} did not come online"));
+         }
+@@ -652,7 +682,7 @@ fn wait_for_online(id: u32) -> Result<(), String> {
+ 
+ fn wait_for_offline(id: u32) -> bool {
+     let deadline = std::time::Instant::now() + DISPLAY_WAIT_TIMEOUT;
+-    while CGDisplay::new(id).is_online() {
++    while is_online(id) {
+         if std::time::Instant::now() >= deadline {
+             return false;
+         }
+@@ -1162,6 +1192,43 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    #[ignore = "holds a display for native_layout_extends_after_another_process_ends"]
++    fn hold_a_display() {
++        let info = create(1440, 1000, "Cua layout regression").unwrap();
++        println!("\nholding {}", info.display_id);
++        std::thread::sleep(std::time::Duration::from_secs(60));
++    }
++
++    #[test]
++    #[ignore = "creates live macOS displays; run serially on a disposable desktop"]
++    fn native_layout_extends_after_another_process_ends() {
++        use std::io::{BufRead, BufReader};
++
++        let mut other = std::process::Command::new(std::env::current_exe().unwrap())
++            .args(["--ignored", "--exact", "--nocapture"])
++            .arg("virtual_display::tests::hold_a_display")
++            .stdout(std::process::Stdio::piped())
++            .spawn()
++            .unwrap();
++        let gone: u32 = BufReader::new(other.stdout.take().unwrap())
++            .lines()
++            .find_map(|line| line.unwrap().strip_prefix("holding ")?.parse().ok())
++            .unwrap();
++        let layout = SavedLayout::capture().unwrap();
++        other.kill().unwrap();
++        other.wait().unwrap();
++        assert!(wait_for_offline(gone));
++
++        let (_handle, info) = create_beside(&layout, 1600, 1000, "Cua layout regression").unwrap();
++
++        assert!(layout.displays.iter().any(|s| s.info.display_id == gone));
++        assert!(layout.lost_a_display());
++        layout.restore().unwrap();
++        assert_eq!(bounds_of(info.display_id), info);
++        assert_eq!(CGDisplay::main().id, layout.main);
++    }
++
+     #[test]
+     #[ignore = "creates live macOS displays; run serially on a disposable desktop"]
+     fn native_layout_multiple_displays_preserve_the_primary_and_cleanup() {
+@@ -1233,6 +1300,12 @@ mod tests {
+         assert_eq!(tried.len(), ONLINE_DISPLAY_LIMIT as usize);
+     }
+ 
++    #[test]
++    fn a_display_that_has_gone_is_not_online() {
++        assert!(is_online(CGDisplay::main().id));
++        assert!(!is_online(u32::MAX - 1));
++    }
++
+     #[test]
+     fn size_limits_reject_out_of_range_edges() {
+         assert!(validate_size(1920, 1080).is_ok());
