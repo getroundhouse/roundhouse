@@ -68,10 +68,10 @@ index 5202fd8..40771bf 100644
  pub use state::*;
  pub use stream_fade::TextViewMotion;
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 07c936e..0600774 100644
+index fdca044..61d833c 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -2640,6 +2640,10 @@ impl Paragraph {
+@@ -2656,6 +2656,10 @@ impl Paragraph {
      }
  }
  
@@ -82,7 +82,7 @@ index 07c936e..0600774 100644
  #[derive(Debug, Clone)]
  pub struct CodeBlock {
      lang: Option<SharedString>,
-@@ -2921,7 +2925,8 @@ impl CodeBlock {
+@@ -2948,7 +2952,8 @@ impl CodeBlock {
                  .child(actions(&self, window, cx))
          });
          // The id scopes the caller's action ids per code block, so plain ids
@@ -90,17 +90,17 @@ index 07c936e..0600774 100644
 +        // like `"copy"` don't collide across blocks, and the group lets them
 +        // show only while their block is hovered.
          let id = block_element_id("codeblock", self.span, options.ix);
-         let block = if matches!(style.code_block().overflow.y, Some(Overflow::Scroll)) {
+         let block = if scroll_x || scroll_y {
              let scroll_handle = window
-@@ -2940,6 +2945,7 @@ impl CodeBlock {
-             // pinned to the viewport instead of moving with the code.
+@@ -2977,6 +2982,7 @@ impl CodeBlock {
+             let block = block.id("scroll").track_scroll(&scroll_handle);
              div()
                  .id(id.clone())
 +                .when(actions.is_some(), |this| this.group(CODE_BLOCK_GROUP))
                  .w_full()
                  .min_w_0()
                  .relative()
-@@ -2957,7 +2963,11 @@ impl CodeBlock {
+@@ -3005,7 +3011,11 @@ impl CodeBlock {
          } else {
              // Without actions nothing under the block needs element state.
              match actions {
@@ -114,10 +114,10 @@ index 07c936e..0600774 100644
              }
          };
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 8305d76..9194ecd 100644
+index ae74e8b..5470a2a 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -536,7 +536,9 @@ impl TextView {
+@@ -554,7 +554,9 @@ impl TextView {
      /// Set custom block actions for code blocks.
      ///
      /// The closure receives the [`CodeBlock`],
@@ -129,11 +129,11 @@ index 8305d76..9194ecd 100644
      where
          F: Fn(&CodeBlock, &mut Window, &mut App) -> E + Send + Sync + 'static,
 diff --git a/crates/base/tests/text_host.rs b/crates/base/tests/text_host.rs
-index cda6b8c..5d4fcab 100644
+index 9de41e4..55ca949 100644
 --- a/crates/base/tests/text_host.rs
 +++ b/crates/base/tests/text_host.rs
 @@ -2,14 +2,19 @@
- use gpui_fast as gpui;
+ extern crate gpui_fast as gpui;
  
  use std::sync::{
 -    Arc,

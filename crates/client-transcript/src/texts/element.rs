@@ -52,7 +52,7 @@ impl Element for ProseElement {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let context = RenderContext::from_app(cx).on_link_click(self.selection.on_link());
-        let mut context = self.style.apply(code_blocks::with_actions(context, window), look::Width::of(window));
+        let mut context = self.style.apply(code_blocks::with_actions(context, window), window);
         context = std::mem::take(&mut self.draws).apply(context);
         // In the colour of what it's in, such as a thought's muted one, as the kit's text view is, since the kit's
         // defaults have it follow that. The kit draws its other colours otherwise on a surface whose text is far

@@ -51,19 +51,19 @@ index 011b650..da25219 100644
      fn wrapped_leaf_maps_indices_and_positions(cx: &mut TestAppContext) {
          let text = "the quick brown fox jumps over the lazy dog and keeps running far away";
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index de8cebc..35f5796 100644
+index 12e7460..ae56f08 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -2365,7 +2365,7 @@ struct TableColumnWidths {
-     mono_family: SharedString,
+@@ -2381,7 +2381,7 @@ struct TableColumnWidths {
      inline_code: HighlightStyle,
+     strong: HighlightStyle,
      /// Maxima from ordinary text only. Custom cells may shrink after an update.
 -    widths: Vec<f32>,
 +    widths: Vec<MeasuredColumn>,
      custom_cells: Vec<(usize, usize)>,
  }
  
-@@ -3929,7 +3929,7 @@ const CELL_MIN_PX: f32 = 48.0;
+@@ -3842,7 +3842,7 @@ const CELL_MIN_PX: f32 = 48.0;
  const CELL_BORDER_PX: f32 = 1.0; // border_r_1 drawn by every column but the last
  
  /// Both widths include the reference padding and the column divider.
@@ -72,7 +72,7 @@ index de8cebc..35f5796 100644
  #[derive(Clone, Copy)]
  struct MeasuredColumn {
      max_content: f32,
-@@ -3988,14 +3988,7 @@ fn measure_table_columns(
+@@ -3904,14 +3904,7 @@ fn measure_table_columns(
      // Resource-backed cells must be measured again, even when their text is
      // unchanged. Keep callbacks outside the cache lock and do not retain their
      // widths: a loaded image or a plugin can get narrower as well as wider.
@@ -88,7 +88,7 @@ index de8cebc..35f5796 100644
      for &(row_ix, ix) in &measured.custom_cells {
          let cell = &table.children[row_ix].children[ix];
          let items = cell.children.inline_flow_items(None, &[], &[], node_cx, cx);
-@@ -4013,6 +4006,29 @@ fn measure_table_columns(
+@@ -3929,6 +3922,29 @@ fn measure_table_columns(
      columns
  }
  
@@ -118,7 +118,7 @@ index de8cebc..35f5796 100644
  // The first measurement still visits all ordinary cells. This cache avoids
  // repeating that work; it is not a budget for the initial table layout.
  fn measure_table_text_columns(
-@@ -4022,8 +4038,16 @@ fn measure_table_text_columns(
+@@ -3938,8 +3954,16 @@ fn measure_table_text_columns(
      node_cx: &NodeContext,
      window: &mut Window,
      cx: &mut App,
@@ -137,7 +137,7 @@ index de8cebc..35f5796 100644
      let mut custom_cells = Vec::new();
      for (row_ix, row) in table.children.iter().enumerate() {
          let text_style = text_styles.row(row_ix);
-@@ -4044,6 +4068,7 @@ fn measure_table_text_columns(
+@@ -3960,6 +3984,7 @@ fn measure_table_text_columns(
              let text = cell.children.text();
              let highlights = cell.children.inline_highlights(node_cx, cx);
              let mut w = 0.0_f32;
@@ -145,7 +145,7 @@ index de8cebc..35f5796 100644
              let mut line_start = 0;
              for line in text.split('\n') {
                  let start = line_start + (line.len() - line.trim_start().len());
-@@ -4077,12 +4102,15 @@ fn measure_table_text_columns(
+@@ -3993,12 +4018,15 @@ fn measure_table_text_columns(
                          |range, highlight| (range, highlight.clone()),
                      );
                      let insets = code_insets(&highlights, font_size * scale, window.rem_size());
@@ -166,7 +166,7 @@ index de8cebc..35f5796 100644
                  }
                  w = w.max(f32::from(line_w));
              }
-@@ -4093,7 +4121,7 @@ fn measure_table_text_columns(
+@@ -4009,7 +4037,7 @@ fn measure_table_text_columns(
              } else {
                  0.
              };
@@ -175,7 +175,7 @@ index de8cebc..35f5796 100644
          }
      }
      (col_w, custom_cells)
-@@ -4597,11 +4625,9 @@ impl BlockNode {
+@@ -4513,11 +4541,9 @@ impl BlockNode {
      ) -> impl IntoElement {
          // A scrolling column stops shrinking (and the table starts to scroll)
          // at a floor scaled to its content: roughly the width at which the
@@ -189,7 +189,7 @@ index de8cebc..35f5796 100644
          const CELL_WRAP_MAX_PX: f32 = 480.0;
          const TABLE_BORDER_PX: f32 = 2.0; // the frame's border_1, left + right
  
-@@ -4639,7 +4665,8 @@ impl BlockNode {
+@@ -4555,7 +4581,8 @@ impl BlockNode {
                  } else if scroll {
                      // Scrolling cannot reveal an element clipped inside its cell.
                      (w / CELL_WRAP_MAX_LINES)
@@ -199,7 +199,7 @@ index de8cebc..35f5796 100644
                          .max(column.min_content + padding_delta)
                          .min(w)
                  } else {
-@@ -6288,9 +6315,16 @@ mod tests {
+@@ -6196,9 +6223,16 @@ mod tests {
                  let current = cached_column_widths(&table);
                  assert_eq!(
                      measured.max_content,
@@ -218,7 +218,7 @@ index de8cebc..35f5796 100644
                  assert_eq!(current.custom_cells, vec![(1, 0)]);
                  if let Some(cached) = cached.replace(current.clone()) {
                      assert!(Arc::ptr_eq(&cached, &current));
-@@ -6365,7 +6399,10 @@ mod tests {
+@@ -6273,7 +6307,10 @@ mod tests {
                              unreachable!()
                          };
                          // Ten glyphs at the table's 14px size, plus 24px cell padding.
@@ -230,7 +230,7 @@ index de8cebc..35f5796 100644
                      }
                  },
              );
-@@ -6419,7 +6456,7 @@ mod tests {
+@@ -6327,7 +6364,7 @@ mod tests {
                          unreachable!()
                      };
                      // The same as a blockquote with this text style.
@@ -239,7 +239,7 @@ index de8cebc..35f5796 100644
                  },
              );
          });
-@@ -6437,7 +6474,7 @@ mod tests {
+@@ -6345,7 +6382,7 @@ mod tests {
                  vec![plain_cell(&format!(" \t{long} \nshort\n ")), plain_cell("")],
                  vec![plain_cell("short")],
                  vec![],
@@ -248,7 +248,7 @@ index de8cebc..35f5796 100644
              ],
              vec![],
          );
-@@ -6464,6 +6501,13 @@ mod tests {
+@@ -6372,6 +6409,13 @@ mod tests {
                      assert!(uncached.column_widths_cache.0.lock().unwrap().is_none());
  
                      let cached = cached_column_widths(&table);

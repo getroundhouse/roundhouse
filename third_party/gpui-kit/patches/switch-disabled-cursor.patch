@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
-index 98b8a3b..7d384bc 100644
+index ec08d26..07db1c3 100644
 --- a/crates/component/src/switch.rs
 +++ b/crates/component/src/switch.rs
-@@ -249,11 +249,7 @@ impl RenderOnce for Switch {
+@@ -257,11 +257,7 @@ impl RenderOnce for Switch {
              BaseSwitch::new(self.id.clone())
                  .checked(checked)
                  .disabled(self.disabled)

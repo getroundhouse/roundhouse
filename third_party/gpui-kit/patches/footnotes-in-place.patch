@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index e00ca3a..14e03ca 100644
+index 663fe60..61fed4e 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -1336,6 +1336,14 @@ fn parse_paragraph(
+@@ -1352,6 +1352,14 @@ fn parse_paragraph(
                  text.push_str(&val.value);
              }
          },
@@ -17,7 +17,7 @@ index e00ca3a..14e03ca 100644
          Node::FootnoteReference(reference) => {
              match cx.footnotes.reference(&reference.identifier, span) {
                  // Its number, raised and linked to the footnote, standing for
-@@ -1689,7 +1697,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
+@@ -1705,7 +1713,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
          cx.add_ref(identifier.into(), definition);
      }
      let mut footnote_definitions = Vec::new();
@@ -28,7 +28,7 @@ index e00ca3a..14e03ca 100644
      let defines_footnotes = !footnote_definitions.is_empty();
      cx.footnotes = Footnotes::new(footnote_definitions);
  
-@@ -2037,6 +2047,19 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
+@@ -2053,6 +2063,19 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
              title: def.title.clone().map(|s| s.into()),
              span: new_span(def.position, cx),
          },
@@ -48,7 +48,7 @@ index e00ca3a..14e03ca 100644
          _ => {
              if cfg!(debug_assertions) {
                  tracing::warn!("unsupported node: {:#?}", value);
-@@ -4090,6 +4113,52 @@ mod tests {
+@@ -4116,6 +4139,52 @@ mod tests {
          assert_eq!(links(second), [("↩".into(), "#fnref-2".into())]);
      }
  
@@ -102,10 +102,10 @@ index e00ca3a..14e03ca 100644
      fn footnotes_never_referenced_are_left_out_and_undefined_references_kept() {
          let source = "Defined[^a] and undefined[^x].\n\n[^a]: Used.\n\n[^b]: Never referenced.";
 diff --git a/crates/base/src/text/markdown_ext.rs b/crates/base/src/text/markdown_ext.rs
-index d54b0da..5824033 100644
+index 076f3d9..4554fcf 100644
 --- a/crates/base/src/text/markdown_ext.rs
 +++ b/crates/base/src/text/markdown_ext.rs
-@@ -267,6 +267,7 @@ pub struct MarkdownExtensions {
+@@ -275,6 +275,7 @@ pub struct MarkdownExtensions {
      enable_mdx: bool,
      enable_frontmatter: bool,
      disable_raw_html: bool,
@@ -113,7 +113,7 @@ index d54b0da..5824033 100644
      block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
      block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
      inline_parsers: Vec<Arc<MarkdownInlineParserFn>>,
-@@ -320,6 +321,19 @@ impl MarkdownExtensions {
+@@ -328,6 +329,19 @@ impl MarkdownExtensions {
          self
      }
  
@@ -133,7 +133,7 @@ index d54b0da..5824033 100644
      /// Register a parser for block-level Markdown AST nodes.
      pub fn block_parser<F>(mut self, parser: F) -> Self
      where
-@@ -444,6 +458,7 @@ impl MarkdownExtensions {
+@@ -452,6 +466,7 @@ impl MarkdownExtensions {
              && self.enable_mdx == other.enable_mdx
              && self.enable_frontmatter == other.enable_frontmatter
              && self.disable_raw_html == other.disable_raw_html
@@ -141,7 +141,7 @@ index d54b0da..5824033 100644
              && self.block_parsers.len() == other.block_parsers.len()
              && self.block_renderers.len() == other.block_renderers.len()
              && self.inline_parsers.len() == other.inline_parsers.len()
-@@ -509,6 +524,10 @@ impl MarkdownExtensions {
+@@ -517,6 +532,10 @@ impl MarkdownExtensions {
          options
      }
  

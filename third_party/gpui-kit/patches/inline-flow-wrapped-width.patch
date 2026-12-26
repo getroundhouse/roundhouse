@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/inline_flow.rs b/crates/base/src/text/inline_flow.rs
-index 55e195b..fe80498 100644
+index 94e91d5..dcaa7c2 100644
 --- a/crates/base/src/text/inline_flow.rs
 +++ b/crates/base/src/text/inline_flow.rs
-@@ -1194,7 +1194,7 @@ fn layout_measured_flow(
+@@ -1256,7 +1256,7 @@ fn layout_measured_flow(
      let body_overflow_above = (body_line.ascent - body_baseline).max(Pixels::ZERO);
      let body_overflow_below = (body_line.descent - (line_height - body_baseline)).max(Pixels::ZERO);
  
@@ -11,7 +11,7 @@ index 55e195b..fe80498 100644
          let mut line_fragments = Vec::new();
          let mut line_width = Pixels::ZERO;
          let mut line_ascent = body_baseline;
-@@ -1434,7 +1434,11 @@ fn layout_measured_flow(
+@@ -1496,7 +1496,11 @@ fn layout_measured_flow(
              fragments.push(positioned);
          }
  
@@ -24,7 +24,7 @@ index 55e195b..fe80498 100644
          y += line_ascent + line_descent;
      }
  
-@@ -1664,6 +1668,8 @@ fn overlapping<'a, T>(
+@@ -1726,6 +1730,8 @@ fn overlapping<'a, T>(
      &entries[first..first + len]
  }
  
@@ -33,7 +33,7 @@ index 55e195b..fe80498 100644
  fn line_ranges(
      flow: &FlowItems,
      image_sizes: &[Option<Size<Pixels>>],
-@@ -1671,7 +1677,7 @@ fn line_ranges(
+@@ -1733,7 +1739,7 @@ fn line_ranges(
      text_style: &TextStyle,
      wrap_width: Option<Pixels>,
      window: &mut Window,
@@ -42,7 +42,7 @@ index 55e195b..fe80498 100644
      let mut hard_lines = Vec::new();
      let mut line_start = 0;
  
-@@ -1687,7 +1693,10 @@ fn line_ranges(
+@@ -1749,7 +1755,10 @@ fn line_ranges(
      hard_lines.push(line_start..flow.len());
  
      let Some(wrap_width) = wrap_width else {
@@ -54,7 +54,7 @@ index 55e195b..fe80498 100644
      };
      let rem_size = window.rem_size();
      let font_size = text_style.font_size.to_pixels(rem_size);
-@@ -1698,7 +1707,7 @@ fn line_ranges(
+@@ -1760,7 +1769,7 @@ fn line_ranges(
  
      for hard_line in hard_lines {
          if hard_line.is_empty() {
@@ -63,7 +63,7 @@ index 55e195b..fe80498 100644
              continue;
          }
          let mut wrap_fragments = Vec::new();
-@@ -1790,15 +1799,18 @@ fn line_ranges(
+@@ -1852,15 +1861,18 @@ fn line_ranges(
                      end = hard_line.start + ix;
                  }
              }
@@ -84,7 +84,7 @@ index 55e195b..fe80498 100644
          }
      }
  
-@@ -3417,6 +3429,41 @@ mod tests {
+@@ -3449,6 +3461,41 @@ mod tests {
          assert_eq!(rows("aa (bb) cc", 100., 32.), ["aa (bb) ", "cc"]);
      }
  

@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index afa78d5..18619ea 100644
+index a669b2e..897caee 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -57,6 +57,12 @@ use crate::{AutoScroll, StepAction, TestSupportExt as _};
@@ -15,7 +15,7 @@ index afa78d5..18619ea 100644
  /// Vertical clearance to retain when revealing a text position.
  pub(crate) enum ScrollPadding {
      Minimal,
-@@ -3786,7 +3792,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3832,7 +3838,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              return;
          }
          if let Some(clipboard) = cx.read_from_clipboard() {
@@ -24,7 +24,7 @@ index afa78d5..18619ea 100644
              return;
          }
          // The synchronous read is empty on platforms whose clipboard is
-@@ -3808,7 +3814,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3854,7 +3860,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                          && this.focus_handle.is_focused(window)
                          && this.paste_target() == target
                      {
@@ -33,7 +33,7 @@ index afa78d5..18619ea 100644
                      }
                  })
                  .ok();
-@@ -3836,7 +3842,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3882,7 +3888,7 @@ impl<M: InputModeKind> InputBaseState<M> {
      /// selection with nothing.
      fn insert_clipboard(
          &mut self,
@@ -42,7 +42,7 @@ index afa78d5..18619ea 100644
          window: &mut Window,
          cx: &mut Context<Self>,
      ) {
-@@ -5865,6 +5871,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5970,6 +5976,12 @@ impl<M: InputModeKind> InputBaseState<M> {
  }
  
  impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
@@ -55,7 +55,7 @@ index afa78d5..18619ea 100644
      fn accepts_text_input(&self, window: &mut Window, _cx: &mut Context<Self>) -> bool {
          self.focus_handle.is_focused(window)
      }
-@@ -6587,6 +6599,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -6761,6 +6773,12 @@ impl<M: InputModeKind> InputBaseState<M> {
                      .on_action(window.listener_for(&entity, InputBaseState::enter))
                      .on_action(window.listener_for(&entity, InputBaseState::escape))
                      .on_action(window.listener_for(&entity, InputBaseState::paste))
@@ -94,7 +94,7 @@ index 20e862f..d9dc2f0 100644
                  probe.update(&mut cx, |probe, cx| {
                      probe.disabled = disabled;
 diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
-index e6fbfbd..e402310 100644
+index 853b1bb..e2d1a5d 100644
 --- a/crates/component/src/input/input.rs
 +++ b/crates/component/src/input/input.rs
 @@ -534,11 +534,9 @@ impl Input {
@@ -112,8 +112,8 @@ index e6fbfbd..e402310 100644
      pub fn on_paste(
          mut self,
          handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
-@@ -1010,7 +1008,13 @@ impl RenderOnce for Input {
-             .children(overlays.floating)
+@@ -1034,7 +1032,13 @@ impl RenderOnce for Input {
+             })
              .when_some(list_popup, |this, popup| popup.attach(this, cx))
              .when_some(paste_handler, |this, handler| {
 -                this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {

@@ -1,6 +1,6 @@
 //! The app hides the system's title bar, and GPUI's Windows backend hides its buttons with it, so the app draws them.
 
-use gpui_kit::component::{Icon, IconName, h_flex};
+use gpui_kit::component::{Icon, IconName, TitleBar, h_flex};
 use gpui_kit::{
     AccessibleAction, App, Font, Global, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, WindowControlArea, deferred, div, font,
@@ -14,9 +14,6 @@ use crate::sides::{self, WindowButtons};
 /// Segoe MDL2 Assets has the same glyphs at the same code points, on Windows 10.
 const ICON_FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 const GLYPH_SIZE: Pixels = px(10.0);
-/// The buttons' drawing priority: over a dialog, which the kit draws from 10 up over a backdrop that's a title bar to
-/// Windows, so the buttons still work while one is open, and under the menus and tooltips it draws at 100 and 200.
-const PRIORITY: usize = 50;
 
 #[derive(Clone, Copy)]
 enum Button {
@@ -92,7 +89,9 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
         .child(drawn(Button::Minimize, faint))
         .child(drawn(maximize, faint))
         .child(drawn(Button::Close, red));
-    Some(div().absolute().top_0().right_0().child(deferred(buttons).with_priority(PRIORITY)))
+    // Windows treats the dialog backdrop as a title bar. A press there would drag the window.
+    let priority = TitleBar::window_controls_priority(window, cx);
+    Some(div().absolute().top_0().right_0().child(deferred(buttons).with_priority(priority)))
 }
 
 #[expect(clippy::disallowed_methods, reason = "Windows' own shades for its caption buttons, not strengths")]

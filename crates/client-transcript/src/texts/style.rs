@@ -1,6 +1,6 @@
 use gpui_kit::base::TextViewStyle;
 use gpui_kit::base::text::editor_host::RenderContext;
-use gpui_kit::{HighlightStyle, Overflow, StyleRefinement, Styled as _};
+use gpui_kit::{FontWeight, HighlightStyle, Overflow, StyleRefinement, Styled as _, Window};
 use look::{Space, Width};
 
 use crate::find::Part;
@@ -18,12 +18,12 @@ impl Style {
         if part == Part::Thinking { Self::Thinking } else { Self::Markdown }
     }
 
-    pub(super) fn apply(self, context: RenderContext, width: Width) -> RenderContext {
-        let style = self.styled(context.style().clone(), width);
+    pub(super) fn apply(self, context: RenderContext, window: &Window) -> RenderContext {
+        let style = self.styled(context.style().clone(), Width::of(window), window.text_style().font_weight);
         context.with_style(style)
     }
 
-    fn styled(self, style: TextViewStyle, width: Width) -> TextViewStyle {
+    fn styled(self, style: TextViewStyle, width: Width, inherited: FontWeight) -> TextViewStyle {
         let mut table = style.table().clone();
         table.overflow.x = Some(Overflow::Scroll);
         let padding = match width {
@@ -39,12 +39,15 @@ impl Style {
             .with_heading_scales(look::MARKDOWN_HEADINGS)
             .with_table(table)
             .with_table_cell(cell);
+        // The kit applies this style over bold, so an empty style would make thoughts bold too.
+        let weight = match self {
+            Self::Markdown => look::STRONG,
+            Self::Thinking => inherited,
+        };
+        let style = style.with_strong(HighlightStyle { font_weight: Some(weight), ..HighlightStyle::default() });
         match self {
-            Self::Markdown => {
-                let strong = HighlightStyle { font_weight: Some(look::STRONG), ..HighlightStyle::default() };
-                style.with_strong(strong).with_heading(|_| StyleRefinement::default().font_weight(look::STRONG))
-            }
-            Self::Thinking => style.with_strong(HighlightStyle::default()),
+            Self::Markdown => style.with_heading(|_| StyleRefinement::default().font_weight(look::STRONG)),
+            Self::Thinking => style,
         }
     }
 }
@@ -52,7 +55,7 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use gpui_kit::base::TextViewStyle;
-    use gpui_kit::{FontWeight, Overflow, WhiteSpace};
+    use gpui_kit::{FontWeight, HighlightStyle, Overflow, WhiteSpace};
     use look::{Space, Width};
 
     use super::Style;
@@ -61,7 +64,7 @@ mod tests {
     fn tables_wrap_and_scroll_at_every_width() {
         for width in Width::ALL {
             for kind in [Style::Markdown, Style::Thinking] {
-                let style = kind.styled(TextViewStyle::default(), width);
+                let style = kind.styled(TextViewStyle::default(), width, FontWeight::NORMAL);
                 assert_eq!(style.table().overflow.x, Some(Overflow::Scroll));
                 let cell = style.table_cell();
                 assert_ne!(cell.text.white_space, Some(WhiteSpace::Nowrap));
@@ -74,9 +77,10 @@ mod tests {
 
     #[test]
     fn what_the_agent_marks_strong_and_its_headings_are_semibold() {
-        let style = Style::Markdown.styled(TextViewStyle::default(), Width::Wide);
+        let style = Style::Markdown.styled(TextViewStyle::default(), Width::Wide, FontWeight::NORMAL);
 
-        assert_eq!(style.strong().font_weight, Some(FontWeight::SEMIBOLD));
+        let strong = HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), ..HighlightStyle::default() };
+        assert!(style == style.clone().with_strong(strong));
         for level in 1..=6 {
             assert_eq!(style.heading(level).text.font_weight, Some(FontWeight::SEMIBOLD), "a heading of level {level}");
         }
@@ -86,8 +90,11 @@ mod tests {
     fn inline_code_paragraphs_a_lists_items_and_headings_are_as_look_has_them() {
         for kind in [Style::Markdown, Style::Thinking] {
             let given = TextViewStyle::default().with_inline_code_scale(1.0).with_list_item_gap(1.0);
-            let style =
-                kind.styled(given.with_paragraph_gap(gpui_kit::rems(1.0)).with_heading_scales([1.0; 6]), Width::Wide);
+            let style = kind.styled(
+                given.with_paragraph_gap(gpui_kit::rems(1.0)).with_heading_scales([1.0; 6]),
+                Width::Wide,
+                FontWeight::NORMAL,
+            );
 
             let drawn = (style.inline_code_scale(), style.paragraph_gap(), style.list_item_gap());
             assert_eq!(drawn, (look::INLINE_CODE, look::PARAGRAPH_GAP, look::LIST_ITEM_GAP));
@@ -98,8 +105,10 @@ mod tests {
 
     #[test]
     fn a_thought_keeps_the_weight_around_it_where_it_asks_for_bold() {
-        let style = Style::Thinking.styled(TextViewStyle::default(), Width::Wide);
-
-        assert_eq!(style.strong().font_weight, None);
+        for inherited in [FontWeight::NORMAL, FontWeight::MEDIUM] {
+            let style = Style::Thinking.styled(TextViewStyle::default(), Width::Wide, inherited);
+            let strong = HighlightStyle { font_weight: Some(inherited), ..HighlightStyle::default() };
+            assert!(style == style.clone().with_strong(strong));
+        }
     }
 }

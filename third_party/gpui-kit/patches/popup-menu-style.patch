@@ -50,11 +50,11 @@ index 6e6c468..5160def 100644
                  // element before registering its group, and that fallback keeps
                  // the pointer's item lit after a key moves the highlight away.
 diff --git a/crates/component/src/menu/mod.rs b/crates/component/src/menu/mod.rs
-index a693ede..d14eed4 100644
+index f479049..6dddd06 100644
 --- a/crates/component/src/menu/mod.rs
 +++ b/crates/component/src/menu/mod.rs
 @@ -11,7 +11,7 @@ pub use context_menu::{ContextMenu, ContextMenuExt, ContextMenuState, ShowContex
- pub(crate) use context_menu::{KeyboardTrigger, open_from_keyboard};
+ pub(crate) use context_menu::{KeyboardTrigger, open_at_position, open_from_keyboard};
  pub use dropdown_menu::DropdownMenu;
  pub(crate) use menu_item::MenuItemElement;
 -pub use popup_menu::{PopupMenu, PopupMenuItem};
@@ -63,10 +63,10 @@ index a693ede..d14eed4 100644
  pub(crate) fn init(cx: &mut App) {
      app_menu_bar::init(cx);
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index 235aa01..e65bcf8 100644
+index d342409..2e44260 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
-@@ -7,11 +7,11 @@ use crate::scroll::ScrollableElement;
+@@ -8,11 +8,11 @@ use crate::styled::concentric_radius;
  use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
  use crate::{Side, Size, kbd::Kbd};
  use gpui::{
@@ -81,9 +81,9 @@ index 235aa01..e65bcf8 100644
 +    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, anchored,
 +    canvas, deferred, div, prelude::FluentBuilder, px, rems,
  };
- use gpui::{ClickEvent, Half, MouseDownEvent, OwnedMenuItem, Point, Subscription};
+ use gpui::{ClickEvent, MouseDownEvent, OwnedMenuItem, Point, Subscription};
  use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
-@@ -21,6 +21,57 @@ use std::rc::Rc;
+@@ -22,6 +22,57 @@ use std::rc::Rc;
  
  const CONTEXT: &str = "PopupMenu";
  
@@ -141,7 +141,7 @@ index 235aa01..e65bcf8 100644
  /// How many frames a newly opened scrollable menu waits for its items to be
  /// measured before it gives up scrolling to the checked item.
  const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
-@@ -402,7 +453,11 @@ pub struct PopupMenu {
+@@ -409,7 +460,11 @@ pub struct PopupMenu {
  
  impl PopupMenu {
      pub(crate) fn new(cx: &mut App) -> Self {
@@ -154,7 +154,7 @@ index 235aa01..e65bcf8 100644
      }
  
      /// A menu focused through `focus_handle` rather than a handle of its own.
-@@ -1337,6 +1392,7 @@ impl PopupMenu {
+@@ -1361,6 +1416,7 @@ impl PopupMenu {
          has_icon: bool,
          checked: bool,
          icon: Option<Icon>,
@@ -162,7 +162,7 @@ index 235aa01..e65bcf8 100644
          _: &mut Window,
          _: &mut Context<Self>,
      ) -> Option<impl IntoElement> {
-@@ -1345,13 +1401,17 @@ impl PopupMenu {
+@@ -1369,13 +1425,17 @@ impl PopupMenu {
          }
  
          let icon = if let Some(icon) = icon {
@@ -181,7 +181,7 @@ index 235aa01..e65bcf8 100644
          Some(item_icon(icon))
      }
  
-@@ -1359,14 +1419,16 @@ impl PopupMenu {
+@@ -1383,14 +1443,16 @@ impl PopupMenu {
          &self,
          ix: usize,
          item: &PopupMenuItem,
@@ -200,18 +200,15 @@ index 235aa01..e65bcf8 100644
          } else {
              None
          };
-@@ -1378,18 +1440,34 @@ impl PopupMenu {
+@@ -1402,18 +1464,31 @@ impl PopupMenu {
          let is_submenu = matches!(item, PopupMenuItem::Submenu { .. });
          let clickable = item.is_clickable();
  
--        let (item_height, radius) = match self.size {
--            Size::Small => (rems(1.25), options.radius.half()),
--            _ => (rems(1.625), options.radius),
+-        let item_height = match self.size {
+-            Size::Small => rems(1.25),
+-            _ => rems(1.625),
 +        let (item_height, radius): (Pixels, Pixels) = match self.size {
-+            Size::Small => (
-+                rems(1.25).to_pixels(window.rem_size()),
-+                options.radius.half(),
-+            ),
++            Size::Small => (rems(1.25).to_pixels(window.rem_size()), options.radius),
 +            _ => (
 +                style
 +                    .item_height
@@ -228,24 +225,41 @@ index 235aa01..e65bcf8 100644
              .text_sm()
              .py_0()
 -            .px(INNER_PADDING)
+-            .rounded(options.radius)
 +            .map(|this| match style.item_padding {
 +                Some(padding) => this.px(padding),
 +                None => this.px(INNER_PADDING),
 +            })
 +            .gap_x(item_gap)
-             .rounded(radius)
++            .rounded(radius)
              .items_center()
 +            .hover_background(style.hover)
              .selected(selected)
              .on_hover(cx.listener(move |this, hovered, window, cx| {
                  // A disabled row is not an interaction target: selecting it
-@@ -1437,22 +1515,40 @@ impl PopupMenu {
+@@ -1457,32 +1532,49 @@ impl PopupMenu {
+             );
+ 
+         match item {
+-            // A 2px row drawing a 1px line along its bottom. Square, so the
+-            // line does not depend on the menu radius: a border as tall as its
+-            // row is drawn whole without rounded corners, and only its lower
+-            // half with them. A scroll container shrinks rows that allow it.
++            // An explicit separator takes only the height of its border.
++            // The default draws a square 1px line in a 2px row.
+             PopupMenuItem::Separator => this
                  .presentational()
-                 .h_auto()
+-                .h(px(2.))
++                .map(|this| match style.separator_width {
++                    Some(width) => this.h_auto().border_b(width),
++                    None => this.h(px(2.)).rounded_none().border_b_1(),
++                })
+                 .flex_shrink_0()
                  .p_0()
 -                .my_0p5()
 -                .mx_neg_1()
--                .border_b(px(2.))
+-                .rounded_none()
+-                .border_b_1()
 +                .map(|this| match style.separator_margin {
 +                    Some(margin) => this.my(margin),
 +                    None => this.my_0p5(),
@@ -254,7 +268,6 @@ index 235aa01..e65bcf8 100644
 +                    Some(overhang) => this.mx(-overhang),
 +                    None => this.mx_neg_1(),
 +                })
-+                .border_b(style.separator_width.unwrap_or(px(2.)))
                  .border_color(cx.theme().border)
                  .disabled(true),
 -            PopupMenuItem::Label(label) => {
@@ -289,7 +302,7 @@ index 235aa01..e65bcf8 100644
              PopupMenuItem::ElementItem {
                  render,
                  icon,
-@@ -1474,13 +1570,17 @@ impl PopupMenu {
+@@ -1504,13 +1596,17 @@ impl PopupMenu {
                      h_flex()
                          .flex_row_dir(cx)
                          .flex_1()
@@ -308,7 +321,7 @@ index 235aa01..e65bcf8 100644
                              window,
                              cx,
                          ))
-@@ -1515,11 +1615,12 @@ impl PopupMenu {
+@@ -1545,11 +1641,12 @@ impl PopupMenu {
                  .disabled(*disabled)
                  .danger(*danger)
                  .h(item_height)
@@ -322,7 +335,7 @@ index 235aa01..e65bcf8 100644
                      window,
                      cx,
                  ))
-@@ -1542,7 +1643,6 @@ impl PopupMenu {
+@@ -1572,7 +1669,6 @@ impl PopupMenu {
                                      .child(label.clone()),
                              )
                          })
@@ -330,7 +343,7 @@ index 235aa01..e65bcf8 100644
                          .when(show_link_icon, |this| {
                              this.child(
                                  h_flex()
-@@ -1562,13 +1662,24 @@ impl PopupMenu {
+@@ -1592,13 +1688,24 @@ impl PopupMenu {
                                      )
                                      .child(
                                          Icon::new(IconName::ExternalLink)
@@ -357,7 +370,7 @@ index 235aa01..e65bcf8 100644
                  )
              }
              PopupMenuItem::Submenu {
-@@ -1591,11 +1702,12 @@ impl PopupMenu {
+@@ -1621,11 +1728,12 @@ impl PopupMenu {
                          .min_h(item_height)
                          .size_full()
                          .items_center()
@@ -371,7 +384,7 @@ index 235aa01..e65bcf8 100644
                              window,
                              cx,
                          ))
-@@ -1625,7 +1737,7 @@ impl PopupMenu {
+@@ -1655,7 +1763,7 @@ impl PopupMenu {
                                      } else {
                                          IconName::ChevronRight
                                      })
@@ -380,7 +393,7 @@ index 235aa01..e65bcf8 100644
                                      .flex_shrink_0()
                                      .text_color(cx.theme().muted_foreground),
                                  ),
-@@ -1685,11 +1797,12 @@ impl Focusable for PopupMenu {
+@@ -1715,11 +1823,12 @@ impl Focusable for PopupMenu {
      }
  }
  
@@ -394,15 +407,15 @@ index 235aa01..e65bcf8 100644
  }
  
  fn danger_text_color(danger: bool, disabled: bool, theme: &crate::Theme) -> Option<gpui::Hsla> {
-@@ -1761,6 +1874,7 @@ impl Render for PopupMenu {
-             has_left_icon,
+@@ -1798,6 +1907,7 @@ impl Render for PopupMenu {
              check_side: self.check_side,
-             radius: cx.theme().radius.min(px(8.)),
+             // Rows sit the items list's `p_1` inside the popup's corners.
+             radius: concentric_radius(cx.theme().radius, rems(0.25).to_pixels(window.rem_size())),
 +            style: PopupMenuStyle::current(cx),
          };
  
          v_flex()
-@@ -1780,14 +1894,27 @@ impl Render for PopupMenu {
+@@ -1820,14 +1930,27 @@ impl Render for PopupMenu {
              .on_action(cx.listener(Self::dismiss))
              .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
              .popover_style(cx)
@@ -432,7 +445,7 @@ index 235aa01..e65bcf8 100644
                      .min_w(rems(8.))
                      .when_some(self.min_width, |this, min_width| this.min_w(min_width))
                      .map(|this| match self.max_width {
-@@ -1810,7 +1937,7 @@ impl Render for PopupMenu {
+@@ -1850,7 +1973,7 @@ impl Render for PopupMenu {
                                  if is_menu_item {
                                      position += 1;
                                  }

@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/kbd.rs b/crates/component/src/kbd.rs
-index 8caffd9..9cfc61d 100644
+index 7f40ad8..1358eb5 100644
 --- a/crates/component/src/kbd.rs
 +++ b/crates/component/src/kbd.rs
 @@ -60,6 +60,11 @@ impl Kbd {
@@ -15,7 +15,7 @@ index 8caffd9..9cfc61d 100644
          self.appearance = appearance;
          self
 diff --git a/crates/component/src/tooltip.rs b/crates/component/src/tooltip.rs
-index ff43017..d76b4fb 100644
+index ff952ec..a9633f6 100644
 --- a/crates/component/src/tooltip.rs
 +++ b/crates/component/src/tooltip.rs
 @@ -7,9 +7,9 @@ use std::{

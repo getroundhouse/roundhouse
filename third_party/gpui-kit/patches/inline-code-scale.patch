@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 8411a5e..32593c4 100644
+index 8ce5bd1..51e1d73 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3189,9 +3189,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
+@@ -3235,9 +3235,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
              highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
          }
      }
@@ -15,7 +15,7 @@ index 8411a5e..32593c4 100644
          (false, Some(_)) => Some(0.75),
          (false, None) => None,
      };
-@@ -5084,6 +5085,14 @@ mod tests {
+@@ -5043,6 +5044,14 @@ mod tests {
                  ..Default::default()
              };
              let measured = paragraph.inline_highlights(&context, cx);
@@ -31,20 +31,20 @@ index 8411a5e..32593c4 100644
              assert_eq!(text.as_ref(), "a中😀文b");
              assert_eq!(links, vec![(8..12, link)]);
 diff --git a/crates/base/src/text/style.rs b/crates/base/src/text/style.rs
-index 4565045..dbfdeaa 100644
+index da597e8..f7ddc18 100644
 --- a/crates/base/src/text/style.rs
 +++ b/crates/base/src/text/style.rs
-@@ -28,6 +28,7 @@ pub struct TextViewStyle {
+@@ -27,6 +27,7 @@ pub struct TextViewStyle {
+     table_head: StyleRefinement,
      table_cell: StyleRefinement,
-     strong: HighlightStyle,
      inline_code: HighlightStyle,
 +    inline_code_scale: f32,
      /// Explicit inline code refinements, applied after theme and surface colors.
      inline_code_style: StyleRefinement,
      /// Explicit list marker refinements, applied after theme and surface colors.
-@@ -62,6 +63,7 @@ impl PartialEq for TextViewStyle {
+@@ -64,6 +65,7 @@ impl PartialEq for TextViewStyle {
+             && self.table_head == other.table_head
              && self.table_cell == other.table_cell
-             && self.strong == other.strong
              && self.inline_code == other.inline_code
 +            && self.inline_code_scale == other.inline_code_scale
              && self.inline_code_style == other.inline_code_style
@@ -58,7 +58,7 @@ index 4565045..dbfdeaa 100644
              inline_code_style: StyleRefinement::default(),
              list_style: StyleRefinement::default(),
              blockquote_style: StyleRefinement::default(),
-@@ -217,6 +220,17 @@ impl TextViewStyle {
+@@ -227,6 +230,17 @@ impl TextViewStyle {
          self
      }
  
@@ -76,7 +76,7 @@ index 4565045..dbfdeaa 100644
      /// Overrides inline code typography and its box presentation.
      ///
      /// Supports font family, size, features, fallbacks, weight, style, color, underline and
-@@ -391,6 +405,11 @@ impl TextViewStyle {
+@@ -415,6 +429,11 @@ impl TextViewStyle {
          self.inline_code
      }
  
@@ -88,7 +88,7 @@ index 4565045..dbfdeaa 100644
      /// Explicit inline code typography and box refinements.
      pub fn inline_code_style(&self) -> &StyleRefinement {
          &self.inline_code_style
-@@ -676,6 +695,31 @@ mod tests {
+@@ -705,6 +724,31 @@ mod tests {
          );
      }
  

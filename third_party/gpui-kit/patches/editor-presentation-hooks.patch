@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index daf3b72..2e051af 100644
+index fed5219..10c4978 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -1354,7 +1354,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1393,7 +1393,9 @@ impl<M: InputModeKind> InputBaseState<M> {
      }
  
      /// Set presentation padding for multi-line text and its scrollbar layout.

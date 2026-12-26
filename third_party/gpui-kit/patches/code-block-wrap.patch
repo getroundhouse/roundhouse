@@ -37,19 +37,19 @@ index 3a9ed1c..4f0be19 100644
      pub fn with_image_source<F>(mut self, resolver: F) -> Self
      where
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 62eb69e..8411a5e 100644
+index 61d833c..8ce5bd1 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -10,7 +10,7 @@ use gpui::{
+@@ -9,7 +9,7 @@ use gpui::{
+     AnyElement, App, Axis, Bounds, DefiniteLength, Div, Element, ElementId, FontStyle, FontWeight,
      GlobalElementId, HighlightStyle, Hsla, Image, ImageFormat, ImageSource, InspectorElementId,
-     InteractiveElement as _, IntoElement, IsZero as _, LayoutId, ObjectFit, Overflow,
-     ParentElement, Pixels, Point, Refineable as _, Rems, ScrollHandle, SharedString, SharedUri,
--    StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextAlign,
-+    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, StyledImage as _, TextAlign,
-     TextStyleRefinement, WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative,
-     rems,
+     InteractiveElement as _, IntoElement, IsZero as _, LayoutId, Overflow, ParentElement, Pixels,
+-    Point, Refineable as _, Rems, ScrollHandle, SharedString, SharedUri,
++    Point, Refineable as _, Rems, ScrollHandle, SharedString, SharedUri, Stateful,
+     StatefulInteractiveElement, StyleRefinement, Styled, TextAlign, TextStyleRefinement,
+     WhiteSpace, Window, div, img, prelude::FluentBuilder as _, px, relative, rems,
  };
-@@ -20,8 +20,9 @@ use crate::{
+@@ -19,8 +19,9 @@ use crate::{
      GlobalState, ScrollableMask, Scrollbar, StyledExt, h_flex,
      scrollable_mask::horizontal_scroll_area,
      text::{
@@ -59,20 +59,20 @@ index 62eb69e..8411a5e 100644
 +        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TaskToggleEvent,
 +        TaskToggleHandlerFn,
          document::{NodeRenderOptions, PrevBlock, flow_position},
-         hit_test::PaintedImage,
          inline::{
-@@ -2943,7 +2944,7 @@ impl CodeBlock {
-             // `gpui::list` doesn't scroll on the same event. Mask, scrollbar
-             // and actions are siblings of the scrolled block, so they stay
-             // pinned to the viewport instead of moving with the code.
+             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
+@@ -2980,7 +2981,7 @@ impl CodeBlock {
+             // around it. The horizontal mask scrolls it on horizontal deltas
+             // only (shift and a wheel give those), as it does a table.
+             let block = block.id("scroll").track_scroll(&scroll_handle);
 -            div()
 +            let drawn = div()
                  .id(id.clone())
                  .when(actions.is_some(), |this| this.group(CODE_BLOCK_GROUP))
                  .w_full()
-@@ -2958,17 +2959,21 @@ impl CodeBlock {
-                         .child(Scrollbar::vertical(&scroll_handle)),
-                 )
+@@ -3006,17 +3007,21 @@ impl CodeBlock {
+                         )
+                 })
                  .children(actions)
 -                .children(lang_label)
 -                .into_any_element()
@@ -102,7 +102,7 @@ index 62eb69e..8411a5e 100644
              }
          };
  
-@@ -2983,6 +2988,21 @@ impl CodeBlock {
+@@ -3031,6 +3036,21 @@ impl CodeBlock {
      }
  }
  
@@ -124,7 +124,7 @@ index 62eb69e..8411a5e 100644
  /// A context for rendering nodes, contains link references.
  #[derive(Default, Clone)]
  pub(crate) struct NodeContext {
-@@ -2994,6 +3014,7 @@ pub(crate) struct NodeContext {
+@@ -3042,6 +3062,7 @@ pub(crate) struct NodeContext {
      pub(crate) footnotes: super::format::markdown::Footnotes,
      pub(crate) style: Arc<TextViewStyle>,
      pub(crate) code_block_actions: Option<Arc<CodeBlockActionsFn>>,
@@ -133,10 +133,10 @@ index 62eb69e..8411a5e 100644
      pub(crate) table_actions: Option<Arc<TableActionsFn>>,
      pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 61f5192..50f410f 100644
+index d09b276..bf774b4 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1414,6 +1414,8 @@ impl Render for TextViewState {
+@@ -1454,6 +1454,8 @@ impl Render for TextViewState {
              footnotes: Default::default(),
              style: self.text_view_style.clone(),
              code_block_actions: self.code_block_actions.clone(),
@@ -146,7 +146,7 @@ index 61f5192..50f410f 100644
              table_actions: self.table_actions.clone(),
              link_click_handler: self.link_click_handler.clone(),
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 9194ecd..6dbebe0 100644
+index 5470a2a..6d96746 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
 @@ -2,8 +2,8 @@ use std::{ops::Range, rc::Rc, sync::Arc};
@@ -172,7 +172,7 @@ index 9194ecd..6dbebe0 100644
      dyn Fn(&CodeBlock) -> Vec<(Range<usize>, gpui::HighlightStyle)> + Send + Sync;
  
 diff --git a/crates/base/tests/text_host.rs b/crates/base/tests/text_host.rs
-index 5d4fcab..6d791dd 100644
+index 55ca949..c07a94b 100644
 --- a/crates/base/tests/text_host.rs
 +++ b/crates/base/tests/text_host.rs
 @@ -7,8 +7,8 @@ use std::sync::{

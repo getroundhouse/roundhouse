@@ -1,7 +1,7 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use gpui::{FontWeight, HighlightStyle, Hsla, Rems, StyleRefinement, rems};
+use gpui::{HighlightStyle, Hsla, Rems, SharedString, StyleRefinement, rems};
 
 use crate::ColorTokens;
 
@@ -29,7 +29,6 @@ pub struct TextViewStyle {
     table: StyleRefinement,
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
-    strong: HighlightStyle,
     inline_code: HighlightStyle,
     inline_code_scale: f32,
     /// Explicit inline code refinements, applied after theme and surface colors.
@@ -38,6 +37,8 @@ pub struct TextViewStyle {
     list_style: StyleRefinement,
     /// Explicit blockquote refinements, applied after theme and surface colors.
     blockquote_style: StyleRefinement,
+    /// Refinements of custom block containers, by plugin node name.
+    block_styles: Arc<HashMap<SharedString, StyleRefinement>>,
     /// The table body background, or the theme surface when `None`. Only
     /// [`Self::on_text_color`] sets it, to let a table on an inverted surface
     /// show that surface.
@@ -46,6 +47,8 @@ pub struct TextViewStyle {
     /// when `None`.
     table_row_hover: Option<Hsla>,
     is_dark: bool,
+    /// The highlight of strong (`**bold**`) runs, layered over bold weight.
+    strong: HighlightStyle,
 }
 
 impl PartialEq for TextViewStyle {
@@ -66,15 +69,16 @@ impl PartialEq for TextViewStyle {
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
-            && self.strong == other.strong
             && self.inline_code == other.inline_code
             && self.inline_code_scale == other.inline_code_scale
             && self.inline_code_style == other.inline_code_style
             && self.list_style == other.list_style
             && self.blockquote_style == other.blockquote_style
+            && self.block_styles == other.block_styles
             && self.table_background == other.table_background
             && self.table_row_hover == other.table_row_hover
             && self.is_dark == other.is_dark
+            && self.strong == other.strong
     }
 }
 
@@ -115,10 +119,6 @@ impl TextViewStyle {
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
-            strong: HighlightStyle {
-                font_weight: Some(FontWeight::BOLD),
-                ..Default::default()
-            },
             inline_code: HighlightStyle {
                 background_color: Some(colors.accent),
                 ..Default::default()
@@ -127,10 +127,27 @@ impl TextViewStyle {
             inline_code_style: StyleRefinement::default(),
             list_style: StyleRefinement::default(),
             blockquote_style: StyleRefinement::default(),
+            block_styles: Arc::default(),
             table_background: None,
             table_row_hover: None,
             is_dark,
+            strong: HighlightStyle::default(),
         }
+    }
+
+    /// Sets the highlight style for strong (`**bold**`) runs, applied over
+    /// the bold weight, e.g. a brighter color over a muted body.
+    ///
+    /// Inline code, highlight marks, and links are applied after it, so
+    /// `**[link](..)**` keeps the link color.
+    pub fn with_strong(mut self, style: HighlightStyle) -> Self {
+        self.strong = style;
+        self
+    }
+
+    /// The highlight style of strong runs.
+    pub(crate) fn strong_highlight(&self) -> HighlightStyle {
+        self.strong
     }
 
     /// Sets the default body-text color.
@@ -215,21 +232,14 @@ impl TextViewStyle {
     /// scroll long code inside the block: it gets its own scrollbar, and wheel
     /// input over it no longer scrolls an ancestor list until the code reaches
     /// its edge.
+    ///
+    /// Set `overflow.x` to `Overflow::Scroll` together with `whitespace_nowrap`
+    /// to keep long lines whole and scroll them sideways. Only horizontal
+    /// deltas (a trackpad, or shift and a wheel) scroll the block; a plain
+    /// wheel keeps scrolling the view around it. A block whose code fits does
+    /// not scroll at all.
     pub fn with_code_block(mut self, style: StyleRefinement) -> Self {
         self.code_block = style;
-        self
-    }
-
-    /// Sets the highlight style for strong emphasis, which defaults to bold.
-    /// This replaces the default highlight rather than refining it, so callers
-    /// can choose another weight, color, or decoration. Italic, strikethrough,
-    /// underline, inline-code, explicit highlight and link marks are applied
-    /// afterward and keep their usual precedence.
-    ///
-    /// An empty style makes strong emphasis inherit the surrounding text's
-    /// appearance without changing the document's marks or other formatting.
-    pub fn with_strong(mut self, style: HighlightStyle) -> Self {
-        self.strong = style;
         self
     }
 
@@ -303,6 +313,25 @@ impl TextViewStyle {
     /// defaults, and explicit refinements also take precedence on inverted surfaces.
     pub fn with_blockquote_style(mut self, style: StyleRefinement) -> Self {
         self.blockquote_style = style;
+        self
+    }
+
+    /// Refines the container of custom blocks named `name`, the
+    /// [`MarkdownNode`](super::MarkdownNode) name a block plugin produces.
+    ///
+    /// Applied after the container's default: a bottom padding of the
+    /// paragraph gap, or none when nothing follows the block. Padding sets
+    /// the space around the block (`pb_0()` removes the gap below it);
+    /// background, border and corner radii style the box around the plugin's
+    /// content. A block that draws nothing takes no gap without any
+    /// refinement. Calling this again for the same name replaces the earlier
+    /// refinement.
+    pub fn with_block_style(
+        mut self,
+        name: impl Into<SharedString>,
+        style: StyleRefinement,
+    ) -> Self {
+        Arc::make_mut(&mut self.block_styles).insert(name.into(), style);
         self
     }
 
@@ -432,11 +461,6 @@ impl TextViewStyle {
         self.table_row_hover
     }
 
-    /// The highlight style for strong emphasis.
-    pub fn strong(&self) -> HighlightStyle {
-        self.strong
-    }
-
     /// The highlight style for inline code, before the code-background
     /// fallback in [`Self::inline_code_highlight`] applies.
     pub fn inline_code(&self) -> HighlightStyle {
@@ -466,6 +490,12 @@ impl TextViewStyle {
     /// Explicit blockquote refinements.
     pub fn blockquote_style(&self) -> &StyleRefinement {
         &self.blockquote_style
+    }
+
+    /// The refinement of custom blocks named `name`, if one was set with
+    /// [`Self::with_block_style`].
+    pub fn block_style(&self, name: &str) -> Option<&StyleRefinement> {
+        self.block_styles.get(name)
     }
 
     /// Whether content-specific assets should use their dark variant.
@@ -611,7 +641,6 @@ mod tests {
         assert!(base != base.clone().with_table_row_hover(gpui::red()));
 
         assert!(base != base.clone().with_dark(true));
-        assert!(base != base.clone().with_strong(HighlightStyle::default()));
         assert!(
             base != base
                 .clone()
