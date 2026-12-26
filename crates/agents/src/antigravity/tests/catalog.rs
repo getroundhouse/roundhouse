@@ -152,14 +152,16 @@ async fn cancel_during(command: &str) {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let pid_file = dir.path().join("agy.pid");
-    let body = if command == "acp" {
-        format!(
-            "if [ \"$1\" = login ]; then\n  printf 'Signed in as dev@example.com (Google OAuth).\\n'\n  exit 0\nfi\n[ \"$1\" = acp ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60",
-            pid_file.display()
-        )
-    } else {
-        format!("[ \"$1\" = {command} ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display())
-    };
+    let wait = crate::testing::wait_for_cancellation(&pid_file);
+    let body = format!(
+        r#"if [ "$1" = "{command}" ]; then
+  {wait}
+elif [ "$1" = login ]; then
+  printf 'Signed in as dev@example.com (Google OAuth).\n'
+else
+  exit 1
+fi"#
+    );
     let script = write_script(dir.path(), &body);
 
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -182,7 +184,7 @@ async fn cancel_during(command: &str) {
     let _ = tx.send(());
     let outcome = task.await.unwrap();
     assert!(outcome.is_err(), "cancelled future should return Err(())");
-    assert!(!process::group_running(pid), "CLI process group must have exited before returning");
+    assert!(!process::group_running(pid), "agy {command} process group must have exited before returning");
 }
 
 #[cfg(unix)]

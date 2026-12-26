@@ -6,6 +6,18 @@ use protocol::prompt::Prompt;
 
 use crate::{AgentError, AgentProcess};
 
+/// A shell script that records its PID and blocks until signalled. On macOS, cancelling during an
+/// `exec` can leave the group visible to `kill` after reaping, so the shell waits on a pipe itself.
+#[cfg(unix)]
+pub fn wait_for_cancellation(pid_file: &std::path::Path) -> String {
+    let pid = crate::conformance::quoted(pid_file);
+    format!(
+        r#"mkfifo {pid}.pipe || exit 1
+printf '%s\n' "$$" > {pid}
+read -r line < {pid}.pipe"#
+    )
+}
+
 /// An agent whose process can exit while the worker still holds its handle and has yet to forward the exit.
 #[derive(Default)]
 pub struct Process {
