@@ -96,6 +96,32 @@
     },
     {
       description: [
+        'GPUI uses the older parking_lot, usvg and windows, and most other crates the older windows-sys. Taking a newer',
+        'one alone would ship two copies, and two copies of usvg could read one picture differently. They wait on the',
+        'dashboard until the rest moves.',
+      ],
+      matchManagers: ['cargo'],
+      matchPackageNames: [
+        'parking_lot',
+        'usvg',
+        'windows',
+        'windows-sys',
+      ],
+      matchIsBreaking: true,
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: [
+        "microsandbox's sqlx needs a libsqlite3-sys older than rusqlite 0.44's, and Cargo allows one per build. It waits on",
+        'the dashboard until sqlx takes the newer one.',
+      ],
+      matchManagers: ['cargo'],
+      matchPackageNames: ['rusqlite'],
+      matchIsBreaking: true,
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: [
         'tools/third-party-sync moves gpui-kit to the version of our copy of it, and gpui_platform_apple to the GPUI the kit',
         'pins, which may not be its newest. gpui_platform_ios has to be on that GPUI too, and moves when its copy in',
         'third_party/ is replaced with that release. So Renovate leaves all three alone in Cargo.toml.',
@@ -387,6 +413,15 @@
       matchDepNames: ['numpy'],
       matchCurrentValue: '/^</',
       enabled: false,
+    },
+    {
+      description: [
+        'PyTorch 2.16 removes torch.jit, which NeMo 3.1.0 and our Core ML export both call. Move it once NeMo and Core ML',
+        'Tools work without it.',
+      ],
+      matchFileNames: ['tools/nemotron-export/**'],
+      matchDepNames: ['torch'],
+      allowedVersions: '<2.16',
     },
     {
       description: 'Keep the export tools together except for ONNX Runtime, which moves with the app.',
