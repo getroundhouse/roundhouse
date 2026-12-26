@@ -10,8 +10,8 @@ use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, LineCounts, SessionStatus,
-    WorkspaceId, WorktreeFiles,
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, LineCounts, Observed,
+    SessionStatus, WorkspaceId, WorktreeFiles,
 };
 use test_hub::TestHub;
 
@@ -96,6 +96,10 @@ pub(crate) fn browsing_on_a_hub_with(
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
+    // It comes apart from the workspace. One that came with a file open would have the file read once more.
+    ui.wait("what the workspace changes", |ui| {
+        matches!(ui.view().records().workspace_changes(&showing), Some(Observed::Current { .. }))
+    });
     show_all_files(&mut ui);
     (hub, ui, workspaces.into_iter().find(|w| *w != showing).unwrap())
 }
