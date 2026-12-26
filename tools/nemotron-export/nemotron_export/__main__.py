@@ -1,6 +1,7 @@
 """`nemotron-export export`, `check`, `sweep` and `publish`, as the README says."""
 
 import argparse
+import os
 import pathlib
 
 from . import checkpoint
@@ -11,6 +12,10 @@ RUNTIMES = ["onnx", "coreml"]
 
 
 def main() -> None:
+    # NeMo can import ONNX Runtime before the export does. The API opt-out misses its startup event.
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    if os.name == "nt":
+        os.environ["ORT_RUNNING_UNIT_TESTS"] = "1"
     parser = argparse.ArgumentParser(prog="nemotron-export", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     default_out = checkpoint.CACHE / "out"

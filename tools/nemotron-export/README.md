@@ -34,9 +34,9 @@ uv run --group publish python -m nemotron_export publish
 **NeMo** must be at least 3.1.0 so its pointwise layers trace as matrix multiplies, which the ONNX exporter quantizes to 8 bits. [pyproject.toml](pyproject.toml) pins the version.
 
 **ONNX Runtime** in [pyproject.toml](pyproject.toml) matches the version [the app and speech eval use](../onnxruntime-fetch.sh).
-Renovate proposes both in one PR. Check the [Eigen source and patches](../package/onnxruntime/) against the commit in the NuGet package before updating its checksum. [The decision to ship Eigen](../../docs/decisions/onnxruntime-with-eigen.md) covers unchanged code on x64 and ARM.
+Renovate proposes both in one PR. Check the [Eigen source and patches](../package/onnxruntime/) against the commit in the NuGet package before updating its checksum. [The SSE2 fix](../../docs/decisions/onnxruntime-eigen-sse2.md) changes the code compiled on x64 without SSE4.2.
 
-Review telemetry before moving past 1.28. [Microsoft's 1.29 builds](https://github.com/microsoft/onnxruntime/blob/v1.29.0/docs/Privacy.md#disabling-telemetry) can send a startup event on Linux before an API call can disable telemetry. Setting `ORT_DISABLE_TELEMETRY=1` before loading the library prevents that.
+Check [which telemetry provider each library uses](../../docs/reference/onnxruntime.md) on every upgrade. Disable it before importing ONNX Runtime or anything that loads it, since the API misses the startup event.
 
 **Core ML Tools is 9.0,** in the `coreml` group. It holds NumPy below 2.4, since it converts one-element arrays with `int()`, which NumPy 2.4 refuses. It warns that it was tested with PyTorch only up to 2.7, and `check` is what shows the conversion is right.
 

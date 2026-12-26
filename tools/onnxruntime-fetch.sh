@@ -14,8 +14,8 @@
 set -euo pipefail
 
 # renovate: datasource=nuget depName=Microsoft.ML.OnnxRuntime
-ONNXRUNTIME_VERSION=1.28.0
-ONNXRUNTIME_SHA256=769d1d3ea8ab6cd69f737c9dd4d4462aa4ad0ccfa106eaf506efc40d7bead5db
+ONNXRUNTIME_VERSION=1.32.0
+ONNXRUNTIME_SHA256=a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db
 
 case "$(uname -s)" in
   Darwin) system=osx cache=${XDG_CACHE_HOME:-$HOME/Library/Caches} ;;

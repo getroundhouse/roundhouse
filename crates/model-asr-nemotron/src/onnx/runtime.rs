@@ -63,8 +63,15 @@ impl Runtime {
 }
 
 fn start(library: &Path) -> Result<Environment, String> {
+    if std::env::var(crate::ONNX_TELEMETRY_OPT_OUT).as_deref() != Ok("1") {
+        return Err("ONNX Runtime telemetry wasn't disabled at startup".to_string());
+    }
     let builder = ort::init_from(library).map_err(|e| format!("{} didn't load: {}", library.display(), why(&e)))?;
-    builder.with_name("model-asr-nemotron").build().map_err(|e| format!("ONNX Runtime didn't start: {e}"))
+    builder
+        .with_name("model-asr-nemotron")
+        .with_telemetry(false)
+        .build()
+        .map_err(|e| format!("ONNX Runtime didn't start: {e}"))
 }
 
 /// In the system's words, which `ort` keeps only as the source of its error for a library the system wouldn't load.

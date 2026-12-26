@@ -407,7 +407,7 @@
       groupName: 'ONNX Runtime',
       groupSlug: 'onnxruntime',
       prBodyNotes: [
-        '> [!WARNING]\n> Review telemetry and Eigen before merging. Microsoft enabled cross-platform telemetry by default in 1.29. Version 1.32.0 patches Eigen on x86, outside the decision in `docs/decisions/onnxruntime-with-eigen.md`.',
+        '> [!WARNING]\n> Verify that telemetry stays off before the first event on Windows and Linux. Check the Windows DLL still honours `ORT_RUNNING_UNIT_TESTS`, an internal switch. See `docs/reference/onnxruntime.md` and check Eigen against `docs/decisions/onnxruntime-eigen-sse2.md`.',
         'Match the NuGet and PyPI versions. Check the Eigen commit and patches at the source revision in the NuGet package and update `tools/package/onnxruntime/`. Verify `ONNXRUNTIME_SHA256` in `tools/onnxruntime-fetch.sh`, check the `ort` API feature in `Cargo.toml` and run the speech eval with `--engine onnx`.',
       ],
     },
