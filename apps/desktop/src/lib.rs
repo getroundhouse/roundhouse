@@ -224,7 +224,7 @@ pub fn open_main_window(
 pub fn start_hub_only(build: protocol::Build) -> anyhow::Result<()> {
     let paths = app::HubSource::paths()?;
     log::start(Some(&paths));
-    local_hub::Daemon::find(build)?.start_if_needed(&paths)?;
+    local_hub::Daemon::find(build, |name| std::env::var_os(name))?.start_if_needed(&paths)?;
     Ok(())
 }
 
@@ -287,7 +287,8 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
             app::client_key::start(paths);
         }
         let hub = paths.and_then(|paths| {
-            let daemon = local_hub::Daemon::find(build).context("finding the daemon next to this binary")?;
+            let daemon = local_hub::Daemon::find(build, |name| std::env::var_os(name))
+                .context("finding the daemon next to this binary")?;
             Ok(app::HubSource::local(runtime_handle, paths, daemon, build))
         });
         let opening = hub.map(|hub| {

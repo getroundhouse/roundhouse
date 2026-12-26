@@ -139,6 +139,7 @@ mod tests {
         Service {
             user: "agent".to_owned(),
             program: paths.service_current().join("roundhoused"),
+            launcher: None,
             working_dir: paths.data_dir.clone(),
             log: paths.log.clone(),
             environment: vec![(ENV_HOME, paths.data_dir.display().to_string())],

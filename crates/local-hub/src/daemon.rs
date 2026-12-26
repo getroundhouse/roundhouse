@@ -1,18 +1,18 @@
 #[cfg(any(test, feature = "testing"))]
 use std::ffi::OsStr;
 use std::ffi::OsString;
-#[cfg(windows)]
 use std::fs::File;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 
 use process::Detached;
-use protocol::paths::{DaemonFiles, Paths};
+use protocol::paths::{DaemonFiles, HUB_ONLY_ENV, Paths};
 use protocol::{Build, StampedBuild};
 
 #[cfg(any(test, feature = "testing"))]
 use crate::StartedHubs;
+use crate::launcher;
 use crate::new_copy::publish_copy;
 use crate::service::{self, Definition, Manager};
 
@@ -30,12 +30,23 @@ pub struct Daemon {
     #[cfg(any(test, feature = "testing"))]
     pub(super) started: Option<StartedHubs>,
     pub(super) service: Option<Definition>,
+    /// Whether launchd is asked to start the hub, through the launcher that ships with it, before this client starts
+    /// one directly.
+    pub(super) through_launcher: bool,
 }
 
 impl Daemon {
-    /// The daemon beside this binary, whose build is `build`.
-    pub fn find(build: Build) -> io::Result<Self> {
-        Self::beside(&std::env::current_exe()?, build)
+    /// The daemon beside this binary, whose build is `build`. launchd starts every hub the same way, so one that `env`
+    /// gives anything, such as another data directory, is started directly.
+    pub fn find(build: Build, env: impl Fn(&str) -> Option<OsString>) -> io::Result<Self> {
+        Ok(Self::beside(&std::env::current_exe()?, build)?.through_its_launcher(env))
+    }
+
+    pub(super) fn through_its_launcher(self, env: impl Fn(&str) -> Option<OsString>) -> Self {
+        let launcher = DaemonFiles::at(&self.path).launcher();
+        let ships_one = cfg!(target_os = "macos") && launcher.is_some_and(|launcher| launcher.program().is_file());
+        let through_launcher = ships_one && HUB_ONLY_ENV.iter().all(|name| env(name).is_none());
+        Self { through_launcher, ..self }
     }
 
     pub fn in_place(path: impl Into<PathBuf>) -> Self {
@@ -47,6 +58,7 @@ impl Daemon {
             #[cfg(any(test, feature = "testing"))]
             started: None,
             service: Definition::of_this_machine(),
+            through_launcher: false,
         }
     }
 
@@ -130,25 +142,45 @@ impl Daemon {
 }
 
 /// The hub outlives this client, so nothing waits for it.
-#[cfg(not(any(test, feature = "testing")))]
 pub(super) fn start_hub(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
+    if daemon.through_launcher {
+        let copy = DaemonFiles::from_program(&daemon.to_start(paths)?);
+        match launcher::start(paths, &copy) {
+            Ok(()) => return Ok(()),
+            Err(why) => note(paths, &format!("Starting the hub without its launcher: {why}"))?,
+        }
+    }
+    start_directly(paths, daemon)
+}
+
+/// In the hub's log, since the hub it's about hasn't started.
+fn note(paths: &Paths, what: &str) -> io::Result<()> {
+    writeln!(open_log(paths)?, "{what}")
+}
+
+#[cfg(not(any(test, feature = "testing")))]
+fn start_directly(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
     spawn_hub(paths, daemon).map(drop)
 }
 
 /// Starts a hub, or once the test's [`StartedHubs`] is closed, makes nothing, not even the hub's data directory, which
 /// the test may have removed.
 #[cfg(any(test, feature = "testing"))]
-pub(super) fn start_hub(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
+fn start_directly(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
     match &daemon.started {
         Some(started) => started.start(|| spawn_hub(paths, daemon)),
         None => spawn_hub(paths, daemon).map(drop),
     }
 }
 
-fn spawn_hub(paths: &Paths, daemon: &Daemon) -> io::Result<Child> {
+fn open_log(paths: &Paths) -> io::Result<File> {
     private_files::create_dir_all(&paths.data_dir)?;
     telemetry_sdk::move_aside_if_long(&paths.log);
-    let log = private_files::file_options().create(true).append(true).open(&paths.log)?;
+    private_files::file_options().create(true).append(true).open(&paths.log)
+}
+
+fn spawn_hub(paths: &Paths, daemon: &Daemon) -> io::Result<Child> {
+    let log = open_log(paths)?;
     // Whole paths, since the hub doesn't run where this client does. A bare name is looked up on `PATH` instead.
     let exe = daemon.to_start(paths)?;
     #[cfg(windows)]
@@ -174,7 +206,6 @@ fn spawn_hub(paths: &Paths, daemon: &Daemon) -> io::Result<Child> {
 /// Falls back to the copy itself, which only costs the firewall asking again whether it may listen.
 #[cfg(windows)]
 fn at_fixed_path(paths: &Paths, copy: PathBuf, mut log: &File) -> PathBuf {
-    use std::io::Write;
     match super::fixed::place(paths, &copy) {
         Ok(fixed) => fixed,
         Err(e) => {

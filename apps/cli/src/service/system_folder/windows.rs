@@ -31,6 +31,10 @@ impl SystemFolder {
         match *self {}
     }
 
+    pub(in crate::service) fn launcher(&self, _shipped: &DaemonFiles) -> anyhow::Result<Option<PathBuf>> {
+        match *self {}
+    }
+
     pub(in crate::service) fn discard(&self, _staged: &Staged) {
         match *self {}
     }

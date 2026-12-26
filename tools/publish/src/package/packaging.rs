@@ -101,8 +101,14 @@ pub(super) struct Job<'a> {
 }
 
 impl Job<'_> {
+    /// What Velopack packs. It takes a Mac's app as it is, and makes the others from the folder of programs.
+    pub(super) fn packed(&self) -> PathBuf {
+        self.staging.join(if self.plan.target.system() == System::Mac { "Roundhouse.app" } else { "bins" })
+    }
+
     pub(super) fn bins(&self) -> PathBuf {
-        self.staging.join("bins")
+        let packed = self.packed();
+        if self.plan.target.system() == System::Mac { packed.join(self.plan.desktop.program_directory) } else { packed }
     }
 
     pub(super) fn releases(&self) -> PathBuf {
@@ -112,7 +118,7 @@ impl Job<'_> {
     fn package(&self, source: &Path) -> anyhow::Result<()> {
         let target = self.plan.target;
         let bins = self.bins();
-        fs::create_dir(&bins)?;
+        fs::create_dir_all(&bins)?;
         for program in &self.plan.desktop.contents.programs {
             let input = source.join(&program.built_name);
             check_stamp(&input, self.build)?;

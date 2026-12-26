@@ -16,6 +16,7 @@ pub fn install_a_service(paths: &Paths, at: &Path) -> Definition {
     let service = Service {
         user: "ada".to_owned(),
         program: data_dir.join("service/current/roundhoused"),
+        launcher: None,
         working_dir: data_dir.clone(),
         log: paths.log.clone(),
         environment: vec![(protocol::paths::ENV_HOME, data_dir.to_string_lossy().into_owned())],

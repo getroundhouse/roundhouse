@@ -15,6 +15,7 @@ mod group;
 #[cfg(any(test, feature = "async-child"))]
 mod group_child;
 mod guard;
+mod links;
 mod os_user;
 mod piped;
 mod printed_environment;
@@ -49,6 +50,7 @@ pub use group_child::Job;
 #[cfg(any(test, feature = "async-child"))]
 pub use group_child::{GroupChild, spawn_group};
 pub use guard::GroupGuard;
+pub use links::point_link;
 pub use os_user::{HomeAndShell, home_and_shell};
 #[cfg(unix)]
 pub use os_user::{OsUser, login_shell};

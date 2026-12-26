@@ -14,7 +14,8 @@ use crate::whose_hub::{self, Typed};
 /// Before starting a missing hub, check whether this machine's service belongs to someone else.
 fn connect(runtime: &Handle, paths: &Paths) -> anyhow::Result<Connection> {
     let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
-    let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
+    let daemon =
+        Daemon::find(crate::BUILD, |name| std::env::var_os(name)).context("finding the daemon next to this binary")?;
     match local_hub::connect(runtime, paths, &daemon, cli.clone(), Starting::Never) {
         Err(ConnectError::NoneStarted) => {}
         connected => return connected.context("connecting to the hub"),

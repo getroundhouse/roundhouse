@@ -102,6 +102,13 @@ The hub is the process that runs your agents, and the app starts it when it need
 
 If it began with an update on a Mac, and trying again changes nothing, macOS may be refusing to run the hub, which the app starts from a copy of `Roundhouse Hub.app` inside it. The app goes on updating itself, so a version that fixes it arrives on its card as any other does. [Report it](#report-a-bug), with what the app and macOS each said.
 
+## An agent can't reach a device on your network
+
+On a Mac, a blocked connection fails with `No route to host`, even though the device is on and the internet works.
+
+1. In System Settings, open **Privacy & Security → Local Network** and turn on **Roundhouse Hub**. [Settings](../reference/settings.md#roundhouse-hub) says what it's for.
+2. If it's missing, ask the agent to connect again. macOS asks on the screen of the Mac the hub runs on.
+
 ## An update won't install
 
 The bottom of the sidebar says why, with the detail when you point at it. [Updates](../reference/updates.md#problems) lists what it can say.

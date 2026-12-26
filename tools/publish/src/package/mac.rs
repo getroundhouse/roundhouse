@@ -5,7 +5,8 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context as _, ensure};
-use distributions::LIBRARY;
+use distributions::{LAUNCHER, LIBRARY};
+use uuid::{Uuid, uuid};
 
 use super::packaging::{Job, check_stamp};
 use super::{archive, signing};
@@ -13,19 +14,36 @@ use crate::program::{copy, run, text, version};
 
 const HUB: &str = "Roundhouse Hub.app";
 const ICON: &str = "AppIcon.icns";
+/// Where macOS looks for a job the app registers.
+const LAUNCH_AGENT: &str = "Contents/Library/LaunchAgents/dev.getroundhouse.hub-launcher.plist";
+/// The desktop app's copy of the launcher is here because macOS can't find one inside the hub's bundle. It would then
+/// prompt with the wrong name, as `docs/reference/macos-permissions.md` says.
+const LOGIN_ITEMS: &str = "Contents/Library/LoginItems";
+
+/// The load command a Mach-O program keeps its UUID in, and its length.
+const LC_UUID: [u8; 8] = [0x1b, 0, 0, 0, 24, 0, 0, 0];
+
+/// Changing it cuts every running worker off from the local network, and asks everyone to allow the hub again.
+const LAUNCHER_UUID: Uuid = uuid!("24EDAFFF-395C-34CB-B1E4-2EB7948F7A97");
 
 pub(super) fn stage(job: &Job<'_>, source: &Path) -> anyhow::Result<()> {
     let bins = job.bins();
+    let contents = job.packed().join("Contents");
     let hub = bins.join(HUB);
+    let launcher = bins.join(LAUNCHER);
+    let launcher_app = launcher.ancestors().nth(3).context("the launcher is in no bundle")?.to_path_buf();
     let icon = job.staging.join(ICON);
+    let templates = Path::new("tools/package");
     copy(&source.join(LIBRARY), &bins.join(LIBRARY))?;
     run(Command::new("iconutil").args(["-c", "icns", "apps/desktop/icons/working.iconset", "-o"]).arg(&icon))?;
-    fs::create_dir_all(hub.join("Contents/Resources"))?;
-    copy(&icon, &hub.join("Contents/Resources").join(ICON))?;
+    for bundle in [&contents, &hub.join("Contents"), &launcher_app.join("Contents")] {
+        fs::create_dir_all(bundle.join("Resources"))?;
+        copy(&icon, &bundle.join("Resources").join(ICON))?;
+    }
     for (template, plist) in
-        [("Info.plist", job.staging.join("Info.plist")), ("Hub.Info.plist", hub.join("Contents/Info.plist"))]
+        [("Info.plist", contents.join("Info.plist")), ("Hub.Info.plist", hub.join("Contents/Info.plist"))]
     {
-        copy(&Path::new("tools/package").join(template), &plist)?;
+        copy(&templates.join(template), &plist)?;
         for (key, value) in [
             ("CFBundleShortVersionString", job.plan.version),
             ("CFBundleVersion", job.plan.version),
@@ -34,11 +52,32 @@ pub(super) fn stage(job: &Job<'_>, source: &Path) -> anyhow::Result<()> {
             run(Command::new("plutil").args(["-replace", key, "-string", value]).arg(&plist))?;
         }
     }
+    let agent = job.packed().join(LAUNCH_AGENT);
+    for file in [&launcher, &agent] {
+        fs::create_dir_all(file.parent().context("a packaged file is in no folder")?)?;
+    }
+    copy(&templates.join("hub-launcher"), &launcher)?;
+    archive::executable(&launcher)?;
+    copy(&templates.join("HubLauncher.Info.plist"), &launcher_app.join("Contents/Info.plist"))?;
+    copy(&templates.join("HubLauncher.LaunchAgent.plist"), &agent)?;
     // Even an unsigned desktop needs a sealed nested bundle. Velopack signs recursively when given an identity.
     let worker = job.plan.desktop.contents.program("worker-app")?;
-    for path in [bins.join(&worker.path), hub] {
+    for path in [&bins.join(&worker.path), &launcher_app, &hub] {
         run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(path))?;
     }
+    let found = job.packed().join(LOGIN_ITEMS).join(launcher_app.file_name().context("the launcher has no name")?);
+    run(Command::new("ditto").arg(&launcher_app).arg(found))
+}
+
+/// Signing leaves the UUID as it was, though it changes the file.
+pub(super) fn check_launcher(file: &Path) -> anyhow::Result<()> {
+    let found = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    let command = [LC_UUID.as_slice(), LAUNCHER_UUID.as_bytes()].concat();
+    ensure!(
+        memchr::memmem::find(&found, &command).is_some(),
+        "{} isn't the launcher every release ships",
+        file.display()
+    );
     Ok(())
 }
 
@@ -76,9 +115,20 @@ fn hub(job: &Job<'_>, bins: &Path) -> anyhow::Result<()> {
         arm64(&file)?;
         version(&file, program.binary, job.build)?;
     }
+    launcher(job, &bins.join(LAUNCHER))?;
     if job.signing.sign.is_some() {
         signing::check(&worker)?;
         signing::check(&path)?;
+    }
+    Ok(())
+}
+
+fn launcher(job: &Job<'_>, file: &Path) -> anyhow::Result<()> {
+    signing::identity(file, "dev.getroundhouse.hub-launcher")?;
+    arm64(file)?;
+    check_launcher(file)?;
+    if job.signing.sign.is_some() {
+        signing::check(file)?;
     }
     Ok(())
 }
@@ -89,6 +139,9 @@ fn app(job: &Job<'_>, path: &Path, bins: &Path) -> anyhow::Result<()> {
     for name in &contents.resources {
         ensure!(bins.join(name).is_file(), "missing {name}");
     }
+    let agent = path.join(LAUNCH_AGENT);
+    let starts = text(Command::new("plutil").args(["-extract", "BundleProgram", "raw"]).arg(agent))?;
+    launcher(job, &path.join(starts))?;
     for notice in distributions::NOTICES {
         ensure!(fs::read(bins.join(notice))? == fs::read(job.bins().join(notice))?, "wrong {notice}");
     }

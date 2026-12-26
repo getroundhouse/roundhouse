@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use protocol::StampedBuild;
-use protocol::paths::{DaemonFiles, cli_file};
+use protocol::paths::{DaemonFiles, LauncherFiles, cli_file};
+
+use crate::service::placing::place_folder;
 
 /// The link beside the builds to the one the command is of.
 const CURRENT: &str = "current";
@@ -79,6 +81,19 @@ impl SystemFolder {
         Ok(&self.command)
     }
 
+    /// The program launchd starts a Mac's hub through, copied here the first time from what `shipped` holds. One that's
+    /// here already stays, since every release ships the same one, and it's likely running. `None` where none ships.
+    pub(in crate::service) fn launcher(&self, shipped: &DaemonFiles) -> anyhow::Result<Option<PathBuf>> {
+        let Some(shipped) = shipped.launcher().filter(|launcher| launcher.program().is_file()) else {
+            return Ok(None);
+        };
+        let kept = LauncherFiles::in_dir(&self.builds);
+        if !kept.program().is_file() {
+            place_folder(shipped.whole(), kept.whole())?;
+        }
+        Ok(Some(kept.program()))
+    }
+
     /// Removes what staging made, for an install refused before anything else changed.
     pub(in crate::service) fn discard(&self, staged: &Staged) {
         if staged.made {
@@ -115,15 +130,16 @@ impl SystemFolder {
         }
     }
 
-    /// Older builds, and what a copy cut short left.
+    /// Older builds, and what a copy cut short left. The launcher stays.
     fn remove_all_but(&self, kept: &OsStr) -> anyhow::Result<()> {
         let reading = || format!("reading {}", self.builds.display());
+        let launcher = LauncherFiles::in_dir(&self.builds);
         for entry in std::fs::read_dir(&self.builds).with_context(reading)? {
             let entry = entry.with_context(reading)?;
-            if entry.file_name() == kept || entry.file_name() == CURRENT {
+            let path = entry.path();
+            if entry.file_name() == kept || entry.file_name() == CURRENT || path == launcher.whole() {
                 continue;
             }
-            let path = entry.path();
             let removed = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
             removed.with_context(|| format!("removing {}", path.display()))?;
         }
@@ -151,13 +167,8 @@ fn copy_build(daemon: &DaemonFiles, cli: &Path, to: &Path) -> io::Result<()> {
     process::copy_program(cli, &to.join(cli_file()))
 }
 
-/// Points the link `at` at `target` by way of a name beside it, so there's no moment without one.
 fn relink(target: &Path, at: &Path) -> anyhow::Result<()> {
-    let name = at.file_name().context("naming the link")?.to_string_lossy();
-    let linking = at.with_file_name(format!(".{name}.{}", std::process::id()));
-    let _ = std::fs::remove_file(&linking);
-    std::os::unix::fs::symlink(target, &linking).with_context(|| format!("linking {}", linking.display()))?;
-    std::fs::rename(&linking, at).with_context(|| format!("pointing {} at {}", at.display(), target.display()))
+    process::point_link(target, at).with_context(|| format!("pointing {} at {}", at.display(), target.display()))
 }
 
 #[cfg(test)]
@@ -216,6 +227,29 @@ mod tests {
 
         assert_eq!(std::fs::read_to_string(&system.command).unwrap(), "second");
         assert_eq!(names_in(&system.builds), ["0.1.9-8", "current"]);
+    }
+
+    #[test]
+    fn the_launcher_stays_as_it_was_first_placed_while_builds_come_and_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = system_in(dir.path());
+        let mut placed = Vec::new();
+        for (number, which) in [(7, "first"), (8, "second")] {
+            let (daemon, cli) = unpacked(Shipped::Bundle, dir.path(), which);
+            let shipped = daemon.launcher().unwrap();
+            process::testing::install_bundle(&cli, shipped.whole(), &shipped.program()).unwrap();
+
+            system.publish(&system.stage(&build(number), &daemon, &cli).unwrap()).unwrap();
+            placed.push(system.launcher(&daemon).unwrap().unwrap());
+        }
+        let (plain, _) = unpacked(Shipped::Program, dir.path(), "third");
+
+        assert_eq!(placed[0], placed[1]);
+        assert_eq!(std::fs::read_to_string(&placed[0]).unwrap(), "first");
+        assert_eq!(names_in(&system.builds), ["0.1.9-8", "Roundhouse Hub.app", "current"]);
+        assert_eq!(system.launcher(&plain).unwrap(), None);
+        assert!(system.remove().unwrap());
+        assert!(!system.builds.exists());
     }
 
     /// As when `hub install` is typed from the command on the PATH, or the same release is downloaded again.

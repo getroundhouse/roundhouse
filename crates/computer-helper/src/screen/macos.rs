@@ -14,9 +14,11 @@ impl Screen {
         match driver.has_accessibility().await {
             Ok(true) => {}
             Ok(false) => {
-                return Err("Roundhouse doesn't have Accessibility, which it needs to use apps. Turn it on in System \
-                            Settings, under Privacy & Security."
-                    .to_owned());
+                return Err(
+                    "macOS isn't letting agents use apps. In System Settings, under Privacy & Security, allow \
+                            Accessibility for Roundhouse Hub, or for Roundhouse if it started the hub itself."
+                        .to_owned(),
+                );
             }
             Err(e) => return Err(format!("Roundhouse couldn't check that it has Accessibility: {e}")),
         }

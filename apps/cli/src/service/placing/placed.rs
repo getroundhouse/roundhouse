@@ -52,10 +52,7 @@ pub(super) fn activate(paths: &Paths, build: &StampedBuild) -> anyhow::Result<()
         .open(&paths.log)
         .with_context(|| format!("making {}", paths.log.display()))?;
     let current = paths.service_current();
-    let linking = current.with_file_name(format!(".current.{}", std::process::id()));
-    let _ = std::fs::remove_file(&linking);
-    link(Path::new(&build.dir_name()), &linking).with_context(|| format!("linking {}", linking.display()))?;
-    std::fs::rename(&linking, &current)
+    process::point_link(Path::new(&build.dir_name()), &current)
         .with_context(|| format!("pointing {} at {}", current.display(), paths.service_build(build).display()))
 }
 
@@ -69,14 +66,16 @@ fn place_program(from: &Path, to: &Path) -> anyhow::Result<()> {
 /// One that's there already stays, since a rename can't replace a folder with anything in it. It's this build's
 /// bundle, put there whole, and a hub or a worker may be running from it.
 fn place_bundle(from: &Path, to: &DaemonFiles) -> anyhow::Result<()> {
-    if to.program().exists() {
-        return Ok(());
-    }
-    let partial = partial(to.whole())?;
+    if to.program().exists() { Ok(()) } else { place_folder(from, to.whole()) }
+}
+
+/// Renamed into place once it's whole.
+pub(in crate::service) fn place_folder(from: &Path, to: &Path) -> anyhow::Result<()> {
+    let partial = partial(to)?;
     // What a process that had this one's ID left, killed while it copied.
     let _ = std::fs::remove_dir_all(&partial);
     process::copy_folder(from, &partial).with_context(|| copying(from, &partial))?;
-    std::fs::rename(&partial, to.whole()).with_context(|| moving(&partial, to.whole()))
+    std::fs::rename(&partial, to).with_context(|| moving(&partial, to))
 }
 
 /// A hidden name beside where the copy goes, which the service's hub removes as it starts, once it's abandoned.
@@ -91,14 +90,4 @@ fn copying(from: &Path, to: &Path) -> String {
 
 fn moving(from: &Path, to: &Path) -> String {
     format!("moving {} to {}", from.display(), to.display())
-}
-
-#[cfg(unix)]
-fn link(target: &Path, at: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, at)
-}
-
-#[cfg(windows)]
-fn link(target: &Path, at: &Path) -> std::io::Result<()> {
-    std::os::windows::fs::symlink_dir(target, at)
 }
