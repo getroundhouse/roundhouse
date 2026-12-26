@@ -18350,7 +18350,7 @@ dependencies = [
  "login-standin",
  "memchr",
  "native-standin",
- "notify 8.2.2",
+ "notify 9.0.1",
  "parking_lot 0.12.5",
  "patching",
  "percent-encoding",

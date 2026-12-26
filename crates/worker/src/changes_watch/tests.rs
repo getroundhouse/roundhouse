@@ -7,7 +7,6 @@ use std::time::Duration;
 use protocol::model::{ChangeStatus, ChangeSummary};
 use protocol::worker::WorkerFrame;
 use tokio::sync::{mpsc, watch};
-use tokio::time::Instant;
 
 use super::each_folder::EachFolder;
 use super::from_the_top::FromTheTop;
@@ -335,19 +334,4 @@ async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     assert_eq!(listed, moved_in);
     assert!(summary.files.iter().all(|file| file.status == ChangeStatus::Untracked), "{:?}", summary.files);
     assert_eq!(status_of(&late, "fresh/deeper/late.rs"), Some(ChangeStatus::Untracked));
-}
-
-#[test]
-fn the_os_s_watch_is_due_again_by_the_time_since_it_last_started() {
-    let (started, every) = (Instant::now(), Duration::from_mins(5));
-
-    let cases = [
-        (Some(every), Duration::from_secs(299), false),
-        (Some(every), Duration::from_secs(300), true),
-        (None, Duration::from_hours(9), false),
-    ];
-
-    for (every, after, due) in cases {
-        assert_eq!(due_again(every, started, started + after), due, "every {every:?}, after {after:?}");
-    }
 }

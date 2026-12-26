@@ -36,7 +36,6 @@ const LONG_SENTENCES: &[(&str, usize)] = &[
     ("docs/reference/claude-cli.md", 3),
     ("docs/reference/codex-cli.md", 3),
     ("docs/reference/commands.md", 2),
-    ("docs/reference/file-watching.md", 2),
     ("docs/reference/github.md", 3),
     ("docs/reference/inspiration.md", 1),
     ("docs/reference/layout.md", 2),
