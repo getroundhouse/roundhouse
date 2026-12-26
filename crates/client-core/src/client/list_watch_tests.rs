@@ -272,12 +272,16 @@ fn a_hub_without_the_limits_list_has_none_heard_and_its_other_lists_carry_on() {
 
 #[test]
 fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
-    use protocol::client::ErrorCode;
+    use protocol::client::{ClientRequest, ErrorCode};
 
+    // The hub asks for its records as it connects. Hold the refusal until the names have been read.
+    let (refuse, held) = flume::bounded(1);
     let (client, _) = StandIn::default()
         .dialed_as("device")
-        .connect_pipe("test", |request| {
-            Does::Answers(Box::new(stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked")))
+        .connect_pipe("test", move |request| {
+            let ClientRequest::Subscribe(_) = &request else { return Does::Nothing };
+            let refused = stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked");
+            Does::After(held.clone(), Box::new(Does::Answers(Box::new(refused))))
         })
         .unwrap();
     let (_tx, rx) = flume::bounded(1);
@@ -288,12 +292,8 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
     assert!(!driver.poll());
     assert!(names.current().unwrap().unwrap().fresh);
 
-    let records = crate::RecordsFeed::start(&client);
-    waiting::thread::wait(
-        "the records refusal",
-        || matches!(records.take_errors().first(), Some(crate::FollowError::Following(error)) if error.is_unauthorized()),
-    );
-    assert_eq!(names.current(), Err(Error::Unauthorized));
+    refuse.send(()).unwrap();
+    waiting::thread::wait("the refusal to reach the names", || names.current() == Err(Error::Unauthorized));
     client.disconnect();
 }
 
