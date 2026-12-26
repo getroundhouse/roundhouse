@@ -259,7 +259,7 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
 
 #[test]
 fn the_daemon_a_client_finds_is_the_one_beside_it() {
-    let beside = Daemon::find(build(3).into()).unwrap();
+    let beside = Daemon::find(build(3).into(), |_| None).unwrap();
 
     let this_binary = std::env::current_exe().unwrap().canonicalize().unwrap();
     assert_eq!(beside.path, this_binary.with_file_name(DAEMON_NAME));

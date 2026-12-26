@@ -163,6 +163,7 @@ mod tests {
         let service = Service {
             user: "ada".to_owned(),
             program: data_dir.join("service/current/roundhoused"),
+            launcher: None,
             working_dir: data_dir.to_path_buf(),
             log: data_dir.join("hub.log"),
             environment: vec![(protocol::paths::ENV_HOME, data_dir.to_string_lossy().into_owned())],

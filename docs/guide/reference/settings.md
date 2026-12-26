@@ -97,6 +97,14 @@ Only on a Mac. Each system permission Roundhouse uses, what it's for, and whethe
 
 Your Mac says only whether Full Disk Access and Screen Recording are allowed, so they show Off until they are. Their button lists Roundhouse in System Settings, switched off, and opens it there for you to switch on. The page reads them all again each time you come back to the app.
 
+### Roundhouse Hub
+
+macOS lists local network access under **Roundhouse Hub**, a small app inside Roundhouse that starts the hub. The Permissions page doesn't show it.
+
+| Permission | What it's for |
+|---|---|
+| Local Network | Letting agents reach other devices on your network. macOS asks the first time one tries, and your answer lasts across updates. To change it, open System Settings, then **Privacy & Security → Local Network** |
+
 ## Updates
 
 Click the app version at the bottom of the sidebar to open **App settings → Updates**. A service has a separate **Updates** page under **Hub settings**.

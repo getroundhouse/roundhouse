@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::process::Stdio;
 
 use protocol::StampedBuild;
 use protocol::capability::settings::Settings;
@@ -132,6 +133,26 @@ fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one
     assert_eq!(std::fs::metadata(&aside).unwrap().len(), LONG, "nothing more is written to the one moved aside");
     assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(std::fs::read_to_string(&log).unwrap().contains("hub.listening"), "its lines are in the new one");
+}
+
+/// As a Mac's launcher starts one, with nowhere for its output to go.
+#[test]
+fn a_hub_told_to_keep_its_own_log_writes_there_whatever_its_output_is() {
+    let mut daemon = TestDaemon::start();
+    local_hub::stop_hub(daemon.runtime(), &daemon.paths()).unwrap();
+    daemon.hub.take().unwrap().wait().unwrap();
+    let log = daemon.paths().log;
+    let _ = std::fs::remove_file(&log);
+    let mut command = daemon.command();
+    command.args(["--on-demand", "--own-log"]).stdout(Stdio::null()).stderr(Stdio::null());
+
+    daemon.hub = Some(command.spawn().unwrap().into());
+
+    wait_until("the hub to accept connections", || {
+        local_hub::connect_local(daemon.runtime(), &daemon.paths(), "test").is_ok()
+    });
+    assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(std::fs::read_to_string(&log).unwrap().contains("hub.listening"));
 }
 
 /// The service starts the hub again after it fails, and not after it succeeds, so a hub that leaves its workers for

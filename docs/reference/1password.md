@@ -23,6 +23,8 @@ These observations cover macOS 27.3 with 1Password 8.12.50 set to **Every time**
 
 **Registration affects visibility.** On macOS 27.2 with 1Password 8.12.44, a detached program in a bundle prompted immediately with its filename and a blank file icon. Registering it through AppKit showed the bundle's name and icon but left the request in the menu bar. A fresh bundle identifier gave the same deferral. This is why [the hub doesn't register as an app](../decisions/hub-runs-from-its-own-copy.md).
 
+**A launcher above the hub made no difference.** On macOS 27.3.1 with 1Password 8.12.50, launchd started a launcher app that started the hub and exited. With another app in front, the prompt appeared at once and named the worker's executable.
+
 ### Missing prompts and cached approvals
 
 In 1Password 8.12.50, see **Settings → Developer → SSH key approval frequency** and [1Password's authorization settings](https://www.1password.dev/ssh/agent/authorization).

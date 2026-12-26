@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
@@ -46,6 +46,7 @@ pub(crate) fn install(named: Option<&str>, auto_update: Option<bool>) -> anyhow:
         return Err(refused);
     }
     let command = system.publish(&staged)?;
+    let launcher = system.launcher(&daemon)?;
     let stays = is_on_a_newer_build(&paths, &build)?;
     let runs = if stays {
         DaemonFiles::beside(&paths.service_current().join(paths::cli_file()), Path::is_file)
@@ -53,7 +54,7 @@ pub(crate) fn install(named: Option<&str>, auto_update: Option<bool>) -> anyhow:
         as_user.place()?;
         daemon
     };
-    manager::define(&service_of(&service_user, &paths, &runs))?;
+    manager::define(&service_of(&service_user, &paths, &runs, launcher))?;
     stop_the_apps_hub(&as_user)?;
     manager::start()?;
     let status = answered(&as_user, &paths.log).context("waiting for the service's hub to start")?;
@@ -139,7 +140,7 @@ fn paths_of(service_user: &ServiceUser) -> anyhow::Result<Paths> {
 
 /// Gives the hub the user's home, name and shell, and this process's `PATH`, which the service manager would otherwise
 /// leave out or set its own way.
-fn service_of(service_user: &ServiceUser, paths: &Paths, shipped: &DaemonFiles) -> Service {
+fn service_of(service_user: &ServiceUser, paths: &Paths, shipped: &DaemonFiles, launcher: Option<PathBuf>) -> Service {
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let mut environment = vec![
         (paths::HOME_VAR, text(&service_user.home)),
@@ -153,6 +154,7 @@ fn service_of(service_user: &ServiceUser, paths: &Paths, shipped: &DaemonFiles) 
     Service {
         user: service_user.name.clone(),
         program: shipped.in_service_build(&paths.service_current()).program(),
+        launcher,
         working_dir: paths.data_dir.clone(),
         log: paths.log.clone(),
         environment,
@@ -275,7 +277,7 @@ mod tests {
         let plain = DaemonFiles::Program(unpacked.join(paths::daemon_file()));
         let bundle = DaemonFiles::bundle_in(unpacked);
 
-        let runs = |shipped| service_of(&root, &paths, shipped).program;
+        let runs = |shipped| service_of(&root, &paths, shipped, None).program;
 
         let current = paths.service_current();
         assert_eq!(runs(&plain), current.join("roundhoused"));

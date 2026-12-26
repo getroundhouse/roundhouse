@@ -29,6 +29,7 @@ tempfile.workspace = true
 tokio.workspace = true
 update-feed.workspace = true
 zip.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 fetching = { workspace = true, features = ["testing"] }

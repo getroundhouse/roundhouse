@@ -13,6 +13,26 @@ pub enum DaemonFiles {
     Bundle(PathBuf),
 }
 
+/// The folder of the app-like bundle launchd starts a Mac's hub through, as `docs/decisions/launcher-on-a-mac.md` says.
+/// It has the hub's filename, since macOS shows an app's display name only where its file has the same one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LauncherFiles(PathBuf);
+
+impl LauncherFiles {
+    #[must_use]
+    pub fn in_dir(dir: &Path) -> Self {
+        Self(dir.join(bundle_name()))
+    }
+
+    pub fn whole(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn program(&self) -> PathBuf {
+        self.0.join("Contents/MacOS").join(HUB_COPY_NAME)
+    }
+}
+
 impl DaemonFiles {
     /// A bundle only if `path` is named as the bundle that holds the daemon is.
     pub fn at(path: impl Into<PathBuf>) -> Self {
@@ -50,6 +70,14 @@ impl DaemonFiles {
         match self {
             Self::Program(file) => file.with_file_name(worker_file()),
             Self::Bundle(folder) => folder.join("Contents/Helpers/Roundhouse Worker"),
+        }
+    }
+
+    /// A bundle holds the launcher, so it goes wherever the hub does. `None` for a plain program.
+    pub fn launcher(&self) -> Option<LauncherFiles> {
+        match self {
+            Self::Program(_) => None,
+            Self::Bundle(folder) => Some(LauncherFiles::in_dir(&folder.join("Contents/Helpers"))),
         }
     }
 
@@ -106,6 +134,12 @@ impl Paths {
             DaemonFiles::Program(_) => DaemonFiles::Program(self.hub_copy(build)),
             DaemonFiles::Bundle(_) => DaemonFiles::bundle_in(&self.daemons_dir.join(build.dir_name())),
         }
+    }
+
+    /// A link beside the builds' directories to the one of the hub the launcher starts next, which the client that asks
+    /// for the hub points there.
+    pub fn launched_hub_copy(&self) -> PathBuf {
+        self.daemons_dir.join("current")
     }
 
     /// Where a Windows hub runs from, whichever build it is: a second name for the build's [`Paths::hub_copy`], which
@@ -196,6 +230,10 @@ mod tests {
         assert_eq!(plain.whole(), plain.program());
         assert_eq!(bundle.worker(), app.join("Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker"));
         assert_eq!(plain.worker(), app.join(worker_file()));
+        let launcher = "Roundhouse Hub.app/Contents/Helpers/Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub";
+        let launcher = app.join(launcher);
+        assert_eq!(bundle.launcher().map(|files| files.program()), Some(launcher));
+        assert_eq!(plain.launcher(), None);
         for shipped in [
             bundle,
             DaemonFiles::Program(app.join(daemon_file())),
@@ -256,7 +294,7 @@ mod tests {
         let dir = copy.parent().unwrap().file_name().unwrap().to_str().unwrap();
 
         assert!(StampedBuild::is_dir_name(dir));
-        for other in ["notes", "abc123-new", "-7", "abc123-07", "abc123-+7"] {
+        for other in ["current", "notes", "abc123-new", "-7", "abc123-07", "abc123-+7"] {
             assert!(!StampedBuild::is_dir_name(other), "{other}");
         }
     }

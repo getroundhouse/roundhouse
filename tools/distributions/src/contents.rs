@@ -25,6 +25,8 @@ impl Program {
     }
 }
 
+/// The one program no build makes, as `docs/decisions/launcher-on-a-mac.md` says.
+pub const LAUNCHER: &str = "Roundhouse Hub.app/Contents/Helpers/Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub";
 pub const LIBRARY: &str = "libroundhouse_now_playing.dylib";
 pub const NOTICES: &[&str] = &["minicbor.txt", "zstd.txt", "duckdb.txt"];
 pub const ONNX_NOTICES: &[&str] = &[
@@ -75,7 +77,11 @@ impl Contents {
                     "roundhouse-worker",
                     "Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker",
                 ),
-                vec!["Roundhouse Hub.app/Contents/Info.plist", "Roundhouse Hub.app/Contents/Resources/AppIcon.icns"],
+                vec![
+                    "Roundhouse Hub.app/Contents/Info.plist",
+                    "Roundhouse Hub.app/Contents/Resources/AppIcon.icns",
+                    LAUNCHER,
+                ],
             ),
             System::Linux | System::Windows => {
                 (target.program("daemon", "roundhoused"), target.program("worker-app", "roundhouse-worker"), vec![])

@@ -28,7 +28,7 @@ pub fn launch_daemon(service: &Service) -> String {
   <key>UserName</key>{user}
   <key>ProcessType</key><string>Interactive</string>
   <key>ProgramArguments</key>
-  <array>{program}{arguments}</array>
+  <array>{launcher}{program}{arguments}</array>
   <key>WorkingDirectory</key>{dir}
   <key>EnvironmentVariables</key>
   <dict>{environment}
@@ -45,6 +45,7 @@ pub fn launch_daemon(service: &Service) -> String {
 "#,
         label = string(LABEL),
         user = string(&service.user),
+        launcher = service.launcher.as_deref().map_or_default(path),
         program = path(&service.program),
         arguments = ARGUMENTS.map(string).concat(),
         dir = path(&service.working_dir),
@@ -89,10 +90,11 @@ mod tests {
         assert!(plist.contains("<key>ProcessType</key><string>Interactive</string>"), "{plist}");
         let program =
             "<string>/Users/a &amp; b/Library/Application Support/roundhouse/service/current/roundhoused</string>";
-        assert!(
-            plist.contains(&format!("<array>{program}<string>hub</string><string>--service</string></array>")),
-            "{plist}"
-        );
+        let launcher = "<string>/usr/local/lib/a &amp; b/launcher</string>";
+        let hub = format!("{program}<string>hub</string><string>--service</string>");
+        assert!(plist.contains(&format!("<array>{launcher}{hub}</array>")), "{plist}");
+        let without = launch_daemon(&Service { launcher: None, ..escaping() });
+        assert!(without.contains(&format!("<array>{hub}</array>")), "{without}");
         assert!(plist.contains("<key>HOME</key><string>/Users/a &amp; b</string>"), "{plist}");
         assert!(plist.contains("<key>SuccessfulExit</key><false/>"), "{plist}");
         assert!(!plist.contains("a & b"), "{plist}");

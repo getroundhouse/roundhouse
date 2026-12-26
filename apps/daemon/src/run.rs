@@ -2,10 +2,11 @@ use std::ffi::OsString;
 use std::io::IsTerminal as _;
 use std::process::ExitCode;
 
+use anyhow::Context as _;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use protocol::client::HubStart;
 
-use crate::{Config, hub_role, service_log};
+use crate::{Config, hub_role, log_file};
 
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs the Roundhouse hub")]
@@ -33,6 +34,10 @@ enum Role {
         /// Say that the machine's service manager started this, as `roundhouse hub install` has it do.
         #[arg(long)]
         service: bool,
+        /// Write to the log in the data directory, rather than to standard output and error, as a hub a Mac's launcher
+        /// starts has to.
+        #[arg(long)]
+        own_log: bool,
     },
     /// Prints this build's two floors, as `update_feed::Floors` has them, for the release workflow to write in the
     /// update feed.
@@ -78,13 +83,17 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // is being removed just then, so it goes on unmarked.
     let _running_from = std::env::current_exe().and_then(|program| process::RunningFrom::mark(&program)).ok();
     let args = parse(config.build);
-    if let Role::Hub { service: true, .. } = args.role
+    if let Role::Hub { service, own_log, .. } = args.role
         && let Ok(paths) = protocol::paths::resolve(|name| std::env::var(name).ok())
     {
-        service_log::begin_anew_if_long(&paths.log);
+        if own_log {
+            log_file::write_to(&paths.log).with_context(|| format!("opening {}", paths.log.display()))?;
+        } else if service {
+            log_file::begin_anew_if_long(&paths.log);
+        }
     }
     match args.role {
-        Role::Hub { on_demand, service } => {
+        Role::Hub { on_demand, service, own_log: _ } => {
             let directives = std::env::var(protocol::paths::ENV_LOG).ok();
             let metrics = hub::ProcessMetrics::default();
             let sink = metrics.clone();

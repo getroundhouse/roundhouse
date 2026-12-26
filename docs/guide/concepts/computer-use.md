@@ -11,7 +11,20 @@ Computer use takes agents out of the terminal and into the apps on your computer
 Turn on **Computer use** in [Settings](../reference/settings.md).
 
 > [!NOTE]
-> On a Mac, computer use needs the Accessibility and Screen Recording permissions. See [Permissions](../reference/settings.md#permissions).
+> On a Mac, computer use needs Screen Recording for Roundhouse and [Accessibility for Roundhouse Hub](#allow-accessibility-on-a-mac).
+
+## Allow Accessibility on a Mac
+
+macOS may not ask, so add **Roundhouse Hub**, the small app inside Roundhouse that starts the hub:
+
+1. Open System Settings, then **Privacy & Security**, and choose the page of apps that can control your Mac. Your version of macOS calls it **Accessibility**, **Device Control and Data Access** or **System & App Protection Override**.
+2. Click **+** and press `Cmd-Shift-G`.
+3. Paste the path for how your hub runs, and add the app.
+   - Started by the app: `/Applications/Roundhouse.app/Contents/Library/LoginItems/Roundhouse Hub.app`
+   - [Installed as a service](../get-started/install.md#a-hub-installed-as-a-service): `/usr/local/lib/roundhouse/Roundhouse Hub.app`
+4. Start a new chat.
+
+If you've switched Roundhouse off under **General → Login Items & Extensions**, add Roundhouse instead.
 
 ## Ask an agent to use an app
 

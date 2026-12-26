@@ -27,6 +27,8 @@ mod daemon;
 mod dialed;
 #[cfg(all(unix, any(test, feature = "testing")))]
 mod door;
+mod launchctl;
+mod launcher;
 pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;

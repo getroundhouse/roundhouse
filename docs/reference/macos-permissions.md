@@ -4,10 +4,27 @@
 
 ## Which app needs permission
 
+This table covers the permissions `tccd` checks, such as Full Disk Access. [Local Network](#local-network) follows other rules.
+
 | How the hub starts | Whose permissions cover the hub, worker and helper |
 |---|---|
 | The desktop app runs a copy of the whole hub bundle | The desktop app's, even after the desktop and hub exit |
 | A [system LaunchDaemon](launchd.md) runs the extracted hub with `UserName` set to the same user | The hub bundle's, even after the hub exits |
+
+**A launcher nested in the desktop app shares two of its permissions.** On macOS 27.3.1, launchd started a launcher app from the desktop app's `Contents/Library/LoginItems`. The launcher started the hub and exited.
+
+| Permission | App that needs it for the worker to have access |
+|---|---|
+| Full Disk Access, Screen Recording | The desktop app that contains the launcher |
+| Accessibility | The launcher |
+
+Screen Recording's prompt named the desktop app. Accessibility had no prompt, so the launcher had to be added by hand.
+
+**macOS 27.3.1 didn't prompt any app we tried for Accessibility.** `AXIsProcessTrustedWithOptions` with its prompt option showed nothing for a throwaway app with a window, a background app or a program it ran, whether `open` or `launchd` started it. The subsystem `com.apple.accessibility.per-app-access` logged `display=noShow`, then `phase=recentlyDenied`. Nothing was added to the TCC database.
+
+The grants held for old and new workers when the desktop app and hub were updated. Accessibility and Screen Recording reached only workers started after the grant.
+
+**Where the launcher sits in the app doesn't change which app this table names.** It matters for the [local network](#how-macos-matches-a-program-to-its-permission). `tccd` named the outermost app as the subject for launchers in `Contents/Library/LoginItems`, in `Contents/MacOS` and in a nested hub bundle's `Contents/Helpers`. The check was `kTCCServiceDeveloperTool`, which macOS makes as a program starts.
 
 **The grants are independent.** Removing Full Disk Access from the desktop app took it away from workers it started. The service retained access. Neither the worker nor the separately signed helper it launched needed a separate grant.
 
@@ -38,13 +55,79 @@ The worker and helper kept access with the desktop app and hub running, after th
 
 **An ad hoc rebuild can invalidate a grant.** Rebuilding the responsible program changed the code hash in its designated requirement. Even with the same identifier, `tccd` logged `Failed to match existing code requirement`. Compare `codesign -d -r- <bundle>` across builds before interpreting a lost grant.
 
+## Local Network
+
+How macOS decides whether a hub, its workers and the programs they start can reach other devices on the local network. Found on macOS 27.3.1 on Apple silicon, with throwaway apps signed with a Developer ID and not notarized.
+
+A blocked connection fails with `no route to host`, `EHOSTUNREACH`. The internet still works.
+
+### How macOS matches a program to its permission
+
+**macOS saves the answer by signing identifier and enforces it by the Mach-O UUID of the responsible app's executable.** Each build has a new UUID. The responsible app is the one that started the hub, even after that app exits.
+
+**macOS recognizes one build per identifier.** With several builds of an app on disk, such as Chrome for Testing, its cache held the UUIDs of only one. Keeping the old build doesn't keep its UUID allowed.
+
+**It finds that build through LaunchServices.** An app nested in an installed app was found only in the outer app's `Contents/Library/LoginItems` or `Contents/Applications`. It wasn't found in `Contents/MacOS`, in `Contents/Helpers` or anywhere inside a second nested app, nor was a hub bundle under `~/Library/Application Support`. A launcher it couldn't find still prompted, with a filename and without its usage description. macOS cached its UUID once the person answered, and a worker kept its access when the desktop app was replaced. For a hub installed as a service, it saved the executable's full path with the answer.
+
+### A worker that outlives a desktop update
+
+**The worker loses the local network, though the desktop app stays allowed.** So do the programs it starts, such as a CLI installed with Homebrew. macOS shows no prompt. A worker started by the updated app connects to the same hosts.
+
+1. The old desktop app exits. macOS still matches its UUID to the identifier and allows the traffic.
+2. The new app is registered. `nehelper` removes the old UUID and caches the new one.
+3. macOS keeps charging the old worker's traffic to the exited app's UUID. That matches no app, so the default rule for programs outside the system blocks it.
+
+Quitting and reopening the same build changes nothing. Putting the old build back let its worker connect again.
+
+### A hub that runs as a service
+
+**A launch daemon with `UserName` needs the permission.** [Apple's technote](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) exempts "any daemon started by `launchd`", but only one running as root was exempt.
+
+| How the program ran | Local network |
+|---|---|
+| Launch daemon running as root | Allowed |
+| Launch daemon with `UserName` set to an ordinary user | Blocked, with a prompt on the console |
+| Ordinary user's process started by a root daemon, with the daemon still running or gone | Blocked |
+| Over SSH, as an ordinary user or root | Allowed |
+
+**An answer for one build of the service didn't cover the next.** Every build has its own folder, so its path and UUID both change. An installed hub had saved answers for three earlier builds and none for the running one, which macOS blocked. The prompt appears on the screen of the computer running the hub.
+
+**A launcher at a fixed path kept one answer across updates of the service.** The launch daemon ran the launcher, which ran the hub that a file named and waited for it. One answer covered workers from each hub build, including after the old build was deleted, the hub crashed and an identical launcher was installed again. An answer about a removable volume held across an update too.
+
+### Starting the hub from an app that doesn't change
+
+**A small launcher app kept the permission across updates.** launchd started the launcher, which started the hub, which started the worker. macOS charged the hub and its workers to the launcher. The launcher was nested in the desktop app and its executable was the same in each release.
+
+These kept their access when the desktop app was replaced:
+
+- A worker from the old hub build, and one from the new.
+- A worker whose launcher had exited, including a launcher that starts the hub and leaves.
+- A worker whose hub build had been deleted.
+
+**How the launcher was registered made no difference to this permission.** A property list in `~/Library/LaunchAgents` and `SMAppService.agent` behaved the same. The technote recommends `AssociatedBundleIdentifiers` for the first. Adding it didn't tie the permission back to the desktop app.
+
+**A launcher with a new UUID blocks every running worker,** as a desktop update does now. Some were blocked at once and others within half a minute. Clean builds of the same source had the same UUID, as did signing them again. A small Rust launcher built in two folders had the same UUID too. Changing the crate's version, the compiler or the linker's output filename changed it. Build the launcher once and ship that file in every release.
+
+**Give a trial's launcher a UUID that nothing else uses.** macOS looks for the app by UUID before it looks by process. The same launcher file, signed with a second identifier, was taken for the first one. Its prompts named the first app, which had been deleted, and left out the usage description. Changing the 16 bytes of `LC_UUID` before signing is enough. Never run the file in `tools/package/hub-launcher` under another identifier.
+
+**The launcher is a separate app to macOS.** It asks for the permission once and has its own row under Privacy & Security > Local Network. The prompt uses its bundle's display name only if the bundle's file has the same name. Otherwise it shows the filename, as Finder does. `NSURLLocalizedNameKey` returns the name it will show.
+
+### Checking it
+
+- **Connect to a closed port on another device.** `Connection refused` means the traffic got there. The router, which was also the DNS server, was reachable without permission, so it can't show a block.
+- **Use the program that failed or one you compile.** Apple's `/usr/bin/curl` connected from a blocked worker. `/usr/bin/python3`, which runs Xcode's Python, was blocked.
+- **A program that exits at once is blocked without a prompt.** The technote lists this as a bug. It lets you test on a computer nobody is sitting at, but macOS still saves an unanswered entry for it.
+- **Judge by the result and the logged UUID.** After the responsible app exits, `responsibility_get_pid_responsible_for_pid` returns the worker itself.
+
+To see blocks, run `log show --last 5m --info --predicate 'process == "UserEventAgent" AND eventMessage CONTAINS "local network blocked"'`. Compare the UUID with `dwarfdump --uuid` on the installed app's executable. A PID that has exited is a worker that outlived its app.
+
 ## Checking a grant
 
 Use disposable identifiers and compare access before and after granting it. Identical denials alone can't tell you whose permission macOS checked. A negative preflight can mean the app has never asked.
 
 | Permission | Check in each process |
 |---|---|
-| Accessibility | Call `AXIsProcessTrusted()`. In English on macOS 27.2.1 the pane under Privacy & Security is **Device Control and Data Access**. The `Privacy_Accessibility` link opens it. |
+| Accessibility | Call `AXIsProcessTrusted()`. In English the pane under Privacy & Security is **Device Control and Data Access** on macOS 27.2.1 and **System & App Protection Override** on 27.3.1. The `Privacy_Accessibility` link opens it. The **Accessibility** pane on 27.3.1 is only for assistive apps. |
 | Screen Recording | Call `CGPreflightScreenCaptureAccess()`. Under **Screen & System Audio Recording**, allow screen recording. Audio alone doesn't test it. |
 | Full Disk Access | Open `/Library/Application Support/com.apple.TCC` with `O_RDONLY` and `O_DIRECTORY` and close it without listing or reading anything. This returned `EPERM` before the grant and succeeded afterwards. |
 | Files and Folders | Read a synthetic marker with Full Disk Access off. Record the name and permission in the prompt. macOS asked about a removable volume even for an external disk that `diskutil` called fixed media. |
@@ -66,6 +149,10 @@ Use disposable identifiers and compare access before and after granting it. Iden
 | Compare the hub in the app with its desktop copy and the extracted archive. Run `codesign --verify --deep --strict <bundle>` on each. | The worker runs from the copy or the extracted bundle. Extra `._` files can break the seal. See the [Mac packaging checks](../../tools/publish/src/package/mac.rs). |
 | Check each executable's mode, identifier, hardened runtime and build version. Launch the packaged hub, worker and helper. | A valid signature alone doesn't establish which build of the worker shipped or whether it launches. |
 | Check `minos` with `xcrun vtool -show-build` on each executable. | A notarized app with `LSMinimumSystemVersion` set to 13 failed to open on 27.2.1 when the compiler targeted 27.3. Compiling for 13 fixed it. |
+
+**Deleting the app responsible for a running microVM can freeze it.** On macOS 27.2.1, two `msb` VMs kept their files on an external drive and the hub bundle that started them was deleted. `tccd` couldn't find the responsible executable and checked `msb` instead. One VM stopped responding minutes later. The other, reading the drive for the first time, never finished booting.
+
+VMs whose bundle stayed in place kept working. Putting a deleted bundle back didn't free the blocked ones. With a launcher that started the hub, the VM stayed charged to the launcher after both had exited and the hub's bundle was gone. Whether that launcher's permission covers the drive is untested.
 
 **A file lock protects only one executable.** [Build cleanup](../../crates/process/src/unused_builds.rs) can remove the whole bundle as soon as it claims the old hub executable. Locking a separate worker executable allowed that claim. Adding the worker later in the list of programs leaves the same risk.
 

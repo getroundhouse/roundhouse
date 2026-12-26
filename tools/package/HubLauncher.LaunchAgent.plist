@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Mac app's job for launchd, which starts the hub through its launcher when a client asks, and never by itself.
+     An update leaves the job a Mac already has as it was, so a release that changes this has to register it again. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.getroundhouse.hub-launcher</string>
+	<key>BundleProgram</key>
+	<string>Contents/Library/LoginItems/Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub</string>
+	<!-- The first tells the launcher from the hub in `ps`. The launcher finds the program from the home directory,
+	     which a property list can't name. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>Roundhouse Hub Launcher</string>
+		<string>Library/Application Support/roundhouse/daemons/current/Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub</string>
+		<string>hub</string>
+		<string>--on-demand</string>
+		<string>--own-log</string>
+	</array>
+	<!-- As a service's hub has, since launchd's default slows the disk for everything the hub starts. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<!-- Launchd's default has a hub that ran for a moment wait out ten seconds before the next. -->
+	<key>ThrottleInterval</key>
+	<integer>1</integer>
+</dict>
+</plist>

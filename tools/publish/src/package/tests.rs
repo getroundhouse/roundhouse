@@ -18,6 +18,18 @@ fn a_dirty_stamp_does_not_match_a_clean_release() {
     check_stamp(&file, "0.1.42").unwrap();
 }
 
+/// Running workers lose the local network when it changes, so a new one is a decision, not a rebuild.
+#[test]
+fn the_launcher_kept_here_is_the_one_every_release_ships() {
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../package/hub-launcher");
+    super::mac::check_launcher(&kept).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let rebuilt = dir.path().join("rebuilt");
+    fs::write(&rebuilt, b"another build").unwrap();
+    assert!(super::mac::check_launcher(&rebuilt).is_err());
+}
+
 #[test]
 fn stage_the_runtime_with_its_notices_and_the_eigen_sources_beside_the_app() {
     let dir = tempfile::tempdir().unwrap();

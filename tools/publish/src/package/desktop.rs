@@ -69,7 +69,7 @@ pub(super) fn pack(job: &Job<'_>) -> anyhow::Result<PathBuf> {
             plan.target.name(),
             "--packDir",
         ])
-        .arg(job.bins())
+        .arg(job.packed())
         .args(["--mainExe", &desktop.contents.program("desktop")?.path, "--outputDir"])
         .arg(job.releases());
     options(job, &mut command)?;
@@ -81,12 +81,7 @@ fn options(job: &Job<'_>, command: &mut Command) -> anyhow::Result<()> {
     match job.plan.target.system() {
         System::Mac => {
             // No installer. A root-owned copy in /Applications would ask for an admin password on every update.
-            command
-                .arg("--plist")
-                .arg(job.staging.join("Info.plist"))
-                .arg("--icon")
-                .arg(job.staging.join("AppIcon.icns"))
-                .args(["--signEntitlements", "Roundhouse.entitlements", "--noInst"]);
+            command.args(["--signEntitlements", "Roundhouse.entitlements", "--noInst"]);
             job.signing.desktop(command);
         }
         System::Linux => {

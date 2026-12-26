@@ -95,6 +95,7 @@ fn a_stopped_service_is_tried_again_by_itself() {
     let service = Service {
         user: "ada".into(),
         program: "roundhoused".into(),
+        launcher: None,
         working_dir: home.clone().into(),
         log: paths.log.clone(),
         environment,
