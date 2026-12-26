@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use similar::DiffTag;
 use similar::algorithms::Capture;
-use similar::algorithms::myers::diff_deadline;
+use similar::algorithms::myers::diff_deadline_raw;
 
 use crate::hunk::{Hunk, Kind, Line, Patch, Side, lines};
 use crate::placing::Positions;
@@ -72,10 +72,10 @@ pub(crate) struct Diff {
 
 /// By each run's length, not where `similar` says it is: an added run's place in the old text can be where the whole
 /// changed run starts, before the run removed ahead of it. Without `similar`'s compacting, which can give a change
-/// before the one above it.
+/// before the one above it, and without its heuristics, which can give a coarser diff before the deadline.
 pub(crate) fn changes<T: PartialEq>(old: &[T], new: &[T], deadline: Instant) -> Diff {
     let mut ops = Capture::new();
-    let Ok(()) = diff_deadline(&mut ops, old, 0..old.len(), new, 0..new.len(), Some(deadline));
+    let Ok(()) = diff_deadline_raw(&mut ops, old, 0..old.len(), new, 0..new.len(), Some(deadline));
     let mut changes: Vec<Change> = Vec::new();
     let (mut old_at, mut new_at) = (0, 0);
     for op in ops.into_ops() {

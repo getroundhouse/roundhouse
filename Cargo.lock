@@ -294,7 +294,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
- "similar",
+ "similar 3.3.0",
  "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.22",
@@ -2263,7 +2263,7 @@ dependencies = [
  "protocol",
  "rustybuzz",
  "serde_json",
- "similar",
+ "similar 3.3.0",
  "simplecss",
  "svgtypes",
  "tempfile",
@@ -2300,7 +2300,7 @@ dependencies = [
  "protocol",
  "rrpc",
  "serde_json",
- "similar",
+ "similar 3.3.0",
  "tempfile",
  "thiserror 2.0.22",
  "tokio",
@@ -2368,7 +2368,7 @@ dependencies = [
  "gpui-kit",
  "look",
  "proptest",
- "similar",
+ "similar 3.3.0",
 ]
 
 [[package]]
@@ -5213,7 +5213,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_repr",
- "similar",
+ "similar 2.7.0",
  "smallvec",
  "smol",
  "tracing",
@@ -8120,7 +8120,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "proptest",
  "serde_json",
- "similar",
+ "similar 3.3.0",
  "tree-sitter",
  "tree-sitter-bicep",
  "tree-sitter-containerfile",
@@ -11153,7 +11153,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "protocol",
- "similar",
+ "similar 3.3.0",
  "thiserror 2.0.22",
 ]
 
@@ -14231,6 +14231,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "similar"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
+dependencies = [
+ "bstr",
+]
+
+[[package]]
 name = "simple-dns"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15855,7 +15864,7 @@ dependencies = [
  "proptest",
  "protocol",
  "serde_json",
- "similar",
+ "similar 3.3.0",
  "written-counts",
 ]
 

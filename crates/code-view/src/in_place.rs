@@ -15,14 +15,7 @@ const CLOSE_LOOK: Duration = Duration::from_millis(200);
 /// can take a moment, so it's for a background thread.
 pub(crate) fn edits(old: &str, new: &str) -> Vec<(Range<usize>, String)> {
     let diff = TextDiff::configure().timeout(CLOSE_LOOK).diff_lines(old, new);
-    let starts = |lines: &[&str]| -> Vec<usize> {
-        lines
-            .iter()
-            .scan(0, |at, line| Some(std::mem::replace(at, *at + line.len())))
-            .chain([text_len(lines)])
-            .collect()
-    };
-    let (old_starts, new_starts) = (starts(diff.old_slices()), starts(diff.new_slices()));
+    let (old_starts, new_starts) = (starts(diff.iter_old_slices()), starts(diff.iter_new_slices()));
     let mut edits: Vec<(Range<usize>, Range<usize>)> = Vec::new();
     for op in diff.ops() {
         if let DiffOp::Equal { .. } = op {
@@ -129,8 +122,15 @@ fn replaced(
     }
 }
 
-fn text_len(lines: &[&str]) -> usize {
-    lines.iter().map(|line| line.len()).sum()
+/// Where each line starts in its text, and where the last one ends.
+fn starts<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<usize> {
+    let mut starts = vec![0];
+    let mut at = 0;
+    for line in lines {
+        at += line.len();
+        starts.push(at);
+    }
+    starts
 }
 
 #[cfg(test)]
