@@ -2,6 +2,7 @@ pub use events::TranscriptEvent;
 
 mod answers;
 mod chat_questions;
+mod computer;
 mod connection;
 pub use connection::chat_disconnected;
 mod diagnostics;

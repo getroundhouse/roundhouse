@@ -51,14 +51,14 @@ mod updates;
 mod workspace_level;
 mod workspaces;
 
-pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
+pub use api::{new_access_id, new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use chips::{ChipFeed, ChipKey, ChipView};
 pub use commands::{Commands, Reply};
 pub use feed::RecordsFeed;
 pub(crate) use follow::Carried;
 pub use follow::FollowError;
 pub use github_account::new_github_sign_in_id;
-pub use introduction::{ControlConnection, Introduction};
+pub use introduction::{ControlConnection, Introduction, Serves};
 pub use lifecycle::{Restart, restart_hub};
 pub(crate) use lines::Place;
 pub use live_log::{LiveItem, LiveLog};

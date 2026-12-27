@@ -124,7 +124,7 @@ pub(super) fn from_worker(body: EventBody) -> EventBody {
         };
     }
     if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = &body
-        && approval_id.is_project_change()
+        && approval_id.is_the_hubs()
     {
         return EventBody::Notice {
             level: protocol::event::NoticeLevel::Warning,

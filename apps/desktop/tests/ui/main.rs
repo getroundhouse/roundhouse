@@ -22,6 +22,8 @@ mod changes_summary;
 mod chat_questions;
 mod chats;
 mod checkout;
+#[cfg(unix)]
+mod computer_requests;
 mod context;
 mod core_loop;
 mod diagnostics;

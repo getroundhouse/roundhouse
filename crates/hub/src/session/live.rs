@@ -120,6 +120,8 @@ pub(super) struct LiveState {
     /// The first thing the agent is told once the worker can be reached. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
     pub(super) project_changes: std::collections::HashMap<ApprovalId, oneshot::Sender<bool>>,
+    pub(super) computer_requests: std::collections::HashMap<ApprovalId, super::computer_requests::Pending>,
+    pub(super) prompted_from: super::computer_requests::PromptedFrom,
     /// Send once on reconnect, even if the worker still reports the request as pending.
     pub(super) kept_answers: std::collections::BTreeSet<ApprovalId>,
     /// Readers that sample current writing need only a wake, even after a burst of deltas.
@@ -263,6 +265,8 @@ impl LiveSession {
                 handed_through: Some(stored.session.last_seq),
                 pending_stop: None,
                 project_changes: std::collections::HashMap::new(),
+                computer_requests: std::collections::HashMap::new(),
+                prompted_from: super::computer_requests::PromptedFrom::default(),
                 kept_answers: std::collections::BTreeSet::new(),
                 transcript: watch::channel(()).0,
                 live: None,
@@ -274,10 +278,14 @@ impl LiveSession {
             configuring: tokio::sync::Mutex::new(()),
             settling: tokio::sync::Mutex::new(()),
         });
-        tokio::spawn(commands::run_delivery(session.clone()).instrument(session.span()));
-        tokio::spawn(session.clone().run_queue().instrument(session.span()));
-        tokio::spawn(run_ingest(session.clone(), ingest_rx).instrument(session.span()));
+        session.run(ingest_rx);
         (session, agent, has_queue)
+    }
+
+    fn run(self: &Arc<Self>, ingest: mpsc::Receiver<Item>) {
+        tokio::spawn(commands::run_delivery(self.clone()).instrument(self.span()));
+        tokio::spawn(self.clone().run_queue().instrument(self.span()));
+        tokio::spawn(run_ingest(self.clone(), ingest).instrument(self.span()));
     }
 
     pub(crate) async fn until_ended(&self) {

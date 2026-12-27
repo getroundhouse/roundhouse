@@ -51,6 +51,7 @@ pub(crate) struct Shared {
     pub(crate) selection: Selection,
     pub(crate) moving: MovingMarks,
     pub(crate) goal: Option<crate::transcript::GoalInChat>,
+    pub(crate) hub: client_core::Hub,
 }
 
 impl Shared {
@@ -299,10 +300,13 @@ fn approval(item: &Entry, around: &Around, shared: &Shared, window: &Window, cx:
     if asks_questions(body) {
         return asked::draw(seq, around, shared, window, cx);
     }
-    if super::image_request(body) {
-        return super::project_change::card(seq, body, around.approval_open, shared, window, cx);
+    if super::computer::is_request(body) {
+        return super::computer::card(seq, body, around, shared, window, cx);
     }
-    plan_card(seq, body, around.approval_open, shared)
+    if super::image_request(body) {
+        return super::project_change::card(seq, body, around.approval_open(), shared, window, cx);
+    }
+    plan_card(seq, body, around.approval_open(), shared)
 }
 
 fn goal_met(seq: Seq, goal: &GoalMet, find: &FindLook, window: &Window, cx: &App) -> AnyElement {

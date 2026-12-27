@@ -3,14 +3,15 @@
 use std::sync::Arc;
 
 use connection_iroh::{Connection, RecvStream, SendStream};
-use protocol::client::v7::{ClientToHub, ClientV7};
+use protocol::client::v7::{ClientToHub, ClientV7, HubToClient};
+use protocol::model::ClientDevice;
 use rrpc::Error;
 use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, Limits};
 use tokio::time::{Instant, timeout_at};
 use tracing::warn;
 
-use crate::hub::{ActivityReports, Counted, Hub};
+use crate::hub::{ActivityReports, ClientLink, Counted, Hub};
 use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 
 #[derive(Clone)]
@@ -22,6 +23,8 @@ pub(super) struct Service {
     /// Only a paired Client 7 connection can derive discovery keys.
     pub(super) paired: Option<Connection>,
     pub(super) activity: Arc<ActivityReports>,
+    /// `None` where nothing can call the client back, as in a test.
+    pub(super) link: Option<Arc<ClientLink>>,
     #[cfg(feature = "testing")]
     pub(super) pause: Option<super::seven::SevenPause>,
 }
@@ -82,6 +85,13 @@ pub(super) async fn client(
         Endpoint::Relayed => Compression::Zstd,
     };
     let in_use = hub.updates.clients.connection();
+    let name = match client.endpoint {
+        Endpoint::Loopback => hub.this_machine().await,
+        Endpoint::Relayed => client.link.device_name.clone(),
+    };
+    let device = ClientDevice { id: client.link.device_id.clone(), name };
+    let mut back = rrpc_runtime::Session::new(HubToClient::spec());
+    let joined = hub.client_joined(device, client.access(), back.client());
     let service = Service {
         readers: Arc::default(),
         hub: hub.clone(),
@@ -89,6 +99,7 @@ pub(super) async fn client(
         limits: Limits::default(),
         paired: (client.endpoint == Endpoint::Relayed).then(|| connection.clone()),
         activity: in_use.reports.clone(),
+        link: Some(joined.0.clone()),
         #[cfg(feature = "testing")]
         pause: None,
     };
@@ -106,16 +117,23 @@ pub(super) async fn client(
             return;
         }
     };
-    tokio::select! {
+    if let Err(error) = back.authenticated(rpc.channel()) {
+        warn!(name: "rpc.uncallable", %error, "Could not call a client back");
+    }
+    let ended = tokio::select! {
         biased;
         Ok(_) = revoked.wait_for(|value| *value) => {
             // Send the refusal before the runtime tears down any pending replies.
             connection.close(protocol::dialing::REVOKED.into(), b"revoked");
+            false
         }
-        _ = connection.closed() => {}
-        _ = rpc.closed() => return,
+        _ = connection.closed() => false,
+        _ = rpc.closed() => true,
+    };
+    // A handler still draining must neither keep this connection in use, or its computer offered, nor put it back.
+    drop((in_use, joined));
+    back.end(Error::Disconnected);
+    if !ended {
+        rpc.closed().await;
     }
-    // A handler still draining must neither keep this connection in use nor put it back.
-    drop(in_use);
-    rpc.closed().await;
 }

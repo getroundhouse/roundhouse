@@ -58,11 +58,18 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "change_chat_queue",
     ];
     all.extend(CONTROLS);
+    all.extend([computers::LIST, computers::RUN, computers::WATCH, computers::STOP]);
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
     for name in all {
         assert!(Tool::named(name).is_some(), "{name} is answered");
     }
+}
+
+#[tokio::test]
+async fn a_tool_that_only_reads_says_so() {
+    let server = Server::new();
+    let answer = answered(&server, &headers("tools/list", None), &request("tools/list", &json!({}))).await;
     for tool in answer.to_json()["result"]["tools"].as_array().unwrap() {
         let changes = [
             follows::CHAT,
@@ -78,6 +85,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             workspaces::chat::NAME,
             "prompt_chat",
             "change_chat_queue",
+            computers::RUN,
+            computers::STOP,
         ];
         let reads = !changes.into_iter().chain(CONTROLS).any(|name| tool["name"] == *name);
         assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);

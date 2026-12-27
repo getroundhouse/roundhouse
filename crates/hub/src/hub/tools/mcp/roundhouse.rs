@@ -2,8 +2,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Called, Caller, controls, diff_comments, follows, messages, project, proposals, pull_request, pull_requests,
-    questions, reads, workspaces,
+    Called, Caller, computers, controls, diff_comments, follows, messages, project, proposals, pull_request,
+    pull_requests, questions, reads, workspaces,
 };
 
 /// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
@@ -24,6 +24,7 @@ pub(super) fn listed(reading: Value, can_ask: bool) -> Vec<Value> {
     tools.push(workspaces::chat::definition());
     tools.extend(messages::definitions());
     tools.extend(controls::definitions());
+    tools.extend(computers::definitions());
     tools
 }
 
@@ -49,6 +50,10 @@ pub(super) enum Tool {
     StartChat,
     PromptChat,
     ChangeChatQueue,
+    ListComputers,
+    RunOnComputer,
+    ComputerCommand,
+    StopComputerCommand,
     Control(&'static controls::Control),
     Read(&'static reads::Read),
 }
@@ -76,6 +81,10 @@ impl Tool {
             workspaces::START => Some(Tool::StartWorkspace),
             messages::PROMPT => Some(Tool::PromptChat),
             messages::CHANGE => Some(Tool::ChangeChatQueue),
+            computers::LIST => Some(Tool::ListComputers),
+            computers::RUN => Some(Tool::RunOnComputer),
+            computers::WATCH => Some(Tool::ComputerCommand),
+            computers::STOP => Some(Tool::StopComputerCommand),
             _ => reads::Read::named(name).map(Tool::Read).or_else(|| controls::Control::named(name).map(Tool::Control)),
         }
     }
@@ -103,6 +112,10 @@ impl Tool {
             Tool::PromptChat => messages::answer(messages::prompt(caller, params).await),
             Tool::ChangeChatQueue => messages::answer(messages::change(caller, params).await),
             Tool::StartChat => workspaces::chat::start(caller, params).await,
+            Tool::ListComputers => computers::list(caller),
+            Tool::RunOnComputer => computers::run(caller, params).await,
+            Tool::ComputerCommand => computers::watch(caller, params).await,
+            Tool::StopComputerCommand => computers::stop(caller, params).await,
             Tool::StartWorkspace => workspaces::start(caller, params).await,
         }
     }

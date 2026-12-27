@@ -5,7 +5,6 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
-use super::super::follows::Judged;
 use super::super::prompts::note_prompts;
 use super::super::sent::{Sent, note_sent};
 use super::super::subagents::note_subagents;
@@ -14,25 +13,6 @@ use super::super::{
 };
 use super::change::{SessionChange, TurnEdge, change_session};
 use super::rows::{EventColumns, event_in};
-
-impl Appended {
-    pub(super) fn already_recorded(event: SessionEvent) -> Self {
-        Appended {
-            event,
-            duplicate: true,
-            dequeued: false,
-            by_the_person: false,
-            account: None,
-            untaken: None,
-            approvals: None,
-            subagents: Vec::new(),
-            question: None,
-            claims_taken_off: None,
-            told: Judged::default(),
-            archive: None,
-        }
-    }
-}
 
 /// The agent's events, or those of the subagent `subagent`, from `from` on, and none recorded after `through`, if it's
 /// set.
@@ -259,10 +239,20 @@ impl Store {
         let ts_ms = self.clock.now_ms();
         let asked = Recording { ts_ms, run, body: request, raw, client_msg_id: None, change: Some(change) };
         let asked = append_in(&tx, session_id, asked)?;
-        let answered = Recording { ts_ms, run: None, body: answer, raw: None, client_msg_id: None, change: None };
-        let answered = append_in(&tx, session_id, answered)?;
+        let answered = Self::append_answer_on(&tx, session_id, ts_ms, answer, None)?;
         tx.commit()?;
         Ok([asked, answered])
+    }
+
+    pub(crate) fn append_answer_on(
+        tx: &Transaction<'_>,
+        session_id: &SessionId,
+        ts_ms: i64,
+        body: &EventBody,
+        change: Option<SessionChange>,
+    ) -> Result<Appended, StoreError> {
+        let answer = Recording { ts_ms, run: None, body, raw: None, client_msg_id: None, change };
+        append_in(tx, session_id, answer)
     }
 
     pub fn read_events(

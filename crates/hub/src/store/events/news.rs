@@ -2,6 +2,7 @@
 //! never goes through this path.
 use protocol::capability::approvals::{Access, Asks};
 use protocol::capability::calls::Call;
+use protocol::computer::Asked;
 use protocol::event::{EventBody, ExitReason, TurnOutcome};
 use protocol::model::{ChatFailure, ChatNews, FailureKind, SessionStatus, StoppedBy};
 use protocol::worker::reads::MOST_FAILURE_CHARS;
@@ -139,6 +140,10 @@ fn asked(id: &protocol::model::ApprovalId, asks: &Asks) -> ChatNews {
             _ => "to approve access".into(),
         },
         Asks::Call { call } => permission(call),
+        Asks::Computer { request } => match &request.asked {
+            Asked::Run { on, command, .. } => format!("to run `{command}` on {}", on.name),
+            Asked::Unknown => "to answer a request".into(),
+        },
         Asks::Unknown | Asks::Questions { .. } => "to answer a request".into(),
     };
     let (what, omitted_chars) = preview(&what);

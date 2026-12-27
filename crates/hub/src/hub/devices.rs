@@ -125,8 +125,13 @@ impl Hub {
         // Don't keep sessions alive during cleanup. A device revoking itself can be disconnected before its reply.
         self.remote.close_all(&id);
         self.incoming.forget_discovery(id.as_str()).await;
-        let forgetting = id.as_str().to_string();
-        let noted = self.blocking(move |store| store.remove_paired_device(&forgetting)).await;
+        let forgetting = id.clone();
+        let noted = self
+            .blocking(move |store| {
+                store.forget_other_access(&forgetting, None)?;
+                store.remove_paired_device(forgetting.as_str())
+            })
+            .await;
         if unlisted || matches!(noted, Ok(true)) {
             info!(name: "device.revoked", device = %id, "Revoked a device");
         }

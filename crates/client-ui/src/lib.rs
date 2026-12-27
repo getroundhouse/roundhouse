@@ -10,6 +10,7 @@ pub mod collections;
 mod command;
 mod composer;
 mod composer_tray;
+pub mod computer_access;
 pub mod dictation_model;
 pub mod dictation_status;
 pub mod diff;

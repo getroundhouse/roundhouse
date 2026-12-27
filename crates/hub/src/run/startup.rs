@@ -7,7 +7,7 @@ use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
 use protocol::client::machines::MacHubStart;
-use protocol::model::WorkspaceId;
+use protocol::model::{ApprovalId, WorkspaceId};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
@@ -24,7 +24,8 @@ use crate::provider_set::{Making, ProviderSet};
 use crate::published_providers::{ProviderChannel, PublishedProviders};
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::remote::machine::PermissionCheck;
-use crate::store::{Move, RecordedInstance, Store, StoreError};
+use crate::session::Progress;
+use crate::store::{Move, RecordedInstance, Store, StoreError, cancelled_approval};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
@@ -72,9 +73,9 @@ pub(super) struct LeftHalfDone {
     pub(super) moves: Vec<(WorkspaceId, Move)>,
 }
 
-/// Setups that were running, sign-ins with GitHub left waiting, and workspaces half-made, which only the last run could
-/// finish. What it left at work, the hub carries on with as it starts.
+/// Settle work only the previous hub could finish before reconnecting workers or serving clients.
 pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
+    withdraw_hub_requests(store)?;
     store.fail_interrupted_setups()?;
     store.end_waiting_github_sign_ins()?;
     let moves = store.moves_left()?;
@@ -86,6 +87,23 @@ pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
         );
     }
     Ok(LeftHalfDone { instances: store.take_unfinished_instances()?, moves })
+}
+
+/// The previous hub held the waiters for its requests in memory. A surviving worker can still take
+/// answers to the requests its agents made.
+fn withdraw_hub_requests(store: &Store) -> Result<(), StoreError> {
+    for id in store.sessions_with_approvals()? {
+        let open = store.open_approvals(&id)?;
+        if !open.iter().any(ApprovalId::is_the_hubs) {
+            continue;
+        }
+        let session = store.get_session(&id)?.session;
+        let mut progress = Progress::recorded(&session, &open, None, Vec::new(), None);
+        for request in open.into_iter().filter(ApprovalId::is_the_hubs) {
+            progress.record_in(store, &id, cancelled_approval(request))?;
+        }
+    }
+    Ok(())
 }
 
 /// Letting go of it stops the store writing first, since a new hub can take the lock at once and copy and migrate the

@@ -210,7 +210,7 @@ fn yes(request: &Request) -> Decision {
     match &request.asks {
         Asks::Call { .. } | Asks::Network { .. } => Decision::Allow { remember: Remember::Once },
         Asks::Plan { .. } => Decision::ApprovePlan { context: PlanContext::Kept },
-        Asks::Questions { .. } | Asks::Access { .. } | Asks::Server(_) | Asks::Unknown => {
+        Asks::Questions { .. } | Asks::Access { .. } | Asks::Server(_) | Asks::Computer { .. } | Asks::Unknown => {
             Decision::Deny { words: None, then: AfterDenial::Continue, keep: None }
         }
     }

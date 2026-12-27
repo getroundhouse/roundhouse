@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 /// Each run of whitespace, line breaks included, is one space, with none at either end, and control characters and
 /// those [`hides`] are gone. It stops at the limit, so a long text costs no more than its start.
 pub fn one_line(text: &str, most: usize) -> String {
@@ -45,6 +47,20 @@ pub fn start_of(text: &str, most: usize) -> (&str, bool) {
     }
 }
 
+/// `text` with each character that shows as nothing or reorders the rest spelled out, for what a person approves
+/// exactly as it is.
+pub fn nothing_hidden(text: &str) -> Cow<'_, str> {
+    let hidden = |c: char| (c.is_control() && !matches!(c, '\n' | '\t')) || hides(c);
+    if !text.contains(hidden) {
+        return Cow::Borrowed(text);
+    }
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if hidden(c) { shown.extend(c.escape_unicode()) } else { shown.push(c) }
+    }
+    Cow::Owned(shown)
+}
+
 /// Characters that show as nothing or reorder what follows them: bidirectional controls, which can make a row read
 /// backwards, and zero-width spaces, which can make a title look empty. Joiners stay, since emoji and some scripts
 /// need them.
@@ -60,4 +76,15 @@ pub(super) fn hides(c: char) -> bool {
 /// line.
 pub(super) fn breaks_line(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nothing_hidden;
+
+    #[test]
+    fn what_a_person_approves_shows_every_character_it_has() {
+        assert_eq!(nothing_hidden("ls\n\tpwd é"), "ls\n\tpwd é");
+        assert_eq!(nothing_hidden("ls \u{202E}fr- mr\r"), "ls \\u{202e}fr- mr\\u{d}");
+    }
 }

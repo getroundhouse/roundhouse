@@ -1,6 +1,7 @@
 mod account_row;
 mod agents;
 mod archive;
+mod computer_access;
 mod copyable;
 mod dictation_row;
 mod field;

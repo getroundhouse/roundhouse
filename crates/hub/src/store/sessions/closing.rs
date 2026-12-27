@@ -6,7 +6,7 @@ use rusqlite::{TransactionBehavior, params};
 use super::super::drafts::forget_drafts;
 use super::super::follows::{Judged, call_off_chat_follows_on, chats};
 use super::super::operations::Pending;
-use super::super::{OneValue, Saved, Store, StoreError, current_rev, lock, starts};
+use super::super::{OneValue, Saved, Store, StoreError, computer_grants, current_rev, lock, starts};
 use super::session_rows::session_on;
 
 fn chat_closed_on(tx: &rusqlite::Connection, id: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
@@ -32,6 +32,7 @@ impl Store {
         let told = match closed_at_ms {
             Some(at_ms) => {
                 super::super::archive_after_turn::cancel_for_chat(&tx, id)?;
+                computer_grants::chat_closed_on(&tx, id)?;
                 call_off_chat_follows_on(&tx, id, at_ms)?;
                 chat_closed_on(&tx, id, at_ms)?
             }
@@ -44,6 +45,7 @@ impl Store {
             Some(_) => Saved::Unconfirmed(Pending::StopAfterClose),
             None => Saved::Session(id.clone()),
         })?;
+        self.grant_changes.send_replace(());
         Ok((let_go_of, told))
     }
 

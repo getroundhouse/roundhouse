@@ -60,18 +60,30 @@ pub(in crate::rows) fn drawn(
         block::frame(cx).child(output)
     });
     let opened = if toggle.open && can_open { opened() } else { None };
-    let (this, key, seq, fold, open) =
-        (toggle.shared.this.clone(), toggle.key.clone(), toggle.seq, toggle.fold, toggle.open);
-    let head = line.opens(can_open).open(open).placed_with(&toggle.shared.line_text).on_toggle(move |cx| {
-        let _ = this.update(cx, |t, cx| t.set_open(seq, key.clone(), fold, !open, cx));
-    });
-    v_flex()
-        .child(head)
+    head(line.opens(can_open), toggle)
         .when_some(failed, |d, failed| d.child(failure(&failed, window, cx)))
         .when_some(answer.and_then(denied), |d, denied| d.child(denial(denied, toggle, window, cx)))
         .children(whole)
         .children(opened)
         .into_any_element()
+}
+
+/// As [`drawn`], for a call whose own answer says how it went, which `under` says in the line under it.
+pub(in crate::rows) fn drawn_with(
+    line: CallLine,
+    under: Option<AnyElement>,
+    opened: impl FnOnce() -> Div,
+    toggle: &Toggle,
+) -> AnyElement {
+    head(line, toggle).children(under).children(toggle.open.then(opened)).into_any_element()
+}
+
+fn head(line: CallLine, toggle: &Toggle) -> Div {
+    let (this, key, seq, fold, open) =
+        (toggle.shared.this.clone(), toggle.key.clone(), toggle.seq, toggle.fold, toggle.open);
+    v_flex().child(line.open(open).placed_with(&toggle.shared.line_text).on_toggle(move |cx| {
+        let _ = this.update(cx, |t, cx| t.set_open(seq, key.clone(), fold, !open, cx));
+    }))
 }
 
 fn failure(failure: &Failure, window: &Window, cx: &App) -> AnyElement {

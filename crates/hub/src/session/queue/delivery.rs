@@ -116,8 +116,9 @@ impl LiveSession {
             }
         }
         let id = self.id.clone();
+        let from = device.map(|device| (client_msg_id.clone(), device));
         let ((), queued) = self
-            .queue_with(move |store| {
+            .queue_from(from, move |store| {
                 let files = store.attachments(&id, &prompt.files)?;
                 let prompt = prompt.with_files(files);
                 let prompt = QueuedPrompt {
@@ -157,12 +158,26 @@ impl LiveSession {
         &self,
         write: impl FnOnce(&Store) -> Result<(T, Option<Queuing>), StoreError> + Send + 'static,
     ) -> Result<(T, Option<Session>), ApiError> {
+        self.queue_from(None, write).await
+    }
+
+    async fn queue_from<T: Send + 'static>(
+        &self,
+        from: Option<(ClientMessageId, &ClientDevice)>,
+        write: impl FnOnce(&Store) -> Result<(T, Option<Queuing>), StoreError> + Send + 'static,
+    ) -> Result<(T, Option<Session>), ApiError> {
         let hub = self.hub()?;
-        let (written, queued) = {
+        let (written, Queuing { reading, noted_active, account }) = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.committing(write).await?
+            let (written, queued) = hub.committing(write).await?;
+            let Some(queued) = queued else { return Ok((written, None)) };
+            if queued.reading.changed
+                && let Some((prompt, device)) = from
+            {
+                self.state.lock().prompted_from.queued(prompt, device);
+            }
+            (written, queued)
         };
-        let Some(Queuing { reading, noted_active, account }) = queued else { return Ok((written, None)) };
         // Queuing the person's prompt moved when they last did something in its workspace, if it changed the queue,
         // and maybe when its account was last used.
         let session = self.changed_queue(reading);

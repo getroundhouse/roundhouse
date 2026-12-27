@@ -167,6 +167,11 @@ pub fn new_message_id() -> ClientMessageId {
     ClientMessageId::from(uuid::Uuid::new_v4().to_string())
 }
 
+/// Names the access a person is giving a hub to this computer.
+pub fn new_access_id() -> protocol::computer::AccessId {
+    uuid::Uuid::new_v4().to_string().into()
+}
+
 /// A new ID for a file to attach, chosen before it's added, so a view can show it at once and a retry adds it once.
 pub fn new_attachment_id() -> AttachmentId {
     AttachmentId::from(uuid::Uuid::new_v4().to_string())

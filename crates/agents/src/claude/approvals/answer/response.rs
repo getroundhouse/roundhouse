@@ -99,6 +99,7 @@ fn refusal(asks: Option<&Asks>) -> &'static str {
             | Asks::Access { .. }
             | Asks::Questions { .. }
             | Asks::Server(_)
+            | Asks::Computer { .. }
             | Asks::Unknown,
         )
         | None => DENIED,

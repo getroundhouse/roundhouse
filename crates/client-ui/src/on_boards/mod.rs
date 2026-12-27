@@ -3,6 +3,7 @@
 mod active_goal;
 mod approval;
 mod chatgpt;
+mod computer_access;
 mod connection;
 mod goal_questions;
 mod goals;
@@ -25,6 +26,7 @@ mod writing;
 pub use active_goal::{TrayContents, active_goal};
 pub use approval::Approval;
 pub use chatgpt::chatgpt_usage;
+pub use computer_access::{ComputerAccess, computer_access};
 pub use connection::RouteSample;
 pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{

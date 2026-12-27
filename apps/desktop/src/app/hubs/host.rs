@@ -8,6 +8,7 @@ use protocol::model::HubKey;
 use crate::app::settings::WindowSettings;
 use crate::app::{AppView, HubSource, PairedHub, performance, quitting};
 use crate::checkout::Checkout;
+use crate::computer_access;
 use crate::machine::Machine;
 
 pub(crate) struct Hubs {
@@ -34,13 +35,18 @@ impl Hubs {
         cx.set_global(OpenHubs(weak));
         let pages = WindowSettings::default();
         local.device_name = Machine::of(cx).name;
+        local.computer = computer_access::host(None, cx);
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), pages.clone(), window, cx));
+        view.update(cx, |view, cx| {
+            view.visible = true;
+            window.focus(&view.focus, cx);
+        });
         Self::watch_background(&view, cx);
         Self::keep_saying_in_use(cx);
         let settings = crate::settings::get(cx);
+        let handle = window.window_handle();
         if let Some(saved) = settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
         {
-            let handle = window.window_handle();
             cx.defer(move |cx| {
                 let initial = cx
                     .try_global::<OpenHubs>()
@@ -51,6 +57,9 @@ impl Hubs {
                 }
             });
         }
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| connect_allowed(window, cx));
+        });
         Self { local, settings: pages, checkout, selected: None, views: HashMap::from([(None, view)]), intent: 0 }
     }
 
@@ -84,18 +93,7 @@ impl Hubs {
             }
             view.read_on_screen(false, cx);
         });
-        let mut source = self.local.clone();
-        source.remote = remote;
-        let view = self
-            .views
-            .entry(key.clone())
-            .or_insert_with(|| {
-                let created =
-                    cx.new(|cx| AppView::new(source, self.checkout.clone(), self.settings.clone(), window, cx));
-                Self::watch_background(&created, cx);
-                created
-            })
-            .clone();
+        let view = self.view_on(remote, window, cx);
         self.selected.clone_from(&key);
         crate::settings::change(cx, |settings| settings.selected_hub = key);
         view.update(cx, |view, cx| {
@@ -109,6 +107,21 @@ impl Hubs {
         });
         self.say_in_use(cx);
         cx.notify();
+    }
+
+    /// The hub's view, made if this is the first time it's needed.
+    fn view_on(&mut self, remote: Option<PairedHub>, window: &mut Window, cx: &mut Context<Self>) -> Entity<AppView> {
+        let key = remote.as_ref().map(|hub| hub.hub_key.clone());
+        if let Some(view) = self.views.get(&key) {
+            return view.clone();
+        }
+        let mut source = self.local.clone();
+        source.computer = computer_access::host(key.as_ref(), cx);
+        source.remote = remote;
+        let view = cx.new(|cx| AppView::new(source, self.checkout.clone(), self.settings.clone(), window, cx));
+        Self::watch_background(&view, cx);
+        self.views.insert(key, view.clone());
+        view
     }
 
     fn watch_background(view: &Entity<AppView>, cx: &mut Context<Self>) {
@@ -127,6 +140,20 @@ impl Render for Hubs {
         // The card's tab and position belong to the window across changes of the active view.
         performance::over(self.active(), window, cx)
     }
+}
+
+/// Connects to the hubs that can use this computer, whichever is on screen, since they reach it only over the app's own
+/// connection.
+pub(crate) fn connect_allowed(window: &mut Window, cx: &mut App) {
+    let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) else { return };
+    host.update(cx, |host, cx| {
+        let settings = crate::settings::get(cx);
+        for hub in settings.hubs {
+            if settings.computer_access.access(Some(&hub.hub_key)).is_some() {
+                host.view_on(Some(hub), window, cx);
+            }
+        }
+    });
 }
 
 #[derive(Clone, Debug, PartialEq, gpui_kit::Action)]

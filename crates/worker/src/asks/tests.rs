@@ -204,22 +204,39 @@ async fn an_ask_still_waiting_is_asked_again_and_only_its_first_answer_is_taken(
     assert!(sent.try_recv().is_err(), "nothing is left to ask once it's answered");
 }
 
+/// A fresh hub can't tell whether the last one did it.
 #[tokio::test]
-async fn reconnecting_leaves_a_click_and_a_removal_with_uncertain_outcomes() {
-    let (asks, mut sent) = asks();
-    let changing = UseBrowser { tool: BrowserTool::PressKey { key: "Enter".into() }, key: Some("op".into()) };
-    let first = asks.heard("s".into(), changing);
-    let second = asks.heard("s".into(), RemoveWorktree { path: "/child".into(), force: true });
-    let reconnect = async {
-        asked(&mut sent).await;
-        asked(&mut sent).await;
-        asks.ask_again(None, true).await;
-        assert!(sent.try_recv().is_err());
+async fn reconnecting_asks_again_only_for_what_can_be_done_twice() {
+    use protocol::fixtures::mcp;
+    use protocol::worker::{Ask as _, ForwardMcp, WorkerAsk};
+    use serde_json::json;
+
+    let tool = |name: &str| {
+        let body = String::from_utf8(mcp::body("tools/call", &json!({ "name": name, "arguments": {} }))).unwrap();
+        ForwardMcp { question_run: None, headers: mcp::said(), body, key: "k".into() }.into_ask()
     };
-    let (click, removal, ()) = tokio::join!(biased; first, second, reconnect);
-    assert!(matches!(click, Err(pending::Unheard::Uncertain)));
-    assert!(matches!(removal, Err(pending::Unheard::Uncertain)));
-    assert!(asks.pending.lock().as_ref().unwrap().waiting.is_empty());
+    let outcome = async |ask: WorkerAsk| {
+        let (asks, mut sent) = asks();
+        let reconnect = async {
+            asked(&mut sent).await;
+            asks.ask_again(None, true).await;
+            let again = sent.try_recv().is_ok();
+            asks.close();
+            again
+        };
+        let (heard, again) = tokio::join!(biased; asks.reply_to("s".into(), ask, None), reconnect);
+        assert_eq!(matches!(heard, Err(pending::Unheard::Uncertain)), !again);
+        again
+    };
+
+    for changes in [
+        UseBrowser { tool: BrowserTool::PressKey { key: "Enter".into() }, key: Some("op".into()) }.into_ask(),
+        RemoveWorktree { path: "/child".into(), force: true }.into_ask(),
+        tool("run_on_computer"),
+    ] {
+        assert!(!outcome(changes.clone()).await, "asked again: {changes:?}");
+    }
+    assert!(outcome(tool("get_computer_command")).await);
 }
 
 #[tokio::test]

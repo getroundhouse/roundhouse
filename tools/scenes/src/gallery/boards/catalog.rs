@@ -1,6 +1,9 @@
+use protocol::model::{SessionStatus, Title};
+use test_hub::TestHub;
+
 use super::super::approval_chats;
-use super::super::frame::{COMPOSER, SIDEBAR};
-use super::common::{SELECT, STUDIO};
+use super::super::frame::{CHAT, COMPOSER, SIDEBAR};
+use super::common::{OPEN, SELECT, STUDIO, page};
 use super::{
     Screen, Step, accounts, edits, file_bar, lists, machines, projects, providers, ranges, updates, worlds, writing,
 };
@@ -21,6 +24,13 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static Screen> {
 }
 
 const EXAMPLES: &[Screen] = &[
+    page(
+        "access-on-studio",
+        worlds::conversation,
+        &[SELECT, STUDIO, OPEN, Step::Click("settings-page-computer-access")],
+    ),
+    page("access-local", worlds::conversation, &[SELECT, OPEN, Step::Click("settings-page-computer-access")]),
+    Screen { name: "chat-on-studio", hub: Some(connected_computers), frame: CHAT, steps: &[SELECT, STUDIO] },
     Screen {
         name: "sidebar-on-studio",
         hub: Some(worlds::conversation),
@@ -41,6 +51,24 @@ const EXAMPLES: &[Screen] = &[
     },
     Screen { name: "before-patch", hub: Some(approval_chats::before_patch), frame: COMPOSER, steps: &[SELECT] },
 ];
+
+fn connected_computers() -> TestHub {
+    let messages = spec_screens::chats::answered(
+        "Which computers can you use?",
+        "The workspace runs on **Mac Studio**. I can ask to run commands on two other Macs.\n\n\
+         - **MacBook Pro**, where you sent this message\n\
+         - **Mac mini**\n\n\
+         You can approve requests for either Mac in this chat.",
+    );
+    let hub = TestHub::new();
+    let focus = worlds::sidebar(&hub);
+    hub.update_workspace(&focus, |workspace| {
+        workspace.title = Title::tidied("Show PR state in the sidebar");
+        workspace.branch = "sidebar-pr-state".into();
+    });
+    hub.chat(&focus, SessionStatus::Idle, messages);
+    hub
+}
 
 #[cfg(test)]
 mod tests {

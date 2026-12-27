@@ -39,6 +39,7 @@ impl<'a> Approval<'a> {
             | Asks::Network { .. }
             | Asks::Access { .. }
             | Asks::Server(_)
+            | Asks::Computer { .. }
             | Asks::Unknown => None,
         }
     }
@@ -61,7 +62,9 @@ impl<'a> Approval<'a> {
         match self.asks() {
             Asks::Call { .. } | Asks::Network { .. } => Some(Decision::Allow { remember: Remember::Once }),
             Asks::Plan { .. } => Some(Decision::ApprovePlan { context: PlanContext::Kept }),
-            Asks::Questions { .. } | Asks::Access { .. } | Asks::Server(_) | Asks::Unknown => None,
+            Asks::Questions { .. } | Asks::Access { .. } | Asks::Server(_) | Asks::Computer { .. } | Asks::Unknown => {
+                None
+            }
         }
     }
 
@@ -73,9 +76,12 @@ impl<'a> Approval<'a> {
             Asks::Questions { questions } => {
                 Decision::Answer { answers: vec![QuestionAnswer::default(); questions.len()] }
             }
-            Asks::Call { .. } | Asks::Network { .. } | Asks::Access { .. } | Asks::Server(_) | Asks::Unknown => {
-                Decision::Deny { words, then: AfterDenial::Continue, keep: None }
-            }
+            Asks::Call { .. }
+            | Asks::Network { .. }
+            | Asks::Access { .. }
+            | Asks::Server(_)
+            | Asks::Computer { .. }
+            | Asks::Unknown => Decision::Deny { words, then: AfterDenial::Continue, keep: None },
         }
     }
 

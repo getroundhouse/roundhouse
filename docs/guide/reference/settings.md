@@ -80,6 +80,10 @@ A chat needs you when it has a reply you haven't read, when it's waiting on you 
 
 On Windows and Linux no sound plays.
 
+## Computer access
+
+Choose which hubs can ask to run commands on this computer. Each starts off. Turning a hub off stops its running commands and clears its chats’ permissions on this computer. See [Computer access](../guides/computer-access.md).
+
 ## Permissions
 
 Only on a Mac. Each system permission the app uses, what it's for, and whether it's allowed, with the button that fixes it. The page never asks by itself: Allow… has your Mac ask, and Open System Settings opens the place there. A row that's off says where to go. What agents can do is under [Agents' permissions](#agents-permissions).

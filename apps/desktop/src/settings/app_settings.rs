@@ -22,6 +22,9 @@ pub(crate) struct Settings {
     pub(crate) hubs: Vec<client_dial::PairedHub>,
     #[serde(default)]
     pub(crate) selected_hub: Option<protocol::model::HubKey>,
+    /// The hubs that can ask to run commands on this computer.
+    #[serde(default)]
+    pub(crate) computer_access: crate::computer_access::AllowedHubs,
     #[serde(default, deserialize_with = "read_channel")]
     pub(crate) update_channel: Channel,
     /// Thinking shows in full, rather than as a line to open.
@@ -76,6 +79,7 @@ impl Default for Settings {
         Self {
             hubs: Vec::new(),
             selected_hub: None,
+            computer_access: crate::computer_access::AllowedHubs::default(),
             update_channel: Channel::default(),
             always_expand_thinking: false,
             notify: on(),

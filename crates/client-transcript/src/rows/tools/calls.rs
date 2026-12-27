@@ -1,10 +1,11 @@
 use ::transcript::calls::command::{Presentation, presentation};
-use ::transcript::calls::{Browser, Looks, Other, changed_question, count, proposal_reply, typed};
+use ::transcript::calls::{Browser, Looks, Other, RemoteCommand, changed_question, count, proposal_reply, typed};
 use ::transcript::output::Output;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement, Window};
 use protocol::capability::calls::Call;
+use protocol::capability::calls::call::Command;
 use protocol::client::reader::Background;
 use protocol::model::Seq;
 
@@ -12,8 +13,8 @@ use super::super::around::{Answer, BlockAround};
 use super::super::line::call_line;
 use super::super::{InRow, Shared, line};
 use super::{
-    advisor, agent, block, browser, command, files, image, notebook, other, output, patch, proposal, search,
-    to_subagents, web,
+    advisor, agent, block, browser, command, files, image, notebook, other, output, patch, proposal, remote_command,
+    search, to_subagents, web,
 };
 use crate::find::{FindLook, Marks, Part as Text};
 use crate::folds::Fold;
@@ -91,16 +92,7 @@ pub(in super::super) fn call(
         return other::directed(directed, input, answer, toggle, window, cx);
     }
     match call {
-        Call::Command(cmd) => {
-            let background = drawing.background.is_some() || answer.is_some_and(Answer::in_the_background);
-            match presentation(cmd, background, drawing.chunked) {
-                Presentation::Command => command::draw(cmd, answer, toggle, window, cx),
-                Presentation::Read(path) => files::read(path, None, answer, toggle, window, cx),
-                Presentation::Search { pattern, path } => {
-                    search::draw(Looks::InFiles, pattern, path, answer, toggle, window, cx)
-                }
-            }
-        }
+        Call::Command(cmd) => ran(cmd, answer, drawing, toggle, window, cx),
         Call::Read(file) => files::read(&file.path, file.lines.as_ref(), answer, toggle, window, cx),
         Call::ViewImage(view) => files::read(&view.path, None, answer, toggle, window, cx),
         Call::Write(file) => files::write(file, answer, toggle, window, cx),
@@ -115,6 +107,9 @@ pub(in super::super) fn call(
         Call::WebSearch(search) => web::search(search, answer, toggle, window, cx),
         Call::Mcp { .. } if let Some(browser) = Browser::of(call) => {
             browser::draw(&browser, input, answer, toggle, window, cx)
+        }
+        Call::Mcp { .. } if let Some(command) = RemoteCommand::of(call, answer) => {
+            remote_command::draw(&command, drawing.on_computer.as_ref(), toggle, window, cx)
         }
         Call::Advisor => advisor::draw(reply, toggle, window, cx),
         Call::Patch(patch) => patch::draw(patch, answer, toggle, window, cx),
@@ -133,6 +128,24 @@ pub(in super::super) fn call(
         | Call::Workflow(_)
         | Call::Unknown => super::typed::draw(call, answer, toggle, window, cx),
         Call::Questions | Call::Plan | Call::Todos(_) => super::super::empty(),
+    }
+}
+
+fn ran(
+    cmd: &Command,
+    answer: Option<&Answer>,
+    drawing: &BlockAround,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let background = drawing.background.is_some() || answer.is_some_and(Answer::in_the_background);
+    match presentation(cmd, background, drawing.chunked) {
+        Presentation::Command => command::draw(cmd, answer, toggle, window, cx),
+        Presentation::Read(path) => files::read(path, None, answer, toggle, window, cx),
+        Presentation::Search { pattern, path } => {
+            search::draw(Looks::InFiles, pattern, path, answer, toggle, window, cx)
+        }
     }
 }
 

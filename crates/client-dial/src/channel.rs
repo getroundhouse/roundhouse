@@ -35,7 +35,8 @@ impl Channel {
             return Err(rrpc::Error::Incompatible.into());
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
-        let app = v7::Application::start(&self.runtime, wire.clone(), send)?;
+        let serves = introduction.serves.as_ref().map(|serves| serves.on(self.endpoint.key().into()));
+        let app = v7::Application::start(&self.runtime, wire.clone(), send, serves)?;
         let channel = app.channel();
         let version = block_on(&self.runtime, v7::admit(channel.status(), deadline))?.map_err(|error| {
             if error == rrpc::Error::Disconnected && refused_by_key(&self.runtime, &wire) {

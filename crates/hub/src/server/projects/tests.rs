@@ -19,6 +19,7 @@ fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
         readers: Arc::default(),
         hub: hub.clone(),
         paired: None,
+        link: None,
         activity: hub.updates.clients.connection().reports.clone(),
         access: client.access(),
         limits: Limits { frame_bytes: 256, page_bytes: 32, snapshot_bytes: 1024, ..Limits::default() },

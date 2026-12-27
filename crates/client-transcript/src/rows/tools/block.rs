@@ -132,7 +132,7 @@ pub(super) fn lines(toggle: &Toggle, part: Part, text: &str, window: &Window, cx
 
 /// All of what `drawn` takes up is selectable, such as the space a block gives what came back, so a press beside a
 /// line, or above the first, is on it.
-pub(super) fn selectable(
+pub(in crate::rows) fn selectable(
     toggle: &Toggle,
     part: Part,
     id: &ElementId,

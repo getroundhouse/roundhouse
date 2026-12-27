@@ -104,6 +104,7 @@ fn saving_keeps_what_a_newer_build_wrote() {
         serde_json::json!({
             "hubs": [],
             "selected_hub": null,
+            "computer_access": [],
             "update_channel": "stable",
             "always_expand_thinking": true,
             "notify": true,

@@ -33,6 +33,7 @@ windows-resources.workspace = true
 [dev-dependencies]
 client-dial.workspace = true
 computer.workspace = true
+computer-host.workspace = true
 connection-iroh.workspace = true
 providers.workspace = true
 tokio.workspace = true

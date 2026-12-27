@@ -7,4 +7,4 @@ pub(crate) mod laws;
 mod shorten;
 #[cfg(test)]
 use shorten::{breaks_line, hides};
-pub use shorten::{first_line, one_line, start_of};
+pub use shorten::{first_line, nothing_hidden, one_line, start_of};

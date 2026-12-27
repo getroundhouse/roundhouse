@@ -34,6 +34,8 @@ release-guard.workspace = true
 client-core.workspace = true
 client-dial.workspace = true
 client-endpoint.workspace = true
+computer-host.workspace = true
+process.workspace = true
 # The app's key in the system's credential store.
 device-key.workspace = true
 local-hub.workspace = true

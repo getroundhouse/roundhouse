@@ -84,6 +84,7 @@ impl TestHub {
                 allow.clone(),
                 move |request| wire_for_intercept.intercept_seven(request),
                 Some(wire.seven_pause()),
+                serves(intro, &key),
             );
             let rpc = with_drain(seven, wire.asked.clone());
             connection.use_client_seven_on(rpc, runtime::handle())?;
@@ -113,6 +114,7 @@ impl TestHub {
                 |_| std::future::ready(true),
                 move |request| wire_for_intercept.intercept_seven(request),
                 Some(wire.seven_pause()),
+                serves(intro, &key),
             );
             let ends = TestEnds { key: key.clone(), seven: seven.closer(), pipe: Some((pipe, open)) };
             let rpc = with_drain(seven, wire.asked.clone());
@@ -134,6 +136,7 @@ impl TestHub {
             |_| std::future::ready(true),
             move |request| wire_for_intercept.intercept_seven(request),
             Some(wire.seven_pause()),
+            None,
         );
         let closer = seven.closer();
         let ends = TestEnds { key, seven: closer.clone(), pipe: None };
@@ -143,8 +146,16 @@ impl TestHub {
     }
 }
 
+/// What the hub calls the client's computer, and what answers its calls there.
+fn serves<'a>(intro: &'a Introduction, key: &str) -> Option<(&'a str, rrpc::Router)> {
+    let serves = intro.serves.as_ref()?;
+    Some((intro.device_name.as_deref().unwrap_or(CLIENT_NAME), serves.on(key.into())))
+}
+
 fn with_drain(seven: hub::SevenSession, asked: Asked) -> ApplicationChannel {
-    ApplicationChannel::with_drain(seven.client, move |excluded| {
+    ApplicationChannel::with_drain(seven.client.clone(), move |excluded| {
+        // The hub's calls to the client last as long as all of it does.
+        let seven = &seven;
         asked.record_drain();
         Box::pin(seven.session.drain_commands_except(excluded))
     })

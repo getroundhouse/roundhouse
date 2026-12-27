@@ -46,6 +46,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
     ]);
     tools.extend([workspaces::START, workspaces::chat::NAME, "prompt_chat", "change_chat_queue"]);
     tools.extend(super::discovery::CONTROLS);
+    tools.extend([computers::LIST, computers::RUN, computers::WATCH, computers::STOP]);
     assert_eq!(named, tools);
     assert!(listed["result"].get("resultType").is_none());
 }

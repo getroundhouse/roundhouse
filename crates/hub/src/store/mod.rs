@@ -18,6 +18,7 @@ mod children;
 mod claims;
 pub(crate) mod columns;
 mod comments;
+mod computer_grants;
 mod drafts;
 mod error;
 mod events;

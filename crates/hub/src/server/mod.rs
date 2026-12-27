@@ -36,6 +36,7 @@ mod activity;
 mod agent_accounts;
 mod agent_catalog;
 mod attachments;
+mod computer_access;
 mod oauth;
 mod pairing;
 // Goes at client protocol 8.

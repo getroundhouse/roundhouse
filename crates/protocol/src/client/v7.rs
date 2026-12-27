@@ -38,8 +38,18 @@ pub trait ClientToHub:
     + crate::client::transcripts::Transcripts
     + crate::client::titles::Chats
     + crate::client::workspaces::Workspaces
+    + crate::computer::services::ComputerAccess
 {
 }
+
+/// The hub calls back only a client that has offered its computer on this connection.
+#[rrpc::protocol(
+    profile = ClientV7,
+    caller = rrpc::Side::Responder,
+    subscription_open_timeout = OPEN,
+    subscription_read_timeout = INITIAL_READ,
+)]
+pub trait HubToClient: crate::computer::services::CommandExecutor + rrpc_jobs::Jobs {}
 
 #[cfg(feature = "testing")]
 impl ClientToHub {

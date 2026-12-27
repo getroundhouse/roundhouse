@@ -273,6 +273,7 @@ impl Transcript {
         }
         if events_changed || changes.requests_fetched {
             self.follow_question(cx);
+            self.follow_computer_requests(cx);
         }
         self.go_on(cx);
         for error in errors {

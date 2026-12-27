@@ -185,6 +185,7 @@ async fn stalled_clients_share_one_shutdown_deadline_and_can_finish_after_it() {
                     release.wait().await;
                 }))
             })),
+            None,
         );
         ConnectionClient::new(link.client).set_activity(Activity::Idle).enqueue().unwrap()
     });

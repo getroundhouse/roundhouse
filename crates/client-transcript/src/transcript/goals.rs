@@ -6,6 +6,7 @@ use std::rc::Rc;
 use client_core::session_log::{Position, SessionLog};
 use client_ui::CardLocation;
 use client_ui::goals::{Action, Bar, Blocked, above_composer};
+use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EntityId, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
@@ -49,6 +50,26 @@ pub struct Headings {
 impl Transcript {
     /// Both clients draw the heading here so there is only one place to decide between it and a transcript card.
     pub fn headings<T: 'static>(
+        this: &Entity<Self>,
+        bar: &Bar,
+        text: &str,
+        connected: bool,
+        press: impl Fn(Action, &mut Window, &mut App) + Clone + 'static,
+        window: &Window,
+        cx: &mut Context<T>,
+    ) -> Headings {
+        let composer = cx.entity_id();
+        let request = this.update(cx, |t, cx| t.computer_reminder(composer, window, cx));
+        let mut headings = Self::questions_and_goal(this, bar, text, connected, press, window, cx);
+        // The agent waits on it, so it goes first.
+        if let Some(request) = request {
+            let above = v_flex().w_full().child(above_composer(request.in_card(), window)).children(headings.above);
+            headings.above = Some(above.into_any_element());
+        }
+        headings
+    }
+
+    fn questions_and_goal<T: 'static>(
         this: &Entity<Self>,
         bar: &Bar,
         text: &str,
@@ -109,7 +130,7 @@ impl Transcript {
                 };
                 let card = above_composer(card, window);
                 if let Some(other) = heading {
-                    gpui_kit::component::v_flex().w_full().child(card).child(other).into_any_element()
+                    v_flex().w_full().child(card).child(other).into_any_element()
                 } else {
                     card.into_any_element()
                 }

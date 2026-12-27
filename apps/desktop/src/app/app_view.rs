@@ -131,7 +131,6 @@ pub struct AppView {
 impl AppView {
     fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
         let focus = cx.focus_handle();
-        window.focus(&focus, cx);
         Self::observe_the_app(cx);
         Self::observe_activation(window, cx);
         quitting::ask_first(window, cx);
@@ -159,7 +158,7 @@ impl AppView {
             linked,
             following_drafts: None,
             link,
-            visible: true,
+            visible: false,
             presentation: Vec::new(),
             checkout,
             linking: Linking::Connecting,

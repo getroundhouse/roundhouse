@@ -113,4 +113,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::command_output::install),
     Sql(include_str!("sidebar.sql")),
     Sql("ALTER TABLE hub_settings ADD COLUMN update_channel TEXT NOT NULL DEFAULT 'stable';"),
+    Sql(include_str!("computer_grants.sql")),
 ];

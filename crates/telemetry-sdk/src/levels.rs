@@ -9,6 +9,7 @@ pub(crate) const OURS: &[&str] = &[
     "client_ui",
     "computer",
     "computer_helper",
+    "computer_host",
     "desktop",
     "device_key",
     "dictation",

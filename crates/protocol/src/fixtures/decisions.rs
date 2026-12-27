@@ -50,7 +50,12 @@ pub fn passed_decisions(request: &Request, claims: &Capabilities) -> Vec<Decisio
                 decisions.push(Decision::Grant { access: access.clone(), lasts });
             }
         }
-        Asks::Call { .. } | Asks::Network { .. } | Asks::Plan { .. } | Asks::Server(_) | Asks::Unknown => {}
+        Asks::Call { .. }
+        | Asks::Network { .. }
+        | Asks::Plan { .. }
+        | Asks::Server(_)
+        | Asks::Computer { .. }
+        | Asks::Unknown => {}
     }
     decisions.retain(|decision| decision.answers(request) && decision.allowed(claims));
     decisions

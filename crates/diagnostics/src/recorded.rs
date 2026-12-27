@@ -137,7 +137,7 @@ fn sender(from: &PromptFrom) -> Sender {
 
 fn approval(asks: &Asks) -> Approval {
     match asks {
-        Asks::Call { .. } => Approval::Call,
+        Asks::Call { .. } | Asks::Computer { .. } => Approval::Call,
         Asks::Questions { .. } => Approval::Questions,
         Asks::Plan { .. } => Approval::Plan,
         Asks::Network { .. } => Approval::Network,

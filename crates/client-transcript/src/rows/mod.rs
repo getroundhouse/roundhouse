@@ -9,6 +9,7 @@ mod asked;
 mod cache_rule;
 mod column;
 pub(crate) mod compaction;
+pub(crate) mod computer;
 mod conversation_rule;
 mod expansion;
 pub(crate) mod failed_request;
