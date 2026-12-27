@@ -61,7 +61,7 @@ pub(super) fn environment(fonts: &'static Fonts) -> SvgEnvironment {
 
 impl Fonts {
     /// In the diagram's pixels.
-    fn width(&self, text: &str, style: &TextStyle) -> f64 {
+    pub(super) fn width(&self, text: &str, style: &TextStyle) -> f64 {
         let bold = matches!(style.font_weight.as_deref(), Some("bold" | "bolder" | "600" | "700" | "800" | "900"));
         let face = if bold { &self.bold } else { &self.regular };
         let mut buffer = rustybuzz::UnicodeBuffer::new();

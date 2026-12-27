@@ -209,6 +209,8 @@ The worker has 10 seconds to save up to 128 MiB of linked images and videos in o
 
 A diagram the agent writes in Mermaid, in a code block whose language is `mermaid`, shows in the reply as a picture, once the reply has it all. One the app can't draw shows as its code, with a red line under it that says why, such as where the mistake in it is.
 
+The app draws bar and line charts, flowcharts, sequence diagrams and most other kinds Mermaid has.
+
 ![A reply that draws a diagram](../../../spec/screens/reply-diagram.png)
 
 ![A reply whose diagram has a mistake in it](../../../spec/screens/reply-diagram-not-drawn.png)

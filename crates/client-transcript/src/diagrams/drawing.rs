@@ -1,9 +1,15 @@
+use std::borrow::Cow;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 
-use merman::svg::SvgPipeline;
-use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
+use merman::model::SemanticDiagramModel;
+use merman::model::families::xy_chart::{XyChartAxisModel, XyChartDiagramModel, XyChartPlotType};
+use merman::svg::{DiagramFamilyId, ScopedCssPostprocessor, SvgPipeline};
+use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
+use merman::{MermaidEngine, OperationControl, RenderOutput, RenderRequest, Renderer, SemanticArtifact, SvgRequest};
+use serde_json::json;
 
+use super::palette::TINT;
 use super::{NotDrawn, Palette, flowchart, measuring};
 
 /// How long a diagram may take to lay out, after which it's drawn as its code. A large one, of 500 boxes, takes a tenth
@@ -20,20 +26,91 @@ pub(crate) fn svg(text: &str, palette: &Palette) -> Result<Vec<u8>, NotDrawn> {
         return Err(NotDrawn::TooLong);
     }
     let fonts = measuring::fonts().ok_or(NotDrawn::Unsaid)?;
-    let request = SvgRequest {
-        pipeline: Some(SvgPipeline::resvg_safe().with_postprocessor(flowchart::Tints(palette.pane))),
-        environment: measuring::environment(fonts),
-        ..SvgRequest::default()
-    };
-    let config = merman::SourcePresentationConfig::from_value(palette.config(&fonts.family));
-    let renderer = Renderer::new().with_presentation_engine(merman::MermaidEngine::new().with_site_config(config));
-    let control = OperationControl::new().with_deadline(DEADLINE);
+    let theme = palette.theme(&fonts.family).to_string();
+    let theme = ThemeCompiler::new().compile_json(theme.as_bytes(), Some(Appearance::Dark));
+    let theme = theme.map_err(|_| NotDrawn::Unsaid)?;
     // It's not known to panic, but a picture isn't worth the app. Nothing it panics on is used after. Rust's default
     // hook still says so on stderr.
-    let drawing = AssertUnwindSafe(|| renderer.render(RenderRequest::svg(text, control, request)));
+    let drawing = AssertUnwindSafe(|| {
+        let parsed =
+            Renderer::new().parse_semantic(text, OperationControl::new().with_deadline(DEADLINE)).ok().flatten();
+        // Merman's themes turn JSON and YAML white.
+        let themed = parsed.as_ref().is_none_or(|parsed| parsed.family_id() != Some(DiagramFamilyId::JSON));
+        let (text, orientation) = match parsed.as_ref().map(SemanticArtifact::model) {
+            Some(SemanticDiagramModel::XyChart(chart)) => (from_zero(text, chart), orientation(chart, fonts)),
+            _ => (Cow::Borrowed(text), "vertical"),
+        };
+        // Merman's theme can't say how faint a bar's fill is, or how thin its edge.
+        let bars = format!("[fill-opacity] {{ fill-opacity: {TINT}; stroke-width: 1px; }}");
+        let mut request = SvgRequest {
+            pipeline: Some(
+                SvgPipeline::resvg_safe()
+                    .with_postprocessor(flowchart::Tints(palette.pane))
+                    .with_family_postprocessor(DiagramFamilyId::XY_CHART, ScopedCssPostprocessor::new(bars)),
+            ),
+            environment: measuring::environment(fonts),
+            ..SvgRequest::default()
+        };
+        if themed {
+            request = request.with_native_theme(ThemeSelection::compiled(theme));
+        }
+        let config = merman::SourcePresentationConfig::from_value(json!({
+            "darkMode": true,
+            // The default look puts a shadow under some boxes, and its filter turns the app's dark greys green.
+            "look": "classic",
+            "fontFamily": fonts.family,
+            "fontSize": "14px",
+            "htmlLabels": false,
+            "flowchart": { "htmlLabels": false },
+            "themeVariables": palette.json(),
+            "xyChart": {
+                "height": 400,
+                "chartOrientation": orientation,
+                // Merman draws the axis below zero, so bars would stand clear of it. They stand on the gridline at zero.
+                "xAxis": { "showAxisLine": false, "showTick": false },
+                "yAxis": { "showAxisLine": false, "showTick": false },
+            },
+            // One colour for every flow, since one that fades between two ends' colours is muddy halfway.
+            "sankey": { "linkColor": look::hex(palette.flow), "labelStyle": "outlined", "width": 780, "height": 380 },
+            "packet": { "bitWidth": 22 },
+            "radar": { "width": 420, "height": 420 },
+            // A diagram can't pick its own layout, since one that names a layout merman isn't built with, such as
+            // `elk`, isn't drawn at all.
+            "secure": ["layout"],
+        }));
+        let renderer = Renderer::new().with_presentation_engine(MermaidEngine::new().with_site_config(config));
+        renderer.render(RenderRequest::svg(&text, OperationControl::new().with_deadline(DEADLINE), request))
+    });
     match std::panic::catch_unwind(drawing) {
         Ok(Ok(RenderOutput::Svg(Some(svg)))) => Ok(svg.svg().as_bytes().to_vec()),
         Ok(Err(error)) => Err(NotDrawn::of(&error, text)),
         Ok(Ok(_)) | Err(_) => Err(NotDrawn::Unsaid),
     }
+}
+
+/// Unless the text gives a range, Mermaid's axis runs from a chart's least value to its greatest, so its shortest bar
+/// has no height and the rest mislead.
+fn from_zero<'a>(text: &'a str, chart: &XyChartDiagramModel) -> Cow<'a, str> {
+    let XyChartAxisModel::Linear { title, min: Some(min), max: Some(max) } = &chart.y_axis else { return text.into() };
+    let bars = chart.plots.iter().any(|plot| plot.plot_type == XyChartPlotType::Bar);
+    let given = text.lines().any(|line| line.trim_start().starts_with("y-axis") && line.contains("-->"));
+    let (from, to) = (min.min(0.0), max.max(0.0));
+    if !bars || given || (from, to) == (*min, *max) {
+        return text.into();
+    }
+    let title = if title.is_empty() { String::new() } else { format!("\"{}\" ", title.replace('"', "")) };
+    format!("{text}\ny-axis {title}{from} --> {to}\n").into()
+}
+
+/// How much of a chart's width is its names'.
+const NAMES: f64 = 600.0;
+
+/// On its side when the names under it wouldn't fit side by side, since beside it each has a line to itself.
+fn orientation(chart: &XyChartDiagramModel, fonts: &measuring::Fonts) -> &'static str {
+    let XyChartAxisModel::Band { categories, .. } = &chart.x_axis else { return "vertical" };
+    let style = merman::svg::TextStyle { font_size: 14.0, ..merman::svg::TextStyle::default() };
+    let widest = categories.iter().map(|name| fonts.width(name, &style)).fold(0.0, f64::max);
+    #[expect(clippy::cast_precision_loss, reason = "a chart has far fewer names than 2^52")]
+    let across = (widest + 4.0) * categories.len() as f64;
+    if across > NAMES { "horizontal" } else { "vertical" }
 }

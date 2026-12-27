@@ -4,14 +4,13 @@ use client_ui::TranscriptCard;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{App, Div, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
-use image_view::{Drawing, Ground, Picture};
 use look::on_boards::Undecided;
 use look::{
     BarKind, BarSize, ButtonKind, ControlSize, Corner, IconSize, IconSizing as _, Lined as _, RowSize, Shaped as _,
     Space, TabWidth, Type, Typeset as _,
 };
 
-use crate::diagrams::{self, Palette};
+use crate::diagrams::still_diagram;
 
 pub(super) const TITLE: &str = "Fix the Linux image build";
 const CHAT: &str = "Linux sandbox";
@@ -105,7 +104,7 @@ fn outline(window: &Window, cx: &App) -> Div {
 }
 
 fn pages(window: &mut Window, cx: &mut App) -> Div {
-    let diagram = route(window, cx);
+    let diagram = route();
     let colors = look::colors(cx);
     let commands = v_flex()
         .p(Space::Medium)
@@ -135,15 +134,9 @@ fn pages(window: &mut Window, cx: &mut App) -> Div {
     v_flex().flex_1().min_h_0().overflow_hidden().child(body)
 }
 
-fn route(window: &mut Window, cx: &mut App) -> Div {
+fn route() -> Div {
     const FLOW: &str = "flowchart LR\n  A[Build image] --> B{Check builds}\n  B --> C[Both pass] --> D[Use new image]\n  B --> E[Either fails] --> F[Keep old image]";
-    let diagram = window.use_keyed_state("image-rollout", cx, |_, cx| {
-        diagrams::svg(FLOW, &Palette::of(cx)).ok().and_then(|svg| Drawing::parse(&svg, Ground::Pane, cx.svg_renderer()))
-    });
-    let drawing = diagram.read(cx).clone();
-    let Some(drawing) = drawing else { return div().child(FLOW) };
-    let size = drawing.size();
-    h_flex().justify_center().child(Picture::Drawing(drawing).framed(size, 1.0, cx))
+    h_flex().justify_center().child(still_diagram(FLOW))
 }
 
 fn decision(window: &Window, cx: &App) -> Div {

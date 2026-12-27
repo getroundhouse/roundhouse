@@ -7,6 +7,7 @@ mod flowchart;
 mod measuring;
 mod not_drawn;
 mod palette;
+mod still;
 
 #[cfg(test)]
 mod tests;
@@ -14,3 +15,4 @@ mod tests;
 pub(crate) use drawing::svg;
 pub(crate) use not_drawn::NotDrawn;
 pub(crate) use palette::Palette;
+pub use still::{StillDiagram, still_diagram};
