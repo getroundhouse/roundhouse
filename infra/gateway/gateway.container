@@ -1,0 +1,28 @@
+# The gateway, as a Quadlet unit, which systemd runs at boot from /etc/containers/systemd. ../gateway.tf fills in the
+# domain and the relay. It's on the host's network, so it sees each client's own address, which its limits go by.
+[Unit]
+Description=Roundhouse gateway
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/getroundhouse/gateway:main
+# podman-auto-update pulls a new image and restarts the gateway on it.
+AutoUpdate=registry
+Exec=--domain @DOMAIN@ --relay @RELAY@
+Network=host
+DropCapability=ALL
+AddCapability=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ReadOnly=true
+# It holds a file open for each of up to 1,024 connections.
+Ulimit=nofile=4096:4096
+
+[Service]
+Restart=always
+RestartSec=2
+# The first start pulls the image.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target
