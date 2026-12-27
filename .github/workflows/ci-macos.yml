@@ -26,6 +26,9 @@ jobs:
   lint-and-test:
     name: macos-arm64 · Lint and test
     if: inputs.workspace
+    permissions:
+      contents: read
+      id-token: write
     runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=cargo:100gb
     timeout-minutes: 60
     env:
@@ -33,11 +36,13 @@ jobs:
       CARGO_INCREMENTAL: "1"
     steps:
       - name: Check out the selected commit
-        uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+        uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
         with:
           ref: ${{ inputs.sha }}
-      - name: Set up Rust and sticky caches
+      - name: Set up Rust and compiler caches
         uses: ./.github/actions/homelab-rust
+        with:
+          extra-caches: zig
       - name: Install mold
         run: tools/ci/pinned-mold.sh
       - name: Set up Zig

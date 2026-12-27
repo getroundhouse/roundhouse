@@ -52,13 +52,23 @@ Mac and Windows CI, the Mac release build and TestFlight use [Home Lab checkout]
 
 Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
 
-[Mac and Windows CI](../../.github/actions/homelab-rust/action.yml) use the `rustup` and `zig` presets to keep toolchains and caches on each job's sticky disk. The Linux guide uses just `rustup`. On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
+[Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. Mac and Windows CI also cache Zig. The Mac release build adds Zig and the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
 
-The guide has its own disk. Its checkout and `target/` start fresh. A new PR can start cold because the guide skips pushes to `main`, leaving the Linux slot free. Later runs on that PR can reuse the toolchain and Cargo downloads.
+On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
 The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 
 On Atlas, the image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time.
+
+### Compiler cache
+
+When Cargo needs to compile, [sccache](https://github.com/zlangbert/homelab-ci-action#sccache) checks the local disk first. The action caps `cache/sccache` at 4 GiB per sticky disk by default. Without the disk, it uses temporary storage for that job.
+
+Give the build job and its reusable workflow caller `id-token: write` for the shared cache. A PR can read it. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use the local cache alone.
+
+The Linux guide starts with a fresh checkout and `target/`. It skips pushes to `main`, so it never seeds the shared cache. Reruns on a PR can reuse the compiler cache, toolchain and Cargo downloads on that PR's disk.
+
+Expand **sccache** in the job summary for the full report. Check `Cache size` against `Max cache size` and compare hit rates by language and tier. A remote hit also fills the local cache. A local hit leaves the remote cache unchanged. GitHub-hosted release jobs use [GitHub's cache](../../.github/actions/release-cache/action.yml) separately.
 
 ## Refreshing Renovate manifests
 
@@ -82,7 +92,7 @@ To run the [CLI smoke test](windows-smoke.sh) in Git Bash, build with `cargo bui
 
 The sticky disk keeps the checkout, including Cargo's `target/`, Chrome and the agent packages. The `zig` preset keeps Zig's build cache. A new PR can start from the last main disk. A rerun on that PR can reuse its own disk.
 
-Windows CI gives sccache 4 GiB under `target/sccache`. Without the sticky disk the cache lasts one job. The `cc` crate uses Cargo's wrapper, so the tests can reuse C++ objects from Clippy even when Cargo runs DuckDB's build script twice. Check the C/C++ hits in the last step.
+The `cc` crate uses Cargo's wrapper, so the tests can reuse C++ objects from Clippy even when Cargo runs DuckDB's build script twice. Look for `Cache hits (C/C++)` in the [compiler cache report](#compiler-cache).
 
 With `SCCACHE_ALLOW_INCREMENTAL=1`, sccache skips incremental Rust builds and caches eligible dependencies. To measure incremental compilation, compare rebuild time and disk use after the same source edit on two warm trees, one built with `CARGO_INCREMENTAL=1` and one with `0`. An unchanged checkout lets Cargo skip both builds.
 

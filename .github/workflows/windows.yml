@@ -32,6 +32,9 @@ concurrency:
 jobs:
   windows:
     name: Workspace
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/ci-windows.yml
     with:
       sha: ${{ github.sha }}

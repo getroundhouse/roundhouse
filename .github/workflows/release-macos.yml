@@ -29,6 +29,9 @@ env:
 jobs:
   build:
     name: Build
+    permissions:
+      contents: read
+      id-token: write
     # Only measure the ad hoc Mac package on branches. On main the signed package takes its place.
     outputs:
       sizes: ${{ steps.sizes.outputs.sizes }}
@@ -43,7 +46,7 @@ jobs:
       PUBLISH: target/release/roundhouse-publish
       TARGET: macos-arm64
     steps:
-      - uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+      - uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
         with:
           fetch-depth: 0
       # Resolve the patch once so the cache and the installer agree on which SDK goes in this directory.
@@ -55,13 +58,12 @@ jobs:
           version="$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/Sdk/$channel/latest.version")"
           [[ "$version" == "$channel".* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+      - name: Set up Rust and compiler caches
+        uses: ./.github/actions/homelab-rust
         with:
-          sticky_cache: |
-            rustup
+          extra-caches: |
             zig
             custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
-      - run: tools/ci/setup-rust.sh
       - run: tools/ci/pinned-mold.sh
       - run: .github/mac-tools/zig.sh
       - name: Build the tool that publishes the release

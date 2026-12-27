@@ -66,11 +66,11 @@ jobs:
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
-            const isRustSetup = (p) => p === 'tools/ci/setup-rust.sh' || p === 'tools/ci/rustup.json';
+            const isRustSetup = (p) =>
+              p === 'tools/ci/setup-rust.sh' || p === 'tools/ci/rustup.json' || under(p, '.github/actions/homelab-rust');
             const isMacPushCacheFile = (p) =>
               isBuildInput(p) || isMacWorkflow(p) || isRustSetup(p) ||
-              under(p, '.github/mac-tools') || under(p, '.github/actions/nextest') ||
-              under(p, '.github/actions/homelab-rust');
+              under(p, '.github/mac-tools') || under(p, '.github/actions/nextest');
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -217,6 +217,9 @@ jobs:
   macos:
     name: Workspace
     needs: plan
+    permissions: &homelab
+      contents: read
+      id-token: write
     # A skipped caller would appear as just "Workspace" in the Mac cache history.
     uses: ./.github/workflows/ci-macos.yml
     with:
@@ -243,17 +246,14 @@ jobs:
   guide:
     name: Repository / Build guide
     needs: plan
+    permissions: *homelab
     if: needs.plan.outputs.guide == 'true' && github.event_name != 'push'
     runs-on: homelab=${{ github.run_id }}/os=linux/arch=arm64/image=linux-ci/cpu=8/ram=8/sticky=guide:32gb
     timeout-minutes: 15
     steps:
       - *checkout
-      - name: Set up the sticky Rust cache
-        uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
-        with:
-          sticky_cache: rustup
-      - name: Set up Rust
-        run: tools/ci/setup-rust.sh
+      - name: Set up Rust and compiler caches
+        uses: ./.github/actions/homelab-rust
       - name: Install mold
         run: tools/ci/pinned-mold.sh
       - name: Fetch guide screenshots
