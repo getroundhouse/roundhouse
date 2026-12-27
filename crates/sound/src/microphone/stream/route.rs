@@ -33,11 +33,39 @@ pub(super) fn wait(
     Ok(())
 }
 
+/// Start a unit to bring over a headset, but only give it the recording callback if the handoff works.
+/// The audio thread checks for the callback without waiting and keeps it for the rest of the recording.
+pub(super) fn pending<F: FnMut(&[f32])>() -> (flume::Sender<F>, impl FnMut(&[f32])) {
+    let (send, receive) = flume::bounded(1);
+    let mut live: Option<F> = None;
+    (send, move |samples| {
+        if live.is_none() {
+            live = receive.try_recv().ok();
+        }
+        if let Some(hear) = live.as_mut() {
+            hear(samples);
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::{Instant, MicrophoneChoice, MicrophoneError, wait};
+
+    #[test]
+    fn samples_from_the_temporary_input_never_reach_the_recording() {
+        let mut heard = Vec::new();
+        {
+            let (send, mut render) = super::pending();
+            render(&[1.0]);
+            send.send(|samples: &[f32]| heard.extend_from_slice(samples)).unwrap();
+            render(&[2.0]);
+            render(&[3.0]);
+        }
+        assert_eq!(heard, [2.0, 3.0]);
+    }
 
     #[test]
     fn a_route_change_can_arrive_after_the_request_returns() {

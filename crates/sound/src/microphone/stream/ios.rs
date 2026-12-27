@@ -8,19 +8,25 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_avf_audio::{
-    AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionCategoryPlayAndRecord,
-    AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
-    AVAudioSessionMediaServicesWereLostNotification, AVAudioSessionModeDefault, AVAudioSessionPortDescription as Port,
-    AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey, AVAudioSessionSetActiveOptions,
+    AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionInterruptionNotification,
+    AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey, AVAudioSessionMediaServicesWereLostNotification,
+    AVAudioSessionPortDescription as Port, AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey,
+    AVAudioSessionSetActiveOptions,
 };
-use objc2_foundation::{NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
-use parking_lot::Mutex;
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
+use parking_lot::{Condvar, Mutex};
 
-use super::cardioid;
+use super::hardware::{self, configure, kind, refused};
+use super::processing::{Input, Processing};
 use super::unit::Unit;
 use crate::microphone::capture::check_opening;
 use crate::microphone::{InputDevice, MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
 use crate::resample::Resampler;
+
+// Allow a Bluetooth handoff from another device without leaving dictation waiting for a disconnected headset.
+const HANDOFF_LIMIT: Duration = Duration::from_secs(2);
+// Give the previous unit time to finish its subsecond shutdown, even on a busy device.
+const RELEASE_LIMIT: Duration = Duration::from_secs(2);
 
 pub(in crate::microphone) struct Stream {
     // Dropped in this order: the unit stops before the session lets go of the microphone.
@@ -29,22 +35,25 @@ pub(in crate::microphone) struct Stream {
 }
 
 struct Session {
+    changes: flume::Receiver<()>,
     _interrupted: Observer,
     _lost: Observer,
     _changed: Observer,
     // Stop observing before releasing the route, which can itself post a notification.
-    _lease: Lease,
+    lease: Lease,
 }
 
-struct Lease;
+struct Lease {
+    processing: Processing,
+    requested: Option<MicrophoneChoice>,
+}
 
+// A finished transcript can arrive before the previous unit has finished shutting down.
+static RELEASED: Condvar = Condvar::new();
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
 struct Held {
-    count: usize,
-    input: Option<String>,
-    pause_media: bool,
-    pattern: Option<cardioid::Preference>,
+    selected: bool,
     _restore: Settings,
 }
 
@@ -62,7 +71,7 @@ impl Microphones {
         let held = HELD.lock();
         let _restore = if held.is_none() {
             let before = Settings::of(&session);
-            configure(&session, options(false))?;
+            configure(&session, Processing::Remote, false, None)?;
             Some(before)
         } else {
             None
@@ -93,9 +102,7 @@ fn describe(port: &Port) -> MicrophoneChoice {
 }
 
 fn current() -> Option<MicrophoneChoice> {
-    // SAFETY: the session's current route and its inputs are immutable snapshots.
-    let inputs = unsafe { shared().currentRoute().inputs() };
-    inputs.firstObject().map(|port| describe(&port))
+    hardware::current(&shared()).map(|port| describe(&port))
 }
 
 /// What the session gives now. The unit keeps to this rate and these channels when the route changes.
@@ -103,7 +110,7 @@ fn input(session: &AVAudioSession) -> Result<InputDevice, MicrophoneError> {
     // SAFETY: getters of the app's session, which take calls from any thread.
     let (rate, channels) = unsafe { (session.sampleRate(), session.inputNumberOfChannels()) };
     let channels = u16::try_from(channels).ok().filter(|&channels| channels > 0).ok_or(MicrophoneError::Missing)?;
-    Ok(InputDevice { name: current().map(|mic| mic.name), sample_rate: hertz(rate), channels })
+    Ok(InputDevice { name: None, sample_rate: hertz(rate), channels })
 }
 
 #[expect(
@@ -120,45 +127,56 @@ fn shared() -> Retained<AVAudioSession> {
     unsafe { AVAudioSession::sharedInstance() }
 }
 
-fn options(pause_media: bool) -> Options {
-    // Without the speaker, recording sends every app's sound to the earpiece, so music playing alongside goes quiet.
-    let mut options = Options::AllowBluetoothA2DP | Options::AllowBluetoothHFP | Options::DefaultToSpeaker;
-    if !pause_media {
-        options |= Options::MixWithOthers;
-    }
-    if objc2::available!(ios = 26.0) {
-        options |= Options::BluetoothHighQualityRecording;
-    }
-    options
-}
-
-fn configure(session: &AVAudioSession, options: Options) -> Result<(), MicrophoneError> {
-    // SAFETY: AVFAudio initializes these constants once when loaded.
-    let (Some(category), Some(mode)) = (unsafe { (AVAudioSessionCategoryPlayAndRecord, AVAudioSessionModeDefault) })
-    else {
-        return Err(MicrophoneError::Failed("this system can't record".to_string()));
-    };
-    // SAFETY: AVFAudio's constants and options for this OS, serialized by HELD.
-    unsafe { session.setCategory_mode_options_error(category, mode, options) }.map_err(|e| refused(&e))
-}
-
 impl Stream {
-    #[expect(clippy::needless_pass_by_value, reason = "as the desktop's takes them, which keeps the chosen name")]
     pub(in crate::microphone) fn open(
         rate: u32,
-        options: MicrophoneOptions,
+        mut options: MicrophoneOptions,
         closed: &flume::Receiver<()>,
         mut heard: impl FnMut(Vec<f32>) + Send + 'static,
         failed: impl FnMut(MicrophoneError) + Send + 'static,
     ) -> Result<(Self, InputDevice), MicrophoneError> {
-        let failed = Mutex::new(failed);
-        let session = Session::start(&options, closed, move |error| (failed.lock())(error))?;
+        let failed = Arc::new(Mutex::new(failed));
+        let open = |options: &MicrophoneOptions| {
+            let failed = Arc::clone(&failed);
+            Session::start(options, closed, move |error| (failed.lock())(error))
+        };
+        let mut session = open(&options)?;
         check_opening(closed)?;
-        let input = input(&shared())?;
-        let mut resampler = Resampler::new(input.sample_rate, input.channels, rate);
-        let unit = Unit::start(input.sample_rate, input.channels, move |samples| heard(resampler.push(samples)))?;
-        cardioid::report(&shared());
-        Ok((Self { _unit: unit, _session: session }, input))
+        let mut device = input(&shared())?;
+        let mut pending = None;
+        if let Some(mic) = session.lease.requested.as_ref().filter(|mic| current().is_none_or(|port| port.id != mic.id))
+        {
+            let (send, receive) = super::route::pending();
+            let unit = Unit::start(session.lease.processing, device.sample_rate, device.channels, receive)?;
+            let until = Instant::now() + HANDOFF_LIMIT;
+            super::route::wait(mic, current, &session.changes, closed, until)?;
+            check_opening(closed)?;
+            let active = hardware::current(&shared());
+            let processing = session.lease.processing;
+            if processing.for_start(None, active.as_deref().map(kind)) == processing {
+                pending = Some((unit, send));
+            } else {
+                // The headset never arrived. Reopen on the system default before accepting any audio.
+                drop(unit);
+                drop(session);
+                options.choice = None;
+                session = open(&options)?;
+                check_opening(closed)?;
+                device = input(&shared())?;
+            }
+        }
+        let processing = session.lease.processing;
+        let mut resampler = Resampler::new(device.sample_rate, device.channels, rate);
+        let receive = move |samples: &[f32]| heard(resampler.push(samples));
+        let unit = if let Some((unit, send)) = pending {
+            send.send(receive).map_err(|_| MicrophoneError::Interrupted)?;
+            unit
+        } else {
+            Unit::start(processing, device.sample_rate, device.channels, receive)?
+        };
+        device.name = current().map(|mic| mic.name);
+        hardware::report(&shared(), processing);
+        Ok((Self { _unit: unit, _session: session }, device))
     }
 }
 
@@ -192,102 +210,83 @@ impl Session {
             failed(MicrophoneError::Failed("the system's audio restarted".to_string()));
             tracing::warn!(name: "microphone.service_lost", "iOS lost its audio service");
         });
-        let lease = Lease::take(recording, route, closed)?;
-        let changed = Observer::new(route, |notification| {
+        let lease = Lease::take(recording, closed)?;
+        let processing = lease.processing;
+        let (notify, changes) = flume::bounded(1);
+        let observer = Observer::new(route, move |notification| {
+            let _ = notify.try_send(());
             // SAFETY: AVFAudio initializes the key once when loaded.
             let reason = number(notification, unsafe { AVAudioSessionRouteChangeReasonKey });
             tracing::info!(name: "microphone.route_changed", reason, "iOS changed the audio route");
-            cardioid::report(&shared());
+            hardware::report(&shared(), processing);
         });
-        Ok(Self { _interrupted: interrupted, _lost: lost, _changed: changed, _lease: lease })
+        Ok(Self { changes, _interrupted: interrupted, _lost: lost, _changed: observer, lease })
     }
 }
 
 impl Lease {
-    fn take(
-        recording: &MicrophoneOptions,
-        route: &NSString,
-        closed: &flume::Receiver<()>,
-    ) -> Result<Self, MicrophoneError> {
-        let choice = recording.choice.as_ref();
-        let pause_media = recording.pause_media;
+    fn take(recording: &MicrophoneOptions, closed: &flume::Receiver<()>) -> Result<Self, MicrophoneError> {
         let mut held = HELD.lock();
-        check_opening(closed)?;
-        if let Some(active) = held.as_mut() {
-            if active.pause_media != pause_media || active.input.as_deref() != choice.map(|mic| mic.id.as_str()) {
-                return Err(MicrophoneError::Failed("another recording is using different audio settings".into()));
+        let until = Instant::now() + RELEASE_LIMIT;
+        while held.is_some() {
+            check_opening(closed)?;
+            if RELEASED.wait_until(&mut held, until).timed_out() && held.is_some() {
+                return Err(MicrophoneError::Failed("the previous microphone is still in use".into()));
             }
-            active.count += 1;
-            return Ok(Self);
         }
+        check_opening(closed)?;
         let session = shared();
         let before = Settings::of(&session);
-        configure(&session, options(pause_media))?;
-        if let Some(mic) = choice
-            && let Ok(port) = find(&session, mic)
-            && cardioid::built_in(&port)
-        {
-            // Hands-free takes precedence over stereo when both are allowed, even with the built-in mic.
-            configure(&session, options(pause_media) - Options::AllowBluetoothHFP)?;
+        let pause = recording.pause_media;
+        configure(&session, Processing::Remote, pause, None)?;
+        let ports = available(&session);
+        let choice = recording.choice.as_ref();
+        let selected = choice.and_then(|mic| find(&ports, mic)).map(kind);
+        let initial = Processing::initial(selected, ports.iter().map(|p| kind(p)));
+        if initial == Processing::Voice {
+            configure(&session, initial, pause, selected)?;
         }
         check_opening(closed)?;
         // SAFETY: changes to the app's session are serialized by HELD.
         unsafe { session.setActive_error(true) }.map_err(|e| refused(&e))?;
-        let mut active =
-            Held { count: 1, pause_media, input: choice.map(|mic| mic.id.clone()), pattern: None, _restore: before };
-        if let Some(mic) = choice {
-            select(&session, mic, route, closed)?;
+        let mut active = Held { selected: false, _restore: before };
+        check_opening(closed)?;
+        let requested = choice.and_then(|mic| select(&session, mic));
+        active.selected = requested.is_some();
+        let input = hardware::current(&session);
+        let processing = initial.for_start(requested, input.as_deref().map(kind));
+        if initial != processing {
+            configure(&session, processing, pause, requested)?;
         }
-        active.pattern = cardioid::Preference::request(&session);
         *held = Some(active);
-        Ok(Self)
+        Ok(Self { processing, requested: choice.filter(|_| requested.is_some()).cloned() })
     }
 }
 
-fn find(session: &AVAudioSession, mic: &MicrophoneChoice) -> Result<Retained<Port>, MicrophoneError> {
-    mic.find(available(session).into_iter().map(|port| (describe(&port).id, port)), |_| true)
+fn find<'a>(ports: &'a [Retained<Port>], mic: &MicrophoneChoice) -> Option<&'a Port> {
+    mic.find(ports.iter().map(|port| (describe(port).id, &**port)), |_| true).ok()
 }
 
-/// Asks iOS for `mic`, and gives it a moment to move to it. One that isn't connected, or that iOS doesn't move to,
-/// leaves the recording on the input iOS chose, as System default does.
-fn select(
-    session: &AVAudioSession,
-    mic: &MicrophoneChoice,
-    route: &NSString,
-    closed: &flume::Receiver<()>,
-) -> Result<(), MicrophoneError> {
-    let Ok(port) = find(session, mic) else { return Ok(()) };
-    let (notify, changes) = flume::bounded(1);
-    let _observer = Observer::new(route, move |_| {
-        let _ = notify.try_send(());
-    });
-    check_opening(closed)?;
-    // SAFETY: the port comes from this session's current list, after activation.
-    if unsafe { session.setPreferredInput_error(Some(&port)) }.is_err() {
-        return Ok(());
-    }
-    // iOS can accept a preference without routing to it at once, as while AirPods come over from another device.
-    let until = Instant::now() + Duration::from_secs(2);
-    super::route::wait(mic, current, &changes, closed, until)
+/// If the preference is missing or refused, keep the input iOS chose.
+fn select(session: &AVAudioSession, mic: &MicrophoneChoice) -> Option<Input> {
+    let ports = available(session);
+    let port = find(&ports, mic)?;
+    // SAFETY: the port comes from the active session's current input list.
+    unsafe { session.setPreferredInput_error(Some(port)) }.ok()?;
+    Some(kind(port))
 }
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        let mut held = HELD.lock();
-        if let Some(active) = held.as_mut() {
-            active.count -= 1;
-            if active.count == 0 {
-                *held = None;
-            }
-        }
+        *HELD.lock() = None;
+        RELEASED.notify_all();
     }
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
         let session = shared();
-        drop(self.pattern.take());
-        if self.input.is_some() {
+        if self.selected {
             // SAFETY: the session is active. Clear the preference so a later default recording follows iOS.
             let _ = unsafe { session.setPreferredInput_error(None) };
         }
@@ -335,11 +334,6 @@ impl Drop for Settings {
         // SAFETY: settings the session gave, so it takes them back.
         let _ = unsafe { session.setCategory_mode_options_error(&category, &mode, self.options) };
     }
-}
-
-fn refused(error: &NSError) -> MicrophoneError {
-    tracing::warn!(name: "microphone.session_failed", code = error.code(), "iOS refused the audio session");
-    MicrophoneError::Failed(error.localizedDescription().to_string())
 }
 
 fn began(notification: &NSNotification) -> bool {

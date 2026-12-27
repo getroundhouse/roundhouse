@@ -84,21 +84,22 @@ Check `dictation.model_load_retried` in `client_logs` for the first failure and 
 
 #### Checking iOS audio
 
-On iPhone and iPad, dictation requests Front Cardioid when the active built-in microphone offers it. If the pattern is unavailable or the system declines, recording continues with the default pattern. [Apple limits polar patterns](https://developer.apple.com/documentation/avfaudio/avaudiosessiondatasourcedescription) to built-in inputs on supported devices. With AirPods, check which microphone is active even if playback goes to the AirPods.
+On iPhone and iPad, look for `microphone.input_route` in the recording's trace in `client_logs` at capture start and after route changes. The input can change mid-recording. Dictation keeps the same audio unit until the next recording.
 
-Look for `microphone.input_pattern` in the recording's trace in `client_logs` at capture start and after route changes. To confirm Front Cardioid, check that `built_in`, `front` and `cardioid` are true and that `dictation.microphone_opened` reports one channel. An absent pattern means the system didn't report one.
+- For the built-in microphone, check that `built_in`, `voice_chat` and `voice_unit` are true. Voice Processing I/O handles echo cancellation and microphone selection. In `microphone.voice_processing`, expect `bypass=false`, `agc=true` for automatic gain control and fixed minimum ducking (`advanced=false`, `ducking=10`).
+- For an external microphone, expect all three route flags to be false. Remote I/O in default mode supports high-quality Bluetooth recording. With AirPods, check `high_quality` when iOS reports it. Hearing playback through the AirPods doesn't tell you which microphone is active.
 
-On an open iPhone Duo, a hand over a microphone can leave steady rumbling and little speech even while audio keeps arriving. Front Cardioid helped preserve speech in that grip. Replaying a file directly into recognition skips the microphone processing under test.
+With **Pause media while dictating** off, check for `mixing=true`. Voice processing can still lower playback volume and cause a [brief gap at each end](../../docs/reference/ios-echo-cancellation.md#playback-when-recording-starts-and-stops). With the setting on, expect `mixing=false`.
 
-To check for a regression, start dictation with the built-in microphone and play this sentence through a nearby Mac's speakers.
+On an open iPhone Duo, a hand over a microphone can leave steady rumbling and little speech even while audio keeps arriving. Replaying a file directly into recognition skips the microphone processing under test. Start dictation with the built-in microphone and play this sentence through a nearby Mac's speakers.
 
 ```sh
 say "Please bring the blue jacket and six clean shirts."
 ```
 
-Try once with the phone resting still and again at the same distance and volume with the open phone upright in the right hand. Settle the grip before playback. Check that live text advances and **Finish dictation** leaves all nine words in order, ignoring case and punctuation. Check the selected pattern for both attempts. Repeat from the side to check whether the directional pattern loses speech there.
+Try once with the phone resting still and again at the same distance and volume with the open phone upright in the right hand. Settle the grip before playback. Check that live text advances and **Finish dictation** leaves all nine words in order, ignoring case and punctuation. Repeat with different speech playing through the phone's speaker. Check that the two voices overlap and only the Mac's words appear.
 
-Check whether the microphone stopped when the words did. In the phone's system log, look under `roundhouse-ios` for `Starting AURemoteIO`, the first `Stopping AURemoteIO` that follows it and any `AVAudioSessionInterruptionNotification` in between. A single stop can log several times.
+Check whether the microphone stopped when the words did. In the phone's system log, look under `roundhouse-ios` for the audio unit starting and stopping and any `AVAudioSessionInterruptionNotification` in between. A single stop can log several times.
 
 If the unit never started, check for `AVAudioSessionMediaServicesWereLostNotification`. When the system audio service (`audiomxd`) restarts, setting the session category can fail with `!ses` until the app receives `AVAudioSessionMediaServicesWereResetNotification`. Each app can receive the reset at a different time.
 
