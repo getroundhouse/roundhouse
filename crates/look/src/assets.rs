@@ -63,6 +63,7 @@ gpui_kit::assets::icon_assets!(
         Reply,
         Route,
         Server,
+        ShieldCheck,
         Split,
         Terminal,
         TrainFront,
