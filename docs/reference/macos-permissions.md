@@ -20,7 +20,21 @@ This table covers the permissions `tccd` checks, such as Full Disk Access. [Loca
 
 Screen Recording's prompt named the desktop app. Accessibility had no prompt, so the launcher had to be added by hand.
 
-**macOS 27.3.1 didn't prompt any app we tried for Accessibility.** `AXIsProcessTrustedWithOptions` with its prompt option showed nothing for a throwaway app with a window, a background app or a program it ran, whether `open` or `launchd` started it. The subsystem `com.apple.accessibility.per-app-access` logged `display=noShow`, then `phase=recentlyDenied`. Nothing was added to the TCC database.
+**macOS 27.3.1 didn't prompt any app we tried for Accessibility.** `AXIsProcessTrustedWithOptions` with its prompt option showed nothing for a throwaway app with a window, a background app or a program it ran, whether `open` or `launchd` started it. The subsystem `com.apple.accessibility.per-app-access` logged `display=noShow`, then `phase=recentlyDenied`. Nothing was added to the TCC database. `CGRequestPostEventAccess()`, reading another app's window and creating an event tap that can change events showed nothing either. The first two logged `phase=notEntitled`, for `com.apple.developer.assistive-technology`, which is for assistive apps.
+
+**Checking lists the app to add.** After a process called `AXIsProcessTrusted()`, its app was under **Recently Requested** in the **+** menu of System & App Protection Override. For a program a launcher had started, that was the launcher. A process is recorded only the first time it checks, and older entries went away within hours, so a fresh process has to check for the app to be there.
+
+**Adding an app offers all apps or chosen ones.** **Override System Protections** allows every app. **Choose Apps** allows the ones picked, each set to **Ask First** or **Always**. On macOS 27.3.1, reading Calculator's and Chess's windows with one chosen app gave:
+
+| The app being controlled | From an ordinary app | From a program a launcher started |
+|---|---|---|
+| Always | Not tried | Allowed |
+| Ask First | macOS asked | Refused, without asking |
+| Not chosen | Refused, without asking | Refused, without asking |
+
+For Ask First, macOS looked up the program itself, logged as `srcReason=notInTCC`. A program inside the launcher's bundle, signed with the launcher's identifier, was matched to the launcher's entry. Whether macOS then asks for it wasn't tried.
+
+`AXIsProcessTrusted()` is true once any app is allowed. To check for every app, pass `kAXTrustedCheckTargetAllApplications` as the `kAXTrustedCheckOptionTargetBundleIdentifier` option, both new in macOS 27.3.
 
 The grants held for old and new workers when the desktop app and hub were updated. Accessibility and Screen Recording reached only workers started after the grant.
 
@@ -131,6 +145,8 @@ Use disposable identifiers and compare access before and after granting it. Iden
 | Screen Recording | Call `CGPreflightScreenCaptureAccess()`. Under **Screen & System Audio Recording**, allow screen recording. Audio alone doesn't test it. |
 | Full Disk Access | Open `/Library/Application Support/com.apple.TCC` with `O_RDONLY` and `O_DIRECTORY` and close it without listing or reading anything. This returned `EPERM` before the grant and succeeded afterwards. |
 | Files and Folders | Read a synthetic marker with Full Disk Access off. Record the name and permission in the prompt. macOS asked about a removable volume even for an external disk that `diskutil` called fixed media. |
+
+**Trying a protected folder didn't list an app under Full Disk Access.** On macOS 27.3.1, a new app was refused `~/Library/Safari`, `~/Library/Mail`, `~/Library/Messages` and the TCC folder, and got no row in the TCC database. It has to be added with **+**. `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` opened the top of Privacy & Security, as it did with `com.apple.settings.PrivacySecurity.extension`. `Privacy_Accessibility` and `Privacy_Microphone` opened their own pages.
 
 **A preflight can leave the app out of System Settings.** If the test app is missing from Screen Recording, add the responsible app bundle there. [The desktop app](../../apps/desktop/src/permissions/system/mac.rs) calls `CGRequestScreenCaptureAccess()` when opening that pane. The [computer helper](../../crates/computer-helper/src/screen/macos.rs) checks Accessibility before creating a display.
 

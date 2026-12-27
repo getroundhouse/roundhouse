@@ -23,7 +23,6 @@ gpui_kit::assets::icon_assets!(
         RotateCcw,
         RotateCcwClock,
         ScrollText,
-        ShieldCheck,
         SquareArrowRight,
         SquareDot,
         SquareMinus,

@@ -11,17 +11,17 @@ Computer use takes agents out of the terminal and into the apps on your computer
 Turn on **Computer use** in [Settings](../reference/settings.md).
 
 > [!NOTE]
-> On a Mac, computer use needs Screen Recording for Roundhouse and [Accessibility for Roundhouse Hub](#allow-accessibility-on-a-mac).
+> On a Mac, computer use needs Screen Recording for Roundhouse, and [Roundhouse Hub allowed to control other apps](#let-roundhouse-hub-control-other-apps).
 
-## Allow Accessibility on a Mac
+## Let Roundhouse Hub control other apps
 
-macOS may not ask, so add **Roundhouse Hub**, the small app inside Roundhouse that starts the hub:
+macOS doesn't ask, so add **Roundhouse Hub**, the small app inside Roundhouse that starts the hub:
 
-1. Open System Settings, then **Privacy & Security**, and choose the page of apps that can control your Mac. Your version of macOS calls it **Accessibility**, **Device Control and Data Access** or **System & App Protection Override**.
-2. Click **+** and press `Cmd-Shift-G`.
-3. Paste the path for how your hub runs, and add the app.
+1. In System Settings, open **Privacy & Security → System & App Protection Override**. Before macOS 27.3 it's called **Device Control and Data Access**, or **Accessibility**.
+2. Click **+** and choose **Roundhouse Hub** under **Recently Requested**. If it isn't there, choose **Choose App…**, press `Cmd-Shift-G` and paste the path for how your hub runs:
    - Started by the app: `/Applications/Roundhouse.app/Contents/Library/LoginItems/Roundhouse Hub.app`
    - [Installed as a service](../get-started/install.md#a-hub-installed-as-a-service): `/usr/local/lib/roundhouse/Roundhouse Hub.app`
+3. Choose **Override System Protections**, and allow what macOS lists.
 4. Start a new chat.
 
 If you've switched Roundhouse off under **General → Login Items & Extensions**, add Roundhouse instead.
