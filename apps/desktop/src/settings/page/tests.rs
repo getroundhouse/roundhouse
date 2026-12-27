@@ -97,7 +97,7 @@ fn real(cx: &mut TestAppContext) -> Vec<Section> {
         },
         tool_sign_in,
     };
-    super::sections(&hub, None, None)
+    super::sections(&hub, None, None, false)
 }
 
 #[gpui_kit::test]

@@ -36,7 +36,10 @@ pub(in crate::gallery) fn start_queued() -> TestHub {
 }
 
 pub(in crate::gallery) fn streaming() -> TestHub {
-    let hub = TestHub::new();
+    streaming_on(TestHub::new())
+}
+
+pub(in crate::gallery) fn streaming_on(hub: TestHub) -> TestHub {
     let focus = sidebar(&hub);
     let chat = hub.chat(&focus, SessionStatus::Running, chats::streaming());
     hub.working_for(&chat, 72_400);

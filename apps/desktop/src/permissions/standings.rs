@@ -1,5 +1,4 @@
-//! Read as the app opens and each time its window comes in front, when the person may have changed one in System
-//! Settings.
+//! Read when the app opens, when its window comes in front and on each visit to Permissions.
 
 use std::collections::HashMap;
 
@@ -12,6 +11,13 @@ struct Standings(HashMap<Permission, Standing>);
 
 impl Global for Standings {}
 
+/// A later visit supersedes a read still waiting for the system.
+struct Reading {
+    _task: gpui_kit::Task<()>,
+}
+
+impl Global for Reading {}
+
 /// `None` before the first read has finished.
 pub(crate) fn standing(permission: Permission, cx: &App) -> Option<Standing> {
     cx.try_global::<Standings>().and_then(|standings| standings.0.get(&permission).copied())
@@ -22,14 +28,14 @@ pub(crate) fn read(cx: &mut App) {
         return;
     }
     let reading = system::read(cx);
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         let read = reading.await;
         cx.update(|cx| {
             cx.set_global(Standings(read));
             cx.refresh_windows();
         });
-    })
-    .detach();
+    });
+    cx.set_global(Reading { _task: task });
 }
 
 /// Has the system ask the person, if it hasn't, or opens System Settings where it's switched on, having first had the

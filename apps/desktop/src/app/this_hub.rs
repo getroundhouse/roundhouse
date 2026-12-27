@@ -79,3 +79,12 @@ fn ask_in_the_window(
     let view = cx.weak_entity();
     asking::ask_over_the_app(asked, cx, move |_, cx| drop(view.update(cx, |t, cx| act(t, cx))));
 }
+
+/// App settings refer to this machine even when showing a paired hub.
+pub(crate) fn can_stop_local_hub(cx: &gpui_kit::App) -> bool {
+    crate::menu_bar::keeps_running(cx)
+        && super::hubs::local_view(cx).is_some_and(|local| {
+            let view = local.read(cx);
+            view.is_connected() && view.local_start == Some(HubStart::OnDemand)
+        })
+}

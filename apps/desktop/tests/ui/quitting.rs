@@ -275,3 +275,22 @@ fn expired_deadline_stops_saving_on_app_quit_from_waiting_again(cx: &mut TestApp
     let mut saving = std::pin::pin!(ui.cx.update(desktop::app::native_quit));
     assert!(saving.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
 }
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn closing_the_last_window_warns_before_quitting_with_background_activity_off(cx: &mut TestAppContext) {
+    let (_hub, mut ui, held) = open_with_a_repo(cx);
+    ui.cx.update(|cx| desktop::set_permission(desktop::Permission::Background, desktop::Standing::Off, cx));
+    assert!(!VisualTestContext::from_window(ui.handle, ui.cx).simulate_close());
+    ui.wait("the warning", |ui| ui.has("login-items"));
+    assert!(!ui.has("quit-stop-hub"));
+    ui.press("escape");
+    assert_eq!(ui.view().quitting, Quitting::No);
+    ui.leave_unsent_draft(&held);
+    quit_from_the_menu(&mut ui);
+    ui.wait("the combined warning", |ui| ui.has("login-items"));
+    let (_, detail) = ui.asked().unwrap();
+    assert!(detail.contains("Something in 1 chat") && detail.contains("may stop agents"), "{detail}");
+    ui.click("quit-act");
+    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+}

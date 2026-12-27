@@ -4,6 +4,9 @@ use gpui_kit::{App, Task};
 
 use super::super::{Badges, Permission, Standing};
 
+/// Only macOS has the switch for background activity.
+pub(in crate::permissions) const BACKGROUND_OFF: Option<fn(&mut App) -> Task<bool>> = None;
+
 pub(in crate::permissions) fn read(_: &mut App) -> Task<HashMap<Permission, Standing>> {
     Task::ready(Permission::ALL.into_iter().map(|permission| (permission, Standing::Unknown)).collect())
 }

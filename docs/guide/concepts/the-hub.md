@@ -23,9 +23,15 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 - **Every client shows the same thing.** What's read, what's queued and where each pull request stands are the hub's record, so the app on every device agrees.
 - **Agents keep working through an [update](../reference/updates.md).** The app restarts its local hub even if you quit to install the update. Choose **Stop Hub and Quit** to stop the agents and leave the hub off.
 
+## Background activity on a Mac
+
+Check **Settings → App settings → Permissions → Run in the background**. If it’s off, macOS may stop agents on this Mac when you quit or update Roundhouse. Choose **Open System Settings** and turn on Roundhouse under **General → Login Items & Extensions → Background App Activity**. Opening System Settings cancels the quit or restart.
+
 ## In the menu bar
 
 On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with the window closed. Closing the window, `Cmd-Q` or Quit Roundhouse leaves it there, out of the Dock, and its item's Quit Roundhouse quits it for good. **Keep running in the menu bar**, in [Settings](../reference/settings.md#general), turns this off, so closing the window and quitting quit. A build you run from a checkout of Roundhouse's code has it off until you turn it on.
+
+If Roundhouse started this Mac’s hub, **Quit Roundhouse** from the menu bar icon also lets you stop it. Check **Also stop the hub and its agents**, then choose **Stop Hub and Quit**. This closes the hub’s terminals too.
 
 On Windows, Roundhouse keeps running in the system tray instead, with the app's icon, and the setting is **Keep running in the system tray**. Closing the window, `Ctrl-Q` or Quit Roundhouse takes the window off the taskbar. Click the icon, or open Roundhouse again from the Start menu, to bring the window back, and right-click the icon for its menu. Linux has no item yet, so there closing the window and quitting quit.
 

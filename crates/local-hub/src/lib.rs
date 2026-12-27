@@ -43,6 +43,8 @@ use daemon::start_hub;
 pub use dialed::{connect_local, connect_running, dial, is_running, open_local, stop_hub, stop_hub_if_still};
 #[cfg(all(unix, any(test, feature = "testing")))]
 pub use door::Door;
+#[cfg(target_os = "macos")]
+pub use launcher::{background_allowed, open_login_items};
 use new_copy::temporary_prefix;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

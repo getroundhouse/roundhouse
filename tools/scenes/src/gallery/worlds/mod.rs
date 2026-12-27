@@ -51,8 +51,8 @@ pub(super) use tool_servers::{
 pub(super) use working::{
     calls_and_follows, chat_start, directed, followed_pull_request, following_pull_request,
     news_queued_during_an_approval, queue_held, queued, queued_compaction, several_follows, start_queued, steered,
-    steered_thinking, streaming, thinking_streaming, waiting_on_checks, waiting_on_stacks, working_background,
-    workspace_start,
+    steered_thinking, streaming, streaming_on, thinking_streaming, waiting_on_checks, waiting_on_stacks,
+    working_background, workspace_start,
 };
 
 pub(crate) mod scenarios;

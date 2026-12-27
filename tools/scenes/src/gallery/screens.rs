@@ -19,16 +19,6 @@ use super::{long_chats, pictures};
 /// The workspace a screen selects, in the first repository, below the ones the sidebar always has.
 pub const FOCUS: &str = "aspen";
 
-/// One of each way a row can stand that has something to fix, beside those allowed.
-const PERMISSIONS: &[(desktop::Permission, desktop::Standing)] = &[
-    (desktop::Permission::Notifications, desktop::Standing::Allowed),
-    (desktop::Permission::FullDiskAccess, desktop::Standing::Off),
-    (desktop::Permission::ScreenRecording, desktop::Standing::Off),
-    (desktop::Permission::Microphone, desktop::Standing::Allowed),
-    (desktop::Permission::InputMonitoring, desktop::Standing::NotAsked),
-    (desktop::Permission::Accessibility, desktop::Standing::Allowed),
-];
-
 const NEW_WORKSPACE_PROMPT: &str = "When the sidebar is narrow, the PR badge runs over the workspace's name. Let the name \
                                     shrink and end in an ellipsis, and keep the badge at its own width.";
 
@@ -360,17 +350,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-notifications")],
-    },
-    Screen {
-        name: "settings-permissions",
-        hub: Some(conversation),
-        frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Permissions(PERMISSIONS),
-            Step::OpenSettings,
-            Step::Click("settings-page-permissions"),
-        ],
     },
 ];
 

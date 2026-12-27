@@ -24,7 +24,7 @@ No. A workspace's worktree keeps its files apart from other workspaces', and tha
 
 ## What happens to my agents when I quit the app?
 
-They keep working. A hub, a process outside the app, runs them, and queued prompts still send. See [The hub](../concepts/the-hub.md).
+They keep working. A hub, a process outside the app, runs them, and queued prompts still send. On a Mac, allow [background activity](../concepts/the-hub.md#background-activity-on-a-mac) or macOS may stop them when you quit.
 
 ## Does my computer have to stay awake?
 

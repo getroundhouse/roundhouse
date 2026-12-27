@@ -16,3 +16,5 @@ mod tests;
 pub(crate) use mac::start;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use none::start;
+#[cfg(target_os = "macos")]
+pub use registering::{background_allowed, open_login_items};
