@@ -27,6 +27,7 @@ You can answer from any device on the same hub. The request says **this computer
 
 - **You can’t enable access remotely.** Turn it on from the computer you want to use.
 - **Hosting a hub alone doesn’t grant access.** If the workspace runs there, its commands work without the desktop app. If it runs elsewhere, including in a sandbox, connect the desktop app on the hub’s computer and allow requests there.
+- **Commands may not run in your usual shell.** On Mac and Linux, they run in zsh if it’s your login shell and in bash otherwise, with the environment your login shell sets up. Windows uses PowerShell.
 - **Files don’t transfer automatically.** A command uses the files on the computer where it runs.
 - **Running commands can finish after a disconnect.** You can’t stop them from chat while the computer is offline. Pending requests expire. Reconnecting keeps existing permissions and never repeats a command.
 - **Keep Roundhouse open on that computer.** The chat can recover a missed result for up to 15 minutes after the command finishes. If the app quits or discards the result before the chat receives it, the outcome stays unknown.

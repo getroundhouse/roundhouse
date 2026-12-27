@@ -15,7 +15,11 @@ use super::Commands;
 const ENOUGH: Duration = Duration::from_secs(30);
 
 fn commands(home: &Path) -> Commands {
-    Commands::new(WholeEnvironment::for_a_test(home).given().with("SHELL", "/bin/sh"), home.to_path_buf())
+    commands_in(home, Path::new("/bin/sh"))
+}
+
+fn commands_in(home: &Path, shell: &Path) -> Commands {
+    Commands::new(WholeEnvironment::for_a_test(home).given().with("SHELL", shell), home.to_path_buf())
 }
 
 fn context() -> CommandContext {
@@ -86,6 +90,33 @@ async fn a_commands_exit_and_both_its_streams_come_back() {
     assert_eq!(result.end, End::Exit(3));
     assert_eq!((result.stdout.as_slice(), result.stderr.as_slice()), (here.as_bytes(), &b"wrong\n"[..]));
     assert!(!result.truncated);
+}
+
+/// `sh` can't read `<(…)`, as fish can't read a `for` loop.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_login_shell_that_isnt_bash_or_zsh_hands_the_command_to_bash_with_its_environment() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(".profile"), "export TIDE='from  profile'\n").unwrap();
+    let commands = commands_in(home.path(), process::testing::login_shell());
+
+    let result = ran(&commands, 1, "cat <(echo \"$TIDE\"); exit 3").await;
+
+    assert_eq!((result.end, result.stdout.as_slice()), (End::Exit(3), &b"from  profile\n"[..]));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_login_shell_of_bash_or_zsh_runs_the_command_itself() {
+    let home = tempfile::tempdir().unwrap();
+    for (n, name) in [(1, "bash"), (2, "zsh")] {
+        let shell = home.path().join(name);
+        process::testing::write_program(&shell, "#!/bin/sh\necho \"$@\"\n").unwrap();
+
+        let result = ran(&commands_in(home.path(), &shell), n, "echo tide").await;
+
+        assert_eq!((result.end, result.stdout.as_slice()), (End::Exit(0), &b"-l -c echo tide\n"[..]), "{name}");
+    }
 }
 
 #[cfg(unix)]
