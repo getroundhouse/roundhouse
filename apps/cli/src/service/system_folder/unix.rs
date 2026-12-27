@@ -187,6 +187,13 @@ mod tests {
     }
 
     #[test]
+    fn a_macs_launcher_goes_where_apps_tell_people_to_find_it() {
+        let system = SystemFolder::of_this_machine().unwrap();
+
+        assert_eq!(LauncherFiles::in_dir(&system.builds).whole(), Path::new(protocol::paths::MAC_SERVICE_LAUNCHER));
+    }
+
+    #[test]
     fn a_staged_build_is_whole_and_the_command_is_of_it_only_once_it_s_published() {
         for shipped in Shipped::EACH {
             let dir = tempfile::tempdir().unwrap();

@@ -3500,6 +3500,7 @@ dependencies = [
  "libc",
  "local-hub",
  "look",
+ "mac-permissions",
  "model-asr-nemotron",
  "models",
  "objc2 0.6.5",
@@ -6489,6 +6490,7 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "local-hub",
+ "mac-permissions",
  "parking_lot 0.12.5",
  "private-files",
  "process",
@@ -8236,6 +8238,17 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "time",
  "uuid",
+]
+
+[[package]]
+name = "mac-permissions"
+version = "0.1.0"
+dependencies = [
+ "objc2-application-services",
+ "objc2-core-graphics",
+ "protocol",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -18643,6 +18656,7 @@ dependencies = [
  "computer",
  "computer-helper",
  "connection-iroh",
+ "mac-permissions",
  "private-files",
  "process",
  "protocol",

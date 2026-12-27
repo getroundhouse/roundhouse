@@ -25,7 +25,7 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 
 ## Background activity on a Mac
 
-Check **Settings → App settings → Permissions → Run in the background**. If it’s off, macOS may stop agents on this Mac when you quit or update Roundhouse. Choose **Open System Settings** and turn on Roundhouse under **General → Login Items & Extensions → Background App Activity**. Opening System Settings cancels the quit or restart.
+Check **Settings → Hub settings → Permissions → Run in the background**. If it’s off, macOS may stop agents on this Mac when you quit or update Roundhouse. Choose **Open System Settings** and turn on Roundhouse under **General → Login Items & Extensions → Background App Activity**. Opening System Settings cancels the quit or restart.
 
 ## In the menu bar
 

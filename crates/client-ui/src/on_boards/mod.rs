@@ -6,7 +6,6 @@ mod chatgpt;
 mod connection;
 mod goal_questions;
 mod goals;
-mod hub_permissions;
 mod local_storage;
 mod mcp_catalog;
 mod mcp_oauth;
@@ -16,7 +15,6 @@ mod project_archive;
 mod project_aws;
 mod project_providers;
 mod request_icons;
-mod setting;
 mod settings_rows;
 mod stations;
 mod switching_agents;
@@ -32,7 +30,6 @@ pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
-pub use hub_permissions::{PermissionsOn, PermissionsShown, permissions_window};
 pub use local_storage::{FolderChange, storage_dialog, unavailable_storage};
 pub use mcp_catalog::{CatalogView, mcp_catalog};
 pub use mcp_oauth::{

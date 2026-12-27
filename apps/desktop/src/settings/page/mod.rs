@@ -6,6 +6,7 @@ mod field;
 mod general;
 mod git;
 mod hub_lists;
+mod hub_permissions;
 mod layout;
 mod lists;
 mod login_timing;
@@ -15,6 +16,7 @@ mod models;
 pub(crate) use models::ModelPage;
 mod navigation;
 mod notifications;
+mod pages;
 mod panel;
 mod permission_row;
 mod permissions;
@@ -39,10 +41,14 @@ pub(crate) use updates::Releases;
 mod voice;
 
 mod settings_view;
-use rows::{Control, Setting};
-pub(crate) use settings_view::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, page};
-use settings_view::{Body, Page, Section, Within};
+pub(crate) use pages::PageId;
+use pages::{Body, Page, Section};
 #[cfg(test)]
-use settings_view::{found, sections, shown};
+use pages::{found, shown};
+use rows::{Control, Setting};
+use settings_view::Within;
+#[cfg(test)]
+use settings_view::sections;
+pub(crate) use settings_view::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, page};
 
 pub mod screens;

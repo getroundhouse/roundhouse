@@ -25,6 +25,7 @@ pub(super) enum Control {
     Choice { id: &'static str, chosen: Chosen, menu: Menu },
     Microphone,
     Permission(crate::permissions::Permission),
+    AgentPermission(super::permission_row::ForAgents),
 }
 
 impl Control {
@@ -91,7 +92,8 @@ pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyEl
                 .into_any_element()
         }
         Control::Microphone => return super::dictation_row::microphone_row(setting, window, cx),
-        Control::Permission(permission) => super::permission_row::control(*permission, window, cx),
+        Control::Permission(permission) => return super::permission_row::of_the_app(setting, *permission, window, cx),
+        Control::AgentPermission(row) => return super::permission_row::for_agents(setting, row, window, cx),
     };
     let status = setting.status_box.as_ref().and_then(|of| of(cx)).map(|status| status.draw(window, cx));
     self::setting(setting.name, setting.does, control, window, cx).children(status).into_any_element()

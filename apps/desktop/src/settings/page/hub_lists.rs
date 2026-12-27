@@ -16,6 +16,8 @@ pub(super) struct Switches {
     pub skip_checks: Option<Preference>,
     pub codex_apps: Option<Preference>,
     pub local_github: Option<Preference>,
+    /// Settings has no switch for it yet.
+    pub computer_use: bool,
 }
 
 #[derive(Clone)]
@@ -57,6 +59,7 @@ pub(super) fn switches(
         skip_checks: control(Switch::AllowAskedInFullAccess),
         codex_apps: control(Switch::CodexApps),
         local_github: control(Switch::LocalProjectGithub),
+        computer_use: values.computer_on == Some(true),
     })
 }
 

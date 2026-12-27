@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use gpui_kit::{App, Task};
 
-use super::super::{Badges, Permission, Standing};
+use super::super::{AgentPermission, Badges, ListedApp, Permission, Standing};
 
 /// Only macOS has the switch for background activity.
 pub(in crate::permissions) const BACKGROUND_OFF: Option<fn(&mut App) -> Task<bool>> = None;
@@ -16,6 +16,8 @@ pub(in crate::permissions) fn ask(_: Permission, _: &mut App) -> Task<()> {
 }
 
 pub(in crate::permissions) fn open_settings(_: Permission, _: &mut App) {}
+
+pub(in crate::permissions) fn open_for_agents(_: AgentPermission, _: ListedApp, _: &mut App) {}
 
 pub(in crate::permissions) fn ask_for_badges(_: &mut App) -> Task<Badges> {
     Task::ready(Badges::Settled)

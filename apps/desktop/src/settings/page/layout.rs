@@ -15,6 +15,12 @@ pub(super) fn title(text: impl Into<SharedString>, window: &Window) -> Div {
     div().flex_1().min_w_0().typeset(Type::PageTitle, window).child(text.into())
 }
 
+/// With what the page is `about` under its title.
+pub(super) fn introduced(text: impl Into<SharedString>, about: Option<SharedString>, window: &Window, cx: &App) -> Div {
+    let about = about.map(|about| div().max_w(px(720.0)).text_color(look::colors(cx).text_muted).child(about));
+    v_flex().gap(Space::Small).child(h_flex().child(title(text, window))).children(about)
+}
+
 pub(super) fn header(text: impl Into<SharedString>, action: impl IntoElement, window: &Window) -> Div {
     h_flex().gap(Space::Large).child(title(text, window)).child(action)
 }

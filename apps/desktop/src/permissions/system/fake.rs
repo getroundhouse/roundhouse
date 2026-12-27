@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use gpui_kit::{App, Global, Task};
 
 use super::System;
-use crate::permissions::{Badges, Permission, Standing};
+use crate::permissions::{AgentPermission, Badges, ListedApp, Permission, Standing};
 
 #[derive(Default)]
 struct Said {
     standings: HashMap<Permission, Standing>,
     asked: Vec<Permission>,
     opened: Vec<Permission>,
+    opened_for_agents: Vec<(AgentPermission, ListedApp)>,
 }
 
 impl Global for Said {}
@@ -19,7 +20,14 @@ impl Global for Said {}
 /// The app asks this in place of any other system from the first time it's called.
 fn said(cx: &mut App) -> &mut Said {
     if !cx.has_global::<Said>() {
-        cx.set_global(System { background_off: Some(background_off), read, ask, open_settings, ask_for_badges });
+        cx.set_global(System {
+            background_off: Some(background_off),
+            read,
+            ask,
+            open_settings,
+            open_for_agents,
+            ask_for_badges,
+        });
     }
     cx.default_global::<Said>()
 }
@@ -40,6 +48,10 @@ pub fn opened_for(cx: &App) -> Vec<Permission> {
     cx.try_global::<Said>().map_or_else(Vec::new, |said| said.opened.clone())
 }
 
+pub fn opened_for_agents(cx: &App) -> Vec<(AgentPermission, ListedApp)> {
+    cx.try_global::<Said>().map_or_else(Vec::new, |said| said.opened_for_agents.clone())
+}
+
 fn background_off(cx: &mut App) -> Task<bool> {
     Task::ready(said(cx).standings.get(&Permission::Background) == Some(&Standing::Off))
 }
@@ -57,6 +69,10 @@ fn ask(permission: Permission, cx: &mut App) -> Task<()> {
 
 fn open_settings(permission: Permission, cx: &mut App) {
     said(cx).opened.push(permission);
+}
+
+fn open_for_agents(permission: AgentPermission, app: ListedApp, cx: &mut App) {
+    said(cx).opened_for_agents.push((permission, app));
 }
 
 fn ask_for_badges(_: &mut App) -> Task<Badges> {

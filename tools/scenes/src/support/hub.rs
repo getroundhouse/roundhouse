@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use client_dial::PairedHub;
 use desktop::app::HubSource;
 use local_hub::Daemon;
 use local_hub::service::launchd::launch_daemon;
@@ -44,4 +45,14 @@ pub fn hub_source(runtime: &tokio::runtime::Handle, dir: &Path, version: &'stati
     source.build_number = Some(number);
     source.build_version = version;
     source
+}
+
+/// No hub answers to it.
+pub fn paired_hub(name: &str) -> PairedHub {
+    PairedHub {
+        hub_name: name.to_string(),
+        hub_key: "ab".repeat(32).into(),
+        relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+        direct: Vec::new(),
+    }
 }

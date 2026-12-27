@@ -7,7 +7,7 @@ use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
 use local_hub::service::{Definition, Manager};
 use protocol::client::admin::HubStatus;
-use scenes::support::SERVICE;
+use scenes::support::{SERVICE, paired_hub};
 
 use super::{TestDaemon, Ui, click};
 
@@ -37,6 +37,12 @@ impl TestDaemon {
 }
 
 impl Ui<'_> {
+    /// Draws the window as it is for another machine's hub, still on the connection it has.
+    pub(crate) fn as_if_paired_with(&mut self, name: &str) {
+        let view = self.view.clone();
+        self.cx.update(|cx| view.update(cx, |view, cx| view.as_if_paired_with(paired_hub(name), cx)));
+    }
+
     /// Leaves what that starts for the next frame, so a test can stop the hub while what clicks ask for is still to be
     /// sent.
     pub(crate) fn click_and_leave(&mut self, id: impl Into<ElementId>) {

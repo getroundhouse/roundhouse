@@ -29,7 +29,7 @@ pub(super) fn app() -> Page {
     // Only where the app has an item in the menu bar or the system tray, which it doesn't on Linux yet.
     let in_menu_bar = menu_bar::SHOWS.then_some(keep_in_menu_bar);
     let settings = [always_expand_thinking].into_iter().chain(in_menu_bar).collect();
-    Page { id: PageId::General, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
+    Page { id: PageId::General, name: "General".into(), icon: Lucide::Settings2, body: Body::settings(settings) }
 }
 
 pub(super) fn hub(enabled: bool, switches: Option<&Switches>) -> Page {
@@ -47,5 +47,5 @@ pub(super) fn hub(enabled: bool, switches: Option<&Switches>) -> Page {
         status_box: None,
     });
     let settings = [keep_awake].into_iter().chain(browser).collect();
-    Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
+    Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::settings(settings) }
 }

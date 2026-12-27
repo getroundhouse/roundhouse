@@ -40,7 +40,7 @@ pub(super) fn page() -> Page {
         id: PageId::Notifications,
         name: "Notifications".into(),
         icon: Lucide::Bell,
-        body: Body::Settings(vec![notify, play_sound, sound]),
+        body: Body::settings(vec![notify, play_sound, sound]),
     }
 }
 

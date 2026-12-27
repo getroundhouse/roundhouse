@@ -82,6 +82,7 @@ libc.workspace = true
 block2.workspace = true
 # Where an earlier version kept the app's key in the Keychain, which only GPUI's own reader finds as GPUI wrote it.
 gpui_platform_apple.workspace = true
+mac-permissions.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-core-graphics.workspace = true

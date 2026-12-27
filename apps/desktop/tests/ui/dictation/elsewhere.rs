@@ -61,7 +61,7 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     let source = ui.source().clone();
     let engine = ready(&mut ui);
     ui.cx.update(|cx| {
-        desktop::set_permission(Permission::Accessibility, Standing::Off, cx);
+        desktop::set_permission(Permission::ControlOtherApps, Standing::Off, cx);
         desktop::set_permission(Permission::InputMonitoring, Standing::NotAsked, cx);
         desktop::read_permissions(cx);
         desktop::dictating::keep_recordings(true, cx);
@@ -69,13 +69,13 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     turn_on(&mut ui);
     assert_eq!(
         ui.cx.read(desktop::permissions_asked_for),
-        [Permission::Accessibility, Permission::InputMonitoring],
+        [Permission::ControlOtherApps, Permission::InputMonitoring],
         "turning it on asks for what it needs"
     );
     open_voice_settings(&mut ui);
     assert!(ui.has(ELSEWHERE_STATUS), "and says what's missing");
     ui.cx.update(|cx| {
-        desktop::set_permission(Permission::Accessibility, Standing::Allowed, cx);
+        desktop::set_permission(Permission::ControlOtherApps, Standing::Allowed, cx);
         desktop::set_permission(Permission::InputMonitoring, Standing::Allowed, cx);
         desktop::read_permissions(cx);
     });

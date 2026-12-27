@@ -1,29 +1,29 @@
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
-use client_core::{Hub, RecordsFeed};
-use gpui_kit::assets::IconName as Lucide;
+use client_core::{Data, Hub, RecordsFeed};
+use client_ui::QueryHandle;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
-    div,
+    RenderOnce, ScrollHandle, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::github_accounts::GithubLoginsClient;
-use protocol::client::machines::MachinesClient;
+use protocol::client::machines::{MacPermissions, MachinesClient};
 use protocol::client::providers::ProvidersClient;
 use protocol::client::updates::HubUpdatesClient;
 
 use super::navigation::Navigation;
+use super::pages::{Body, Page, PageId, Section, found, shown};
 use super::panel::OpenPanel;
-use super::rows::Setting;
 use super::{
-    agents, general, git, hub_lists, layout, notifications, permissions, providers, rows, sidebar, updates, voice,
+    agents, general, git, hub_lists, hub_permissions, layout, notifications, permissions, providers, rows, sidebar,
+    updates, voice,
 };
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
@@ -102,6 +102,22 @@ impl SettingsView {
         window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List)
     }
 
+    fn agents_may(
+        &self,
+        said: &Data<Option<MacPermissions>>,
+        chosen: Option<&PageId>,
+        switches: Option<&hub_lists::Switches>,
+        cx: &App,
+    ) -> Option<Page> {
+        let on_hub = hub_permissions::OnHub {
+            another_mac: (!self.here).then_some(self.hub_name.as_str()),
+            can_stop: crate::app::can_stop_local_hub(cx),
+            computer_use: switches.is_some_and(|switches| switches.computer_use),
+            chosen: chosen == Some(&PageId::HubPermissions),
+        };
+        hub_permissions::page(said, &on_hub)
+    }
+
     pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String, here: bool) -> Self {
         self.switcher = Some(switcher);
         self.hub_name = name;
@@ -112,16 +128,15 @@ impl SettingsView {
 
 impl RenderOnce for SettingsView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Kept only while Settings shows, so it opens with nothing typed.
-        let search = window.use_keyed_state("settings-search", cx, |window, cx| {
-            InputState::new(window, cx).placeholder(super::sidebar::SEARCH_SAYS)
-        });
+        let search = search_field(window, cx);
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
         let switches = hub_lists::switches(&self.linked.client(), self.chosen.entity_id(), window, cx);
-        let can_stop = crate::app::can_stop_local_hub(cx);
-        let sections = found(sections(&self.hub, chosen.as_ref(), switches, can_stop), &search.read(cx).value());
+        let permissions = hub_permissions::read(&self.linked.client(), self.chosen.entity_id(), window, cx);
+        let agents_may = self.agents_may(permissions.read(cx), chosen.as_ref(), switches.as_ref(), cx);
+        let sections = found(sections(&self.hub, chosen.as_ref(), switches, agents_may), &search.read(cx).value());
         let shown = shown(&sections, chosen);
+        read_permissions_on_a_visit(shown.map(|page| &page.id), permissions, window, cx);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
         let provider = self.provider_selection(shown, window, cx);
@@ -179,6 +194,13 @@ impl RenderOnce for SettingsView {
     }
 }
 
+/// Kept only while Settings shows, so it opens with nothing typed.
+fn search_field(window: &mut Window, cx: &mut App) -> Entity<InputState> {
+    window.use_keyed_state("settings-search", cx, |window, cx| {
+        InputState::new(window, cx).placeholder(sidebar::SEARCH_SAYS)
+    })
+}
+
 fn find_setting(navigation: Navigation, search: Entity<InputState>) -> impl Fn(&FindSetting, &mut Window, &mut App) {
     move |_: &FindSetting, window, cx| {
         navigation.show_all(cx);
@@ -194,82 +216,6 @@ fn find_setting(navigation: Navigation, search: Entity<InputState>) -> impl Fn(&
 fn takes_focus(focus: &FocusHandle, window: &Window) -> impl IntoElement {
     div().absolute().top(TOP_STRIP.height(window)).left_0().right_0().bottom_0().track_focus(focus)
 }
-
-impl Setting {
-    pub(super) fn matches(&self, search: &str) -> bool {
-        matches(search, &[self.name, self.does])
-    }
-}
-
-/// Whether `search` is in any of `said`, in any case. A search of nothing is in everything.
-fn matches(search: &str, said: &[&str]) -> bool {
-    let search = search.trim().to_lowercase();
-    said.iter().any(|said| said.to_lowercase().contains(&search))
-}
-
-/// A settings page, known by what it's for rather than by what it says.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum PageId {
-    General,
-    HubGeneral,
-    Updates,
-    HubUpdates,
-    ArchivedProjects,
-    Voice,
-    Notifications,
-    Permissions,
-    Agents,
-    Models(super::ModelPage),
-    Git,
-    Providers,
-    ToolServers(protocol::model::ProjectId),
-    ProjectGeneral(protocol::model::ProjectId),
-    Repositories(protocol::model::ProjectId),
-    Machines(protocol::model::ProjectId),
-    WorkspaceScripts(protocol::model::ProjectId),
-}
-
-impl PageId {
-    pub(super) fn row_id(&self) -> SharedString {
-        match self {
-            PageId::ProjectGeneral(id)
-            | PageId::Repositories(id)
-            | PageId::Machines(id)
-            | PageId::WorkspaceScripts(id)
-            | PageId::ToolServers(id) => {
-                return format!("settings-page-project-{id}").into();
-            }
-            PageId::ArchivedProjects => "settings-archived-projects",
-            PageId::Updates => "settings-page-updates",
-            PageId::HubUpdates => "settings-page-hub-updates",
-            PageId::HubGeneral => "settings-page-hub-general",
-            PageId::General => "settings-page-general",
-            PageId::Voice => "settings-page-voice",
-            PageId::Notifications => "settings-page-notifications",
-            PageId::Permissions => "settings-page-permissions",
-            PageId::Agents | PageId::Models(_) => "settings-page-agents",
-            PageId::Git => "settings-page-git",
-            PageId::Providers => "settings-page-providers",
-        }
-        .into()
-    }
-}
-
-pub(super) struct Page {
-    pub(super) id: PageId,
-    pub(super) name: SharedString,
-    pub(super) icon: Lucide,
-    pub(super) body: Body,
-}
-
-pub(super) enum Body {
-    /// A search narrows them to those that match it.
-    Settings(Vec<Setting>),
-    /// A search finds it whole, by the page's name or by what it's `about`, since a setting's row can't show it.
-    Own { about: &'static str, draw: Draw },
-}
-
-type Draw = Box<dyn Fn(&Within) -> AnyElement>;
 
 const PAGE_INSET: look::Space = look::Space::XXLarge;
 
@@ -293,32 +239,14 @@ pub(super) struct Within {
     pub(super) open_panel: OpenPanel,
 }
 
-impl Page {
-    /// Whether `search` left anything on the page.
-    pub(super) fn narrow(&mut self, search: &str) -> bool {
-        match &mut self.body {
-            Body::Settings(settings) => {
-                settings.retain(|setting| setting.matches(search));
-                !settings.is_empty()
-            }
-            Body::Own { about, .. } => matches(search, &[&self.name, about]),
-        }
-    }
-}
-
-pub(super) struct Section {
-    pub(super) heading: &'static str,
-    pub(super) pages: Vec<Page>,
-}
-
 pub(super) fn sections(
     hub: &OfHub,
     chosen: Option<&PageId>,
     switches: Option<hub_lists::Switches>,
-    can_stop_hub: bool,
+    agents_may: Option<Page>,
 ) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
-    pages.extend(permissions::page(can_stop_hub));
+    pages.extend(permissions::page());
     pages.push(updates::app(&hub.releases));
     let mut sections = vec![Section { heading: "This device", pages }];
     let updates = updates::hub(&hub.releases, switches.as_ref().and_then(|s| s.updates.clone()));
@@ -328,6 +256,7 @@ pub(super) fn sections(
         git::page(hub),
         providers::page(hub, switches.and_then(|s| s.local_github)),
     ];
+    pages.extend(agents_may);
     pages.extend(updates);
     sections.push(Section { heading: "Hub settings", pages });
     let mut pages = super::project::pages(hub);
@@ -338,29 +267,27 @@ pub(super) fn sections(
     sections
 }
 
-/// A page with nothing left on it goes, and so does a heading with no page left under it.
-pub(super) fn found(mut sections: Vec<Section>, search: &str) -> Vec<Section> {
-    for section in &mut sections {
-        section.pages.retain_mut(|page| page.narrow(search));
+/// Once each time either page of them is shown, including one reached by searching Settings.
+fn read_permissions_on_a_visit(
+    shown: Option<&PageId>,
+    of_the_hub: QueryHandle<Option<MacPermissions>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let on_the_hubs = shown == Some(&PageId::HubPermissions);
+    if on_the_hubs || shown == Some(&PageId::Permissions) {
+        window.use_keyed_state(format!("permissions-read-{on_the_hubs}"), cx, |_, cx| {
+            cx.defer(crate::permissions::read);
+            if on_the_hubs {
+                cx.defer(move |cx| of_the_hub.refresh(cx));
+            }
+        });
     }
-    sections.retain(|section| !section.pages.is_empty());
-    sections
-}
-
-/// The first page the search leaves, if it has left nothing on the chosen one, which stays chosen.
-pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Page> {
-    let pages = || sections.iter().flat_map(|section| &section.pages);
-    let chosen = chosen.map(|id| if matches!(id, PageId::Models(_)) { PageId::Agents } else { id });
-    chosen.and_then(|id| pages().find(|page| page.id == id)).or_else(|| pages().next())
 }
 
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    if page.id == PageId::Permissions {
-        // One refresh per visit, including a page reached by searching Settings.
-        window.use_keyed_state("permissions-read", cx, |_, cx| cx.defer(crate::permissions::read));
-    }
     let on_it = v_flex()
         .flex_none()
         .w_full()
@@ -368,10 +295,10 @@ fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App
         .pt(TOP_STRIP.height(window) + look::Space::Large.size())
         .pb(look::Space::XXLarge);
     let on_it = match &page.body {
-        Body::Settings(settings) => on_it.child(
+        Body::Settings { about, settings } => on_it.child(
             layout::page(layout::FORM)
-                .gap(look::Space::Small)
-                .child(h_flex().child(layout::title(page.name.clone(), window)))
+                .gap(if about.is_some() { look::Space::Medium } else { look::Space::Small })
+                .child(layout::introduced(page.name.clone(), about.clone(), window, cx))
                 .child(v_flex().children(settings.iter().map(|setting| rows::row(setting, window, cx)))),
         ),
         Body::Own { draw, .. } => on_it.child(draw(within)),

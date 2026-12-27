@@ -22,7 +22,7 @@ Screen Recording's prompt named the desktop app. Accessibility had no prompt, so
 
 **macOS 27.3.1 didn't prompt any app we tried for Accessibility.** `AXIsProcessTrustedWithOptions` with its prompt option showed nothing for a throwaway app with a window, a background app or a program it ran, whether `open` or `launchd` started it. The subsystem `com.apple.accessibility.per-app-access` logged `display=noShow`, then `phase=recentlyDenied`. Nothing was added to the TCC database. `CGRequestPostEventAccess()`, reading another app's window and creating an event tap that can change events showed nothing either. The first two logged `phase=notEntitled`, for `com.apple.developer.assistive-technology`, which is for assistive apps.
 
-**Checking lists the app to add.** After a process called `AXIsProcessTrusted()`, its app was under **Recently Requested** in the **+** menu of System & App Protection Override. For a program a launcher had started, that was the launcher. A process is recorded only the first time it checks, and older entries went away within hours, so a fresh process has to check for the app to be there.
+**Checking lists the app to add.** After a process called `AXIsProcessTrusted()`, its app was under **Recently Requested** in the **+** menu of System & App Protection Override. For a program a launcher had started, that was the launcher. It didn't matter whether the hub's main program or its worker checked, or whether launchd ran the launcher in a login session or as a daemon with `UserName`. A process is recorded only the first time it checks, and older entries went away within hours, so a fresh process has to check for the app to be there. `defaults read com.apple.universalaccess axAuthWarnRecentlyDeniedApplications` prints the list, several seconds late.
 
 **Adding an app offers all apps or chosen ones.** **Override System Protections** allows every app. **Choose Apps** allows the ones picked, each set to **Ask First** or **Always**. On macOS 27.3.1, reading Calculator's and Chess's windows with one chosen app gave:
 
@@ -36,7 +36,7 @@ For Ask First, macOS looked up the program itself, logged as `srcReason=notInTCC
 
 `AXIsProcessTrusted()` is true once any app is allowed. To check for every app, pass `kAXTrustedCheckTargetAllApplications` as the `kAXTrustedCheckOptionTargetBundleIdentifier` option, both new in macOS 27.3.
 
-The grants held for old and new workers when the desktop app and hub were updated. Accessibility and Screen Recording reached only workers started after the grant.
+The grants held for old and new workers when the desktop app and hub were updated. Accessibility and Screen Recording reached only workers started after the grant. On macOS 27.3.1, Full Disk Access reached a hub that was already running, and the workers it started next, without anything being quit.
 
 **Where the launcher sits in the app doesn't change which app this table names.** It matters for the [local network](#how-macos-matches-a-program-to-its-permission). `tccd` named the outermost app as the subject for launchers in `Contents/Library/LoginItems`, in `Contents/MacOS` and in a nested hub bundle's `Contents/Helpers`. The check was `kTCCServiceDeveloperTool`, which macOS makes as a program starts.
 
@@ -146,9 +146,11 @@ Use disposable identifiers and compare access before and after granting it. Iden
 | Full Disk Access | Open `/Library/Application Support/com.apple.TCC` with `O_RDONLY` and `O_DIRECTORY` and close it without listing or reading anything. This returned `EPERM` before the grant and succeeded afterwards. |
 | Files and Folders | Read a synthetic marker with Full Disk Access off. Record the name and permission in the prompt. macOS asked about a removable volume even for an external disk that `diskutil` called fixed media. |
 
-**Trying a protected folder didn't list an app under Full Disk Access.** On macOS 27.3.1, a new app was refused `~/Library/Safari`, `~/Library/Mail`, `~/Library/Messages` and the TCC folder, and got no row in the TCC database. It has to be added with **+**. `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` opened the top of Privacy & Security, as it did with `com.apple.settings.PrivacySecurity.extension`. `Privacy_Accessibility` and `Privacy_Microphone` opened their own pages.
+**Trying a protected folder didn't list an app under Full Disk Access.** On macOS 27.3.1, a new app was refused `~/Library/Safari`, `~/Library/Mail`, `~/Library/Messages` and the TCC folder, and got no row in the TCC database. It has to be added with **+**. `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` opened the top of Privacy & Security, as it did with `com.apple.settings.PrivacySecurity.extension`. There's no link to Local Network. `Privacy_Accessibility` and `Privacy_Microphone` opened their own pages.
 
-**A preflight can leave the app out of System Settings.** If the test app is missing from Screen Recording, add the responsible app bundle there. [The desktop app](../../apps/desktop/src/permissions/system/mac.rs) calls `CGRequestScreenCaptureAccess()` when opening that pane. The [computer helper](../../crates/computer-helper/src/screen/macos.rs) checks Accessibility before creating a display.
+**A preflight can leave the app out of System Settings.** If the test app is missing from Screen Recording, add the responsible app bundle there. On a Mac that had run a hub as a service for weeks, the TCC database had no Screen Recording row for the hub or its launcher. [The desktop app](../../apps/desktop/src/permissions/system/mac.rs) calls `CGRequestScreenCaptureAccess()` when opening that pane. The [computer helper](../../crates/computer-helper/src/screen/macos.rs) checks Accessibility before creating a display.
+
+**The hub checks with a new process each time.** It runs the worker program with [`check-permissions`](../../crates/mac-permissions/src/lib.rs), so macOS counts it as it does an agent and lists the app to add.
 
 ### Reading TCC logs
 

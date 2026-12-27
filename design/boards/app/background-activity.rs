@@ -47,11 +47,11 @@ pub fn background_activity() -> Board {
             says("Open System Settings takes you to General → Login Items & Extensions. Turning on Roundhouse under Background App Activity clears the warning and shows Allowed without restarting."),
             says("The guide says agents keep working when you quit. Quitting with the switch off stopped work in stand-in apps. The warning says “may stop” until someone checks quitting and updating Roundhouse itself."),
         ]),
-        section("Settings → App settings → Permissions").id("permissions").of([
+        section("Settings → Hub settings → Permissions").id("permissions").of([
             says("Show the second sentence when you can stop the hub from the menu bar. Otherwise, keep just the first sentence. Show Open System Settings only when the switch is off."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("Off").of([scene("settings-permissions").window().id("off")]),
-                part("Allowed").of([scene("settings-permissions-allowed").window().id("allowed")]),
+                part("Off").of([scene("settings-hub-permissions").window().id("off")]),
+                part("Allowed").of([scene("settings-hub-permissions-allowed").window().id("allowed")]),
             ]),
         ]),
     ])

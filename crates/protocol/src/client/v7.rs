@@ -156,6 +156,7 @@ mod tests {
         let spec = ClientToHub::spec();
         for (name, kind) in [
             ("Machines.info", rrpc::Kind::Query),
+            ("Machines.permissions", rrpc::Kind::Query),
             ("Machines.choose_local_cli", rrpc::Kind::Command),
             ("Machines.save_workspace_scripts", rrpc::Kind::Command),
         ] {

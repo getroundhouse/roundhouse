@@ -52,7 +52,7 @@ The switch doesn't show for a hub on a computer Chrome for Testing has no build 
 | Dictation | Lets you dictate prompts, written answers and comments on files and diffs, once it has downloaded the model, 0.6 GB on a Mac and 0.7 GB on Windows and Linux, and prepared it. A Mac needs macOS 15 or later. Ask first shows a microphone in the composer and new-workspace dialog, which offers to turn it on. Under it, Settings says how it stands, or why it can't run here, with Retry, and Delete the model. See [Dictate a prompt](../guides/dictate-a-prompt.md) | Ask first |
 | Microphone | Sets which microphone Roundhouse uses for dictation on this computer. You can also change it by right-clicking the microphone in the composer. While the one you chose isn't connected, dictation uses the system's default | System default |
 | Dictation language | The language you dictate in. Auto tells which from what you say. Choosing yours hears it better, and never writes it in another alphabet, as Auto can a short phrase said quickly, such as English in Cyrillic | Auto |
-| Dictate in other apps | On a Mac, has holding the right Command key in any other app, such as Slack, a browser or Notes, dictate into the field you're typing in, once you let go. It needs Dictation on, and Accessibility and Input Monitoring under Permissions, which turning it on asks for. Under it, Settings says what's still missing. See [Dictate in other apps](../guides/dictate-a-prompt.md#dictate-in-other-apps) | Off |
+| Dictate in other apps | On a Mac, has holding the right Command key in any other app, such as Slack, a browser or Notes, dictate into the field you're typing in, once you let go. It needs Dictation on, and Control other apps and Input Monitoring under [Permissions](#permissions). Under it, Settings says what's still missing. See [Dictate in other apps](../guides/dictate-a-prompt.md#dictate-in-other-apps) | Off |
 | Mute sound while dictating | On a Mac or Windows, mutes its sound while you dictate, and unmutes it once you stop. On a Mac, speakers that set their own volume, such as a display's, play on | Off |
 | Pause media while dictating | On a Mac or Windows, pauses the music or video your keyboard's play key controls and resumes it after dictation. On a Mac, [playback can wait briefly](../guides/dictate-a-prompt.md#mute-or-pause-whats-playing) for Bluetooth headphones to return to music quality | Off |
 | Keep recordings | Keeps what you dictate, and what you say in conversation mode, in your data directory: its audio, what was written, what you then sent, the words it was heard with, and what those were picked from, such as what you'd typed and your changed files' names. Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps what's there, and **Delete recordings** deletes it | Off |
@@ -82,29 +82,18 @@ On Windows and Linux no sound plays.
 
 ## Permissions
 
-Only on a Mac. Each system permission Roundhouse uses, what it's for, and whether it's allowed, with the button that fixes it. The page never asks by itself: Allow… has your Mac ask, and Open System Settings opens the place there where you switch it on.
+Only on a Mac. Each system permission the app uses, what it's for, and whether it's allowed, with the button that fixes it. The page never asks by itself: Allow… has your Mac ask, and Open System Settings opens the place there. A row that's off says where to go. What agents can do is under [Agents' permissions](#agents-permissions).
 
 | Permission | What it's for |
 |---|---|
-| Run in the background | Letting agents on this Mac keep working when you quit or update Roundhouse. If it’s off, choose **Open System Settings** and turn on Roundhouse under **General → Login Items & Extensions → Background App Activity** |
 | Notifications | Telling you when an agent needs you, with a sound, and the count on the Dock's icon |
-| Full Disk Access | Letting agents open any folder without your Mac asking for each, such as Desktop, Documents and Downloads |
-| Screen Recording | Letting agents take screenshots |
 | Microphone | Hearing what you dictate |
 | Input Monitoring | Dictating on while you hold Space, even if another app comes in front for a moment, and hearing the right Command key held in other apps |
-| Accessibility | Putting what you dictate in other apps into the field you're typing in |
+| Control other apps | Putting what you dictate in other apps into the field you're typing in. macOS doesn't ask, so you add Roundhouse yourself |
 
 ![The Permissions page](../../spec/screens/settings-permissions.png)
 
-Your Mac says only whether Full Disk Access and Screen Recording are allowed, so they show Off until they are. Their button lists Roundhouse in System Settings, switched off, and opens it there for you to switch on. Roundhouse checks permissions each time you open this page or return to the app.
-
-### Roundhouse Hub
-
-macOS lists local network access under **Roundhouse Hub**, a small app inside Roundhouse that starts the hub. The Permissions page doesn't show it.
-
-| Permission | What it's for |
-|---|---|
-| Local Network | Letting agents reach other devices on your network. macOS asks the first time one tries, and your answer lasts across updates. To change it, open System Settings, then **Privacy & Security → Local Network** |
+Roundhouse checks permissions each time you open this page or return to the app.
 
 ## Updates
 
@@ -254,6 +243,22 @@ Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on
 - Other providers declare whether Roundhouse supplies the project’s GitHub credentials to their workers.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
+
+## Agents' permissions
+
+Only for a hub on a Mac. **Permissions** under **Hub settings** shows what macOS lets agents do on that Mac. The page never asks by itself. A row that's off says where to go in System Settings and which app to allow.
+
+| Permission | What it's for |
+|---|---|
+| Run in the background | Letting agents on this Mac keep working when you quit or update Roundhouse. Only for the hub the app starts |
+| Full Disk Access | Letting agents open any folder without macOS asking about each one, such as Desktop, Documents and Downloads |
+| Screen Recording | Letting agents take screenshots. Start a new chat after you allow it |
+| Control other apps | Letting agents click and type in apps. Shown while Computer use is on. macOS doesn't ask, so you add Roundhouse Hub yourself |
+| Local Network | Letting agents reach other devices on your network. macOS asks the first time one tries, and doesn't say whether it's allowed |
+
+![A hub's Permissions page, with each permission off](../../spec/screens/settings-hub-permissions.png)
+
+For another Mac, allow them on that Mac's screen, in person or through screen sharing.
 
 ## MCP servers
 

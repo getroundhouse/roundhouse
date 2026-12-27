@@ -33,46 +33,31 @@ fn each_permission_says_how_it_stands_and_its_button_asks_or_opens_system_settin
         &mut ui,
         &[
             (Permission::Notifications, Standing::Allowed),
-            (Permission::FullDiskAccess, Standing::Off),
-            (Permission::ScreenRecording, Standing::Off),
             (Permission::Microphone, Standing::NotAsked),
             (Permission::InputMonitoring, Standing::Unknown),
-            (Permission::Accessibility, Standing::Off),
+            (Permission::ControlOtherApps, Standing::Off),
         ],
     );
     open_settings(&mut ui);
-    // No change in window activation between changing the answer and visiting the page.
-    ui.cx.update(|cx| desktop::set_permission(Permission::Background, Standing::Off, cx));
     ui.click("settings-page-permissions");
 
-    ui.wait("the latest background permission", |ui| ui.has(button("background")));
-    assert_eq!(saying(&mut ui), [1, 1, 4, 1], "each row says how the system says it stands");
+    assert_eq!(saying(&mut ui), [1, 1, 1, 1], "each row says how the system says it stands");
     assert!(!ui.has(button("notifications")), "one that's allowed has no button");
     assert!(!ui.has(button("input-monitoring")), "nor one the system won't say of");
+    assert!(!ui.has(button("background")), "what the hub needs is on its own page");
 
     ui.click(button("microphone"));
     assert_eq!(ui.cx.read(desktop::permissions_asked_for), [Permission::Microphone], "Allow… has the system ask");
     assert!(ui.cx.read(desktop::permissions_opened).is_empty(), "and opens nothing");
 
-    ui.click(button("full-disk-access"));
+    let said = ui.label("settings-permission-control-other-apps-where").unwrap();
+    assert!(said.contains("System & App Protection Override") && said.contains("choose Roundhouse under"), "{said}");
+    ui.click(button("control-other-apps"));
     let opened = ui.cx.read(desktop::permissions_opened);
-    assert_eq!(opened, [Permission::FullDiskAccess], "Open System Settings opens its place there");
-    ui.click(button("accessibility"));
-    let opened = ui.cx.read(desktop::permissions_opened);
-    assert_eq!(opened, [Permission::FullDiskAccess, Permission::Accessibility], "as Accessibility's does");
+    assert_eq!(opened, [Permission::ControlOtherApps], "Open System Settings opens its place there");
 
-    ui.click(button("background"));
-    assert_eq!(ui.cx.read(desktop::permissions_opened).last(), Some(&Permission::Background));
-    system_says(
-        &mut ui,
-        &[(Permission::FullDiskAccess, Standing::Allowed), (Permission::Background, Standing::Allowed)],
-    );
-    ui.wait("background activity allowed", |ui| !ui.has(button("background")));
-    assert_eq!(saying(&mut ui), [3, 1, 2, 1], "coming back to the app reads it again");
-    assert!(!ui.has(button("full-disk-access")), "and the button goes once it's allowed");
-
-    ui.click("settings-page-notifications");
-    ui.cx.update(|cx| desktop::set_permission(Permission::Background, Standing::Off, cx));
-    ui.click("settings-page-permissions");
-    ui.wait("a fresh answer on the next visit", |ui| ui.has(button("background")));
+    system_says(&mut ui, &[(Permission::ControlOtherApps, Standing::Allowed)]);
+    ui.wait("coming back to the app to read it again", |ui| !ui.has(button("control-other-apps")));
+    assert_eq!(saying(&mut ui), [2, 1, 0, 1]);
+    assert!(!ui.has("settings-permission-control-other-apps-where"), "where to go goes once it's allowed");
 }
