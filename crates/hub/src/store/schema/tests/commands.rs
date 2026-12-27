@@ -88,6 +88,6 @@ fn an_upgrade_records_the_commands_that_agents_calls_told_of() -> Result<(), Sto
     assert_eq!(ended(slow), (declined, None));
     let left: Vec<u64> =
         items.iter().filter(|item| item.block().is_some()).map(|item| item.order.id.seq.get()).collect();
-    assert_eq!(left, [3, 5, 7], "the calls that have no row of their own");
+    assert_eq!(left, [3, 5, 7], "the calls that aren’t replaced by a command’s row");
     Ok(())
 }
