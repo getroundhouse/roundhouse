@@ -184,14 +184,12 @@ fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {
     }
 }
 
-/// The worktree, the worker's state and its temporary files are all under the folder the test checks.
+/// The worktree and the worker's state are both under the folder the test checks.
 fn reporting_worker(root: &std::path::Path) -> (std::path::PathBuf, Worker) {
     let worktree = root.join("worktree");
     std::fs::create_dir(&worktree).unwrap();
     let agent = cli(root, &format!("{SAYS_ITS_SERVERS}\n{KEEPS_ITS_MCP_CONFIG}"));
-    let mut config = config(root, Some(agent));
-    config.scratch_dir = root.to_owned();
-    (worktree, start_worker(config))
+    (worktree, start_worker(config(root, Some(agent))))
 }
 
 fn assert_key_not_saved(dir: &std::path::Path, config_file: &str) {

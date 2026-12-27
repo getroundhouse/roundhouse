@@ -29,13 +29,7 @@ pub(super) async fn start_dialing(
     }
     config.environment.apply(command.as_std_mut());
     let (workspaces, clones) = match &folders {
-        Some(folders) => {
-            command.env("TMPDIR", &folders.temporary);
-            if cfg!(windows) {
-                command.env("TEMP", &folders.temporary).env("TMP", &folders.temporary);
-            }
-            (&folders.workspaces, &folders.clones)
-        }
+        Some(folders) => (&folders.workspaces, &folders.clones),
         None => (&config.workspaces_root, &config.clones_dir),
     };
     command

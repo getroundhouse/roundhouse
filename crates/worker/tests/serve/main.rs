@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 mod computer;
-mod environment;
 mod git_credential;
 mod hellos;
 mod holding;
@@ -163,17 +162,11 @@ struct Worker {
     running: JoinHandle<()>,
 }
 
-fn start_worker(mut config: Config) -> Worker {
-    let scratch = tempfile::tempdir_in(&config.scratch_dir).unwrap();
-    config.scratch_dir = scratch.path().to_owned();
+fn start_worker(config: Config) -> Worker {
     let (hub_end, worker_end) = tokio::io::duplex(64 * 1024);
     let (worker_read, worker_write) = tokio::io::split(worker_end);
     let (read, write) = tokio::io::split(hub_end);
-    let running = tokio::spawn(async move {
-        serve(worker_read, worker_write, config).await;
-        drop(scratch);
-    });
-    Worker { read, write, running }
+    Worker { read, write, running: tokio::spawn(serve(worker_read, worker_write, config)) }
 }
 
 /// A worker's config in `dir`, with its state directory made, as claiming the instance makes it.
@@ -187,7 +180,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         clones_dir: dir.join("clones"),
         home: None,
         clis: agents_managed::AgentClis::new(None, claude_bin, None, None),
-        scratch_dir: std::env::temp_dir(),
+        scratch_dir: dir.to_path_buf(),
         deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),

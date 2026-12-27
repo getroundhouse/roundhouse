@@ -38,7 +38,6 @@ fn a_project_clone_from_before_local_storage_stays_with_the_hub() {
     let old = start("old");
     assert_eq!(old.clones, legacy);
     assert_eq!(old.workspaces, workspaces);
-    assert_eq!(old.temporary, storage.join("tmp"));
     let new = start("new");
     assert_eq!(new.clones, storage.join("clones"));
 

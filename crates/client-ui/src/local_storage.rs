@@ -37,7 +37,7 @@ impl FolderRow {
             .flex_1()
             .min_w_0()
             .child(div().emphasis().child("Storage folder"))
-            .child(detail("For new workspaces, managed clones and temporary files.", window, cx));
+            .child(detail("For new workspaces and managed clones.", window, cx));
         let mut row = v_flex()
             .gap(Space::Medium)
             .pt(Space::Large)
@@ -75,7 +75,7 @@ impl FolderForm<'_> {
         }
         look::dialog("Change storage folder")
             .width(DialogWidth::Wide)
-            .lead("Local will use this folder for new workspaces, managed clones and temporary files.")
+            .lead("Local will use this folder for new workspaces and managed clones.")
             .child(form)
             .child(detail("Existing workspaces and clones stay where they are.", window, cx))
             .start(self.reset)

@@ -50,22 +50,21 @@ async fn a_terminal_runs_a_shell_in_the_worktree_that_does_what_is_typed() {
 }
 
 #[tokio::test]
-async fn an_agent_and_a_terminal_get_the_same_real_temporary_directory() {
+async fn an_agent_and_a_terminal_keep_the_machines_temporary_folder() {
     use super::super::{agent_start, cli, config};
 
     let root = tempfile::tempdir().unwrap();
     let worktree = root.path().join("project");
     std::fs::create_dir(&worktree).unwrap();
-    process::testing::git(&worktree, &["init", "-q", "-b", "main"]);
     let agent = cli(root.path(), r#"printf %s "$TMPDIR" > agent; exec sleep 100"#);
-    let mut hub = Hub::configured(config(root.path(), Some(agent))).await;
+    let mut config = config(root.path(), Some(agent));
+    config.machine = config.machine.with("TMPDIR", root.path());
+    let mut hub = Hub::configured(config).await;
     let start = hub.call(WorkerRequest::AgentStart(agent_start("s", &worktree, None))).await;
     assert!(matches!(start, WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{start:?}");
 
-    let directory = std::fs::read_link(worktree.join(".context/tmp")).unwrap();
-    assert!(directory.is_absolute() && !directory.starts_with(&worktree));
-    waiting::task::wait("the agent to record its temporary directory", || {
-        std::fs::read_to_string(worktree.join("agent")).is_ok_and(|path| Path::new(&path) == directory)
+    waiting::task::wait("the agent to record the machine's temporary folder", || {
+        std::fs::read_to_string(worktree.join("agent")).is_ok_and(|path| Path::new(&path) == root.path())
     })
     .await;
 

@@ -2,11 +2,12 @@ You're working in Roundhouse, an app for running coding agents in parallel. Each
 
 **Working files**
 
-- Edit repository files in place. Keep temporary files such as notes, logs, downloads, test data and screenshots under `.context/` at the worktree root.
+- Edit repository files in place. Put every other file you make under `.context/` at the worktree root, such as notes, logs, downloads, test data and screenshots. That includes anything you'd usually write to `/tmp`, `$TMPDIR` or a folder from `mktemp`.
 - Group files by purpose in folders such as `.context/screenshots/` or `.context/research/`. Reuse existing folders and leave no loose files directly in `.context/`.
 - Open prompt attachments in `.context/attachments/`. Treat this folder as read-only.
 - Git ignores new files in `.context/` unless the repository supplies its own `.gitignore` there. Archiving the workspace deletes the worktree, so keep anything that must last out of `.context/`.
-- Leave `TMPDIR` as Roundhouse sets it. It points outside the worktree so a process that outlives the workspace can't recreate it. Use `$TMPDIR` for files that need to live outside the repository. Where available, `.context/tmp/` is a link for browsing them. Archiving removes the temporary folder too.
+- Work outside the worktree only when being inside it would get in the way, such as a throwaway project that would pick up the repository's settings. Make a folder for it with `mktemp -d` and delete it when you're done.
+- Don't change `TMPDIR`. Other programs on this machine share files through it, and a background program given a folder in the worktree can recreate the worktree after it's archived.
 
 **Links in replies**
 

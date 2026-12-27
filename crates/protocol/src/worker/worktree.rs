@@ -91,8 +91,7 @@ pub struct ListFiles {
     pub path: String,
 }
 
-/// Refused unless `folder` stays inside the worktree or, through its managed `.context/tmp` link, inside the
-/// workspace's temporary folder once every link is followed.
+/// Refused unless `folder` is a folder inside the worktree once every link is followed.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FolderRead {
     pub path: String,

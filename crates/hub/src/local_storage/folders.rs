@@ -33,7 +33,7 @@ pub(super) fn available(root: &Path) -> io::Result<()> {
 pub(super) fn workspaces(root: &Path, default: Option<&Path>) -> io::Result<PathBuf> {
     if let Some(workspaces) = default {
         prepare_root(root)?;
-        prepare_workspaces(root, workspaces)?;
+        ensure(workspaces)?;
         return Ok(workspaces.to_owned());
     }
     if !root.is_dir() {
@@ -42,7 +42,6 @@ pub(super) fn workspaces(root: &Path, default: Option<&Path>) -> io::Result<Path
             root.display()
         )));
     }
-    private(&root.join("tmp"))?;
     let path = root.join("workspaces");
     if !path.symlink_metadata()?.is_dir() {
         return Err(io::Error::other("Choose a folder where workspaces is a directory."));
@@ -58,13 +57,6 @@ fn prepare_root(root: &Path) -> io::Result<()> {
         return Err(io::Error::other("Reconnect the drive to the hub computer."));
     }
     ensure(root)
-}
-
-fn prepare_workspaces(root: &Path, workspaces: &Path) -> io::Result<()> {
-    let temporary = root.join("tmp");
-    ensure(&temporary)?;
-    private(&temporary)?;
-    ensure(workspaces)
 }
 
 pub(super) fn clones(path: &Path, create: bool) -> io::Result<()> {
@@ -99,14 +91,13 @@ pub(super) fn check(root: &Path, default_workspaces: Option<&Path>) -> io::Resul
     let write = || {
         prepare_root(root)?;
         clones(&root.join("clones"), true)?;
-        prepare_workspaces(root, chosen)?;
+        ensure(chosen)?;
         if default_workspaces.is_none() {
             workspaces(root, None)?;
         }
         probe(root)?;
         probe(chosen)?;
-        probe(&root.join("clones"))?;
-        probe(&root.join("tmp"))
+        probe(&root.join("clones"))
     };
     write().map_err(|e: io::Error| io::Error::other(format!("Can’t write to {}. {e}", root.display())))
 }
@@ -130,16 +121,15 @@ mod tests {
         assert!(check(&root, None).is_err());
         assert_eq!(clones.metadata().unwrap().permissions().mode() & 0o777, 0o755);
         fs::remove_dir(&clones).unwrap();
-        for part in ["clones", "tmp", "workspaces"] {
+        for part in ["clones", "workspaces"] {
             let link = root.join(part);
             symlink(&other, &link).unwrap();
             assert!(check(&root, None).is_err());
             fs::remove_file(link).unwrap();
         }
         check(&root, None).unwrap();
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         assert!(protected(&clones.metadata().unwrap()));
-        assert!(protected(&root.join("tmp").metadata().unwrap()));
         assert_eq!(fs::read_dir(&other).unwrap().count(), 0);
     }
 }

@@ -12,7 +12,6 @@ mod pictures;
 mod scripts;
 mod server_icons;
 mod shutdown;
-mod temporary;
 #[cfg(test)]
 mod tests;
 mod tool_reports;

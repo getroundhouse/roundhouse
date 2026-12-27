@@ -1,6 +1,6 @@
 # Local keeps managed clones, worktrees and temporary files under one folder
 
-**Decided on 2026-12-20.**
+**Status:** Decided on 2026-12-20. Its `tmp/` folder is replaced by [temporary-files-stay-with-the-machine.md](temporary-files-stay-with-the-machine.md).
 
 Under **Machine providers → Local**, one setting chooses a folder on the hub computer. It defaults to `~/roundhouse`, keeping the default worktree paths. The setting covers three subfolders.
 

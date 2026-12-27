@@ -9,8 +9,7 @@ pub struct WorkspaceFiles {
     pub id: WorkspaceId,
 }
 
-/// Refused unless the folder stays inside the worktree or, through its managed `.context/tmp` link, inside the
-/// workspace's temporary folder once every link is followed.
+/// Refused unless it's a folder inside the worktree, links followed.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFolderRead {
     pub id: WorkspaceId,
