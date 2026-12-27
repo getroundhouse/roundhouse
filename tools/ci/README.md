@@ -48,6 +48,8 @@ The guide has its own disk. Its checkout and `target/` start fresh. A new PR can
 
 The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 
+On Atlas, [Windows CI](../../.github/workflows/windows.yml) uses the same `rustup` preset. The image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time.
+
 ## Refreshing Renovate manifests
 
 The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) can open PRs on any run once releases meet their age requirements and there's room under the PR limits. No update needs dashboard approval. Only agent CLI updates use auto-merge.
@@ -60,9 +62,17 @@ GitHub can still report the previous PR head after accepting a push. For agent C
 
 Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
-Renovate updates [NASM for Windows](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
+Renovate updates [NASM for Windows release builds](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
 
 If an action tag moves or a NASM checksum changes for the same release, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
+
+## Measuring Windows CI
+
+The sticky disk keeps the checkout, including Cargo's `target/`, Chrome and the agent packages. The `zig` preset keeps Zig's build cache. A new PR can start from the last main disk. A rerun on that PR can reuse its own disk.
+
+Compare the full job with an empty disk, an unchanged checkout and a change to a shared crate. Hold the image, toolchain, source change and starting cache contents fixed across VM sizes. Check the test counts and Cargo's `Compiling` lines.
+
+Use the GitHub job ID in SigNoz's **CI Runners - Guest Telemetry** dashboard. Compare busy cores, minimum available memory, page file use and disk latency during Clippy, compilation and tests. Vary Cargo's build jobs separately from vCPUs. For a burst, time how long it takes to finish the same pair of jobs, including VM startup and any wait for capacity.
 
 ## Measuring macOS CI
 
