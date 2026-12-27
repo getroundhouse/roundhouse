@@ -28,6 +28,9 @@ fn connect(
     this_mac(&hub.paths.data_dir);
     let started = build();
     started.keep_terminal_sizes();
+    if steps.iter().any(|s| matches!(s, Step::KeepInMenuBar)) {
+        std::fs::write(hub.paths.data_dir.join("settings.json"), r#"{"keep_in_menu_bar":true}"#).unwrap();
+    }
     for step in steps {
         if let Step::SavedHubs(names) = step {
             write_saved_hubs(&hub.paths.data_dir, names);

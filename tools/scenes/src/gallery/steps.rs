@@ -136,6 +136,10 @@ pub enum Step {
     UpdateReady(&'static str),
     UpdateChannel(desktop::updates::Channel, bool),
     PreparingRestart,
+    /// Keep the app in the menu bar without adding an item to the machine running the gallery.
+    KeepInMenuBar,
+    QuitFromMenuBar,
+    Quit,
     Connecting(desktop::app::ConnectionStage, Option<&'static str>),
     Offline,
     /// Shows an update problem of this kind, with this detail for when the pointer rests on it.

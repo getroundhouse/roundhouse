@@ -9,7 +9,7 @@ use gpui_kit::{App, Context, Global, WeakEntity, Window};
 use protocol::client::HubStatus;
 
 use super::AppView;
-use super::quit_question::{Answers, Asked};
+use super::quit_question::{Answers, Asked, Exit};
 use crate::menu_bar::Closing;
 use crate::runtime::wait_all_on;
 use crate::timers::Timers;
@@ -124,9 +124,9 @@ impl AppView {
 
     /// Asks first, too, whether to leave `hub` running or stop it, since quitting from the menu bar quits for good.
     pub fn quit_leaving(&mut self, hub: Option<HubStatus>, cx: &mut Context<Self>) {
-        self.once_kept(Quitting::Waiting, cx, move |t, unsent, cx| match (unsent, hub) {
-            ((0, 0), None) => t.quit_now(cx),
-            (unsent, hub) => t.ask_to_quit(Asked { unsent, hub }, cx),
+        self.once_kept(Quitting::Waiting, cx, move |t, unsent, off, cx| match (unsent, hub, off) {
+            ((0, 0), None, false) => t.quit_now(cx),
+            (unsent, hub, off) => t.ask_to_quit(Asked { unsent, exit: Exit::Quit { hub, off } }, cx),
         });
     }
 
@@ -141,6 +141,7 @@ impl AppView {
         if self.quitting == Quitting::Quit
             || (self.quitting == Quitting::No
                 && crate::updates::installs(cx).is_none()
+                && !crate::permissions::check_on_close(cx)
                 && self.all_unsent(cx) == (0, 0)
                 && !self.has_unsaved(cx))
         {
@@ -156,19 +157,31 @@ impl AppView {
         &mut self,
         waiting: Quitting,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, (usize, usize), &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, (usize, usize), bool, &mut Context<Self>) + 'static,
     ) {
         if self.quitting != Quitting::No {
             return;
         }
         self.quitting = waiting;
         let wait = wait_for_saves(self.finish_typing(cx), cx);
+        let off = crate::permissions::background_off(cx);
+        let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+        let deadline = cx.background_executor().timer(by.saturating_duration_since(Instant::now()));
         cx.spawn(async move |this, cx| {
             wait.await;
+            // A stalled status read must not extend the deadline shared with the saves.
+            let off = tokio::select! {
+                biased;
+                answer = off => answer,
+                () = deadline => cx.update(|cx| {
+                    use crate::permissions::{Permission, Standing, standing};
+                    standing(Permission::Background, cx) == Some(Standing::Off)
+                }),
+            };
             let _ = this.update(cx, |t, cx| {
                 t.quitting = Quitting::No;
                 let unsent = t.all_unsent(cx);
-                then(t, unsent, cx);
+                then(t, unsent, off, cx);
             });
         })
         .detach();
@@ -193,14 +206,23 @@ impl AppView {
     }
 
     /// Quitting again while it asks doesn't ask twice, and once someone keeps working, quitting asks again.
-    fn ask_to_quit(&mut self, asked: Asked, cx: &mut Context<Self>) {
+    pub(super) fn ask_to_quit(&mut self, asked: Asked, cx: &mut Context<Self>) {
         // From the menu bar's item, the window may be there, and it's asked over the window.
         crate::menu_bar::come_back(cx);
         let (quitting, stopping, kept) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let restart = matches!(asked.exit, Exit::Restart);
         let answers = Answers {
-            quit: Box::new(move |cx| drop(quitting.update(cx, AppView::quit_now))),
+            quit: Box::new(move |cx| {
+                drop(quitting.update(cx, |t, cx| {
+                    if restart {
+                        t.install_update(true, cx);
+                    } else {
+                        t.quit_now(cx);
+                    }
+                }));
+            }),
             stop_hub: Box::new(move |pid, cx| drop(stopping.update(cx, |t, cx| t.stop_hub_and_quit(pid, cx)))),
-            // However it's answered, after quitting if it was, so keeping working lets quitting ask again.
+            // Cancelling the dialog lets the next quit ask again.
             closed: Box::new(move |cx| {
                 drop(kept.update(cx, |t, cx| {
                     if t.quitting == Quitting::Waiting {

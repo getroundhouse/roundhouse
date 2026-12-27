@@ -4,6 +4,7 @@ pub(crate) const HAS_PERMISSIONS: bool = cfg!(target_os = "macos");
 /// A permission Settings shows, in the order the page lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Permission {
+    Background,
     Notifications,
     /// Every folder macOS guards, such as Desktop, Documents and Downloads, which agents open.
     FullDiskAccess,
@@ -39,7 +40,8 @@ pub(crate) enum Badges {
 }
 
 impl Permission {
-    pub(crate) const ALL: [Permission; 6] = [
+    pub(crate) const ALL: [Permission; 7] = [
+        Permission::Background,
         Permission::Notifications,
         Permission::FullDiskAccess,
         Permission::ScreenRecording,
@@ -50,6 +52,7 @@ impl Permission {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Permission::Background => "Run in the background",
             Permission::Notifications => "Notifications",
             Permission::FullDiskAccess => "Full Disk Access",
             Permission::ScreenRecording => "Screen Recording",
@@ -59,8 +62,13 @@ impl Permission {
         }
     }
 
-    pub(crate) fn does(self) -> &'static str {
+    pub(crate) fn does(self, can_stop_hub: bool) -> &'static str {
         match self {
+            Permission::Background if can_stop_hub => {
+                "Lets agents on this Mac keep working when you quit or update. \
+                 You can always stop the hub and quit from the menu bar."
+            }
+            Permission::Background => "Lets agents on this Mac keep working when you quit or update.",
             Permission::Notifications => {
                 "Tells you when an agent needs you, and counts the workspaces that do on the Dock's icon."
             }
@@ -81,6 +89,7 @@ impl Permission {
     /// An ID for tests and a screen reader to find its row's parts by.
     pub(crate) fn id(self) -> &'static str {
         match self {
+            Permission::Background => "background",
             Permission::Notifications => "notifications",
             Permission::FullDiskAccess => "full-disk-access",
             Permission::ScreenRecording => "screen-recording",

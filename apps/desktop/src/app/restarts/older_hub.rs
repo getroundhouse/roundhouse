@@ -3,6 +3,7 @@ use protocol::client::HubStatus;
 use protocol::paths::Paths;
 use tokio::runtime::Handle;
 
+use super::super::quit_question::{Asked, Exit};
 use super::super::{AppView, ConnectionFailure, Linking, Quitting, Unconnected, hub_source};
 use super::{asking, said};
 
@@ -158,7 +159,10 @@ impl AppView {
         self.update_question = None;
         self.delay_restart_progress(cx);
         cx.notify();
-        self.once_kept(Quitting::Restarting, cx, move |t, (chats, comments), cx| {
+        self.once_kept(Quitting::Restarting, cx, move |t, (chats, comments), off, cx| {
+            if off {
+                return t.ask_to_quit(Asked { unsent: (chats, comments), exit: Exit::Restart }, cx);
+            }
             if chats > said_chats || comments > said_comments {
                 crate::runtime::clear_shutdown_deadline(cx);
                 return t.ask(UpdateQuestion::Restart { chats, comments }, cx);

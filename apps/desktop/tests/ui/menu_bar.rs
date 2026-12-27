@@ -78,7 +78,11 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
     ui.wait("the question", |ui| ui.asked().is_some());
     let (title, detail) = ui.asked().unwrap();
     assert_eq!(title, "Quit Roundhouse?");
-    assert!(detail.ends_with("'s hub keeps running unless you stop it too."), "{detail}");
+    if cfg!(target_os = "macos") {
+        assert_eq!(detail, "This Mac’s hub will keep running in the background after you quit.");
+    } else {
+        assert!(detail.ends_with("'s hub keeps running unless you stop it too."), "{detail}");
+    }
     assert!(!in_the_menu_bar(&mut ui), "it asks over the window");
     ui.click("quit-act");
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
@@ -135,6 +139,11 @@ fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext)
     ui.wait("the question", |ui| ui.asked().is_some());
     let deadline = ui.cx.read(desktop::shutdown_deadline).expect("deadline set before Stop Hub and Quit");
     ui.click("quit-stop-hub");
+    if cfg!(target_os = "macos") {
+        assert_eq!(ui.label("quit-act").as_deref(), Some("Stop Hub and Quit"));
+        assert!(hub_runs(&daemon.hub), "checking alone doesn't stop the hub");
+        ui.click("quit-act");
+    }
     assert_eq!(
         ui.cx.read(desktop::shutdown_deadline),
         Some(deadline),
@@ -258,4 +267,39 @@ fn stopping_the_app_s_hub_asks_first_while_agents_are_at_work(cx: &mut gpui_kit:
     assert!(hub.0.try_wait().unwrap().is_none(), "it stopped before it was answered");
     ui.click("stop-hub-act");
     ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn quitting_from_the_item_checks_background_activity_even_while_hidden(cx: &mut gpui_kit::TestAppContext) {
+    use desktop::{Permission, Standing};
+
+    let (hub, _dir, mut ui) = kept_in_the_menu_bar_on_a_hub(cx);
+    choose(&mut ui, QUIT.0, QUIT.1);
+    assert!(in_the_menu_bar(&mut ui));
+    assert!(ui.asked().is_none());
+    ui.cx.update(|cx| desktop::set_permission(Permission::Background, Standing::Off, cx));
+    open_the_item(&mut ui);
+    use_the_item(&mut ui, Some(Choice::Quit));
+    ui.wait("the warning", |ui| ui.has("login-items"));
+    assert!(ui.asked().unwrap().1.contains("may stop agents"));
+    ui.click("quit-stop-hub");
+    assert!(!ui.has("login-items"));
+    assert_eq!(ui.label("quit-act").as_deref(), Some("Stop Hub and Quit"));
+    ui.press("enter");
+    assert_eq!(ui.view().quitting, Quitting::No);
+    use_the_item(&mut ui, Some(Choice::Quit));
+    ui.wait("the warning with the box unchecked again", |ui| ui.has("login-items"));
+    ui.click("login-items");
+    assert_eq!(ui.cx.read(desktop::permissions_opened), [Permission::Background]);
+    assert_eq!(ui.view().quitting, Quitting::No);
+    assert!(ui.cx.read(desktop::shutdown_deadline).is_none());
+    ui.cx.update(|cx| desktop::set_permission(Permission::Background, Standing::Allowed, cx));
+    open_the_item(&mut ui);
+    use_the_item(&mut ui, Some(Choice::Quit));
+    ui.wait("the usual question", |ui| ui.has("quit-act"));
+    assert!(!ui.has("login-items"));
+    ui.press("enter");
+    ui.wait("the app to quit", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(hub.connect("test").is_ok());
 }

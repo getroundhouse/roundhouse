@@ -144,6 +144,16 @@ impl Driver {
                 let checked = std::time::UNIX_EPOCH + Duration::from_millis(test_hub::NOW_MS.unsigned_abs() - 120_000);
                 desktop::updates::show_channel(*channel, *ahead, Some(checked), cx);
             }),
+            Step::KeepInMenuBar => self.cx.update(desktop::menu_bar::keep_running_without_an_item),
+            Step::Quit => self.cx.update(|cx| self.view.update(cx, AppView::quit)),
+            Step::QuitFromMenuBar => {
+                use desktop::menu_bar::{Choice, Entry, shown, use_the_item};
+                self.cx.update(|cx| use_the_item(None, cx));
+                self.wait("the app's hub in the menu", |_, cx| {
+                    shown(cx).iter().any(|item| matches!(item, Entry::Does(Choice::Stop, _)))
+                });
+                self.cx.update(|cx| use_the_item(Some(Choice::Quit), cx));
+            }
             Step::PreparingRestart => self.cx.update(|cx| {
                 self.view.update(cx, |view, cx| {
                     view.quitting = desktop::app::Quitting::Restarting;

@@ -42,7 +42,7 @@ impl AppView {
         let this = cx.weak_entity();
         let restart = Rc::new(move |window: &mut Window, cx: &mut gpui_kit::App| {
             let _ = this.update(cx, |view, cx| {
-                // The sidebar holds the confirmation if restarting could lose work.
+                // Return to the workspace for any confirmation before restarting.
                 view.close_settings(window, cx);
                 view.restart_to_update(cx);
             });

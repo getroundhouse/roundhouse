@@ -19,7 +19,7 @@ impl Global for Said {}
 /// The app asks this in place of any other system from the first time it's called.
 fn said(cx: &mut App) -> &mut Said {
     if !cx.has_global::<Said>() {
-        cx.set_global(System { read, ask, open_settings, ask_for_badges });
+        cx.set_global(System { background_off: Some(background_off), read, ask, open_settings, ask_for_badges });
     }
     cx.default_global::<Said>()
 }
@@ -38,6 +38,10 @@ pub fn asked_for(cx: &App) -> Vec<Permission> {
 
 pub fn opened_for(cx: &App) -> Vec<Permission> {
     cx.try_global::<Said>().map_or_else(Vec::new, |said| said.opened.clone())
+}
+
+fn background_off(cx: &mut App) -> Task<bool> {
+    Task::ready(said(cx).standings.get(&Permission::Background) == Some(&Standing::Off))
 }
 
 fn read(cx: &mut App) -> Task<HashMap<Permission, Standing>> {

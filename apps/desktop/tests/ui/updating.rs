@@ -374,3 +374,23 @@ fn restart_progress_and_a_draft_warning_share_the_version_recovery_screen(cx: &m
     assert!(ui.on("failed-restart-to-update"));
     assert_eq!(ui.composer_text(), "unsaved");
 }
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn opening_login_items_cancels_the_restart_until_chosen_again(cx: &mut TestAppContext) {
+    use desktop::{Permission, Standing};
+    let (_hub, mut ui, _) = typing_with_an_update_ready_on_a_hub(cx, "say:kept");
+    ui.cx.update(|cx| desktop::set_permission(Permission::Background, Standing::Off, cx));
+    ui.click("restart-to-update");
+    ui.wait("the warning", |ui| ui.has("login-items"));
+    assert_eq!(ui.asked().unwrap().0, "Restart to update?");
+    assert!(!ui.has("quit-stop-hub"));
+    ui.click("login-items");
+    assert_eq!(ui.cx.read(desktop::permissions_opened), [Permission::Background]);
+    assert!(ui.cx.read(desktop::shutdown_deadline).is_none());
+    assert!(ui.has("restart-to-update"));
+    ui.click("restart-to-update");
+    ui.wait("the warning again", |ui| ui.has("login-items"));
+    ui.click("quit-act");
+    ui.wait("the test updater to try installing", |ui| ui.has("update-problem"));
+}

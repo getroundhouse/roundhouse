@@ -26,6 +26,7 @@ pub(in crate::permissions) fn read(cx: &mut App) -> Task<HashMap<Permission, Sta
             .into_iter()
             .map(|permission| {
                 let standing = match permission {
+                    Permission::Background => background(),
                     Permission::Notifications => notifications,
                     Permission::FullDiskAccess => full_disk_access(),
                     Permission::ScreenRecording => allowed_or_off(CGPreflightScreenCaptureAccess()),
@@ -38,6 +39,13 @@ pub(in crate::permissions) fn read(cx: &mut App) -> Task<HashMap<Permission, Sta
             .collect()
     })
 }
+
+fn background() -> Standing {
+    local_hub::background_allowed().map_or(Standing::Unknown, allowed_or_off)
+}
+
+pub(in crate::permissions) const BACKGROUND_OFF: Option<fn(&mut App) -> Task<bool>> =
+    Some(|cx| cx.background_spawn(async { background() == Standing::Off }));
 
 pub(in crate::permissions) fn ask(permission: Permission, cx: &mut App) -> Task<()> {
     match permission {
@@ -65,7 +73,7 @@ pub(in crate::permissions) fn ask(permission: Permission, cx: &mut App) -> Task<
             Task::ready(())
         }
         // Never not asked, as far as a Mac says, so it's only ever opened in System Settings.
-        Permission::FullDiskAccess | Permission::ScreenRecording => {
+        Permission::Background | Permission::FullDiskAccess | Permission::ScreenRecording => {
             open_settings(permission, cx);
             Task::ready(())
         }
@@ -74,6 +82,7 @@ pub(in crate::permissions) fn ask(permission: Permission, cx: &mut App) -> Task<
 
 pub(in crate::permissions) fn open_settings(permission: Permission, cx: &mut App) {
     let page = match permission {
+        Permission::Background => return local_hub::open_login_items(),
         Permission::Notifications => notifications::settings_page(),
         Permission::FullDiskAccess => {
             // Tried, so the app is listed to switch on.

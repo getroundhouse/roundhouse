@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use desktop::app::Quitting;
 use desktop::dictating::ELSEWHERE_STATUS;
 use desktop::{Permission, Standing};
 use dictation::fake::FakeEngine;
@@ -94,6 +95,7 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     assert_eq!(inserted(&mut ui), ["Fix the test."]);
     ui.wait("the strip to go", |ui| windows(ui) == 1);
     assert_eq!(ui.quits(), 0, "the strip closing doesn't quit the app, as its own window closing does");
+    assert_eq!(ui.view().quitting, Quitting::No);
     assert!(!muted(&mut ui));
     ui.wait("it to be kept", |_| !kept(&source).is_empty());
     let kept = kept(&source);
@@ -103,7 +105,9 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     let inserted = kept.inserted.as_ref().unwrap();
     assert_eq!((inserted.text.as_str(), inserted.by), ("Fix the test.", InsertedBy::Accessibility));
     assert_eq!(kept.ended.as_ref().unwrap().how, How::Heard);
-    ui.close_to_quit();
+    assert!(!close(&mut ui), "the main window waits for the background permission check");
+    ui.wait("closing the main window to quit", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(ui.asked().is_none());
 }
 
 fn close(ui: &mut Ui) -> bool {

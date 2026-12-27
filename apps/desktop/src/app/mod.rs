@@ -72,3 +72,4 @@ mod app_view;
 pub use app_view::SOUNDS_APART;
 pub(crate) use app_view::wrapped_step;
 pub use app_view::{AppView, Linking};
+pub(crate) use this_hub::can_stop_local_hub;

@@ -1,16 +1,24 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::{App, AppContext as _, Context, Window};
+use gpui_kit::{App, AppContext as _, Context, ParentElement as _, Window};
+use look::{ButtonKind, ControlSize, Dialog, DialogWidth, RowSize};
 use protocol::client::HubStatus;
 
 use super::restarts::{left_running_note, unsent_note};
 use super::{AppView, Quitting};
+use crate::permissions;
 
-/// The hub only when it's running and was started on demand, as the app starts one, and the quit is from the menu bar's
-/// item, which can stop it.
+pub(super) enum Exit {
+    /// Only the menu bar's Quit can also stop the hub it found running on demand.
+    Quit { hub: Option<HubStatus>, off: bool },
+    /// Restarts without a background warning have their own question in the update card.
+    Restart,
+}
+
 pub(super) struct Asked {
     pub(super) unsent: (usize, usize),
-    pub(super) hub: Option<HubStatus>,
+    pub(super) exit: Exit,
 }
 
 pub(super) struct Answers {
@@ -22,55 +30,118 @@ pub(super) struct Answers {
 pub(super) type StopsHub = Box<dyn Fn(u32, &mut App)>;
 
 impl Asked {
-    fn says(&self) -> String {
-        let (chats, comments) = self.unsent;
-        let unsent = unsent_note(chats, comments, "quitting");
-        let left = self.hub.as_ref().map(left_running_note);
-        unsent.into_iter().chain(left).collect::<Vec<_>>().join(" ")
+    fn pid(&self) -> Option<u32> {
+        match &self.exit {
+            Exit::Quit { hub, .. } => hub.as_ref().map(|hub| hub.pid),
+            Exit::Restart => None,
+        }
     }
 
-    fn loses(&self) -> bool {
-        self.unsent != (0, 0)
+    fn says(&self, stop: bool) -> String {
+        let going = match self.exit {
+            Exit::Quit { .. } => "quitting",
+            Exit::Restart => "restarting",
+        };
+        let note = match &self.exit {
+            Exit::Restart => Some(
+                "Roundhouse can’t run in the background. If you restart to update, macOS may stop agents on this Mac."
+                    .to_owned(),
+            ),
+            Exit::Quit { .. } if stop => Some(
+                "Roundhouse will stop the hub on this Mac. Its agents will stop and its terminals will close."
+                    .to_owned(),
+            ),
+            Exit::Quit { off: true, .. } => Some(
+                "Roundhouse can’t run in the background. If you quit, macOS may stop agents on this Mac.".to_owned(),
+            ),
+            Exit::Quit { hub, .. } => hub.as_ref().map(left_running_note),
+        };
+        let unsent = unsent_note(self.unsent.0, self.unsent.1, going);
+        unsent.into_iter().chain(note).collect::<Vec<_>>().join(" ")
     }
-}
 
-/// With something unsent, Keep working is what Return answers, so it loses nothing. With nothing unsent, Return quits,
-/// leaving the hub running.
-pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut App) {
-    let answers = Rc::new(answers);
-    let (says, loses) = (asked.says(), asked.loses());
-    let pid = asked.hub.map(|hub| hub.pid);
-    let (keep, quits) =
-        if loses { ("Keep working", look::ButtonKind::Removes) } else { ("Cancel", look::ButtonKind::Main) };
-    look::open_dialog(window, cx, move |_, _| {
-        let large = look::ControlSize::Large;
-        let mut dialog = look::dialog("Quit Roundhouse?").lead(says.clone()).closes(look::button(
-            "quit-keep",
-            look::ButtonKind::Edged,
-            large,
-            keep,
-        ));
-        if let Some(pid) = pid {
+    fn dialog(&self, stop: Rc<Cell<bool>>, answers: &Rc<Answers>, window: &Window, cx: &App) -> Dialog {
+        let checked = stop.get();
+        let off = !matches!(self.exit, Exit::Quit { off: false, .. });
+        let (title, action) = match self.exit {
+            Exit::Restart => ("Restart to update?", "Restart to update"),
+            Exit::Quit { .. } if checked => ("Quit Roundhouse?", "Stop Hub and Quit"),
+            Exit::Quit { .. } => ("Quit Roundhouse?", "Quit"),
+        };
+        let mut dialog = look::dialog(title).lead(self.says(checked));
+        let large = ControlSize::Large;
+        let menu = self.pid().is_some() && permissions::HAS_PERMISSIONS;
+        if menu || off {
+            dialog = dialog.width(DialogWidth::Wide);
+        }
+        if menu {
+            const LABEL: &str = "Also stop the hub and its agents";
+            let row = look::list_row("quit-stop-hub", RowSize::Regular)
+                .button(LABEL)
+                .child(look::checkbox(checked, window, cx))
+                .child(LABEL)
+                .on_click(move |_, window, _| {
+                    stop.set(!checked);
+                    window.refresh();
+                });
+            dialog = dialog.child(row);
+        }
+        if off && !checked {
             let answers = answers.clone();
-            let stop = look::button("quit-stop-hub", look::ButtonKind::Edged, large, "Stop Hub and Quit").on_click(
+            let settings = look::button("login-items", ButtonKind::Outlined, large, "Open System Settings").on_click(
                 move |_, window, cx| {
-                    // Closed by the app, which runs no close handler. Keep the existing quit state and deadline while
-                    // stopping the hub; a failure clears both.
+                    look::close_dialog(window, cx);
+                    (answers.closed)(cx);
+                    permissions::open_login_items(cx);
+                },
+            );
+            dialog = dialog.start(settings);
+        }
+        let cancel = if self.unsent == (0, 0) { "Cancel" } else { "Keep working" };
+        dialog = dialog.closes(look::button("quit-keep", ButtonKind::Edged, large, cancel));
+        if !menu && let Some(pid) = self.pid() {
+            let answers = answers.clone();
+            let stop = look::button("quit-stop-hub", ButtonKind::Edged, large, "Stop Hub and Quit").on_click(
+                move |_, window, cx| {
                     look::close_dialog(window, cx);
                     (answers.stop_hub)(pid, cx);
                 },
             );
             dialog = dialog.answer(stop);
         }
+        if checked || off || self.unsent != (0, 0) {
+            dialog.confirms(look::button("quit-act", ButtonKind::Removes, large, action)).careful()
+        } else {
+            dialog.confirms(look::button("quit-act", ButtonKind::Main, large, action))
+        }
+    }
+}
+
+pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut App) {
+    let answers = Rc::new(answers);
+    let stop = Rc::new(Cell::new(false));
+    look::open_dialog(window, cx, move |window, cx| {
+        let dialog = asked.dialog(stop.clone(), &answers, window, cx);
+        let stopping = asked.pid().filter(|_| stop.get());
         let (quit, closed) = (answers.clone(), answers.clone());
-        let dialog = dialog
-            .confirms(look::button("quit-act", quits, large, "Quit"))
+        // The dialog also calls on_close after confirmation. Stopping a hub still owns the quit deadline then.
+        let confirmed = Rc::new(Cell::new(false));
+        let going = confirmed.clone();
+        dialog
             .on_confirm(move |_, cx| {
-                (quit.quit)(cx);
+                going.set(true);
+                if let Some(pid) = stopping {
+                    (quit.stop_hub)(pid, cx);
+                } else {
+                    (quit.quit)(cx);
+                }
                 true
             })
-            .on_close(move |_, cx| (closed.closed)(cx));
-        if loses { dialog.careful() } else { dialog }
+            .on_close(move |_, cx| {
+                if !confirmed.get() {
+                    (closed.closed)(cx);
+                }
+            })
     });
 }
 

@@ -119,7 +119,8 @@ impl RenderOnce for SettingsView {
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
         let switches = hub_lists::switches(&self.linked.client(), self.chosen.entity_id(), window, cx);
-        let sections = found(sections(&self.hub, chosen.as_ref(), switches), &search.read(cx).value());
+        let can_stop = crate::app::can_stop_local_hub(cx);
+        let sections = found(sections(&self.hub, chosen.as_ref(), switches, can_stop), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
@@ -310,9 +311,14 @@ pub(super) struct Section {
     pub(super) pages: Vec<Page>,
 }
 
-pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>, switches: Option<hub_lists::Switches>) -> Vec<Section> {
+pub(super) fn sections(
+    hub: &OfHub,
+    chosen: Option<&PageId>,
+    switches: Option<hub_lists::Switches>,
+    can_stop_hub: bool,
+) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
-    pages.extend(permissions::page());
+    pages.extend(permissions::page(can_stop_hub));
     pages.push(updates::app(&hub.releases));
     let mut sections = vec![Section { heading: "This device", pages }];
     let updates = updates::hub(&hub.releases, switches.as_ref().and_then(|s| s.updates.clone()));
@@ -351,6 +357,10 @@ pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Pag
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    if page.id == PageId::Permissions {
+        // One refresh per visit, including a page reached by searching Settings.
+        window.use_keyed_state("permissions-read", cx, |_, cx| cx.defer(crate::permissions::read));
+    }
     let on_it = v_flex()
         .flex_none()
         .w_full()

@@ -1,6 +1,6 @@
 # Updates
 
-The app updates itself, and updating never stops a running agent unless you choose to.
+The app updates itself while agents keep working. On a Mac, allow [background activity](../concepts/the-hub.md#background-activity-on-a-mac) first or macOS may stop them when the app restarts.
 
 ## Choose a release channel
 

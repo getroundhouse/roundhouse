@@ -86,6 +86,7 @@ Only on a Mac. Each system permission Roundhouse uses, what it's for, and whethe
 
 | Permission | What it's for |
 |---|---|
+| Run in the background | Letting agents on this Mac keep working when you quit or update Roundhouse. If it’s off, choose **Open System Settings** and turn on Roundhouse under **General → Login Items & Extensions → Background App Activity** |
 | Notifications | Telling you when an agent needs you, with a sound, and the count on the Dock's icon |
 | Full Disk Access | Letting agents open any folder without your Mac asking for each, such as Desktop, Documents and Downloads |
 | Screen Recording | Letting agents take screenshots |
@@ -95,7 +96,7 @@ Only on a Mac. Each system permission Roundhouse uses, what it's for, and whethe
 
 ![The Permissions page](../../spec/screens/settings-permissions.png)
 
-Your Mac says only whether Full Disk Access and Screen Recording are allowed, so they show Off until they are. Their button lists Roundhouse in System Settings, switched off, and opens it there for you to switch on. The page reads them all again each time you come back to the app.
+Your Mac says only whether Full Disk Access and Screen Recording are allowed, so they show Off until they are. Their button lists Roundhouse in System Settings, switched off, and opens it there for you to switch on. Roundhouse checks permissions each time you open this page or return to the app.
 
 ### Roundhouse Hub
 

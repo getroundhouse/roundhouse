@@ -32,7 +32,7 @@ Roundhouse makes a workspace for the task: its own worktree and branch, with an 
 
 ## 4. Let it work
 
-A light sweeps the workspace's mark while the agent works. You don't have to watch. Hand over another task, or quit the app: the agent carries on either way.
+A light sweeps the workspace's mark while the agent works. You don't have to watch. Hand over another task or quit the app and let the agent carry on. On a Mac, allow [background activity](../concepts/the-hub.md#background-activity-on-a-mac) first.
 
 When it finishes, the workspace's title turns bright in the sidebar until you've read the reply. To say more while it works, type and press `Enter`.
 

@@ -47,6 +47,19 @@ pub(in super::super) fn stopping_note(status: &HubStatus) -> Option<String> {
 }
 
 pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
+    if crate::permissions::HAS_PERMISSIONS {
+        let work = match (status.running_sessions, status.running_setups, status.open_terminals) {
+            (1, 0, 0) => "your agent".to_owned(),
+            (agents, 0, 0) if agents > 1 => format!("your {agents} agents"),
+            _ => {
+                return match running(status) {
+                    Some(work) => format!("This Mac’s hub will keep {work} running after you quit."),
+                    None => "This Mac’s hub will keep running in the background after you quit.".into(),
+                };
+            }
+        };
+        return format!("This Mac’s hub will keep {work} running in the background after you quit.");
+    }
     let hub = format!("{}'s hub", crate::names::THIS_MACHINE);
     match running(status) {
         None => format!("{hub} keeps running unless you stop it too."),
@@ -117,6 +130,14 @@ mod tests {
             "This stops the 2 agents and 1 setup script running on it. Each agent picks up its conversation at its \
              next prompt."
         );
+        if crate::permissions::HAS_PERMISSIONS {
+            assert_eq!(
+                left_running_note(&running_on(1, 0)),
+                "This Mac’s hub will keep your agent running in the background after you quit."
+            );
+            assert!(left_running_note(&running_on(2, 1)).contains("2 agents and 1 setup script"));
+            return;
+        }
         let machine = crate::names::THIS_MACHINE;
         assert_eq!(
             left_running_note(&running_on(0, 0)),
