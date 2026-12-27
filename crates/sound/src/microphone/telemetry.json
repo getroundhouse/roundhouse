@@ -11,13 +11,27 @@
       "device_wide": false
     },
     {
-      "name": "microphone.input_pattern",
-      "description": "The microphone input iOS selected at capture start or after an audio route change.",
+      "name": "microphone.input_route",
+      "description": "The iOS audio unit and active route at capture start or after a route change.",
       "device_wide": false,
       "attributes": [
-        {"name": "built_in", "type": "bool", "description": "The input is the device's built-in microphone."},
-        {"name": "front", "type": "bool", "description": "The selected source faces the front, if reported."},
-        {"name": "cardioid", "type": "bool", "description": "The selected pattern is cardioid, if reported."}
+        {"name": "built_in", "type": "bool", "description": "The current input is the built-in microphone, if present."},
+        {"name": "speaker", "type": "bool", "description": "The current output is the built-in speaker, if present."},
+        {"name": "high_quality", "type": "bool", "description": "High-quality Bluetooth recording is enabled, if reported."},
+        {"name": "voice_chat", "type": "bool", "description": "The session is in voice chat mode."},
+        {"name": "mixing", "type": "bool", "description": "The session allows other apps to keep playing."},
+        {"name": "voice_unit", "type": "bool", "description": "The recording uses Voice Processing I/O. False means Remote I/O."}
+      ]
+    },
+    {
+      "name": "microphone.voice_processing",
+      "description": "Settings read back from Voice Processing I/O after startup. Unavailable readings are omitted.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "bypass", "type": "bool", "description": "The unit bypasses voice processing."},
+        {"name": "agc", "type": "bool", "description": "Automatic gain control is enabled."},
+        {"name": "ducking", "type": "int", "description": "Other audio ducking level. 10 means minimum."},
+        {"name": "advanced", "type": "bool", "description": "Ducking varies with voice activity."}
       ]
     },
     {

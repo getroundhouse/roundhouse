@@ -82,6 +82,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/macos-permissions.md` | Whose permissions macOS checks for local workers across launches and updates |
 | `docs/reference/microsandbox.md` | How microsandbox behaves under the provider, and how to set the provider up on a hub's machine |
 | `docs/reference/bluetooth-audio.md` | Bluetooth microphones and playback on Apple devices |
+| `docs/reference/ios-echo-cancellation.md` | Speaker echo cancellation |
 | `docs/reference/media-remote.md` | What MediaRemote, the private framework that says what a Mac is playing, does, as found by experiment |
 | `docs/reference/agent-contract-tests.md` | What Roundhouse expects from agents, how to run the contract tests and how to record fixtures |
 | `docs/reference/performance.md` | How to measure the desktop app's speed, and what helps it meet the bars |

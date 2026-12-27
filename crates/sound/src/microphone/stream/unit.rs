@@ -6,11 +6,14 @@ use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 
 use objc2_audio_toolbox::{
-    AURenderCallbackStruct, AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
-    AudioComponentInstanceNew, AudioOutputUnitStart, AudioOutputUnitStop, AudioUnit, AudioUnitInitialize,
-    AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitSetProperty, AudioUnitUninitialize,
-    kAudioOutputUnitProperty_EnableIO, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitManufacturer_Apple,
-    kAudioUnitProperty_StreamFormat, kAudioUnitScope_Global, kAudioUnitScope_Input, kAudioUnitScope_Output,
+    AURenderCallbackStruct, AUVoiceIOOtherAudioDuckingConfiguration as Duck, AUVoiceIOOtherAudioDuckingLevel as Level,
+    AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose, AudioComponentInstanceNew,
+    AudioOutputUnitStart, AudioOutputUnitStop, AudioUnit, AudioUnitGetProperty, AudioUnitInitialize, AudioUnitRender,
+    AudioUnitRenderActionFlags, AudioUnitSetProperty, AudioUnitUninitialize,
+    kAUVoiceIOProperty_BypassVoiceProcessing as BYPASS, kAUVoiceIOProperty_OtherAudioDuckingConfiguration as DUCK,
+    kAUVoiceIOProperty_VoiceProcessingEnableAGC as AGC, kAudioOutputUnitProperty_EnableIO,
+    kAudioOutputUnitProperty_SetInputCallback, kAudioUnitManufacturer_Apple, kAudioUnitProperty_StreamFormat,
+    kAudioUnitScope_Global, kAudioUnitScope_Input, kAudioUnitScope_Output, kAudioUnitSubType_VoiceProcessingIO,
     kAudioUnitType_Output,
 };
 use objc2_core_audio_types::{
@@ -18,6 +21,7 @@ use objc2_core_audio_types::{
     kAudioFormatFlagIsPacked, kAudioFormatLinearPCM,
 };
 
+use super::processing::Processing;
 use crate::microphone::MicrophoneError;
 
 /// `kAudioUnitSubType_RemoteIO`, which the bindings leave out.
@@ -49,13 +53,17 @@ type Heard = Box<dyn FnMut(&[f32]) + Send>;
 impl Unit {
     /// The system calls `heard` on its audio thread with each buffer, at `rate` with `channels` interleaved.
     pub(super) fn start(
+        processing: Processing,
         rate: u32,
         channels: u16,
         heard: impl FnMut(&[f32]) + Send + 'static,
     ) -> Result<Self, MicrophoneError> {
         let description = AudioComponentDescription {
             componentType: kAudioUnitType_Output,
-            componentSubType: REMOTE_IO,
+            componentSubType: match processing {
+                Processing::Voice => kAudioUnitSubType_VoiceProcessingIO,
+                Processing::Remote => REMOTE_IO,
+            },
             componentManufacturer: kAudioUnitManufacturer_Apple,
             componentFlags: 0,
             componentFlagsMask: 0,
@@ -75,6 +83,11 @@ impl Unit {
         unsafe {
             this.set(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, MICROPHONE, &1_u32)?;
             this.set(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, SPEAKER, &0_u32)?;
+            if processing == Processing::Voice {
+                let duck = Duck { mEnableAdvancedDucking: 0, mDuckingLevel: Level::Min };
+                this.set(DUCK, kAudioUnitScope_Global, SPEAKER, &duck)?;
+                this.set(AGC, kAudioUnitScope_Global, SPEAKER, &1_u32)?;
+            }
             this.set(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, MICROPHONE, &format(rate, channels))?;
         }
         // SAFETY: the unit is live.
@@ -85,7 +98,47 @@ impl Unit {
         unsafe { this.set(kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, SPEAKER, &callback)? };
         // SAFETY: the unit is live and initialized.
         check(unsafe { AudioOutputUnitStart(unit) })?;
+        if processing == Processing::Voice {
+            this.report_voice();
+        }
         Ok(this)
+    }
+
+    // Query on the opening thread only. A missing diagnostic mustn't stop a working microphone.
+    fn report_voice(&self) {
+        // SAFETY: the switch properties are UInt32 and ducking uses the corresponding configuration struct.
+        let (bypass, agc, duck) = unsafe {
+            (
+                self.read(BYPASS, 0_u32),
+                self.read(AGC, 0_u32),
+                self.read(DUCK, Duck { mEnableAdvancedDucking: 0, mDuckingLevel: Level::Default }),
+            )
+        };
+        let bypass = bypass.map(|v| v != 0);
+        let agc = agc.map(|v| v != 0);
+        let ducking = duck.map(|d| d.mDuckingLevel.0);
+        let advanced = duck.map(|d| d.mEnableAdvancedDucking != 0);
+        tracing::info!(name: "microphone.voice_processing", bypass, agc, ducking, advanced,
+            "Read the running voice processing settings");
+    }
+
+    /// # Safety
+    ///
+    /// `T` must be the type of this fixed-size global property.
+    unsafe fn read<T>(&self, property: u32, mut value: T) -> Option<T> {
+        let mut size = u32::try_from(size_of::<T>()).ok()?;
+        // SAFETY: the unit is running and the caller supplies the property's type.
+        let status = unsafe {
+            AudioUnitGetProperty(
+                self.unit,
+                property,
+                kAudioUnitScope_Global,
+                SPEAKER,
+                NonNull::from(&mut value).cast(),
+                NonNull::from(&mut size),
+            )
+        };
+        (status == 0 && size as usize == size_of::<T>()).then_some(value)
     }
 
     /// # Safety
