@@ -76,6 +76,7 @@ mod pull_requests;
 mod pushing;
 mod questions;
 mod queue;
+mod queue_hover;
 mod quitting;
 mod quitting_rrpc;
 mod reconnecting;

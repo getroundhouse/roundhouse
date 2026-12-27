@@ -65,8 +65,8 @@ impl WorkspacePane {
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
         };
         let model = self.queue_label(prompt, window, cx).map(|label| {
-            label.when(matches!(row, Row::Queued { .. }), |label| {
-                label.group_hover(group.clone(), |s| s.invisible().absolute())
+            label.overflow_hidden().when(matches!(row, Row::Queued { .. }), |label| {
+                label.group_hover(group.clone(), |s| s.absolute().w_0())
             })
         });
         let buttons = match row {
@@ -217,8 +217,16 @@ fn queued_buttons(
         .when(prompt.from.is_written(), |b| b.child(edit))
         .child(remove)
         .child(send);
-    // The wrapper follows hover even when its buttons are invisible. It takes room from the text only on hover.
-    div().id("queue-actions").flex_none().absolute().group_hover(group, Styled::relative).child(buttons)
+    // GPUI paints by where the pointer is, but lays out by where it last moved. When a row arrives under a still
+    // pointer, no width keeps its buttons from painting over the text before they have room.
+    div()
+        .id("queue-actions")
+        .flex_none()
+        .absolute()
+        .w_0()
+        .overflow_hidden()
+        .group_hover(group, |s| s.relative().w_auto())
+        .child(buttons)
 }
 
 /// Says a queued answer to a proposal as its line in the chat will once it's sent, or says only that it answers a
