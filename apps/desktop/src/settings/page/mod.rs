@@ -1,6 +1,7 @@
 mod account_row;
 mod agents;
 mod archive;
+mod copyable;
 mod dictation_row;
 mod field;
 mod general;

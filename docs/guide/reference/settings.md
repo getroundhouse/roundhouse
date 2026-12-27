@@ -93,7 +93,7 @@ Only on a Mac. Each system permission the app uses, what it's for, and whether i
 
 ![The Permissions page](../../spec/screens/settings-permissions.png)
 
-Roundhouse checks permissions each time you open this page or return to the app.
+The page checks again every few seconds while it's open, so a row changes soon after you allow it.
 
 ## Updates
 
@@ -258,7 +258,7 @@ Only for a hub on a Mac. **Permissions** under **Hub settings** shows what macOS
 
 ![A hub's Permissions page, with each permission off](../../spec/screens/settings-hub-permissions.png)
 
-For another Mac, allow them on that Mac's screen, in person or through screen sharing.
+For another Mac, allow them on that Mac's screen, in person or through screen sharing. This page checks again every few seconds too.
 
 ## MCP servers
 

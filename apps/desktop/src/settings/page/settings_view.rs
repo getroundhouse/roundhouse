@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::time::Duration;
 
 use client_core::records::Snapshot;
 use client_core::{Data, Hub, RecordsFeed};
@@ -8,8 +9,9 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, ScrollHandle, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
+    AnyElement, App, ClickEvent, Entity, EntityId, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, ScrollHandle, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, div,
 };
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::agent_catalog::AgentCatalogClient;
@@ -26,6 +28,7 @@ use super::{
     updates, voice,
 };
 use crate::app::TOP_STRIP;
+use crate::app::hubs::in_use;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
 
@@ -136,7 +139,7 @@ impl RenderOnce for SettingsView {
         let agents_may = self.agents_may(permissions.read(cx), chosen.as_ref(), switches.as_ref(), cx);
         let sections = found(sections(&self.hub, chosen.as_ref(), switches, agents_may), &search.read(cx).value());
         let shown = shown(&sections, chosen);
-        read_permissions_on_a_visit(shown.map(|page| &page.id), permissions, window, cx);
+        read_permissions_while_shown(self.chosen.entity_id(), shown.map(|page| &page.id), permissions, window, cx);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
         let provider = self.provider_selection(shown, window, cx);
@@ -267,8 +270,13 @@ pub(super) fn sections(
     sections
 }
 
-/// Once each time either page of them is shown, including one reached by searching Settings.
-fn read_permissions_on_a_visit(
+/// Short, since someone who has just allowed one waits for its row to say so.
+const PERMISSIONS_AGAIN: Duration = Duration::from_secs(3);
+
+/// At once and then again for as long as either page of them shows, including one reached by searching Settings. What
+/// someone allows in System Settings, here or on the hub's Mac, needn't bring this window in front.
+fn read_permissions_while_shown(
+    settings: EntityId,
     shown: Option<&PageId>,
     of_the_hub: QueryHandle<Option<MacPermissions>>,
     window: &mut Window,
@@ -276,11 +284,20 @@ fn read_permissions_on_a_visit(
 ) {
     let on_the_hubs = shown == Some(&PageId::HubPermissions);
     if on_the_hubs || shown == Some(&PageId::Permissions) {
-        window.use_keyed_state(format!("permissions-read-{on_the_hubs}"), cx, |_, cx| {
-            cx.defer(crate::permissions::read);
-            if on_the_hubs {
-                cx.defer(move |cx| of_the_hub.refresh(cx));
-            }
+        window.use_keyed_state(format!("permissions-read-{settings}-{on_the_hubs}"), cx, |_, cx| {
+            cx.spawn(async move |_, cx| {
+                loop {
+                    cx.update(|cx| {
+                        if in_use(cx) {
+                            crate::permissions::read(cx);
+                            if on_the_hubs {
+                                of_the_hub.refresh(cx);
+                            }
+                        }
+                    });
+                    cx.background_executor().timer(PERMISSIONS_AGAIN).await;
+                }
+            })
         });
     }
 }

@@ -23,25 +23,14 @@ pub(super) struct OnHub<'a> {
     pub(super) chosen: bool,
 }
 
-/// Asked as Settings opens, since only the answer says whether the hub has the page, and as the window comes in front,
-/// such as from System Settings.
+/// Asked as Settings opens, since only the answer says whether the hub has the page.
 pub(super) fn read(
     machines: &MachinesClient,
     settings: EntityId,
     window: &mut Window,
     cx: &mut App,
 ) -> QueryHandle<Answer> {
-    let key = format!("hub-permissions-{settings}");
-    let query = use_query(key.clone(), machines.permissions(), window, cx);
-    let in_front = query.clone();
-    window.use_keyed_state(format!("{key}-in-front"), cx, |window, cx| {
-        cx.observe_window_activation(window, move |_, window, cx| {
-            if window.is_window_active() {
-                in_front.refresh(cx);
-            }
-        })
-    });
-    query
+    use_query(format!("hub-permissions-{settings}"), machines.permissions(), window, cx)
 }
 
 /// `None` leaves the hub without the page.

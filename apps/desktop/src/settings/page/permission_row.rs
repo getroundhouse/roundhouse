@@ -9,7 +9,8 @@ use gpui_kit::{
 use look::{IconSizing as _, Typeset as _};
 
 use super::Setting;
-use crate::permissions::{self, AgentPermission, ListedApp, Permission, Standing};
+use super::copyable::copyable;
+use crate::permissions::{self, AgentPermission, ListedApp, Permission, Standing, WhereToGo};
 
 const OPEN: &str = "Open System Settings";
 
@@ -17,7 +18,7 @@ pub(super) struct ForAgents {
     pub(super) permission: AgentPermission,
     /// `None` for one macOS says nothing of, and until the hub has answered.
     pub(super) standing: Option<Standing>,
-    pub(super) where_to_go: Option<String>,
+    pub(super) where_to_go: Option<WhereToGo>,
     /// The app to allow in this Mac's System Settings. `None` for another Mac's hub.
     pub(super) opens: Option<ListedApp>,
 }
@@ -33,8 +34,9 @@ pub(super) fn of_the_app(setting: &Setting, permission: Permission, window: &Win
     let fix = words.map(|words| {
         button(permission.id(), words, setting.name).on_click(move |_, _, cx| permissions::fix(permission, cx))
     });
-    let where_to_go = (standing == Some(Standing::Off)).then(|| permission.where_to_go());
-    row(setting, permission.id(), standing, fix, where_to_go, window, cx)
+    let where_to_go =
+        (standing == Some(Standing::Off)).then(|| WhereToGo { says: permission.where_to_go(), enter: None });
+    row(setting, permission.id(), standing, fix, where_to_go.as_ref(), window, cx)
 }
 
 pub(super) fn for_agents(setting: &Setting, row: &ForAgents, window: &Window, cx: &App) -> AnyElement {
@@ -44,7 +46,7 @@ pub(super) fn for_agents(setting: &Setting, row: &ForAgents, window: &Window, cx
         button(permission.id(), OPEN, setting.name)
             .on_click(move |_, _, cx| permissions::open_for_agents(permission, app, cx))
     });
-    let where_to_go = where_to_go.clone().filter(|_| !allowed);
+    let where_to_go = where_to_go.as_ref().filter(|_| !allowed);
     self::row(setting, permission.id(), standing, fix, where_to_go, window, cx)
 }
 
@@ -53,23 +55,31 @@ fn row(
     id: &'static str,
     standing: Option<Standing>,
     fix: Option<look::Button>,
-    where_to_go: Option<String>,
+    where_to_go: Option<&WhereToGo>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
     let said = standing.map(|standing| said(id, standing, window, cx));
     let control = h_flex().items_center().gap(look::Space::Large).children(said).children(fix);
-    let where_to_go = where_to_go.map(|words| {
+    let words = where_to_go.map(|where_to_go| {
+        let words = SharedString::from(where_to_go.says.clone());
         div()
             .id(SharedString::from(format!("settings-permission-{id}-where")))
             .role(Role::Label)
-            .aria_label(SharedString::from(words.clone()))
+            .aria_label(words.clone())
             .typeset(look::Type::Detail, window)
             .text_color(look::colors(cx).text_muted)
             .child(words)
             .test_support()
     });
-    super::rows::setting(setting.name, setting.does, control, window, cx).children(where_to_go).into_any_element()
+    let path = where_to_go.and_then(|where_to_go| where_to_go.enter).map(|path| {
+        let copy = look::copy_button(format!("settings-permission-{id}-copy"), path, "Copy path", window, cx);
+        copyable(cx).self_start().typeset_code(window, cx).child(div().min_w_0().truncate().child(path)).child(copy)
+    });
+    super::rows::setting(setting.name, setting.does, control, window, cx)
+        .children(words)
+        .children(path)
+        .into_any_element()
 }
 
 /// Said as one label, since a screen reader can't see the colour.

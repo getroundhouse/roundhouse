@@ -8,10 +8,16 @@ use super::{AgentPermission, ListedApp, Permission};
 const PRIVACY: &str = "System Settings → Privacy & Security";
 const SCREEN_RECORDING: &str = "System Settings → Privacy & Security → Screen & System Audio Recording";
 
+pub(crate) struct WhereToGo {
+    pub(crate) says: String,
+    /// A path to enter there, which is apart from the rest so it can be copied.
+    pub(crate) enter: Option<&'static str>,
+}
+
 /// The service's launcher isn't in Applications, where macOS opens to choose an app.
 fn add(started: MacHubStart, name: &str) -> String {
     match started {
-        MacHubStart::Service => format!("Click +, press ⌘⇧G and enter {MAC_SERVICE_LAUNCHER}"),
+        MacHubStart::Service => "Click +, press ⌘⇧G and enter this path".into(),
         MacHubStart::Launcher | MacHubStart::App | MacHubStart::Unknown => format!("Click +, choose {name}"),
     }
 }
@@ -47,7 +53,7 @@ impl Permission {
 
 impl AgentPermission {
     /// `on` names another Mac than this one. `None` for a way of starting a hub that this app doesn't know.
-    pub(crate) fn where_to_go(self, started: MacHubStart, on: Option<&str>) -> Option<String> {
+    pub(crate) fn where_to_go(self, started: MacHubStart, on: Option<&str>) -> Option<WhereToGo> {
         let app = self.listed_app(started)?;
         let name = app.name();
         let place = match self {
@@ -65,7 +71,9 @@ impl AgentPermission {
             Self::ControlOtherApps => format!("{} Then start a new chat.", control_other_apps(app)),
             Self::LocalNetwork => format!("{PRIVACY} → Local Network and look for {name}."),
         };
-        Some(on.map_or_else(|| format!("Go to {place}"), |mac| format!("On {mac}, go to {place}")))
+        let says = on.map_or_else(|| format!("Go to {place}"), |mac| format!("On {mac}, go to {place}"));
+        let by_path = started == MacHubStart::Service && matches!(self, Self::FullDiskAccess | Self::ScreenRecording);
+        Some(WhereToGo { says, enter: by_path.then_some(MAC_SERVICE_LAUNCHER) })
     }
 }
 
@@ -77,8 +85,12 @@ mod tests {
     fn each_row_names_the_app_that_macos_holds_it_for() {
         let named = |started| {
             AgentPermission::ALL.map(|permission| {
-                let said = permission.where_to_go(started, None).unwrap();
-                if said.contains("Roundhouse Hub") { ListedApp::RoundhouseHub } else { ListedApp::Roundhouse }
+                let WhereToGo { says, enter } = permission.where_to_go(started, None).unwrap();
+                if says.contains("Roundhouse Hub") || enter == Some(MAC_SERVICE_LAUNCHER) {
+                    ListedApp::RoundhouseHub
+                } else {
+                    ListedApp::Roundhouse
+                }
             })
         };
         let (app, hub) = (ListedApp::Roundhouse, ListedApp::RoundhouseHub);
@@ -86,27 +98,30 @@ mod tests {
         assert_eq!(named(MacHubStart::Launcher), [app, app, hub, hub]);
         assert_eq!(named(MacHubStart::App), [app; 4], "the app starts the hub itself");
         assert_eq!(named(MacHubStart::Service), [hub; 4]);
-        assert_eq!(AgentPermission::FullDiskAccess.where_to_go(MacHubStart::Unknown, None), None);
+        assert!(AgentPermission::FullDiskAccess.where_to_go(MacHubStart::Unknown, None).is_none());
     }
 
     #[test]
     fn screen_recording_says_to_add_an_app_that_no_button_lists() {
-        let said = |started, on| AgentPermission::ScreenRecording.where_to_go(started, on).unwrap();
+        let said = |started, on| AgentPermission::ScreenRecording.where_to_go(started, on).unwrap().says;
 
         assert!(said(MacHubStart::Launcher, None).contains("and turn on Roundhouse."));
         assert!(said(MacHubStart::Launcher, Some("Mac Studio")).contains("Click +, choose Roundhouse."));
-        let service = "Click +, press ⌘⇧G and enter /usr/local/lib/roundhouse/Roundhouse Hub.app. Then start";
+        let service = "Click +, press ⌘⇧G and enter this path. Then start";
         assert!(said(MacHubStart::Service, None).contains(service));
     }
 
     #[test]
     fn a_services_full_disk_access_gives_the_launchers_path_on_the_mac_its_on() {
-        let said = AgentPermission::FullDiskAccess.where_to_go(MacHubStart::Service, Some("Mac Studio"));
+        let service = MacHubStart::Service;
+        let WhereToGo { says, enter } =
+            AgentPermission::FullDiskAccess.where_to_go(service, Some("Mac Studio")).unwrap();
 
         assert_eq!(
-            said.unwrap(),
+            says,
             "On Mac Studio, go to System Settings → Privacy & Security → Full Disk Access. Click +, press ⌘⇧G and \
-             enter /usr/local/lib/roundhouse/Roundhouse Hub.app, then choose Bypass System Protections."
+             enter this path, then choose Bypass System Protections."
         );
+        assert_eq!(enter, Some("/usr/local/lib/roundhouse/Roundhouse Hub.app"));
     }
 }

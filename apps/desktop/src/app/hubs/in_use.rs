@@ -38,7 +38,7 @@ impl Hubs {
     }
 }
 
-fn in_use(cx: &App) -> bool {
+pub(crate) fn in_use(cx: &App) -> bool {
     !crate::menu_bar::away(cx) && (Machine::of(cx).since_input)().is_none_or(|since| since < IDLE_AFTER)
 }
 
