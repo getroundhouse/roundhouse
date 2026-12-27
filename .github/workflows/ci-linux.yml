@@ -36,7 +36,7 @@ env:
 jobs:
   # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
   lint:
-    name: linux-arm64 / Lint
+    name: linux-arm64 · Lint
     if: inputs.workspace
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
@@ -119,7 +119,7 @@ jobs:
       - &prune-tree
         name: Prune the Cargo cache
         if: inputs.warm && github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+        uses: zlangbert/homelab-ci-action/prune@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
       - &save-tree
         name: Save the Cargo cache
         if: inputs.warm && github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
@@ -143,7 +143,7 @@ jobs:
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
   shipping:
-    name: linux-arm64 / Check release builds
+    name: linux-arm64 · Check release builds
     if: inputs.shipping
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
@@ -168,7 +168,7 @@ jobs:
   # runners even on a public repository. The runner takes Graviton's 8th generation on, since the 7th runs the tests
   # slower.
   test:
-    name: linux-arm64 / ${{ inputs.warm && 'Build tests' || 'Test' }}
+    name: linux-arm64 · ${{ inputs.warm && 'Build tests' || 'Test' }}
     if: inputs.workspace
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
@@ -268,7 +268,7 @@ jobs:
 
   # The copy of gpui-kit's own checks, which ours don't reach. Only when it changes, since it builds GPUI a second time.
   gpui-kit:
-    name: linux-arm64 / Test GPUI kit
+    name: linux-arm64 · Test GPUI kit
     if: inputs.kit
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
@@ -317,7 +317,7 @@ jobs:
         run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
       - name: Prune the Cargo cache
         if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+        uses: zlangbert/homelab-ci-action/prune@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
         with:
           target_dirs: target/gpui-kit
       - name: Save the Cargo cache
@@ -333,7 +333,7 @@ jobs:
 
   # libvpx's x86 assembly, which the tests on ARM64 don't reach.
   libvpx:
-    name: linux-amd64 / Test libvpx
+    name: linux-amd64 · Test libvpx
     if: inputs.libvpx
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -369,7 +369,7 @@ jobs:
         run: cargo clean -p video -p libvpx-build
       - name: Prune the Cargo cache
         if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+        uses: zlangbert/homelab-ci-action/prune@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
       - name: Save the Cargo cache
         if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -107,10 +107,9 @@ jobs:
                 });
                 // Main pushes run one at a time. A failed Mac build cost a slot too.
                 if (run.conclusion === 'cancelled' && !jobs.length) continue;
-                // GitHub names a skipped call after the caller alone. Older runs used the job ID.
-                const mac = jobs.filter(({ name }) => ['macos', 'Workspace / macos-arm64'].some(
-                  (prefix) => name === prefix || name.startsWith(`${prefix} / `),
-                ));
+                // Earlier runs used the job ID or a slash between the target and stage.
+                const mac = jobs.filter(({ name }) =>
+                  /^(macos|Workspace \/ macos-arm64)( [\/·] |$)/.test(name));
                 if (!mac.length || mac.some((j) => j.conclusion !== 'skipped')) return false;
               }
               core.notice('Refreshing the Mac cache after changes to shared crates');
@@ -202,6 +201,7 @@ jobs:
 
             for (const [k, v] of Object.entries(out)) core.setOutput(k, String(v));
 
+  # The Actions sidebar shows the group and the last slash-separated part of a job name.
   linux:
     name: Workspace
     needs: plan
@@ -215,12 +215,13 @@ jobs:
       warm: ${{ github.event_name == 'push' }}
 
   macos:
-    name: Workspace / macos-arm64
+    name: Workspace
     needs: plan
-    if: needs.plan.outputs.macos == 'true'
+    # A skipped caller would appear as just "Workspace" in the Mac cache history.
     uses: ./.github/workflows/ci-macos.yml
     with:
       sha: ${{ github.sha }}
+      workspace: ${{ needs.plan.outputs.macos == 'true' }}
       apps: ${{ needs.plan.outputs.apps == 'true' }}
 
   # release.yml can't block a merge, so its scripts' tests run here when what they test changes.
@@ -248,7 +249,7 @@ jobs:
     steps:
       - *checkout
       - name: Set up the sticky Rust cache
-        uses: zlangbert/homelab-ci-action@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+        uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
         with:
           sticky_cache: rustup
       - name: Set up Rust

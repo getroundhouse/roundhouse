@@ -8,9 +8,9 @@ Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.g
 
 The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. [Windows](../../.github/workflows/windows.yml) calls [its tests](../../.github/workflows/ci-windows.yml) separately. That keeps Windows advisory even when Stable checks the entire CI run on `main`.
 
-GitHub names workspace jobs by target and stage. On PRs and merge groups, `Workspace / linux-arm64 / Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 / Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+Keep the target and stage together in the job name. GitHub’s sidebar hides the middle of a name with multiple slashes. On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
-For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 / Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
+For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 · Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
 
 [Release · Edge](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
 
@@ -46,7 +46,11 @@ A big build pushes the unpacked manifests out of memory, even if plenty is free 
 
 To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
 
-## Rust setup
+## Home Lab checkouts and Rust setup
+
+Mac and Windows CI, the Mac release build and TestFlight use [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout). It maps only the checkout onto the sticky disk before fetching the commit. The runner's temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
+
+Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
 
 [Mac and Windows CI](../../.github/actions/homelab-rust/action.yml) use the `rustup` and `zig` presets to keep toolchains and caches on each job's sticky disk. The Linux guide uses just `rustup`. On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
@@ -102,7 +106,7 @@ Measure the wait for testers from workflow creation to the upload job's `App Sto
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `Workspace / macos-arm64 / Lint and test` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
 
 Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 

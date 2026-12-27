@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   windows:
-    name: Workspace / win-amd64
+    name: Workspace
     uses: ./.github/workflows/ci-windows.yml
     with:
       sha: ${{ github.sha }}

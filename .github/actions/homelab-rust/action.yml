@@ -3,7 +3,7 @@ description: Prepare the sticky caches and the checkout's Rust toolchain for Mac
 runs:
   using: composite
   steps:
-    - uses: zlangbert/homelab-ci-action@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+    - uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
       with:
         sticky_cache: |
           rustup

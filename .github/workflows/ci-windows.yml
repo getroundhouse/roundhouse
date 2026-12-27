@@ -15,8 +15,8 @@ env:
 
 jobs:
   lint-and-test:
-    name: Lint and test
-    runs-on: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=cargo:100gb:work
+    name: win-amd64 · Lint and test
+    runs-on: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=cargo:100gb
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: "1"
@@ -30,12 +30,9 @@ jobs:
         shell: bash
     steps:
       - name: Check out the selected commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
         with:
           ref: ${{ inputs.sha }}
-          # Keep target/ and the downloaded test tools on the sticky disk.
-          clean: false
-          persist-credentials: false
       - name: Set up Rust and sticky caches
         uses: ./.github/actions/homelab-rust
       - name: Start sccache

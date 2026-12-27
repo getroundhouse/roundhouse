@@ -93,13 +93,16 @@ test('a Rust push can refresh earlier shared changes once the last Mac build is 
 test('the Mac cooldown recognizes the caller, the nested job and older runs, and needs evidence of a skip', async () => {
   for (const macJob of [
     'macos', 'macos / test', 'Workspace / macos-arm64', 'Workspace / macos-arm64 / Lint and test',
+    'Workspace / macos-arm64 · Lint and test',
   ]) {
     for (const macos of ['skipped', 'success', 'failure', 'cancelled']) {
       const { out } = await decide({ macJob, macos });
       assert.equal(out.macos, String(macos === 'skipped'), `${macJob} ${macos}`);
     }
   }
-  assert.equal((await decide({ macJob: 'Workspace / linux-arm64 / Test' })).out.macos, 'false');
+  for (const macJob of ['Workspace', 'Workspace / linux-arm64 · Test', 'Workspace / macos-arm64-other · Test']) {
+    assert.equal((await decide({ macJob })).out.macos, 'false', macJob);
+  }
 });
 
 test('only the extra main builds depend on cache history', async () => {
