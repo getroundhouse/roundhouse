@@ -17,7 +17,7 @@ locals {
     https = { protocol = "tcp", port = "443" }
     quic  = { protocol = "udp", port = "7842" }
   }
-  relay_sources = {
+  every_address = {
     v4 = { subnet = "0.0.0.0", size = 0 }
     v6 = { subnet = "::", size = 0 }
   }
@@ -70,9 +70,9 @@ resource "vultr_firewall_group" "relay" {
 
 resource "vultr_firewall_rule" "relay" {
   for_each = {
-    for pair in setproduct(keys(local.relay_ports), keys(local.relay_sources)) : "${pair[0]}-${pair[1]}" => {
+    for pair in setproduct(keys(local.relay_ports), keys(local.every_address)) : "${pair[0]}-${pair[1]}" => {
       port   = local.relay_ports[pair[0]]
-      source = local.relay_sources[pair[1]]
+      source = local.every_address[pair[1]]
       type   = pair[1]
     }
   }

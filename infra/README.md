@@ -6,7 +6,7 @@ Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https:
 
 Under **Settings → Actions → Policies**, allow `pull_request_target` only for `.github/workflows/renovate-refresh.yml`. GitHub blocks this event by default in public repositories. The Terraform provider has no resource for this policy. If the workflow moves, replace the exact path in the policy when the rename lands on `main`. Until the paths match, Renovate's manifests won't refresh.
 
-`relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
+`relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes. `gateway.tf` and `gateway/` are the gateway that gives hubs public HTTPS names, which `gateway/README.md` describes.
 
 | File | What it holds |
 |---|---|
@@ -17,13 +17,14 @@ Under **Settings → Actions → Policies**, allow `pull_request_target` only fo
 | `ci-image.tf` | The role `.github/workflows/linux-image.yml` builds the runners' image with, and GitHub's OIDC provider it trusts |
 | `quotas.tf` | Service Quotas' notice when a quota nears its limit, and the Region notifications are stored in |
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
-| `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
+| `vultr.tf` | The provider for the relay's and the gateway's machines, with the API key from `secrets.enc.yaml` |
 | `releases.tf` | The private B2 bucket, its keys, Bunny CDN and the release hostname |
 | `dns.tf` | The domain's DNS zone, which its registration names as its nameservers, and the site's records |
 | `relay.tf` | The relay's machines, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
+| `gateway.tf` | The gateway's machine, its firewall, health check and alarm, and the DNS zone for hubs' public names, as `gateway/README.md` says |
 | `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
 | `alerts.tf` | The topic alarms email the address alerts go to through |
-| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
+| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's and the gateway's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
 | `.sops.yaml` | The key SOPS encrypts a new file with |
 | `../.github/runs-on.yml` | The runners a job's label can name |
 

@@ -354,6 +354,23 @@
       ],
     },
     {
+      description: "The gateway's machine follows its image's `main` tag, so a pinned digest would stop its updates.",
+      matchPackageNames: [
+        'ghcr.io/getroundhouse/gateway',
+      ],
+      enabled: false,
+    },
+    {
+      description: "The gateway's base image is rebuilt often, so its updates come once a week.",
+      matchPackageNames: [
+        'gcr.io/distroless/cc-debian13',
+      ],
+      schedule: ['* * * * 1'],
+      prBodyNotes: [
+        '> [!NOTE]\n> Merging this rebuilds the gateway and deploys it, as `infra/gateway/README.md` says.',
+      ],
+    },
+    {
       description: "The Renovate refresh workflow expects a rustup version change on its own branch.",
       matchDepNames: [
         'rust-lang/rustup',
