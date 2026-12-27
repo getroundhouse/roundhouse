@@ -120,7 +120,7 @@ impl Transcript {
                 t.follow_retry();
                 cx.notify();
                 cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt(
-                    "confirm the retry with fresh context",
+                    "confirm the retry with rebuilt context",
                     &e,
                 )));
             });

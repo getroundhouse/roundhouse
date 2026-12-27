@@ -168,7 +168,7 @@ fn the_arrow_only_opens_the_menu_and_choosing_fresh_retries_in_the_same_chat(cx:
     let held = hub.wire().hold(|request| matches!(request, ClientRequest::SessionRetryFresh(_)));
     ui.click(options(card));
     assert_eq!(hub.asked().count("session_retry_fresh"), 0);
-    ui.click_menu_item("Retry with fresh context");
+    ui.click_menu_item("Rebuild context and retry");
     ui.wait("the request on its way", |_| held.held() == 1);
     assert!(!ui.has(retry(card)) && !ui.has(options(card)));
     assert_eq!(prompts(&ui), ["check the tests"]);

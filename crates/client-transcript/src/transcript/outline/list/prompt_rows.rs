@@ -13,7 +13,7 @@ use look::{ChipKind, ChipSize, IconSizing as _, LineText, Type, Typeset as _};
 use protocol::model::{CompactionLine, PromptLine};
 
 use super::super::{Jumps, Kind, Line, PromptSender};
-use crate::rows::{RESTARTED, RULE_ICON, compaction};
+use crate::rows::{REBUILT, RULE_ICON, compaction};
 
 /// Room for two lines of most prompts: a card's regular width, as what opens over the chat is.
 const WIDTH: Pixels = px(380.0);
@@ -93,7 +93,7 @@ pub(in super::super) fn draw(
                     compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
                 }
                 Kind::FreshContext(_) => {
-                    told_row(&lines[ix], IconName::RotateCw, RESTARTED, &jumps, &line_text, window, cx)
+                    told_row(&lines[ix], IconName::RotateCw, REBUILT, &jumps, &line_text, window, cx)
                 }
             })
             .into_any_element()

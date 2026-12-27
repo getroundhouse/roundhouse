@@ -9,7 +9,7 @@ use look::on_boards::Undecided;
 use look::{ChipKind, ChipSize, IconSizing as _, LineText, RowSize, Space, Type, Typeset as _};
 use protocol::event::CompactedBy;
 
-use crate::rows::{RESTARTED, RULE_ICON, compaction};
+use crate::rows::{REBUILT, RULE_ICON, compaction};
 
 const POPOVER_WIDTH: Pixels = px(380.0);
 const NUMBER_WIDTH: Pixels = px(28.0);
@@ -89,7 +89,7 @@ fn popover(active: usize, line_text: &LineText, window: &Window, cx: &App) -> An
             Entry::Yours(text) => prompt_row(ix, number, text, chosen, line_text, cx),
             Entry::FromChat { chat, text } => from_chat_row(ix, number, chat, text, chosen, line_text, window, cx),
             Entry::Compaction { before, after } => compaction_row(ix, *before, *after, line_text, window, cx),
-            Entry::FreshContext => told_row(ix, IconName::RotateCw, RESTARTED, line_text, window, cx),
+            Entry::FreshContext => told_row(ix, IconName::RotateCw, REBUILT, line_text, window, cx),
         };
         div().w(row_width()).when(ix + 1 < entries().len(), |d| d.pb(Space::XSmall)).child(body)
     });

@@ -215,7 +215,7 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         Kind::Compaction(compaction) => {
             ("outline-dot", crate::rows::compaction::who(compaction.by).to_string(), div().size(DOT).bg(color))
         }
-        Kind::FreshContext(_) => ("outline-dot", crate::rows::RESTARTED.to_string(), div().size(DOT).bg(color)),
+        Kind::FreshContext(_) => ("outline-dot", crate::rows::REBUILT.to_string(), div().size(DOT).bg(color)),
     };
     div()
         .id(ElementId::Name(format!("{id}/{}", line.row).into()))

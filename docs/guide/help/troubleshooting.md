@@ -24,7 +24,7 @@ The chat ends on a card saying `Usage limit reached`, and when the limit resets.
 
 ## The model refuses every prompt in one chat
 
-An earlier message or tool result may be causing the refusal. Choose the arrow beside `Retry` and select [Retry with fresh context](../guides/restart-with-fresh-context.md). The agent gets a fresh conversation with recent history from the chat. If the service reports an unsupported input item, the card also offers this option directly.
+An earlier message or tool result may be causing the refusal. Choose the arrow beside `Retry` and select [Rebuild context and retry](../guides/rebuild-context-and-retry.md). The agent gets a fresh conversation with recent history from the chat. If the service reports an unsupported input item, the card also offers this option directly.
 
 ## The pull request's bar only offers Create PR
 

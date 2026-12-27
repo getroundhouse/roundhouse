@@ -12,9 +12,9 @@ use look::{
     ButtonKind, CardKind, ControlSize, Corner, Lined as _, Menu, Shaped as _, Space, Type, Typeset as _, Width,
 };
 
-const FRESH: &str = "Retry with fresh context";
+const REBUILD: &str = "Rebuild context and retry";
 const HINT: &str = "An earlier message in this conversation may be causing the error.";
-pub(crate) const RESTARTED: &str = "Restarted with fresh context";
+pub(crate) const REBUILT: &str = "Context rebuilt from this chat";
 
 #[derive(Clone, Copy)]
 pub enum RetryContext {
@@ -54,7 +54,7 @@ impl RetryControls {
     }
 
     pub fn menu(&self, menu: Menu) -> Menu {
-        let row = look::menu_row(FRESH).icon(Lucide::RotateCw);
+        let row = look::menu_row(REBUILD).icon(Lucide::RotateCw);
         let Some(handler) = self.handler.clone() else { return menu.row(row) };
         menu.row(row.on_choose(move |_, cx| handler(RetryContext::Fresh, cx)))
     }
@@ -98,7 +98,7 @@ impl RetryControls {
 
     fn hint(&self, action: Div, window: &Window, cx: &App) -> Div {
         let words = div().id(self.id("retry-suggestion")).role(Role::Label).aria_label(HINT).child(HINT).test_support();
-        let restart = look::button(self.id("fresh-context"), ButtonKind::Outlined, ControlSize::Large, FRESH);
+        let restart = look::button(self.id("fresh-context"), ButtonKind::Outlined, ControlSize::Large, REBUILD);
         let controls = h_flex()
             .gap(Space::Small)
             .flex_wrap()
@@ -127,10 +127,10 @@ pub fn fresh_context(id: impl Into<ElementId>, window: &Window, cx: &App) -> loo
     let mark = div()
         .id(id)
         .role(Role::Label)
-        .aria_label(RESTARTED)
+        .aria_label(REBUILT)
         .typeset(Type::Detail, window)
         .text_color(look::colors(cx).text_faint)
-        .child(RESTARTED)
+        .child(REBUILT)
         .test_support();
     look::line().middle(mark)
 }
@@ -147,7 +147,7 @@ mod tests {
     use look::Combination;
 
     use super::RetryContext::{Current, Fresh};
-    use super::{FRESH, RetryContext, retry_controls};
+    use super::{REBUILD, RetryContext, retry_controls};
 
     struct Card(Rc<RefCell<Vec<RetryContext>>>);
 
@@ -184,7 +184,7 @@ mod tests {
         assert!(matches!(&choices.borrow()[..], [Current, Fresh]));
         let center = cx.update(|window, _| {
             let menu = ElementId::Name("popup-menu".into());
-            let item = window.find_all_by_label(FRESH).into_iter().find(|item| item.path().contains(&menu)).unwrap();
+            let item = window.find_all_by_label(REBUILD).into_iter().find(|item| item.path().contains(&menu)).unwrap();
             item.bounds().center()
         });
         cx.simulate_click(center, Modifiers::default());
