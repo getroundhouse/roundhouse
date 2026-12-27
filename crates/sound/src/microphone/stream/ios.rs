@@ -10,13 +10,13 @@ use objc2::runtime::ProtocolObject;
 use objc2_avf_audio::{
     AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionCategoryPlayAndRecord,
     AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
-    AVAudioSessionMediaServicesWereLostNotification, AVAudioSessionModeDefault, AVAudioSessionPortBuiltInMic,
-    AVAudioSessionPortDescription as Port, AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey,
-    AVAudioSessionSetActiveOptions,
+    AVAudioSessionMediaServicesWereLostNotification, AVAudioSessionModeDefault, AVAudioSessionPortDescription as Port,
+    AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey, AVAudioSessionSetActiveOptions,
 };
 use objc2_foundation::{NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
 use parking_lot::Mutex;
 
+use super::cardioid;
 use super::unit::Unit;
 use crate::microphone::capture::check_opening;
 use crate::microphone::{InputDevice, MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
@@ -44,6 +44,7 @@ struct Held {
     count: usize,
     input: Option<String>,
     pause_media: bool,
+    pattern: Option<cardioid::Preference>,
     _restore: Settings,
 }
 
@@ -156,6 +157,7 @@ impl Stream {
         let input = input(&shared())?;
         let mut resampler = Resampler::new(input.sample_rate, input.channels, rate);
         let unit = Unit::start(input.sample_rate, input.channels, move |samples| heard(resampler.push(samples)))?;
+        cardioid::report(&shared());
         Ok((Self { _unit: unit, _session: session }, input))
     }
 }
@@ -195,6 +197,7 @@ impl Session {
             // SAFETY: AVFAudio initializes the key once when loaded.
             let reason = number(notification, unsafe { AVAudioSessionRouteChangeReasonKey });
             tracing::info!(name: "microphone.route_changed", reason, "iOS changed the audio route");
+            cardioid::report(&shared());
         });
         Ok(Self { _interrupted: interrupted, _lost: lost, _changed: changed, _lease: lease })
     }
@@ -222,21 +225,20 @@ impl Lease {
         configure(&session, options(pause_media))?;
         if let Some(mic) = choice
             && let Ok(port) = find(&session, mic)
+            && cardioid::built_in(&port)
         {
-            // Hands-free takes precedence over stereo when both are allowed, even with the phone's mic.
-            // SAFETY: the constant and port type are immutable strings.
-            let built_in = unsafe { AVAudioSessionPortBuiltInMic.is_some_and(|kind| *port.portType() == *kind) };
-            if built_in {
-                configure(&session, options(pause_media) - Options::AllowBluetoothHFP)?;
-            }
+            // Hands-free takes precedence over stereo when both are allowed, even with the built-in mic.
+            configure(&session, options(pause_media) - Options::AllowBluetoothHFP)?;
         }
         check_opening(closed)?;
         // SAFETY: changes to the app's session are serialized by HELD.
         unsafe { session.setActive_error(true) }.map_err(|e| refused(&e))?;
-        let active = Held { count: 1, pause_media, input: choice.map(|mic| mic.id.clone()), _restore: before };
+        let mut active =
+            Held { count: 1, pause_media, input: choice.map(|mic| mic.id.clone()), pattern: None, _restore: before };
         if let Some(mic) = choice {
             select(&session, mic, route, closed)?;
         }
+        active.pattern = cardioid::Preference::request(&session);
         *held = Some(active);
         Ok(Self)
     }
@@ -284,6 +286,7 @@ impl Drop for Lease {
 impl Drop for Held {
     fn drop(&mut self) {
         let session = shared();
+        drop(self.pattern.take());
         if self.input.is_some() {
             // SAFETY: the session is active. Clear the preference so a later default recording follows iOS.
             let _ = unsafe { session.setPreferredInput_error(None) };

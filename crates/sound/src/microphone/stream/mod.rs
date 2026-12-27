@@ -1,3 +1,5 @@
+#[cfg(target_os = "ios")]
+mod cardioid;
 #[cfg(not(target_os = "ios"))]
 mod elsewhere;
 #[cfg(target_os = "ios")]
