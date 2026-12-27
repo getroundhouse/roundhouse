@@ -11,6 +11,16 @@
       "device_wide": false
     },
     {
+      "name": "microphone.input_pattern",
+      "description": "The microphone input iOS selected at capture start or after an audio route change.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "built_in", "type": "bool", "description": "The input is the device's built-in microphone."},
+        {"name": "front", "type": "bool", "description": "The selected source faces the front, if reported."},
+        {"name": "cardioid", "type": "bool", "description": "The selected pattern is cardioid, if reported."}
+      ]
+    },
+    {
       "name": "microphone.route_changed",
       "description": "The system changed the audio route.",
       "device_wide": false,
