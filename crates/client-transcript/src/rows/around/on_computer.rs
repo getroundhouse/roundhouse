@@ -133,7 +133,7 @@ mod tests {
     }
 
     #[test]
-    fn one_command_asked_about_in_two_folders_has_the_card_only_for_a_step_known_to_be_its_own() {
+    fn a_command_in_two_folders_gets_a_card_only_when_the_folder_identifies_the_step() {
         let asked = [asks_to_run_in("ask-a", "ada", "/tides"), asks_to_run_in("ask-b", "ada", "/notes")];
         let to_run = |id, folder| runs(id, json!({ "computer": "ada", "command": "make", "folder": folder }));
 

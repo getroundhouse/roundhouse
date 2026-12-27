@@ -115,7 +115,7 @@ impl Commands {
         tokio::spawn(expire_once_kept(Arc::downgrade(self)));
     }
 
-    /// A chat can only see its own.
+    /// Only the chat that requested a command can look it up.
     pub(super) fn of(&self, chat: &SessionId, id: &str) -> Option<Arc<Command>> {
         self.expire();
         self.0.lock().get(id).filter(|command| command.chat == *chat).cloned()

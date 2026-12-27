@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 pub(crate) type StatusFeed = Admission<Feed<Report, Report>, Refusal>;
 
-/// Longer than any work here takes, since each executor ends its own at its limit.
+/// Leaves time for the executor to stop a command that reaches its time limit.
 const DEADLINE: Duration = Duration::from_hours(1);
 
 /// How long a finished job's result is kept, in case the hub missed it.

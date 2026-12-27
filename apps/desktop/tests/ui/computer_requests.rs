@@ -19,7 +19,7 @@ use crate::support::{Ui, direct_source, direct_source_as, scripted_workspace};
 
 const RUN: &str = "run_on_computer";
 
-/// The app on a computer with nothing of its own but a home folder.
+/// A desktop with an empty home folder.
 struct Desk {
     home: tempfile::TempDir,
 }
@@ -28,7 +28,11 @@ impl Desk {
     fn new(cx: &mut TestAppContext) -> Self {
         let home = tempfile::tempdir().unwrap();
         let machine = WholeEnvironment::for_a_test(home.path()).given().with("SHELL", "/bin/sh");
-        cx.update(|cx| computer_access::start(machine, home.path().to_owned(), cx));
+        cx.update(|cx| {
+            // Revoke must stay in reach even when the computer's name makes the text wrap.
+            desktop::app::the_device_name_is("Ada’s Virtual Machine for Development", cx);
+            computer_access::start(machine, home.path().to_owned(), cx);
+        });
         Self { home }
     }
 

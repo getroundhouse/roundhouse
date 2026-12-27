@@ -47,11 +47,9 @@ pub(crate) fn standing(
 }
 
 fn row(words: String, window: &Window, cx: &App) -> Div {
-    h_flex()
-        .px(Space::Medium)
-        .py(Space::Small)
-        .gap(Space::Small)
-        .child(div().flex_1().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(words))
+    h_flex().px(Space::Medium).py(Space::Small).gap(Space::Small).child(
+        div().flex_1().min_w_0().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(words),
+    )
 }
 
 /// Follows the hub's permissions while it's drawn.

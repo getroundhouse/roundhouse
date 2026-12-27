@@ -26,7 +26,7 @@ pub(crate) enum Review {
     Now,
     /// Its request comes after another one.
     Next,
-    /// A request that's waiting is its own or another step's.
+    /// More than one step could match the pending request.
     Unclear,
 }
 
@@ -61,7 +61,7 @@ impl<'a> Awaiting<'a> {
         self.folder == Some(cwd.as_str()) && self.could_be(asked)
     }
 
-    /// `None` when no request in `waiting`, oldest first, can be its own.
+    /// `waiting` lists requests oldest first. Returns `None` if none can match this step.
     pub(crate) fn review(&self, waiting: &[&Asked], steps: &[Self]) -> Option<Review> {
         if !waiting.iter().any(|asked| self.could_be(asked)) {
             return None;

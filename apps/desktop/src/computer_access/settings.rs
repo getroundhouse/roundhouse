@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 /// A hub allowed to request commands on this computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct AllowedHub {
-    /// `None` is this computer's own.
+    /// `None` identifies the local hub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hub: Option<HubKey>,
     /// Made anew each time it's turned on, so nothing allowed before counts again.
