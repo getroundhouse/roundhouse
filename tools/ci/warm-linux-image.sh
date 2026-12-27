@@ -20,7 +20,7 @@ fi
 
 zig_version="$(tools/ci/pinned-zig.sh version)"
 
-LINUX_PACKAGES="$(tools/ci/linux-packages.sh)" .github/install-linux-packages.sh
+.github/install-linux-packages.sh
 tools/ci/pinned-mold.sh
 
 # Rust, with the toolchain and components rust-toolchain.toml names. The image has rustup in the user's home, where a

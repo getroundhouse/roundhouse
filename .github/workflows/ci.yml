@@ -17,23 +17,13 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # renovate: datasource=crate depName=cargo-nextest
-  NEXTEST_VERSION: 0.9.154
-  # GPUI's packages, then ALSA for `cpal`, nasm for libvpx, and the libraries Chrome for Testing runs with,
-  # as docs/reference/chrome.md says.
-  LINUX_PACKAGES: >-
-    pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-    libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
-    libasound2-dev
-    nasm
-    libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libgbm1
-    libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2
 
-# The ruleset requires only `checks`, and `changes` skips the rest, since a required check whose workflow never runs
+# The ruleset requires only `checks`, and `plan` skips the rest, since a required check whose workflow never runs
 # stays pending.
 jobs:
   # site/oauth and site/hub run the checks, since a test reads each.
-  changes:
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -41,13 +31,13 @@ jobs:
       # To find the PR's run and recent cache builds on main.
       actions: read
     outputs:
-      run: ${{ steps.diff.outputs.run }}
+      workspace: ${{ steps.diff.outputs.workspace }}
       shipping: ${{ steps.diff.outputs.shipping }}
       guide: ${{ steps.diff.outputs.guide }}
       kit: ${{ steps.diff.outputs.kit }}
       steps: ${{ steps.diff.outputs.steps }}
-      publish: ${{ steps.diff.outputs.publish }}
-      x86: ${{ steps.diff.outputs.x86 }}
+      packaging: ${{ steps.diff.outputs.packaging }}
+      libvpx: ${{ steps.diff.outputs.libvpx }}
       macos: ${{ steps.diff.outputs.macos }}
       apps: ${{ steps.diff.outputs.apps }}
       tree: ${{ steps.diff.outputs.tree }}
@@ -55,6 +45,7 @@ jobs:
       # A failed or truncated comparison of the current change runs every check. Only this repo's runs count,
       # since a fork's could fake the artifact.
       - id: diff
+        name: Select checks for this commit
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           REPO_ID: ${{ github.repository_id }}
@@ -62,7 +53,7 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const out = {
-              run: true, shipping: true, guide: true, kit: true, steps: true, publish: true, x86: true,
+              workspace: true, shipping: true, guide: true, kit: true, steps: true, packaging: true, libvpx: true,
               macos: true, apps: true, tree: '',
             };
             const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
@@ -70,12 +61,16 @@ jobs:
             const isCheckedDocOrSite = (p) =>
               under(p, 'site/oauth') || under(p, 'site/hub') ||
               p === 'docs/spec/components.md';
+            const isMacWorkflow = (p) => p === '.github/workflows/ci.yml' || p === '.github/workflows/ci-macos.yml';
             const isBuildInput = (p) =>
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
-              p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
+              under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
             const isRustSetup = (p) => p === 'tools/ci/setup-rust.sh' || p === 'tools/ci/rustup.json';
-            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools') || isRustSetup(p);
+            const isMacPushCacheFile = (p) =>
+              isBuildInput(p) || isMacWorkflow(p) || isRustSetup(p) ||
+              under(p, '.github/mac-tools') || under(p, '.github/actions/nextest') ||
+              under(p, '.github/actions/homelab-rust');
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -112,7 +107,11 @@ jobs:
                 });
                 // Main pushes run one at a time. A failed Mac build cost a slot too.
                 if (run.conclusion === 'cancelled' && !jobs.length) continue;
-                if (jobs.find((j) => j.name === 'macos')?.conclusion !== 'skipped') return false;
+                // GitHub names a skipped call after the caller alone. Older runs used the job ID.
+                const mac = jobs.filter(({ name }) => ['macos', 'Workspace / macos-arm64'].some(
+                  (prefix) => name === prefix || name.startsWith(`${prefix} / `),
+                ));
+                if (!mac.length || mac.some((j) => j.conclusion !== 'skipped')) return false;
               }
               core.notice('Refreshing the Mac cache after changes to shared crates');
               return true;
@@ -137,8 +136,8 @@ jobs:
                   (a) => !a.expired && a.workflow_run?.head_repository_id === repoId,
                 );
                 if (match?.workflow_run?.id) {
-                  for (const key of ['run', 'shipping', 'guide', 'kit', 'steps', 'publish', 'x86', 'macos', 'apps']) {
-                    out[key] = false;
+                  for (const key of Object.keys(out)) {
+                    if (key !== 'tree') out[key] = false;
                   }
                   core.notice(
                     `${context.serverUrl}/${owner}/${repo}/actions/runs/${match.workflow_run.id} passed this tree on its PR`,
@@ -162,38 +161,39 @@ jobs:
                       p === 'README.md' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
                       isRustSetup(p)) ||
                     files.some((f) => f.status === 'removed' || f.status === 'renamed');
-                  const linuxToolchain = (p) =>
-                    p === 'tools/ci/pinned-mold.sh' || p === 'tools/ci/linux-toolchain.sh';
+                  const isLinuxSetup = (p) =>
+                    p === '.github/workflows/ci.yml' || p === '.github/workflows/ci-linux.yml' ||
+                    p === 'tools/ci/linux-packages.sh' || p === 'tools/ci/pinned-mold.sh' ||
+                    p === 'tools/ci/linux-toolchain.sh';
                   out.kit = any((p) =>
                     under(p, 'third_party/gpui-kit/vendor') || p === 'rust-toolchain.toml' ||
-                    p === '.cargo/config.toml' || p === '.github/workflows/ci.yml' || linuxToolchain(p)) ||
+                    p === '.cargo/config.toml' || isLinuxSetup(p)) ||
                     (context.eventName === 'push' && any((p) => p === 'Cargo.lock'));
                   // *Unconfirmed:* that the check runs for a change to only these.
                   out.steps = any((p) =>
                     under(p, 'crates/protocol/src/worker') || under(p, 'crates/update-feed') ||
                     under(p, 'tools/distributions') || under(p, 'tools/update-steps'));
-                  out.publish = any((p) =>
+                  out.packaging = any((p) =>
                     under(p, 'tools/package') || under(p, 'apps/desktop/icons') ||
                     under(p, 'crates/update-feed') || p === 'tools/onnxruntime-fetch.sh' ||
                     p === '.github/workflows/ci.yml');
-                  out.x86 = any((p) =>
+                  out.libvpx = any((p) =>
                     under(p, 'crates/video') || under(p, 'crates/libvpx-build') || under(p, 'third_party/libvpx') ||
                     p === 'Cargo.toml' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
-                    p === '.cargo/config.toml' || p === '.github/workflows/ci.yml' ||
-                    p === '.github/install-linux-packages.sh' || linuxToolchain(p));
+                    p === '.cargo/config.toml' || p === '.github/install-linux-packages.sh' || isLinuxSetup(p));
                   out.shipping = any((p) =>
-                    (p.endsWith('.rs') && !isDocOrSite(p)) || isBuildInput(p) || linuxToolchain(p) ||
+                    (p.endsWith('.rs') && !isDocOrSite(p)) || isBuildInput(p) || isLinuxSetup(p) ||
                     p === '.github/install-linux-packages.sh');
                   // look's tests read components.md.
-                  out.run = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
-                  out.macos = context.eventName !== 'push' ? out.run : await shouldWarmMac(paths).catch((error) => {
+                  out.workspace = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
+                  out.macos = context.eventName !== 'push' ? out.workspace : await shouldWarmMac(paths).catch((error) => {
                     core.warning(`Skipping the extra Mac cache build: ${error.message}`);
                     return false;
                   });
                   // The tests of a chat's helper, which take longer than a test may, as docs/standards/testing.md says.
                   out.apps = any((p) =>
                     under(p, 'third_party/cua') || under(p, 'crates/computer-helper') || under(p, 'crates/computer') ||
-                    p === 'apps/daemon/tests/e2e/computer.rs' || p === '.github/workflows/ci.yml');
+                    p === 'apps/daemon/tests/e2e/computer.rs' || isMacWorkflow(p));
                 }
               }
             } catch (error) {
@@ -202,400 +202,102 @@ jobs:
 
             for (const [k, v] of Object.entries(out)) core.setOutput(k, String(v));
 
-  # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
-  lint:
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
-    timeout-minutes: 60
-    steps:
-      # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
-      - &runs-on-cache
-        uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
-      # Checksum freshness covers Rust sources, but build scripts' rerun-if-changed still checks mtimes. Blobless full
-      # history lets restore-mtimes stamp unchanged files and directories with their commit time so build scripts
-      # (such as gpui-kit-assets, look, video and boards) don't trigger a cascading rebuild over main's warm tree.
-      - &checkout-history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - &restore-mtimes
-        uses: ./.github/actions/restore-mtimes
-        with:
-          base: ${{ github.event.merge_group.base_sha || '' }}
-      - &linux-packages
-        run: .github/install-linux-packages.sh
-      - &mold
-        run: tools/ci/pinned-mold.sh
-      - &zig
-        id: zig
-        uses: ./.github/actions/zig
-        with:
-          cache-name: ${{ github.job }}-linux-arm64-runs-on-arm64-16
-      - &toolchain
-        id: toolchain
-        run: tools/ci/linux-toolchain.sh --zig
-      # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
-      # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
-      - &restore-tree
-        id: tree
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
-          # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
-          # Cargo.lock.
-          key: ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
-      - if: github.event_name != 'push'
-        run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Lint the shipped libraries together without test features. The shipping job checks each release group.
-      - run: CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
-      - run: tools/check-stamp.sh
-      - &prune-tree
-        if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
-      - &save-tree
-        if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.tree.outputs.cache-primary-key }}
-      # Only once Zig has built something, which it lists in h/, and hasn't when target/ held Ghostty's build.
-      - &save-zig
-        if: >-
-          github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
-          hashFiles('.zig-cache/h/**') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: ${{ steps.zig.outputs.cache-primary-key }}
+  linux:
+    name: Workspace
+    needs: plan
+    uses: ./.github/workflows/ci-linux.yml
+    with:
+      sha: ${{ github.sha }}
+      workspace: ${{ needs.plan.outputs.workspace == 'true' }}
+      shipping: ${{ needs.plan.outputs.shipping == 'true' }}
+      kit: ${{ needs.plan.outputs.kit == 'true' }}
+      libvpx: ${{ needs.plan.outputs.libvpx == 'true' }}
+      warm: ${{ github.event_name == 'push' }}
 
-  shipping:
-    needs: changes
-    if: needs.changes.outputs.shipping == 'true'
-    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
-    timeout-minutes: 60
-    steps:
-      - *runs-on-cache
-      - *checkout-history
-      - *restore-mtimes
-      - *linux-packages
-      - *mold
-      - *zig
-      - *toolchain
-      - *restore-tree
-      - run: cargo rh check
-        env:
-          CARGO_RESOLVER_FEATURE_UNIFICATION: selected
-      - *prune-tree
-      - *save-tree
-      - *save-zig
-
-  # 16 cores, since PRs and the queue wait for the tests. On RunsOn in our AWS account, since GitHub bills its 16-core
-  # runners even on a public repository. The runner takes Graviton's 8th generation on, since the 7th runs the tests
-  # slower.
-  test:
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
-    timeout-minutes: 60
-    steps:
-      - *runs-on-cache
-      - *checkout-history
-      - *restore-mtimes
-      - *linux-packages
-      - *mold
-      - *zig
-      - *toolchain
-      # The tests make commits.
-      - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
-        with:
-          tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
-      - *restore-tree
-      # The build of Chrome the real browser's test starts, cached by Stable's version.
-      # With Google's listing out of reach, an earlier build is restored, and the tests start that.
-      - id: chrome-stable
-        run: |
-          listing=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
-          read_stable='import json, sys; print(json.load(sys.stdin)["channels"]["Stable"]["version"])'
-          stable=$(curl -fsS "$listing" | python3 -c "$read_stable") || stable=unread
-          echo "version=$stable" >> "$GITHUB_OUTPUT"
-      - id: chrome
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/tmp/chrome-for-testing
-          key: chrome-for-testing-linux-arm64-${{ steps.chrome-stable.outputs.version }}
-          restore-keys: chrome-for-testing-linux-arm64-
-      # Chrome's sandbox needs a user namespace, which Ubuntu lets only the programs AppArmor names make.
-      - if: >-
-          github.event_name != 'push' ||
-          (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      # Fetches the build and starts it once, so the test, whose time is limited, only starts it. Built with --workspace
-      # so it shares feature unification with the warm tree's --workspace build instead of recompiling its dependencies.
-      # On push, only when Chrome's cache missed.
-      - if: >-
-          github.event_name != 'push' ||
-          (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
-        run: |
-          cargo build --workspace --example chrome_for_tests --locked
-          target/debug/examples/chrome_for_tests
-      # Fetch the pinned harnesses before nextest starts timing each contract.
-      - if: github.event_name != 'push'
-        run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
-      # Cache every target's crates on main and unpack them before the policy tests contend for Cargo's cache lock.
-      - run: cargo fetch --locked
-      # A separate step, since a big build pushes the crates' manifests out of memory. Running nextest again reads them
-      # back before it times the policy tests, which would otherwise wait for the disk while holding Cargo's lock.
-      # The report the cache brought back goes first, so the check of its times reads only this run's report.
-      - run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked --no-run
-      # The queue has already run the tests, so a push only builds what the warm tree saves.
-      - if: github.event_name == 'push'
-        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
-      - if: github.event_name != 'push'
-        run: cargo nextest run --profile ci --workspace --locked
-      # After a run with a failure too, so both are said.
-      - if: ${{ github.event_name != 'push' && !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
-        run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
-      - if: ${{ github.event_name != 'push' && !cancelled() }}
-        run: .github/hubs-left-running.sh
-      - if: >-
-          github.ref == 'refs/heads/main' && steps.chrome.outputs.cache-hit != 'true' &&
-          steps.chrome-stable.outputs.version != 'unread'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/tmp/chrome-for-testing
-          key: ${{ steps.chrome.outputs.cache-primary-key }}
-      # Chrome's build goes before saving the warm tree, since it has a separate cache.
-      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        run: rm -rf target/tmp/chrome-for-testing
-      - *prune-tree
-      - *save-tree
-      - *save-zig
+  macos:
+    name: Workspace / macos-arm64
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      sha: ${{ github.sha }}
+      apps: ${{ needs.plan.outputs.apps == 'true' }}
 
   # release.yml can't block a merge, so its scripts' tests run here when what they test changes.
-  publish:
-    needs: changes
-    if: needs.changes.outputs.publish == 'true' && github.event_name != 'push'
+  packaging:
+    name: Repository / Test packaging
+    needs: plan
+    if: needs.plan.outputs.packaging == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/package-tests
+      - &checkout
+        name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test packaging scripts
+        uses: ./.github/actions/package-tests
 
   guide:
-    needs: changes
-    if: needs.changes.outputs.guide == 'true' && github.event_name != 'push'
+    name: Repository / Build guide
+    needs: plan
+    if: needs.plan.outputs.guide == 'true' && github.event_name != 'push'
     runs-on: homelab=${{ github.run_id }}/os=linux/arch=arm64/image=linux-ci/cpu=8/ram=8/sticky=guide:32gb
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: zlangbert/homelab-ci-action@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+      - *checkout
+      - name: Set up the sticky Rust cache
+        uses: zlangbert/homelab-ci-action@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
         with:
           sticky_cache: rustup
-      - run: tools/ci/setup-rust.sh
-      - run: tools/ci/pinned-mold.sh
-      - run: tools/guide/pull-screens.sh
-      - run: cargo run --locked -p guide -- "$RUNNER_TEMP/docs"
-
-  # The copy of gpui-kit's own checks, which ours don't reach. Only when it changes, since it builds GPUI a second time.
-  kit:
-    needs: changes
-    if: needs.changes.outputs.kit == 'true'
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 60
-    # The kit's tests' dependencies, which our Cargo.lock lacks, resolve however new, since a kit release is taken by
-    # hand, often the day it's out. The job has no secrets, and only it reads its cache.
-    env:
-      CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: .github/install-linux-packages.sh
-      - run: tools/ci/pinned-mold.sh
-      - id: toolchain
-        run: tools/ci/linux-toolchain.sh
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/gpui-kit/
-          key: kit-linux-arm64-ubuntu-26.04-arm-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
-          restore-keys: kit-linux-arm64-ubuntu-26.04-arm-${{ steps.toolchain.outputs.hash }}-
-      # Our lockfile, so the kit is checked on the versions the app ships.
-      - run: cp Cargo.lock third_party/gpui-kit/vendor/Cargo.lock
-      - run: >-
-          cargo clippy --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
-          -p gpui-kit -p gpui-base -p gpui-component --all-targets --features test-support -- -D warnings
-      # Not gpui-kit's tests that draw with a GPU or open a native window, which its manifest leaves out unless named.
-      - run: >-
-          cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
-          -p gpui-kit -p gpui-base -p gpui-component --features test-support
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
-        with:
-          target_dirs: target/gpui-kit
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/gpui-kit/
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Set up Rust
+        run: tools/ci/setup-rust.sh
+      - name: Install mold
+        run: tools/ci/pinned-mold.sh
+      - name: Fetch guide screenshots
+        run: tools/guide/pull-screens.sh
+      - name: Build the guide
+        run: cargo run --locked -p guide -- "$RUNNER_TEMP/docs"
 
   # Holds a break in the worker protocol back, as docs/standards/merging.md says. It reads the published feeds, so it
   # runs only for a change to what it reads, and a PR's pass holds for the queue, since a feed only gets newer.
   steps:
-    needs: changes
-    if: needs.changes.outputs.steps == 'true' && github.event_name != 'push'
+    name: Repository / Check update paths
+    needs: plan
+    if: needs.plan.outputs.steps == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tools/ci/pinned-mold.sh
-      - run: cargo run --locked -p update-steps
-
-  # libvpx's x86 assembly, which the tests on ARM64 don't reach.
-  x86:
-    needs: changes
-    if: needs.changes.outputs.x86 == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: .github/install-linux-packages.sh
-        env:
-          LINUX_PACKAGES: nasm
-      - run: tools/ci/pinned-mold.sh
-      - id: toolchain
-        run: tools/ci/linux-toolchain.sh
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: x86-linux-amd64-ubuntu-latest-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
-          restore-keys: x86-linux-amd64-ubuntu-latest-${{ steps.toolchain.outputs.hash }}-
-      - run: cargo test --locked -p video -p libvpx-build
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean -p video -p libvpx-build
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-
-  # tools/mac-tests picks the Mac-specific tests and the agent contracts. A fresh VM on the self-hosted Mac,
-  # started from the platform-only base image with a sticky disk holding the checkout, target/ and toolchains.
-  macos:
-    needs: changes
-    if: needs.changes.outputs.macos == 'true'
-    runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=cargo:100gb:work
-    timeout-minutes: 60
-    env:
-      # GitHub's CI=true turns off incremental compilation.
-      CARGO_INCREMENTAL: "1"
-    steps:
-      # Over the sticky disk's checkout, so only the files this commit changed are new to cargo. The default would
-      # clean target/ away.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: false
-      - uses: zlangbert/homelab-ci-action@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
-        with:
-          sticky_cache: |
-            rustup
-            zig
-      - run: tools/ci/setup-rust.sh
-      - run: tools/ci/pinned-mold.sh
-      - run: .github/mac-tools/zig.sh
-      - run: .github/mac-tools/nextest.sh
-      - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Prepare the external programs before nextest times each test, including on a cold cache.
-      - if: ${{ !cancelled() }}
-        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin mac-tests --locked
-      - if: ${{ !cancelled() }}
-        run: target/debug/examples/agents_for_tests
-      # Brings the build of Chrome the real browser's test starts, kept on the sticky disk, up to Stable's, and starts
-      # it once, so the test, whose time is limited, only starts it.
-      - if: ${{ !cancelled() }}
-        run: target/debug/examples/chrome_for_tests
-      # The gallery's images match the Mac that approved them, pixel for pixel, and a VM draws one line of text
-      # differently. The previous run's report on the sticky disk goes first, so the next step reads only this run's.
-      - if: ${{ !cancelled() }}
-        run: >-
-          rm -f target/nextest/mac/junit.xml &&
-          cargo nextest run --profile mac --workspace --locked
-          -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
-      - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
-        run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
-      # Opening apps takes seconds, so run these tests outside the time limit with the default profile to keep the
-      # Mac report intact. Filter in nextest so Cargo reuses the workspace build, as docs/reference/commands.md says.
-      - if: ${{ !cancelled() && needs.changes.outputs.apps == 'true' }}
-        run: >-
-          cargo nextest run --workspace --locked --run-ignored only --no-fail-fast
-          -E 'package(daemon) & binary(e2e) & test(/^computer::/)'
-      # Fails the job for each hub or worker the tests left running.
-      - if: ${{ !cancelled() }}
-        run: .github/hubs-left-running.sh
+      - *checkout
+      - name: Install mold
+        run: tools/ci/pinned-mold.sh
+      - name: Check update paths
+        run: cargo run --locked -p update-steps
 
   checks:
-    needs: [changes, lint, shipping, test, publish, guide, kit, steps, x86, macos]
+    needs: [plan, linux, macos, packaging, guide, steps]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Reject failed or cancelled checks
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
-      - id: passed
+      - name: Record the passing PR run
+        id: passed
         if: >-
-          github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
-          needs.macos.result == 'success' &&
-          (needs.shipping.result == 'success' || needs.shipping.result == 'skipped') &&
-          (needs.publish.result == 'success' || needs.publish.result == 'skipped') &&
-          (needs.x86.result == 'success' || needs.x86.result == 'skipped')
+          github.event_name == 'pull_request' && needs.linux.result == 'success' &&
+          needs.linux.outputs.tested == 'true' && needs.macos.result == 'success' &&
+          (needs.packaging.result == 'success' || needs.packaging.result == 'skipped')
         run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed"
       # Losing it only costs the queue a recheck.
-      - if: steps.passed.outcome == 'success'
+      - name: Save the result for the merge queue
+        if: steps.passed.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-passed-${{ needs.changes.outputs.tree }}
+          name: ci-passed-${{ needs.plan.outputs.tree }}
           path: ${{ runner.temp }}/passed
           if-no-files-found: error
           retention-days: 7

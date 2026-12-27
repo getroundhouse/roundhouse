@@ -32,7 +32,7 @@ jobs:
         shell: bash
     env:
       DEBIAN_FRONTEND: noninteractive
-      # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
+      # Linux CI's build dependencies, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
       # unpack Zig.
       PACKAGES: >-
         pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev

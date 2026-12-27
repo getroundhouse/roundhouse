@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Installs $LINUX_PACKAGES on an Ubuntu runner, from mirrors others run when Canonical's can't be reached, which can last
-# hours. apt checks every list against Ubuntu's signing key, so a mirror can't change what's installed.
+# Installs CI's packages on Ubuntu. Jobs that need a smaller set pass it in LINUX_PACKAGES.
+# apt checks every list against Ubuntu's signing key, so a mirror can't change what's installed.
 set -euo pipefail
+packages="${LINUX_PACKAGES:-$(tools/ci/linux-packages.sh)}"
 
 # An image that already holds every package, as CI's image for RunsOn does, asks no mirror for anything.
 installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2> /dev/null)" = installed ]; }
 missing=false
-for package in $LINUX_PACKAGES; do
+for package in $packages; do
   if ! installed "$package"; then missing=true; fi
 done
 if ! $missing; then exit 0; fi
@@ -35,4 +36,4 @@ EOF
   update 300
 fi
 
-xargs sudo apt-get install -y -qq <<< "$LINUX_PACKAGES"
+xargs sudo apt-get install -y -qq <<< "$packages"

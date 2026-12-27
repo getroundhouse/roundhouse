@@ -84,7 +84,7 @@ docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.
 
 ## The full checks
 
-Linux needs the GPUI packages listed under `LINUX_PACKAGES` in `.github/workflows/ci.yml`. On a Mac, `cargo test --workspace` includes all three galleries.
+Linux needs the GPUI packages in [CI's package list](../../tools/ci/linux-packages.sh). On a Mac, `cargo test --workspace` includes all three galleries.
 
 ```sh
 cargo fmt --all --check

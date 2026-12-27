@@ -1,0 +1,382 @@
+name: Reusable · Test Linux
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      workspace:
+        type: boolean
+        required: true
+      shipping:
+        type: boolean
+        required: true
+      kit:
+        type: boolean
+        required: true
+      libvpx:
+        type: boolean
+        required: true
+      warm:
+        description: Build the workspace tests for the main cache without running them
+        type: boolean
+        default: false
+    outputs:
+      tested:
+        description: Whether workspace Clippy and nextest both ran successfully
+        value: ${{ jobs.lint.outputs.clippy == 'success' && jobs.test.outputs.nextest == 'success' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.
+  lint:
+    name: linux-arm64 / Lint
+    if: inputs.workspace
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
+    timeout-minutes: 60
+    outputs:
+      clippy: ${{ steps.clippy.outcome }}
+    steps:
+      # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
+      - &runs-on-cache
+        name: Connect the build cache
+        uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
+      # Checksum freshness covers Rust sources, but build scripts' rerun-if-changed still checks mtimes. Blobless full
+      # history lets restore-mtimes stamp unchanged files and directories with their commit time so build scripts
+      # (such as gpui-kit-assets, look, video and boards) don't trigger a cascading rebuild over main's warm tree.
+      - &checkout-history
+        name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - &restore-mtimes
+        name: Restore file timestamps
+        uses: ./.github/actions/restore-mtimes
+        with:
+          base: ${{ github.event.merge_group.base_sha || '' }}
+      - &linux-packages
+        name: Install Linux packages
+        run: .github/install-linux-packages.sh
+      - &mold
+        name: Install mold
+        run: tools/ci/pinned-mold.sh
+      - &zig
+        name: Set up Zig
+        id: zig
+        uses: ./.github/actions/zig
+        with:
+          cache-name: ${{ github.job }}-linux-arm64-runs-on-arm64-16
+      - &toolchain
+        name: Identify the build toolchain
+        id: toolchain
+        run: tools/ci/linux-toolchain.sh --zig
+      # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
+      # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
+      - &restore-tree
+        name: Restore the Cargo cache
+        id: tree
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
+          # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
+          # Cargo.lock.
+          key: ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ inputs.sha }}
+          restore-keys: |
+            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
+            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+      - name: Check formatting
+        if: ${{ !inputs.warm }}
+        run: cargo fmt --all --check
+      # Report independent failures together once setup has succeeded.
+      - name: Lint the workspace
+        id: clippy
+        if: &lint-ready ${{ !cancelled() && steps.tree.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Lint the shipped libraries together without test features. The shipping job checks each release group.
+      - name: Lint shipped libraries
+        if: *lint-ready
+        run: |
+          packages="$(tools/shipped-packages.sh)"
+          read -ra args <<< "$packages"
+          CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy "${args[@]}" --locked -- -D warnings
+      - name: Check build stamps
+        if: *lint-ready
+        run: tools/check-stamp.sh
+      - &prune-tree
+        name: Prune the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+      - &save-tree
+        name: Save the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ steps.tree.outputs.cache-primary-key }}
+      # Only once Zig has built something, which it lists in h/, and hasn't when target/ held Ghostty's build.
+      - &save-zig
+        name: Save the Zig cache
+        if: >-
+          inputs.warm && github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
+          hashFiles('.zig-cache/h/**') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zig-cache
+          key: ${{ steps.zig.outputs.cache-primary-key }}
+
+  shipping:
+    name: linux-arm64 / Check release builds
+    if: inputs.shipping
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
+    timeout-minutes: 60
+    steps:
+      - *runs-on-cache
+      - *checkout-history
+      - *restore-mtimes
+      - *linux-packages
+      - *mold
+      - *zig
+      - *toolchain
+      - *restore-tree
+      - name: Check release builds
+        run: cargo rh check
+        env:
+          CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+      - *prune-tree
+      - *save-tree
+      - *save-zig
+
+  # 16 cores, since PRs and the queue wait for the tests. On RunsOn in our AWS account, since GitHub bills its 16-core
+  # runners even on a public repository. The runner takes Graviton's 8th generation on, since the 7th runs the tests
+  # slower.
+  test:
+    name: linux-arm64 / ${{ inputs.warm && 'Build tests' || 'Test' }}
+    if: inputs.workspace
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
+    timeout-minutes: 60
+    outputs:
+      nextest: ${{ steps.nextest.outcome }}
+    steps:
+      - *runs-on-cache
+      - *checkout-history
+      - *restore-mtimes
+      - *linux-packages
+      - *mold
+      - *zig
+      - *toolchain
+      # The tests make commits.
+      - name: Configure Git for tests
+        run: git config --global user.name ci && git config --global user.email ci@example.com
+      - name: Set up nextest
+        uses: ./.github/actions/nextest
+      - *restore-tree
+      # The build of Chrome the real browser's test starts, cached by Stable's version.
+      # With Google's listing out of reach, an earlier build is restored, and the tests start that.
+      - name: Resolve the Chrome version
+        id: chrome-stable
+        run: |
+          listing=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
+          read_stable='import json, sys; print(json.load(sys.stdin)["channels"]["Stable"]["version"])'
+          stable=$(curl -fsS "$listing" | python3 -c "$read_stable") || stable=unread
+          echo "version=$stable" >> "$GITHUB_OUTPUT"
+      - name: Restore Chrome for Testing
+        id: chrome
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/tmp/chrome-for-testing
+          key: chrome-for-testing-linux-arm64-${{ steps.chrome-stable.outputs.version }}
+          restore-keys: chrome-for-testing-linux-arm64-
+      # Chrome's sandbox needs a user namespace, which Ubuntu lets only the programs AppArmor names make.
+      - name: Allow Chrome to use its sandbox
+        if: >-
+          !inputs.warm ||
+          (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      # Fetches the build and starts it once, so the test, whose time is limited, only starts it. Built with --workspace
+      # so it shares feature unification with the warm tree's --workspace build instead of recompiling its dependencies.
+      # On push, only when Chrome's cache missed.
+      - name: Prepare and start Chrome for Testing
+        if: >-
+          !inputs.warm ||
+          (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
+        run: |
+          cargo build --workspace --example chrome_for_tests --locked
+          target/debug/examples/chrome_for_tests
+      # Fetch the pinned harnesses before nextest starts timing each contract.
+      - name: Prepare agent harnesses
+        if: ${{ !inputs.warm }}
+        run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
+      # Cache every target's crates on main and unpack them before the policy tests contend for Cargo's cache lock.
+      - name: Fetch workspace dependencies
+        run: cargo fetch --locked
+      # A separate step, since a big build pushes the crates' manifests out of memory. Running nextest again reads them
+      # back before it times the policy tests, which would otherwise wait for the disk while holding Cargo's lock.
+      # The report the cache brought back goes first, so the check of its times reads only this run's report.
+      - name: Build workspace tests
+        run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked --no-run
+      # The queue has already run the tests, so a push only builds what the warm tree saves.
+      - name: Build test helpers
+        if: inputs.warm
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
+      - name: Run workspace tests
+        id: nextest
+        if: ${{ !inputs.warm }}
+        run: cargo nextest run --profile ci --workspace --locked
+      # After a run with a failure too, so both are said.
+      - name: Check test durations
+        if: ${{ !cancelled() && steps.nextest.outcome != 'skipped' && hashFiles('target/nextest/ci/junit.xml') != '' }}
+        run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
+      - name: Check for leftover hubs and workers
+        if: ${{ !inputs.warm && !cancelled() }}
+        run: .github/hubs-left-running.sh
+      - name: Save Chrome for Testing
+        if: >-
+          inputs.warm && github.ref == 'refs/heads/main' && steps.chrome.outputs.cache-hit != 'true' &&
+          steps.chrome-stable.outputs.version != 'unread'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/tmp/chrome-for-testing
+          key: ${{ steps.chrome.outputs.cache-primary-key }}
+      # Chrome's build goes before saving the warm tree, since it has a separate cache.
+      - name: Exclude Chrome from the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+        run: rm -rf target/tmp/chrome-for-testing
+      - *prune-tree
+      - *save-tree
+      - *save-zig
+
+  # The copy of gpui-kit's own checks, which ours don't reach. Only when it changes, since it builds GPUI a second time.
+  gpui-kit:
+    name: linux-arm64 / Test GPUI kit
+    if: inputs.kit
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    # The kit's tests' dependencies, which our Cargo.lock lacks, resolve however new, since a kit release is taken by
+    # hand, often the day it's out. The job has no secrets, and only it reads its cache.
+    env:
+      CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - *linux-packages
+      - *mold
+      - name: Identify the build toolchain
+        id: toolchain
+        run: tools/ci/linux-toolchain.sh
+      - name: Restore the Cargo cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/gpui-kit/
+          key: kit-linux-arm64-ubuntu-26.04-arm-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
+          restore-keys: kit-linux-arm64-ubuntu-26.04-arm-${{ steps.toolchain.outputs.hash }}-
+      # Our lockfile, so the kit is checked on the versions the app ships.
+      - name: Use the workspace lockfile
+        id: lockfile
+        run: cp Cargo.lock third_party/gpui-kit/vendor/Cargo.lock
+      - name: Lint GPUI kit
+        run: >-
+          cargo clippy --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
+          -p gpui-kit -p gpui-base -p gpui-component --all-targets --features test-support -- -D warnings
+      # Not gpui-kit's tests that draw with a GPU or open a native window, which its manifest leaves out unless named.
+      - name: Test GPUI kit
+        if: ${{ !cancelled() && steps.lockfile.outcome == 'success' }}
+        run: >-
+          cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
+          -p gpui-kit -p gpui-base -p gpui-component --features test-support
+      - name: Clean workspace outputs
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
+      - name: Prune the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+        with:
+          target_dirs: target/gpui-kit
+      - name: Save the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/gpui-kit/
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # libvpx's x86 assembly, which the tests on ARM64 don't reach.
+  libvpx:
+    name: linux-amd64 / Test libvpx
+    if: inputs.libvpx
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Install NASM
+        run: .github/install-linux-packages.sh
+        env:
+          LINUX_PACKAGES: nasm
+      - *mold
+      - name: Identify the build toolchain
+        id: toolchain
+        run: tools/ci/linux-toolchain.sh
+      - name: Restore the Cargo cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: x86-linux-amd64-ubuntu-latest-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', 'crates/video/Cargo.toml', 'crates/libvpx-build/Cargo.toml') }}
+          restore-keys: x86-linux-amd64-ubuntu-latest-${{ steps.toolchain.outputs.hash }}-
+      - name: Test video and libvpx
+        run: cargo test --locked -p video -p libvpx-build
+      - name: Clean workspace outputs
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean -p video -p libvpx-build
+      - name: Prune the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@c6c272890cd3537c01f74b09a0a994029cbc6dc0 # v1.7.0
+      - name: Save the Cargo cache
+        if: inputs.warm && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ steps.cache.outputs.cache-primary-key }}
