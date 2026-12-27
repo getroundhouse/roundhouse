@@ -29,7 +29,12 @@ Put each image or video in a separate paragraph. Inline images shrink to text he
 
 - **Images** can be PNG, JPEG, GIF, WebP or SVG up to 32 MiB. Use `![Settings after the change](.context/screenshots/settings-after.png)`.
 - **Videos** use the same syntax, as in `![Sign-in flow](.context/recordings/sign-in.webm)`. Use WebM up to 100 MB with 8-bit VP8 or VP9. With ffmpeg, use `-c:v libvpx-vp9 -pix_fmt yuv420p`.
-- **Diagrams** can go in a fenced code block labeled `mermaid` or in an SVG embedded as an image.
+- **Diagrams and charts** can go in a fenced code block labeled `mermaid`. Use `xychart` for bar and line charts. You can also embed an SVG as an image. Some newer kinds need an exact first line or syntax you may not know:
+  - `architecture-beta`, `radar-beta`, `railroad-ebnf-beta` and `treeView-beta` need `-beta`.
+  - `swimlane-beta LR` is a flowchart with a `subgraph` for each lane.
+  - `venn-beta` takes `set A["Email"]`, then `union A,B["Both"]`.
+  - `usecase-beta` takes `actor Buyer("Buyer")`, `Pay("Pay")`, then `Buyer --> Pay`.
+  - `eventmodeling` takes numbered steps, such as `tf 01 ui Cart`, `tf 02 cmd PlaceOrder`, `tf 03 evt OrderPlaced` and `tf 04 rmo Orders`.
 
 **Asking for input**
 
