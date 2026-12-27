@@ -129,7 +129,7 @@ Thinking,Codex,35",
   quadrant-3 Drop it
   quadrant-4 Think again
   Whole-word search: [0.2, 0.62]
-  Bar charts: [0.25, 0.8]
+  Bar charts: [0.25, 0.8] color: #1565c0
   Live pages: [0.85, 0.9]
   Custom icons: [0.15, 0.25]
   Printed reports: [0.6, 0.12]",
@@ -139,7 +139,7 @@ Thinking,Codex,35",
                 "Radar",
                 r#"radar-beta
   title Choosing a layout engine
-  axis speed["Speed"], look["Looks"], size["Size"], fit["Fits width"], kinds["Kinds"]
+  axis speed["Speed"], look["Looks"], size["Size"], fit["Fits the width"], kinds["Kinds of diagram"]
   curve a["Before"]{70, 55, 80, 20, 60}
   curve b["After"]{75, 85, 75, 90, 85}
   max 100"#,
@@ -159,7 +159,7 @@ Thinking,Codex,35",
 
 fn steps() -> Part {
     section("Steps and time").id("steps").of([
-        says("An agent can still colour a flowchart’s boxes."),
+        says("An agent can pick colours. Boxes and backgrounds become dark tints of them. Lines, dots and words become lighter, so they can be read."),
         grid(2).gap(Space::XXLarge).of([
             drawn(
                 "flowchart",
@@ -182,8 +182,10 @@ fn steps() -> Part {
   participant App
   participant Hub
   participant Worker
-  App->>Hub: Send a prompt
-  Hub->>Worker: Start a turn
+  rect rgb(227, 242, 253)
+    App->>Hub: Send a prompt
+    Hub->>Worker: Start a turn
+  end
   loop Until done
     Worker-->>Hub: Event
     Hub-->>App: Event
@@ -324,7 +326,7 @@ fn systems() -> Part {
             drawn(
                 "c4",
                 "C4",
-                r#"C4Container
+                r##"C4Container
   title How a chat runs
   Person(dev, "Developer", "Runs several agents")
   System_Boundary(rh, "Roundhouse") {
@@ -338,7 +340,9 @@ fn systems() -> Part {
   Rel(app, hub, "Asks")
   Rel(hub, worker, "Sends work")
   Rel(hub, db, "Writes")
-  Rel(hub, gh, "Reads")"#,
+  Rel(hub, gh, "Reads")
+  UpdateElementStyle(db, $bgColor="#e3f2fd", $fontColor="#0d2b45", $borderColor="#1565c0")
+  UpdateRelStyle(hub, db, $textColor="blue", $lineColor="blue")"##,
             ),
             drawn(
                 "block",
@@ -346,12 +350,13 @@ fn systems() -> Part {
                 r#"block-beta
   columns 3
   app["App"]:3
-  hub["Hub"] store[("Store")] mail["GitHub"]
+  hub["Hub"] store[("Saved workspaces")] mail["GitHub"]
   space:3
   worker["Worker"]:2 agent["Agent"]
   hub --> worker
   hub --> store
-  worker --> agent"#,
+  worker --> agent
+  style store fill:#e3f2fd,stroke:#1565c0,color:#0d2b45"#,
             ),
             drawn(
                 "use-case",

@@ -3,11 +3,11 @@
 //! under it.
 
 mod drawing;
-mod flowchart;
 mod measuring;
 mod not_drawn;
 mod palette;
 mod still;
+mod tints;
 
 #[cfg(test)]
 mod tests;

@@ -55,6 +55,7 @@ fn a_diagram_that_cant_be_drawn_says_why() {
     let below_front_matter = "Line 6: Unterminated node label (missing `]`)";
     assert_eq!(after("---\ntitle: Routes\n---\nflowchart LR\n"), below_front_matter, "counted from the text's start");
     assert_eq!(not_drawn(&label.replace("A --> B", "A[Café ☕] --> B")), mistake, "counted in lines, not bytes");
+    assert_eq!(after("flowchart LR\n  classDef hot fill:#fff\n"), "Line 4: Unterminated node label (missing `]`)");
     assert_eq!(not_drawn("This is just words."), "No Mermaid diagram type detected");
     assert_eq!(not_drawn(""), "No Mermaid diagram type detected", "nothing");
     assert_eq!(not_drawn("wardley-beta\n title Kept"), "Roundhouse doesn't draw wardley diagrams");
@@ -62,20 +63,23 @@ fn a_diagram_that_cant_be_drawn_says_why() {
     assert_eq!(not_drawn(&long), "Too long to draw", "too long to start");
 }
 
+fn tree(svg: &str) -> usvg::Tree {
+    let options = usvg::Options { fontdb: image_view::system_fonts(), ..usvg::Options::default() };
+    usvg::Tree::from_str(svg, &options).expect("SVG")
+}
+
 #[test]
 fn inline_and_class_fills_tint_the_shape_its_edge_and_its_words_together() {
     let text = "flowchart LR
         A[Start] --> B[Ready] --> C[(Store)] --> D{Retry} --> E((Wait)) --> F[Stop]
         style B fill:#d4edda,color:#155724,stroke:#123456,stroke-width:3px
-        classDef data fill:#6429bc,color:white,stroke:blue
+        classDef data fill:rgb(100\\,41\\,188),color:white,stroke:blue
         class C data
         style D fill:#f8d7da
-        style E fill:gold
-        style F fill:#fff3cd,color:#856404";
+        style E fill:gold !important
+        style F fill:rgb(255, 243, 205),color:#856404";
     let svg = drawn(text).expect("drawn");
-    let options = usvg::Options { fontdb: image_view::system_fonts(), ..usvg::Options::default() };
-    let tree = usvg::Tree::from_str(&svg, &options).unwrap();
-    let rendered = tree.to_string(&usvg::WriteOptions { preserve_text: true, ..usvg::WriteOptions::default() });
+    let rendered = tree(&svg).to_string(&usvg::WriteOptions { preserve_text: true, ..usvg::WriteOptions::default() });
 
     let doc = Document::parse(&rendered).unwrap();
     let colors = look::Colors::dark();
@@ -136,6 +140,146 @@ fn every_kind_the_app_says_it_draws_is_drawn() {
     ] {
         let why = svg(text, &palette()).err();
         assert_eq!(why, None, "{text}");
+    }
+}
+
+#[test]
+fn every_kind_that_takes_an_agents_colours_tints_them() {
+    let colors = look::Colors::dark();
+    let tint = look::Tint::on(gpui_kit::rgb(0xe3_f2fd).into(), colors.pane);
+    let tint = look::hex(colors.pane.blend(tint.fill)).to_uppercase();
+    let pale = "fill:#e3f2fd,stroke:#1565c0,color:#0d2b45";
+    for text in [
+        "agentflow LR\n a[\"Ask\"]\n b[\"Read\"]\n class a pale",
+        "block\n a[\"Ask\"]\n b[\"Read\"]\n class a pale",
+        "classDiagram\n class a:::pale\n class b",
+        "erDiagram\n a:::pale ||--o{ b : has",
+        "stateDiagram-v2\n a --> b\n class a pale",
+        "swimlane-beta LR\n subgraph You\n a[Ask]\n b[Read]\n end\n class a pale",
+        "treemap-beta\n\"App\"\n \"text\": 48:::pale",
+        "usecase-beta\na(\"Ask\")\nb(\"Read\")\nclass a pale",
+    ] {
+        let classed = drawn(&format!("{text}\nclassDef pale {pale};")).expect(text).to_uppercase();
+        assert!(classed.contains(&tint) && !classed.contains("#E3F2FD"), "{text}");
+    }
+    for (text, styled) in [
+        ("block\n a[\"Ask\"]", "a"),
+        ("classDiagram\n class a", "a"),
+        ("requirementDiagram\n element a {\n type: crate\n }", "a"),
+        ("venn-beta\n set a[\"Ask\"]\n set b[\"Read\"]\n union a,b[\"Both\"]", "a,b"),
+    ] {
+        let styled = drawn(&format!("{text}\n style {styled} {pale}")).expect(text).to_uppercase();
+        assert!(styled.contains(&tint) && !styled.contains("#E3F2FD"), "{text}");
+    }
+    for styles in [
+        "$fontColor=\"#0d2b45\", $bgColor=\"#e3f2fd\"",
+        "\"#e3f2fd\", \"#0d2b45\", \"#1565c0\"",
+        "\"rgb(227, 242, 253)\", \"#0d2b45\"",
+    ] {
+        let c4 = format!("C4Context\n System(a, \"Hub\")\n UpdateElementStyle(a, {styles})");
+        let c4 = drawn(&c4).expect(styles).to_uppercase();
+        let raw = ["#E3F2FD", "RGB(227", "#0D2B45", "#1565C0"].into_iter().find(|raw| c4.contains(raw));
+        assert!(c4.contains(&tint) && raw.is_none(), "{styles}");
+    }
+}
+
+fn words(group: &usvg::Group, found: &mut Vec<usvg::Text>) {
+    for node in group.children() {
+        match node {
+            usvg::Node::Group(group) => words(group, found),
+            usvg::Node::Text(text) => found.push(usvg::Text::clone(text)),
+            usvg::Node::Path(_) | usvg::Node::Image(_) => {}
+        }
+    }
+}
+
+#[test]
+fn a_colour_given_alone_can_be_read_on_the_pane() {
+    let ink = look::Tint::on(gpui_kit::rgb(0x15_65c0).into(), look::Colors::dark().pane).text;
+    let ink = look::hex(ink).to_uppercase();
+    for text in [
+        "flowchart LR\n a -->|asks| b\n linkStyle 0 fill:none,stroke:#1565c0,color:#1565c0",
+        "flowchart LR\n a:::plain\n classDef plain fill:none,stroke:none,color:#1565c0",
+        "quadrantChart\n Search: [0.2, 0.6] radius: 12, color: #1565c0",
+        "quadrantChart\n Search:::big: [0.2, 0.6]\n classDef big color: #1565c0, radius: 12",
+        "C4Context\n Person(a, \"You\")\n System(b, \"Hub\")\n Rel(a, b, \"Asks\")
+         UpdateRelStyle(a, b, $textColor=\"#1565c0\", $lineColor=\"#1565c0\", $offsetY=\"5\")",
+        "C4Context\n Person(a, \"You\")\n System(b, \"Hub\")\n Rel(a, b, \"Asks\")
+         UpdateRelStyle(a, b, \"#1565c0\", \"#1565c0\", \"-40\", \"60\")",
+    ] {
+        let drawn = drawn(text).expect(text).to_uppercase();
+        assert!(drawn.contains(&ink) && !drawn.contains("#1565C0"), "{text}");
+    }
+}
+
+#[test]
+fn a_part_of_a_sequence_diagram_has_a_ground_of_the_colour_it_gives() {
+    let around = |ground: &str| {
+        let text = format!("sequenceDiagram\n {ground}\n participant a\n end\n a->>a: box red, or rect blue");
+        drawn(&text).expect(ground)
+    };
+    let ground = around("box LightBlue Client");
+    assert_eq!(around("box rgb(173, 216, 230) Client"), ground);
+    assert!(ground.contains(">Client<") && !ground.to_lowercase().contains("lightblue"));
+    assert!(ground.contains("box red, or rect blue"));
+    assert!(around("box Blue team").contains(">team<"));
+    assert!(around("box Our team").contains(">Our team<"));
+
+    let part = drawn("sequenceDiagram\n rect rgb(173, 216, 230)\n a->>b: Ask\n end").expect("a part");
+    let fill = |svg: &str| svg.split("fill=\"rgb(").nth(1).and_then(|fill| fill.split('"').next()).map(String::from);
+    assert_eq!(fill(&part), fill(&ground));
+    assert!(fill(&part).is_some_and(|fill| fill != "173, 216, 230)"));
+}
+
+#[test]
+fn a_databases_words_are_under_its_lid_and_the_rest_are_in_the_middle() {
+    let below = |shape: &str| {
+        let drawing = drawn(&format!("block\n columns 2\n a[\"Orders\"] b{shape}")).expect(shape);
+        let mut found = Vec::new();
+        words(tree(&drawing).root(), &mut found);
+        let middle = |text: &usvg::Text| text.abs_bounding_box().y() + text.abs_bounding_box().height() / 2.0;
+        middle(&found[1]) - middle(&found[0])
+    };
+    assert!((below("[(\"Orders\")]") - 7.0).abs() < 0.1);
+    for shape in [
+        "(\"Orders\")",
+        "([\"Orders\"])",
+        "[[\"Orders\"]]",
+        "((\"Orders\"))",
+        "(((\"Orders\")))",
+        ">\"Orders\"]",
+        "{\"Orders\"}",
+        "{{\"Orders\"}}",
+        "[/\"Orders\"/]",
+        "[\\\"Orders\"\\]",
+        "[/\"Orders\"\\]",
+        "[\\\"Orders\"/]",
+        "<[\"Orders\"]>(right)",
+    ] {
+        assert!(below(shape).abs() < 0.1, "{shape}");
+    }
+}
+
+#[test]
+fn a_blocks_edge_isnt_drawn_round_its_words() {
+    let svg = drawn("block\n a[\"Ask\"]\n class a pale\n classDef pale fill:#e3f2fd,stroke:#1565c0").expect("drawn");
+    let mut found = Vec::new();
+    words(tree(&svg).root(), &mut found);
+    let edged =
+        |text: &usvg::Text| text.chunks().iter().flat_map(usvg::TextChunk::spans).any(|span| span.stroke().is_some());
+    assert!(!found.is_empty() && !found.iter().any(edged));
+}
+
+#[test]
+fn a_radar_charts_long_names_fit_beside_it() {
+    let names = "a[\"Speed\"], b[\"Works with other editors\"], c[\"Size\"], d[\"Keeps your place in a file\"]";
+    let tree = tree(&drawn(&format!("radar-beta\n axis {names}\n curve x{{1, 2, 3, 4}}")).expect("drawn"));
+    let mut found = Vec::new();
+    words(tree.root(), &mut found);
+    assert!(found.len() >= 4, "its names");
+    for name in found {
+        let at = name.abs_bounding_box();
+        assert!(at.left() >= 0.0 && at.right() <= tree.size().width(), "{at:?} in {:?}", tree.size());
     }
 }
 
