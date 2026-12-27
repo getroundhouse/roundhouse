@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# What a GitHub runner's image has already, so ci.yml doesn't list it: a C compiler and make for build scripts, jq and
+# What a GitHub runner's image has already, so CI doesn't list it: a C compiler and make for build scripts, jq and
 # python3 for CI's scripts and this one, gh for pull requests, and Git LFS, which the worker's tests run.
 packages="$(tools/ci/linux-packages.sh) build-essential jq python3 gh git-lfs"
 # Without a terminal, so a package that would ask a question, such as tzdata, takes its default.

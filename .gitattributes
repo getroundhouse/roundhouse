@@ -1,3 +1,6 @@
 # The spec's screens are in Git LFS, as docs/decisions/screens-in-lfs.md says, so a clone holds only the images it
 # checks out, rather than every version of each. tools/policy checks that each is committed as a pointer.
 docs/spec/screens/**/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Git Bash runs this script on Windows, including in checkouts with core.autocrlf enabled.
+tools/ci/windows-smoke.sh text eol=lf

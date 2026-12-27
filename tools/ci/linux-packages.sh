@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
-# Prints the OS packages ci.yml gives its Linux jobs, so whatever else builds on Linux installs the same ones.
-#
-#   tools/ci/linux-packages.sh
+# The Linux dependencies shared by CI, its runner image and the development sandbox.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
 
-# The lines folded under LINUX_PACKAGES, up to the next comment or key.
-packages="$(awk '
-  /^  LINUX_PACKAGES: >-$/ { listed = 1; next }
-  listed && /^    [^# ]/ { printf "%s ", $0; next }
-  listed { exit }
-' .github/workflows/ci.yml)"
-if [ -z "${packages// /}" ]; then
-  echo "error: .github/workflows/ci.yml lists no LINUX_PACKAGES" >&2
-  exit 1
-fi
-echo "$packages"
+packages=(
+  # GPUI
+  pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
+  libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
+  # ALSA for cpal and NASM for libvpx
+  libasound2-dev nasm
+  # Chrome for Testing, as docs/reference/chrome.md describes.
+  libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libgbm1
+  libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2
+)
+echo "${packages[*]}"

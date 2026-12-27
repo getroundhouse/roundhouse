@@ -1,0 +1,86 @@
+name: Reusable · Test macOS
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      workspace:
+        type: boolean
+        required: true
+      apps:
+        description: Also run the tests that open apps
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # tools/mac-tests picks the Mac-specific tests and the agent contracts. A fresh VM on the self-hosted Mac,
+  # started from the platform-only base image with a sticky disk holding the checkout, target/ and toolchains.
+  lint-and-test:
+    name: macos-arm64 · Lint and test
+    if: inputs.workspace
+    runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=cargo:100gb
+    timeout-minutes: 60
+    env:
+      # GitHub's CI=true turns off incremental compilation.
+      CARGO_INCREMENTAL: "1"
+    steps:
+      - name: Check out the selected commit
+        uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+        with:
+          ref: ${{ inputs.sha }}
+      - name: Set up Rust and sticky caches
+        uses: ./.github/actions/homelab-rust
+      - name: Install mold
+        run: tools/ci/pinned-mold.sh
+      - name: Set up Zig
+        run: .github/mac-tools/zig.sh
+      - name: Set up nextest
+        uses: ./.github/actions/nextest
+      - name: Configure Git for tests
+        id: git
+        run: git config --global user.name ci && git config --global user.email ci@example.com
+      - name: Lint the workspace
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Tests can run after a lint failure. A failed setup could leave stale tools on the disk.
+      - name: Build test helpers
+        id: helpers
+        if: ${{ !cancelled() && steps.git.outcome == 'success' }}
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin mac-tests --locked
+      - name: Prepare agent harnesses
+        id: agents
+        if: &helpers-ready ${{ !cancelled() && steps.helpers.outcome == 'success' }}
+        run: target/debug/examples/agents_for_tests
+      # Start Chrome once so the first test only pays for a warm launch.
+      - name: Prepare and start Chrome for Testing
+        id: chrome
+        if: *helpers-ready
+        run: target/debug/examples/chrome_for_tests
+      # Gallery images differ on the VM. Remove the last run's report before measuring this one.
+      - name: Run workspace tests
+        id: nextest
+        if: ${{ !cancelled() && steps.agents.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        run: >-
+          rm -f target/nextest/mac/junit.xml &&
+          cargo nextest run --profile mac --workspace --locked
+          -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
+      - name: Check test durations
+        if: ${{ !cancelled() && steps.nextest.outcome != 'skipped' && hashFiles('target/nextest/mac/junit.xml') != '' }}
+        run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
+      # Opening apps takes seconds, so run these tests outside the time limit with the default profile to keep the
+      # Mac report intact. Filter in nextest so Cargo reuses the workspace build, as docs/reference/commands.md says.
+      - name: Test opening apps
+        if: ${{ !cancelled() && inputs.apps && steps.helpers.outcome == 'success' }}
+        run: >-
+          cargo nextest run --workspace --locked --run-ignored only --no-fail-fast
+          -E 'package(daemon) & binary(e2e) & test(/^computer::/)'
+      - name: Check for leftover hubs and workers
+        if: *helpers-ready
+        run: .github/hubs-left-running.sh

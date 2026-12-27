@@ -10,8 +10,7 @@ on:
     - cron: "17 9 * * 1"
   push:
     branches: [main]
-    # What the image holds, and what builds it. ci.yml's package list isn't here, since most changes to that file
-    # aren't to the list: a job installs a new package itself until the next build.
+    # What the image holds, and what builds it.
     paths:
       - rust-toolchain.toml
       - .github/actions/zig/action.yml

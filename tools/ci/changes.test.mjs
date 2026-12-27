@@ -1,4 +1,4 @@
-// Run the same script as the changes job, which has no checkout to import a module from.
+// Run the same script as the plan job, which has no checkout to import a module from.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -13,7 +13,7 @@ const leaf = 'apps/desktop/src/main.rs';
 
 async function decide({
   eventName = 'push', attempt = '1', files = [leaf], accumulated = [shared, leaf],
-  minutes = [4, 12, 30], macos = 'skipped', fail = '', passed = false,
+  minutes = [4, 12, 30], macJob = 'macos', macos = 'skipped', fail = '', passed = false,
 } = {}) {
   const context = {
     eventName, repo: { owner: 'owner', repo: 'repo' }, sha: 'head',
@@ -57,7 +57,7 @@ async function decide({
       },
       listJobsForWorkflowRun({ run_id }) {
         return response('jobs', { jobs: [
-          { name: 'macos', conclusion: run_id === 12 ? macos : 'skipped' },
+          { name: run_id === 12 ? macJob : 'macos', conclusion: run_id === 12 ? macos : 'skipped' },
         ] });
       },
     },
@@ -85,9 +85,23 @@ test('a Rust push can refresh earlier shared changes once the last Mac build is 
   for (const options of [
     { accumulated: [leaf, 'crates/protocol/tests/integration.rs'] },
     { minutes: [4, 12] },
-    { macos: 'success' }, { macos: 'failure' }, { macos: 'cancelled' },
   ]) {
     assert.equal((await decide(options)).out.macos, 'false', JSON.stringify(options));
+  }
+});
+
+test('the Mac cooldown recognizes the caller, the nested job and older runs, and needs evidence of a skip', async () => {
+  for (const macJob of [
+    'macos', 'macos / test', 'Workspace / macos-arm64', 'Workspace / macos-arm64 / Lint and test',
+    'Workspace / macos-arm64 · Lint and test',
+  ]) {
+    for (const macos of ['skipped', 'success', 'failure', 'cancelled']) {
+      const { out } = await decide({ macJob, macos });
+      assert.equal(out.macos, String(macos === 'skipped'), `${macJob} ${macos}`);
+    }
+  }
+  for (const macJob of ['Workspace', 'Workspace / linux-arm64 · Test', 'Workspace / macos-arm64-other · Test']) {
+    assert.equal((await decide({ macJob })).out.macos, 'false', macJob);
   }
 });
 
@@ -120,19 +134,44 @@ test('changes to shared Rust setup exercise both the Mac and the Linux guide', a
   }
 });
 
-test('a change to the linker or toolchain hash exercises both Linux architectures and the kit', async () => {
-  for (const file of ['tools/ci/pinned-mold.sh', 'tools/ci/linux-toolchain.sh']) {
+test('edits to reusable workflows exercise their optional jobs and refresh main', async () => {
+  for (const eventName of ['pull_request', 'merge_group', 'push']) {
+    for (const [file, expected] of [
+      ['.github/workflows/ci.yml', ['workspace', 'shipping', 'kit', 'libvpx', 'macos', 'apps', 'packaging']],
+      ['.github/workflows/ci-linux.yml', ['workspace', 'shipping', 'kit', 'libvpx']],
+      ['.github/workflows/ci-macos.yml', ['workspace', 'macos', 'apps']],
+      ['.github/actions/nextest/action.yml', ['workspace', 'macos']],
+      ['.github/actions/homelab-rust/action.yml', ['workspace', 'macos']],
+    ]) {
+      const { out } = await decide({ eventName, files: [file] });
+      for (const key of expected) assert.equal(out[key], 'true', `${eventName} ${file} ${key}`);
+    }
+  }
+});
+
+test('vendored Markdown can need a Linux check without the workspace tests', async () => {
+  for (const [path, job] of [['third_party/gpui-kit/vendor', 'kit'], ['third_party/libvpx', 'libvpx']]) {
+    const { out } = await decide({ eventName: 'pull_request', files: [path + '/README.md'] });
+    assert.equal(out[job], 'true');
+    assert.equal(out.workspace, 'false');
+    assert.equal(out.macos, 'false');
+  }
+});
+
+test('a change to Linux packages, linker or toolchain hash exercises both Linux architectures and the kit', async () => {
+  for (const file of ['tools/ci/pinned-mold.sh', 'tools/ci/linux-toolchain.sh', 'tools/ci/linux-packages.sh']) {
     const { out } = await decide({ eventName: 'pull_request', files: [file] });
-    assert.equal(out.run, 'true', file);
-    assert.equal(out.x86, 'true', file);
+    assert.equal(out.workspace, 'true', file);
+    assert.equal(out.libvpx, 'true', file);
     assert.equal(out.kit, 'true', file);
   }
 });
 
 test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
   const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
-  assert.equal(out.guide, 'false');
-  assert.equal(out.macos, 'false');
+  for (const job of ['workspace', 'shipping', 'kit', 'libvpx', 'macos', 'apps', 'packaging', 'guide', 'steps']) {
+    assert.equal(out[job], 'false', job);
+  }
   assert.deepEqual(calls, []);
 });
 

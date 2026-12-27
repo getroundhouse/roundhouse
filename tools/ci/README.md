@@ -1,12 +1,16 @@
 # CI builds and caches
 
-Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals and publication, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals and publication, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `Plan` job needs no checkout or write permission.
 
 ## PR checks and releases
 
-The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. Windows remains advisory.
+[CI](../../.github/workflows/ci.yml) selects jobs for a PR, merge group or push to `main`. It passes the event commit to [Linux](../../.github/workflows/ci-linux.yml) and [macOS](../../.github/workflows/ci-macos.yml). On a PR this is the proposed merge. Each platform owns its runners, caches and commands. Both use the same [nextest version](../../.github/actions/nextest/action.yml).
 
-For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh the caches for those jobs. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. [Windows](../../.github/workflows/windows.yml) calls [its tests](../../.github/workflows/ci-windows.yml) separately. That keeps Windows advisory even when Stable checks the entire CI run on `main`.
+
+Keep the target and stage together in the job name. GitHub’s sidebar hides the middle of a name with multiple slashes. On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+
+For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 · Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
 
 [Release · Edge](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
 
@@ -28,6 +32,8 @@ Download the `build-profile` artifact within 90 days for Cargo's HTML timings, t
 
 ## Linux build tools
 
+[linux-packages.sh](linux-packages.sh) lists the packages shared by CI, its runner image, the build profiler and the development sandbox. Jobs that need a subset pass `LINUX_PACKAGES` to [the installer](../../.github/install-linux-packages.sh).
+
 Cargo can reuse a binary after its linker changes. Each Linux job that caches `target/` runs [linux-toolchain.sh](linux-toolchain.sh) after installing its tools and before restoring the cache. The script logs the versions it hashes. Every restore prefix keeps that hash, so jobs can reuse builds across commits while a tool upgrade forces a fresh build.
 
 When adding a tool that affects compiled output, include its version in the script. Jobs that build Ghostty pass `--zig`. Only x86-64 builds include NASM. Tools that run tests, such as nextest, can change without forcing a rebuild.
@@ -40,13 +46,19 @@ A big build pushes the unpacked manifests out of memory, even if plenty is free 
 
 To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
 
-## Rust setup
+## Home Lab checkouts and Rust setup
 
-The Mac jobs and the Linux guide use the `rustup` preset to keep Cargo and rustup on each job's sticky disk. [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
+Mac and Windows CI, the Mac release build and TestFlight use [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout). It maps only the checkout onto the sticky disk before fetching the commit. The runner's temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
+
+Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
+
+[Mac and Windows CI](../../.github/actions/homelab-rust/action.yml) use the `rustup` and `zig` presets to keep toolchains and caches on each job's sticky disk. The Linux guide uses just `rustup`. On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
 The guide has its own disk. Its checkout and `target/` start fresh. A new PR can start cold because the guide skips pushes to `main`, leaving the Linux slot free. Later runs on that PR can reuse the toolchain and Cargo downloads.
 
 The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
+
+On Atlas, the image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time.
 
 ## Refreshing Renovate manifests
 
@@ -60,9 +72,23 @@ GitHub can still report the previous PR head after accepting a push. For agent C
 
 Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
-Renovate updates [NASM for Windows](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
+Renovate updates [NASM for Windows release builds](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
 
 If an action tag moves or a NASM checksum changes for the same release, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
+
+## Measuring Windows CI
+
+To run the [CLI smoke test](windows-smoke.sh) in Git Bash, build with `cargo build --locked -p daemon -p worker-app -p cli --bins`, then run `tools/ci/windows-smoke.sh .context/windows-smoke`. Pass a new directory each time. The script starts a hub in an isolated home, checks that it started on demand and stops it.
+
+The sticky disk keeps the checkout, including Cargo's `target/`, Chrome and the agent packages. The `zig` preset keeps Zig's build cache. A new PR can start from the last main disk. A rerun on that PR can reuse its own disk.
+
+Windows CI gives sccache 4 GiB under `target/sccache`. Without the sticky disk the cache lasts one job. The `cc` crate uses Cargo's wrapper, so the tests can reuse C++ objects from Clippy even when Cargo runs DuckDB's build script twice. Check the C/C++ hits in the last step.
+
+With `SCCACHE_ALLOW_INCREMENTAL=1`, sccache skips incremental Rust builds and caches eligible dependencies. To measure incremental compilation, compare rebuild time and disk use after the same source edit on two warm trees, one built with `CARGO_INCREMENTAL=1` and one with `0`. An unchanged checkout lets Cargo skip both builds.
+
+Compare the full job with an empty disk, an unchanged checkout and a change to a shared crate. Hold the image, toolchain, source change and starting cache contents fixed across VM sizes. Check the test counts and Cargo's `Compiling` lines.
+
+Use the GitHub job ID in SigNoz's **CI Runners - Guest Telemetry** dashboard. Compare busy cores, minimum available memory, page file use and disk latency during Clippy, compilation and tests. Vary Cargo's build jobs separately from vCPUs. For a burst, time how long it takes to finish the same pair of jobs, including VM startup and any wait for capacity.
 
 ## Measuring macOS CI
 
@@ -80,7 +106,7 @@ Measure the wait for testers from workflow creation to the upload job's `App Sto
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
 
 Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
@@ -90,7 +116,7 @@ For the macOS app build, check the `setup-dotnet` log for `Skipping download`. E
 - A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.
 - Compare bursts with similar arrival rates, changes to shared crates and proportions of PRs, merge groups and repeat builds. Separate jobs that reuse a PR's disk from those that start from main. Check cancellations, failures and tests over the time limit too.
 
-In `changes`, look for the notice about shared crates. The first Rust push after a quiet spell can refresh main if it changes source in `protocol`, `fetching` or `process`. The 30-minute window serves as both a cooldown and a lookback. No timer retries a change that landed during the cooldown, so it can age out before the next push.
+In `Plan`, look for the notice about shared crates. The first Rust push after a quiet spell can refresh main if it changes source in `protocol`, `fetching` or `process`. The 30-minute window serves as both a cooldown and a lookback. No timer retries a change that landed during the cooldown, so it can age out before the next push.
 
 The window uses `updated_at` on completed main runs as an estimate of when the workflow finished. GitHub also returns a job record for a skipped Mac build. Its conclusion distinguishes a skip from a build that took a slot.
 

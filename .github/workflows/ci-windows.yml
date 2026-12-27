@@ -1,0 +1,88 @@
+name: Reusable · Test Windows
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint-and-test:
+    name: win-amd64 · Lint and test
+    runs-on: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=cargo:100gb
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "1"
+      # The cc crate also uses this wrapper for C and C++. Leave incremental Rust builds to Cargo.
+      RUSTC_WRAPPER: sccache
+      SCCACHE_ALLOW_INCREMENTAL: "1"
+      SCCACHE_DIR: ${{ github.workspace }}\target\sccache
+      SCCACHE_CACHE_SIZE: 4G
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the selected commit
+        uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+        with:
+          ref: ${{ inputs.sha }}
+      - name: Set up Rust and sticky caches
+        uses: ./.github/actions/homelab-rust
+      - name: Start sccache
+        id: sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.23.0
+          # The stop step prints the stats. Asking again in post would restart the server.
+          disable_annotations: true
+      # Some test targets only build on Unix, so Clippy checks the regular targets.
+      - name: Lint the workspace
+        run: cargo clippy --workspace --locked -- -D warnings
+      # Run independent suites even if an earlier check failed. Setup ends when sccache starts.
+      - name: Test Windows packages
+        if: &ready ${{ !cancelled() && steps.sccache.outcome == 'success' }}
+        run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - name: Prepare agent harnesses
+        id: agents
+        if: *ready
+        run: cargo run --locked -p agents-managed --example agents_for_tests
+      - name: Test agent contracts
+        if: ${{ !cancelled() && steps.agents.outcome == 'success' }}
+        run: cargo test --locked -p agents-managed --test contracts
+      - name: Prepare and start Chrome for Testing
+        id: chrome
+        if: *ready
+        run: cargo run --locked -p browser --example chrome_for_tests
+      # Each test can start Chrome. Running four at once has caused timeouts.
+      - name: Test the browser
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
+        run: cargo test --locked -p browser -- --test-threads=2
+      - name: Test the daemon
+        if: *ready
+        run: >-
+          cargo test --locked -p daemon --test e2e --
+          dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
+      - name: Build the CLI, hub and worker
+        id: binaries
+        if: *ready
+        run: cargo build --locked -p daemon -p worker-app -p cli --bins
+      - name: Run the CLI and a hub it starts
+        id: smoke
+        if: ${{ !cancelled() && steps.binaries.outcome == 'success' }}
+        timeout-minutes: 5
+        run: tools/ci/windows-smoke.sh "$RUNNER_TEMP/smoke"
+      - name: Show the hub's log
+        if: always() && steps.smoke.outcome != 'skipped'
+        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
+      - name: Stop sccache before unmounting the disk
+        if: always() && steps.sccache.outcome == 'success'
+        # The server can already have exited after an idle period.
+        continue-on-error: true
+        run: sccache --stop-server

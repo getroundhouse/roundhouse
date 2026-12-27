@@ -539,7 +539,7 @@
       customType: 'regex',
       description: [
         'A version with a `# renovate:` comment on the line above it, such as',
-        '`# renovate: datasource=crate depName=cargo-nextest` over the line that sets `NEXTEST_VERSION`.',
+        '`# renovate: datasource=crate depName=cargo-nextest` over the default version in the nextest action.',
         'Where the next line that sets anything sets a name ending `_COMMIT`, as under `LIBVPX_VERSION`, that commit is',
         'the one the version tags, and moves with it.',
       ],

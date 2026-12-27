@@ -1,0 +1,16 @@
+name: Home Lab Rust
+description: Prepare the sticky caches and the checkout's Rust toolchain for Mac and Windows CI
+runs:
+  using: composite
+  steps:
+    - uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+      with:
+        sticky_cache: |
+          rustup
+          zig
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: tools/ci/setup-rust.sh
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./tools/ci/setup-rust.ps1

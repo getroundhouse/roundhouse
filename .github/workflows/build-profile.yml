@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: LINUX_PACKAGES="$(tools/ci/linux-packages.sh)" .github/install-linux-packages.sh
+      - run: .github/install-linux-packages.sh
       - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
       - id: toolchain
