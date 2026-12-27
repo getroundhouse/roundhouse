@@ -130,7 +130,7 @@ fn example(id: &'static str, size: u16, review: CommandReview) -> Part {
 
 fn command_details() -> Part {
     section("Review a command").id("details").of([
-        says("Deny refuses the request. Run once approves just this command. Allow for this chat runs it and lets the agent run any command on Mac mini until you revoke access or close the chat."),
+        says("Deny refuses the request. Run once approves just this command. Allow all in this chat runs it and lets the agent run any command on Mac mini until you revoke access or close the chat."),
         across().align(Align::Start).gap(Space::XLarge).of([
             part("All three answers").of([example("request-card", 704, CommandReview::Standard)]),
             part("With command details open").of([example("info", 704, CommandReview::Details)]),
@@ -149,7 +149,7 @@ fn cards(_: Combination, _: Width) -> Part {
 
 fn small_cards() -> Part {
     section("Review on a phone").id("narrow").of([
-        says("Allow for chat is the shorter label for Allow for this chat. The command wraps so you can read it in full."),
+        says("Allow all is the shorter label for Allow all in this chat. The command wraps so you can read it in full."),
         each([Combination::PHONE]).down([Width::Compact]).draws(cards),
     ])
 }

@@ -88,8 +88,8 @@ impl CommandRequest {
             .child(context.effect(effect, window, cx))
             .children(context.details.then(|| context.details(access.clone(), window, cx)));
         let chat = match Reach::of(window) {
-            Reach::Desk => "Allow for this chat",
-            Reach::Handheld => "Allow for chat",
+            Reach::Desk => "Allow all in this chat",
+            Reach::Handheld => "Allow all",
         };
         let chat = context.answer("allow-chat", ButtonKind::Edged, chat, Answer::CommandsForChat).tooltip(access);
         let once = context.answer("run", ButtonKind::Main, "Run once", Answer::RunOnce);

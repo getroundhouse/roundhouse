@@ -7,7 +7,7 @@ Only someone at the receiving computer can enable a hub in Computer access. The 
 
 Anyone connected to the hub can answer a request. The hub takes the first person's answer and keeps the permissions for each chat and computer. An agent can ask even in Full access, but can never approve its request.
 
-Each permission names the receiving [device by its key](device-is-its-key.md). **Run once** covers the exact command and starting folder shown. **Allow for this chat** covers any command that chat requests on the same computer until the chat closes or someone revokes access.
+Each permission names the receiving [device by its key](device-is-its-key.md). **Run once** covers the exact command and starting folder shown. **Allow all in this chat** covers any command that chat requests on the same computer until the chat closes or someone revokes access.
 
 ## Chosen over
 
