@@ -75,7 +75,7 @@ The hub keeps detailed measurements for an hour, then one-second summaries for a
 
 ## Worktrees
 
-Local keeps new workspaces in `~/roundhouse/workspaces`, managed clones in `~/roundhouse/clones` and temporary files in `~/roundhouse/tmp` by default. [Choose a different folder](../guides/choose-local-storage.md) to keep new files on another drive. Existing workspaces and clones keep their paths.
+Local keeps new workspaces in `~/roundhouse/workspaces` and managed clones in `~/roundhouse/clones` by default. [Choose a different folder](../guides/choose-local-storage.md) to keep new files on another drive. Existing workspaces and clones keep their paths.
 
 Each workspace is an ordinary Git worktree. Its branch lives in the repository you supplied or the managed clone. Back up managed clones to keep commits you haven’t pushed.
 
@@ -85,7 +85,6 @@ In a worktree, Roundhouse uses `.context/`, which git is told to ignore:
 
 - Agents keep what they make for their own use there, in folders named for what they hold, such as `.context/screenshots/`.
 - `.context/attachments/` holds the files prompts carried.
-- `.context/tmp/` links to the workspace’s private temporary folder. Agents, terminals and workspace scripts share that folder through `TMPDIR`. The system can clear temporary files, so keep anything you need elsewhere.
 
 ## Choosing other places
 

@@ -25,7 +25,6 @@ agents.workspace = true
 agents-managed.workspace = true
 base64.workspace = true
 computer.workspace = true
-dunce.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
@@ -54,7 +53,6 @@ agents = { workspace = true, features = ["testing"] }
 anyhow.workspace = true
 computer-helper-standin = { workspace = true, features = ["testing"] }
 login-standin = { workspace = true, features = ["testing"] }
-native-standin = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true

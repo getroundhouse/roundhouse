@@ -52,10 +52,6 @@ pub(crate) async fn run_setup(
     for warning in &warnings {
         setup::append_log(&log, &format!("Warning: {warning}"));
     }
-    let given = state.workspace_environment(worktree, &given).await.inspect_err(|e| {
-        *state.setup.lock() = Setup::Idle;
-        setup::append_log(&log, &e.message);
-    })?;
     let Some(script) = script.or(settings.setup) else {
         *state.setup.lock() = Setup::Idle;
         return Ok(SetupDone { code: Some(0) });
@@ -102,8 +98,7 @@ pub(crate) async fn run_archive_script(
     let Some(script) = script.or(settings.archive) else { return Ok(()) };
     let log = setup::setup_log_path(&state.config.state_dir);
     setup::append_log(&log, "Running the archive script");
-    let given = state.workspace_environment(worktree, &state.git_environment.current()).await?;
-    let status = setup::run_script(&given, &script, worktree, env, &log, |_| {}).await?;
+    let status = setup::run_script(&state.git_environment.current(), &script, worktree, env, &log, |_| {}).await?;
     if status.success() {
         return Ok(());
     }

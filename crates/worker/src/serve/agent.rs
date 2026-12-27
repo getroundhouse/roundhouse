@@ -13,12 +13,13 @@ use protocol::prompt::Prompt;
 use protocol::worker::{AgentControl, AgentSpec, AgentStarted, Delivery, TitleReply, WorkerFrame};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
-use tracing::{Instrument as _, error_span, info};
+use tracing::{Instrument as _, error_span, info, warn};
 
 use super::holding::Holding;
 use super::tool_reports::ToolReports;
 use super::worker::Given;
-use super::{RunningAgent, State, given_servers, temporary};
+use super::{RunningAgent, State, given_servers};
+use crate::context_dir::Folder;
 use crate::git_environment::required_environment;
 use crate::instructions::instructions;
 
@@ -133,7 +134,8 @@ pub(crate) async fn start_agent(
     let agent_file = |extension: &str| {
         state.config.state_dir.join(AGENTS_DIR).join(run_file_name(&worktree, &session_id, run, extension))
     };
-    let given = state.workspace_environment(&worktree, &state.git_environment.current()).await?;
+    make_context_folder(&session_id, &worktree).await;
+    let given = state.git_environment.current();
     let questions = agents::ChatQuestions::for_launch(&spec);
     let given_tools = tools_for(state, &mut spec, agent_file("mcp.json"), listings, questions.clone()).await?;
     let (tools, leased) = given_tools.unzip();
@@ -149,9 +151,9 @@ pub(crate) async fn start_agent(
         history: history_request(state, &spec),
         renewal: spec.login.as_ref().map(|_| renewals(state, session_id.clone(), run)),
         login: spec.login.take(),
-        required_environment: temporary::required_environment(&given),
+        required_environment: required_environment(&given),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
-        ..cli.options(state.config.home.as_deref(), given)
+        ..cli.options(state.config.home.as_deref(), (*given).clone())
     };
     let tools: Given = Arc::new(Mutex::new(options.tools.clone()));
     let span = error_span!(parent: None, "agent", %session_id, %run);
@@ -177,6 +179,24 @@ fn run_file_name(worktree: &Path, session_id: &SessionId, run: RunId, extension:
     match worktree.file_name() {
         Some(folder) => format!("{}.{name}", folder.to_string_lossy()),
         None => name,
+    }
+}
+
+/// An agent can work without the folder its instructions send its own files to, so failing is logged rather than
+/// stopping the start.
+async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
+    let at = worktree.to_path_buf();
+    let made = tokio::task::spawn_blocking(move || Folder::Context.make(&at).map(drop))
+        .await
+        .unwrap_or_else(|e| Err(std::io::Error::other(e)));
+    if let Err(e) = made {
+        warn!(
+            name: "worktree.context_unmade",
+            %session_id,
+            worktree = %worktree.display(),
+            error = %e,
+            "Couldn't make a worktree's .context folder"
+        );
     }
 }
 

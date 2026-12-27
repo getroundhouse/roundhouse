@@ -1,10 +1,10 @@
 # Choose a drive for Local workspaces
 
-Choose where the [Local provider](set-up-a-projects-providers.md) keeps new workspaces, managed clones and temporary files. One folder on the hub computer serves every project that uses Local.
+Choose where the [Local provider](set-up-a-projects-providers.md) keeps new workspaces and managed clones. One folder on the hub computer serves every project that uses Local.
 
 ## Change the folder
 
-Pick a folder you can write to on the hub computer. Roundhouse can create the last folder in the path if its parent already exists. On a Mac, only your account can have access to the `clones/` and `tmp/` subfolders. If they already exist, Roundhouse checks their permissions and leaves them unchanged.
+Pick a folder you can write to on the hub computer. Roundhouse can create the last folder in the path if its parent already exists. On a Mac, only your account can have access to the `clones/` subfolder. If it already exists, Roundhouse checks its permissions and leaves them unchanged.
 
 1. Switch to the [hub](connect-another-hub.md) where you run the workspaces.
 2. Open **Settings → Machine providers → Local → General**. Under **Storage folder**, click **Change…**.
@@ -21,9 +21,8 @@ Existing workspaces and managed clones stay where they are. Restoring an archive
 |---|---|
 | `workspaces/` | Each workspace’s files, including build output and dependencies written there |
 | `clones/` | The Git history and branches of repositories Roundhouse clones for you. Back these up. A branch can hold the only copy of commits you haven’t pushed. |
-| `tmp/` | A private temporary folder for each workspace, removed when you archive it |
 
-The [hub’s data](../reference/where-data-is-kept.md), including chats and logins, stays in place. So do repository folders you chose yourself, other providers’ files and caches tools keep in your home folder.
+The [hub’s data](../reference/where-data-is-kept.md), including chats and logins, stays in place. So do repository folders you chose yourself, other providers’ files and caches tools keep in your home folder. Temporary files go where they do for other programs on that computer. To move them, set [`TMPDIR`](../reference/repository-settings.md#variables) in your shell profile.
 
 ## If a drive is missing
 

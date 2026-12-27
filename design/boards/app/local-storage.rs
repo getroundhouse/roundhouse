@@ -1,4 +1,4 @@
-// One location for the repositories, worktrees and temporary files Local creates on the hub computer.
+// One location for the repositories and worktrees Local creates on the hub computer.
 use board::prelude::*;
 use client_ui::on_boards::FolderChange;
 
@@ -50,7 +50,7 @@ fn current() -> Part {
 
 pub fn local_storage() -> Board {
     board("Local storage").status(Status::Ready).of([
-        says("Choose one folder on the hub computer for new Local workspaces, managed clones and temporary files. The hub keeps its data directory and other providers keep their storage."),
+        says("Choose one folder on the hub computer for new Local workspaces and managed clones. The hub keeps its data directory and other providers keep their storage."),
         placement(),
         choosing(),
         saving(),

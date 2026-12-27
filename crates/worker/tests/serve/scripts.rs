@@ -12,9 +12,7 @@ async fn setup_and_archive_append_both_streams_to_the_same_log() {
     process::testing::repository_with_a_commit(&workspace);
     let path = workspace.to_str().unwrap().to_owned();
     let source = RepoSource::Checkout { path: path.clone() };
-    let mut config = config(dir.path(), None);
-    config.scratch_dir = dir.path().to_path_buf();
-    let Worker { read, mut write, running } = start_worker(config);
+    let Worker { read, mut write, running } = start_worker(config(dir.path(), None));
     let mut frames = BufReader::new(read).lines();
     let setup = SetupWorkspace {
         source: source.clone(),

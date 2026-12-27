@@ -20,7 +20,7 @@ pub(crate) fn for_worker(store: &Store, id: &InstanceId, legacy: &Path) -> Resul
         RepoSource::ProjectClone { project_id, url } => clone_root(store, id, &placement, project_id, url, legacy)?,
         RepoSource::Checkout { .. } | RepoSource::Clone { .. } => legacy.to_owned(),
     };
-    Ok(Some(LocalFolders { workspaces, clones, temporary: root.join("tmp") }))
+    Ok(Some(LocalFolders { workspaces, clones }))
 }
 
 fn clone_root(

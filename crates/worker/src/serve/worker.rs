@@ -50,7 +50,7 @@ pub struct Config {
     pub clones_dir: PathBuf,
     pub home: Option<PathBuf>,
     pub clis: agents_managed::AgentClis,
-    /// The machine's temporary directory. Each workspace and each one-off agent call gets its own folder here.
+    /// Where one-off agent calls run, each in a new empty directory, with no project's instructions above it.
     pub scratch_dir: PathBuf,
     pub deleter: Deleter,
     pub credential_helper: CredentialHelper,
@@ -228,10 +228,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         }
         Incoming::RunningAgents(reply) => Ok(reply(running_agents(state))),
         Incoming::Unknown => Err(unsupported(None)),
-        Incoming::TerminalStart(start, reply) => {
-            let given = state.workspace_environment(Path::new(&start.cwd), &given).await?;
-            state.terminals.start(start, Arc::new(given)).await.map(reply)
-        }
+        Incoming::TerminalStart(start, reply) => state.terminals.start(start, given).await.map(reply),
         Incoming::TerminalRows(asked, reply) => Ok(reply(state.terminals.rows(asked).await?)),
         Incoming::TerminalBounds(asked, reply) => Ok(reply(state.terminals.bounds(asked).await?)),
         Incoming::TerminalText(asked, reply) => Ok(reply(state.terminals.text(asked).await?)),
@@ -324,16 +321,14 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         }
         Incoming::ListFiles(asked, reply) => Ok(reply(crate::files::list(&given, Path::new(&asked.path)).await?)),
         Incoming::FolderRead(FolderRead { path, folder }, reply) => {
-            let (root, name) = state.file_location(path, &folder).await?;
-            let files = tokio::task::spawn_blocking(move || crate::files::read_folder(&root, &name, &folder))
+            let files = tokio::task::spawn_blocking(move || crate::files::read_folder(Path::new(&path), &folder))
                 .await
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a folder stopped: {e}")))??;
             Ok(reply(files))
         }
         Incoming::FileRead(FileRead { path, file }, reply) => match file {
             protocol::model::FilePath::Worktree(file) => {
-                let (root, name) = state.file_location(path.clone(), &file).await?;
-                Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file, (&root, &name)).await?))
+                Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file).await?))
             }
             protocol::model::FilePath::Outside { .. } => {
                 Ok(reply(crate::files::read(Path::new(&path), file).await?.into()))
@@ -341,8 +336,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         },
         Incoming::FileReadRange(FileReadRange { path, file, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
-            let (root, name) = state.file_location(path, &file).await?;
-            let part = tokio::task::spawn_blocking(move || crate::files::read_range(&root, &name, range))
+            let part = tokio::task::spawn_blocking(move || crate::files::read_range(Path::new(&path), &file, range))
                 .await
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading part of a file stopped: {e}")))??;
             Ok(reply(part))
@@ -359,8 +353,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         }
         Incoming::FilePatch(FilePatch { path, file, patch: hunks, made_from }, reply) => {
             let _alone = state.patch_lock.lock().await;
-            let (root, name) = state.editor_location(path, file).await?;
-            Ok(reply(crate::files::patch(&root, name, &hunks, &made_from).await?))
+            Ok(reply(crate::files::patch(Path::new(&path), file, &hunks, &made_from).await?))
         }
         Incoming::AgentControl(request, reply) => control_agent(state, request).await.map(reply),
         Incoming::AgentStart(spec, reply) => start_agent(state, forwarders, spec).await.map(reply),

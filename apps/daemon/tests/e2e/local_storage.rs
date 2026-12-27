@@ -61,15 +61,12 @@ fn local_storage_is_checked_on_the_hub_and_a_missing_drive_never_falls_back() {
     assert!(!root.join("clones").exists());
     client.session_prompt(&session.id, "tool:echo $TMPDIR > scratch; say:done", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
-    let scratch = fs::read_to_string(tree.join("scratch")).unwrap();
-    let temporary = Path::new(scratch.trim());
-    assert!(temporary.starts_with(root.join("tmp").canonicalize().unwrap()));
-    assert!(temporary.is_dir());
+    let temporary = fs::read_to_string(tree.join("scratch")).unwrap();
+    assert_eq!(temporary.trim(), std::env::var("TMPDIR").unwrap_or_default(), "the machine's, not the drive's");
     fs::remove_file(tree.join("scratch")).unwrap();
     let reset = save(hub, Path::new(&first.default_folder), saved.revision);
     assert_eq!(reset.folder, reset.default_folder);
     assert_eq!(client.workspace_archive(&workspace.id, false).unwrap().status, WorkspaceStatus::Archived);
-    assert!(!temporary.exists());
     let restored = client.workspace_restore(&workspace.id).unwrap();
     assert_eq!(restored.path, workspace.path);
     assert!(tree.is_dir());

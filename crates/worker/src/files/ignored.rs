@@ -8,16 +8,10 @@ use tracing::debug;
 use crate::git::ignored::is_ignored;
 use crate::worktree_file::relative;
 
-/// What the worktree holds at `file`, read from `root` at `name`, which is where a link the worker made leads, with
-/// whether git ignores it, asked meanwhile.
-pub(crate) async fn worktree_file(
-    given: &Environment,
-    worktree: &Path,
-    file: &str,
-    (root, name): (&Path, &str),
-) -> Result<WorktreeFile, ApiError> {
+/// What the worktree holds at `file`, with whether git ignores it, asked meanwhile.
+pub(crate) async fn worktree_file(given: &Environment, worktree: &Path, file: &str) -> Result<WorktreeFile, ApiError> {
     let ignored = async { Ok(ignored(given, worktree, file).await) };
-    let (contents, ignored) = tokio::try_join!(super::read(root, name), ignored)?;
+    let (contents, ignored) = tokio::try_join!(super::read(worktree, file), ignored)?;
     Ok(WorktreeFile { contents, ignored })
 }
 

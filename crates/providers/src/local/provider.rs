@@ -37,7 +37,6 @@ pub struct LocalConfig {
 pub struct LocalFolders {
     pub workspaces: PathBuf,
     pub clones: PathBuf,
-    pub temporary: PathBuf,
 }
 
 type Storage = dyn Fn(&InstanceId) -> Result<Option<LocalFolders>, ProviderError> + Send + Sync;
