@@ -42,6 +42,7 @@ fn a_row_says_where_to_allow_it_and_soon_says_its_allowed_with_the_window_left_a
     /// Longer than the app waits before it asks again.
     const AGAIN: Duration = Duration::from_secs(4);
 
+    cx.update(|cx| desktop::last_input::last_input_was(Some(Duration::ZERO), cx));
     let hub = TestHub::new();
     hub.update_hub_settings(|settings| settings.computer_on = Some(true));
     let allowed = hub.wire().hold_seven_replies(ASKED, Some(on_a_mac(MacHubStart::Launcher, MacPermission::Allowed)));
@@ -56,6 +57,8 @@ fn a_row_says_where_to_allow_it_and_soon_says_its_allowed_with_the_window_left_a
     ui.wait("a fresh answer for the visit", |_| hub.asked().count(ASKED) == before + 1);
 
     ui.wait("the app's own reading", |ui| says(ui, "background").as_deref() == Some("Allowed"));
+    // The switch that adds this row arrives separately from the Mac's permissions.
+    ui.wait("the hub's Computer use switch", |ui| says(ui, CONTROL_OTHER_APPS).is_some());
     for (id, app) in [
         (FULL_DISK_ACCESS, "choose Roundhouse, then"),
         (SCREEN_RECORDING, "turn on Roundhouse."),
