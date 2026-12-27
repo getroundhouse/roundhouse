@@ -60,7 +60,7 @@ tracing.workspace = true
 update-feed.workspace = true
 # Reads an address an agent asks the browser to open as Chrome would, to check its scheme.
 url.workspace = true
-uuid.workspace = true
+uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
 browser = { workspace = true, features = ["testing"] }
@@ -68,6 +68,8 @@ chrome-standin = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 client-dial.workspace = true
 client-endpoint = { workspace = true, features = ["testing"] }
+computer-host.workspace = true
+dunce.workspace = true
 environment-printer = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }

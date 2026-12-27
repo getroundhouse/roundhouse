@@ -26,6 +26,8 @@ mod compacting;
 #[cfg(target_os = "macos")]
 mod computer;
 #[cfg(unix)]
+mod connected_computers;
+#[cfg(unix)]
 mod connection;
 mod context;
 mod core_loop;

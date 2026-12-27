@@ -36,7 +36,7 @@ pub fn start_v7(
     endpoint: Closer,
     send: Compression,
 ) -> client_core::Result<client_core::Connection> {
-    let app = Application::start(runtime, wire, send)?;
+    let app = Application::start(runtime, wire, send, None)?;
     app.standalone(app.channel(), endpoint, None, None)
 }
 
@@ -48,10 +48,18 @@ pub(super) struct Application {
 }
 
 impl Application {
-    pub(super) fn start(runtime: &Handle, wire: connection_iroh::Connection, send: Compression) -> Result<Self> {
-        let rpc = Connection::<ClientV7>::builder(Iroh::new(wire.clone()))
-            .with_compression(send)
-            .start_on(runtime.clone())?;
+    /// `serves` answers what the hub calls this client for.
+    pub(super) fn start(
+        runtime: &Handle,
+        wire: connection_iroh::Connection,
+        send: Compression,
+        serves: Option<rrpc::Router>,
+    ) -> Result<Self> {
+        let mut rpc = Connection::<ClientV7>::builder(Iroh::new(wire.clone())).with_compression(send);
+        if let Some(serves) = serves {
+            rpc = rpc.serve(serves);
+        }
+        let rpc = rpc.start_on(runtime.clone())?;
         Ok(Self { rpc: Arc::new(rpc), wire, runtime: runtime.clone() })
     }
 
@@ -115,7 +123,7 @@ pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Rou
     let wire = dialed.connection().clone();
     let (_, endpoint) = dialed.into_parts();
     discovery.check_current()?;
-    let app = Application::start(runtime, wire.clone(), Compression::Zstd)?;
+    let app = Application::start(runtime, wire.clone(), Compression::Zstd, None)?;
     let mut session = Session::new(ClientToHub::spec());
     session.authenticated(app.rpc.channel())?;
     app.watch(Some(endpoint), |_| {});

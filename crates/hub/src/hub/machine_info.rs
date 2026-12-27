@@ -8,6 +8,11 @@ use super::{Edit, Hub};
 use crate::store::Store;
 
 impl Hub {
+    /// What a client on this machine shares its computer as.
+    pub(crate) async fn this_machine(&self) -> String {
+        self.machine_name.read().await
+    }
+
     pub(crate) async fn machine_info(&self) -> rrpc::Result<MachineInfo> {
         let name = self.machine_name.read().await;
         let environment = self.machine.given();

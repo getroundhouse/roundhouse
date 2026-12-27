@@ -82,7 +82,17 @@ pub fn pair(
 /// Connects as the device identified by `key` and introduces the client, such as `desktop`.
 /// Dialing and the hello share one deadline, so a slow dial leaves less time for the hello.
 pub fn connect(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
-    connect_within(runtime, hub, key, route, client, WITHIN)
+    connect_as(runtime, hub, key, route, Introduction::on(client, client))
+}
+
+pub fn connect_as(
+    runtime: &Handle,
+    hub: &PairedHub,
+    key: &ClientKey,
+    route: Route,
+    introduction: Introduction,
+) -> Result<Connection> {
+    connect_within(runtime, hub, key, route, introduction, WITHIN)
 }
 
 fn connect_within(
@@ -90,7 +100,7 @@ fn connect_within(
     hub: &PairedHub,
     key: &ClientKey,
     route: Route,
-    client: &str,
+    introduction: Introduction,
     within: Duration,
 ) -> Result<Connection> {
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
@@ -99,7 +109,7 @@ fn connect_within(
     let wire = dialed.connection().clone();
     let channel = Channel::new(dialed, runtime.clone(), None);
     discovery.check_current()?;
-    let connection = channel.connect(Introduction::on(client, client), deadline)?;
+    let connection = channel.connect(introduction, deadline)?;
     discovery.check_current()?;
     if discovery.enabled()
         && let Some(client) = connection.application_client()
@@ -311,7 +321,7 @@ mod tests {
         let (address, hub) = offering(dir.path(), Some(&key), ClientProtocol::SUPPORTED).await;
         let runtime = Handle::current();
         let dialing = tokio::task::spawn_blocking(move || {
-            connect_within(&runtime, &address, &key, Route::Any, "desktop", Duration::from_secs(2))
+            connect_within(&runtime, &address, &key, Route::Any, "desktop".into(), Duration::from_secs(2))
         });
         let peer = waiting::task::for_signal("hub to accept connection", hub.accept()).await.unwrap().await.unwrap();
         assert_eq!(peer.alpn(), ClientProtocol::V7.alpn());
@@ -332,7 +342,8 @@ mod tests {
         let (done, finished) = std::sync::mpsc::channel();
         let handle = runtime.handle().clone();
         std::thread::spawn(move || {
-            let result = connect_within(&handle, &hub, &key, Route::Any, "test", Duration::from_secs(2)).map(drop);
+            let result =
+                connect_within(&handle, &hub, &key, Route::Any, "test".into(), Duration::from_secs(2)).map(drop);
             let _ = done.send(result);
         });
         let error = finished
@@ -353,10 +364,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (hub, holding) = block_on(runtime.handle(), silent_hub(dir.path(), None)).unwrap();
 
-        let error =
-            connect_within(runtime.handle(), &hub, &ClientKey::make(), Route::Any, "test", Duration::from_secs(5))
-                .map(drop)
-                .unwrap_err();
+        let error = connect_within(
+            runtime.handle(),
+            &hub,
+            &ClientKey::make(),
+            Route::Any,
+            "test".into(),
+            Duration::from_secs(5),
+        )
+        .map(drop)
+        .unwrap_err();
 
         assert!(error.is_unauthorized() && error.needs_a_person(), "{error:?}");
         holding.abort();

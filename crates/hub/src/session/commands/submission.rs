@@ -46,6 +46,7 @@ impl LiveSession {
         }
         self.can_be_asked(hub).await?;
         let written = from.is_written();
+        let sent_as = client_msg_id.clone();
         let (event, duplicate, prompt) = {
             let _guard = hub.prompt_guard().await?;
             let mut prepared = self.prepare_prompt(hub, &prompt, sending).await?;
@@ -62,6 +63,9 @@ impl LiveSession {
                 self.forget_conversation(hub).await;
             } else if !duplicate && relaunch {
                 self.cache_forgotten().await;
+            }
+            if !duplicate && written {
+                self.state.lock().prompted_from.sent(event.seq, sent_as.as_ref(), sending);
             }
             (event, duplicate, prompt)
         };

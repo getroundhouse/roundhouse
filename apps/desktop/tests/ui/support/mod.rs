@@ -32,7 +32,7 @@ pub(crate) use asked::id;
 pub(crate) use click::{click, under_the_middle_of, under_the_point};
 pub(crate) use daemons::{daemon_for_tests, hub_environment, stand_in_hub};
 pub(crate) use diff::{BASE_COMMIT, Diff, open_on_changes};
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) use direct::direct_source_as;
 pub(crate) use direct::{
     CLAUDE_STARTS_WITH, ClientDir, agent_offers, direct_source, direct_source_six, one_chat, open_on_the_chat,

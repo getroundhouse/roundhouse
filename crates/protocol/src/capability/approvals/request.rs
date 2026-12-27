@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::{Capability, Rule};
 use crate::capability::asking::{Question, ServerRequest, TypedAnswer};
 use crate::capability::calls::Call;
+use crate::computer::ComputerRequest;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -65,6 +66,8 @@ pub enum Asks {
     Access { access: Vec<Access> },
     /// What a tool server asks the person, through the agent.
     Server(ServerRequest),
+    /// What the hub asks before it runs something for the agent. Only `ComputerAccess.decide` can allow it.
+    Computer { request: ComputerRequest },
     #[serde(other)]
     Unknown,
 }
@@ -72,7 +75,7 @@ pub enum Asks {
 impl Asks {
     pub fn needs(&self) -> crate::capability::Capability {
         match self {
-            Asks::Call { .. } | Asks::Unknown => Capability::Requests.into(),
+            Asks::Call { .. } | Asks::Computer { .. } | Asks::Unknown => Capability::Requests.into(),
             Asks::Questions { .. } => crate::capability::asking::Capability::Questions.into(),
             Asks::Plan { .. } => crate::capability::asking::Capability::PlanApproval.into(),
             Asks::Network { .. } => Capability::NetworkRequests.into(),

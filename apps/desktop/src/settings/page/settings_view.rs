@@ -248,7 +248,7 @@ pub(super) fn sections(
     switches: Option<hub_lists::Switches>,
     agents_may: Option<Page>,
 ) -> Vec<Section> {
-    let mut pages = vec![general::app(), voice::page(), notifications::page()];
+    let mut pages = vec![general::app(), voice::page(), notifications::page(), super::computer_access::page()];
     pages.extend(permissions::page());
     pages.push(updates::app(&hub.releases));
     let mut sections = vec![Section { heading: "This device", pages }];

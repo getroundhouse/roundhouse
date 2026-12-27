@@ -174,7 +174,7 @@ impl Decision {
             (Asks::Network { .. } | Asks::Access { .. }, Decision::Deny { keep, .. }) => keeps_none(keep.as_ref()),
             (Asks::Plan { .. }, Decision::ApprovePlan { .. } | Decision::KeepPlanning { .. })
             | (Asks::Server(_), Decision::Respond(_))
-            | (Asks::Unknown, Decision::Deny { keep: None, .. }) => true,
+            | (Asks::Computer { .. } | Asks::Unknown, Decision::Deny { keep: None, .. }) => true,
             _ => false,
         }
     }

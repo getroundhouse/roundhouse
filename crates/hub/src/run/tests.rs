@@ -1,6 +1,10 @@
 use std::time::Duration;
 
-use protocol::model::{LineCounts, Observation, Observed, WorkspaceId, WorkspaceStatus};
+use protocol::event::EventBody;
+use protocol::fixtures::{approval_request, to_run};
+use protocol::model::{
+    ApprovalId, LineCounts, Observation, Observed, RunId, SessionStatus, WorkspaceId, WorkspaceStatus,
+};
 use rusqlite::Connection;
 
 use super::*;
@@ -8,6 +12,35 @@ use crate::hub::WorkspaceLines;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Move};
+
+#[test]
+fn a_starting_hub_withdraws_its_own_requests_and_keeps_the_agents_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let chat = "s".into();
+    let project = ApprovalId::for_project_change("project");
+    let computer = ApprovalId::for_computer("computer");
+    let worker = ApprovalId::from("worker");
+    for (id, run) in [(&project, None), (&worker, Some(RunId::new(1))), (&computer, None)] {
+        let body = approval_request(id.as_str(), to_run("ls")).into();
+        store.append(&chat, run, &body, None, None, Some(SessionStatus::WaitingApproval.into())).unwrap();
+    }
+
+    recover(&store).unwrap();
+    recover(&store).unwrap();
+
+    assert_eq!(store.open_approvals(&chat).unwrap(), [worker]);
+    assert_eq!(store.get_session(&chat).unwrap().session.status, SessionStatus::WaitingApproval);
+    let events = store.read_events(&chat, protocol::model::Seq::FIRST, 10, u64::MAX, false).unwrap();
+    let withdrawn: Vec<_> = events
+        .into_iter()
+        .filter_map(|event| {
+            let EventBody::ApprovalResolved { approval_id, decision: None, .. } = event.body else { return None };
+            Some(approval_id)
+        })
+        .collect();
+    assert_eq!(withdrawn, [project, computer]);
+}
 
 #[test]
 fn a_half_made_workspace_is_discarded_and_its_instance_handed_over_to_be_destroyed() {

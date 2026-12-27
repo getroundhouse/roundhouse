@@ -1,6 +1,7 @@
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::client::ApiError;
+use protocol::computer::Asked;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{FollowOf, Proposal, Session, SessionStatus};
 use protocol::worker::reads::{
@@ -146,6 +147,13 @@ fn approvals(store: &Store, s: &Session) -> Result<Vec<ApprovalRead>, StoreError
             Asks::Access { access } => ApprovalRead::Access { access },
             Asks::Server(r) => ApprovalRead::Server { server: r.server.to_string(), message: r.message },
             Asks::Call { call } => description(&call),
+            Asks::Computer { request } => match &request.asked {
+                Asked::Run { command, .. } => ApprovalRead::Call {
+                    call: CallKind::Command,
+                    what: command.chars().take(MOST_CALL_CHARS).collect(),
+                },
+                Asked::Unknown => ApprovalRead::Unknown,
+            },
             Asks::Unknown => ApprovalRead::Unknown,
         });
     }

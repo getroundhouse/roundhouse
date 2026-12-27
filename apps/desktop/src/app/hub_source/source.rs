@@ -2,12 +2,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, FollowError, Introduction, Restart};
+use client_core::{ClientError, Connection, FollowError, Introduction, Restart, Serves};
 use client_dial::PairedHub;
 use client_endpoint::Route;
+use computer_host::Host;
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
 use protocol::client::{HubStart, HubStatus};
+use protocol::computer::ComputerAccessClient;
 use protocol::model::HubKey;
 use protocol::paths::Paths;
 use tokio::runtime::Handle;
@@ -23,6 +25,8 @@ pub struct HubSource {
     pub remote: Option<PairedHub>,
     local: LocalTransport,
     pub(in crate::app) device_name: DeviceName,
+    /// What the hub can do on this computer, or `None` where the app carries out nothing.
+    pub(in crate::app) computer: Option<Host>,
     pub build_number: Option<u64>,
     /// A picture of the app sets a fixed one, so it doesn't change with the version.
     pub build_version: &'static str,
@@ -69,9 +73,10 @@ impl Stopped {
 }
 
 /// Connects to a paired hub by this app's key.
-fn connect_remote(runtime: &Handle, hub: &PairedHub) -> Result<Connection, ClientError> {
+fn connect_remote(runtime: &Handle, hub: &PairedHub, serves: Option<Serves>) -> Result<Connection, ClientError> {
     let key = local_hub::paired_key()?;
-    client_dial::connect(runtime, hub, &key, Route::Any, "desktop")
+    let introduction = Introduction::on("desktop", "desktop").serving(serves);
+    client_dial::connect_as(runtime, hub, &key, Route::Any, introduction)
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
@@ -125,6 +130,7 @@ impl HubSource {
             remote: None,
             local: LocalTransport::Daemon(daemon),
             device_name: DeviceName::default(),
+            computer: None,
             build_number,
             build_version,
             stopped: Stopped::default(),
@@ -146,6 +152,7 @@ impl HubSource {
             remote: None,
             local: LocalTransport::Direct(Arc::new(connect)),
             device_name: DeviceName::default(),
+            computer: None,
             build_number,
             build_version,
             stopped: Stopped::default(),
@@ -198,10 +205,24 @@ impl HubSource {
         Ok(true)
     }
 
+    fn serves(&self) -> Option<Serves> {
+        let host = self.computer.clone()?;
+        Some(Serves::new(move |device| host.answering(device)))
+    }
+
+    /// Says on every connection what the hub can do here, including nothing.
+    fn offer_computer(&self, client: &Connection) {
+        if let Some(host) = &self.computer
+            && let Some(hub) = client.application_client::<ComputerAccessClient>()
+        {
+            host.advertise(&self.runtime, hub);
+        }
+    }
+
     /// Stay connected while the hub finishes a setup script, a request or a prompt handoff.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Ok((connect_remote(&self.runtime, remote)?, None));
+            return Ok((connect_remote(&self.runtime, remote, self.serves())?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
@@ -215,7 +236,7 @@ impl HubSource {
     /// Says in its hello what this computer is called. The hub knows it as the device its key is, which a chat's
     /// conversation is on.
     fn connect_or_start(&self) -> Result<Connection, ConnectError> {
-        let introduction = Introduction::on("desktop", self.device_name.read());
+        let introduction = Introduction::on("desktop", self.device_name.read()).serving(self.serves());
         match &self.local {
             LocalTransport::Direct(connect) => connect(&introduction).map_err(ConnectError::Client),
             LocalTransport::Daemon(daemon) => {
@@ -243,7 +264,8 @@ impl Connect for HubSource {
 
     fn connect(&mut self) -> Result<(Connection, Option<HubStatus>), Refused<Unconnected>> {
         let local = self.remote.is_none();
-        self.connect_or_replace().map_err(|e| {
+        let connected = self.connect_or_replace().inspect(|(client, _)| self.offer_computer(client));
+        connected.map_err(|e| {
             let e = match e {
                 ConnectError::ServiceStopped(manager) => return refused_stopped(StoppedHub::Service(manager)),
                 ConnectError::NoneStarted => return refused_stopped(StoppedHub::Own),

@@ -66,13 +66,18 @@ pub struct ForwardMcp {
 
 impl ForwardMcp {
     pub fn waits_for_review(&self) -> bool {
+        self.calls(UPDATE_PROJECT)
+    }
+
+    /// Whether it's a call of the tool named `tool`.
+    pub fn calls(&self, tool: &str) -> bool {
         use crate::mcp::{Request, Said};
         // Older clients supply the tool name only in the body.
         match &self.headers.name {
-            Said::Value(name) => name == UPDATE_PROJECT,
+            Said::Value(name) => name == tool,
             Said::Nothing => Request::read(&self.headers, self.body.as_bytes()).is_ok_and(|request| {
                 request.method == "tools/call"
-                    && request.params.get("name").and_then(serde_json::Value::as_str) == Some(UPDATE_PROJECT)
+                    && request.params.get("name").and_then(serde_json::Value::as_str) == Some(tool)
             }),
             Said::Unreadable => false,
         }

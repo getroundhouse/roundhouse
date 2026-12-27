@@ -16,6 +16,7 @@ mod carrying_on;
 mod chat_settings;
 mod closing;
 mod commands;
+mod computer_requests;
 mod configuring;
 mod controls;
 mod conversation;

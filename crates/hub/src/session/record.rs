@@ -10,8 +10,8 @@ use tracing::error;
 use super::conversation::{left_conversation, set_interaction};
 use super::progress::{Next, Step};
 use super::{LiveItem, LiveSession, LiveState, Origin, publish};
-use crate::hub::{Hub, Keeper};
-use crate::store::{Appended, FreshConversation, SessionChange, TurnEdge};
+use crate::hub::{Edit, Hub, Keeper};
+use crate::store::{Appended, FreshConversation, SessionChange, Store, TurnEdge};
 
 fn sent_as(body: &EventBody) -> Option<&ClientMessageId> {
     let (EventBody::UserPrompt { client_msg_id, .. } | EventBody::CompactionAsked { client_msg_id, .. }) = body else {
@@ -106,6 +106,20 @@ impl LiveSession {
         Ok((appended.event, false))
     }
 
+    /// The caller holds `recording`. Admission at the writer is the last point a client can lose
+    /// permission to answer. After that the answer must also reach the waiting task.
+    pub(super) async fn record_client_answer(&self, edit: &Edit<'_>, answer: EventBody) -> rrpc::Result<()> {
+        let Step { body, change, next, waits } = {
+            let state = self.state.lock();
+            state.progress.step(Origin::Hub, answer, state.agent.is_some())
+        };
+        let made = Made::of(&change, waits);
+        let (id, ts_ms) = (self.id.clone(), edit.hub.now_ms());
+        let appended = edit.write(move |tx| Store::append_answer_on(tx, &id, ts_ms, &body, Some(change))).await?;
+        self.after_commit(edit.hub, vec![(Origin::Hub, &appended, next)], made).await;
+        Ok(())
+    }
+
     /// Records a request and its answer in one commit, so nobody is told it's waiting, since nobody is, as
     /// [`super::progress::Progress::step_answered`] says.
     pub(crate) async fn record_answered(
@@ -154,15 +168,11 @@ impl LiveSession {
             if let Some(fresh) = made.fresh {
                 state.start_fresh(fresh);
             }
-            for item in &appended {
-                if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &item.event.body {
-                    state.project_changes.remove(approval_id);
-                }
-            }
             if let Some(settings) = &made.settings {
                 state.execution.settings = state.execution.settings.clone().changed(settings);
             }
             let turn_ended = was_in_turn && !state.progress.status.in_turn();
+            state.withdraw_requests(&appended, turn_ended);
             let left = left_conversation(had.as_ref(), &state.interaction);
             let mode_changed = state.interaction.mode() != was;
             let ready = !was_ready && state.ready_for_queue();
@@ -371,6 +381,7 @@ fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) 
             state.capabilities = Some(claims);
         }
     }
+    state.prompted_from.settle(body);
     state.tail.on_event(seq, origin.run(), body);
     state.progress.take(next, seq, appended.event.ts_ms, appended.untaken.clone());
 }

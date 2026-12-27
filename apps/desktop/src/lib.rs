@@ -10,6 +10,7 @@ mod attached;
 pub mod changes;
 pub mod checkout;
 mod composing;
+pub mod computer_access;
 pub mod conversing;
 pub mod dictating;
 mod dock;
@@ -292,6 +293,9 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
             Ok(app::HubSource::local(runtime_handle, paths, daemon, build))
         });
         let opening = hub.map(|hub| {
+            if let Some(home) = std::env::home_dir() {
+                computer_access::start(process::Environment::NONE, home, cx);
+            }
             let data_dir = hub.paths.data_dir.clone();
             let window = open_main_window(hub, checkout, Opens::WhereItWasLeft, cx);
             async move { window.await.map(|_| data_dir) }

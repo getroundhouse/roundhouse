@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use protocol::client::v7::ClientToHub;
+use protocol::client::v7::{ClientToHub, HubToClient};
+use protocol::model::ClientDevice;
 use rrpc::{Link, Request};
 use rrpc_runtime::{Channel, Limits, Pipe, Server, Transport};
 use tokio::io::{duplex, split};
@@ -57,8 +58,13 @@ impl SevenSession {
 struct InMemory {
     server: Server,
     closed: watch::Receiver<bool>,
+    /// Held until the connection closes, by the side the client calls.
+    _registered: Option<Registered>,
+}
+
+/// Keeps this connection registered so `Connection.set_activity` applies until it closes.
+struct Registered {
     _revoke: watch::Sender<bool>,
-    // Keeps this connection registered so `Connection.set_activity` applies until it closes.
     _in_use: crate::hub::InUse,
 }
 
@@ -112,11 +118,24 @@ impl Hub {
         allow: impl Fn(&Request) -> F + Send + Sync + 'static,
         intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
     ) -> rrpc::Client {
-        self.seven_session_with(key, executor, allow, intercept, None).client
+        self.seven_session_with(key, executor, allow, intercept, None, None).client
+    }
+
+    /// A client whose computer the hub can use, called `name`, which answers the hub's calls with `serves`.
+    pub fn seven_serving(
+        self: &Arc<Self>,
+        key: &str,
+        name: &str,
+        executor: Handle,
+        serves: rrpc::Router,
+    ) -> SevenSession {
+        let forward = |_: &Request| SevenAction::Forward;
+        self.seven_session_with(key, executor, |_| std::future::ready(true), forward, None, Some((name, serves)))
     }
 
     /// Like [`Self::seven_with`], returning the underlying runtime session and closer so tests can
-    /// drain admitted commands, disconnect the in-memory link, and pause server replies.
+    /// drain admitted commands, disconnect the in-memory link, and pause server replies. A client that `serves` is
+    /// called by its name.
     pub fn seven_session_with<F: Future<Output = bool> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
@@ -124,19 +143,34 @@ impl Hub {
         allow: impl Fn(&Request) -> F + Send + Sync + 'static,
         intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
         pause: Option<SevenPause>,
+        serves: Option<(&str, rrpc::Router)>,
     ) -> SevenSession {
         let limits = Limits::default();
         let (access, revoke) = ClientAccess::for_test(key);
         let in_use = self.updates.clients.connection();
         let activity = in_use.reports.clone();
-        let service =
-            Service { readers: Arc::default(), hub: self.clone(), access, limits, paired: None, activity, pause };
         let (close, closed) = watch::channel(false);
+        let link = serves.map(|(name, serves)| {
+            let streams = InMemory { server: Server::new(serves, limits), closed: closed.clone(), _registered: None };
+            let mut back = rrpc_runtime::Session::new(HubToClient::spec());
+            let channel = Channel::with_executor(streams, limits, executor.clone());
+            assert!(back.authenticated(&channel).is_ok(), "new in-memory channel");
+            let device = ClientDevice { id: key.into(), name: name.to_owned() };
+            let joined = self.client_joined(device, access.clone(), back.client());
+            let (link, mut closed) = (joined.0.clone(), closed.clone());
+            // Until the session is closed or dropped.
+            executor.spawn(async move {
+                let _ = closed.wait_for(|value| *value).await;
+                drop((joined, back));
+            });
+            link
+        });
+        let hub = self.clone();
+        let service = Service { readers: Arc::default(), hub, access, limits, paired: None, activity, link, pause };
         let streams = InMemory {
             server: Server::new(ClientToHub::server(service), limits).with_server_drain(self.client_commands.clone()),
             closed,
-            _revoke: revoke,
-            _in_use: in_use,
+            _registered: Some(Registered { _revoke: revoke, _in_use: in_use }),
         };
         let channel = Channel::with_executor(streams, limits, executor.clone());
         let mut session = rrpc_runtime::Session::new(ClientToHub::spec());

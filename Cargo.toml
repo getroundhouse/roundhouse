@@ -79,6 +79,7 @@ members = [
     "crates/video",
     "crates/computer",
     "crates/computer-helper",
+    "crates/computer-host",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -177,6 +178,7 @@ default-members = [
     "crates/video",
     "crates/computer",
     "crates/computer-helper",
+    "crates/computer-host",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -298,6 +300,7 @@ image-view = { path = "crates/image-view" }
 video = { path = "crates/video" }
 computer = { path = "crates/computer" }
 computer-helper = { path = "crates/computer-helper" }
+computer-host = { path = "crates/computer-host" }
 libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }
 mobile-ios = { path = "apps/mobile-ios" }
@@ -327,6 +330,7 @@ claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
 duckdb = { version = "1.20001.0", default-features = false, features = ["bundled", "appender-arrow"] }
+dunce = "1.0.5"
 fastrand = "2.5.0"
 # The desktop app's key in the system's credential store, with the store each platform has.
 keyring-core = "1.1.0"

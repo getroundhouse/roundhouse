@@ -17,7 +17,7 @@ use subagent::{Names, Subagent};
 
 use super::failures::Failures;
 use super::heard::{self, Heard};
-use super::{nearby, reply, settled, subagent};
+use super::{OnComputer, nearby, reply, settled, subagent};
 use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
@@ -33,7 +33,7 @@ pub(crate) const NEAR: usize = 64;
 pub(in super::super) struct Around<'a> {
     pub(in super::super) blocks: Vec<BlockAround<'a>>,
     pub(in super::super) partial_body: bool,
-    pub(in super::super) approval_open: bool,
+    pub(in super::super) approval: Asking,
     pub(in super::super) asked: Option<Asked>,
     pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
     pub(in super::super) closes: Closes,
@@ -59,6 +59,15 @@ pub(in super::super) struct Around<'a> {
     pub(in super::super) tool_servers: ToolServerNames,
 }
 
+/// Whether an approval still has its card.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in super::super) enum Asking {
+    Open,
+    /// An answer is on its way to the hub.
+    Answering,
+    Settled,
+}
+
 pub(in super::super) struct Answers {
     pub(in super::super) by: Option<LiveChip>,
     pub(in super::super) id: ProposalId,
@@ -70,7 +79,8 @@ pub(in super::super) struct Answers {
 pub(in super::super) enum Closes {
     /// Nothing else does, or the request isn't loaded.
     Unsaid,
-    /// A question's line, or for a denial, the call it asked to make, whose result says it was denied.
+    /// A question's line, the step that asked to use a computer, or for a denial, the call it asked to make, whose
+    /// result says it was denied.
     SaidElsewhere,
     /// Its call is in the subagent's work, so nothing in the chat says it.
     ForASubagent { tool: String, subagent: String },
@@ -79,7 +89,7 @@ pub(in super::super) enum Closes {
 impl Closes {
     fn read(m: &Model, item: &Item) -> Self {
         let Some(request) = &item.request else { return Self::Unsaid };
-        if matches!(request.asks, Asks::Questions { .. }) {
+        if matches!(request.asks, Asks::Questions { .. } | Asks::Computer { .. }) {
             return Self::SaidElsewhere;
         }
         if let (Some(child), Asks::Call { call }) = (&request.asked_by, &request.asks) {
@@ -113,6 +123,8 @@ pub(in super::super) struct BlockAround<'a> {
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
     pub(in super::super) directed: Option<crate::transcript::Directed>,
+    /// For a step on another computer that hasn't ended.
+    pub(in super::super) on_computer: Option<OnComputer>,
     pub(in super::super) unheard_from: Option<usize>,
 }
 
@@ -138,13 +150,14 @@ impl<'a> Around<'a> {
                 let key = crate::rows::key_of(item);
                 let around = BlockAround::read(m, seq, block, key, Some(item));
                 let unheard_from = heard.and_then(|heard| heard::unheard_in(heard, body, position, block));
-                BlockAround { position, unheard_from, ..around }
+                let on_computer = OnComputer::read(log, m, block, &around.reply);
+                BlockAround { position, on_computer, unheard_from, ..around }
             })
             .collect();
         let mut around = Around {
             blocks,
             partial_body: item.partials.iter().any(|p| p.field == Field::Body),
-            approval_open: false,
+            approval: Asking::Settled,
             asked: None,
             card: None,
             closes: Closes::Unsaid,
@@ -185,12 +198,25 @@ impl<'a> Around<'a> {
         around
     }
 
+    pub(in super::super) fn approval_open(&self) -> bool {
+        self.approval != Asking::Settled
+    }
+
     fn read_approval(&mut self, m: &Model, item: &Item) {
         let Some(approval) = Approval::of_item(&item.body) else { return };
         let seq = item.order.id.seq;
-        self.approval_open = item.approval.is_none()
+        let is_open = item.approval.is_none()
             && (seq > m.approvals.through || m.approvals.open.iter().any(|open| open.seq == seq));
-        if let Some(questions) = approval.questions().filter(|_| !self.approval_open) {
+        let on_computer = crate::rows::computer::is_request(&item.body);
+        self.approval = match is_open && (!on_computer || m.computers.has_card(seq)) {
+            true if on_computer && m.computers.is_answering(seq) => Asking::Answering,
+            true => Asking::Open,
+            false => Asking::Settled,
+        };
+        if on_computer {
+            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+        }
+        if let Some(questions) = approval.questions().filter(|_| !self.approval_open()) {
             self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
             self.asked = Some(Asked::Native { questions: questions.to_vec(), settled: Settled::read(item) });
         }

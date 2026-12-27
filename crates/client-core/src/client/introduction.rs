@@ -1,7 +1,9 @@
+use std::fmt;
+use std::sync::Arc;
 use std::time::Instant;
 
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, Hello, HelloReply, HubRefusing};
-use protocol::model::ClientDevice;
+use protocol::model::{ClientDevice, DeviceId};
 use protocol::versions::Versions;
 
 use super::{Connection, Result};
@@ -14,7 +16,37 @@ pub struct Introduction {
     pub device_name: Option<String>,
     /// Used locally by the dialer. Never sent in Hello.
     pub control: ControlConnection,
+    /// Answers the hub's own calls. Without it the hub can't make any.
+    pub serves: Option<Serves>,
 }
+
+/// Makes what answers the hub's calls over one connection, given the device that connection proves this client is.
+#[derive(Clone)]
+pub struct Serves(Arc<dyn Fn(DeviceId) -> rrpc::Router + Send + Sync>);
+
+impl Serves {
+    pub fn new(answers: impl Fn(DeviceId) -> rrpc::Router + Send + Sync + 'static) -> Self {
+        Self(Arc::new(answers))
+    }
+
+    pub fn on(&self, device: DeviceId) -> rrpc::Router {
+        (self.0)(device)
+    }
+}
+
+impl fmt::Debug for Serves {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Serves(..)")
+    }
+}
+
+impl PartialEq for Serves {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Serves {}
 
 /// Whether this caller also needs the JSON companion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,13 +59,23 @@ pub enum ControlConnection {
 
 impl Introduction {
     pub fn on(client: impl Into<String>, device_name: impl Into<String>) -> Self {
-        Self { client: client.into(), device_name: Some(device_name.into()), control: ControlConnection::Required }
+        Self {
+            client: client.into(),
+            device_name: Some(device_name.into()),
+            control: ControlConnection::Required,
+            serves: None,
+        }
+    }
+
+    #[must_use]
+    pub fn serving(self, serves: Option<Serves>) -> Self {
+        Self { serves, ..self }
     }
 }
 
 impl From<&str> for Introduction {
     fn from(client: &str) -> Self {
-        Self { client: client.to_string(), device_name: None, control: ControlConnection::Required }
+        Self { client: client.to_string(), device_name: None, control: ControlConnection::Required, serves: None }
     }
 }
 

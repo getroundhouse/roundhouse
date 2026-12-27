@@ -151,6 +151,15 @@ impl LiveSession {
         if approval_id.is_project_change() {
             return self.decide_project(approval_id, decision).await;
         }
+        // Goes at client protocol 8. An earlier client can deny one, and only `ComputerAccess.decide` allows it.
+        if approval_id.is_for_computer() {
+            if !matches!(decision, Decision::Deny { .. }) {
+                let why = "Update Roundhouse on this device to allow this.";
+                return Err(ApiError::new(ErrorCode::Unsupported, why));
+            }
+            let denied = self.deny_computer_request(&approval_id).await;
+            return denied.map_err(|refusal| ApiError::new(ErrorCode::Conflict, refusal.to_string()));
+        }
         let gone = || ApiError::new(ErrorCode::Conflict, "the agent that asked has exited");
         let run = agent.ok_or_else(gone)?.run;
         let request = self.approval_request(&approval_id).await?;

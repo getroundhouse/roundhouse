@@ -47,6 +47,7 @@ impl<'a> BlockAround<'a> {
             server,
             proposal: None,
             directed: None,
+            on_computer: None,
             unheard_from: None,
         };
         if !collapsed && let ContentBlock::Call { id, call } = block {

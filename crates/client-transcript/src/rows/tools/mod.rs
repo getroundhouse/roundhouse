@@ -19,6 +19,7 @@ mod output;
 mod patch;
 mod preview;
 pub(super) mod proposal;
+mod remote_command;
 mod search;
 mod to_subagents;
 pub(super) mod typed;

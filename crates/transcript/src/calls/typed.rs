@@ -8,7 +8,7 @@ use protocol::capability::setup::ServerName;
 use serde_json::Value;
 
 use super::command::{Presentation, presentation};
-use super::{Browser, Looks, Other, agent, count, first_line, other, plain, subagents, web};
+use super::{Browser, Looks, Other, RemoteCommand, agent, count, first_line, other, plain, subagents, web};
 
 pub fn server(call: &Call) -> Option<&ServerName> {
     let Call::Mcp { server, .. } = call else { return None };
@@ -28,6 +28,9 @@ pub fn group_kind(call: &Call, background: bool, chunked: bool) -> Option<CallKi
             Presentation::Search { .. } => Some(CallKind::Search),
             Presentation::Command => command.described().is_none().then_some(CallKind::Command),
         };
+    }
+    if RemoteCommand::of::<()>(call, None).is_some() {
+        return None;
     }
     let description = if let Call::Subagent(start) = call {
         agent::description(start)

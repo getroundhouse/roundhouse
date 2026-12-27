@@ -26,7 +26,15 @@ pub(super) struct Scope {
 }
 
 fn app(id: &PageId) -> bool {
-    matches!(id, PageId::General | PageId::Voice | PageId::Notifications | PageId::Permissions | PageId::Updates)
+    matches!(
+        id,
+        PageId::General
+            | PageId::Voice
+            | PageId::Notifications
+            | PageId::Permissions
+            | PageId::ComputerAccess
+            | PageId::Updates
+    )
 }
 
 fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {

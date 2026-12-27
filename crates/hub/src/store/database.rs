@@ -31,6 +31,7 @@ pub struct Store {
     pub(super) clock: Clock,
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
     pub(super) sidebar_changes: tokio::sync::watch::Sender<()>,
+    pub(super) grant_changes: tokio::sync::watch::Sender<()>,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
     pub(super) durable: bool,
 }
@@ -100,6 +101,25 @@ pub struct Appended {
     /// What the follow of a start told, if the event settled the start's prompt.
     pub told: Judged,
     pub(crate) archive: Option<super::ArchiveAfterTurn>,
+}
+
+impl Appended {
+    pub(super) fn already_recorded(event: SessionEvent) -> Self {
+        Appended {
+            event,
+            duplicate: true,
+            dequeued: false,
+            by_the_person: false,
+            account: None,
+            untaken: None,
+            approvals: None,
+            subagents: Vec::new(),
+            question: None,
+            claims_taken_off: None,
+            told: Judged::default(),
+            archive: None,
+        }
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -309,6 +329,7 @@ impl Store {
             clock: Clock::system(),
             project_changes: tokio::sync::watch::Sender::new(()),
             sidebar_changes: tokio::sync::watch::Sender::new(()),
+            grant_changes: tokio::sync::watch::Sender::new(()),
             durable: true,
         })
     }

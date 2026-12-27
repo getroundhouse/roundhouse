@@ -17,6 +17,8 @@ mod messages;
 mod models;
 mod proposing;
 mod reads;
+#[cfg(unix)]
+mod remote_commands;
 mod review;
 mod sidebar;
 mod support;

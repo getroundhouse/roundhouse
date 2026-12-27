@@ -3,12 +3,13 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::capability::Control;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::Seq;
+use protocol::model::{ClientDevice, DeviceId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::{WorkerRequest, WorkerResponse};
 use tokio::sync::oneshot;
 
 use super::turns::Chat;
+use crate::hub::computers::tests::Desk;
 use crate::hub::stand_in_workers::{answering_first, answering_first_in_time};
 use crate::worker_link::Answer;
 
@@ -28,6 +29,70 @@ async fn a_chat_that_refuses_a_steer(dir: &std::path::Path) -> Chat {
         (sent.len() == 2).then_some(Ok(WorkerResponse::AfterTheTurn))
     });
     chat
+}
+
+fn studio() -> ClientDevice {
+    ClientDevice { id: "studio".into(), name: "Studio".into() }
+}
+
+fn laptop() -> ClientDevice {
+    ClientDevice { id: "laptop".into(), name: "Laptop".into() }
+}
+
+fn here(chat: &Chat) -> Vec<DeviceId> {
+    chat.hub.computers_offered(&chat.id).into_iter().filter(|found| found.here).map(|found| found.device.id).collect()
+}
+
+async fn working_on_the_studios_prompt(chat: &Chat) -> (Desk, Desk) {
+    let desks = (Desk::allowing(&chat.hub, "studio").await, Desk::allowing(&chat.hub, "laptop").await);
+    let (work, _) =
+        chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("work here"), Some(studio())).await.unwrap();
+    assert_eq!(chat.given(1).await, [work]);
+    chat.says([EventBody::PromptTaken { prompt: work }]).await;
+    assert_eq!(here(chat), [studio().id]);
+    desks
+}
+
+#[tokio::test]
+async fn a_deferred_steer_changes_here_only_when_the_agent_takes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let chat = a_chat_that_refuses_a_steer(dir.path()).await;
+    let _desks = working_on_the_studios_prompt(&chat).await;
+
+    let next = Prompt::new("next");
+    chat.hub.session_queue(chat.id.clone(), "q".into(), next.clone(), Some(&laptop())).await.unwrap();
+    chat.hub.session_queue(chat.id.clone(), "q".into(), next, Some(&studio())).await.unwrap();
+    chat.hub.session_send_queued(chat.id.clone(), "q".into()).await.unwrap();
+    chat.caught_up().await;
+    let next = chat.given(2).await[1];
+    assert_eq!(here(&chat), [studio().id]);
+    let (later, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("later"), None).await.unwrap();
+    chat.caught_up().await;
+    chat.finishes(None, TurnOutcome::Success).await;
+    assert_eq!(&chat.given(4).await[1..], [next, next, later]);
+
+    assert_eq!(here(&chat), [studio().id]);
+    chat.says([EventBody::PromptTaken { prompt: next }]).await;
+    assert_eq!(here(&chat), [laptop().id]);
+    chat.says([EventBody::PromptTaken { prompt: later }]).await;
+    assert!(here(&chat).is_empty());
+}
+
+#[tokio::test]
+async fn a_dropped_steer_from_another_computer_never_changes_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let chat = Chat::idle(dir.path()).await;
+    let _desks = working_on_the_studios_prompt(&chat).await;
+
+    let (prompt, _) =
+        chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("next"), Some(laptop())).await.unwrap();
+    assert_eq!(chat.given(2).await[1], prompt);
+    assert_eq!(here(&chat), [studio().id]);
+    chat.says([EventBody::PromptDropped { prompt }]).await;
+
+    assert_eq!(here(&chat), [studio().id]);
+    chat.says([EventBody::PromptTaken { prompt }]).await;
+    assert_eq!(here(&chat), [studio().id], "a late report cannot undo a drop");
 }
 
 #[tokio::test]

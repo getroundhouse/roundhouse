@@ -18,10 +18,10 @@ pub(crate) enum Asks {
 }
 
 impl Asks {
-    /// A plan or image request has controls in the transcript. With no claims yet,
+    /// A plan, an image or a computer's request has controls in the transcript. With no claims yet,
     /// assume the run takes words, as Claude’s runs do.
     pub(crate) fn of(body: &Body, claims: Option<&Capabilities>) -> Option<Self> {
-        if crate::rows::image_request(body) {
+        if crate::rows::image_request(body) || crate::rows::computer::is_request(body) {
             return None;
         }
         let approval = Approval::of_item(body)?.into_owned();

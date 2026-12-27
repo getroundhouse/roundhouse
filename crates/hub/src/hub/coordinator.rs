@@ -127,6 +127,7 @@ pub struct Hub {
     pub(super) allows_asked_in_full_access: AtomicBool,
     /// As the settings say, which a chat's worker asks before each use of an app.
     pub(super) computer_on: AtomicBool,
+    pub(super) computers: super::computers::Computers,
     pub(super) codex_apps_on: AtomicBool,
     pub(super) local_project_github: AtomicBool,
     pub(super) configuring: Mutex<()>,

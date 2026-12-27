@@ -2487,6 +2487,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-host"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "dunce",
+ "parking_lot 0.12.5",
+ "process",
+ "protocol",
+ "rrpc",
+ "rrpc-jobs",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "waiting",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3204,6 +3222,7 @@ dependencies = [
  "client-endpoint",
  "computer",
  "computer-helper-standin",
+ "computer-host",
  "connection-iroh",
  "connection-rpc",
  "daemon-for-tests",
@@ -3480,6 +3499,7 @@ dependencies = [
  "client-transcript",
  "client-ui",
  "code-view",
+ "computer-host",
  "conversation",
  "daemon-for-tests",
  "desktop",
@@ -6474,9 +6494,11 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
+ "computer-host",
  "connection-iroh",
  "connection-rpc",
  "diagnostics",
+ "dunce",
  "environment-printer",
  "fastrand",
  "fetching",

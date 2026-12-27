@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::computer::CommandToolName;
 use protocol::event::diagnostic::LoginError;
 use protocol::model::SessionId;
 use protocol::rpc::Retry;
@@ -69,7 +70,7 @@ pub(super) struct Waiting {
     files: Option<ToolCall>,
 }
 
-struct ToolCall {
+pub(super) struct ToolCall {
     worktree: PathBuf,
     reading: bool,
 }
@@ -158,7 +159,7 @@ impl Asks {
     }
 
     /// Sending counts as waiting, since the way to the hub is shared with everything the agents say.
-    async fn reply_to(
+    pub(super) async fn reply_to(
         &self,
         session_id: SessionId,
         ask: WorkerAsk,
@@ -263,9 +264,7 @@ impl Asks {
                 if waiting.operation_id.is_some() {
                     return !durable;
                 }
-                waiting.ask.retry() == Retry::Never
-                    // A fresh hub cannot tell whether the previous one already clicked.
-                    || matches!(&waiting.ask, WorkerAsk::Browser(action) if action.tool.changes())
+                waiting.ask.retry() == Retry::Never || only_once(&waiting.ask)
             }) {
                 let _ = waiting.answered.send(Err(Unheard::Uncertain));
             }
@@ -290,6 +289,12 @@ impl Asks {
     pub(crate) fn close(&self) {
         self.pending.lock().take();
     }
+}
+
+/// Whether it changes something outside the hub, which a fresh hub can't tell whether the last one already did.
+fn only_once(ask: &WorkerAsk) -> bool {
+    matches!(ask, WorkerAsk::Browser(action) if action.tool.changes())
+        || matches!(ask, WorkerAsk::ForwardMcp(request) if request.calls(CommandToolName::Run.name()))
 }
 
 fn read<A: Ask>(reply: AskReply) -> Result<A::Answer, ApiError> {

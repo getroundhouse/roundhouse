@@ -173,8 +173,8 @@ fn an_approvals_card_is_open_as_the_record_says_whatever_is_loaded_after_it() {
     ];
     let recorded = |open| Model { approvals: RecordedApprovals { open, through: Seq::new(3) }, ..Model::default() };
 
-    assert!(!Around::at(&with_a_gap, &recorded(Vec::new()), Seq::new(1)).approval_open, "none open");
-    assert!(Around::at(&with_a_gap, &recorded(open), Seq::new(1)).approval_open);
+    assert!(!Around::at(&with_a_gap, &recorded(Vec::new()), Seq::new(1)).approval_open(), "none open");
+    assert!(Around::at(&with_a_gap, &recorded(open), Seq::new(1)).approval_open());
 }
 
 #[test]

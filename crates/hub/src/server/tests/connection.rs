@@ -138,6 +138,7 @@ pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Se
         limits: Limits::default(),
         activity: client.reports.clone(),
         paired: None,
+        link: None,
         #[cfg(feature = "testing")]
         pause: None,
     };

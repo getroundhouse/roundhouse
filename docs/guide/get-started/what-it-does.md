@@ -9,6 +9,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Setup makes each worktree runnable.** It copies the ignored files a new worktree needs, such as `.env`, and runs the repository's setup script. See [Set up your repository](set-up-your-repository.md).
 - **Agents can work together.** Ask one to start a workspace or chat, follow the work and answer questions along the way. See [Agents working together](../concepts/orchestration.md).
 - **Agents work with full access, or plan first.** An agent doesn't stop to ask before each step. In plan mode it works out a plan, and asks before it changes anything. See [Full access and plan mode](../concepts/full-access-and-plan-mode.md).
+- **One chat can [run commands on your other computers](../guides/computer-access.md).** You can approve one command or allow the chat to run more on that computer.
 - **A prompt can carry files.** Paste a screenshot, or drop up to ten files on the composer.
 - **Choose the model for each task.** On desktop, [choose a level or a specific model](../guides/choose-a-model.md) for a new workspace or your next prompt.
 - **Titles are written for you.** A small model titles each workspace and chat from its first prompt, so it costs your agent no context.

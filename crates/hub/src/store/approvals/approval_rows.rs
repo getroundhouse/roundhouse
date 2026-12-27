@@ -46,6 +46,13 @@ fn open_on(conn: &Connection, id: &SessionId) -> Result<Vec<OpenApproval>, Store
 }
 
 impl Store {
+    pub(crate) fn sessions_with_approvals(&self) -> Result<Vec<SessionId>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare("SELECT id FROM chats WHERE open_approvals <> '[]'")?;
+        let ids = statement.query_map([], OneValue::read::<String>)?;
+        Ok(ids.map(|id| id.map(SessionId::from)).collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Oldest first.
     pub fn open_approvals(&self, session_id: &SessionId) -> Result<Vec<ApprovalId>, StoreError> {
         let open = open_on(&lock(&self.reader), session_id)?;
@@ -73,6 +80,14 @@ pub(in super::super) fn request_on(
 impl Store {
     pub fn approval_request(&self, session: &SessionId, approval: &ApprovalId) -> Result<Option<Request>, StoreError> {
         request_on(&lock(&self.reader), session, approval)
+    }
+
+    /// Whether a person answered it, rather than it being withdrawn or still waiting.
+    pub(crate) fn approval_was_decided(&self, session: &SessionId, approval: &ApprovalId) -> Result<bool, StoreError> {
+        let answered = "SELECT 1 FROM events WHERE session_id = ? AND kind = 'approval_resolved'
+             AND json_extract(body, '$.approval_id') = ? AND json_extract(body, '$.decision') IS NOT NULL";
+        let conn = lock(&self.reader);
+        Ok(conn.prepare_cached(answered)?.exists(params![session.as_str(), approval.as_str()])?)
     }
 
     /// Only the latest request can still be waiting. Its answer must follow it, even if another run

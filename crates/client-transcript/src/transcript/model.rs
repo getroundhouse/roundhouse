@@ -41,6 +41,7 @@ pub(crate) struct Model {
     /// This connection refused the fresh retry method as unsupported.
     pub fresh_unavailable: bool,
     pub approvals: RecordedApprovals,
+    pub(crate) computers: super::computer::ComputerRequests,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
     /// The row of each subagent's call, so the row is measured again when its record changes. A call's row is measured
@@ -111,6 +112,7 @@ impl Model {
             retrying_fresh: None,
             fresh_unavailable: false,
             approvals: RecordedApprovals::default(),
+            computers: super::computer::ComputerRequests::default(),
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),
             proposals: HashMap::new(),

@@ -6,12 +6,13 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Fetch, NotebookEdit, Patch, StartSubagent};
 use protocol::client::reader::Item;
 use protocol::event::ContentBlock;
+use protocol::short_text::nothing_hidden;
 use serde_json::Value;
 
 use crate::calls::command::{self, Presentation};
 use crate::calls::files::{self, Read};
 use crate::calls::lines::{Section, rows_text, shown_text};
-use crate::calls::{self, Browser, Found, Other, Outcome, Prepared, agent, typed};
+use crate::calls::{self, Browser, Found, Other, Outcome, Prepared, RemoteCommand, agent, typed};
 use crate::output::{Control, Output, output_text, shown};
 use crate::reading::Emit;
 use crate::{Fold, Part, chunked, visible_call};
@@ -75,6 +76,7 @@ fn call(tool: &Call, item: &Item, answer: Option<&Answer>, emit: &mut Emit<'_>) 
             emit(Part::Title, &[], &browser.line(output()), false);
             opened(input, answer, emit);
         }
+        Call::Mcp { .. } if let Some(command) = RemoteCommand::of(tool, answer) => remote_command(&command, emit),
         Call::Advisor => {
             failure(answer, emit);
             if let Some(advice) = answer.and_then(Answer::advice) {
@@ -107,6 +109,13 @@ fn call(tool: &Call, item: &Item, answer: Option<&Answer>, emit: &mut Emit<'_>) 
             details(answer, emit);
         }
         Call::Questions | Call::Plan | Call::Todos(_) => {}
+    }
+}
+
+fn remote_command(command: &RemoteCommand<'_>, emit: &mut Emit<'_>) {
+    emit(Part::Command, OPEN, &nothing_hidden(command.command()), false);
+    if let Some(printed) = command.output().filter(|printed| !printed.trim().is_empty()) {
+        emit(Part::Output, OPEN, &output_text(&printed), false);
     }
 }
 

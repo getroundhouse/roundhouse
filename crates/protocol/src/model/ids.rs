@@ -154,6 +154,7 @@ impl ProviderName {
 }
 
 impl ApprovalId {
+    const COMPUTER: &'static str = "computer-";
     const PROJECT_CHANGE: &'static str = "project-change-";
 
     /// The hub alone issues these requests and holds the change until the person answers.
@@ -163,5 +164,19 @@ impl ApprovalId {
 
     pub fn is_project_change(&self) -> bool {
         self.0.starts_with(Self::PROJECT_CHANGE)
+    }
+
+    /// The hub alone issues these too, before it runs a command for an agent.
+    pub fn for_computer(id: &str) -> Self {
+        Self(format!("{}{id}", Self::COMPUTER))
+    }
+
+    pub fn is_for_computer(&self) -> bool {
+        self.0.starts_with(Self::COMPUTER)
+    }
+
+    /// No agent can open or settle a request the hub makes.
+    pub fn is_the_hubs(&self) -> bool {
+        self.is_project_change() || self.is_for_computer()
     }
 }

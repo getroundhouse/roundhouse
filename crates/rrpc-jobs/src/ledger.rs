@@ -200,6 +200,15 @@ impl<K: JobKind> Ledger<K> {
         Ok(resume)
     }
 
+    /// Drop a completed job early, as a service does to stay within its memory limit. An active job stays.
+    pub fn retire(&mut self, job: Job<K>) -> bool {
+        let done = self.0.runs.get(&job.id).is_some_and(|r| !r.phase.active());
+        if done {
+            self.0.runs.remove(&job.id);
+        }
+        done
+    }
+
     /// Return expired jobs so the service can retire their output and private state.
     pub fn expire(&mut self, now_ms: u64) -> Vec<Job<K>> {
         let mut expired = Vec::new();
@@ -281,6 +290,21 @@ mod tests {
         assert!(ledger.lookup(&job.run()).is_ok());
         ledger.expire(900_100);
         assert!(matches!(ledger.lookup(&job.run()), Err(Error::Unavailable)));
+    }
+
+    #[test]
+    fn a_completed_job_can_be_dropped_early_but_an_active_one_cannot() {
+        let mut ledger = Ledger::<Print>::default();
+        let job = Job::from_id([6; 16]);
+        let start = Start { job, exclusive: None, deadline_ms: 1000, recovery: Recovery::MarkLost };
+        assert!(matches!(ledger.admit(start, 0), Ok(Admission::Started(_))));
+
+        assert!(!ledger.retire(job));
+        ledger.finish(job, 42, 1).unwrap();
+        assert!(ledger.retire(job));
+
+        assert!(matches!(ledger.lookup(&job.run()), Err(Error::Unavailable)));
+        assert!(!ledger.retire(job));
     }
 
     #[test]

@@ -20,6 +20,7 @@ pub mod checksum;
 pub mod client;
 mod client_key_files;
 pub mod client_to_hub;
+pub mod computer;
 pub mod dialing;
 pub mod event;
 pub mod find;

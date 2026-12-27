@@ -41,6 +41,7 @@ impl Transcript {
             selection: self.selection.clone(),
             moving: self.moving.clone(),
             goal: self.goal.clone(),
+            hub: self.hub.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
         let list = self.list.clone();
@@ -89,6 +90,7 @@ impl Render for Transcript {
                 goal.after_draw(&list, cx);
             }
             model.borrow().questions.after_draw(&list, recorded, cx);
+            model.borrow().computers.after_draw(&list, cx);
             let _ = this.update(cx, Self::read_visible);
         });
         let chat = self.with_diagnostics(chat, window, cx);

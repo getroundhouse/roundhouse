@@ -48,6 +48,7 @@ impl Transcript {
             self.remeasure(seq, cx);
         }
         self.follow_question(cx);
+        self.follow_computer_requests(cx);
     }
 
     /// The transcript draws a question only once it's no longer waiting, so each row a question leaves changes height.

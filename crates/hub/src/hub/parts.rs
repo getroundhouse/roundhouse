@@ -145,6 +145,7 @@ impl Hub {
             awake: Arc::new(Awake::default()),
             allows_asked_in_full_access: AtomicBool::new(false),
             computer_on: AtomicBool::new(false),
+            computers: super::computers::Computers::default(),
             codex_apps_on: AtomicBool::new(false),
             local_project_github: AtomicBool::new(false),
             configuring: Mutex::new(()),

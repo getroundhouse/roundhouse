@@ -48,7 +48,7 @@ pub(crate) fn direct_source_six(hub: &TestHub) -> (ClientDir, HubSource) {
 }
 
 /// As [`direct_source`], whose app dials `hub` as `key`, so it's on the device `key` names.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (ClientDir, HubSource) {
     let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector_with_seven_as(key)))

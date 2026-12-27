@@ -1,7 +1,9 @@
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use protocol::capability::calls::CallOutput;
+use protocol::computer::CommandTold;
 use protocol::event::{Denied, FileChange, Hunk};
 
 use super::{Failure, McpOutput, first_line, in_the_background, returned, typed};
@@ -10,6 +12,8 @@ use super::{Failure, McpOutput, first_line, in_the_background, returned, typed};
 pub struct Prepared<'a> {
     pub source: Cow<'a, CallOutput>,
     text: Text<'a>,
+    /// Read at most once, since it can hold all a command printed.
+    told: OnceCell<Option<CommandTold>>,
 }
 
 enum Text<'a> {
@@ -34,11 +38,11 @@ impl<'a> Prepared<'a> {
             Cow::Borrowed(output) => Text::Plain(typed::text(output)),
             Cow::Owned(output) => Text::Plain(Cow::Owned(typed::output(output))),
         };
-        Self { source, text }
+        Self { source, text, told: OnceCell::new() }
     }
 
     pub fn excerpt(output: &'a CallOutput, text: Cow<'a, str>) -> Self {
-        Self { source: Cow::Borrowed(output), text: Text::Excerpt(text) }
+        Self { source: Cow::Borrowed(output), text: Text::Excerpt(text), told: OnceCell::new() }
     }
 
     pub fn text(&self) -> &str {
@@ -46,6 +50,15 @@ impl<'a> Prepared<'a> {
             Text::Plain(text) | Text::Excerpt(text) => text,
             Text::Mcp(output) => output.text(),
         }
+    }
+
+    fn command_told(&self) -> Option<&CommandTold> {
+        let text = match &self.text {
+            // The structured value is the same again.
+            Text::Mcp(output) => output.blocks().next().map_or("", |(text, _)| text),
+            Text::Plain(text) | Text::Excerpt(text) => text,
+        };
+        self.told.get_or_init(|| serde_json::from_str(text).ok()).as_ref()
     }
 }
 
@@ -85,6 +98,11 @@ impl<'a, Image> Answer<'a, Image> {
 
     pub fn mcp(&self) -> Option<&McpOutput> {
         if let Text::Mcp(output) = &self.prepared.text { Some(output) } else { None }
+    }
+
+    /// Only for an answer to one of [`protocol::computer::CommandToolName`]'s tools.
+    pub(super) fn command_told(&self) -> Option<&CommandTold> {
+        self.prepared.command_told()
     }
 
     pub(crate) fn is_excerpt(&self) -> bool {

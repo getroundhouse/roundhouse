@@ -101,6 +101,7 @@ impl Store {
         // Whether or not it says it deleted, since a commit that fails can still have been written.
         lock(&self.finder).forget();
         self.sidebar_changes.send_replace(());
+        self.grant_changes.send_replace(());
         deleted
     }
 }

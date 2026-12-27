@@ -16,7 +16,7 @@ const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" } else { "T
 const STUDIO: &str = "Studio";
 
 /// With no address to dial, each hub shows in the switcher without connecting to anything.
-fn save_hubs(data_dir: &Path, names: &[&str]) {
+pub(crate) fn save_hubs(data_dir: &Path, names: &[&str]) {
     let hubs: Vec<_> = names
         .iter()
         .enumerate()
