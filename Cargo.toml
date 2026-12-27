@@ -26,6 +26,7 @@ members = [
     "crates/device-key",
     "crates/connection-iroh",
     "crates/connection-rpc",
+    "crates/public-address",
     "crates/hub-endpoint",
     "crates/worker-endpoint",
     "crates/worker",
@@ -48,6 +49,7 @@ members = [
     "apps/worker",
     "apps/cli",
     "apps/hub-launcher",
+    "apps/gateway",
     "apps/desktop",
     "apps/mobile-ios",
     "apps/microsandbox-provider",
@@ -137,6 +139,7 @@ default-members = [
     "crates/device-key",
     "crates/connection-iroh",
     "crates/connection-rpc",
+    "crates/public-address",
     "crates/hub-endpoint",
     "crates/worker-endpoint",
     "crates/worker",
@@ -159,6 +162,7 @@ default-members = [
     "apps/worker",
     "apps/cli",
     "apps/hub-launcher",
+    "apps/gateway",
     "crates/terminal-state",
     "crates/dictation",
     "crates/model-asr-nemotron",
@@ -247,6 +251,7 @@ client-endpoint = { path = "crates/client-endpoint" }
 device-key = { path = "crates/device-key" }
 connection-iroh = { path = "crates/connection-iroh" }
 connection-rpc = { path = "crates/connection-rpc" }
+public-address = { path = "crates/public-address" }
 hub-endpoint = { path = "crates/hub-endpoint" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
@@ -329,6 +334,8 @@ clap = { version = "4.6.10", features = ["derive"] }
 claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
+data-encoding = "2.11.1"
+data-encoding-macro = "0.1.21"
 duckdb = { version = "1.20001.0", default-features = false, features = ["bundled", "appender-arrow"] }
 dunce = "1.0.5"
 fastrand = "2.5.0"
@@ -340,6 +347,7 @@ windows-native-keyring-store = { version = "1.1.0", default-features = false }
 zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust"] }
 iroh = { version = "1.7.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
+iroh-base = { version = "1.7.0", default-features = false, features = ["key"] }
 iroh-relay = { version = "1.7.0", default-features = false }
 # Our copy, as `third_party/README.md` says.
 cua-driver-contract = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-contract" }

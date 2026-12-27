@@ -27,7 +27,7 @@ impl BindEndpoint for TestBinder {
                 sockets: BindSockets::Loopback(0),
                 relay: RelayMode::Disabled,
                 alpns: vec![b"test".to_vec()],
-                silent_within: None,
+                transport: None,
                 portmapper: false,
             })
             .await
@@ -86,7 +86,7 @@ async fn cancelled_accept_during_rebind_leaves_listener_recoverable() {
         sockets: BindSockets::Loopback(0),
         relay: RelayMode::Disabled,
         alpns: Vec::new(),
-        silent_within: None,
+        transport: None,
         portmapper: false,
     })
     .await

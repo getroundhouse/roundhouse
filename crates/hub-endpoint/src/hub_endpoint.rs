@@ -334,7 +334,7 @@ async fn bind(
         Some(urls) => (urls.mode(), BindSockets::DualStack(port), true),
         None => (RelayMode::Disabled, BindSockets::Loopback(port), false),
     };
-    let spec = EndpointSpec { key: key.clone(), sockets, relay, alpns, silent_within: None, portmapper };
+    let spec = EndpointSpec { key: key.clone(), sockets, relay, alpns, transport: None, portmapper };
     let bound = match offers.clients {
         Some(clients) => binder.bind_with_hooks(spec, client_list::OnTheList::new(&clients.list)).await?,
         None => binder.bind(spec).await?,

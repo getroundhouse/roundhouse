@@ -72,6 +72,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "daemon",
         "worker-app",
         "cli",
+        "gateway",
     ];
     for package in non_ui {
         let gpui: Vec<_> =
@@ -120,6 +121,7 @@ fn check_hub_and_worker(graph: &Graph<'_>, violations: &mut Vec<String>) {
         ("daemon", &["worker", "worker-app"][..]),
         ("worker-app", &["hub", "hub-telemetry", "daemon", "cli", "duckdb", "libduckdb-sys"]),
         ("worker", &["hub", "hub-telemetry"]),
+        ("gateway", &["hub", "worker", "client-core"]),
     ] {
         let closure = graph.runtime_closure(package);
         for name in banned {

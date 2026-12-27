@@ -1,0 +1,39 @@
+[package]
+name = "gateway"
+description = "Carries HTTPS from the internet to the hub named in each connection, without decrypting it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "roundhouse-gateway"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+connection-iroh.workspace = true
+parking_lot.workspace = true
+process = { workspace = true, features = ["runtime"] }
+public-address.workspace = true
+release-guard.workspace = true
+rustls.workspace = true
+telemetry-sdk.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+iroh.workspace = true
+iroh-relay = { workspace = true, features = ["server"] }
+process = { workspace = true, features = ["testing"] }
+rcgen.workspace = true
+serde_json.workspace = true
+telemetry-sdk = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tokio-rustls.workspace = true
+waiting.workspace = true
+
+[lints]
+workspace = true

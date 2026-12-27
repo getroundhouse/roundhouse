@@ -12,7 +12,7 @@ async fn bind_loopback() -> Endpoint {
         sockets: BindSockets::Loopback(0),
         relay: RelayMode::Disabled,
         alpns: Vec::new(),
-        silent_within: None,
+        transport: None,
         portmapper: false,
     };
     Endpoint::bind(build_spec(spec).unwrap()).await.unwrap()

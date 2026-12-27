@@ -57,7 +57,7 @@ impl PairedEndpoint {
             sockets,
             relay: RelayMode::Custom(relays),
             alpns: Vec::new(),
-            silent_within: None,
+            transport: None,
             portmapper: false,
         };
         let (dialer, searches) = shared_key(spec, attach_lookup);
@@ -204,7 +204,7 @@ mod tests {
                     sockets: BindSockets::Loopback(0),
                     relay: RelayMode::Disabled,
                     alpns: vec![self.alpn.clone()],
-                    silent_within: None,
+                    transport: None,
                     portmapper: false,
                 })
                 .await
