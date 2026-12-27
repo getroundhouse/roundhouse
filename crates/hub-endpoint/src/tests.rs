@@ -229,6 +229,25 @@ async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     assert_eq!(accepted, client.key());
 }
 
+#[tokio::test]
+async fn a_closing_hubs_address_file_is_gone_before_its_clients_connections_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_admitting_clients(dir.path()).await;
+    let address = dir.path().join("address.json");
+    hub.write_address_to(address.clone()).await.unwrap();
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+    client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
+    let (dialed, _accepted) = tokio::join!(client.dial(&address), async { hub.accept().await.unwrap().await.unwrap() });
+    let connection = dialed.unwrap().connection;
+
+    let ((), left_behind) = tokio::join!(hub.close(), async {
+        waiting::task::for_signal("the client's connection to close", connection.closed()).await;
+        address.exists()
+    });
+
+    assert!(!left_behind, "a client that dials again would dial an endpoint that's closed");
+}
+
 #[test]
 fn listing_a_client_doesnt_recreate_a_missing_hub_directory() {
     let dir = tempfile::tempdir().unwrap();

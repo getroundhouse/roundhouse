@@ -113,6 +113,15 @@ impl HubHooks {
     fn set_address_file(&self, file: PathBuf) {
         *self.address_file.lock() = Some(file);
     }
+
+    fn remove_address_file(&self) {
+        if let Some(file) = self.address_file.lock().take()
+            && let Err(e) = std::fs::remove_file(&file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            warn!(name: "endpoint.address_kept", error = %e, "Couldn't remove where the hub's loopback endpoint was");
+        }
+    }
 }
 
 impl OnListenerRebound for HubHooks {
@@ -237,7 +246,9 @@ impl HubEndpoint {
         self.listener.accept().await
     }
 
+    /// Removes the address file first, since a client whose connection closes dials again at once by that file.
     pub async fn close(&self) {
+        self.listener.hooks().remove_address_file();
         self.listener.close().await;
     }
 
