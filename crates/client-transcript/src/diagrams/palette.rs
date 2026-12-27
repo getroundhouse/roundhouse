@@ -1,11 +1,7 @@
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use gpui_kit::{App, Global, Hsla};
-use serde_json::{Map, Value, json};
-
-/// The chat's text's.
-const FONT_SIZE: &str = "14px";
+use gpui_kit::{App, Global, Hsla, rgb};
+use serde_json::{Value, json};
 
 struct Kept {
     colors: look::Colors,
@@ -17,8 +13,12 @@ impl Global for Kept {}
 /// Part of what a diagram's picture is kept by, so a diagram is drawn again when the app's colours change.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Palette {
-    colors: Arc<[(Cow<'static, str>, String)]>,
+    /// Merman's theme, but for its font, which is found off the app's thread.
+    theme: Arc<Value>,
+    /// JSON's and YAML's colours, which are drawn without the theme.
+    json: Arc<Value>,
     pub(super) pane: Hsla,
+    pub(super) flow: Hsla,
 }
 
 impl Palette {
@@ -35,131 +35,89 @@ impl Palette {
     }
 
     pub(super) fn from(colors: &look::Colors) -> Self {
-        let roles = parts(colors).into_iter().chain(charts(colors));
-        let roles = roles.map(|(name, color)| (Cow::Borrowed(name), look::hex(color)));
-        let scales = scales(colors.brand).map(|(name, color)| (Cow::Owned(name), look::hex(color)));
-        Self { colors: roles.chain(scales).collect(), pane: colors.pane }
-    }
-
-    /// The diagram's settings, with its labels as plain text rather than HTML, which only a browser draws.
-    pub(super) fn config(&self, family: &str) -> Value {
-        let dark = self.pane.l < 0.5;
-        let mut variables: Map<String, Value> =
-            self.colors.iter().map(|(name, color)| (name.to_string(), Value::from(color.as_str()))).collect();
-        variables.insert("darkMode".into(), Value::Bool(dark));
-        variables.insert("fontFamily".into(), family.into());
-        variables.insert("fontSize".into(), FONT_SIZE.into());
-        // The dark theme's is a pale glow round each box, which the app draws nothing like.
-        variables.insert("dropShadow".into(), "none".into());
-        json!({
-            "theme": "base",
-            "darkMode": dark,
-            "fontFamily": family,
-            "fontSize": FONT_SIZE,
-            "htmlLabels": false,
-            "flowchart": { "htmlLabels": false },
-            "themeVariables": variables,
-            // A diagram can't pick its own layout, since one that names a layout merman isn't built with, such as
-            // `elk`, isn't drawn at all.
-            "secure": ["layout"],
-        })
-    }
-}
-
-fn parts(colors: &look::Colors) -> [(&'static str, Hsla); 35] {
-    [
-        ("background", colors.pane),
-        ("primaryColor", colors.raised),
-        ("primaryTextColor", colors.text),
-        ("primaryBorderColor", colors.control_edge),
-        ("secondaryColor", colors.inset),
-        ("secondaryTextColor", colors.text),
-        ("secondaryBorderColor", colors.control_edge),
-        ("tertiaryColor", colors.sidebar),
-        ("tertiaryTextColor", colors.text),
-        ("tertiaryBorderColor", colors.edge),
-        ("mainBkg", colors.raised),
-        ("nodeBorder", colors.control_edge),
-        ("clusterBkg", colors.inset),
-        ("clusterBorder", colors.edge),
-        ("lineColor", colors.text_muted),
-        ("textColor", colors.text),
-        ("titleColor", colors.text),
-        ("edgeLabelBackground", colors.pane),
-        ("noteBkgColor", colors.prompt),
-        ("noteTextColor", colors.text),
-        ("noteBorderColor", colors.control_edge),
-        ("actorBkg", colors.raised),
-        ("actorBorder", colors.control_edge),
-        ("actorTextColor", colors.text),
-        ("actorLineColor", colors.text_faint),
-        ("signalColor", colors.text_muted),
-        ("signalTextColor", colors.text),
-        ("labelBoxBkgColor", colors.raised),
-        ("labelBoxBorderColor", colors.control_edge),
-        ("labelTextColor", colors.text),
-        ("loopTextColor", colors.text),
-        ("rowOdd", colors.raised),
-        ("rowEven", colors.inset),
-        ("attributeBackgroundColorOdd", colors.raised),
-        ("attributeBackgroundColorEven", colors.inset),
-    ]
-}
-
-fn charts(colors: &look::Colors) -> [(&'static str, Hsla); 28] {
-    [
-        ("sectionBkgColor", colors.inset),
-        ("altSectionBkgColor", colors.pane),
-        ("sectionBkgColor2", colors.sidebar),
-        ("gridColor", colors.edge),
-        ("todayLineColor", colors.brand),
-        ("taskBkgColor", colors.raised),
-        ("taskBorderColor", colors.control_edge),
-        ("taskTextColor", colors.text),
-        ("taskTextLightColor", colors.text),
-        ("taskTextDarkColor", colors.text),
-        ("taskTextOutsideColor", colors.text),
-        ("taskTextClickableColor", colors.link),
-        ("activeTaskBkgColor", colors.prompt),
-        ("activeTaskBorderColor", colors.brand),
-        ("doneTaskBkgColor", colors.inset),
-        ("doneTaskBorderColor", colors.edge),
-        ("critBkgColor", colors.raised),
-        ("critBorderColor", colors.error),
-        ("pieStrokeColor", colors.pane),
-        ("pieOuterStrokeColor", colors.edge),
-        ("pieTitleTextColor", colors.text),
-        ("pieSectionTextColor", colors.text),
-        ("pieLegendTextColor", colors.text),
-        ("commitLabelBackground", colors.raised),
-        ("commitLabelColor", colors.text),
-        ("tagLabelBackground", colors.raised),
-        ("tagLabelColor", colors.text),
-        ("tagLabelBorder", colors.control_edge),
-    ]
-}
-
-/// Mermaid's most.
-const IN_TURN: u16 = 12;
-
-/// Hues spread round from `brand`'s, each far from the one before, quiet enough for the app's light text over them as
-/// fills, and brighter as lines and edges.
-fn scales(brand: Hsla) -> impl Iterator<Item = (String, Hsla)> {
-    (0..IN_TURN).flat_map(move |place| {
-        let hue = (brand.h + f32::from(place * 150 % 360) / 360.0).fract();
-        let shade = |s: f32, l: f32| Hsla { h: hue, s, l, a: 1.0 };
-        let label = Hsla { h: hue, s: 0.2, l: 0.92, a: 1.0 };
-        let fill = shade(0.35, 0.3);
-        let mut named = vec![
-            (format!("cScale{place}"), fill),
-            (format!("cScalePeer{place}"), shade(0.45, 0.45)),
-            (format!("cScaleLabel{place}"), label),
-            (format!("pie{}", place + 1), shade(0.4, 0.4)),
-        ];
-        if place < 8 {
-            named.push((format!("git{place}"), shade(0.45, 0.5)));
-            named.push((format!("gitBranchLabel{place}"), label));
+        Self {
+            theme: Arc::new(theme(colors)),
+            json: Arc::new(for_json(colors)),
+            pane: colors.pane,
+            flow: colors.text_faint,
         }
-        named
+    }
+
+    pub(super) fn theme(&self, family: &str) -> Value {
+        let mut theme = Value::clone(&self.theme);
+        let fonts = [family, "sans-serif"];
+        theme["typography"] = json!({
+            "sans": fonts, "serif": fonts, "mono": fonts,
+            "body_family": "sans", "title_family": "sans", "code_family": "sans",
+            "base_size_px": 14, "title_weight": 600, "label_weight": 400,
+        });
+        theme
+    }
+
+    pub(super) fn json(&self) -> &Value {
+        &self.json
+    }
+}
+
+/// Series in turn, starting from the brand's copper, in an order that keeps neighbours apart for someone colour-blind.
+const SERIES: [u32; 12] = [
+    0xd0_8a5c, 0x40_78b0, 0x12_aea8, 0xab_556b, 0x68_ab6b, 0x85_71bd, 0x9b_7c19, 0xe0_9aa8, 0x8f_bbe6, 0xe3_c27a,
+    0x7f_d6cf, 0xb9_a9e6,
+];
+
+/// How much of its series' colour a box or a bar is filled with. Its edge has all of it.
+pub(super) const TINT: f32 = 0.34;
+
+fn theme(colors: &look::Colors) -> Value {
+    let hex = look::hex;
+    let over = |color: Hsla, a: f32| hex(colors.pane.blend(Hsla { a, ..color }));
+    let series = |a: f32| SERIES.map(|color| over(rgb(color).into(), a));
+    json!({
+        "schema_version": 2,
+        "id": "roundhouse",
+        "name": "Roundhouse",
+        "default_appearance": "dark",
+        "form": {
+            "density": "balanced", "radius": 6, "container_radius": 8, "stroke_width": 1, "connector_width": 1.25,
+            "edge_style": "curved", "marker_style": "filled", "edge_label_bg": "canvas", "elevation": "flat",
+            "chart": { "gridlines": true, "bar_radius": 4, "line_markers": true, "pie_gap_px": 2, "pie_opacity": 1.0 },
+        },
+        "appearances": { "dark": {
+            "seed": {
+                "canvas": hex(colors.pane), "surface": hex(colors.raised), "ink": hex(colors.text),
+                "accent": hex(colors.brand), "callout": over(colors.prompt, colors.prompt.a),
+                "success": hex(colors.done), "warn": hex(colors.warning), "danger": hex(colors.error),
+                "info": hex(colors.link),
+            },
+            "roles": {
+                "surface.node": hex(colors.raised), "surface.container": hex(colors.inset),
+                "stroke.border": hex(colors.control_edge), "stroke.connector": hex(colors.text_muted),
+                "stroke.guide": hex(colors.edge), "text.primary": hex(colors.text),
+                "text.muted": hex(colors.text_muted), "text.title": hex(colors.text), "text.callout": hex(colors.text),
+            },
+            "data": { "ink": series(1.0), "fill": series(TINT), "fill_ink": hex(colors.text) },
+        } },
+        "overrides": [
+            { "families": ["xychart"], "form": { "chart": { "bar_wireframe": true } } },
+            { "families": ["sankey"], "data": { "fill": series(1.0) } },
+            { "families": ["pie"], "data": { "fill": series(0.62) } },
+            { "families": ["quadrantChart"], "data": { "ink": vec![hex(colors.brand); 4] } },
+            { "families": ["gantt"], "data": { "fill": vec![hex(colors.raised); 4] },
+              "roles": { "status.info": over(colors.brand, 0.5), "status.danger": over(colors.error, 0.5) } },
+            { "families": ["gitGraph"], "form": { "connector_width": 3 },
+              "roles": { "surface.node": hex(colors.pane) } },
+            { "families": ["journey"], "roles": { "stroke.guide": hex(colors.text_faint) } },
+            { "families": ["treeView"],
+              "roles": { "surface.node": hex(colors.pane), "stroke.guide": hex(colors.text_faint) } },
+            { "families": ["treemap"], "typography": { "base_size_px": 18 } },
+        ],
+    })
+}
+
+fn for_json(colors: &look::Colors) -> Value {
+    json!({
+        "mainBkg": look::hex(colors.raised), "clusterBkg": look::hex(colors.inset),
+        "nodeBorder": look::hex(colors.control_edge), "textColor": look::hex(colors.text),
+        "lineColor": look::hex(colors.text_muted),
     })
 }
