@@ -106,6 +106,8 @@ fn theme(colors: &look::Colors) -> Value {
               "roles": { "status.info": over(colors.brand, 0.5), "status.danger": over(colors.error, 0.5) } },
             { "families": ["gitGraph"], "form": { "connector_width": 3 },
               "roles": { "surface.node": hex(colors.pane) } },
+            { "families": ["sequence"],
+              "roles": { "stroke.guide": hex(colors.pane.blend(look::Strength::XStrong.of(colors.text_faint))) } },
             { "families": ["journey"], "roles": { "stroke.guide": hex(colors.text_faint) } },
             { "families": ["treeView"],
               "roles": { "surface.node": hex(colors.pane), "stroke.guide": hex(colors.text_faint) } },
