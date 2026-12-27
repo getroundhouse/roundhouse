@@ -14,3 +14,4 @@ pub(crate) use standings::{ask_for_badges, ask_unless_allowed, fix, observe_in_a
 pub(crate) use system::{System, background_off, check_on_close, open_for_agents, open_login_items};
 #[cfg(any(test, feature = "testing"))]
 pub use system::{asked_for, opened_for, opened_for_agents, read_again, set_standing};
+pub(crate) use where_to_go::WhereToGo;

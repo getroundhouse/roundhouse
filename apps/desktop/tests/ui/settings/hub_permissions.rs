@@ -1,7 +1,8 @@
 #![cfg(test)]
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{ClipboardItem, TestAppContext};
 use protocol::client::machines::{MacHubStart, MacPermission, MacPermissions};
+use protocol::paths::MAC_SERVICE_LAUNCHER;
 use test_hub::TestHub;
 
 use super::open_settings;
@@ -33,8 +34,13 @@ fn where_to_go(ui: &mut Ui<'_>, id: &str) -> Option<String> {
 /// Only an app on a Mac has a hub on the same Mac, whose System Settings it can open.
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
-fn a_row_says_where_to_allow_it_until_coming_back_from_system_settings_finds_it_allowed(cx: &mut TestAppContext) {
+fn a_row_says_where_to_allow_it_and_soon_says_its_allowed_with_the_window_left_alone(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
     use desktop::{AgentPermission, ListedApp, Permission, Standing};
+
+    /// Longer than the app waits before it asks again.
+    const AGAIN: Duration = Duration::from_secs(4);
 
     let hub = TestHub::new();
     hub.update_hub_settings(|settings| settings.computer_on = Some(true));
@@ -71,8 +77,7 @@ fn a_row_says_where_to_allow_it_until_coming_back_from_system_settings_finds_it_
     );
 
     allowed.hold();
-    ui.send_to_back();
-    ui.bring_to_front();
+    ui.cx.executor().advance_clock(AGAIN);
     ui.wait("the hub to be asked again", |_| allowed.held() == 1);
     assert_eq!(says(&mut ui, FULL_DISK_ACCESS).as_deref(), Some("Off"), "the last answer stays until the next");
     allowed.let_go();
@@ -83,6 +88,12 @@ fn a_row_says_where_to_allow_it_until_coming_back_from_system_settings_finds_it_
         assert!(!ui.has(button(id)), "nothing is left to fix");
     }
     assert!(where_to_go(&mut ui, LOCAL_NETWORK).is_some() && ui.has(button(LOCAL_NETWORK)));
+
+    ui.click("settings-page-hub-general");
+    let asked = hub.asked().count(ASKED);
+    ui.cx.executor().advance_clock(AGAIN * 2);
+    ui.cx.run_until_parked();
+    assert_eq!(hub.asked().count(ASKED), asked, "nothing is asked once the page is left");
 }
 
 #[gpui_kit::test]
@@ -97,8 +108,14 @@ fn another_macs_rows_only_say_where_to_go_there(cx: &mut TestAppContext) {
 
     for id in [FULL_DISK_ACCESS, SCREEN_RECORDING, LOCAL_NETWORK] {
         let said = where_to_go(&mut ui, id).unwrap();
-        assert!(said.starts_with("On Mac Studio, go to ") && said.contains("Roundhouse Hub"), "{said}");
+        assert!(said.starts_with("On Mac Studio, go to "), "{said}");
         assert!(!ui.has(button(id)), "this app can't open System Settings there");
+    }
+    for id in [FULL_DISK_ACCESS, SCREEN_RECORDING] {
+        ui.cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
+        ui.click(format!("settings-permission-{id}-copy"));
+        let copied = ui.cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some(MAC_SERVICE_LAUNCHER));
     }
     assert_eq!(says(&mut ui, CONTROL_OTHER_APPS), None, "Computer use is off");
     assert_eq!(says(&mut ui, "background"), None, "the app doesn't start this hub");

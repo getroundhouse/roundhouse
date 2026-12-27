@@ -4,9 +4,10 @@ use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,
     Window, div,
 };
-use look::{Shaped as _, Typeset as _};
+use look::Typeset as _;
 use protocol::model::GithubUserCode;
 
+use super::super::copyable::copyable;
 use super::Drawing;
 use super::kept::Panel;
 use super::panel::{Closes, Framed, button, buttons, framed};
@@ -59,15 +60,7 @@ fn buttons_for(drawing: &Drawing<'_>, stands: &Stands<'_>, again: Option<String>
 
 fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    let code = h_flex()
-        .pl(look::Space::Medium)
-        .pr(look::Space::XSmall)
-        .py(look::Space::XSmall)
-        .gap(look::Space::Small)
-        .corners(look::Corner::Control)
-        .border(look::EDGE)
-        .border_color(colors.edge)
-        .bg(colors.inset)
+    let code = copyable(cx)
         .child(
             div()
                 .id("git-code")

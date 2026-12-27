@@ -1,4 +1,4 @@
-//! Read when the app opens, when its window comes in front and on each visit to Permissions.
+//! Read when the app opens, when its window comes in front and while a Permissions page shows.
 
 use std::collections::HashMap;
 
@@ -6,7 +6,7 @@ use gpui_kit::{App, Global, Subscription};
 
 use super::{Badges, Permission, Standing, system};
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 struct Standings(HashMap<Permission, Standing>);
 
 impl Global for Standings {}
@@ -29,10 +29,12 @@ pub(crate) fn read(cx: &mut App) {
     }
     let reading = system::read(cx);
     let task = cx.spawn(async move |cx| {
-        let read = reading.await;
+        let read = Standings(reading.await);
         cx.update(|cx| {
-            cx.set_global(Standings(read));
-            cx.refresh_windows();
+            if cx.try_global() != Some(&read) {
+                cx.set_global(read);
+                cx.refresh_windows();
+            }
         });
     });
     cx.set_global(Reading { _task: task });
