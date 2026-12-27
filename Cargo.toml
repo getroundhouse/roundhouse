@@ -50,6 +50,7 @@ members = [
     "apps/cli",
     "apps/hub-launcher",
     "apps/gateway",
+    "apps/certificate-function",
     "apps/desktop",
     "apps/mobile-ios",
     "apps/microsandbox-provider",
@@ -163,6 +164,7 @@ default-members = [
     "apps/cli",
     "apps/hub-launcher",
     "apps/gateway",
+    "apps/certificate-function",
     "crates/terminal-state",
     "crates/dictation",
     "crates/model-asr-nemotron",
@@ -325,6 +327,10 @@ stand-in-hub = { path = "tools/stand-ins/stand-in-hub", artifact = "bin" }
 
 anyhow = "1.0.105"
 async-trait = "0.1.92"
+aws-config = { version = "1.15.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
+aws-sdk-dynamodb = { version = "1.145.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-route53 = { version = "1.144.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 base64 = "0.23.1"
 block2 = "0.6.2"
 cargo-platform = "0.3.3"
@@ -345,6 +351,7 @@ apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 # Pure Rust encryption of the secret on the bus, which reaches no system library.
 zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust"] }
+instant-acme = { version = "0.8.6", default-features = false, features = ["aws-lc-rs", "hyper-rustls", "x509-parser"] }
 iroh = { version = "1.7.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
 iroh-base = { version = "1.7.0", default-features = false, features = ["key"] }
@@ -407,6 +414,7 @@ hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = "1.1.1"
 jsonschema = { version = "0.46.10", default-features = false }
+lambda_http = { version = "1.3.3", default-features = false, features = ["apigw_http"] }
 libc = "0.2.192"
 log = "0.4.35"
 mach2 = "0.8.1"

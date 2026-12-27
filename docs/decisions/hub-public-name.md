@@ -11,7 +11,7 @@ The gateway accepts TCP on port 443 and reads the hostname from the TLS handshak
 
 The certificate's private key never leaves the hub. CAA records refuse web challenges and other accounts, so breaking into the gateway isn't enough either.
 
-**Roundhouse keeps little.** DNS has the hub's addresses and iroh key until the name is turned off. To prevent abuse, it logs each connection's time, IP address, hub and amount of data for 7 days.
+**Roundhouse keeps little:** a hub's DNS records until the name is off, its last certificate order for good, and, to prevent abuse, each connection's time, IP address, hub and data used for 7 days.
 
 Hubs' names are on a different domain from the site, the relays and app updates. A block on hubs then leaves those working.
 

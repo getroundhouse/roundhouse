@@ -9,6 +9,10 @@ terraform {
   }
 
   required_providers {
+    acme = {
+      source  = "vancluever/acme"
+      version = "3.8.1"
+    }
     aws = {
       source  = "hashicorp/aws"
       version = "6.75.0"
@@ -28,6 +32,10 @@ terraform {
     sops = {
       source  = "carlpett/sops"
       version = "1.4.1"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "4.4.2"
     }
     vultr = {
       source  = "vultr/vultr"

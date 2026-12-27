@@ -1,15 +1,18 @@
 [package]
 name = "public-address"
-description = "What the gateway and a hub agree on about the hub's public address: its name, its DNS record and the ALPN."
+description = "What a hub, the gateway and the certificate function agree on about the hub's public address."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
 data-encoding.workspace = true
 data-encoding-macro.workspace = true
 iroh-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [lints]

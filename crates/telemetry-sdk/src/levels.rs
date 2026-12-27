@@ -5,6 +5,7 @@ pub(crate) const OURS: &[&str] = &[
     "agents",
     "agents_managed",
     "browser",
+    "certificate_function",
     "client_telemetry",
     "client_ui",
     "computer",
