@@ -401,7 +401,6 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50
 # Exact, since apps/microsandbox-provider/src/msb.rs pins the msb archives from the same release.
 microsandbox = { version = "=0.8.7", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
-simplecss = "0.2.2"
 svgtypes = "0.16.2"
 usvg = { version = "0.49.0", default-features = false, features = ["text"] }
 # 1.0.0 panics on some texts, as wooorm/markdown-rs#275 says, so each call into it, directly or through the kit's

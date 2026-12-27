@@ -69,8 +69,7 @@ merman = { workspace = true, features = [
     "diagram-xychart",
 ] }
 rustybuzz.workspace = true
-# Read a flowchart node's fill with the same CSS and colour parsers as usvg.
-simplecss.workspace = true
+# Reads the colours an agent gives a diagram as usvg does.
 svgtypes.workspace = true
 serde_json.workspace = true
 similar.workspace = true
