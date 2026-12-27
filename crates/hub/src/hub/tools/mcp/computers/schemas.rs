@@ -21,7 +21,7 @@ pub(in super::super) fn definitions() -> [Value; 4] {
         }),
         json!({
             "name":RUN, "title":"Run a command on a connected computer",
-            "description":"Run one shell command on a computer from list_computers, as the person using it. Use your own shell for anything in this workspace. The person has to allow it unless they already allowed commands there for this chat, so it can wait for them. This workspace's files aren't there. It takes no input, and ends after 30 minutes. Returns the result, or a command_id for get_computer_command if it needs longer.",
+            "description":"Run one shell command on a computer from list_computers, as the person using it. Use your own shell for anything in this workspace. The person has to allow it unless they already allowed commands there for this chat, so it can wait for them. This workspace's files aren't there. On macOS and Linux it runs in zsh if that's the person's login shell and in bash otherwise, with the environment their login shell sets up. If that's another shell, such as fish, run its functions and aliases with \"$SHELL\" -c. On Windows it runs in PowerShell. It takes no input, and ends after 30 minutes. Returns the result, or a command_id for get_computer_command if it needs longer.",
             "inputSchema":object(&["computer", "command", "reason"], json!({
                 "computer":{"type":"string","description":"The id from list_computers."},
                 "command":{"type":"string","description":"The exact command. The person sees all of it. Include no secrets."},
