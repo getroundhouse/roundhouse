@@ -14,7 +14,7 @@ fn loopback_spec(key: SecretKey, alpns: Vec<Vec<u8>>) -> EndpointSpec {
         sockets: BindSockets::Loopback(0),
         relay: RelayMode::Disabled,
         alpns,
-        silent_within: None,
+        transport: None,
         portmapper: false,
     }
 }

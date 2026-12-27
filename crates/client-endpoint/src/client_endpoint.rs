@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use connection_iroh::{
     BindSockets, Companion as IrohCompanion, Connection, DialOptions, Dialed as IrohDialed, Dialer, EndpointAddr,
-    EndpointSpec, RecvStream, RelayMode, SendStream, TransportError, address_file, direct_address, relay_url,
+    EndpointSpec, RecvStream, RelayMode, SendStream, TransportError, address_file, direct_address, no_relay_transport,
+    relay_url,
 };
 use protocol::dialing::{CLIENT_ALPN, ClientProtocol, HubAddress};
 
@@ -136,7 +137,7 @@ impl ClientEndpoint {
             sockets: BindSockets::Loopback(0),
             relay: RelayMode::Disabled,
             alpns: Vec::new(),
-            silent_within: Some(IDLE_WITHIN),
+            transport: Some(no_relay_transport(IDLE_WITHIN)?),
             portmapper: false,
         })
         .await?;

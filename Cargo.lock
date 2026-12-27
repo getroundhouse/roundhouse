@@ -4856,6 +4856,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "gateway"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "connection-iroh",
+ "iroh",
+ "iroh-relay",
+ "parking_lot 0.12.5",
+ "process",
+ "public-address",
+ "rcgen",
+ "release-guard",
+ "rustls",
+ "serde_json",
+ "telemetry-sdk",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "waiting",
+]
+
+[[package]]
 name = "generator"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12416,6 +12440,16 @@ dependencies = [
  "tokenizers",
  "tracing",
  "xn",
+]
+
+[[package]]
+name = "public-address"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "data-encoding-macro",
+ "iroh-base",
+ "thiserror 2.0.22",
 ]
 
 [[package]]

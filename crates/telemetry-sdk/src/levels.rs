@@ -14,6 +14,7 @@ pub(crate) const OURS: &[&str] = &[
     "device_key",
     "dictation",
     "dictation_ui",
+    "gateway",
     "github",
     "hub",
     "hub_endpoint",

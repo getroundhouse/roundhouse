@@ -17,7 +17,7 @@ Components emit each event once through `tracing`. Use OpenTelemetry's APIs dire
 | `info` | A milestone that explains later events |
 | `debug` | A frequent step or expected failure |
 
-Default to `info` for Roundhouse and `warn` for dependencies. `ROUNDHOUSE_LOG` overrides both.
+Default to `info` for Roundhouse and `warn` for dependencies. `ROUNDHOUSE_LOG` overrides both, except in the [gateway](../../apps/gateway/src/run.rs).
 
 ## What belongs in a chat
 

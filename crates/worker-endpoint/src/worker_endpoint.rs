@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use connection_iroh::{
     BindSockets, Connection, DialError as IrohDialError, DialOptions, Dialer, EndpointAddr, EndpointSpec, RecvStream,
-    RelayMode, SecretKey, SendStream, TransportError, direct_address, loopback_only, relay_url,
+    RelayMode, SecretKey, SendStream, TransportError, direct_address, loopback_only, no_relay_transport, relay_url,
 };
 use parking_lot::Mutex;
 use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
@@ -45,12 +45,12 @@ impl WorkerEndpoint {
     ) -> Result<Self, DialError> {
         let mut addr = direct_address(hub)?;
         let relay = hub.relay.as_deref().map(relay_url).transpose()?;
-        let (relay_mode, idle) = match &relay {
+        let (relay_mode, transport) = match &relay {
             Some(relay) => {
                 addr = addr.with_relay_url(relay.clone());
                 (RelayMode::Custom(relay.clone().into()), None)
             }
-            None => (RelayMode::Disabled, Some(silent_within)),
+            None => (RelayMode::Disabled, Some(no_relay_transport(silent_within)?)),
         };
         let sockets = if port.is_none() && external.is_none() && loopback_only(hub) {
             BindSockets::Loopback(0)
@@ -62,7 +62,7 @@ impl WorkerEndpoint {
             sockets,
             relay: relay_mode,
             alpns: Vec::new(),
-            silent_within: idle,
+            transport,
             portmapper: relay.is_some(),
         };
         let dialer = Dialer::bind(spec).await?;

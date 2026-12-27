@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use iroh::endpoint::{
     Builder, ConnectOptions, ConnectWithOptsError, ConnectingError, Connection, Endpoint as IrohEndpoint,
-    EndpointClosed, Incoming, PortmapperConfig, QuicConnectError, presets,
+    EndpointClosed, Incoming, PortmapperConfig, QuicConnectError, QuicTransportConfig, presets,
 };
 use iroh::{EndpointAddr, EndpointId, RelayMode, SecretKey, Watcher};
 use tokio::sync::watch;
@@ -42,7 +42,8 @@ pub struct EndpointSpec {
     pub sockets: BindSockets,
     pub relay: RelayMode,
     pub alpns: Vec<Vec<u8>>,
-    pub silent_within: Option<Duration>,
+    /// `None` for iroh's defaults.
+    pub transport: Option<QuicTransportConfig>,
     pub portmapper: bool,
 }
 
@@ -285,8 +286,8 @@ pub(crate) fn build_spec(spec: EndpointSpec) -> Result<Builder, TransportError> 
     if !spec.alpns.is_empty() {
         builder = builder.alpns(spec.alpns);
     }
-    if let Some(silent_within) = spec.silent_within {
-        builder = builder.transport_config(no_relay_transport(silent_within)?);
+    if let Some(transport) = spec.transport {
+        builder = builder.transport_config(transport);
     }
     let builder = match spec.sockets {
         BindSockets::Loopback(port) => {

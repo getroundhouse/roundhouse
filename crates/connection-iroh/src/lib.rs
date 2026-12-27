@@ -24,12 +24,12 @@ pub use error::TransportError;
 pub use frames::{read_frame, write_frame};
 pub use iroh::address_lookup::{self, AddressLookup};
 pub use iroh::endpoint::{
-    AfterHandshakeOutcome, Connection, ConnectionError, EndpointClosed, EndpointHooks, Incoming, Path, RecvStream,
-    SendStream, TransportErrorCode, VarInt,
+    AfterHandshakeOutcome, Connection, ConnectionError, EndpointClosed, EndpointHooks, Incoming, Path,
+    QuicTransportConfig, RecvStream, SendStream, TransportErrorCode, VarInt,
 };
 pub use iroh::{
     EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, RelayUrlParseError, SecretKey, TransportAddr,
-    Watcher,
+    Watcher, dns,
 };
 pub use listener::{BindEndpoint, EndpointBinder, LiveEndpoint, OnListenerRebound, RecoveringListener};
 pub use transport::{direct_address, loopback_only, no_relay_transport, relay_url, remote_key};

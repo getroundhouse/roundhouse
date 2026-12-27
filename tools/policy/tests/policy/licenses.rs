@@ -157,7 +157,7 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
 ///   `docs/decisions/onnxruntime-with-eigen.md` says.
 #[test]
 fn only_allowed_licenses_ship() {
-    for app in ["desktop", "worker-app", "daemon", "cli", "mobile-ios"] {
+    for app in ["desktop", "worker-app", "daemon", "cli", "mobile-ios", "gateway"] {
         let shipped = shipped_packages(metadata(), app);
         assert!(shipped.len() > 1, "{app} should have dependencies");
         let bad: BTreeMap<_, _> =
