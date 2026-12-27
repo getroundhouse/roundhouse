@@ -54,7 +54,7 @@ use message::render_block;
 use plan_card::plan_card;
 pub(crate) use prompt::{bubble, narrowed, outlined, prompt_row, sent_by};
 pub(crate) use reroute::line as reroute_line;
-pub(crate) use retry::RESTARTED;
+pub(crate) use retry::REBUILT;
 pub use retry::{RetryContext, RetryControls, fresh_context, retry_controls};
 #[cfg(any(test, feature = "testing"))]
 pub(crate) use shown::of_row as found_in_row;

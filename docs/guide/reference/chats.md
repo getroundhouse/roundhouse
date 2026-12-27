@@ -23,7 +23,7 @@ A finished turn ends with how long it took and when it ended, such as `1m, 48s Â
 
 When Claude or Codex ends a turn because a request to the model failed, a red card explains why in the CLI's words. If the CLI reports when a limit resets, the card shows that too. `Retry` asks the agent to carry on in its saved conversation using the model now selected. If you hit one model's limit, choose another model, then click `Retry`.
 
-The arrow beside `Retry` offers [Retry with fresh context](../guides/restart-with-fresh-context.md). It asks the same agent to continue immediately in a new conversation, with recent history from the chat. The controls disappear once you send anything.
+The arrow beside `Retry` offers [Rebuild context and retry](../guides/rebuild-context-and-retry.md). It asks the same agent to continue immediately in a new conversation, with recent history from the chat. The controls disappear once you send anything.
 
 ![A turn that failed on a usage limit, with Retry](../../spec/screens/request-failed.png)
 

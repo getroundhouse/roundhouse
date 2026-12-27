@@ -8,7 +8,7 @@ A chat has an outline at its right: a short tick for each prompt, top to bottom,
 
 - **Rest the pointer on the ticks** for a numbered list of the prompts, with up to two lines of each.
 - **Click a prompt** to put it at the bottom of the chat, with what came before it above.
-- **A dot marks each compaction** and each retry with fresh context, in its place among the ticks.
+- **A dot marks each compaction** and each retry that rebuilds context, in its place among the ticks.
 - **A hollow tick marks a prompt from another chat,** matching its outlined bubble. In the list it stays numbered, with `From` and that chat's chip above the preview.
 - **Follow updates, answered questions and proposal replies don't appear in the outline.**
 - **It has every prompt, however long the chat,** including those too far back for the app to have loaded.
@@ -67,7 +67,7 @@ Right-clicking a tab also marks its chat read, or unread again.
 
 While the chat's agent is running, the same menu has **Restart agent**. It stops the agent's CLI and starts it again on the same conversation, which then has the project's MCP servers as they are now, the chat's account and the [CLI version its worker uses](../../concepts/the-hub.md#agent-downloads). Use it for an agent that's stuck, or a chat you've moved to another account. If the agent is working, or has commands running in the background, it asks first, since restarting stops them. An agent that's idle restarts at once.
 
-If the model keeps rejecting a request, you can [retry with fresh context](../../guides/restart-with-fresh-context.md) from the error card to start a new conversation in the same tab.
+If the model keeps rejecting a request, you can [rebuild its context and retry](../../guides/rebuild-context-and-retry.md) from the error card to start a new conversation in the same tab.
 
 ![A tab's menu, with Restart agent under Rename…](../../../spec/screens/chat-menu-restart.png)
 

@@ -20,8 +20,8 @@ fn phone(_: Combination, _: Width) -> Part {
 }
 
 pub fn request_recovery() -> Board {
-    board("Fresh context after a failed request").status(Status::Ready).of([
-        says("Keep Retry one click away. The arrow offers a fresh conversation in the same tab."),
+    board("Rebuilt context after a failed request").status(Status::Ready).of([
+        says("Keep Retry one click away. The arrow rebuilds the agent’s context from the chat, in the same tab."),
         section("On the failed request").id("retry").of([
             says("Show the arrow wherever Retry appears. Keep the agent’s error in full, even when it wraps."),
             part("Retry in the current conversation").of([sample("closed", 880, Recovery::Closed)]),
@@ -31,7 +31,7 @@ pub fn request_recovery() -> Board {
         ]),
         section("On a phone").id("phone").of([each([Combination::PHONE]).down([Width::Compact]).draws(phone)]),
         section("After restarting").id("after").of([
-            says("Both retries send “Continue” once, immediately. Retry with fresh context starts a new conversation with the same agent, account and settings. Keep the tab and draft."),
+            says("Both retries send “Continue” once, immediately. Rebuild context and retry starts a new conversation from the chat’s exchanges, with the same agent, account and settings. Keep the tab and draft."),
             says("The latest error stays in the transcript. Its controls disappear and a line marks where the new conversation starts."),
             sample("restarted", 880, Recovery::Restarted),
         ]),
