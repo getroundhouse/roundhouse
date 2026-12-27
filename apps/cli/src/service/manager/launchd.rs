@@ -19,8 +19,7 @@ pub(crate) fn define(service: &Service) -> anyhow::Result<()> {
     system_file::write(Path::new(PLIST), &launch_daemon(service))
 }
 
-/// The workers of the hub it stops keep running, since each runs in a separate session, which launchd leaves alone,
-/// as `docs/reference/launchd.md` says.
+/// Stops the agents of a hub that's already running, since `bootout` signals the hub, which then ends its workers.
 pub(crate) fn start() -> anyhow::Result<()> {
     if is_loaded()? {
         run("launchctl", &["bootout", TARGET])?;

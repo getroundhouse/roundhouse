@@ -153,7 +153,7 @@ Use disposable identifiers and compare access before and after granting it. Iden
 
 **Deleting the app responsible for a running microVM can freeze it.** On macOS 27.2.1, two `msb` VMs kept their files on an external drive and the hub bundle that started them was deleted. `tccd` couldn't find the responsible executable and checked `msb` instead. One VM stopped responding minutes later. The other, reading the drive for the first time, never finished booting.
 
-VMs whose bundle stayed in place kept working. Putting a deleted bundle back didn't free the blocked ones. With a launcher that started the hub, the VM stayed charged to the launcher after both had exited and the hub's bundle was gone. Whether that launcher's permission covers the drive is untested.
+VMs whose bundle stayed in place kept working. Putting a deleted bundle back didn't free the blocked ones. With a launcher that started the hub, the VM stayed charged to the launcher after both had exited and the hub's bundle was gone. On a hub installed as a service, new VMs charged to its launcher started with their files on an external drive. Deleting the hub build that started such a VM is untested.
 
 **A file lock protects only one executable.** [Build cleanup](../../crates/process/src/unused_builds.rs) can remove the whole bundle as soon as it claims the old hub executable. Locking a separate worker executable allowed that claim. Adding the worker later in the list of programs leaves the same risk.
 

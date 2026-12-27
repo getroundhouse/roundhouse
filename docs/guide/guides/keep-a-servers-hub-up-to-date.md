@@ -33,7 +33,7 @@ To have the hub wait for you to update it, turn updating itself off, in either o
 curl -fsSL https://getroundhouse.dev/hub/install.sh | sh -s -- --auto-update=false
 ```
 
-`sudo roundhouse hub install --auto-update=false` does the same, and `--auto-update=true` turns it on again. Installing again without either leaves the setting as it was.
+`sudo roundhouse hub install --auto-update=false` does the same, and `--auto-update=true` turns it on again. Installing again without either leaves the setting as it was. Installing again also stops any agents at work, so use the switch in the app if the hub is already installed.
 
 ## If the app can't connect afterwards
 

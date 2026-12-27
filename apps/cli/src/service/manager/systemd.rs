@@ -13,7 +13,7 @@ pub(crate) fn define(service: &Service) -> anyhow::Result<()> {
     system_file::write(Path::new(UNIT_FILE), &systemd_unit(service))
 }
 
-/// The workers of the hub that stops keep running, since the unit has systemd stop only the hub.
+/// Stops the agents of a hub that's already running, since systemd signals the hub, which then ends its workers.
 pub(crate) fn start() -> anyhow::Result<()> {
     run("systemctl", &["daemon-reload"])?;
     run("systemctl", &["enable", UNIT])?;
