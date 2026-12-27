@@ -322,7 +322,7 @@ jobs:
       - *toolchain
       # The tests make commits.
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
       - *restore-tree
