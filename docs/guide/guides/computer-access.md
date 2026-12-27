@@ -20,7 +20,7 @@ Compare Xcode here and on Mac mini with the version in the workspace.
 You can answer from any device on the same hub. The request says **this computer** or names the remote computer. Check the command and its starting folder.
 
 - **Run once** allows just that command.
-- **Allow for this chat** permits any command on that computer until you close the chat or expand a command and choose **Revoke**.
+- **Allow all in this chat**, or **Allow all** on a phone, permits any command on that computer until you close the chat or expand a command and choose **Revoke**.
 - **Deny** stops this request.
 
 ## Limitations
