@@ -9,7 +9,7 @@ use client_endpoint::{ClientKey, Route};
 use computer_host::{Commands, Host};
 use process::testing::WholeEnvironment;
 use protocol::computer::{Answer, ComputerAccessClient, Refusal};
-use protocol::event::EventBody;
+use protocol::event::{CommandEnd, EventBody};
 use protocol::model::SessionId;
 use serde_json::{Value, json};
 
@@ -180,7 +180,9 @@ fn a_command_running_as_the_hub_goes_finishes_and_the_next_hub_is_never_asked_to
     let asked = json!({"computer":found.unwrap().0, "command":"sh work.sh", "reason":"Check the tide"});
     client.session_prompt(&chat.id, &format!("mcp:roundhouse/run_on_computer {asked}"), None).unwrap();
     calls::answer_computer(&daemon, &client, &chat.id, Answer::CommandsForChat);
-    wait_until("the command to start", || home.path().join("times").exists());
+    wait_until("the chat to say it runs", || {
+        read_all(&client, &chat.id).iter().any(|event| matches!(event.body, EventBody::CommandStarted { .. }))
+    });
     drop(client);
 
     daemon.kill_hub();
@@ -192,5 +194,9 @@ fn a_command_running_as_the_hub_goes_finishes_and_the_next_hub_is_never_asked_to
 
     let [(said, true)] = ran.as_slice() else { panic!("one call that failed: {ran:?}") };
     assert!(said.contains("the hub may already have done that"), "{said}");
+    let ends = read_all(&client, &chat.id)
+        .into_iter()
+        .filter_map(|event| if let EventBody::CommandEnded { end, .. } = event.body { Some(end) } else { None });
+    assert_eq!(ends.collect::<Vec<_>>(), [CommandEnd::Lost { started: true }], "what the chat says of it");
     assert_eq!(std::fs::read_to_string(home.path().join("times")).unwrap(), "ran\n");
 }

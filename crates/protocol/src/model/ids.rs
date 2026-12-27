@@ -86,6 +86,9 @@ ids!(
     MessageId,
     #[rrpc::message(transparent)]
     ToolUseId,
+    /// A command on a connected computer, which the hub gives its ID as it takes it from an agent.
+    #[rrpc::message(transparent)]
+    CommandId,
     #[rrpc::message(transparent)]
     TaskId,
     /// The ID its agent gives it, such as Claude's `agent_id`. One recorded before subagents had their own IDs is

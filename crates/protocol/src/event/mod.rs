@@ -1,7 +1,8 @@
 //! Events are normalized so clients don't parse agent formats. The hub stores each agent's raw line beside its event,
 //! so the events can be rebuilt if the normalization turns out wrong.
 
-pub use approving::ApprovalChange;
+pub use approving::{About, ApprovalChange};
+pub use command::{CommandEnd, Printed};
 pub use compaction::{CompactedBy, CompactionOutcome};
 pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
@@ -17,6 +18,7 @@ pub use tokens::TokenUsage;
 mod addresses;
 mod approving;
 mod claims;
+mod command;
 mod compaction;
 mod content;
 pub mod diagnostic;

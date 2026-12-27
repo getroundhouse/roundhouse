@@ -50,6 +50,9 @@ pub(super) fn work(body: &EventBody) -> Work {
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::CommandAsked { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
         // Not sent by this adapter, which says the account's limits in a report.
         | EventBody::AgentLimits { .. }
         | EventBody::Diagnostic { .. }

@@ -20,7 +20,8 @@ pub(crate) fn log(events: impl IntoIterator<Item = SessionEvent>) -> SessionLog 
 }
 
 pub(crate) fn approval(request: fixtures::ApprovalRequest) -> protocol::client::reader::Body {
-    let fixtures::ApprovalRequest { approval_id, request, tool_use_id, asked_by } = request;
+    let fixtures::ApprovalRequest { approval_id, request, about, asked_by } = request;
+    let tool_use_id = about.tool_use_id().cloned();
     protocol::client::reader::Body::ApprovalRequested { approval_id, request: Box::new(request), tool_use_id, asked_by }
 }
 

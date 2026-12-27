@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use ::transcript::calls::{in_the_background, typed};
+use ::transcript::calls::{in_the_background, shown_by_another_item, typed};
 use ::transcript::visible_call;
 use client_core::session_log::{Position, SessionLog};
 use protocol::capability::calls::{Call, CallKind};
@@ -121,6 +121,7 @@ impl Groups {
             };
             match content {
                 ContentBlock::Call { .. } if visible_call(content).is_none() => {}
+                ContentBlock::Call { call, .. } if shown_by_another_item(call, item.reply.as_deref()) => {}
                 ContentBlock::Call { id, call } => {
                     if !proposal(id)
                         && let Some(tool) = Tool::of(item, call)

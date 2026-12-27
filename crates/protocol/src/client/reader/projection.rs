@@ -1,5 +1,5 @@
 use super::{Body, Document, Item};
-use crate::event::{EventBody, SessionEvent};
+use crate::event::{About, EventBody, SessionEvent};
 
 impl Item {
     pub fn event(&self, document: &Document) -> SessionEvent {
@@ -90,8 +90,11 @@ impl Item {
             Body::RequestFailed { failure, again } => {
                 EventBody::RequestFailed { failure, again, subagent: document.child.clone() }
             }
+            Body::Command(command) => {
+                EventBody::CommandAsked { id: command.id, on: command.on, command: command.command }
+            }
             Body::ApprovalRequested { approval_id, request, tool_use_id, asked_by } => {
-                EventBody::ApprovalRequested { approval_id, request, tool_use_id, asked_by }
+                EventBody::ApprovalRequested { approval_id, request, about: About::call(tool_use_id), asked_by }
             }
             Body::ApprovalResolved { approval_id, decision, by_setting } => {
                 EventBody::ApprovalResolved { approval_id, decision, by_setting }

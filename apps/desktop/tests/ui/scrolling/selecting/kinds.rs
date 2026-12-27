@@ -4,9 +4,8 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Pixels, SharedString, TestAppContext, font, point};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Fetch, FindInPage, Search, Shows};
-use protocol::event::{ContentBlock, EventBody};
+use protocol::event::{About, ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
-use protocol::model::ToolUseId;
 use spec_screens::mcp_output;
 use test_hub::events::{self, said, text, typed_call};
 
@@ -269,8 +268,7 @@ fn asked(script: &str, name: &str, mut did: Vec<EventBody>) -> Vec<EventBody> {
 
 fn planned() -> Vec<EventBody> {
     let (call, approval) = ("toolu-plan", "approval-plan");
-    let request =
-        ApprovalRequest { tool_use_id: Some(ToolUseId::from(call)), ..approval_request(approval, asking_for(PLAN)) };
+    let request = ApprovalRequest { about: About::Call(call.into()), ..approval_request(approval, asking_for(PLAN)) };
     let approved = decided(approval, approve_plan());
     let planning = vec![
         typed_call("msg-plan", call, Call::Plan),

@@ -46,6 +46,7 @@ pub(in super::super) fn record(
             Evidence::Repeat(_) if document.is_some() => Ok(()),
             Evidence::Repeat(previous) => index.settle(previous, "request_failed", Role::Repeat),
             Evidence::Answer(asked, question) => index.answer(asked, question),
+            Evidence::Command(id) => index.command(id),
             Evidence::Resolution(approval) => index.resolution(approval),
             Evidence::Dropped(id) => {
                 if let Some(call) = index.resolve(id)?
@@ -118,6 +119,7 @@ pub(in super::super) fn name(role: Role) -> &'static str {
         Role::Goal => "goal",
         Role::Repeat => "repeat",
         Role::Answer => "answer",
+        Role::Command => "command",
     }
 }
 
@@ -137,6 +139,7 @@ pub(in super::super) fn role(value: &str) -> Option<Role> {
         Role::Goal,
         Role::Repeat,
         Role::Answer,
+        Role::Command,
     ]
     .into_iter()
     .find(|r| name(*r) == value)

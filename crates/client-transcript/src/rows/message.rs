@@ -1,3 +1,4 @@
+use ::transcript::calls::shown_by_another_item;
 use ::transcript::visible_call;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
@@ -20,7 +21,12 @@ pub(super) fn draw(
 ) -> AnyElement {
     let mut rendered = Vec::new();
     let seq = message.first.order.id.seq;
-    for ((_, block), drawing) in message.blocks().zip(&around.blocks) {
+    for ((item, block), drawing) in message.blocks().zip(&around.blocks) {
+        if let ContentBlock::Call { call, .. } = block
+            && shown_by_another_item(call, item.reply.as_deref())
+        {
+            continue;
+        }
         let toggle = Toggle::of(drawing, seq, InRow::Own(drawing.position), shared, find);
         if let (Some((member, open)), ContentBlock::Call { call, .. }) = (&drawing.group, block) {
             if let Some(header) = member.header(call, drawing.server.clone(), *open, &toggle, window, cx) {

@@ -1,6 +1,6 @@
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
 use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
-use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
+use protocol::event::{About, AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
@@ -82,7 +82,7 @@ async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<Too
             EventBody::ApprovalRequested {
                 approval_id: id,
                 request: Box::new(request),
-                tool_use_id: call,
+                about: About::call(call),
                 asked_by: parent,
             },
             raw,

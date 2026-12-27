@@ -72,6 +72,7 @@ fn other(body: &Body, title: Option<&str>, emit: &mut Emit<'_>) {
             emit(Part::GoalBlocked, &[Fold::Output], &goal.objective, false);
         }
         Body::GoalMet(goal) => emit(Part::GoalMet, &[], &goal.objective, false),
+        Body::Command(command) => tools::remote_command(command, emit),
         Body::Notice { message, .. } => emit(Part::Notice, &[], message, true),
         Body::RequestFailed { failure, .. } => emit(Part::FailedRequest, &[], &failure.message, true),
         Body::TurnEnded {

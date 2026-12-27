@@ -1,6 +1,8 @@
 use protocol::client::reader::Body;
 use protocol::event::EventBody;
 
+use super::command;
+
 #[expect(clippy::too_many_lines, reason = "One arm per recorded event, omitting non-transcript fields")]
 pub(super) fn body(event: &EventBody, member: usize) -> Body {
     match event {
@@ -109,10 +111,11 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
         EventBody::RequestFailed { failure, again, .. } => {
             Body::RequestFailed { failure: failure.clone(), again: *again }
         }
-        EventBody::ApprovalRequested { approval_id, request, tool_use_id, asked_by } => Body::ApprovalRequested {
+        EventBody::CommandAsked { id, on, command } => command::asked(id, on, command),
+        EventBody::ApprovalRequested { approval_id, request, about, asked_by } => Body::ApprovalRequested {
             approval_id: approval_id.clone(),
             request: request.clone(),
-            tool_use_id: tool_use_id.clone(),
+            tool_use_id: about.tool_use_id().cloned(),
             asked_by: asked_by.clone(),
         },
         EventBody::ApprovalResolved { approval_id, decision, by_setting } => Body::ApprovalResolved {
@@ -137,6 +140,11 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
             Body::CacheExpired { idle_ms: *idle_ms, read_tokens: *read_tokens, written_tokens: *written_tokens }
         }
         EventBody::ConversationStarted { device } => Body::ConversationStarted { device: device.clone() },
-        EventBody::AgentLimits { .. } | EventBody::AgentOther { .. } | EventBody::Unknown => Body::Unknown,
+        // A command's own item says its start and its end.
+        EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
+        | EventBody::AgentLimits { .. }
+        | EventBody::AgentOther { .. }
+        | EventBody::Unknown => Body::Unknown,
     }
 }

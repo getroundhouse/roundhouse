@@ -1,12 +1,12 @@
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
-use protocol::event::EventBody;
+use protocol::event::{About, EventBody};
 use protocol::fixtures::events::{
     first_turn, next_seq, replied, said as said_to, start_turn, text, typed_call, user_prompt,
 };
 use protocol::fixtures::{ApprovalRequest, approval_request, decided};
-use protocol::model::{ChatQuestion, Place, QuestionReply, ToolUseId};
+use protocol::model::{ChatQuestion, Place, QuestionReply};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::chats::looked_around;
@@ -168,7 +168,7 @@ fn asking(message: &str, call: &str, approval: &str, questions: Vec<Question>) -
     vec![
         typed_call(message, call, Call::Questions),
         ApprovalRequest {
-            tool_use_id: Some(ToolUseId::from(call)),
+            about: About::Call(call.into()),
             ..approval_request(approval, Asks::Questions { questions })
         }
         .into(),

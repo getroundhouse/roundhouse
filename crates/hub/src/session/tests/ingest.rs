@@ -284,7 +284,7 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
 }
 
 #[test]
-fn a_worker_cannot_record_chat_questions_or_start_a_new_conversation() {
+fn a_worker_cannot_record_chat_questions_or_commands_or_start_a_new_conversation() {
     use protocol::event::EventBody;
     use protocol::model::QuestionReply;
     use protocol::prompt::{Prompt, PromptFrom};
@@ -315,7 +315,9 @@ fn a_worker_cannot_record_chat_questions_or_start_a_new_conversation() {
     };
     let retry =
         EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue"), from: PromptFrom::FreshContext };
-    for event in [ask, answer, withdraw, switch, retry] {
+    let command = protocol::fixtures::on_computer("c", "Mac", "make");
+    let commands = [command.asked(), command.needs_approval("a"), command.started(), command.exited(0, "", "")];
+    for event in [ask, answer, withdraw, switch, retry].into_iter().chain(commands) {
         assert!(matches!(from_worker(event), EventBody::Notice { .. }));
     }
 }

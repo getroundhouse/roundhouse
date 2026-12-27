@@ -25,6 +25,7 @@ mod project_change;
 pub(crate) use project_change::image_request;
 mod prompt;
 mod recorded;
+mod remote_command;
 pub(crate) use recorded::key_of;
 pub(crate) mod repeated;
 mod reroute;

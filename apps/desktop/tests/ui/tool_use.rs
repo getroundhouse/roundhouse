@@ -8,7 +8,7 @@ use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Runs};
 use protocol::capability::calls::output::Ended;
-use protocol::event::{AgentRunState, EventBody, TaskOutcome};
+use protocol::event::{About, AgentRunState, EventBody, TaskOutcome};
 use protocol::fixtures::{
     ApprovalRequest, allow_once, approval_request, command_output, deny, tool_server, typed_call, typed_command,
     typed_denied, typed_request, typed_result,
@@ -105,7 +105,7 @@ async fn run_asking_subagents(turn: &mut AgentTurn, removed: &AtomicBool) {
         turn.event(EventBody::ApprovalRequested {
             approval_id: approval.clone(),
             request: Box::new(removal_request()),
-            tool_use_id: Some(call.clone().into()),
+            about: About::Call(call.clone().into()),
             asked_by: Some(sub.clone()),
         });
         pending.push((approval, sub, call));
@@ -266,7 +266,7 @@ fn asked_to_remove(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let says_its_for = "Run a command the test asked for";
     let removal = Command { description: Some(says_its_for.to_string()), ..typed_command(REMOVAL) };
     let request = ApprovalRequest {
-        tool_use_id: Some("toolu-1".into()),
+        about: About::Call("toolu-1".into()),
         ..approval_request("approval-1", Asks::Call { call: Call::Command(removal) })
     };
     let request =

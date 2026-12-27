@@ -1,6 +1,6 @@
 //! The capture denies one request, and stops a turn while each of two more waits.
 
-use protocol::event::{ContentBlock, Denied, EventBody};
+use protocol::event::{About, ContentBlock, Denied, EventBody};
 use protocol::model::{ApprovalId, ToolUseId};
 
 use super::{blocks, events};
@@ -18,7 +18,7 @@ fn only_the_call_the_person_denied_says_so_and_not_those_a_stop_cancelled() {
     let stopped: Vec<&ToolUseId> = events
         .iter()
         .filter_map(|e| match e {
-            EventBody::ApprovalRequested { approval_id, tool_use_id: Some(call), .. }
+            EventBody::ApprovalRequested { approval_id, about: About::Call(call), .. }
                 if cancelled.contains(&approval_id) =>
             {
                 Some(call)

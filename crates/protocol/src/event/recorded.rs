@@ -6,12 +6,14 @@ use serde::{Deserialize, Serialize};
 use task::{AgentTask, TaskChange};
 use tokens::TokenUsage;
 
-use super::{EventTiming, ModelReroute, compaction, content, ending, failure, task, tokens};
+use super::{
+    About, CommandEnd, EventTiming, ModelReroute, Printed, compaction, content, ending, failure, task, tokens,
+};
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
 use crate::model::{
-    AgentSessionId, ApprovalId, ClientMessageId, InteractionMode, MessageId, ModelName, Place, RunId, Seq, SessionId,
-    SubagentId, TaskId, ToolUseId, UsageLimit,
+    AgentSessionId, ApprovalId, ClientDevice, ClientMessageId, CommandId, InteractionMode, MessageId, ModelName, Place,
+    RunId, Seq, SessionId, SubagentId, TaskId, ToolUseId, UsageLimit,
 };
 use crate::prompt::{Prompt, PromptFrom};
 
@@ -248,14 +250,29 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         again: Option<Again>,
     },
+    /// The hub took a command from the agent to run on a connected computer. The hub records everything about it.
+    CommandAsked {
+        id: CommandId,
+        on: ClientDevice,
+        command: String,
+    },
+    /// Its computer said that it runs.
+    CommandStarted {
+        id: CommandId,
+        folder: String,
+    },
+    CommandEnded {
+        id: CommandId,
+        end: CommandEnd,
+        #[serde(default)]
+        printed: Printed,
+    },
     ApprovalRequested {
         approval_id: ApprovalId,
         /// Boxed, since few events are approvals, and every event takes the room of the largest.
         request: Box<Request>,
-        /// The call it asks to make, which a typed request doesn't name. The call's result then says whether the
-        /// person denied it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tool_use_id: Option<ToolUseId>,
+        #[serde(flatten)]
+        about: About,
         /// The request is among the agent's own events whichever asks, since it waits on the person.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asked_by: Option<SubagentId>,
@@ -333,7 +350,7 @@ pub enum EventBody {
     },
     /// Moving the conversation to another device, or turning the mode off, records nothing.
     ConversationStarted {
-        device: crate::model::ClientDevice,
+        device: ClientDevice,
     },
     #[serde(other)]
     Unknown,

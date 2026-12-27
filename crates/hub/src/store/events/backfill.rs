@@ -4,7 +4,6 @@ use rusqlite::Transaction;
 
 use crate::store::{ByColumn, Columns, StoreError, columns, json_at, place_of, seq_of};
 
-#[cfg(any(test, feature = "testing"))]
 pub(in crate::store) fn rebuild(tx: &Transaction<'_>, id: &SessionId) -> Result<(), StoreError> {
     tx.execute("DELETE FROM transcript_sources WHERE session_id=?", [id.as_str()])?;
     tx.execute("DELETE FROM transcript_calls WHERE session_id=?", [id.as_str()])?;

@@ -69,14 +69,14 @@ fn asked(params: &Map<String, Value>) -> Result<CommandAsked, String> {
 
 pub(in super::super) async fn watch(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     match required(params, "command_id") {
-        Ok(id) => found(caller.hub.computer_command(&caller.session.id, id).await),
+        Ok(id) => found(caller.hub.computer_command(&caller.session.id, &id.into()).await),
         Err(why) => invalid(why),
     }
 }
 
 pub(in super::super) async fn stop(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     match required(params, "command_id") {
-        Ok(id) => found(caller.hub.stop_computer_command(&caller.session.id, id).await),
+        Ok(id) => found(caller.hub.stop_computer_command(&caller.session.id, &id.into()).await),
         Err(why) => invalid(why),
     }
 }

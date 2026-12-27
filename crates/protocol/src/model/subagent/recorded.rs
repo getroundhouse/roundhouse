@@ -127,6 +127,9 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
         | EventBody::AgentLimits { .. }
         | EventBody::ToolCallDropped { .. }
         | EventBody::TurnEnded { .. }
+        | EventBody::CommandAsked { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
         | EventBody::ApprovalRequested { .. }
         | EventBody::ApprovalResolved { .. }
         | EventBody::Notice { .. }

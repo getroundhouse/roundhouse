@@ -3,8 +3,8 @@
 
 use protocol::capability::approvals::{Asks, Request};
 use protocol::computer::{Answer, Asked, ComputerRequest, Refusal};
-use protocol::event::EventBody;
-use protocol::model::{ApprovalId, ClientDevice, ClientMessageId, RunId, Seq};
+use protocol::event::{About, EventBody};
+use protocol::model::{ApprovalId, ClientDevice, ClientMessageId, CommandId, RunId, Seq};
 use protocol::worker::PROJECT_REVIEW;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -108,6 +108,7 @@ impl LiveSession {
         &self,
         run: RunId,
         id: ApprovalId,
+        command: CommandId,
         (asked, hub, why): (Asked, String, String),
         gone: impl Future<Output = ()>,
     ) -> Result<Answer, Refusal> {
@@ -121,7 +122,7 @@ impl LiveSession {
                 always: true,
                 why: Some(why),
             }),
-            tool_use_id: None,
+            about: About::Command(command),
             asked_by: None,
         };
         {

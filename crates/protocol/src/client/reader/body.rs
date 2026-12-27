@@ -304,4 +304,6 @@ pub enum Body {
     },
     #[n(38)]
     Unknown,
+    #[n(39)]
+    Command(#[n(1)] Box<super::Command>),
 }

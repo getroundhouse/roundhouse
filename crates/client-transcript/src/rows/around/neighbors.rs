@@ -17,12 +17,13 @@ use subagent::{Names, Subagent};
 
 use super::failures::Failures;
 use super::heard::{self, Heard};
-use super::{OnComputer, nearby, reply, settled, subagent};
+use super::{nearby, reply, settled, subagent};
 use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::answered::{ChatAnswers, Outcome};
+use crate::rows::computer::Review;
 use crate::rows::recorded::Recorded;
 use crate::rows::{RetryControls, retry_controls};
 use crate::transcript::{AtWork, IdleCache, Model, ProposalCall};
@@ -51,6 +52,8 @@ pub(in super::super) struct Around<'a> {
     pub(in super::super) cache: Option<IdleCache>,
     pub(in super::super) mode_before: Option<ApprovalMode>,
     pub(in super::super) open: bool,
+    /// For a command on a connected computer that the person is being asked about.
+    pub(in super::super) review: Option<Review>,
     /// The controls on the one failed request that's still actionable.
     pub(in super::super) retry: Option<RetryControls>,
     pub(in super::super) failures: Failures,
@@ -79,7 +82,7 @@ pub(in super::super) struct Answers {
 pub(in super::super) enum Closes {
     /// Nothing else does, or the request isn't loaded.
     Unsaid,
-    /// A question's line, the step that asked to use a computer, or for a denial, the call it asked to make, whose
+    /// A question's line, the command the person was asked about, or for a denial, the call it asked to make, whose
     /// result says it was denied.
     SaidElsewhere,
     /// Its call is in the subagent's work, so nothing in the chat says it.
@@ -123,8 +126,6 @@ pub(in super::super) struct BlockAround<'a> {
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
     pub(in super::super) directed: Option<crate::transcript::Directed>,
-    /// For a step on another computer that hasn't ended.
-    pub(in super::super) on_computer: Option<OnComputer>,
     pub(in super::super) unheard_from: Option<usize>,
 }
 
@@ -150,8 +151,7 @@ impl<'a> Around<'a> {
                 let key = crate::rows::key_of(item);
                 let around = BlockAround::read(m, seq, block, key, Some(item));
                 let unheard_from = heard.and_then(|heard| heard::unheard_in(heard, body, position, block));
-                let on_computer = OnComputer::read(log, m, block, &around.reply);
-                BlockAround { position, on_computer, unheard_from, ..around }
+                BlockAround { position, unheard_from, ..around }
             })
             .collect();
         let mut around = Around {
@@ -174,6 +174,7 @@ impl<'a> Around<'a> {
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
             open: false,
+            review: None,
             retry: (m.retry_at == Some(seq)).then(|| retry_controls(seq.get()).allow_fresh(!m.fresh_unavailable)),
             failures: if m.alone.is_some() { Failures::Unrelated } else { Failures::read(log, &m.folds, item) },
             heard,
@@ -184,6 +185,10 @@ impl<'a> Around<'a> {
         }
         if matches!(body, Body::AgentCompacted { .. } | Body::GoalBlocked { .. }) {
             around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+        }
+        if let Body::Command(command) = body {
+            around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+            around.review = m.computers.review(command);
         }
         if let Body::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);

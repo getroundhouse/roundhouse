@@ -139,7 +139,8 @@ mod tests {
 
     use protocol::capability::calls::Call;
     use protocol::capability::calls::output::Ended;
-    use protocol::client::reader::{Field, ItemId};
+    use protocol::client::reader::{Field, ItemId, Part, PartRead, Span};
+    use protocol::client::window::Window;
     use protocol::event::{Again, EventBody};
     use protocol::fixtures::{self, events};
     use protocol::model::{Seq, Withdrawal};
@@ -222,9 +223,30 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_command_s_long_output_is_shortened_in_the_chat_and_read_whole_by_find_and_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_session(dir.path());
+        let remote = fixtures::on_computer("c", "mini", "make");
+        let output = "🌱".repeat(6000);
+        append(&store, &remote.asked());
+        append(&store, &remote.started());
+        let ended = append(&store, &remote.exited(0, &output, ""));
+
+        let shown = store.subscription_batch(&doc(), Window::LATEST, Seq::default(), None).unwrap().items.remove(0);
+        let found = store.reader_page(&doc(), None, ALL).unwrap().items.remove(0);
+        let part = Part { document: doc(), item: shown.order.id, field: Field::Output, version: ended };
+        let whole = Span { start: 0, end: output.len() as u64 };
+        let copied = store.read_part(&part, whole, NonZeroU32::MAX).unwrap();
+
+        assert!(shown.text(Field::Output).unwrap().len() < output.len());
+        assert_eq!(shown.partials.iter().map(|p| (p.field, p.version)).collect::<Vec<_>>(), [(Field::Output, ended)]);
+        assert_eq!(found.text(Field::Output), Some(output.as_str()));
+        assert!(matches!(copied, PartRead::Slice { text, .. } if text == output));
+    }
+
+    #[test]
     fn a_call_with_too_many_links_never_yields_an_incomplete_report() {
         use protocol::capability::calls::call::Runs;
-        use protocol::client::window::Window;
 
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());

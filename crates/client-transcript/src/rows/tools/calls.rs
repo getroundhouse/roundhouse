@@ -1,5 +1,5 @@
 use ::transcript::calls::command::{Presentation, presentation};
-use ::transcript::calls::{Browser, Looks, Other, RemoteCommand, changed_question, count, proposal_reply, typed};
+use ::transcript::calls::{Browser, CommandCall, Looks, Other, count, proposal_reply, typed};
 use ::transcript::output::Output;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -76,9 +76,6 @@ pub(in super::super) fn call(
 ) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), typed::raw_input(call));
-    if changed_question(call, answer.and_then(Answer::success)) {
-        return super::super::empty();
-    }
     // Drawn from its proposal's record, which says it's the call that made it, whatever the tool's called.
     if let Some(made) = &drawing.proposal {
         return proposal::draw(made, toggle);
@@ -108,8 +105,8 @@ pub(in super::super) fn call(
         Call::Mcp { .. } if let Some(browser) = Browser::of(call) => {
             browser::draw(&browser, input, answer, toggle, window, cx)
         }
-        Call::Mcp { .. } if let Some(command) = RemoteCommand::of(call, answer) => {
-            remote_command::draw(&command, drawing.on_computer.as_ref(), toggle, window, cx)
+        Call::Mcp { input, .. } if let Some(failed) = CommandCall::of(call, answer) => {
+            remote_command::draw(&failed, input, answer, toggle, window, cx)
         }
         Call::Advisor => advisor::draw(reply, toggle, window, cx),
         Call::Patch(patch) => patch::draw(patch, answer, toggle, window, cx),

@@ -150,6 +150,9 @@ catalog! {
             outcome: TurnOutcome, duration_ms: Option<u64>, tokens: Option<TokenUsage>, only_compacted: bool, request_failed: bool,
         } => "turn_ended", Model, Agent, "Turn ended";
         ToolCallDropped {} => "tool_call_dropped", Tools, Hub, "Tool call dropped";
+        CommandAsked {} => "remote_command_asked", Tools, Hub, "Remote command requested";
+        CommandStarted {} => "remote_command_started", Tools, Hub, "Remote command started";
+        CommandEnded { exit_code: Option<i32> } => "remote_command_ended", Tools, Hub, "Remote command ended";
         AgentTasks { active: usize, stopped: usize } => "agent_tasks", Work, Hub, "Background tasks changed";
         TaskChanged { change: TaskChange } => "task_changed", Work, Agent, "Task changed";
         SubagentStarted { in_background: bool } => "subagent_started", Work, Agent, "Subagent started";

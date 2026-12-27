@@ -8,6 +8,7 @@ use protocol::capability::approvals::Asks;
 use protocol::capability::asking::Question;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
+use protocol::event::About;
 use protocol::fixtures::{ApprovalRequest, approval_request, asking, question, typed_command};
 use protocol::model::{
     AnswerSoFar, ApprovalId, CommentDraft, CommitId, DecisionDraft, DiffSide, FileContents, GitDiff, Level,
@@ -125,7 +126,7 @@ fn whats_typed_in_answer_is_there_when_the_app_opens_again_until_its_sent(cx: &m
 fn whats_kept_in_answer_is_taken_as_the_question_is_asked_though_no_record_changes_after(cx: &mut TestAppContext) {
     let asked = Question { header: Some("Day".into()), ..question("Which day?", &["Monday", "Tuesday"], false) };
     let request =
-        ApprovalRequest { tool_use_id: Some("toolu-1".into()), ..approval_request("approval-1", asking(vec![asked])) };
+        ApprovalRequest { about: About::Call("toolu-1".into()), ..approval_request("approval-1", asking(vec![asked])) };
     let asking = typed_call("msg-1", "toolu-1", Call::Questions);
     let events = first_turn(user_prompt("Ask me"), [asking, request.into()]);
     let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
@@ -244,7 +245,7 @@ fn an_answer_changed_elsewhere_shows_in_the_question_and_going_to_the_typing_row
         Question { header: Some("Day".into()), ..question("Which day?", &["Monday", "Tuesday"], false) };
     let question_id = ApprovalId::from("approval-1");
     let request = ApprovalRequest {
-        tool_use_id: Some("toolu-1".into()),
+        about: About::Call("toolu-1".into()),
         ..approval_request(question_id.as_str(), asking(vec![asked_question]))
     };
     let events = first_turn(user_prompt("Ask me"), [typed_call("msg-1", "toolu-1", Call::Questions), request.into()]);
@@ -280,7 +281,7 @@ fn whats_chosen_and_typed_for_a_tools_use_is_kept_and_shows_wherever_its_asked(c
     let removal = Command { description: Some(says_its_for.to_string()), ..typed_command(removal_cmd) };
     let approval_id = ApprovalId::from("approval-1");
     let request = ApprovalRequest {
-        tool_use_id: Some("toolu-1".into()),
+        about: About::Call("toolu-1".into()),
         ..approval_request(approval_id.as_str(), Asks::Call { call: Call::Command(removal) })
     };
     let events = first_turn(

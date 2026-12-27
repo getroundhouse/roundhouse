@@ -4,7 +4,7 @@ use crate::capability::approvals::Asks;
 use crate::capability::calls::call::{Command, Runs, StartSubagent};
 use crate::capability::calls::output::{CommandOutput, Ended};
 use crate::capability::calls::{Call, CallOutput};
-use crate::event::{ContentBlock, Denied, EventBody};
+use crate::event::{About, ContentBlock, Denied, EventBody};
 
 pub fn typed_call(id: &str, call: Call) -> ContentBlock {
     ContentBlock::Call { id: id.into(), call }
@@ -53,7 +53,7 @@ pub fn command_output(printed: &str, exit_code: Option<i32>, ended: Ended) -> Ca
 
 /// `id` is the approval's, and `call_id` the call's.
 pub fn typed_request(id: &str, call_id: &str, call: Call) -> EventBody {
-    ApprovalRequest { tool_use_id: Some(call_id.into()), ..approval_request(id, Asks::Call { call }) }.into()
+    ApprovalRequest { about: About::Call(call_id.into()), ..approval_request(id, Asks::Call { call }) }.into()
 }
 
 pub fn image(id: &str) -> Attachment {

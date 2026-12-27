@@ -52,7 +52,8 @@ impl Hub {
             }
         };
         running.state.send_replace(CommandState::WaitingForPerson);
-        match session.ask_about_computer(asking.run, id, (asked, hub, why), gone).await? {
+        let about = running.id.clone();
+        match session.ask_about_computer(asking.run, id, about, (asked, hub, why), gone).await? {
             Answer::Deny => return Err(Refusal::Declined),
             Answer::RunOnce => return Ok(()),
             Answer::CommandsForChat => {}

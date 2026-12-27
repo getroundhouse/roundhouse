@@ -1,5 +1,6 @@
 pub(crate) mod agent;
 mod body;
+mod command;
 mod identity;
 mod items;
 mod parts;
@@ -11,6 +12,7 @@ mod text;
 mod writing;
 
 pub use body::Body;
+pub use command::{Command, CommandState, Ended};
 pub use identity::{Document, ItemId, Order};
 pub use items::{Approval, Background, Delivery, Invocation, Item, Reply, Request};
 pub use parts::{Field, Hit, INLINE_COMMAND, Matches, Part, PartRead, Partial, Passage, Span};

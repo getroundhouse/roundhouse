@@ -244,6 +244,9 @@ impl Tail {
             | EventBody::AgentLimits { .. }
             | EventBody::AgentUser { .. }
             | EventBody::ToolCallDropped { .. }
+            | EventBody::CommandAsked { .. }
+            | EventBody::CommandStarted { .. }
+            | EventBody::CommandEnded { .. }
             | EventBody::ApprovalRequested { .. }
             | EventBody::ApprovalResolved { .. }
             | EventBody::Notice { .. }

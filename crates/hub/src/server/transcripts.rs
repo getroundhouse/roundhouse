@@ -163,6 +163,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_subagents_approval_is_read_in_the_main_chat_while_access_lasts() {
+        use protocol::event::About;
         use protocol::fixtures::events::{text, within};
         use protocol::fixtures::{ApprovalRequest, approval_request, to_run};
         use protocol::model::{ClientDevice, Interaction, RunId};
@@ -175,7 +176,7 @@ mod tests {
         hub.store().seed_events(&doc.chat, &[(1, within("child", text("m", "checking")))]).unwrap();
         let request = ApprovalRequest {
             asked_by: Some("child".into()),
-            tool_use_id: Some("call".into()),
+            about: About::Call("call".into()),
             ..approval_request("a", to_run("git status")).because("Check the changes")
         };
         let device = Box::new(ClientDevice { id: "d".into(), name: "Phone".into() });

@@ -78,6 +78,7 @@ pub(super) struct LeftHalfDone {
 /// Settle work only the previous hub could finish before reconnecting workers or serving clients.
 pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
     withdraw_hub_requests(store)?;
+    end_unfinished_commands(store)?;
     store.fail_interrupted_setups()?;
     store.end_waiting_github_sign_ins()?;
     let moves = store.moves_left()?;
@@ -104,6 +105,15 @@ fn withdraw_hub_requests(store: &Store) -> Result<(), StoreError> {
         for request in open.into_iter().filter(ApprovalId::is_the_hubs) {
             progress.record_in(store, &id, cancelled_approval(request))?;
         }
+    }
+    Ok(())
+}
+
+/// The previous hub was the only one watching them. One an agent asks about again goes on from here.
+fn end_unfinished_commands(store: &Store) -> Result<(), StoreError> {
+    for (id, ended) in store.ends_of_unfinished_commands()? {
+        let (session, open) = (store.get_session(&id)?.session, store.open_approvals(&id)?);
+        Progress::recorded(&session, &open, None, Vec::new(), None).record_in(store, &id, ended)?;
     }
     Ok(())
 }

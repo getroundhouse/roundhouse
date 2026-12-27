@@ -67,9 +67,10 @@ mod tests {
         let item = read(asked.seq).unwrap();
         assert_eq!(item.order.id, ItemId { seq: asked.seq, member: 0 });
         assert_eq!(item.place, asked.place);
-        let EventBody::ApprovalRequested { approval_id, request, tool_use_id, asked_by } = asked.body.clone() else {
+        let EventBody::ApprovalRequested { approval_id, request, about, asked_by } = asked.body.clone() else {
             unreachable!()
         };
+        let tool_use_id = about.tool_use_id().cloned();
         assert_eq!(item.body, Body::ApprovalRequested { approval_id, request, tool_use_id, asked_by });
         assert!(item.approval.is_none());
         for seq in [Seq::default(), events[0].seq, events[2].seq, events[3].seq.next(), Seq::new(u64::MAX)] {

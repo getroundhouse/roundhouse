@@ -13,7 +13,8 @@ use crate::approval::Approval;
 const COMMAND: &str = "rm -rf \"$(cat path)\"\necho done";
 
 fn body(asked: ApprovalRequest) -> Body {
-    let ApprovalRequest { approval_id, request, tool_use_id, asked_by } = asked;
+    let ApprovalRequest { approval_id, request, about, asked_by } = asked;
+    let tool_use_id = about.tool_use_id().cloned();
     Body::ApprovalRequested { approval_id, request: Box::new(request), tool_use_id, asked_by }
 }
 

@@ -15,17 +15,18 @@ use notices::{agent_exited, notice};
 use prompt::{Prompt, prompt_bubble};
 use protocol::attachment::Attachment;
 use protocol::capability::turns::{GoalMet, OwnTurn};
-use protocol::client::reader::{Body, Delivery, Item as Entry};
+use protocol::client::reader::{Body, Command, Delivery, Item as Entry};
 use protocol::model::{ClientMessageId, PromptFrom, Seq};
 use protocol::prompt::Prompt as SentPrompt;
 use tail::{EndOfChat, Waiting, render_tail};
 
 use super::recorded::Recorded;
 use super::{
-    alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, follow_news, message,
-    mode, notices, own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
+    InRow, alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, follow_news,
+    message, mode, notices, own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
 };
 use crate::find::{FindLook, Marks};
+use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::linked_images::LinkedImages;
 use crate::selection::Selection;
@@ -259,6 +260,7 @@ pub(super) fn render_item(
         no_line!() => empty(),
         Body::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
         Body::ApprovalRequested { .. } => approval(item, around, shared, window, cx),
+        Body::Command(command) => remote_command(seq, command, around, shared, find, window, cx),
         Body::RequestFailed { failure, .. } => failed_request::card(seq, failure, around, shared, find, window, cx),
         Body::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
         Body::GoalBlocked { goal, resolution: Some(resolution) } => {
@@ -293,6 +295,30 @@ pub(super) fn render_item(
         Body::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
         Body::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(item, ended, around, shared, cx),
     }
+}
+
+fn remote_command(
+    seq: Seq,
+    command: &Command,
+    around: &Around,
+    shared: &Shared,
+    find: &FindLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let key = ItemKey::Event(seq, 0);
+    let toggle = tools::Toggle {
+        seq,
+        key: &key,
+        background: None,
+        fold: Fold::Output,
+        excerpt: false,
+        open: around.open,
+        shared,
+        find,
+        in_row: InRow::Own(0),
+    };
+    super::remote_command::draw(command, around.review, &toggle, window, cx)
 }
 
 fn approval(item: &Entry, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {

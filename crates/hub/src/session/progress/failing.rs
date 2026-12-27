@@ -85,7 +85,9 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         | EventBody::TaskChanged { .. }
         | EventBody::AgentOther { .. }
         | EventBody::SubagentContext { .. }
-        | EventBody::SubagentEnded { .. } => true,
+        | EventBody::SubagentEnded { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. } => true,
         // A turn the agent started by itself can end with nothing said, as when its CLI doesn't try while it's
         // limited, and anything it said would have ended the row already.
         EventBody::TurnEnded { outcome, request_failed, .. } => *request_failed || *outcome == TurnOutcome::Success,
@@ -98,6 +100,7 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         | EventBody::Assistant { .. }
         | EventBody::AgentUser { .. }
         | EventBody::ToolCallDropped { .. }
+        | EventBody::CommandAsked { .. }
         | EventBody::RequestFailed { .. }
         | EventBody::ApprovalRequested { .. }
         | EventBody::ApprovalResolved { .. }

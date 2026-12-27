@@ -8,7 +8,7 @@ use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::Ended;
 use protocol::client::reader::{Body, Document, Item};
 use protocol::event::diagnostic::Report;
-use protocol::event::{CompactionOutcome, ContentBlock, EventBody, SessionEvent};
+use protocol::event::{CommandEnd as End, CompactionOutcome, ContentBlock, EventBody, SessionEvent};
 use protocol::prompt::PromptFrom;
 
 use super::{Approval, Block, Command, CommandEnd, Compaction, Entry, Fact, Launch, Resolution, Sender};
@@ -97,6 +97,11 @@ impl Entry {
                 Fact::Assistant { blocks: markers(blocks.iter().enumerate(), first_index.unwrap_or_default()) }
             },
             EventBody::AgentUser { blocks, .. } => Fact::AgentUser { blocks: markers(blocks.iter().enumerate(), 0) },
+            EventBody::CommandAsked { .. } => Fact::CommandAsked {},
+            EventBody::CommandStarted { .. } => Fact::CommandStarted {},
+            EventBody::CommandEnded { end, .. } => {
+                Fact::CommandEnded { exit_code: if let End::Exited { status } = end { Some(*status) } else { None } }
+            },
             EventBody::AgentLimits { .. } | EventBody::AgentOther { .. } => return None,
         );
         let mut entry = Self::new(event.seq, event.run, event.ts_ms, fact);
@@ -115,6 +120,7 @@ impl Entry {
                 Fact::Assistant { blocks: markers(blocks, first_index.unwrap_or_default()) }
             },
             Body::AgentUser { .. } => Fact::AgentUser { blocks: markers(blocks, 0) },
+            Body::Command(_) => Fact::CommandAsked {},
         );
         let mut entry = Self::new(first.order.id.seq, first.run, first.recorded_at_ms, fact);
         entry.timing = first.timing;

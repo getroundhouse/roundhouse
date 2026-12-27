@@ -1,7 +1,7 @@
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Edit, Replace, Replaces, Runs};
-use protocol::event::EventBody;
+use protocol::event::{About, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, decided, deny, typed_command, typed_request};
 use protocol::model::{AgentKind, SessionStatus};
 use spec_screens::chats::{self, looked_around};
@@ -117,7 +117,7 @@ fn edit() -> Vec<EventBody> {
     let edit = Call::Edit(Edit { path: "/workspaces/aspen/.claude/settings.json".into(), edits: vec![replace] });
     events.push(typed_call("msg-4", "toolu-3", edit.clone()));
     let request = ApprovalRequest {
-        tool_use_id: Some("toolu-3".into()),
+        about: About::Call("toolu-3".into()),
         ..approval_request("approval-1", Asks::Call { call: edit })
     };
     events.push(request.into());
@@ -172,7 +172,7 @@ fn removal(asking: usize) -> Vec<EventBody> {
         events.push(within(call, command(&format!("msg-run-{at}"), &run, COMMAND, Some(described))));
         let typed = Call::Command(Command { description: Some(described.to_string()), ..typed_command(COMMAND) });
         let request = ApprovalRequest {
-            tool_use_id: Some(run.as_str().into()),
+            about: About::Call(run.as_str().into()),
             asked_by: Some((*call).into()),
             ..approval_request(&approval, Asks::Call { call: typed })
         };

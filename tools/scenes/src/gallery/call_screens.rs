@@ -1,8 +1,8 @@
 use look::Region;
 use protocol::capability::calls::Call;
-use protocol::event::EventBody;
+use protocol::event::{About, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
-use protocol::model::{SessionStatus, ToolUseId};
+use protocol::model::SessionStatus;
 use spec_screens::chats;
 use test_hub::TestHub;
 use test_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
@@ -94,8 +94,7 @@ fn planned() -> Vec<EventBody> {
     events.push(text("msg-3", "That's all it needs. Here's the plan."));
     events.push(typed_call("msg-4", "toolu-3", Call::Plan));
     events.push(
-        ApprovalRequest { tool_use_id: Some(ToolUseId::from("toolu-3")), ..approval_request("approval-1", plan(PLAN)) }
-            .into(),
+        ApprovalRequest { about: About::Call("toolu-3".into()), ..approval_request("approval-1", plan(PLAN)) }.into(),
     );
     events
 }

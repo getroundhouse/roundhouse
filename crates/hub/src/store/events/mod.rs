@@ -14,6 +14,7 @@ pub(crate) mod tests;
 mod agent_log;
 pub(super) mod backfill;
 mod change;
+mod commands;
 mod conversation;
 mod diagnostics;
 mod goals;
