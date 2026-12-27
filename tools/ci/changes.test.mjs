@@ -141,7 +141,7 @@ test('edits to reusable workflows exercise their optional jobs and refresh main'
       ['.github/workflows/ci-linux.yml', ['workspace', 'shipping', 'kit', 'libvpx']],
       ['.github/workflows/ci-macos.yml', ['workspace', 'macos', 'apps']],
       ['.github/actions/nextest/action.yml', ['workspace', 'macos']],
-      ['.github/actions/homelab-rust/action.yml', ['workspace', 'macos']],
+      ['.github/actions/homelab-rust/action.yml', ['workspace', 'macos', 'guide']],
     ]) {
       const { out } = await decide({ eventName, files: [file] });
       for (const key of expected) assert.equal(out[key], 'true', `${eventName} ${file} ${key}`);

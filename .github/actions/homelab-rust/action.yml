@@ -1,16 +1,33 @@
 name: Home Lab Rust
-description: Prepare the sticky caches and the checkout's Rust toolchain for Mac and Windows CI
+description: Prepare the checkout's Rust toolchain and compiler caches on Home Lab runners
+inputs:
+  extra-caches:
+    description: Sticky cache entries in addition to rustup, one per line
+    default: ""
 runs:
   using: composite
   steps:
-    - uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+    - uses: zlangbert/homelab-ci-action@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
       with:
         sticky_cache: |
           rustup
-          zig
-    - if: runner.os == 'macOS'
+          ${{ inputs.extra-caches }}
+    - if: runner.os != 'Windows'
       shell: bash
       run: tools/ci/setup-rust.sh
     - if: runner.os == 'Windows'
       shell: pwsh
       run: ./tools/ci/setup-rust.ps1
+    - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.23.0
+        # Home Lab reports both tiers and stops the server before the disk unmounts.
+        disable_annotations: true
+    - uses: zlangbert/homelab-ci-action/sccache@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+      with:
+        project: roundhouse
+    - shell: bash
+      run: |
+        echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+        # Keep Cargo's incremental builds local while caching dependencies and native objects.
+        echo "SCCACHE_ALLOW_INCREMENTAL=1" >> "$GITHUB_ENV"

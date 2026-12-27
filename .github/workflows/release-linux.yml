@@ -119,7 +119,7 @@ jobs:
       - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         run: cargo clean --workspace --release
       - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        uses: zlangbert/homelab-ci-action/prune@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+        uses: zlangbert/homelab-ci-action/prune@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
       - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

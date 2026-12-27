@@ -33,23 +33,22 @@ jobs:
       CARGO_TERM_COLOR: always
     permissions:
       contents: read
+      id-token: write
       # To find the last run that passed.
       actions: read
     outputs:
       changed: ${{ steps.changes.outputs.changed }}
     steps:
-      - uses: zlangbert/homelab-ci-action/checkout@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+      - uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
         with:
           # The version counts the commits, and the last run's commit is compared with this one.
           fetch-depth: 0
-      - uses: zlangbert/homelab-ci-action@334da477cc5e09b7815ddd8709b9043e07ec76fb # v1.8.0
+      - name: Set up Rust and compiler caches
+        uses: ./.github/actions/homelab-rust
         with:
           # The action prunes each target directory separately. Keep the iOS build in its own
           # directory so a run that builds only the helper leaves the app's dependencies intact.
-          sticky_cache: |
-            rustup
-            cargo-target
-      - run: tools/ci/setup-rust.sh
+          extra-caches: cargo-target
       # Links the helper and the build scripts, which run on the Mac.
       - run: tools/ci/pinned-mold.sh
       - run: rustup target add aarch64-apple-ios
