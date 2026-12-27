@@ -106,7 +106,7 @@ If it began with an update on a Mac, and trying again changes nothing, macOS may
 
 On a Mac, a blocked connection fails with `No route to host`, even though the device is on and the internet works.
 
-1. In System Settings, open **Privacy & Security → Local Network** and turn on **Roundhouse Hub**. [Settings](../reference/settings.md#roundhouse-hub) says what it's for.
+1. In System Settings, open **Privacy & Security → Local Network** and turn on **Roundhouse Hub**. [Settings](../reference/settings.md#agents-permissions) says what it's for.
 2. If it's missing, ask the agent to connect again. macOS asks on the screen of the Mac the hub runs on.
 
 ## An update won't install

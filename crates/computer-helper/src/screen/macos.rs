@@ -9,18 +9,18 @@ const DISPLAY: (u32, u32) = (1440, 900);
 pub(crate) struct Screen(Frame);
 
 impl Screen {
-    /// Makes the chat's display, once Roundhouse is found to have Accessibility, which it needs to use apps.
+    /// Makes the chat's display, once Roundhouse is found to be allowed to control other apps, macOS's Accessibility.
     pub(crate) async fn make(driver: &impl Driver) -> Result<Self, String> {
         match driver.has_accessibility().await {
             Ok(true) => {}
             Ok(false) => {
                 return Err(
-                    "macOS isn't letting agents use apps. In System Settings, under Privacy & Security, allow \
-                            Accessibility for Roundhouse Hub, or for Roundhouse if it started the hub itself."
+                    "macOS isn't letting agents use apps. In Roundhouse, open Settings → Hub settings → Permissions, \
+                            which says how to allow Control other apps. Then start a new chat."
                         .to_owned(),
                 );
             }
-            Err(e) => return Err(format!("Roundhouse couldn't check that it has Accessibility: {e}")),
+            Err(e) => return Err(format!("Roundhouse couldn't check that macOS lets it control other apps: {e}")),
         }
         let made = driver.make_display("Roundhouse", DISPLAY.0, DISPLAY.1).await;
         made.map(Self).map_err(|e| format!("Roundhouse couldn't make the chat's screen: {e}"))

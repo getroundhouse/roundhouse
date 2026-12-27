@@ -11,11 +11,11 @@ Computer use takes agents out of the terminal and into the apps on your computer
 Turn on **Computer use** in [Settings](../reference/settings.md).
 
 > [!NOTE]
-> On a Mac, computer use needs Screen Recording for Roundhouse, and [Roundhouse Hub allowed to control other apps](#let-roundhouse-hub-control-other-apps).
+> On a Mac, computer use needs **Screen Recording** and **Control other apps**. [Permissions](../reference/settings.md#agents-permissions) under **Hub settings** shows whether each is allowed, and which app to allow.
 
 ## Let Roundhouse Hub control other apps
 
-macOS doesn't ask, so add **Roundhouse Hub**, the small app inside Roundhouse that starts the hub:
+macOS doesn't ask about **Control other apps**, so add **Roundhouse Hub**, the small app inside Roundhouse that starts the hub:
 
 1. In System Settings, open **Privacy & Security → System & App Protection Override**. Before macOS 27.3 it's called **Device Control and Data Access**, or **Accessibility**.
 2. Click **+** and choose **Roundhouse Hub** under **Recently Requested**. If it isn't there, choose **Choose App…**, press `Cmd-Shift-G` and paste the path for how your hub runs:

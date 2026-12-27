@@ -95,6 +95,7 @@ impl Hub {
             gh: parts.gh,
             machine: parts.machine,
             machine_name: parts.machine_name,
+            permission_check: None,
             client_attempts: crate::retries::Attempts::default(),
             chat_writes: crate::retries::Attempts::default(),
             worker_attempts: crate::retries::Attempts::default(),

@@ -50,6 +50,7 @@ mod instructions;
 mod launch_flags;
 mod local_storage;
 mod logins;
+mod mac_permissions;
 mod misbehaving_worker;
 mod model_and_mode;
 mod model_discovery;

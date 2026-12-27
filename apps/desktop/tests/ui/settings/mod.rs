@@ -10,6 +10,7 @@ mod git_app;
 mod git_app_rows;
 mod git_blocked;
 mod git_sign_in;
+mod hub_permissions;
 mod hub_switches;
 mod installations;
 mod machines;

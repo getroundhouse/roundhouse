@@ -1,4 +1,6 @@
-use protocol::client::machines::{ChooseLocalCli, MachineInfo, Machines, SaveResult, SaveWorkspaceScripts};
+use protocol::client::machines::{
+    ChooseLocalCli, MacPermissions, MachineInfo, Machines, SaveResult, SaveWorkspaceScripts,
+};
 use rrpc::{Context, HandlerResult};
 
 use super::rpc::Service;
@@ -7,6 +9,10 @@ use crate::hub::Edit;
 impl Machines for Service {
     async fn info(&self, cx: Context) -> HandlerResult<MachineInfo> {
         cx.reply(self.read_until(cx.deadline(), self.hub.machine_info()).await??)
+    }
+
+    async fn permissions(&self, cx: Context) -> HandlerResult<Option<MacPermissions>> {
+        cx.reply(self.read_until(cx.deadline(), self.hub.mac_permissions()).await?)
     }
 
     async fn choose_local_cli(&self, cx: Context, choice: ChooseLocalCli) -> HandlerResult<SaveResult> {

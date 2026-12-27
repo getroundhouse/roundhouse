@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use anyhow::Context as _;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use protocol::client::HubStart;
+use protocol::client::machines::MacHubStart;
 
 use crate::{Config, hub_role, log_file};
 
@@ -70,6 +71,19 @@ fn hub_start(on_demand: bool, service: bool) -> HubStart {
     }
 }
 
+/// Only a Mac's launcher has a hub keep its own log, which tells it from a hub the app started without one.
+fn mac_start(start: HubStart, own_log: bool) -> Option<MacHubStart> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    match start {
+        HubStart::OnDemand if own_log => Some(MacHubStart::Launcher),
+        HubStart::OnDemand => Some(MacHubStart::App),
+        HubStart::AsService => Some(MacHubStart::Service),
+        HubStart::ByHand => None,
+    }
+}
+
 pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // Never pass the parent Claude session on to a worker or an agent.
     for name in agents::claude::PARENT_SESSION_ENV {
@@ -93,7 +107,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         }
     }
     match args.role {
-        Role::Hub { on_demand, service, own_log: _ } => {
+        Role::Hub { on_demand, service, own_log } => {
             let directives = std::env::var(protocol::paths::ENV_LOG).ok();
             let metrics = hub::ProcessMetrics::default();
             let sink = metrics.clone();
@@ -101,7 +115,8 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
                 .metrics_to_hub(move |bytes| sink.submit(&bytes));
             if std::io::stderr().is_terminal() { log.text_to(std::io::stderr) } else { log.json_to(std::io::stderr) }
                 .start()?;
-            return hub_role::run(hub_start(on_demand, service), config, metrics);
+            let start = hub_start(on_demand, service);
+            return hub_role::run(start, mac_start(start, own_log), config, metrics);
         }
         Role::Floors => println!("{}", serde_json::to_string(&update_feed::FLOORS)?),
         Role::PrintEnvironment => process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?,

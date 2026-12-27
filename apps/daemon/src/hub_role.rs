@@ -4,13 +4,19 @@ use std::process::ExitCode;
 use anyhow::Context;
 use process::run_to_end;
 use protocol::client::HubStart;
+use protocol::client::machines::MacHubStart;
 
 use crate::Config;
 
 /// `EX_TEMPFAIL`, a failure the service manager starts a hub again after, as it doesn't after a success.
 const RESTARTING: u8 = 75;
 
-pub(crate) fn run(start: HubStart, given: Config, metrics: hub::ProcessMetrics) -> anyhow::Result<ExitCode> {
+pub(crate) fn run(
+    start: HubStart,
+    mac_start: Option<MacHubStart>,
+    given: Config,
+    metrics: hub::ProcessMetrics,
+) -> anyhow::Result<ExitCode> {
     let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
     if let (HubStart::AsService, Some(build)) = (start, given.build.stamped()) {
         crate::service_builds::remove_unused(&paths, &build);
@@ -53,6 +59,7 @@ pub(crate) fn run(start: HubStart, given: Config, metrics: hub::ProcessMetrics) 
         home,
         path,
         start,
+        mac_start,
         agents,
         timers: given.timers,
         watchers: given.watchers,

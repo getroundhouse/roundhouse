@@ -14,7 +14,8 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWrite, AsyncWriteExt as
 #[serde(tag = "started", rename_all = "snake_case")]
 pub enum Started {
     Ready,
-    /// It can't use apps, saying why in a sentence a chat can show, such as that Roundhouse doesn't have Accessibility.
+    /// It can't use apps, saying why in a sentence a chat can show, such as that macOS doesn't let it control other
+    /// apps.
     Failed {
         why: String,
     },

@@ -14,7 +14,7 @@ fn setting(name: &'static str, does: &'static str) -> Setting {
 
 /// A page made up for a test. Only `shown` tells pages apart by their ID, and there's one page to tell apart.
 fn page(name: &'static str, settings: Vec<Setting>) -> Page {
-    Page { id: PageId::General, name: name.into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
+    Page { id: PageId::General, name: name.into(), icon: Lucide::Settings2, body: Body::settings(settings) }
 }
 
 fn own(name: &'static str, about: &'static str) -> Page {
@@ -39,7 +39,7 @@ fn left(sections: &[Section]) -> Vec<String> {
         lines.push(section.heading.to_string());
         for page in &section.pages {
             lines.push(format!("{} / {}", section.heading, page.name));
-            let Body::Settings(settings) = &page.body else { continue };
+            let Body::Settings { settings, .. } = &page.body else { continue };
             lines.extend(
                 settings.iter().map(|setting| format!("{} / {} / {}", section.heading, page.name, setting.name)),
             );
@@ -97,7 +97,7 @@ fn real(cx: &mut TestAppContext) -> Vec<Section> {
         },
         tool_sign_in,
     };
-    super::sections(&hub, None, None, false)
+    super::sections(&hub, None, None, None)
 }
 
 #[gpui_kit::test]
@@ -147,7 +147,7 @@ fn names_on(page: &PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
     let sections = real(cx);
     let page = sections.iter().flat_map(|section| &section.pages).find(|shown| &shown.id == page);
     match page.map(|page| &page.body) {
-        Some(Body::Settings(settings)) => settings.iter().map(|setting| setting.name).collect(),
+        Some(Body::Settings { settings, .. }) => settings.iter().map(|setting| setting.name).collect(),
         Some(Body::Own { .. }) | None => Vec::new(),
     }
 }

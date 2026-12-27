@@ -50,6 +50,7 @@ fn launch(
         home: None,
         path: None,
         start: protocol::client::HubStart::ByHand,
+        mac_start: None,
         update_feed: None,
         released_hubs: hub::ReleasedHubs::published(),
         agents: Vec::new(),

@@ -6,6 +6,7 @@ use github::{Github, GithubConfig};
 use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
+use protocol::client::machines::MacHubStart;
 use protocol::model::WorkspaceId;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
@@ -22,6 +23,7 @@ use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::{Making, ProviderSet};
 use crate::published_providers::{ProviderChannel, PublishedProviders};
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
+use crate::remote::machine::PermissionCheck;
 use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
@@ -44,6 +46,9 @@ pub struct HubConfig {
     pub path: Option<String>,
     /// How it was started, which its status says, so a client knows whether it may restart it.
     pub start: HubStart,
+    /// Which app macOS holds its agents' permissions for. `None` on another system, and for a hub run by hand, whose
+    /// agents have what the terminal has.
+    pub mac_start: Option<MacHubStart>,
     /// A kind with none is one the hub doesn't run.
     pub agents: Vec<AgentOffer>,
     pub timers: Timers,
@@ -223,6 +228,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     // profile within its own time limit.
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), worker_exe, path.as_deref()).await;
     let providers = load_providers(&config, &machine, &store)?;
+    let permissions = config.mac_start.map(|started| PermissionCheck { started, checker: worker_exe.clone() });
     let HubConfig {
         build, paths, start, agents, timers, github, update_feed, relays, watchers, endpoint_ports, ..
     } = config;
@@ -231,7 +237,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let endpoints =
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
-    let hub = Arc::new(Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, &timers));
+    let hub = Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, &timers);
+    let hub = Arc::new(hub.checking_permissions(permissions));
     if let Some(metrics) = config.metrics {
         metrics.observe(&hub);
     }

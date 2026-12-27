@@ -99,7 +99,7 @@ While you hold it, a strip floats just under the field, showing the words as the
 
 A press you let go of quickly, or one that turns out to be a shortcut, mutes and pauses nothing, and keeps nothing. Password fields are left alone. No words from your projects are favoured there, since it doesn't know which project you're writing about.
 
-It needs Dictation on, and two permissions, which turning it on asks for: **Accessibility**, to put the text in, and **Input Monitoring**, to hear the key in other apps. Until both are allowed, Settings says which is missing, with the button that fixes it, as the Permissions page does.
+It needs Dictation on, and two permissions: **Control other apps**, to put the text in, and **Input Monitoring**, to hear the key in other apps. Until both are allowed, Settings says which is missing and where to allow it, with a button that opens System Settings. macOS doesn't ask about controlling other apps, so you [add Roundhouse yourself](../reference/settings.md#permissions).
 
 Roundhouse puts the text in through Accessibility where the app lets it. Where it doesn't, as in many browsers and Electron apps, it pastes it instead, and puts back what you'd copied a second later, unless you've copied something else meanwhile. Dictate again within that second, and what you'd copied still comes back. What it pastes stays on this Mac, rather than going to your other devices, and clipboard managers that follow the common convention don't keep it.
 

@@ -7,7 +7,7 @@ use super::mac as machines;
 #[cfg(not(target_os = "macos"))]
 use super::none as machines;
 use super::none;
-use crate::permissions::{Badges, Permission, Standing};
+use crate::permissions::{AgentPermission, Badges, ListedApp, Permission, Standing};
 
 #[derive(Clone, Copy)]
 pub(crate) struct System {
@@ -15,6 +15,7 @@ pub(crate) struct System {
     pub(super) read: fn(&mut App) -> Task<HashMap<Permission, Standing>>,
     pub(super) ask: fn(Permission, &mut App) -> Task<()>,
     pub(super) open_settings: fn(Permission, &mut App),
+    pub(super) open_for_agents: fn(AgentPermission, ListedApp, &mut App),
     pub(super) ask_for_badges: fn(&mut App) -> Task<Badges>,
 }
 
@@ -26,6 +27,7 @@ impl System {
         read: none::read,
         ask: none::ask,
         open_settings: none::open_settings,
+        open_for_agents: none::open_for_agents,
         ask_for_badges: none::ask_for_badges,
     };
     pub(crate) const THIS_MACHINES: Self = Self {
@@ -33,6 +35,7 @@ impl System {
         read: machines::read,
         ask: machines::ask,
         open_settings: machines::open_settings,
+        open_for_agents: machines::open_for_agents,
         ask_for_badges: machines::ask_for_badges,
     };
 
@@ -60,6 +63,11 @@ pub(in crate::permissions) fn ask(permission: Permission, cx: &mut App) -> Task<
 
 pub(in crate::permissions) fn open_settings(permission: Permission, cx: &mut App) {
     (System::of(cx).open_settings)(permission, cx);
+}
+
+/// Opens the place in System Settings where `app` is allowed it on this Mac.
+pub(crate) fn open_for_agents(permission: AgentPermission, app: ListedApp, cx: &mut App) {
+    (System::of(cx).open_for_agents)(permission, app, cx);
 }
 
 pub(in crate::permissions) fn ask_for_badges(cx: &mut App) -> Task<Badges> {

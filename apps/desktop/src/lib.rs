@@ -75,7 +75,7 @@ use checkout::Checkout;
 pub use dictation_ui::{CancelDictation, HoldToDictate};
 use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, Task, TitlebarOptions, WindowOptions, actions, point};
 pub use main_window::quit_once_it_closes;
-pub use permissions::{Permission, Standing};
+pub use permissions::{AgentPermission, ListedApp, Permission, Standing};
 pub use timers::Timers;
 pub use window_place::Opens;
 
@@ -100,8 +100,8 @@ pub use manifest_flow::browsing as github_app_browsing;
 /// window can't be sent to the back.
 #[cfg(any(test, feature = "testing"))]
 pub use permissions::{
-    asked_for as permissions_asked_for, opened_for as permissions_opened, read_again as read_permissions,
-    set_standing as set_permission,
+    asked_for as permissions_asked_for, opened_for as permissions_opened,
+    opened_for_agents as agent_permissions_opened, read_again as read_permissions, set_standing as set_permission,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use sounds::played as sounds_played;

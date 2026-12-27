@@ -66,6 +66,10 @@ pub const AUTHORIZED_CLIENTS_FILE: &str = "authorized-clients";
 /// dial.
 pub const WORKER_ENDPOINT_FILE: &str = "worker-endpoint.json";
 
+/// The launcher that a Mac's hub installed as a service runs through, which macOS holds its agents' permissions for.
+/// The command line puts it there, and an app gives it to someone who has to find it.
+pub const MAC_SERVICE_LAUNCHER: &str = "/usr/local/lib/roundhouse/Roundhouse Hub.app";
+
 pub fn worker_log(worker_logs_dir: &Path, instance_id: &crate::model::InstanceId) -> PathBuf {
     worker_logs_dir.join(format!("{instance_id}.log"))
 }

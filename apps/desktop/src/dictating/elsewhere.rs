@@ -29,12 +29,12 @@ fn follow(cx: &mut App) {
 pub(crate) fn choose(on: bool, cx: &mut App) {
     crate::settings::change(cx, |settings| settings.dictate_elsewhere = on);
     if on {
-        permissions::ask_unless_allowed(Permission::Accessibility, cx);
+        permissions::ask_unless_allowed(Permission::ControlOtherApps, cx);
         permissions::ask_unless_allowed(Permission::InputMonitoring, cx);
     }
 }
 
-/// Dictation, then Accessibility, then Input Monitoring.
+/// Dictation, then controlling other apps, then Input Monitoring.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let settings = get(cx);
     if !settings.dictate_elsewhere {
@@ -60,8 +60,9 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
         };
         Some(Action { id: FIX, label, off: false, act })
     };
-    if let Some(action) = fix(Permission::Accessibility, |cx| permissions::fix(Permission::Accessibility, cx)) {
-        return Some(said("Needs Accessibility,", "to put what you say into other apps.", Some(action)));
+    if let Some(action) = fix(Permission::ControlOtherApps, |cx| permissions::fix(Permission::ControlOtherApps, cx)) {
+        let detail = format!("to put what you say into them. {}", Permission::ControlOtherApps.where_to_go());
+        return Some(said("Needs to control other apps,", &detail, Some(action)));
     }
     let action = fix(Permission::InputMonitoring, |cx| permissions::fix(Permission::InputMonitoring, cx))?;
     Some(said("Needs Input Monitoring,", "to hear the right Command key in other apps.", Some(action)))

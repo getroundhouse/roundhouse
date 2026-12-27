@@ -115,7 +115,7 @@ pub(super) fn elsewhere() -> Setting {
     Setting {
         name: "Dictate in other apps",
         does: "Hold right Command to dictate where you’re typing. Release to insert text. Shortcuts still work. \
-               Turn on Dictation and allow Accessibility and Input Monitoring in Permissions.",
+               Turn on Dictation and allow Control other apps and Input Monitoring in Permissions.",
         control: Control::Switch {
             is_on: Box::new(|cx| Some(get(cx).dictate_elsewhere)),
             set: Rc::new(crate::dictating::elsewhere::choose),

@@ -41,6 +41,7 @@ mod outside_files;
 mod own_turn_chats;
 mod palette_screens;
 mod patch;
+mod permission_screens;
 mod picture_area;
 mod pictures;
 mod prompt_screens;
