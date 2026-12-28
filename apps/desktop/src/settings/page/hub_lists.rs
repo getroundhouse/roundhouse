@@ -17,6 +17,7 @@ pub(super) struct Switches {
     pub credit_models: Option<Preference>,
     pub codex_apps: Option<Preference>,
     pub local_github: Option<Preference>,
+    pub public_address: Option<Preference>,
     /// Settings has no switch for it yet.
     pub computer_use: bool,
 }
@@ -24,6 +25,8 @@ pub(super) struct Switches {
 #[derive(Clone)]
 pub(super) struct Preference {
     pub on: bool,
+    /// Whether the hub may have changed it since, while this device connects again.
+    pub stale: bool,
     pub save: CommandHandle,
     api: HubSwitchesClient,
     setting: Switch,
@@ -47,11 +50,12 @@ pub(super) fn switches(
 ) -> Option<Switches> {
     let key = format!("hub-switches-{settings}");
     let switches = use_subscription(key.clone(), api.current(), window, cx);
-    let values = switches.fresh().ok()??;
+    let current = switches.current().ok()??;
+    let values = current.value;
     let mut control = |setting| {
         let on = values.value(setting)?;
         let save = use_command(format!("{key}-{setting:?}"), window, cx);
-        Some(Preference { on, save, api: api.clone(), setting })
+        Some(Preference { on, stale: !current.fresh, save, api: api.clone(), setting })
     };
     Some(Switches {
         keep_awake: control(Switch::KeepAwake),
@@ -61,6 +65,7 @@ pub(super) fn switches(
         credit_models: control(Switch::UsageCreditModels),
         codex_apps: control(Switch::CodexApps),
         local_github: control(Switch::LocalProjectGithub),
+        public_address: control(Switch::PublicAddress),
         computer_use: values.computer_on == Some(true),
     })
 }

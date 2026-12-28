@@ -8,7 +8,7 @@ use crate::wire::{Asked, CLIENT_KEY, CLIENT_NAME};
 use crate::{TestHub, runtime};
 
 /// The ends of every connection a client made to the hub, which it hangs up on as it goes, as a hub's process ending
-/// does. Once it has, no client connects.
+/// does. No client connects from then on, unless the hub comes back.
 #[derive(Clone, Default)]
 pub(crate) struct Connections(Arc<Mutex<Served>>);
 
@@ -48,6 +48,15 @@ impl Connections {
 }
 
 impl TestHub {
+    /// Hangs up on every client, and takes none until it [comes back](Self::come_back).
+    pub fn go_away(&self) {
+        self.connections.hang_up();
+    }
+
+    pub fn come_back(&self) {
+        self.connections.0.lock().gone = false;
+    }
+
     /// Exercise migrated services on Client 7 alongside the records the app still reads through Hello.
     pub fn connector_with_seven(
         &self,

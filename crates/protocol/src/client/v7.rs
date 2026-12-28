@@ -27,6 +27,7 @@ pub trait ClientToHub:
     + crate::client::session_records::ChatRecords
     + crate::client::sessions::ReadMarks
     + crate::client::sidebar::Sidebar
+    + crate::client::roundhouse_link::RoundhouseLink
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
     + crate::terminal::reads::Terminals
@@ -141,6 +142,15 @@ mod tests {
         let set = spec.method("HubSwitches.set").unwrap();
         assert_eq!(set.kind, rrpc::Kind::Command);
         assert_eq!(set.timeout, Some(Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn the_public_address_is_one_read_and_trying_it_now_is_a_bounded_command() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("RoundhouseLink.public_address").unwrap().kind, rrpc::Kind::State);
+        let again = spec.method("RoundhouseLink.try_public_address").unwrap();
+        assert_eq!(again.kind, rrpc::Kind::Command);
+        assert_eq!(again.timeout, Some(Duration::from_secs(3)));
     }
 
     #[test]

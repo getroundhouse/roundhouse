@@ -24,8 +24,8 @@ use super::navigation::Navigation;
 use super::pages::{Body, Page, PageId, Section, found, shown};
 use super::panel::OpenPanel;
 use super::{
-    agents, general, git, hub_lists, hub_permissions, layout, notifications, permissions, providers, rows, sidebar,
-    updates, voice,
+    agents, general, git, hub_lists, hub_permissions, layout, notifications, permissions, providers, roundhouse_link,
+    rows, sidebar, updates, voice,
 };
 use crate::app::TOP_STRIP;
 use crate::app::hubs::in_use;
@@ -121,6 +121,22 @@ impl SettingsView {
         hub_permissions::page(said, &on_hub)
     }
 
+    fn sections(
+        &self,
+        chosen: Option<&PageId>,
+        permissions: &QueryHandle<Option<MacPermissions>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Vec<Section> {
+        let settings = self.chosen.entity_id();
+        let switches = hub_lists::switches(&self.linked.client(), settings, window, cx);
+        let agents_may = self.agents_may(permissions.read(cx), chosen, switches.as_ref(), cx);
+        let on_link = chosen == Some(&PageId::RoundhouseLink);
+        let link = roundhouse_link::follow(&self.linked.client(), settings, on_link, window, cx)
+            .map(|followed| roundhouse_link::page(followed, switches.as_ref()));
+        sections(&self.hub, chosen, switches, agents_may, link)
+    }
+
     pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String, here: bool) -> Self {
         self.switcher = Some(switcher);
         self.hub_name = name;
@@ -134,10 +150,8 @@ impl RenderOnce for SettingsView {
         let search = search_field(window, cx);
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let switches = hub_lists::switches(&self.linked.client(), self.chosen.entity_id(), window, cx);
         let permissions = hub_permissions::read(&self.linked.client(), self.chosen.entity_id(), window, cx);
-        let agents_may = self.agents_may(permissions.read(cx), chosen.as_ref(), switches.as_ref(), cx);
-        let sections = found(sections(&self.hub, chosen.as_ref(), switches, agents_may), &search.read(cx).value());
+        let sections = found(self.sections(chosen.as_ref(), &permissions, window, cx), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         read_permissions_while_shown(self.chosen.entity_id(), shown.map(|page| &page.id), permissions, window, cx);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
@@ -247,6 +261,7 @@ pub(super) fn sections(
     chosen: Option<&PageId>,
     switches: Option<hub_lists::Switches>,
     agents_may: Option<Page>,
+    link: Option<Page>,
 ) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page(), super::computer_access::page()];
     pages.extend(permissions::page());
@@ -262,6 +277,7 @@ pub(super) fn sections(
     ];
     pages.extend(agents_may);
     pages.extend(updates);
+    pages.extend(link);
     sections.push(Section { heading: "Hub settings", pages });
     let mut pages = super::project::pages(hub);
     pages.extend(super::archive::page(hub, chosen));

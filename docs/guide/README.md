@@ -24,6 +24,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Who agents are on GitHub](concepts/who-agents-are-on-github.md): an account you add, and your own machine's login
 - [The window](concepts/the-window.md): what each part of the app is called
 - [The browser](concepts/the-browser.md): a Chrome on the hub's computer, for pages a fetch can't read
+- [Roundhouse Link](concepts/roundhouse-link.md): the relays and public address Roundhouse runs for a hub, and what it keeps
 
 ## Guides
 
@@ -83,7 +84,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Repository settings](reference/repository-settings.md): scripts, files to copy, and variables
 - [The command line](reference/command-line.md): the `roundhouse` command, for the hub and paired devices
 - [Updates](reference/updates.md): how the app updates without stopping agents
-- [Where data is kept](reference/where-data-is-kept.md): on your disk, and nowhere else
+- [Where data is kept](reference/where-data-is-kept.md): on your disk, and what leaves it
 
 ## Help
 

@@ -102,7 +102,7 @@ fn the_public_address_starts_off_new_or_updated_and_is_remembered() {
     assert!(!store.preferences().unwrap().public_address_on);
     assert!(!updated.preferences().unwrap().public_address_on);
 
-    lock(&store.writer).execute("UPDATE hub_settings SET public_address_on = 1", []).unwrap();
+    store.seed_switch(Switch::PublicAddress, true).unwrap();
     drop(store);
 
     assert!(reopened(dir.path()).preferences().unwrap().public_address_on);

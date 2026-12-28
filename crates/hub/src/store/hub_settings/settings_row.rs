@@ -22,7 +22,6 @@ columns! {
 pub struct Preferences {
     pub settings: HubSettings,
     pub channel: Channel,
-    /// Not in [`HubSettings`], since no client can turn it on.
     pub public_address_on: bool,
     pub usage_credit_models: bool,
 }

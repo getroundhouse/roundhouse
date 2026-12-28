@@ -29,6 +29,7 @@ mod provider_rows;
 mod providers;
 mod redraw;
 mod rename;
+mod roundhouse_link;
 mod rows;
 mod sidebar;
 mod speech_row;

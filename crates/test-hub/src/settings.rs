@@ -1,6 +1,7 @@
 use hub::GithubStandIn;
 use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
+use protocol::client::roundhouse_link::PublicAddressStanding;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{
     Account, AccountDefault, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn, GithubToken,
@@ -25,6 +26,13 @@ impl TestHub {
 
     pub fn accounts(&self) -> AccountsHandle<'_> {
         AccountsHandle(self)
+    }
+
+    /// Turns the public address on as a client does, and has the hub say it stands like this.
+    pub fn turn_on_public_address(&self, standing: PublicAddressStanding) {
+        let client = self.connector_with_seven()(&"test".into()).unwrap();
+        assert_eq!(client.set_switch(Switch::PublicAddress, true).unwrap(), SetOutcome::Applied);
+        self.hub.say_of_public_address(standing, false);
     }
 
     pub fn hub_settings(&self) -> HubSettings {

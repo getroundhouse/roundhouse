@@ -14,6 +14,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
+protocol.workspace = true
 public-address.workspace = true
 rcgen.workspace = true
 ring.workspace = true

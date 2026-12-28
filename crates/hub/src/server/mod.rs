@@ -11,6 +11,7 @@ mod providers;
 // Goes at client protocol 8. The JSON session feed sends events and live output through this pump.
 mod pump;
 mod readers;
+mod roundhouse_link;
 mod session_records;
 mod sidebar;
 mod status;

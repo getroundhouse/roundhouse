@@ -6,18 +6,16 @@ use look::{BarSize, ButtonKind, IconSize, IconSizing as _, Lined as _, RowSize, 
 use super::local;
 use super::page::{self, Service};
 use super::parts::button;
-use super::services::{self, AddressState};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AwsPage {
     /// A project's credentials, open on one service.
     Project(Service),
-    Services(AddressState),
     /// The Local provider, open on whose logins it uses.
     Local,
 }
 
-/// Scenes give the sidebar above and below the services row, then what's beside what this draws, if anything.
+/// Scenes give the sidebar, then what's beside what this draws, if anything.
 #[derive(IntoElement)]
 pub struct AwsWindow {
     scenes: Vec<AnyElement>,
@@ -38,16 +36,8 @@ impl RenderOnce for AwsWindow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = look::colors(cx);
         let mut scenes = self.scenes.into_iter();
-        let services = matches!(self.page, AwsPage::Services(_));
-        let sidebar = v_flex()
-            .flex_none()
-            .w(px(290.0))
-            .h_full()
-            .overflow_hidden()
-            .bg(colors.sidebar)
-            .children(scenes.next().map(|top| cut(507.0, top)))
-            .child(services_row(services, window, cx))
-            .children(scenes.next());
+        let sidebar =
+            v_flex().flex_none().w(px(290.0)).h_full().overflow_hidden().bg(colors.sidebar).children(scenes.next());
         let beside = scenes.next();
         let frame = h_flex()
             .items_start()
@@ -60,7 +50,6 @@ impl RenderOnce for AwsWindow {
             .child(sidebar);
         let pane = div().flex_1().min_w_0().h_full().px(Space::XXLarge).pt(px(56.0));
         match self.page {
-            AwsPage::Services(state) => frame.child(pane.child(services::page(state, window, cx).max_w(px(1063.0)))),
             AwsPage::Local => {
                 let add = button("add-provider", ButtonKind::Main, "Add provider").icon(Lucide::Plus);
                 let details = v_flex()
@@ -75,20 +64,6 @@ impl RenderOnce for AwsWindow {
             }
         }
     }
-}
-
-/// Leaves out the caption a board puts under a scene.
-fn cut(height: f32, scene: AnyElement) -> Div {
-    div().flex_none().h(px(height)).overflow_hidden().child(scene)
-}
-
-fn services_row(open: bool, window: &Window, cx: &App) -> Div {
-    let row = look::list_row("services", RowSize::Regular)
-        .listed("Roundhouse Link")
-        .chosen(open)
-        .child(Icon::new(Lucide::Globe).sized(IconSize::Large, window))
-        .child(div().flex_1().child("Roundhouse Link"));
-    v_flex().flex_none().h(px(40.0)).px(Space::Small).line_right(cx).child(row)
 }
 
 fn project(window: &Window, cx: &App) -> Div {
