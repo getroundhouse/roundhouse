@@ -3,7 +3,7 @@
 
 locals {
   # The build to run, which certificate-function/build.sh prints.
-  certificate_function_version = "937e1c595064fae7f895af54a48e257e0432d8727908379a84cd439352aca18b"
+  certificate_function_version = "3f58935bbab4725c3486abd07c1d0e8968b16abd4744ae1143c628279cc54b23"
 
   # Hubs of every version call it at this name.
   certificate_function_hostname = "link.${aws_route53_zone.getroundhouse.name}"
@@ -145,7 +145,7 @@ data "aws_iam_policy_document" "certificate_function" {
     resources = ["arn:aws:route53:::change/*"]
   }
 
-  # Only the three records a hub has, so not the gateway's address or the CAA records.
+  # Only the four records a hub has, so not the gateway's address or the CAA records.
   statement {
     sid       = "ChangeHubsRecords"
     actions   = ["route53:ChangeResourceRecordSets"]
@@ -155,7 +155,7 @@ data "aws_iam_policy_document" "certificate_function" {
       test     = "ForAllValues:StringLike"
       variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
       # Route 53 writes a wildcard's asterisk as \052.
-      values = ["\\052.${local.any_hub}", "_roundhouse.${local.any_hub}", "_acme-challenge.${local.any_hub}"]
+      values = concat([local.any_hub], [for name in ["\\052", "_roundhouse", "_acme-challenge"] : "${name}.${local.any_hub}"])
     }
 
     condition {
@@ -181,16 +181,15 @@ resource "acme_registration" "hubs" {
   }
 }
 
-# Certificates only for hubs' wildcards, only from this account, and only by changing DNS. So someone who broke into the
-# gateway couldn't get one for a hub's name by answering a challenge there.
+# Certificates only from this account, and only by changing DNS. So someone who broke into the gateway couldn't get one
+# for a hub's name by answering a challenge there.
 resource "aws_route53_record" "public_caa" {
   zone_id = aws_route53_zone.public.zone_id
   name    = local.public_domain
   type    = "CAA"
   ttl     = 300
   records = [
-    "0 issue \";\"",
-    "0 issuewild \"letsencrypt.org; validationmethods=dns-01; accounturi=${acme_registration.hubs.registration_url}\"",
+    "0 issue \"letsencrypt.org; validationmethods=dns-01; accounturi=${acme_registration.hubs.registration_url}\"",
   ]
 }
 

@@ -12,12 +12,14 @@ use parking_lot::Mutex;
 use rcgen::{CertificateParams, Issuer, KeyPair, SerialNumber};
 use serde_json::{Value, json};
 
-/// An ACME server with one order, which every new order gets.
+/// An ACME server with one order, which every new order gets. It's for two names.
 #[derive(Clone)]
 pub(crate) struct AcmeServer(Arc<Mutex<State>>);
 
 pub(crate) struct State {
     pub(crate) order_status: &'static str,
+    /// The names it has yet to be shown, by their place in the order.
+    pub(crate) unproved: Vec<usize>,
     /// What each new order asked for.
     pub(crate) ordered: Vec<Value>,
     /// The certificate request that finished the order.
@@ -32,6 +34,7 @@ impl AcmeServer {
     pub(crate) fn new() -> Self {
         Self(Arc::new(Mutex::new(State {
             order_status: "pending",
+            unproved: vec![0, 1],
             ordered: Vec::new(),
             finished_with: None,
             refuses: HashMap::new(),
@@ -77,16 +80,10 @@ impl State {
                 self.ordered.push(payload);
                 return (201, order.to_string());
             }
-            "/name" => json!({
-                "identifier": {"type": "dns", "value": "hub.hubs.example"},
-                "wildcard": true,
-                "status": "pending",
-                "challenges": [self.challenge()],
-            }),
-            "/challenge" => {
-                self.order_status = "ready";
-                self.challenge()
-            }
+            "/name/0" => self.name(0),
+            "/name/1" => self.name(1),
+            "/challenge/0" => self.prove(0),
+            "/challenge/1" => self.prove(1),
             "/finalize" => {
                 self.order_status = "valid";
                 self.finished_with = Some(payload["csr"].clone());
@@ -101,26 +98,48 @@ impl State {
     fn order(&self) -> Value {
         json!({
             "status": self.order_status,
-            "authorizations": ["https://acme.example/name"],
+            "authorizations": ["https://acme.example/name/0", "https://acme.example/name/1"],
             "finalize": "https://acme.example/finalize",
             "certificate": "https://acme.example/certificate",
         })
     }
 
-    fn challenge(&self) -> Value {
+    /// The second is a wildcard, which has the same identifier.
+    fn name(&self, name: usize) -> Value {
+        json!({
+            "identifier": {"type": "dns", "value": "hub.hubs.example"},
+            "wildcard": name == 1,
+            "status": self.proof_status(name),
+            "challenges": [self.challenge(name)],
+        })
+    }
+
+    fn prove(&mut self, name: usize) -> Value {
+        self.unproved.retain(|unproved| *unproved != name);
+        if self.unproved.is_empty() {
+            self.order_status = "ready";
+        }
+        self.challenge(name)
+    }
+
+    fn challenge(&self, name: usize) -> Value {
         json!({
             "type": "dns-01",
-            "url": "https://acme.example/challenge",
-            "token": "token",
-            "status": self.order_status.replace("ready", "valid"),
+            "url": format!("https://acme.example/challenge/{name}"),
+            "token": format!("token {name}"),
+            "status": self.proof_status(name),
         })
+    }
+
+    fn proof_status(&self, name: usize) -> &'static str {
+        if self.unproved.contains(&name) { "pending" } else { "valid" }
     }
 }
 
 /// A chain whose certificate has 010203 as its serial number.
 fn certificate() -> String {
     let key = KeyPair::generate().unwrap();
-    let mut params = CertificateParams::new(["*.hub.hubs.example".to_owned()]).unwrap();
+    let mut params = CertificateParams::new(["hub.hubs.example".to_owned(), "*.hub.hubs.example".to_owned()]).unwrap();
     params.serial_number = Some(SerialNumber::from_slice(&[1, 2, 3]));
     params.use_authority_key_identifier_extension = true;
     let issuer = Issuer::new(CertificateParams::default(), KeyPair::generate().unwrap());

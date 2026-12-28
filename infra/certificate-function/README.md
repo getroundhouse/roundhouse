@@ -33,7 +33,7 @@ Then delete the hub's records, so the gateway stops finding it within a minute:
 ```sh
 zone="$(aws route53 list-hosted-zones-by-name --dns-name roundhouse.systems --query 'HostedZones[0].Id' --output text)"
 aws route53 list-resource-record-sets --hosted-zone-id "$zone" --start-record-name HUB.roundhouse.systems \
-  --query "ResourceRecordSets[?ends_with(Name, '.HUB.roundhouse.systems.')]" |
+  --query "ResourceRecordSets[?ends_with(Name, 'HUB.roundhouse.systems.')]" |
   jq '{Changes: map({Action: "DELETE", ResourceRecordSet: .})}' > changes.json
 aws route53 change-resource-record-sets --hosted-zone-id "$zone" --change-batch file://changes.json
 ```

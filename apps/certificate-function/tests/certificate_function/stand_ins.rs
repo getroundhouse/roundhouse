@@ -143,6 +143,11 @@ impl Dns for StandInDns {
     }
 }
 
+/// One for each hostname the order is for.
+pub(crate) fn proofs(order: &str) -> Vec<String> {
+    vec![format!("proof {order}"), format!("wildcard proof {order}")]
+}
+
 #[derive(Default)]
 pub(crate) struct StandInAuthority {
     pub(crate) orders: Mutex<Vec<StandInOrder>>,
@@ -151,7 +156,7 @@ pub(crate) struct StandInAuthority {
 }
 
 pub(crate) struct StandInOrder {
-    pub(crate) hostname: String,
+    pub(crate) hostnames: Vec<String>,
     pub(crate) replaces: Option<CertificateId>,
     /// Each time it's asked, the next of these until the last, which stays.
     pub(crate) progress: VecDeque<Progress>,
@@ -170,14 +175,14 @@ impl StandInAuthority {
 
 #[expect(clippy::unused_async_trait_impl, reason = "it has its answers in memory")]
 impl Authority for StandInAuthority {
-    async fn order(&self, hostname: &str, replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
+    async fn order(&self, hostnames: &[String], replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
         self.refused()?;
         let mut orders = self.orders.lock();
         let url = OrderUrl(orders.len().to_string());
         orders.push(StandInOrder {
-            hostname: hostname.to_owned(),
+            hostnames: hostnames.to_vec(),
             replaces: replaces.cloned(),
-            progress: [Progress::NeedsRecord(format!("proof {}", url.0))].into(),
+            progress: [Progress::NeedsRecord(proofs(&url.0))].into(),
             finished_with: None,
         });
         Ok(url)

@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::future::ready;
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,7 +8,7 @@ use connection_iroh::{
     BindEndpoint, BindSockets, Endpoint, EndpointBinder, EndpointSpec, Incoming, OnListenerRebound, RecoveringListener,
     RelayMode, SecretKey, TransportError,
 };
-use http_body_util::Empty;
+use http_body_util::Full;
 use hyper::body::{Bytes, Incoming as Body};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -21,6 +22,7 @@ use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 use tracing::{debug, warn};
 
+use crate::hello;
 use crate::own_names::OwnNames;
 
 /// The hub limits connections itself, since anyone can dial it without the gateway.
@@ -64,7 +66,9 @@ impl Entrance {
         tls.alpn_protocols = vec![b"http/1.1".to_vec()];
         let listener = Arc::new(RecoveringListener::bind(Binder { key, relays }, SaysSo).await?);
         let mut accepting = JoinSet::new();
-        accepting.spawn(accept(listener.clone(), TlsAcceptor::from(Arc::new(tls)), limits));
+        let hello = hello::page(names.hub());
+        let site = Site { tls: TlsAcceptor::from(Arc::new(tls)), names: names.clone(), hello };
+        accepting.spawn(accept(listener.clone(), Arc::new(site), limits));
         Ok(Self { listener, names, _accepting: accepting })
     }
 
@@ -116,7 +120,7 @@ impl OnListenerRebound for SaysSo {
     }
 }
 
-async fn accept(listener: Arc<RecoveringListener<Binder, SaysSo>>, tls: TlsAcceptor, limits: Limits) {
+async fn accept(listener: Arc<RecoveringListener<Binder, SaysSo>>, site: Arc<Site>, limits: Limits) {
     let mut answering = JoinSet::new();
     while let Some(incoming) = listener.accept().await {
         while answering.try_join_next().is_some() {}
@@ -124,31 +128,42 @@ async fn accept(listener: Arc<RecoveringListener<Binder, SaysSo>>, tls: TlsAccep
             incoming.refuse();
             continue;
         }
-        let tls = tls.clone();
+        let site = site.clone();
         answering.spawn(async move {
-            if let Ok(Err(error)) = timeout(limits.within, answer(incoming, tls)).await {
+            if let Ok(Err(error)) = timeout(limits.within, site.answer(incoming)).await {
                 debug!(name: "public_address.connection_failed", %error, "A connection to the public address failed");
             }
         });
     }
 }
 
-async fn answer(incoming: Incoming, tls: TlsAcceptor) -> io::Result<()> {
-    let connection = incoming.await.map_err(io::Error::other)?;
-    let (send, recv) = connection.accept_bi().await.map_err(io::Error::other)?;
-    let client = tls.accept(tokio::io::join(recv, send)).await?;
-    http1::Builder::new()
-        .serve_connection(TokioIo::new(client), service_fn(respond))
-        .await
-        .map_err(io::Error::other)?;
-    // The gateway closes it once it has everything, which closing it here could cut off.
-    connection.closed().await;
-    Ok(())
+/// What the hub answers with.
+struct Site {
+    tls: TlsAcceptor,
+    names: Arc<OwnNames>,
+    hello: Bytes,
 }
 
-/// The hub has no service yet. The first is what AWS reads, as `docs/decisions/aws-trusts-the-hub.md` plans.
-async fn respond(_: Request<Body>) -> Result<Response<Empty<Bytes>>, Infallible> {
-    let mut response = Response::new(Empty::new());
-    *response.status_mut() = StatusCode::NOT_FOUND;
-    Ok(response)
+impl Site {
+    async fn answer(&self, incoming: Incoming) -> io::Result<()> {
+        let connection = incoming.await.map_err(io::Error::other)?;
+        let (send, recv) = connection.accept_bi().await.map_err(io::Error::other)?;
+        let client = self.tls.accept(tokio::io::join(recv, send)).await?;
+        let is_the_hubs = client.get_ref().1.server_name().is_some_and(|asked| self.names.is_the_hubs(asked));
+        let respond = service_fn(|request| ready(Ok::<_, Infallible>(self.respond(is_the_hubs, &request))));
+        http1::Builder::new().serve_connection(TokioIo::new(client), respond).await.map_err(io::Error::other)?;
+        // The gateway closes it once it has everything, which closing it here could cut off.
+        connection.closed().await;
+        Ok(())
+    }
+
+    /// The hub has no service yet. The first is what AWS reads, as `docs/decisions/aws-trusts-the-hub.md` plans.
+    fn respond(&self, is_the_hubs: bool, request: &Request<Body>) -> Response<Full<Bytes>> {
+        if is_the_hubs && hello::is_asked_for(request) {
+            return hello::shown(self.hello.clone());
+        }
+        let mut response = Response::new(Full::default());
+        *response.status_mut() = StatusCode::NOT_FOUND;
+        response
+    }
 }

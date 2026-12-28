@@ -1,5 +1,5 @@
-//! The hub's public address, `<service>.<hub>.<domain>`: its name, its certificate, and the entrance the gateway
-//! carries HTTPS to, as `docs/decisions/hub-public-name.md` says.
+//! The hub's public address, `<hub>.<domain>`, and its services' names, `<service>.<hub>.<domain>`: the key they come
+//! from, their certificate, and the entrance the gateway carries HTTPS to, as `docs/decisions/hub-public-name.md` says.
 //!
 //! Anyone on the internet can reach the entrance, and nothing here may lead them to the endpoint that clients and
 //! workers dial, as `docs/decisions/public-address-on-a-separate-endpoint.md` says. So this crate can't depend on
@@ -9,6 +9,7 @@
 
 mod certificate;
 mod entrance;
+mod hello;
 mod keeper;
 mod kept;
 mod own_names;

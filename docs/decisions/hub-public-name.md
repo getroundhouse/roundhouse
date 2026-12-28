@@ -1,6 +1,6 @@
 # A hub gets a public HTTPS name through a gateway that can't read its traffic
 
-**Status:** Decided. Not built.
+**Status:** Decided. Partly built.
 **First recorded:** 2026-12-26.
 
 A hub behind NAT can answer HTTPS at a public name while its machine is awake. The name is off until a person turns it on, in the hub's **Roundhouse Link** settings. [AWS access](aws-trusts-the-hub.md) comes first and serves two small public files. MCP clients and previews can follow.

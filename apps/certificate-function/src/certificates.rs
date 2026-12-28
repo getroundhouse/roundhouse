@@ -31,7 +31,7 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
             Some(_) | None => self.order(hub, known.certificate.as_ref(), hash, now_ms).await?,
         };
         match self.authority.progress(&order.url).await? {
-            Progress::NeedsRecord(value) => self.prove(hub, order, value).await?,
+            Progress::NeedsRecord(proofs) => self.prove(hub, order, proofs).await?,
             Progress::Waiting => {}
             Progress::Ready => {
                 self.authority.finish(&order.url, request).await?;
@@ -58,18 +58,18 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
         request: RequestHash,
         now_ms: u64,
     ) -> Result<Order, Stopped> {
-        let url = self.authority.order(&format!("*.{hub}.{}", self.domain), replaces).await?;
+        let url = self.authority.order(&hub.hostnames(&self.domain), replaces).await?;
         let order = Order { url, request, ordered_at_ms: now_ms, record: None, failed: false };
         self.table.save_order(hub, &order).await?;
         Ok(order)
     }
 
-    /// Shows Let's Encrypt that the function controls the hub's name.
-    async fn prove(&self, hub: HubName, order: Order, value: String) -> Result<(), Stopped> {
+    /// Shows Let's Encrypt that the function controls the hub's names.
+    async fn prove(&self, hub: HubName, order: Order, proofs: Vec<String>) -> Result<(), Stopped> {
         match &order.record {
             None => {
                 let name = format!("_acme-challenge.{hub}.{}", self.domain);
-                let change = self.dns.set(vec![Record { name, value: Value::Txt(value) }]).await?;
+                let change = self.dns.set(vec![Record { name, value: Value::Txt(proofs) }]).await?;
                 self.table.save_order(hub, &Order { record: Some(change), ..order }).await?;
             }
             // Let's Encrypt looks once, so every server has to have it first.

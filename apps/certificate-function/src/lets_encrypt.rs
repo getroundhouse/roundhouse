@@ -46,9 +46,9 @@ impl LetsEncrypt {
 }
 
 impl Authority for LetsEncrypt {
-    async fn order(&self, hostname: &str, replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
+    async fn order(&self, hostnames: &[String], replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
         let account = self.account().await?;
-        let names = [Identifier::Dns(hostname.to_owned())];
+        let names: Vec<_> = hostnames.iter().cloned().map(Identifier::Dns).collect();
         if let Some((authority, serial)) = replaces.and_then(|id| id.0.split_once('.')) {
             let id = CertificateIdentifier { authority_key_identifier: authority.into(), serial: serial.into() };
             match account.new_order(&NewOrder::new(&names).replaces(id)).await {
@@ -79,13 +79,9 @@ impl Authority for LetsEncrypt {
         };
         Ok(match order.state().status {
             OrderStatus::Pending => {
-                with_dns_challenge(&mut order, async |challenge| match challenge.status {
-                    ChallengeStatus::Pending => Ok(Progress::NeedsRecord(challenge.key_authorization().dns_value())),
-                    ChallengeStatus::Processing | ChallengeStatus::Valid | ChallengeStatus::Invalid => {
-                        Ok(Progress::Waiting)
-                    }
-                })
-                .await?
+                let proofs =
+                    each_to_prove(&mut order, async |challenge| Ok(challenge.key_authorization().dns_value())).await?;
+                if proofs.is_empty() { Progress::Waiting } else { Progress::NeedsRecord(proofs) }
             }
             OrderStatus::Ready => Progress::Ready,
             OrderStatus::Processing => Progress::Waiting,
@@ -98,7 +94,8 @@ impl Authority for LetsEncrypt {
 
     async fn record_is_there(&self, order: &OrderUrl) -> Result<(), AuthorityError> {
         let mut order = self.saved(order).await?.map_err(|error| failed(error, "reading an order"))?;
-        with_dns_challenge(&mut order, async |challenge| challenge.set_ready().await).await
+        each_to_prove(&mut order, async |challenge| challenge.set_ready().await).await?;
+        Ok(())
     }
 
     async fn finish(&self, order: &OrderUrl, request: &CertificateRequest) -> Result<(), AuthorityError> {
@@ -123,19 +120,22 @@ impl Authority for LetsEncrypt {
     }
 }
 
-/// An order here is for one hostname, so it has one name to prove.
-async fn with_dns_challenge<R>(
+/// Acts on each of the order's hostnames that Let's Encrypt hasn't been told to look for yet.
+async fn each_to_prove<R>(
     order: &mut instant_acme::Order,
-    act: impl AsyncFnOnce(&mut instant_acme::ChallengeHandle<'_>) -> Result<R, Error>,
-) -> Result<R, AuthorityError> {
+    mut act: impl AsyncFnMut(&mut instant_acme::ChallengeHandle<'_>) -> Result<R, Error>,
+) -> Result<Vec<R>, AuthorityError> {
+    let mut done = Vec::new();
     let mut names = order.authorizations();
-    let mut name = names
-        .next()
-        .await
-        .context("the order has nothing to prove")?
-        .map_err(|error| failed(error, "reading what an order needs"))?;
-    let mut challenge = name.challenge(ChallengeType::Dns01).context("the order can't be proved with DNS")?;
-    act(&mut challenge).await.map_err(|error| failed(error, "proving a name"))
+    while let Some(name) = names.next().await {
+        let mut name = name.map_err(|error| failed(error, "reading what an order needs"))?;
+        let mut challenge = name.challenge(ChallengeType::Dns01).context("the order can't be proved with DNS")?;
+        // Let's Encrypt can remember a proof from an earlier order.
+        if challenge.status == ChallengeStatus::Pending {
+            done.push(act(&mut challenge).await.map_err(|error| failed(error, "proving a name"))?);
+        }
+    }
+    Ok(done)
 }
 
 fn is(problem: &Problem, kind: &str) -> bool {

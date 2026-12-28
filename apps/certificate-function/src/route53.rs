@@ -47,9 +47,9 @@ impl Dns for Route53 {
     }
 
     async fn remove(&self, hub: HubName) -> anyhow::Result<()> {
-        let name = format!("{hub}.{}", self.domain);
-        // Route 53 sorts names by their labels from the last to the first, so all of a hub's come together after its
-        // own name.
+        let name = hub.hostname(&self.domain);
+        // Route 53 sorts names by their labels from the last to the first, so all of a hub's come together, its own
+        // name first.
         let listed = self
             .client
             .list_resource_record_sets()
@@ -58,9 +58,10 @@ impl Dns for Route53 {
             .send()
             .await
             .context("listing a hub's DNS records")?;
-        let under = format!(".{name}.");
+        // Only a hub's own name and those under it end with all 52 characters.
+        let of_hub = format!("{name}.");
         let records: Vec<_> =
-            listed.resource_record_sets.into_iter().take_while(|record| record.name.ends_with(&under)).collect();
+            listed.resource_record_sets.into_iter().take_while(|record| record.name.ends_with(&of_hub)).collect();
         if !records.is_empty() {
             self.change(&ChangeAction::Delete, records).await?;
         }
@@ -69,14 +70,30 @@ impl Dns for Route53 {
 }
 
 fn record_set(record: Record) -> anyhow::Result<ResourceRecordSet> {
-    let (kind, value) = match record.value {
-        Value::Cname(hostname) => (RrType::Cname, hostname),
-        Value::Txt(text) => (RrType::Txt, format!("\"{text}\"")),
+    let (kind, values) = match record.value {
+        Value::Cname(hostname) => (RrType::Cname, vec![hostname]),
+        Value::Txt(texts) => (RrType::Txt, texts.into_iter().map(|text| format!("\"{text}\"")).collect()),
     };
+    let values = values.into_iter().map(|value| ResourceRecord::builder().value(value).build());
     Ok(ResourceRecordSet::builder()
         .name(record.name)
         .r#type(kind)
         .ttl(TTL_S)
-        .resource_records(ResourceRecord::builder().value(value).build()?)
+        .set_resource_records(Some(values.collect::<Result<_, _>>()?))
         .build()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_text_is_a_separate_value() {
+        let texts = vec!["one".to_owned(), "two".to_owned()];
+
+        let set = record_set(Record { name: "hub.example".to_owned(), value: Value::Txt(texts) }).unwrap();
+
+        let values: Vec<_> = set.resource_records().iter().map(ResourceRecord::value).collect();
+        assert_eq!((set.r#type(), &values[..]), (&RrType::Txt, &["\"one\"", "\"two\""][..]));
+    }
 }

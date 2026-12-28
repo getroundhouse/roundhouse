@@ -38,7 +38,8 @@ impl Running {
     {
         let relay = TestRelay::start().await.unwrap();
 
-        let made = rcgen::generate_simple_self_signed([format!("*.{HUB}.{DOMAIN}")]).unwrap();
+        let made =
+            rcgen::generate_simple_self_signed([format!("{HUB}.{DOMAIN}"), format!("*.{HUB}.{DOMAIN}")]).unwrap();
         let certificate = made.cert.der().clone();
         let key = PrivateKeyDer::try_from(made.signing_key.serialize_der()).unwrap();
         let tls = TlsConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))

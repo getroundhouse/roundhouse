@@ -37,10 +37,10 @@ pub(crate) enum BadCertificate {
 }
 
 impl Order {
-    /// For every service of `hub`.
+    /// For `hub` and every service it has.
     pub(crate) fn new(hub: HubName, domain: &str) -> Result<Self, rcgen::Error> {
         let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384)?;
-        let mut params = CertificateParams::new([format!("*.{hub}.{domain}")])?;
+        let mut params = CertificateParams::new(hub.hostnames(domain))?;
         params.distinguished_name = DistinguishedName::new();
         let request = params.serialize_request(&key)?.der().to_vec();
         Ok(Self { key: key.serialize_der(), request })

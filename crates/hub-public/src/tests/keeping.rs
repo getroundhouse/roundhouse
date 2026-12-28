@@ -45,6 +45,10 @@ async fn an_address_answers_from_when_its_turned_on_until_its_turned_off() {
     let connection = gateway.reach(asked.iroh_key).await;
     let (first, answer) = get(&connection, &hostname, &function.root, &TLS13).await.unwrap();
     assert!(answer.starts_with("HTTP/1.1 404 "), "{answer}");
+    let own = format!("{}.hubs.example", asked.name_key.hub());
+    let connection = gateway.reach(asked.iroh_key).await;
+    let (_, answer) = get(&connection, &own, &function.root, &TLS13).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200 "), "the certificate is for the hub's own name too: {answer}");
 
     clock.set(clock.now_ms() + until_renewal);
     setting.send_replace(true);

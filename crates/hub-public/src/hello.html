@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="color-scheme" content="dark" />
+  <title>Hello from your hub</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 32px 24px;
+      background: radial-gradient(90% 60% at 50% 32%, #221813, #140f0c 70%);
+      color: #eee6e1;
+      font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+      text-align: center;
+    }
+    svg {
+      width: min(350px, 84vw);
+      margin-bottom: 36px;
+    }
+    .rows path {
+      stroke-width: 7.6;
+      stroke-linecap: round;
+      stroke-dasharray: 0 11.781;
+    }
+    #beam path {
+      animation: sweep 5s linear infinite;
+    }
+    @keyframes sweep {
+      from {
+        transform: rotate(-125deg);
+      }
+      55%,
+      to {
+        transform: rotate(125deg);
+      }
+    }
+    h1 {
+      font-size: clamp(30px, 6vw, 42px);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    code {
+      display: block;
+      margin-top: 14px;
+      color: #948d87;
+      font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace;
+      letter-spacing: 0.02em;
+    }
+    p {
+      margin-top: 28px;
+      color: #b8b1ac;
+      text-wrap: balance;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #beam path {
+        animation: none;
+      }
+    }
+  </style>
+  <main>
+    <!-- Roundhouse's mark, as site/fan.js draws it with seven rows. A dot is a dash with no length, and dots are as far
+         apart in every row. Each row goes on a little past its last dot, which Safari could otherwise round away. -->
+    <svg viewBox="-156 -156 312 182" fill="none" aria-hidden="true">
+      <defs>
+        <g id="rows" class="rows">
+          <path d="M-60 0A60 60 0 0 1 60 0v2" />
+          <path d="M-75 0A75 75 0 0 1 75 0v2" />
+          <path d="M-90 0A90 90 0 0 1 90 0v2" />
+          <path d="M-105 0A105 105 0 0 1 105 0v2" />
+          <path d="M-120 0A120 120 0 0 1 120 0v2" />
+          <path d="M-135 0A135 135 0 0 1 135 0v2" />
+          <path d="M-150 0A150 150 0 0 1 150 0v2" />
+        </g>
+        <filter id="soft" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="13" /></filter>
+        <!-- The inner row's light is ahead of the outer's. -->
+        <mask id="beam" maskUnits="userSpaceOnUse" x="-170" y="-170" width="340" height="200">
+          <path d="M2 -42L34 -30L16 -170L-78 -156Z" fill="#fff" filter="url(#soft)" />
+        </mask>
+      </defs>
+      <use href="#rows" stroke="#d08a5c" />
+      <use href="#rows" stroke="#eee6e1" mask="url(#beam)" />
+      <g stroke="#d08a5c" opacity="0.6">
+        <circle r="22" stroke-width="3.6" />
+        <circle r="6.6" fill="#d08a5c" stroke="none" />
+      </g>
+    </svg>
+    <h1>Hello from your hub</h1>
+    <code>HUB</code>
+    <p>This connection is end-to-end encrypted. Only you and your hub can read it.</p>
+  </main>
+</html>
