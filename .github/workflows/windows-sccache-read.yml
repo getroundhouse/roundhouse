@@ -1,0 +1,70 @@
+name: Windows sccache read trial
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    name: Verify S3 reuse on a fresh Windows disk
+    if: >-
+      github.repository == 'getroundhouse/roundhouse' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'rossio-5/windows-sccache-read' &&
+      github.event.pull_request.draft
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=read8cd019:100gb
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "1"
+      WRITER_SHA: 8cd0191420779ab2474453f97b4f45efdb70c537
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit that populated S3
+        uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+        with:
+          ref: ${{ env.WRITER_SHA }}
+          persist-credentials: false
+          fail_if_unavailable: true
+      - name: Verify a cold start
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:WRITER_SHA) { throw 'Wrong checkout' }
+          if ($env:RUNS_ON_STICKYDISK_DIR -ne 'S:\CI') { throw 'Expected the Atlas sticky disk' }
+          if (Test-Path -LiteralPath target) { throw 'Existing Cargo output' }
+          $cache = Join-Path $env:RUNS_ON_STICKYDISK_DIR 'cache\sccache'
+          if ((Test-Path -LiteralPath $cache) -and (Get-ChildItem -LiteralPath $cache -Force)) {
+            throw 'Existing local sccache entries'
+          }
+          Write-Host "Cold checkout of $env:WRITER_SHA with no local compiler objects"
+      - name: Set up Rust and compiler caches
+        id: setup
+        uses: ./.github/actions/homelab-rust
+        with:
+          extra-caches: zig
+      - name: Lint the workspace
+        run: cargo clippy --workspace --locked -- -D warnings
+      - name: Test Windows packages
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - name: Verify remote hits and local backfills
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ($env:SCCACHE_DIR -ne 'S:\CI\cache\sccache') { throw 'Unexpected cache path' }
+          $report = sccache --show-adv-stats --stats-format=json | ConvertFrom-Json
+          $tiers = $report.stats.multi_level
+          if ($tiers.Count -ne 2) { throw 'Expected both disk and S3' }
+          $disk, $remote = $tiers
+          Write-Host "S3 hits $($remote.hits), disk backfills $($disk.backfills_to), S3 writes $($remote.writes)"
+          if ($remote.writes -ne 0 -or $remote.write_failures -ne 0) { throw 'Unexpected remote write attempt' }
+          if ($remote.hits -lt 1 -or $disk.backfills_to -lt 1) { throw 'Remote reuse not demonstrated' }
