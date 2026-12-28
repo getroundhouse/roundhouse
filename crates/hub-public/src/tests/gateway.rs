@@ -43,11 +43,11 @@ impl Gateway {
     }
 }
 
-/// Asks `hostname` for a page over TLS, as someone who trusts `root` alone. Returns the certificate it showed, and its
-/// answer up to when the hub had no more to send.
+/// Asks for `address`, a hostname and perhaps a path, over TLS, as someone who trusts `root` alone. Returns the
+/// certificate it showed, and its answer up to when the hub had no more to send.
 pub(super) async fn get(
     connection: &Connection,
-    hostname: &str,
+    address: &str,
     root: &CertificateDer<'static>,
     version: &'static SupportedProtocolVersion,
 ) -> io::Result<(CertificateDer<'static>, String)> {
@@ -58,11 +58,12 @@ pub(super) async fn get(
         .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
+    let (hostname, path) = address.split_once('/').unwrap_or((address, ""));
     let (send, recv) = connection.open_bi().await?;
     let name = ServerName::try_from(hostname.to_owned()).unwrap();
     let mut hub = TlsConnector::from(Arc::new(config)).connect(name, tokio::io::join(recv, send)).await?;
     let shown = hub.get_ref().1.peer_certificates().unwrap()[0].clone();
-    hub.write_all(format!("GET / HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+    hub.write_all(format!("GET /{path} HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
     let mut answer = String::new();
     hub.read_to_string(&mut answer).await?;
     Ok((shown, answer))

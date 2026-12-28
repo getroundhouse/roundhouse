@@ -12,7 +12,7 @@ use super::clock::Clock;
 use super::function::{Function, Says};
 use crate::check::Check;
 use crate::registration::Registration;
-use crate::{PublicAddress, PublicEntrance};
+use crate::{Issuer, PublicAddress, PublicEntrance};
 
 /// A hub whose address is set to be on.
 struct Hub {
@@ -44,9 +44,10 @@ impl Hub {
         let function = Function::start(says, clock.clone());
         let registration =
             Registration::new(dir.path(), function.url.clone(), "hubs.example".to_owned(), clock.reader());
+        let issuer = Issuer::on_domain(dir.path(), "hubs.example".to_owned());
         let address = Arc::new(PublicAddress::new(Some(relay.mode())));
         address.turn(true);
-        let entrance = PublicEntrance::keeping(Arc::new(registration), address.clone(), check);
+        let entrance = PublicEntrance::keeping(Arc::new(registration), address.clone(), Arc::new(issuer), check);
         let (through, checked) = Default::default();
         Self { address, function, through, checked, entrance, _relay: relay, _dir: dir }
     }

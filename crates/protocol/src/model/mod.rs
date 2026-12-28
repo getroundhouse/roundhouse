@@ -40,6 +40,7 @@ mod subagent;
 mod terminal;
 mod title;
 mod tool_server;
+mod workload;
 mod worktrees;
 
 pub use account::{
@@ -121,6 +122,7 @@ pub use tool_server::{
     ToolServerHeaderError, ToolServerKey, ToolServerName, ToolServerNameError, ToolServerPlace, ToolServerUrl,
     ToolServerUrlError, ToolSignInStatus,
 };
+pub use workload::WorkloadToken;
 pub use worktrees::{CHILDREN, ChildStatus, ChildWorktree, MadeBy, WorkName, WorkNameError};
 
 pub use crate::prompt::PromptFrom;

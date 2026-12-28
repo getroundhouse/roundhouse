@@ -14,6 +14,7 @@ mod entrance;
 mod hello;
 mod keeper;
 mod kept;
+mod oidc;
 mod own_names;
 mod registration;
 #[cfg(test)]
@@ -21,3 +22,7 @@ mod tests;
 
 pub use address::PublicAddress;
 pub use keeper::PublicEntrance;
+pub use oidc::{ForAws, Issuer, NotIssued};
+
+/// What hubs' public addresses are under.
+pub(crate) const DOMAIN: &str = "roundhouse.systems";

@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write as _;
 
-use super::{create_dir_all, file_options, replace, restrict};
+use super::{create_dir_all, file_options, replace, restrict, write_unless_there};
 
 #[test]
 fn a_directory_is_made_with_what_is_missing_above_it() {
@@ -54,6 +54,18 @@ fn a_file_replaced_has_only_what_is_new() {
     replace(&path, b"new").unwrap();
 
     assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_file_written_unless_there_is_never_replaced() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("key");
+
+    write_unless_there(&path, b"first").unwrap();
+    write_unless_there(&path, b"second").unwrap();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), "first");
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
