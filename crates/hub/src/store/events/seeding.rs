@@ -42,9 +42,8 @@ impl Store {
         Ok(schedule.take_committed().and_then(|mut committed| committed.events.pop()).expect("it was logged"))
     }
 
-    /// Appends deterministic events in a single transaction, preserving every real SQL invariant (`seq`, `place`,
-    /// `last_seq`, prompts, approvals, subagents, background tasks) without per-event session row updates.
-    pub(crate) fn seed_events(
+    /// Records a test chat's history in one transaction, assigning positions separately for each subagent.
+    pub fn seed_events(
         &self,
         session_id: &SessionId,
         events: &[(i64, EventBody)],

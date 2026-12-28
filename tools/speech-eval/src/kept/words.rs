@@ -103,9 +103,9 @@ mod tests {
 
     use hint_words::{PickedFrom, Places as Loaded};
     use hub::store::{Store, StoredSession, WorkspacePlacement};
-    use protocol::event::{ContentBlock, EventBody};
+    use protocol::event::EventBody;
     use protocol::fixtures;
-    use protocol::prompt::{Prompt, PromptFrom};
+    use protocol::fixtures::events::{text, user_prompt, within};
 
     use super::super::recordings::Recording;
     use super::super::tests::kept;
@@ -113,31 +113,25 @@ mod tests {
 
     const TODAYS: Settings = Settings { boost: None, no_hints: false, todays_words: true };
 
-    /// The hub's database at `path`, whose session `s` has a prompt for each word, with a subagent's reply after the
-    /// first. It's still open, as a hub's is.
-    fn hub_with(path: &Path, words: &[&str]) -> Store {
+    fn hub_with(path: &Path, events: &[(i64, EventBody)]) -> Store {
         let store = Store::open(path, &path.with_extension("backups")).unwrap();
         store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
         store.insert_workspace(&fixtures::workspace("w"), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
         let mut session = fixtures::session("s");
         session.agent_opened = Some(false);
         store.insert_session(&StoredSession { session, agent_session_id: None }, None).unwrap();
-        let append = |body: &EventBody| drop(store.append(&"s".into(), None, body, None, None, None).unwrap());
-        for (i, word) in words.iter().enumerate() {
-            let prompt = Prompt::new(format!("Look at `{word}`."));
-            append(&EventBody::UserPrompt { client_msg_id: None, prompt, from: PromptFrom::Person });
-            if i == 0 {
-                let text = ContentBlock::text("Look at `SubagentOnly`.");
-                append(&EventBody::Assistant {
-                    message_id: None,
-                    subagent: Some("a".into()),
-                    model: None,
-                    blocks: vec![text],
-                    first_index: None,
-                });
-            }
-        }
+        store.seed_events(&"s".into(), events).unwrap();
         store
+    }
+
+    fn short_chat(path: &Path) -> Store {
+        let events = [
+            (1, user_prompt("Look at `TunnelPool`.")),
+            (2, within("a", text("m", "Look at `SubagentOnly`."))),
+            (3, user_prompt("Look at `LinkTable`.")),
+            (4, user_prompt("Look at `KeeperRow`.")),
+        ];
+        hub_with(path, &events)
     }
 
     /// A recording of something dictated into `chat` with the places `loaded` of it, and heard with `hints`.
@@ -154,7 +148,7 @@ mod tests {
     fn todays_words_are_picked_from_what_the_app_had_loaded_of_the_chat() {
         let data = tempfile::tempdir().unwrap();
         let hub = data.path().join("hub.db");
-        let open = hub_with(&hub, &["TunnelPool", "LinkTable", "KeeperRow"]);
+        let open = short_chat(&hub);
         let out = data.path().join("run");
         let chats = Chats::open(&hub, &out).unwrap();
 
@@ -182,10 +176,10 @@ mod tests {
     fn one_whose_chat_is_gone_or_that_doesnt_say_what_it_was_picked_from_isnt_heard() {
         let data = tempfile::tempdir().unwrap();
         let hub = data.path().join("hub.db");
-        let _open = hub_with(&hub, &["TunnelPool", "LinkTable"]);
+        let _open = short_chat(&hub);
         let chats = Chats::open(&hub, &data.path().join("run")).unwrap();
 
-        let past_the_end = recording("s", &[(1, 3)], &[]);
+        let past_the_end = recording("s", &[(1, 4)], &[]);
         let no_such_chat = recording("other", &[(1, 1)], &[]);
         let unsaid = Recording::of(kept("r", 1, &[]));
         let none_loaded = recording("other", &[], &[]);
@@ -200,16 +194,17 @@ mod tests {
     fn the_newest_of_a_long_chat_are_what_its_words_are_picked_from() {
         let data = tempfile::tempdir().unwrap();
         let hub = data.path().join("hub.db");
-        let open = hub_with(&hub, &[]);
-        let append = |body: &EventBody| drop(open.append(&"s".into(), None, body, None, None, None).unwrap());
-        for place in 1..=2100 {
-            if place == 1600 {
-                let prompt = Prompt::new("Look at `TunnelPool`.");
-                append(&EventBody::UserPrompt { client_msg_id: None, prompt, from: PromptFrom::Person });
-            } else {
-                append(&EventBody::AgentOther { kind: "k".into(), subagent: None });
-            }
-        }
+        let events: Vec<_> = (1..=2100)
+            .map(|place| {
+                let body = if place == 1600 {
+                    user_prompt("Look at `TunnelPool`.")
+                } else {
+                    EventBody::AgentOther { kind: "k".into(), subagent: None }
+                };
+                (place, body)
+            })
+            .collect();
+        let _open = hub_with(&hub, &events);
         let chats = Chats::open(&hub, &data.path().join("run")).unwrap();
         let long = recording("s", &[(1, 2100)], &[]);
         let to_hear = ToHear::of(vec![long], TODAYS, Some(&chats)).unwrap();
