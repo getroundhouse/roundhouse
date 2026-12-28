@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep nextest beside Cargo on the Studio's sticky disk.
+# Install beside Cargo so the sticky disk keeps nextest between runs.
 set -euo pipefail
 
 if ! grep -q "^cargo-nextest $NEXTEST_VERSION " <<<"$(cargo nextest --version 2>/dev/null)"; then

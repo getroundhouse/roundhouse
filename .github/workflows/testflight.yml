@@ -91,7 +91,7 @@ jobs:
     environment: release
     runs-on: xcode-27
     env:
-      # This path is specific to GitHub's image. The Studio selects Xcode when it builds the VM image.
+      # Only the GitHub-hosted upload needs this path. The self-hosted build image already selects Xcode.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
       # Renovate updates these two pins together.
       XCODEGEN_VERSION: 2.49.1
