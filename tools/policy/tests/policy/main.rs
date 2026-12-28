@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 mod board_only;
+mod checkout_paths;
 mod client_six;
 mod dependencies;
 mod design_system;

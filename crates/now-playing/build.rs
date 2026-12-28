@@ -36,6 +36,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !status.success() {
         return Err(format!("rustc couldn't compile {}: {status}", source.display()).into());
     }
-    println!("cargo::rustc-env=ROUNDHOUSE_NOW_PLAYING={}", library.display());
+    // A cached crate can run in another checkout. Keep Cargo's exact build folder, relative to the profile.
+    let profile = library
+        .ancestors()
+        .find(|dir| dir.ends_with("build"))
+        .and_then(std::path::Path::parent)
+        .ok_or("expected OUT_DIR under Cargo's build folder")?;
+    let relative = library.strip_prefix(profile)?;
+    println!("cargo::rustc-env=ROUNDHOUSE_NOW_PLAYING={}", relative.display());
     Ok(())
 }

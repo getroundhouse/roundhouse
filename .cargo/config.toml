@@ -5,6 +5,9 @@ ROUNDHOUSE_WORKSPACES = { value = ".context/dev/workspaces", relative = true }
 # Ghostty's build script builds it unoptimized whenever there's debug info, and then it takes minutes to parse a burst
 # of output.
 LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"
+# Share cached builds across Git checkouts. Crates that embed a manifest path need their own copy per checkout.
+SCCACHE_BASEDIRS_GIT_ROOT = "true"
+SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS = "CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH"
 
 # Time for scanners to find malware, and for crates.io's 72 hours in which a new crate can be deleted. A security fix
 # goes in sooner with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>`.
