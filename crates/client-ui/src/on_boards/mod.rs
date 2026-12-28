@@ -11,6 +11,7 @@ mod local_storage;
 mod mcp_catalog;
 mod mcp_oauth;
 mod model_selection;
+mod notices;
 mod performance;
 mod project_archive;
 mod project_aws;
@@ -41,6 +42,7 @@ pub use mcp_oauth::{
 pub use model_selection::{
     CatalogStudy, LevelStudy, ModelLayout, ModelScene, ModelWindow, QueueStudy, model_selection,
 };
+pub use notices::{ArchiveStage, archive_rows};
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};
 pub use project_aws::{AddressState, AwsPage, AwsRequest, AwsWindow, RoleState, Service, aws_approval, aws_window};

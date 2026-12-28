@@ -27,6 +27,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **Each area has at most one main action.** Create PR, Send and Restart to update use a copper fill, a fine inner edge and light lettering or an icon. The fill lightens under the pointer and darkens on press. The edge and lettering stay the same so the label remains legible. A disabled or waiting action loses the copper fill. An action that takes its colour from a pull request keeps dark lettering.
 - **A solid copper outline shows keyboard focus.** It replaces the fine edge on a main action. A dark inner line separates the outline from a red fill.
+- **A pending step can be a button.** Use copper when someone needs to act. Keep the words and trailing icon on one keyboard stop with the usual borderless padding. [Buttons](../../design/boards/components/buttons.rs) shows “Waiting for approval” at rest, under the pointer, pressed and focused.
 - **An ordinary button is borderless at rest.** An outline marks a button that opens something, such as a pull request. Cancel has a dark fill and an edge. The button back down to a chat's end has an edge because it sits over text.
 - **A borderless or outlined button lights with a wash of the text's colour:** `text` at 6% under the pointer, 12% pressed and 9% on. A wash shows on whatever ground the button is on, whether it's the pane, the sidebar or a card. An outlined button is clear at rest, so only its edge shows.
 
@@ -488,6 +489,25 @@ The mark has three layers, and each is about one thing, so several facts can sho
 ## Scrollbars
 
 - **A scrollbar's thumb is `text` at `Soft`, and at `Medium` under the pointer,** as the owner decided. `look::Colors` holds both.
+
+## Toasts
+
+- **A toast explains an outcome someone could miss.** Use plain language that makes sense without the color of the left edge. One line can be enough. Add a quieter explanation when it helps, letting the words wrap together.
+- **Center the close button beside the message.** If there’s an action to take someone back to the work, put it below the message and align the close button with the first line.
+- **The desktop stack grows up from the bottom right of the window.** If a toast would cover the composer controls, lift the stack just enough to keep them within reach.
+- **Let toasts expire by default.** Pause while the pointer or keyboard focus is inside. A persistent toast has no timer and still has a close button. Reserve it for a consequence someone can still prevent and might otherwise miss.
+- **Closing a toast dismisses the message.** Keep any unfinished work and its recovery with the affected item. Remove stale actions when the task recovers.
+
+**Every kind of toast, by its name.** Each is a kind in `look::ToastKind`.
+
+| Name | Left edge | For |
+|---|---|---|
+| `Error` | `error` | Work failed and needs recovery, such as an edit that didn’t reach disk. |
+| `Warning` | `warning` | Something needs attention but the work is intact, such as a blocked archive. |
+| `Success` | `done` | A result worth confirming after a wait. Skip the toast if the result is already obvious. |
+| `Information` | `information` | Timing or context changed and there’s nothing to fix. Use a warm gray. |
+
+[Toasts](../../design/boards/components/toasts.rs) shows all four kinds, a longer name, a way back, the close button’s states and the stack at two window widths. [Notices](../../design/boards/patterns/notices.rs) shows where to keep recovery after the toast closes.
 
 ## Banners
 

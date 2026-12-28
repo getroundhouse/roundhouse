@@ -1,9 +1,11 @@
+mod archive;
 mod filter;
 mod group;
 mod heading;
 mod plus;
 mod row;
 
+pub use archive::{ArchiveDetails, archive_details, archive_warning, archiving};
 pub use filter::ProjectPicker;
 pub use group::{Folds, GroupHeading, HEADING_SIZE, ROW_PAD, ROW_SIZE, automatic_heading, empty_project};
 pub use heading::{

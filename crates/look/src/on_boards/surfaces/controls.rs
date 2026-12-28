@@ -18,7 +18,7 @@ pub enum ButtonState {
 
 impl ButtonState {
     /// A held pointer can't be over every copy at once. Take the fills from the same pairs as the live controls.
-    fn fill(self, kind: ButtonKind, s: &Surfaces, c: &Colors) -> Option<Hsla> {
+    pub(in crate::on_boards) fn fill(self, kind: ButtonKind, s: &Surfaces, c: &Colors) -> Option<Hsla> {
         let (over, down) = match kind {
             ButtonKind::Main => (s.main_hover, s.main_pressed),
             ButtonKind::Removes => controls::filled_states(c.error, c),
@@ -57,6 +57,20 @@ pub fn button_sample(kind: ButtonKind, size: ControlSize, state: ButtonState) ->
         let action = action.when_some(state.fill(kind, s, c), Styled::bg);
         let action = action.when(matches!(state, ButtonState::Focus), |action| kind.focused(action, c));
         action.into_any_element()
+    })
+}
+
+pub fn status_action(size: ControlSize, state: ButtonState) -> Undecided {
+    use gpui_kit::assets::IconName;
+
+    Undecided::new(move |window, cx| {
+        let c = colors(cx);
+        let kind = ButtonKind::Borderless;
+        let action =
+            crate::pending_action("approval", size, "Waiting for approval", IconName::ArrowUpRight, window, cx)
+                .drawn(window, cx)
+                .when_some(state.fill(kind, crate::surfaces(cx), c), Styled::bg);
+        action.when(matches!(state, ButtonState::Focus), |action| kind.focused(action, c)).into_any_element()
     })
 }
 

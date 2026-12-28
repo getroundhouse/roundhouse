@@ -7,6 +7,7 @@ mod edits;
 mod file_bar;
 mod lists;
 mod machines;
+mod notices;
 mod projects;
 mod providers;
 mod ranges;
