@@ -24,7 +24,7 @@ To undo one, set the version before it and apply. The bucket keeps every build.
 Set `blocked` on the hub's item, so the function refuses to turn its address on again:
 
 ```sh
-aws dynamodb update-item --region us-east-1 --table-name hubs --key '{"id": {"S": "hub#HUB"}}' \
+aws dynamodb update-item --region us-west-2 --table-name hubs --key '{"id": {"S": "hub#HUB"}}' \
   --update-expression 'SET blocked = :yes' --expression-attribute-values '{":yes": {"BOOL": true}}'
 ```
 

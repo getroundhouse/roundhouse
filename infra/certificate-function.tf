@@ -1,5 +1,4 @@
-# The function that gives hubs their DNS records and certificates, as certificate-function/README.md says. It's in
-# us-east-1 since the topic alarms email through is there, and so is the part of Route 53 that changes records.
+# The function that gives hubs their DNS records and certificates, as certificate-function/README.md says.
 
 locals {
   # The build to run, which certificate-function/build.sh prints.
@@ -20,14 +19,14 @@ provider "acme" {
 
 # Builds by their hashes. Account-regional, as state.tf's bucket is.
 resource "aws_s3_bucket" "functions" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
-  bucket           = "roundhouse-functions-752393545121-us-east-1-an"
+  bucket           = "roundhouse-functions-752393545121-us-west-2-an"
   bucket_namespace = "account-regional"
 }
 
 resource "aws_lambda_function" "certificate" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   function_name = "certificate-function"
   description   = "Gives hubs the DNS records and certificates for their public addresses"
@@ -72,7 +71,7 @@ resource "aws_lambda_function" "certificate" {
 
 # People are told what these hold, and that they're kept for 7 days.
 resource "aws_cloudwatch_log_group" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   name              = "/aws/lambda/certificate-function"
   retention_in_days = 7
@@ -80,7 +79,7 @@ resource "aws_cloudwatch_log_group" "certificate_function" {
 
 # What the function remembers of each hub, and how many new ones each network has brought today.
 resource "aws_dynamodb_table" "hubs" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   name                        = "hubs"
   billing_mode                = "PAY_PER_REQUEST"
@@ -194,7 +193,7 @@ resource "aws_route53_record" "public_caa" {
 }
 
 resource "aws_apigatewayv2_api" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   name                         = "certificate-function"
   protocol_type                = "HTTP"
@@ -203,7 +202,7 @@ resource "aws_apigatewayv2_api" "certificate_function" {
 }
 
 resource "aws_apigatewayv2_integration" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   api_id                 = aws_apigatewayv2_api.certificate_function.id
   integration_type       = "AWS_PROXY"
@@ -213,7 +212,7 @@ resource "aws_apigatewayv2_integration" "certificate_function" {
 
 # A change that hubs already out there couldn't follow gets another version beside this one.
 resource "aws_apigatewayv2_route" "address" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   api_id    = aws_apigatewayv2_api.certificate_function.id
   route_key = "POST /v1/address"
@@ -221,7 +220,7 @@ resource "aws_apigatewayv2_route" "address" {
 }
 
 resource "aws_apigatewayv2_stage" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   api_id      = aws_apigatewayv2_api.certificate_function.id
   name        = "$default"
@@ -235,7 +234,7 @@ resource "aws_apigatewayv2_stage" "certificate_function" {
 }
 
 resource "aws_lambda_permission" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   function_name = aws_lambda_function.certificate.function_name
   action        = "lambda:InvokeFunction"
@@ -244,7 +243,7 @@ resource "aws_lambda_permission" "certificate_function" {
 }
 
 resource "aws_acm_certificate" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   domain_name       = local.certificate_function_hostname
   validation_method = "DNS"
@@ -267,14 +266,14 @@ resource "aws_route53_record" "certificate_function_validation" {
 }
 
 resource "aws_acm_certificate_validation" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   certificate_arn         = aws_acm_certificate.certificate_function.arn
   validation_record_fqdns = [for record in aws_route53_record.certificate_function_validation : record.fqdn]
 }
 
 resource "aws_apigatewayv2_domain_name" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   domain_name = local.certificate_function_hostname
 
@@ -287,7 +286,7 @@ resource "aws_apigatewayv2_domain_name" "certificate_function" {
 }
 
 resource "aws_apigatewayv2_api_mapping" "certificate_function" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   api_id      = aws_apigatewayv2_api.certificate_function.id
   domain_name = aws_apigatewayv2_domain_name.certificate_function.id
@@ -309,7 +308,7 @@ resource "aws_route53_record" "certificate_function" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "new_certificates" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   name           = "new-certificates"
   log_group_name = aws_cloudwatch_log_group.certificate_function.name
@@ -324,7 +323,7 @@ resource "aws_cloudwatch_log_metric_filter" "new_certificates" {
 
 # Let's Encrypt gives the domain 50 a week, not counting renewals, and then new hubs can't turn their addresses on.
 resource "aws_cloudwatch_metric_alarm" "new_certificates" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   alarm_name          = "Hubs are using up the week's new certificates"
   alarm_description   = "Let's Encrypt allows 50 new certificates in 7 days, as infra/certificate-function/README.md says"
@@ -336,13 +335,13 @@ resource "aws_cloudwatch_metric_alarm" "new_certificates" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 30
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-  ok_actions          = [aws_sns_topic.alerts.arn]
+  alarm_actions       = [aws_sns_topic.alerts_us_west_2.arn]
+  ok_actions          = [aws_sns_topic.alerts_us_west_2.arn]
 }
 
 # Counts the function's own failures and its crashes. A single one can be AWS or Let's Encrypt, and the hub tries again.
 resource "aws_cloudwatch_metric_alarm" "certificate_function_failing" {
-  provider = aws.us_east_1
+  provider = aws.us_west_2
 
   alarm_name          = "${local.certificate_function_hostname} is failing"
   alarm_description   = "Hubs' requests are failing, as infra/certificate-function/README.md says"
@@ -355,6 +354,6 @@ resource "aws_cloudwatch_metric_alarm" "certificate_function_failing" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 5
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-  ok_actions          = [aws_sns_topic.alerts.arn]
+  alarm_actions       = [aws_sns_topic.alerts_us_west_2.arn]
+  ok_actions          = [aws_sns_topic.alerts_us_west_2.arn]
 }

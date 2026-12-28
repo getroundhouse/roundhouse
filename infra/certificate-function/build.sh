@@ -25,5 +25,5 @@ version="$(shasum -a 256 "$out/function.zip" | cut -d ' ' -f 1)"
 echo "$out/function.zip is version $version"
 
 if [[ "${1:-}" != --no-upload ]]; then
-  aws s3 cp "$out/function.zip" "s3://roundhouse-functions-752393545121-us-east-1-an/certificate-function/$version.zip"
+  aws s3 cp "$out/function.zip" "s3://roundhouse-functions-752393545121-us-west-2-an/certificate-function/$version.zip"
 fi
