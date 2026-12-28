@@ -28,9 +28,8 @@ tracing.workspace = true
 x509-parser.workspace = true
 
 [dev-dependencies]
-connection-iroh = { workspace = true, features = ["testing"] }
+connection-iroh = { workspace = true, features = ["test-relay", "testing"] }
 fetching = { workspace = true, features = ["testing"] }
-iroh-relay = { workspace = true, features = ["server"] }
 # Signs what the hub asks for, in place of Let's Encrypt.
 rcgen = { workspace = true, features = ["pem", "x509-parser"] }
 tempfile.workspace = true

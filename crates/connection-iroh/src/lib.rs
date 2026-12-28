@@ -16,6 +16,8 @@ mod listener;
 #[cfg(test)]
 mod listener_tests;
 pub mod nearby;
+#[cfg(feature = "test-relay")]
+mod test_relay;
 mod transport;
 
 pub use dialer::{Companion, Dialed, Dialer};
@@ -32,6 +34,8 @@ pub use iroh::{
     Watcher, dns,
 };
 pub use listener::{BindEndpoint, EndpointBinder, LiveEndpoint, OnListenerRebound, RecoveringListener};
+#[cfg(feature = "test-relay")]
+pub use test_relay::TestRelay;
 pub use transport::{
-    direct_address, loopback_only, no_relay_transport, public_address_transport, relay_url, remote_key,
+    direct_address, loopback_only, no_relay_transport, public_address_transport, relay_config, relay_url, remote_key,
 };

@@ -1,6 +1,6 @@
 use std::net::{Ipv4Addr, UdpSocket};
 
-use connection_iroh::{Connection, TransportError, remote_key};
+use connection_iroh::{Connection, TestRelay, TransportError, remote_key};
 use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, RelayUrls, Relays, address_file};
 
 use super::*;
@@ -162,12 +162,9 @@ async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub(
 
 #[tokio::test]
 async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
-    let mut config = iroh_relay::server::ServerConfig::default();
-    config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
-    let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
-    let url = format!("http://{}", relay.http_addr().unwrap());
+    let relay = TestRelay::start().await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let relays = Relays::Named(RelayUrls::parse(&url).unwrap());
+    let relays = Relays::Named(RelayUrls::parse(relay.url()).unwrap());
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS, None).await.unwrap();
 
     let address = hub.address().await.unwrap();
@@ -177,7 +174,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let (dialed, accepted) = dial_and_accept(&hub, worker.dial()).await;
 
     let named: Option<connection_iroh::RelayUrl> = address.relay.map(|relay| relay.parse().unwrap());
-    assert_eq!(named, Some(url.parse().unwrap()));
+    assert_eq!(named, Some(relay.url().parse().unwrap()));
     assert_eq!(remote_key(&dialed), address.key);
     assert_eq!(remote_key(&accepted), worker.key());
 }

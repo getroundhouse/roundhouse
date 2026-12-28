@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use iroh::endpoint::{IdleTimeout, QuicTransportConfig};
-use iroh::{EndpointAddr, EndpointId, RelayUrl};
+use iroh::{EndpointAddr, EndpointId, RelayConfig, RelayUrl};
 use protocol::dialing::HubAddress;
 
 use crate::{Connection, TransportError};
@@ -22,6 +22,16 @@ pub fn direct_address(hub: &HubAddress) -> Result<EndpointAddr, TransportError> 
 
 pub fn relay_url(relay: &str) -> Result<RelayUrl, TransportError> {
     relay.parse::<RelayUrl>().map_err(|e| TransportError::Ticket(e.to_string()))
+}
+
+/// An `http` relay isn't asked over QUIC which address the endpoint is seen at, since that needs a certificate, which a
+/// relay without TLS doesn't have, and the endpoint would wait out every try before it went online.
+#[must_use]
+pub fn relay_config(url: RelayUrl) -> RelayConfig {
+    match url.scheme() {
+        "http" => RelayConfig::new(url, None),
+        _ => RelayConfig::from(url),
+    }
 }
 
 /// A dial to a local hub needn't listen on any external interface.

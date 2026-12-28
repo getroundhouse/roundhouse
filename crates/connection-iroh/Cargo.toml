@@ -9,10 +9,13 @@ license.workspace = true
 [features]
 portmapper = ["iroh/portmapper"]
 testing = []
+# A relay in the test's process, which brings a server the product doesn't have.
+test-relay = ["dep:iroh-relay"]
 
 [dependencies]
 base64.workspace = true
 iroh.workspace = true
+iroh-relay = { workspace = true, features = ["server"], optional = true }
 parking_lot.workspace = true
 protocol.workspace = true
 ring.workspace = true

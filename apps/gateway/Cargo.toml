@@ -24,8 +24,8 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+connection-iroh = { workspace = true, features = ["test-relay"] }
 iroh.workspace = true
-iroh-relay = { workspace = true, features = ["server"] }
 process = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
 serde_json.workspace = true

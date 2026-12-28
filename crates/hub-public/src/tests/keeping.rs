@@ -36,7 +36,7 @@ async fn an_address_answers_from_when_its_turned_on_until_its_turned_off() {
     let function = Function::start(Says::Done, clock.clone());
     let setting = watch::Sender::new(false);
     let registration = registration(dir.path(), &function.url, &clock);
-    let hub = PublicEntrance::keeping(registration, Some(gateway.relays.clone()), setting.subscribe());
+    let hub = PublicEntrance::keeping(registration, Some(gateway.relay.mode()), setting.subscribe());
 
     setting.send_replace(true);
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
@@ -69,7 +69,7 @@ async fn an_address_turned_off_stops_answering_while_the_hub_still_waits_for_the
     let function = Function::start(Says::Done, clock.clone());
     let setting = watch::Sender::new(true);
     let registration = registration(dir.path(), &function.url, &clock);
-    let hub = PublicEntrance::keeping(registration, Some(gateway.relays.clone()), setting.subscribe());
+    let hub = PublicEntrance::keeping(registration, Some(gateway.relay.mode()), setting.subscribe());
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
     let iroh_key = function.asked()[0].iroh_key;
     gateway.reach(iroh_key).await;
@@ -114,7 +114,7 @@ async fn a_hub_that_starts_while_the_function_is_down_still_answers() {
     let on = watch::Sender::new(true);
     let start = |function: &str| {
         let registration = registration(dir.path(), function, &clock);
-        PublicEntrance::keeping(registration, Some(gateway.relays.clone()), on.subscribe())
+        PublicEntrance::keeping(registration, Some(gateway.relay.mode()), on.subscribe())
     };
     let earlier = start(&function.url);
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
