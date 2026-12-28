@@ -23,7 +23,8 @@ use tokio_rustls::TlsAcceptor;
 use tracing::{debug, warn};
 
 use crate::hello;
-use crate::own_names::OwnNames;
+use crate::oidc::Files;
+use crate::own_names::{Named, OwnNames};
 
 /// The hub limits connections itself, since anyone can dial it without the gateway.
 #[derive(Clone, Copy)]
@@ -55,6 +56,7 @@ impl Entrance {
         key: SecretKey,
         relays: RelayMode,
         names: OwnNames,
+        oidc: Files,
         limits: Limits,
     ) -> Result<Self, Unopened> {
         let names = Arc::new(names);
@@ -67,7 +69,7 @@ impl Entrance {
         let listener = Arc::new(RecoveringListener::bind(Binder { key, relays }, SaysSo).await?);
         let mut accepting = JoinSet::new();
         let hello = hello::page(names.hub());
-        let site = Site { tls: TlsAcceptor::from(Arc::new(tls)), names: names.clone(), hello };
+        let site = Site { tls: TlsAcceptor::from(Arc::new(tls)), names: names.clone(), hello, oidc };
         accepting.spawn(accept(listener.clone(), Arc::new(site), limits));
         Ok(Self { listener, names, _accepting: accepting })
     }
@@ -142,6 +144,7 @@ struct Site {
     tls: TlsAcceptor,
     names: Arc<OwnNames>,
     hello: Bytes,
+    oidc: Files,
 }
 
 impl Site {
@@ -149,21 +152,24 @@ impl Site {
         let connection = incoming.await.map_err(io::Error::other)?;
         let (send, recv) = connection.accept_bi().await.map_err(io::Error::other)?;
         let client = self.tls.accept(tokio::io::join(recv, send)).await?;
-        let is_the_hubs = client.get_ref().1.server_name().is_some_and(|asked| self.names.is_the_hubs(asked));
-        let respond = service_fn(|request| ready(Ok::<_, Infallible>(self.respond(is_the_hubs, &request))));
+        let named = client.get_ref().1.server_name().and_then(|asked| self.names.named(asked));
+        let respond = service_fn(|request| ready(Ok::<_, Infallible>(self.respond(named, &request))));
         http1::Builder::new().serve_connection(TokioIo::new(client), respond).await.map_err(io::Error::other)?;
         // The gateway closes it once it has everything, which closing it here could cut off.
         connection.closed().await;
         Ok(())
     }
 
-    /// The hub has no service yet. The first is what AWS reads, as `docs/decisions/aws-trusts-the-hub.md` plans.
-    fn respond(&self, is_the_hubs: bool, request: &Request<Body>) -> Response<Full<Bytes>> {
-        if is_the_hubs && hello::is_asked_for(request) {
-            return hello::shown(self.hello.clone());
-        }
-        let mut response = Response::new(Full::default());
-        *response.status_mut() = StatusCode::NOT_FOUND;
-        response
+    fn respond(&self, named: Option<Named>, request: &Request<Body>) -> Response<Full<Bytes>> {
+        let answer = match named {
+            Some(Named::Address) => hello::is_asked_for(request).then(|| hello::shown(self.hello.clone())),
+            Some(Named::Oidc) => self.oidc.answer(request),
+            None => None,
+        };
+        answer.unwrap_or_else(|| {
+            let mut response = Response::new(Full::default());
+            *response.status_mut() = StatusCode::NOT_FOUND;
+            response
+        })
     }
 }

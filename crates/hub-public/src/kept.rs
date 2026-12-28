@@ -25,7 +25,7 @@ pub(crate) struct Kept {
 }
 
 #[derive(thiserror::Error, Debug)]
-pub(crate) enum KeptFailed {
+pub enum KeptFailed {
     #[error("reading or writing {path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
     /// Says no more, since the file holds keys.

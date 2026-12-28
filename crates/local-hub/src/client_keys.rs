@@ -4,13 +4,10 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use client_core::ClientError;
 use client_endpoint::ClientKey;
-
-static MADE: AtomicU64 = AtomicU64::new(0);
 
 /// The command line's key, which every client but the app's uses.
 const CLI: &str = "cli";
@@ -91,7 +88,7 @@ fn key_in_file(name: &str) -> io::Result<ClientKey> {
     read_or_make(&path)
 }
 
-/// Written whole and linked into place, so clients that start together agree on one, and none reads half of one.
+/// Clients that start together agree on one.
 fn read_or_make(path: &Path) -> io::Result<ClientKey> {
     let bad =
         |e: client_endpoint::DialError| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display()));
@@ -103,21 +100,7 @@ fn read_or_make(path: &Path) -> io::Result<ClientKey> {
     if let Some(dir) = path.parent() {
         private_files::create_dir_all(dir)?;
     }
-    let unique = format!("partial-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
-    let partial = path.with_extension(unique);
-    {
-        use std::io::Write as _;
-        let mut file = private_files::file_options().write(true).create_new(true).open(&partial)?;
-        file.write_all(ClientKey::make().to_text().as_bytes())?;
-        file.sync_all()?;
-    }
-    let linked = std::fs::hard_link(&partial, path);
-    let _ = std::fs::remove_file(&partial);
-    match linked {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e),
-    }
+    private_files::write_unless_there(path, ClientKey::make().to_text().as_bytes())?;
     ClientKey::from_text(&std::fs::read_to_string(path)?).map_err(bad)
 }
 

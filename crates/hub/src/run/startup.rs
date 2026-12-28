@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use github::{Github, GithubConfig};
-use hub_public::PublicEntrance;
+use hub_public::{Issuer, PublicEntrance};
 use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
@@ -292,7 +292,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     tokio::spawn(hub.clone().carry_on_starts());
 
     watch_while_serving(&hub, watchers, &mut serving);
-    let public_entrance = PublicEntrance::start(&paths.data_dir, hub.public_address.clone());
+    let public_entrance =
+        PublicEntrance::start(&paths.data_dir, hub.public_address.clone(), Arc::new(Issuer::in_dir(&paths.data_dir)));
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;

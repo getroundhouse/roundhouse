@@ -10,7 +10,9 @@ use rustls::sign::CertifiedKey;
 use rustls::version::{TLS12, TLS13};
 
 use super::gateway::{Gateway, get};
+use crate::Issuer;
 use crate::entrance::{Entrance, Limits};
+use crate::oidc::Files;
 use crate::own_names::OwnNames;
 
 const HUB: &str = "hqaceowa9oqbjgz56urj1573rou4hoxrc1p3gufr1scts6n1zbko";
@@ -18,8 +20,12 @@ const ANOTHER: &str = "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy";
 
 /// One that's good for both hubs' names, so only the hub's own check tells them apart.
 fn certificate() -> (CertifiedKey, CertificateDer<'static>) {
+    certificate_for(&[HUB, ANOTHER].map(|hub| hub.parse().unwrap()))
+}
+
+pub(super) fn certificate_for(hubs: &[HubName]) -> (CertifiedKey, CertificateDer<'static>) {
     let key = KeyPair::generate().unwrap();
-    let names = [HUB, ANOTHER].map(|hub| hub.parse::<HubName>().unwrap().hostnames("hubs.example"));
+    let names: Vec<_> = hubs.iter().map(|hub| hub.hostnames("hubs.example")).collect();
     let certificate = CertificateParams::new(names.concat()).unwrap().self_signed(&key).unwrap().der().clone();
     let key = PrivatePkcs8KeyDer::from(key.serialize_der());
     let certified = CertifiedKey::from_der(vec![certificate.clone()], key.into(), &aws_lc_rs::default_provider());
@@ -27,11 +33,23 @@ fn certificate() -> (CertifiedKey, CertificateDer<'static>) {
 }
 
 async fn open(gateway: &Gateway, certificate: CertifiedKey, limits: Limits) -> (Entrance, EndpointId) {
+    let hub = HUB.parse().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let files = Issuer::on_domain(dir.path(), "hubs.example".to_owned()).files(hub).unwrap();
+    open_showing(gateway, hub, certificate, files, limits).await
+}
+
+pub(super) async fn open_showing(
+    gateway: &Gateway,
+    hub: HubName,
+    certificate: CertifiedKey,
+    files: Files,
+    limits: Limits,
+) -> (Entrance, EndpointId) {
     let key = SecretKey::generate();
     let id = key.public();
-    let hub: HubName = HUB.parse().unwrap();
     let names = OwnNames::new(hub, "hubs.example".to_owned(), certificate);
-    (Entrance::open(key, gateway.relay.mode(), names, limits).await.unwrap(), id)
+    (Entrance::open(key, gateway.relay.mode(), names, files, limits).await.unwrap(), id)
 }
 
 #[tokio::test]

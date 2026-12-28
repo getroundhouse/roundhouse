@@ -15,7 +15,7 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
-pub use replacing::replace;
+pub use replacing::{replace, write_unless_there};
 pub use syncing::sync_dir;
 #[cfg(unix)]
 pub use unix::{create_dir, create_dir_all, file_options, program_options, restrict};

@@ -293,3 +293,4 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | How each worker has each tool server: its URL, and which change or sign-in what it's known by is from | The hub's memory, on the worker's link, from the sets it has applied |
 | What each client shows of GitHub, and when the hub reads GitHub next | The hub's memory |
 | The keys behind the hub's public address, its certificate, and when the hub last asked for DNS records | `public-address.json`, in the hub's data directory |
+| The key that signs the hub's tokens for other services | `oidc-signing-key.json`, in the hub's data directory |

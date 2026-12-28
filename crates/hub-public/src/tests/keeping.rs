@@ -13,10 +13,14 @@ use super::function::{Function, LIFE, Says};
 use super::gateway::{Gateway, get};
 use crate::check::Check;
 use crate::registration::Registration;
-use crate::{PublicAddress, PublicEntrance};
+use crate::{Issuer, PublicAddress, PublicEntrance};
 
 fn registration(dir: &Path, function: &str, clock: &Clock) -> Arc<Registration> {
     Arc::new(Registration::new(dir, function.to_owned(), "hubs.example".to_owned(), clock.reader()))
+}
+
+fn issuer(dir: &Path) -> Arc<Issuer> {
+    Arc::new(Issuer::on_domain(dir, "hubs.example".to_owned()))
 }
 
 fn set_on(relays: Option<RelayMode>) -> Arc<PublicAddress> {
@@ -48,7 +52,7 @@ async fn an_address_answers_from_when_its_turned_on_until_its_turned_off() {
     let function = Function::start(Says::Done, clock.clone());
     let address = Arc::new(PublicAddress::new(Some(gateway.relay.mode())));
     let registration = registration(dir.path(), &function.url, &clock);
-    let hub = PublicEntrance::keeping(registration, address.clone(), reached());
+    let hub = PublicEntrance::keeping(registration, address.clone(), issuer(dir.path()), reached());
 
     address.turn(true);
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
@@ -85,7 +89,7 @@ async fn an_address_turned_off_stops_answering_while_the_hub_still_waits_for_the
     let function = Function::start(Says::Done, clock.clone());
     let address = set_on(Some(gateway.relay.mode()));
     let registration = registration(dir.path(), &function.url, &clock);
-    let hub = PublicEntrance::keeping(registration, address.clone(), reached());
+    let hub = PublicEntrance::keeping(registration, address.clone(), issuer(dir.path()), reached());
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
     let iroh_key = function.asked()[0].iroh_key;
     gateway.reach(iroh_key).await;
@@ -116,7 +120,8 @@ async fn a_hub_that_stops_doesnt_wait_for_the_function_and_leaves_its_file_to_th
     let clock = Clock::now();
     let function = Function::start(Says::Holds, clock.clone());
     let registration = registration(dir.path(), &function.url, &clock);
-    let hub = PublicEntrance::keeping(registration.clone(), set_on(Some(RelayMode::Disabled)), reached());
+    let hub =
+        PublicEntrance::keeping(registration.clone(), set_on(Some(RelayMode::Disabled)), issuer(dir.path()), reached());
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
 
     waiting::task::for_signal("the hub to stop", hub.close()).await;
@@ -136,7 +141,7 @@ async fn a_hub_that_starts_while_the_function_is_down_still_answers() {
     let function = Function::start(Says::Done, clock.clone());
     let start = |function: &str| {
         let registration = registration(dir.path(), function, &clock);
-        PublicEntrance::keeping(registration, set_on(Some(gateway.relay.mode())), reached())
+        PublicEntrance::keeping(registration, set_on(Some(gateway.relay.mode())), issuer(dir.path()), reached())
     };
     let earlier = start(&function.url);
     waiting::task::wait("the hub to ask", || !function.asked().is_empty()).await;
@@ -161,7 +166,7 @@ async fn a_hub_the_gateway_cant_reach_turns_its_address_off() {
     let registration = registration(dir.path(), &function.url, &clock);
     registration.turn_on().unwrap();
 
-    let hub = PublicEntrance::keeping(registration, set_on(None), reached());
+    let hub = PublicEntrance::keeping(registration, set_on(None), issuer(dir.path()), reached());
 
     waiting::task::wait("the hub to ask", || function.asked().len() == 2).await;
     assert_eq!(function.addresses()[1], Address::Off);
@@ -179,7 +184,8 @@ async fn a_hub_asks_again_when_its_told_to_and_ever_less_often_while_that_fails(
         let clock = Clock::now();
         let function = Function::start(says, clock.clone());
         let registration = registration(dir.path(), &function.url, &clock);
-        let hub = PublicEntrance::keeping(registration, set_on(Some(RelayMode::Disabled)), reached());
+        let hub =
+            PublicEntrance::keeping(registration, set_on(Some(RelayMode::Disabled)), issuer(dir.path()), reached());
 
         #[expect(clippy::disallowed_methods, reason = "moves the paused clock past every time the hub asks")]
         tokio::time::sleep(over).await;
@@ -198,7 +204,7 @@ async fn an_address_that_doesnt_answer_still_gets_its_new_certificate_as_soon_as
     registration.turn_on().unwrap();
     function.now_says(Says::NotYet(3));
     let unanswered = Check::once(|_| Err("its certificate has expired".to_owned()));
-    let hub = PublicEntrance::keeping(registration, set_on(Some(RelayMode::Disabled)), unanswered);
+    let hub = PublicEntrance::keeping(registration, set_on(Some(RelayMode::Disabled)), issuer(dir.path()), unanswered);
 
     #[expect(clippy::disallowed_methods, reason = "moves the paused clock past every time the hub asks")]
     tokio::time::sleep(Duration::from_secs(31)).await;

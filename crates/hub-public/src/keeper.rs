@@ -11,14 +11,15 @@ use tokio::task::{JoinError, JoinHandle, spawn_blocking};
 use tokio::time::{Instant, sleep_until};
 use tracing::{info, warn};
 
+use crate::DOMAIN;
 use crate::address::PublicAddress;
 use crate::certificate::BadCertificate;
 use crate::check::Check;
 use crate::entrance::{Entrance, Limits, Unopened};
+use crate::oidc::{Issuer, NotIssued};
 use crate::own_names::OwnNames;
 use crate::registration::{Failed, Registration, Shown};
 
-const DOMAIN: &str = "roundhouse.systems";
 const CERTIFICATE_FUNCTION: &str = "https://link.getroundhouse.dev/v1/address";
 
 /// Soon enough for a person who's watching it turn on, and then rare enough for a hub that's offline for days.
@@ -33,6 +34,8 @@ enum Stuck {
     Certificate(#[from] BadCertificate),
     #[error(transparent)]
     Entrance(#[from] Unopened),
+    #[error("showing what checks the hub's tokens: {0}")]
+    Issuer(#[from] NotIssued),
     #[error("asking the certificate function: {0}")]
     Asking(#[from] JoinError),
     #[error("the hub's request to its address didn't get through: {0}")]
@@ -74,18 +77,24 @@ pub struct PublicEntrance {
 
 impl PublicEntrance {
     /// Keeps the address's keys and certificate in `data_dir`. A hub whose address has never been on contacts nothing.
-    pub fn start(data_dir: &Path, address: Arc<PublicAddress>) -> Self {
+    /// `issuer`'s public files are under it.
+    pub fn start(data_dir: &Path, address: Arc<PublicAddress>, issuer: Arc<Issuer>) -> Self {
         let (function, domain) = (CERTIFICATE_FUNCTION.to_owned(), DOMAIN.to_owned());
         let registration = Registration::new(data_dir, function, domain, Box::new(now_ms));
-        Self::keeping(Arc::new(registration), address, Check::over_the_internet())
+        Self::keeping(Arc::new(registration), address, issuer, Check::over_the_internet())
     }
 
-    pub(crate) fn keeping(registration: Arc<Registration>, address: Arc<PublicAddress>, check: Check) -> Self {
+    pub(crate) fn keeping(
+        registration: Arc<Registration>,
+        address: Arc<PublicAddress>,
+        issuer: Arc<Issuer>,
+        check: Check,
+    ) -> Self {
         let (stop, stopped) = oneshot::channel();
         let on = address.setting();
         let asking = Arc::default();
         let in_dns = Some(Instant::now());
-        let keeper = Keeper { registration, asking, address, on, check, in_dns, hostname: None, open: None };
+        let keeper = Keeper { registration, asking, address, issuer, on, check, in_dns, hostname: None, open: None };
         Self { stop, keeping: tokio::spawn(keeper.run(stopped)) }
     }
 
@@ -104,6 +113,7 @@ struct Keeper {
     /// Has each request wait for the one before, even one whose round has ended.
     asking: Arc<Mutex<()>>,
     address: Arc<PublicAddress>,
+    issuer: Arc<Issuer>,
     on: watch::Receiver<bool>,
     check: Check,
     /// When the address can be looked up. `None` while it has no DNS records.
@@ -245,8 +255,10 @@ impl Keeper {
             open.names().show(certificate);
             return Ok(());
         }
+        let issuer = self.issuer.clone();
+        let oidc = spawn_blocking(move || issuer.files(hub)).await??;
         let names = OwnNames::new(hub, self.registration.domain().to_owned(), certificate);
-        self.open = Some(Entrance::open(key, relays.clone(), names, Limits::DEFAULT).await?);
+        self.open = Some(Entrance::open(key, relays.clone(), names, oidc, Limits::DEFAULT).await?);
         info!(name: "public_address.open", %hub, "The hub answers at its public address");
         Ok(())
     }
