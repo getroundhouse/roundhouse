@@ -31,7 +31,7 @@ async fn open(gateway: &Gateway, certificate: CertifiedKey, limits: Limits) -> (
     let id = key.public();
     let hub: HubName = HUB.parse().unwrap();
     let names = OwnNames::new(hub, "hubs.example".to_owned(), certificate);
-    (Entrance::open(key, gateway.relays.clone(), names, limits).await.unwrap(), id)
+    (Entrance::open(key, gateway.relay.mode(), names, limits).await.unwrap(), id)
 }
 
 #[tokio::test]

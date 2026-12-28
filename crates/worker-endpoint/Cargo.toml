@@ -15,9 +15,8 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-connection-iroh = { workspace = true, features = ["testing"] }
+connection-iroh = { workspace = true, features = ["test-relay", "testing"] }
 hub-endpoint.workspace = true
-iroh-relay = { workspace = true, features = ["server"] }
 tempfile.workspace = true
 waiting.workspace = true
 

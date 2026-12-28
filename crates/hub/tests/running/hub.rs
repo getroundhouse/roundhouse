@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use client_core::Connection;
+use connection_iroh::TestRelay;
 use hub_endpoint::Relays;
 use protocol::dialing::HubAddress;
 use protocol::pairing::PairingLink;
@@ -17,7 +18,7 @@ pub(crate) struct Running {
     pub(crate) task: Option<std::thread::JoinHandle<()>>,
     pub(crate) url: String,
     pub(crate) paths: Paths,
-    pub(crate) _relay: Option<iroh_relay::server::Server>,
+    pub(crate) _relay: Option<TestRelay>,
     pub(crate) dir: tempfile::TempDir,
     // Reuses the test's multi-threaded Tokio runtime so dropping `Running` inside an async test does not block.
     pub(crate) runtime: tokio::runtime::Handle,
@@ -73,11 +74,8 @@ fn launch(
 
 impl Running {
     pub(crate) async fn start() -> Self {
-        let mut config = iroh_relay::server::ServerConfig::default();
-        config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
-        let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
-        let url = format!("http://{}", relay.http_addr().unwrap());
-        Self::on(url, Some(relay))
+        let relay = TestRelay::start().await.unwrap();
+        Self::on(relay.url().to_owned(), Some(relay))
     }
 
     /// Another hub on this one's relay, which stays as long as this one does.
@@ -85,7 +83,7 @@ impl Running {
         Self::on(self.url.clone(), None)
     }
 
-    fn on(url: String, relay: Option<iroh_relay::server::Server>) -> Self {
+    fn on(url: String, relay: Option<TestRelay>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let paths = protocol::paths::resolve(|name| match name {
             protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),

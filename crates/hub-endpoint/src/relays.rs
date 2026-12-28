@@ -1,4 +1,4 @@
-use connection_iroh::{RelayConfig, RelayMap, RelayMode, RelayUrl, RelayUrlParseError};
+use connection_iroh::{RelayMap, RelayMode, RelayUrl, RelayUrlParseError, relay_config};
 use protocol::paths::ENV_RELAYS;
 
 /// One for each region, as `infra/relay.tf` defines them.
@@ -69,14 +69,8 @@ impl RelayUrls {
         Ok(Self(urls))
     }
 
-    /// An `http` relay isn't asked over QUIC which address the endpoint is seen at, since that needs a certificate,
-    /// which a relay without TLS doesn't have, and the endpoint would wait out every try before it went online.
     pub(crate) fn mode(&self) -> RelayMode {
-        let config = |url: &RelayUrl| match url.scheme() {
-            "http" => RelayConfig::new(url.clone(), None),
-            _ => RelayConfig::from(url.clone()),
-        };
-        RelayMode::Custom(self.0.iter().map(config).collect::<RelayMap>())
+        RelayMode::Custom(self.0.iter().cloned().map(relay_config).collect::<RelayMap>())
     }
 }
 

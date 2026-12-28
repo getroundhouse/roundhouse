@@ -2,11 +2,10 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
+use connection_iroh::TestRelay;
 use connection_iroh::dns::DnsResolver;
-use connection_iroh::{RelayMap, RelayUrl};
+use iroh::Endpoint;
 use iroh::endpoint::presets;
-use iroh::{Endpoint, RelayMode};
-use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, RootCertStore, ServerConfig as TlsConfig};
@@ -23,7 +22,7 @@ pub(crate) struct Running {
     pub(crate) gateway: SocketAddr,
     /// Only the hub has its key.
     certificate: CertificateDer<'static>,
-    _relay: Server,
+    _relay: TestRelay,
     _tasks: JoinSet<()>,
 }
 
@@ -37,10 +36,7 @@ impl Running {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        let mut config = ServerConfig::default();
-        config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
-        let relay = Server::spawn(config).await.unwrap();
-        let relay_url: RelayUrl = format!("http://{}", relay.http_addr().unwrap()).parse().unwrap();
+        let relay = TestRelay::start().await.unwrap();
 
         let made = rcgen::generate_simple_self_signed([format!("*.{HUB}.{DOMAIN}")]).unwrap();
         let certificate = made.cert.der().clone();
@@ -51,10 +47,8 @@ impl Running {
             .with_no_client_auth()
             .with_single_cert(vec![certificate.clone()], key)
             .unwrap();
-        // With no TLS, the relay can't tell an endpoint the address it's seen at, and asking takes seconds to fail.
-        let relays = RelayMap::from_iter([connection_iroh::RelayConfig::new(relay_url.clone(), None)]);
         let endpoint = Endpoint::builder(presets::Minimal)
-            .relay_mode(RelayMode::Custom(relays))
+            .relay_mode(relay.mode())
             .alpns(vec![public_address::ALPN.to_vec()])
             .bind()
             .await
@@ -64,7 +58,7 @@ impl Running {
 
         let nameserver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let dns = DnsResolver::with_nameserver(nameserver.local_addr().unwrap());
-        let hubs = gateway::Hubs::new(DOMAIN.to_owned(), relay_url, dns).await.unwrap();
+        let hubs = gateway::Hubs::new(DOMAIN.to_owned(), relay.url().parse().unwrap(), dns).await.unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let gateway = listener.local_addr().unwrap();
 

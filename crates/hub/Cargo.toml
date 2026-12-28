@@ -70,14 +70,14 @@ client-core = { workspace = true, features = ["testing"] }
 client-dial.workspace = true
 client-endpoint = { workspace = true, features = ["testing"] }
 computer-host.workspace = true
+# For the relay a test runs on its own machine, which a device pairs and dials through.
+connection-iroh = { workspace = true, features = ["test-relay"] }
 dunce.workspace = true
 environment-printer = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 hub-telemetry = { workspace = true, features = ["testing"] }
 hub-endpoint = { workspace = true, features = ["testing"] }
-# For the relay a test runs on its own machine, which a device pairs and dials through.
-iroh-relay = { workspace = true, features = ["server"] }
 local-hub.workspace = true
 telemetry-sdk = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }

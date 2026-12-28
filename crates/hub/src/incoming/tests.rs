@@ -1,6 +1,5 @@
 //! Workers can reconnect while client requests wait for recovery. Both use the same listening endpoint.
 
-use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -195,14 +194,10 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
 
 #[tokio::test]
 async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints() {
-    let mut config = iroh_relay::server::ServerConfig::default();
-    config.relay = Some(iroh_relay::server::RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
-    let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
-    let relay_url = format!("http://{}", relay.http_addr().unwrap());
-
+    let relay = connection_iroh::TestRelay::start().await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(store_with_session(dir.path()));
-    let relays = Relays::Named(RelayUrls::parse(&relay_url).unwrap());
+    let relays = Relays::Named(RelayUrls::parse(relay.url()).unwrap());
     let endpoints = Arc::new(Endpoints::new(
         dir.path(),
         &dir.path().join(AUTHORIZED_CLIENTS_FILE),
@@ -254,5 +249,4 @@ async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints
     relayed_worker.close().await;
 
     endpoints.close().await;
-    relay.shutdown().await.unwrap();
 }

@@ -1,12 +1,10 @@
 use std::io;
-use std::net::Ipv4Addr;
 use std::sync::Arc;
 
 use connection_iroh::{
-    BindSockets, Connection, DialError, DialOptions, Dialer, EndpointAddr, EndpointId, EndpointSpec, RelayMode,
-    RelayUrl, SecretKey,
+    BindSockets, Connection, DialError, DialOptions, Dialer, EndpointAddr, EndpointId, EndpointSpec, SecretKey,
+    TestRelay,
 };
-use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, RootCertStore, SupportedProtocolVersion};
@@ -15,32 +13,26 @@ use tokio_rustls::TlsConnector;
 
 /// Dials hubs as the gateway does, by their keys alone, through a relay on this machine.
 pub(super) struct Gateway {
-    pub(super) relays: RelayMode,
-    url: RelayUrl,
+    pub(super) relay: TestRelay,
     dialer: Dialer,
-    _relay: Server,
 }
 
 impl Gateway {
     pub(super) async fn start() -> Self {
-        let mut config = ServerConfig::default();
-        config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
-        let relay = Server::spawn(config).await.unwrap();
-        let url: RelayUrl = format!("http://{}", relay.http_addr().unwrap()).parse().unwrap();
-        let relays = RelayMode::Custom(url.clone().into());
+        let relay = TestRelay::start().await.unwrap();
         let spec = EndpointSpec {
             key: SecretKey::generate(),
             sockets: BindSockets::Loopback(0),
-            relay: relays.clone(),
+            relay: relay.mode(),
             alpns: Vec::new(),
             transport: None,
             portmapper: false,
         };
-        Self { relays, url, dialer: Dialer::bind(spec).await.unwrap(), _relay: relay }
+        Self { relay, dialer: Dialer::bind(spec).await.unwrap() }
     }
 
     pub(super) async fn dial(&self, hub: EndpointId) -> Result<Connection, DialError> {
-        let hub = EndpointAddr::new(hub).with_relay_url(self.url.clone());
+        let hub = EndpointAddr::new(hub).with_relay_url(self.relay.url().parse().unwrap());
         let options = DialOptions { within: Some(waiting::LIMIT / 20), ..DialOptions::default() };
         Ok(self.dialer.dial(hub, &[public_address::ALPN], options).await?.connection)
     }
