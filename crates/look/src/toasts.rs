@@ -71,6 +71,8 @@ pub fn toast(id: impl Into<ElementId>, kind: ToastKind, outcome: impl Into<Share
 }
 
 impl Toast {
+    pub const WIDTH: gpui_kit::Pixels = px(248.0);
+
     /// Continue the outcome in quieter text, with a space between the two.
     pub fn detail(mut self, words: impl Into<SharedString>) -> Self {
         self.detail = Some(words.into());
@@ -131,7 +133,7 @@ impl RenderOnce for Toast {
             .border_color(Strength::XXStrong.of(self.kind.edge(c)));
         KitToast::new(self.id)
             .relative()
-            .w(px(248.0))
+            .w(Self::WIDTH)
             .child(announcement)
             .child(crate::over(cx).w_full().child(row))
             .child(edge)

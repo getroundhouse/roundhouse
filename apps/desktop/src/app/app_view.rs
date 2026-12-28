@@ -75,6 +75,7 @@ pub struct AppView {
     pub(crate) home: crate::home::Home,
     pub panes: HashMap<WorkspaceId, Entity<WorkspacePane>>,
     pub error: Option<String>,
+    pub(super) archive_failures: super::archive_failures::Failures,
     /// The list is made again each frame, so it can't keep that itself.
     pub(crate) sidebar_scroll: ScrollHandle,
     pub(crate) sidebar: crate::sidebar::Kept,
@@ -144,10 +145,10 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let progress = super::progress::Progress::start(&hub, cx);
         let (link, following) = Self::start_link(&mut hub, cx);
         let linked = link.hub();
         Self {
+            progress: super::progress::Progress::start(&hub, cx),
             focus: Self::observe_window(window, cx),
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
@@ -162,7 +163,6 @@ impl AppView {
             presentation: Vec::new(),
             checkout,
             linking: Linking::Connecting,
-            progress,
             // Until the window says it's in front, so nothing is read that may not have been seen.
             in_front: false,
             local_start: None,
@@ -173,6 +173,7 @@ impl AppView {
             home: crate::home::Home::new(window, cx),
             panes: HashMap::new(),
             error: None,
+            archive_failures: super::archive_failures::Failures::default(),
             sidebar_scroll: ScrollHandle::new(),
             sidebar: crate::sidebar::Kept::default(),
             workspace_change: CommandHandle::new(cx),

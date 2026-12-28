@@ -3,7 +3,8 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
+    App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{Button, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, Type, Typeset as _};
 
@@ -47,6 +48,11 @@ impl ArchiveDetails {
         self
     }
 
+    pub fn retry_off(mut self, off: bool) -> Self {
+        self.retry = self.retry.off(off);
+        self
+    }
+
     pub fn on_retry(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.retry = self.retry.on_click(handler);
         self
@@ -59,7 +65,16 @@ impl RenderOnce for ArchiveDetails {
             .gap(Space::Small)
             .child(warning(window, cx))
             .child(div().typeset(Type::Body, window).emphasis().child(self.reason));
-        let advice = div().typeset(Type::Body, window).text_color(look::colors(cx).text_muted).child(self.advice);
+        let advice = div()
+            .id("archive-reason")
+            .role(Role::Label)
+            .aria_label(self.advice.clone())
+            .max_h(px(160.0))
+            .overflow_y_scroll()
+            .typeset(Type::Body, window)
+            .text_color(look::colors(cx).text_muted)
+            .child(self.advice)
+            .test_support();
         let actions = h_flex().justify_end().gap(Space::Small).child(self.dismiss).child(self.retry);
         let body = v_flex().gap(Space::Small).child(heading).child(advice).child(actions);
         look::over(cx).w(px(266.0)).p(Space::Medium).child(body)

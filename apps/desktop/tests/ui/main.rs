@@ -11,6 +11,7 @@ mod agent_availability;
 mod agent_restarts;
 mod agent_selection;
 mod all_files;
+mod archive_notices;
 mod attachment_links;
 mod attachments;
 mod back_and_forward;

@@ -24,6 +24,7 @@ impl AppView {
             self.conversations.update(cx, |conversations, _| conversations.follow(records.every_session(), &voices));
         }
         self.drop_hidden_panes(&records);
+        self.archive_failures.follow(&records);
         for (id, pane) in &self.panes {
             let Some(shown) = records.in_workspace(id) else { continue };
             pane.update(cx, |p, cx| p.set_records(shown, cx));

@@ -65,6 +65,9 @@ fn details(
     window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> Option<AnyElement> {
+    if let Some(warning) = app.archive_warning(workspace, window, cx) {
+        return Some(div().flex_none().pl(MARK_GAP).child(warning).into_any_element());
+    }
     let pointing = app.sidebar.pointing_at.as_ref() == Some(&workspace.id);
     let retitling = app.is_retitling(&workspace.id, cx).then_some("Renaming…");
     let waiting = client_core::moving::doing(workspace.status).or(retitling);

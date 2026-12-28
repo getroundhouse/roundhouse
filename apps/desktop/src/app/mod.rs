@@ -1,4 +1,5 @@
 mod add_project;
+mod archive_failures;
 mod archived;
 mod build_line;
 pub(crate) mod client_key;
@@ -37,6 +38,7 @@ mod shortcuts;
 mod stopped_hub;
 mod this_hub;
 mod title_bar;
+mod toasts;
 mod update_handoff;
 mod updating_hub;
 mod view;
