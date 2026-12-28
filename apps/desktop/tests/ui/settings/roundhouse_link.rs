@@ -94,14 +94,19 @@ fn checking_again_asks_the_hub_once_and_waits_until_its_done(cx: &mut TestAppCon
     ui.click(AGAIN);
     ui.wait("the hub to be asked", |_| hub.asked().count(TRY) == 1);
     let failed = |why| PublicAddressStanding::NoCertificate { why };
+    // The test hub publishes the message first. Set trying before the clock message so it comes with the spinner.
+    hub.hub().say_of_public_address(unreachable(), true);
     hub.hub().say_of_public_address(failed(NoCertificate::Clock), true);
     says(&mut ui, "clock");
+    let with_spinner = ui.bounds(AGAIN).size.width;
     ui.click(AGAIN);
     ui.cx.run_until_parked();
     assert_eq!(hub.asked().count(TRY), 1, "the hub is still at it");
 
     hub.hub().say_of_public_address(failed(NoCertificate::NoAnswer), false);
     says(&mut ui, "service is unavailable");
+    // Try now still reports as enabled while its spinner takes up room and blocks clicks.
+    ui.wait("Try now to lose its spinner", |ui| ui.bounds(AGAIN).size.width < with_spinner);
     hub.wire().disconnect_after_next_seven(TRY);
     ui.click(AGAIN);
     ui.wait("why it couldn't ask", |ui| ui.has("refused-public-address-again"));
