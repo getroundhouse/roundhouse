@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use client_core::{FileToSend, NotAttached};
-use client_ui::attached::{Attachments, pasted_image};
+use client_ui::attached::pasted_image;
 use gpui_kit::{
     AppContext as _, ClipboardEntry, ClipboardItem, Context, ExternalPaths, Image, ImageFormat, InteractiveElement,
     PathPromptOptions, Styled as _,
@@ -53,25 +53,15 @@ pub(crate) fn pick<T: 'static>(
     .detach();
 }
 
-/// Hands `added` what to say about each file refused, or that the list had no room for.
 pub(crate) fn read_into<T: 'static>(
     reading: Reading,
     cx: &mut Context<T>,
-    files: impl FnOnce(&mut T) -> &mut Attachments + 'static,
-    added: impl FnOnce(&mut T, Vec<String>, &mut Context<T>) + 'static,
+    added: impl FnOnce(&mut T, Vec<Result<FileToSend, NotAttached>>, &mut Context<T>) + 'static,
 ) {
     cx.spawn(async move |this, cx| {
         let read = cx.background_spawn(async move { reading() }).await;
         let _ = this.update(cx, |t, cx| {
-            let mut problems = Vec::new();
-            let list = files(t);
-            for file in read {
-                match file {
-                    Ok(file) => problems.extend(list.add(file).err()),
-                    Err(not_attached) => problems.push(not_attached.to_string()),
-                }
-            }
-            added(t, problems, cx);
+            added(t, read, cx);
             cx.notify();
         });
     })
@@ -83,8 +73,7 @@ pub(crate) fn read_into<T: 'static>(
 fn from_clipboard(image: Image) -> Result<FileToSend, NotAttached> {
     if matches!(image.format, ImageFormat::Tiff | ImageFormat::Bmp) {
         let name = "Pasted image.png";
-        let unreadable =
-            || NotAttached { name: name.to_string(), why: "the pasted image couldn't be read".to_string() };
+        let unreadable = || NotAttached { name: name.to_string(), why: "Can’t read image".to_string() };
         let png = to_png(&image.bytes).ok_or_else(unreadable)?;
         return FileToSend::checked(name, MediaType::Png, png);
     }

@@ -37,6 +37,23 @@ fn copied(dir: &Path, count: usize) -> ClipboardItem {
     ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(paths.collect())))
 }
 
+#[gpui_kit::test]
+fn a_failed_file_can_be_dismissed_in_the_new_workspace_dialog(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_with_a_repo(cx);
+    ui.open_new_workspace();
+    ui.input("Start here");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.txt");
+    std::fs::write(&path, "").unwrap();
+    ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![path].into()))));
+    ui.wait("an explanation beside the file", |ui| !ui.labelled("empty.txt wasn’t attached. Empty file").is_empty());
+    assert!(ui.view().error.is_none());
+    ui.click_label("Dismiss error for empty.txt");
+    assert_eq!(ui.dialog_text(), "Start here");
+    assert!(ui.dialog_attached().is_empty());
+    assert!(ui.labelled("Dismiss error for empty.txt").is_empty());
+}
+
 /// The hub has lost a file's bytes, so it can't copy it.
 #[gpui_kit::test]
 fn a_prompt_the_hub_couldnt_give_the_new_chat_whole_goes_back_to_the_dialog(cx: &mut TestAppContext) {

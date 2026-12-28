@@ -1,6 +1,7 @@
+use std::io::ErrorKind;
 use std::path::Path;
 
-use protocol::attachment::{Attachment, MAX_FILE_BYTES, MediaType, describe_size, file_name};
+use protocol::attachment::{Attachment, AttachmentProblem, MAX_FILE_BYTES, MediaType, describe_size, file_name};
 
 use crate::client::{ClientError, new_attachment_id};
 
@@ -22,7 +23,13 @@ impl FileToSend {
     pub fn checked(name: &str, media_type: MediaType, data: Vec<u8>) -> std::result::Result<Self, NotAttached> {
         let name = file_name(name);
         if let Err(problem) = media_type.check(&data) {
-            return Err(NotAttached { name, why: problem.to_string() });
+            let why = match problem {
+                AttachmentProblem::Empty => "Empty file".to_string(),
+                AttachmentProblem::TooLarge { limit_bytes } => format!("Over {}", describe_size(limit_bytes)),
+                AttachmentProblem::Unsupported => "Unsupported file type".to_string(),
+                AttachmentProblem::NotWhatItSays { .. } => "File type doesn’t match".to_string(),
+            };
+            return Err(NotAttached { name, why });
         }
         let size_bytes = u64::try_from(data.len()).unwrap_or(u64::MAX);
         Ok(Self { attachment: Attachment { id: new_attachment_id(), name, media_type, size_bytes }, data })
@@ -33,14 +40,23 @@ impl FileToSend {
     pub fn read(path: &Path) -> std::result::Result<Self, NotAttached> {
         let name = file_name(&path.to_string_lossy());
         let refused = |why: String| NotAttached { name: name.clone(), why };
-        let metadata = std::fs::metadata(path).map_err(|e| refused(e.to_string()))?;
+        let unreadable = |error: std::io::Error| {
+            if error.kind() == ErrorKind::NotFound {
+                refused("File not found".to_string())
+            } else if error.kind() == ErrorKind::PermissionDenied {
+                refused("Permission denied".to_string())
+            } else {
+                refused(error.to_string())
+            }
+        };
+        let metadata = std::fs::metadata(path).map_err(unreadable)?;
         if metadata.is_dir() {
-            return Err(refused("a folder can't be attached".to_string()));
+            return Err(refused("Folders can’t be attached".to_string()));
         }
         if metadata.len() > MAX_FILE_BYTES {
-            return Err(refused(format!("a file can be at most {}", describe_size(MAX_FILE_BYTES))));
+            return Err(refused(format!("Over {}", describe_size(MAX_FILE_BYTES))));
         }
-        let data = std::fs::read(path).map_err(|e| refused(e.to_string()))?;
+        let data = std::fs::read(path).map_err(unreadable)?;
         Self::checked(&name, MediaType::sniff(&data), data)
     }
 

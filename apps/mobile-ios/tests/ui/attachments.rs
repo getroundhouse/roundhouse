@@ -195,6 +195,24 @@ fn both_paste_commands_add_all_the_photos_in_order_and_keep_the_caption(cx: &mut
 }
 
 #[gpui_kit::test]
+fn a_failed_paste_can_be_inspected_and_dismissed_without_changing_the_draft(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let workspace = a_workspace(&hub);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    paste(&mut phone, ClipboardItem::new_string("Keep this".into()));
+    paste(&mut phone, Image::from_bytes(ImageFormat::Png, vec![]));
+
+    assert!(phone.chat_says().is_none());
+    phone.tap_labelled("Pasted image.png wasn’t attached. Empty file");
+    assert!(phone.has("attachment-error-reason"));
+    phone.tap("input-state");
+    phone.tap_labelled("Dismiss error for Pasted image.png");
+    assert!(!phone.has("composer-attachments"));
+    assert_eq!(phone.typed(), "Keep this");
+}
+
+#[gpui_kit::test]
 fn pasting_more_photos_than_fit_keeps_the_first_ones_and_reports_the_limit(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
@@ -205,7 +223,11 @@ fn pasting_more_photos_than_fit_keeps_the_first_ones_and_reports_the_limit(cx: &
 
     paste(&mut phone, ClipboardItem { entries: vec![photo().into(); MAX_PER_PROMPT] });
 
-    assert_eq!(phone.chat_says().as_deref(), Some("a prompt can carry at most 10 files"));
+    assert!(phone.chat_says().is_none());
+    phone.tap_labelled("Pasted image.jpg wasn’t attached. Limit of 10 files");
+    assert!(phone.has("attachment-error-reason"));
+    phone.tap("input-state");
+    phone.tap_labelled("Dismiss error for Pasted image.jpg");
     phone.wait("a full draft", |_| hub.session(&chat).unwrap().draft.files.len() == MAX_PER_PROMPT);
     let files = hub.session(&chat).unwrap().draft.files;
     assert_eq!(files[0].media_type, MediaType::Png);

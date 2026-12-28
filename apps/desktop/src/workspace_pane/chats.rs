@@ -116,7 +116,7 @@ impl WorkspacePane {
         if let Some(current) = self.active.take() {
             let text = self.composer.text(cx);
             let draft = Composed { text, files: std::mem::take(&mut self.attached) };
-            let kept = !draft.text.is_empty() || !draft.files.is_empty();
+            let kept = !draft.text.is_empty() || draft.files.has_items();
             self.held(&current).draft = kept.then_some(draft);
         }
         if self.chats.get(&id).is_none_or(|chat| chat.transcript.is_none())

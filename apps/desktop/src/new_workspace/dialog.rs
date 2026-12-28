@@ -310,22 +310,21 @@ impl NewWorkspaceDialog {
     }
 
     pub(super) fn attach(reading: attached::Reading, cx: &mut Context<Self>) {
-        attached::read_into(reading, cx, |t| &mut t.attached, Self::attached);
-    }
-
-    pub(super) fn attached(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
-        self.keep(true, cx);
-        for problem in problems {
-            cx.emit(DialogEvent::Error(problem));
-        }
+        attached::read_into(reading, cx, |t, read, cx| {
+            let reserved = t.restoring_ids().count();
+            if t.attached.add_files(read, reserved) {
+                t.keep(true, cx);
+            }
+        });
     }
 
     /// The hub lets go of it once what's kept no longer names it.
     pub(super) fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
-        let kept_in = self.attached.remove(id);
-        self.keep(true, cx);
-        if kept_in == Some(FilesFor::NewWorkspace) {
-            self.let_go_of(std::slice::from_ref(id));
+        if let Some(file) = self.attached.remove(id) {
+            self.keep(true, cx);
+            if file.kept_for == Some(FilesFor::NewWorkspace) {
+                self.let_go_of(std::slice::from_ref(id));
+            }
         }
         cx.notify();
     }

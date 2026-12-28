@@ -152,13 +152,52 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
     let copied = ExternalPaths(vec![log, blob, folder].into());
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(copied)));
 
-    ui.wait("the refusal", |ui| ui.view().error.is_some());
-    assert!(ui.view().error.clone().unwrap().contains("Couldn't attach notes: a folder can't be attached"));
+    ui.wait("the folder’s explanation", |ui| {
+        !ui.labelled("notes wasn’t attached. Folders can’t be attached").is_empty()
+    });
+    assert!(ui.view().error.is_none());
     assert_eq!(ui.attached(), ["build.log", "blob.bin"]);
     ui.paste_text("attached");
+    ui.click_label("Dismiss error for notes");
+    assert!(ui.labelled("Dismiss error for notes").is_empty());
+    assert_eq!(ui.composer_text(), "attached");
+    assert_eq!(ui.attached(), ["build.log", "blob.bin"]);
     ui.press("enter");
     let said = "attached: build.log: error at line 42 | blob.bin: on disk, 3 bytes";
     ui.wait_idle_with("the agent to see the files", |text| text == said);
+}
+
+#[gpui_kit::test]
+fn failures_with_the_same_name_stay_with_the_chat_and_dismiss_separately(cx: &mut TestAppContext) {
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.txt");
+    let copied = ExternalPaths(vec![missing.clone(), missing].into());
+    ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(copied)));
+    let dismiss = "Dismiss error for missing.txt";
+    ui.wait("both failures", |ui| ui.labelled(dismiss).len() == 2);
+    assert!(ui.attached().is_empty());
+    ui.show_chat(&second);
+    assert!(ui.labelled(dismiss).is_empty());
+    ui.show_chat(&first);
+    ui.press("enter");
+    assert_eq!(ui.labelled(dismiss).len(), 2);
+    ui.click_labelled(dismiss, 0);
+    assert_eq!(ui.labelled(dismiss).len(), 1);
+    ui.click_label(dismiss);
+    assert!(!ui.has("composer-attachments"));
+}
+
+#[gpui_kit::test]
+fn sending_leaves_failed_files_out_and_clears_the_explanation(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_scripted_attached_chat(cx);
+    ui.paste_text("attached");
+    ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Tiff, vec![1])));
+    let dismiss = "Dismiss error for Pasted image.png";
+    ui.wait("the unreadable image", |ui| !ui.labelled(dismiss).is_empty());
+    ui.press("enter");
+    ui.wait_idle_with("just the text to reach the agent", |text| text == "nothing attached");
+    assert!(ui.labelled(dismiss).is_empty());
 }
 
 /// A file can take a while to read.

@@ -202,7 +202,7 @@ impl WorkspacePane {
             let chat = self.held(id);
             let here = chat.draft.get_or_insert_default();
             here.text = draft.text;
-            if here.text.is_empty() && here.files.is_empty() && missing.is_empty() {
+            if here.text.is_empty() && !here.files.has_items() && missing.is_empty() {
                 chat.draft = None;
             }
         }

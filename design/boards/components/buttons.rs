@@ -1,6 +1,6 @@
 // Buttons keep their shape through a press. The fill and ink depend on the action.
 use board::prelude::*;
-use look::on_boards::ButtonState;
+use look::on_boards::{ButtonState, PreviewState};
 
 fn sizes(size: ControlSize, kind: ButtonKind, _: Reach) -> Part {
     across().of([frame("size", look::on_boards::button_sample(kind, size, ButtonState::Rest))])
@@ -32,6 +32,27 @@ fn work(value: Work) -> Part {
 
 fn status_action(state: Variant<ButtonState>, size: ControlSize, _: Combination) -> Part {
     across().of([frame("approval", look::on_boards::status_action(size, state.value()))])
+}
+
+fn icon_buttons() -> Part {
+    section("Icon buttons in context").id("icon-buttons").of([stack().of([
+        explained(
+            "Size follows scope",
+            "Use a Small target for actions on one item, such as Copy prompt, Remove image and Dismiss error. Use Regular for navigation across a pane, such as Jump to latest.",
+        ),
+        explained(
+            "Background follows context",
+            "Start with the surface behind the icon. A cutout in the pane colour separates Copy from the prompt bubble. A border keeps Jump to latest visible over scrolling text.",
+        )
+        .of([across().align(Align::Start).gap(Space::XLarge).of([
+            part("Copy prompt").of([scene("copy-prompt-above-code").cut(586, 0, 300, 112)]),
+            part("Jump to latest").of([scene("latest-button").cut(0, 0, 300, 112)]),
+        ])]),
+    ])])
+}
+
+fn preview(state: Variant<PreviewState>, _: Combination) -> Part {
+    across().of([frame("preview", look::on_boards::preview_sample(state.value()))])
 }
 
 pub fn buttons() -> Board {
@@ -68,6 +89,28 @@ pub fn buttons() -> Board {
             )
             .of([each(ControlSize::ALL).down(Reach::ALL).draws(shapes)]),
         ])]),
+        icon_buttons(),
+        section("Compact icon buttons").id("remove-image").of([
+            says("A file chip gives its × a clear background. Over an image the × needs a solid fill. When a full button would hide useful content, draw a 20 px square with 6 px corners inside the standard Small target."),
+            explained(
+                "Pointer and keyboard",
+                "On a draft image, show the × at the top right on hover or keyboard focus. Only the visible square lights up. Keep the 24 px target clear of the next image.",
+            )
+            .of([each(variants([
+                PreviewState::Rest,
+                PreviewState::OverImage,
+                PreviewState::OverButton,
+                PreviewState::Pressed,
+                PreviewState::Focus,
+            ]))
+            .down([Combination::COMPUTER])
+            .draws(preview)]),
+            explained(
+                "Touch",
+                "Keep the × visible. Center it on the right edge of the image so a narrow screenshot stays recognizable. Leave room for the 32 pt target.",
+            )
+            .of([each(variants([PreviewState::Rest, PreviewState::Pressed])).down([Combination::PHONE]).draws(preview)]),
+        ]),
         section("While you act").id("states").of([stack().of([
             explained(
                 "Pointer and keyboard",

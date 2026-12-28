@@ -6,6 +6,7 @@ mod chips;
 mod layers;
 mod list;
 mod notices;
+mod preview;
 mod rows;
 mod select;
 mod surfaces;
@@ -17,7 +18,8 @@ pub use brand::{Lockup, lockup};
 pub use chips::removable_file;
 pub use layers::surface_layers;
 pub use list::{RowState, row_sample};
-pub use notices::{name_taken, skipped_file};
+pub use notices::name_taken;
+pub use preview::{PreviewState, preview_sample};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};
 pub use select::select;
 #[cfg(any(test, feature = "testing"))]

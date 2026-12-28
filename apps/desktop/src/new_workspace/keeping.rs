@@ -183,7 +183,7 @@ impl NewWorkspaceDialog {
         self.bring_back(cx);
     }
 
-    fn restoring_ids(&self) -> impl Iterator<Item = AttachmentId> + '_ {
+    pub(super) fn restoring_ids(&self) -> impl Iterator<Item = AttachmentId> + '_ {
         self.keeping.restoring.iter().map(|file| file.id.clone())
     }
 

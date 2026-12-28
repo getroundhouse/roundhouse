@@ -32,33 +32,23 @@ pub(crate) struct Waiting {
 impl WorkspacePane {
     pub(super) fn attach(&self, reading: attached::Reading, cx: &mut Context<Self>) {
         // The chat showing when the files came, even if another is showing by the time they're read.
-        let (chat, into) = (self.active.clone(), self.active.clone());
-        attached::read_into(
-            reading,
-            cx,
-            move |t| t.files_for(into.as_ref()),
-            move |t, problems, cx| {
-                t.attached_to(chat.as_ref(), problems, cx);
-            },
-        );
-    }
-
-    /// Keeps the draft the files were read into: `chat`'s, unless it closed meanwhile, or with no `chat`, the showing
-    /// chat's. Tells of any problems.
-    fn attached_to(&mut self, chat: Option<&SessionId>, problems: Vec<String>, cx: &mut Context<Self>) {
-        match chat {
-            // Closed while they were read, so they go with it.
-            Some(chat) if !self.open_sessions().any(|session| &session.id == chat) => {
-                if let Some(held) = self.chats.get_mut(chat) {
-                    held.draft = None;
+        let chat = self.active.clone();
+        attached::read_into(reading, cx, move |t, read, cx| {
+            // Don't recreate a draft for a chat that closed while reading.
+            if let Some(id) = &chat
+                && !t.open_sessions().any(|session| &session.id == id)
+            {
+                return;
+            }
+            let id = chat.as_ref().or(t.active.as_ref());
+            let reserved = id.and_then(|id| t.chats.get(id)?.restoring.as_ref()).map_or(0, Vec::len);
+            if t.files_for(chat.as_ref()).add_files(read, reserved) {
+                match &chat {
+                    Some(id) => t.keep_draft(id, cx),
+                    None => t.keep_typed(true, cx),
                 }
             }
-            Some(chat) => self.keep_draft(chat, cx),
-            None => self.keep_typed(true, cx),
-        }
-        for problem in problems {
-            cx.emit(PaneEvent::Error(problem));
-        }
+        });
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -74,10 +64,11 @@ impl WorkspacePane {
 
     /// The hub lets go of it once the draft without it is kept, since it keeps a file a draft names.
     pub(super) fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
-        let kept_in = self.attached.remove(id);
-        self.keep_typed(true, cx);
-        if let Some(given @ FilesFor::Chat(_)) = kept_in {
-            self.keeper.detach(given, id);
+        if let Some(file) = self.attached.remove(id) {
+            self.keep_typed(true, cx);
+            if let Some(given @ FilesFor::Chat(_)) = file.kept_for {
+                self.keeper.detach(given, id);
+            }
         }
         cx.notify();
     }
