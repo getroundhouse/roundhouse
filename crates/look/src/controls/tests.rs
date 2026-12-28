@@ -306,3 +306,24 @@ fn the_main_fill_follows_the_pointer_and_the_keyboard_edge_follows_focus(cx: &mu
     cx.update(Window::blur);
     check(cx, |s| s.main, false);
 }
+
+#[gpui_kit::test]
+fn a_pending_action_keeps_the_padding_of_a_borderless_button(cx: &mut TestAppContext) {
+    at_a_desk(cx).update(|window, cx| {
+        for size in [ControlSize::Small, ControlSize::Regular] {
+            let mut pending = super::pending_action(
+                "approval",
+                size,
+                "Waiting for approval",
+                gpui_kit::assets::IconName::ArrowUpRight,
+                window,
+                cx,
+            )
+            .drawn(window, cx);
+            let mut plain = button("plain", ButtonKind::Borderless, size, "Open").drawn(window, cx);
+            assert_eq!(pending.style().padding.left, plain.style().padding.left);
+            assert_eq!(pending.style().padding.right, plain.style().padding.right);
+            assert_eq!(pending.style().text.color, Some(crate::colors(cx).current));
+        }
+    });
+}

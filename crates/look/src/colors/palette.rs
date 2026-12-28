@@ -166,6 +166,8 @@ colors! {
         stopped = RED,
         /// Something else that went wrong, such as a call that failed.
         error = RED,
+        /// Context that needs no action.
+        information = Text(MUTED),
         /// Lines and counts added to a file.
         added = GREEN,
         /// Lines and counts removed from a file.

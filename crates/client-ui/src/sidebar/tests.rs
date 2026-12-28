@@ -188,3 +188,55 @@ fn arrow_keys_scroll_the_results_without_moving_the_search_field(cx: &mut TestAp
         });
     }
 }
+
+#[derive(Default)]
+struct Archive {
+    switches: usize,
+    opened: usize,
+    dismissed: usize,
+    retried: usize,
+}
+
+impl Render for Archive {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let warning = super::archive_warning("see-warning", "alder", window, cx)
+            .on_click(cx.listener(|view, _, _, _| view.opened += 1));
+        let workspace = super::WorkspaceRow {
+            id: "alder".into(),
+            name: "alder".into(),
+            project: None,
+            mark: (look::Signal::Idle, look::Work::NoPr),
+            needs_a_look: false,
+            selected: false,
+            end: Some(warning.into_any_element()),
+        };
+        let row = workspace
+            .draw(&look::LineText::new(window, cx), cx)
+            .on_click(cx.listener(|view, _, _, _| view.switches += 1));
+        let details = super::archive_details("Folder in use", "Close any apps using alder’s folder, then try again.")
+            .on_dismiss(cx.listener(|view, _, _, _| view.dismissed += 1))
+            .on_retry(cx.listener(|view, _, _, _| view.retried += 1));
+        v_flex().w(px(289.0)).child(row).child(details)
+    }
+}
+
+#[gpui_kit::test]
+fn the_archive_warning_leaves_the_workspace_alone_and_dismiss_never_retries(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(Combination::COMPUTER, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        Archive::default()
+    });
+    for (id, expected) in
+        [("see-warning", [0, 1, 0, 0]), ("dismiss", [0, 1, 1, 0]), ("retry", [0, 1, 1, 1]), ("alder", [1, 1, 1, 1])]
+    {
+        let target = cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            window.find(id).bounds().center()
+        });
+        cx.simulate_click(target, Modifiers::default());
+        let calls = view.read_with(cx, |v, _| [v.switches, v.opened, v.dismissed, v.retried]);
+        assert_eq!(calls, expected, "{id}");
+    }
+}
