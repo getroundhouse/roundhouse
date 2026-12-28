@@ -49,7 +49,7 @@ python3 -m unittest discover -s tools/package   # Checks the OpenSSL helper, Win
 cargo run -p iphone -- install    # Builds the iPhone app, signs it for development, and installs and opens it on a phone. `-- upload` uploads it to TestFlight and waits for Apple to process it, as `apps/mobile-ios/README.md` says
 cargo run --locked -p agents-managed-sync -- codex 0.177.4   # Refreshes the packages for one agent (claude, codex or antigravity) on every supported platform. Omit the version to use its current pin.
 cargo run -p third-party-sync             # Brings each copy in third_party/<copy>/vendor, such as gpui-kit's, and its patches in third_party/<copy>/patches to the release it pins. `-- <copy>` brings only that one, `-- <copy> patch <name>` records a change, and `-- <copy> drop <name>` takes one out, as `third_party/README.md` says
-docker run --rm -v "$PWD":/src -w /src rust:1.100.1 tools/libvpx-sync.sh   # Makes third_party/libvpx again for the libvpx release it pins: the commit the build fetches, each target's config and the licenses, as third_party/README.md says
+docker run --rm -v "$PWD":/src -w /src rust:1.101.0 tools/libvpx-sync.sh   # Makes third_party/libvpx again for the libvpx release it pins: the commit the build fetches, each target's config and the licenses, as third_party/README.md says
 tools/smoke/capture_claude_fixture.py   # After a CLI upgrade: re-capture its output, then run `cargo test -p agents`
 cargo nextest run --locked -p agents-managed --test contracts   # The pinned harnesses against scripted models. Append scripted::codex::resume to run just that test
 cargo run --locked -p agents --example conformance   # On Unix, inspect a local CLI or record fixtures. See docs/reference/agent-contract-tests.md for --cli, --out, --save and --paid
@@ -71,7 +71,7 @@ cargo run -p conversation --release --example voice -- DIR "TEXT"   # Fetches Ph
 cargo run -p browser --example chrome_for_tests   # Brings the build of Chrome for Testing that the real browser's test starts, in `target/tmp/chrome-for-testing`, up to Google's Stable, and starts it once, as CI does before the tests. The test fetches the build itself when it's missing
 cargo xwin clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings   # Windows, from a Mac: lints the product's code as built for it, and runs nothing. Needs cargo-xwin, LLVM and the rustup target
 # Linux, with the pinned Zig and mold. rustup installs the nightly from rust-toolchain.toml on first use.
-docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.1 bash -ec '
+docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.101.0 bash -ec '
   apt-get update -qq
   apt-get install -y -qq jq $(tools/ci/linux-packages.sh)
   tools/ci/pinned-zig.sh install /opt/zig
