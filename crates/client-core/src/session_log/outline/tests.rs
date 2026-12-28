@@ -255,7 +255,7 @@ fn when_the_outline_arrives_first_the_saved_window_moves_the_tick_to_the_deliver
         earlier: true,
         later: false,
         generation: 0,
-        change: Change::Replace { newest, writing: None, complete: true },
+        change: Change::Replace { newest, writing: None, complete: true, groups: Vec::new() },
     };
     log.deliver(&doc, delta).unwrap();
     assert_eq!(log.outline_row(Seq::FIRST), Some(1));

@@ -125,6 +125,24 @@ pub struct Delta {
     pub later: bool,
 }
 
+/// Calls in a row to the same tool, which the chat shows as one line until it's opened. The whole group is here even if
+/// the window cuts it, so an app never counts the calls it holds.
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallGroup {
+    /// Its first call, which can come before the window.
+    #[n(1)]
+    pub first: ItemId,
+    /// The first of its calls in the window, whose row has the group's line.
+    #[n(2)]
+    pub head: Order,
+    /// Its last call, which can come after the window. Every call from `head` to here is in the group.
+    #[n(3)]
+    pub last: Order,
+    #[n(4)]
+    pub calls: u32,
+}
+
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
@@ -139,6 +157,10 @@ pub enum Change {
         writing: Option<Writing>,
         #[n(3)]
         complete: bool,
+        /// Those with a call in the window, in order.
+        #[n(4)]
+        #[cbor(default)]
+        groups: Vec<CallGroup>,
     },
     #[n(4)]
     Covered,
@@ -155,6 +177,10 @@ pub enum Change {
         writing: Option<Writing>,
         #[n(4)]
         complete: bool,
+        /// All of them, as in `Replace`.
+        #[n(5)]
+        #[cbor(default)]
+        groups: Vec<CallGroup>,
     },
 }
 
@@ -185,4 +211,23 @@ fn jumps_accept_real_positions_and_bound_each_side_independently() {
         |seq, after| Window::Around { filter: Filter::Conversation, item: ItemId { seq, member: 0 }, before: 0, after };
     assert!(!around(Seq::default(), 0).valid());
     assert!(!around(Seq::FIRST, u32::MAX).valid());
+}
+
+#[test]
+fn a_window_from_an_older_hub_says_nothing_of_calls_in_a_row() {
+    #[rrpc::message]
+    enum Older {
+        #[n(2)]
+        Replace {
+            #[n(1)]
+            newest: Vec<Item>,
+            #[n(2)]
+            writing: Option<Writing>,
+            #[n(3)]
+            complete: bool,
+        },
+    }
+    let older = rrpc::encode(Older::Replace { newest: Vec::new(), writing: None, complete: true }).unwrap();
+    let change = Change::Replace { newest: Vec::new(), writing: None, complete: true, groups: Vec::new() };
+    assert_eq!(rrpc::decode::<Change>(&older).unwrap(), change);
 }

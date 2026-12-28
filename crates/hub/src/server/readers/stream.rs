@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::reader::{Document, Order, Writing};
-use protocol::client::window::{Change, Delta, Snapshot, Window};
+use protocol::client::window::{CallGroup, Change, Delta, Snapshot, Window};
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::{Place, Seq};
 use protocol::tail::Tail;
@@ -45,6 +45,8 @@ pub(super) struct Stream {
     resolved: bool,
     through: Seq,
     sent: Option<Vec<Order>>,
+    /// A group can grow past the window with nothing in it changing.
+    groups: Vec<CallGroup>,
     extent: Extent,
     history: History,
     had_writing: bool,
@@ -75,6 +77,7 @@ impl Stream {
             through: baseline.through,
             had_writing: baseline.writing.is_some(),
             sent: None,
+            groups: Vec::new(),
             extent: Extent::default(),
             history: History::Pending,
         }
@@ -180,11 +183,12 @@ impl Stream {
     }
 
     fn deliver(&mut self, request: Request, batch: Loaded) -> Delivery {
-        let Loaded { through, visible, items, reset, complete, last, earlier, later, .. } = batch;
+        let Loaded { through, visible, items, reset, complete, last, earlier, later, groups, .. } = batch;
         let extent = Extent { last, earlier, later };
         self.history = if complete { History::Complete } else { History::Pending };
         self.through = through;
-        let same = self.sent.as_ref() == Some(&visible) && items.is_empty();
+        let same = self.sent.as_ref() == Some(&visible) && items.is_empty() && self.groups == groups;
+        self.groups.clone_from(&groups);
         let old_extent = std::mem::replace(&mut self.extent, extent);
         let previous = self.sent.replace(visible.clone());
         // SQLite may already have a commit the session hasn't announced, or another save
@@ -194,14 +198,14 @@ impl Stream {
         let unchanged = !self.had_writing && writing.is_none();
         self.had_writing = writing.is_some();
         let change = if reset || previous.is_none() {
-            Change::Replace { newest: items, writing, complete }
+            Change::Replace { newest: items, writing, complete, groups }
         } else if unchanged && same {
             if old_extent == self.extent {
                 return Delivery::Progress(through.get());
             }
             Change::Covered
         } else {
-            Change::Patch { order: visible, changed: items, writing, complete }
+            Change::Patch { order: visible, changed: items, writing, complete, groups }
         };
         self.delta(request, change)
     }

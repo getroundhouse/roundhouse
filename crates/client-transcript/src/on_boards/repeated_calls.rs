@@ -1,4 +1,5 @@
 //! Consecutive calls in a chat, with a different tool on either side.
+use ::transcript::calls::repeated::MIN_CALLS;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, Styled as _, Window};
@@ -10,7 +11,7 @@ use protocol::model::Seq;
 use crate::find::{FindLook, Marks, Part, Spot, marked};
 use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
-use crate::rows::repeated::{Header, MIN_CALLS};
+use crate::rows::repeated::Header;
 use crate::rows::{block, expanded_rows, failed_line};
 use crate::{call_line, in_column};
 
@@ -32,7 +33,7 @@ pub fn repeated_calls(sample: RepeatedCalls) -> Undecided {
         let calls = examples(sample);
         for group in calls.chunk_by(|a, b| a.error.is_none() && b.error.is_none() && a.tool == b.tool) {
             let rows = || group.iter().map(|call| call.row(window, cx));
-            if group.len() < MIN_CALLS {
+            if group.len() < MIN_CALLS as usize {
                 chat = chat.children(rows());
                 continue;
             }

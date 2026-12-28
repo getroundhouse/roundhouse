@@ -53,9 +53,10 @@ pub use terminals::{
 };
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 pub use tools::{
-    ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, ReadToolFiles, ServeTools,
-    TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsServing, ToolsToken, UPDATE_PROJECT,
-    WAIT_TOOL, WAITS_TOOL, WITHDRAW_QUESTION, is_question_tool,
+    ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, PROPOSE, REVISE_PROPOSAL,
+    ReadToolFiles, ServeTools, TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsServing,
+    ToolsToken, UPDATE_PROJECT, WAIT_TOOL, WAITS_TOOL, WITHDRAW_PROPOSAL, WITHDRAW_QUESTION, is_proposal_tool,
+    is_question_tool,
 };
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,

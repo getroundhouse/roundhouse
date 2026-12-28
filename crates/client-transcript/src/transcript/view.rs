@@ -129,7 +129,7 @@ impl Transcript {
         let ticking = tick(&at_work, cx);
         let model = Rc::new(RefCell::new(Model {
             approvals: RecordedApprovals::of(session),
-            groups: crate::rows::repeated::Groups::read(&log, |_| false),
+            call_groups: crate::rows::repeated::CallGroups::of(&log),
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
             records: records.snapshot(),

@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use protocol::client::reader::{Body, Item};
-use protocol::client::window::Window;
+use protocol::client::window::{CallGroup, Window};
 use protocol::model::{ClientMessageId, Place, QueuedPrompt, Seq};
 use protocol::tail::Tail;
 
@@ -42,6 +42,7 @@ pub enum ChatRetry {
 pub struct SessionLog {
     pub(crate) retry: Option<ChatRetry>,
     pub(super) items: Arc<Items>,
+    pub(super) groups: Arc<[CallGroup]>,
     pub(super) window: Option<Window>,
     pub(super) fill: Fill,
     pub(super) earlier: bool,

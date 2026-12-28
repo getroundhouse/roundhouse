@@ -186,7 +186,7 @@ Find returns counts in reading order, keyed by item. For long command output it 
 | What | Kind | Kept in | Sent by |
 |---|---|---|---|
 | A session's events, and the files and images they carry | Event | `events`, `command_output`, `attachments` and the attachment files | A session's level and log reads such as `SessionRead` |
-| The order of a chat's items and the events that contribute to each | Derived in the event's transaction | `transcript_documents`, `transcript_items`, `transcript_calls` and `transcript_sources` | `Transcripts.follow` sends current writing first, then the window each reader chooses with `move_window` |
+| The order of a chat's items, the events that contribute to each and which calls are in a row | Derived in the event's transaction | `transcript_documents`, `transcript_items`, `transcript_calls` and `transcript_sources` | `Transcripts.follow` sends current writing first, then the window each reader chooses with `move_window` |
 | A session's tail: what its agent and subagents are writing, its compacting, its retry of a failed request, what's said for it in conversation mode, and how far a device has read a reply out loud | Live snapshot | The hub's memory | A session's level, whole and then each change |
 | What a terminal shows | Live snapshot | The worker, with the newest picture in the hub's memory | A terminal's level |
 

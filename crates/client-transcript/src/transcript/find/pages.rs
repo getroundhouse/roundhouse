@@ -18,7 +18,7 @@ use crate::find::{self, FindLook, Spot};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
-use crate::rows::repeated::Groups;
+use crate::rows::repeated::CallGroups;
 use crate::rows::{found_in_message, key_of};
 use crate::transcript::Model;
 
@@ -108,7 +108,7 @@ fn pages_split_a_group_between_members_and_between_passages_without_recounting_a
     let last = with_output();
     let mut query = Query::new(Needle::new("hit").unwrap(), Seq::FIRST);
     let log = SessionLog::from_items(&document(), vec![command(2), command(3), last.clone()]);
-    let model = Model { groups: Groups::read(&log, |_| false), ..Model::default() };
+    let model = Model { call_groups: CallGroups::of(&log), ..Model::default() };
     query.count_held(&log, &model, 0..9);
     assert_eq!(query.counts.total(), 2, "only complete members so far");
 
@@ -133,7 +133,7 @@ fn pages_split_a_group_between_members_and_between_passages_without_recounting_a
     assert_eq!(found.len(), 1, "only the command, even though the preview matches too");
     let (command_hit, _) = locate(&found, target(0).unwrap()).unwrap();
     assert_eq!(command_hit.id, (key_of(&last), find::Part::Command));
-    assert_eq!(command_hit.opens, [(key_of(&command(2)), Fold::Calls), (key_of(&last), Fold::Output)]);
+    assert_eq!(command_hit.opens, [(ItemKey::Event(Seq::new(9), 2), Fold::Calls), (key_of(&last), Fold::Output)]);
 
     let mut short = Query::new(Needle::new("i").unwrap(), Seq::FIRST);
     short.count_held(&log, &model, 0..9);

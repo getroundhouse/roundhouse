@@ -56,6 +56,7 @@ impl Store {
             )?;
             encoded.write(&tx, session_id, seq)?;
             super::super::events::backfill::rebuild(&tx, session_id)?;
+            super::super::events::groups::note_all(&tx, Some(session_id))?;
             tx.commit()?;
         }
         // Searches keep what they read of an event, which nothing else changes.

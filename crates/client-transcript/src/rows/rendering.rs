@@ -160,43 +160,9 @@ fn render_row_inner(
     Some(v_flex().w_full().child(first).children(messages.map(render)).into_any_element())
 }
 
-// Grouping and drawing skip the same items. Keep render_item exhaustive.
-macro_rules! no_line {
-    () => {
-        Body::GoalBlocked { resolution: None, .. }
-            | Body::GoalResolved { .. }
-            | Body::QuestionWithdrawn { .. }
-            | Body::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
-            | Body::PromptTaken { .. }
-            | Body::PromptDropped { .. }
-            | Body::ToolCallDropped { .. }
-            | Body::AgentStarted { build: None, .. }
-            | Body::AgentStarted { previous_build: None, .. }
-            | Body::AgentInit { .. }
-            | Body::AgentState { .. }
-            | Body::AgentTasks { .. }
-            | Body::OwnTurn(
-                OwnTurn::Scheduled
-                    | OwnTurn::Goal
-                    | OwnTurn::SubagentMessage
-                    | OwnTurn::AfterCompaction
-                    | OwnTurn::ServerFailed
-                    | OwnTurn::Unknown,
-            )
-            | Body::SubagentStarted { .. }
-            | Body::SubagentContext { .. }
-            | Body::SubagentEnded { .. }
-            | Body::TaskChanged { .. }
-            | Body::CompactionAsked { .. }
-            | Body::AgentCompacting { .. }
-            | Body::Diagnostic { .. }
-            | Body::Unknown
-    };
-}
-
 pub(super) fn drawn_in_row(item: &Entry) -> bool {
     let waiting = matches!(item.body, Body::UserPrompt { .. }) && item.delivery == Delivery::Waiting;
-    !waiting && item.said_in.is_none() && !matches!(item.body, no_line!())
+    !waiting && !::transcript::has_no_line(item)
 }
 
 pub(super) fn row() -> Div {
@@ -254,7 +220,7 @@ pub(super) fn render_item(
     let item = message.first;
     let (seq, body) = (item.order.id.seq, &item.body);
     match body {
-        no_line!() => empty(),
+        ::transcript::no_line!() => empty(),
         Body::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
         Body::ApprovalRequested { .. } => approval(item, around, shared, window, cx),
         Body::Command(command) => remote_command(seq, command, around, shared, find, window, cx),

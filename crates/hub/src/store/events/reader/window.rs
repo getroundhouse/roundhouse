@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
+use std::ops::RangeInclusive;
 
 use protocol::client::reader::{Document, Item, ItemId, Order};
-use protocol::client::window::Window;
-use protocol::model::{Place, Seq};
-use rusqlite::params;
+use protocol::client::window::{CallGroup, Window};
+use protocol::model::{Place, Seq, SessionId};
+use rusqlite::{Connection, params};
 
 use super::super::links;
 use super::batch::{Batch, STORED_LIMIT};
@@ -27,6 +28,7 @@ pub(crate) struct Loaded {
     pub later: bool,
     pub reset: bool,
     pub complete: bool,
+    pub groups: Vec<CallGroup>,
 }
 
 impl Store {
@@ -65,11 +67,49 @@ impl Store {
         let reuse = view.reusable(covered, sent)?;
         page.reset = reuse.is_none();
         page.fill(&view, &keys, &reuse.unwrap_or_default())?;
+        if let [first, .., last] | [first @ last] = page.visible.as_slice() {
+            page.groups = view.groups(*first..=*last)?;
+        }
         Ok(page)
     }
 }
 
 columns! {struct Affected {seq="s.seq",member="s.member",parent="p.seq",block="p.member"}}
+
+/// The items from before an event that it says more of. A report changes both the start and the calls that display that
+/// turn. `None` past `most` links.
+pub(super) fn changed_by(
+    db: &Connection,
+    chat: &SessionId,
+    events: RangeInclusive<Seq>,
+    most: u32,
+) -> rusqlite::Result<Option<BTreeSet<ItemId>>> {
+    let sql = format!(
+        "SELECT {} FROM transcript_sources s LEFT JOIN transcript_sources p
+        ON p.session_id=s.session_id AND p.source_seq=s.seq AND p.source_member=s.member
+        WHERE s.session_id=? AND s.source_seq>=? AND s.source_seq<=? LIMIT ?",
+        Affected::LIST
+    );
+    let mut stmt = db.prepare_cached(&sql)?;
+    let limit = i64::from(most) + 1;
+    let mut rows = stmt.query(params![chat.as_str(), events.start().get(), events.end().get(), limit])?;
+    let c = Affected::at(0);
+    let mut changed = BTreeSet::new();
+    let mut links = 0;
+    while let Some(row) = rows.next()? {
+        links += 1;
+        if links > most {
+            return Ok(None);
+        }
+        if let Some(seq) = row.at::<Option<u64>>(c.seq)? {
+            changed.insert(ItemId { seq: Seq::new(seq), member: row.at(c.member)? });
+        }
+        if let Some(seq) = row.at::<Option<u64>>(c.parent)? {
+            changed.insert(ItemId { seq: Seq::new(seq), member: row.at(c.block)? });
+        }
+    }
+    Ok(Some(changed))
+}
 
 impl View<'_> {
     pub(super) fn empty(&self) -> Loaded {
@@ -83,10 +123,10 @@ impl View<'_> {
             later: false,
             reset: true,
             complete: true,
+            groups: vec![],
         }
     }
 
-    // A report changes both the start and the calls that display that turn.
     fn reusable(&self, covered: Seq, sent: Option<&[Order]>) -> Result<Option<BTreeSet<ItemId>>, ReaderError> {
         let Some(sent) = sent else { return Ok(None) };
         if covered > self.through {
@@ -99,28 +139,10 @@ impl View<'_> {
         if self.linked <= covered {
             return Ok(Some(previous));
         }
-        let sql = format!(
-            "SELECT {} FROM transcript_sources s LEFT JOIN transcript_sources p
-            ON p.session_id=s.session_id AND p.source_seq=s.seq AND p.source_member=s.member
-            WHERE s.session_id=? AND s.source_seq>? AND s.source_seq<=? LIMIT 513",
-            Affected::LIST
-        );
-        let mut stmt = self.db.prepare_cached(&sql)?;
-        let mut rows = stmt.query(params![self.document.chat.as_str(), covered.get(), self.through.get()])?;
-        let c = Affected::at(0);
-        let mut count = 0;
-        while let Some(row) = rows.next()? {
-            count += 1;
-            if count > 512 {
-                return Ok(None);
-            }
-            if let Some(seq) = row.at::<Option<u64>>(c.seq)? {
-                previous.remove(&ItemId { seq: Seq::new(seq), member: row.at(c.member)? });
-            }
-            if let Some(seq) = row.at::<Option<u64>>(c.parent)? {
-                previous.remove(&ItemId { seq: Seq::new(seq), member: row.at(c.block)? });
-            }
-        }
+        let Some(changed) = changed_by(self.db, &self.document.chat, covered.next()..=self.through, 512)? else {
+            return Ok(None);
+        };
+        previous.retain(|id| !changed.contains(id));
         Ok(Some(previous))
     }
 

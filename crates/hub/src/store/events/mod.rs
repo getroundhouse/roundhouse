@@ -25,6 +25,7 @@ mod news;
 pub(super) mod output;
 mod positions;
 mod reader;
+pub(super) use reader::groups;
 pub(crate) use reader::{FindView, Loaded, ReaderError};
 mod recording;
 mod rows;

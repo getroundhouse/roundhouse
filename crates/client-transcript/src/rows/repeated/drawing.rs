@@ -96,24 +96,21 @@ impl Member {
         window: &Window,
         cx: &App,
     ) -> Option<AnyElement> {
-        if self.index != 0 {
+        if !self.is_head() {
             return None;
         }
-        let key = self.key().clone();
+        let key = self.key();
         let id = key.element("calls");
         let this = toggle.shared.this.clone();
         let seq = toggle.seq;
         let clicked = move |cx: &mut App| {
             let _ = this.update(cx, |t, cx| t.set_open(seq, key.clone(), Fold::Calls, !open, cx));
         };
-        Some(Header::new(call, self.group.kind, server, self.group.count).draw(id, open, clicked, window, cx))
+        let calls = usize::try_from(self.group.calls).unwrap_or(usize::MAX);
+        Some(Header::new(call, self.kind, server, calls).draw(id, open, clicked, window, cx))
     }
 
     pub(in crate::rows) fn child(&self, call: AnyElement, window: &Window, cx: &App) -> Div {
-        expansion::segment(self.index == 0, self.last(), window, cx).child(call)
-    }
-
-    pub(in crate::rows) fn last(&self) -> bool {
-        self.index + 1 == self.group.count
+        expansion::segment(self.is_head(), self.is_last(), window, cx).child(call)
     }
 }

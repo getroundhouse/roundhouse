@@ -1,3 +1,4 @@
+mod call_groups;
 mod chat_execution;
 mod commands;
 mod earlier;

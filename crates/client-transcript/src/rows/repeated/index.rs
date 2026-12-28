@@ -1,206 +1,96 @@
-//! A call stays in its own log row. Appending a call can extend only the last run, even when that run
-//! hasn't reached three calls yet. Members look up the current count when drawn.
+//! Which of the hub's groups a call is in.
 
-use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
-use ::transcript::calls::{in_the_background, shown_by_another_item, typed};
-use ::transcript::visible_call;
+use ::transcript::calls::repeated::tool;
 use client_core::session_log::{Position, SessionLog};
-use protocol::capability::calls::{Call, CallKind};
-use protocol::capability::setup::ServerName;
-use protocol::client::reader::Item;
+use protocol::capability::calls::CallKind;
+use protocol::client::reader::{Item, Order};
+use protocol::client::window::CallGroup;
 use protocol::event::ContentBlock;
-use protocol::model::ToolUseId;
 
-use super::super::rendering::drawn_in_row;
 use crate::TranscriptList;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
-use crate::rows::key_of;
 use crate::transcript::Model;
 
-pub(crate) const MIN_CALLS: usize = 3;
-
+/// As the list was last told of them.
 #[derive(Default)]
-pub(crate) struct Groups {
-    runs: Vec<Group>,
-    /// Run and place within it, both zero-based.
-    positions: HashMap<ItemKey, (usize, usize)>,
-    last: Option<Tool>,
-}
+pub(crate) struct CallGroups(Arc<[CallGroup]>);
 
 pub(in crate::rows) struct Member {
-    pub(super) group: Group,
-    pub(super) index: usize,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub(super) struct Group {
-    key: ItemKey,
-    rows: Range<usize>,
-    pub(super) count: usize,
+    pub(super) group: CallGroup,
+    at: Order,
     pub(super) kind: CallKind,
 }
 
 impl Member {
-    pub(in crate::rows) fn key(&self) -> &ItemKey {
-        &self.group.key
+    pub(in crate::rows) fn key(&self) -> ItemKey {
+        ItemKey::of_group(&self.group)
+    }
+
+    /// Its row has the group's line.
+    pub(super) fn is_head(&self) -> bool {
+        self.at == self.group.head
+    }
+
+    pub(in crate::rows) fn is_last(&self) -> bool {
+        self.at == self.group.last
     }
 }
 
-/// Use identifiers, since different tools can have the same displayed name.
-#[derive(PartialEq, Eq)]
-struct Tool {
-    kind: CallKind,
-    server: Option<ServerName>,
-    name: Option<String>,
-}
-
-impl Tool {
-    fn of(item: &Item, call: &Call) -> Option<Self> {
-        if matches!(call, Call::Unknown)
-            || item.reply.as_ref().map_or(item.dropped.is_some(), |r| r.is_error || r.denied.is_some())
-        {
-            return None;
-        }
-        let background = item.background.is_some() || item.reply.as_ref().is_some_and(|r| in_the_background(&r.output));
-        let kind = typed::group_kind(call, background, ::transcript::chunked(item))?;
-        let mut tool = Self { kind, server: None, name: None };
-        if let Call::Mcp { server, tool: name, .. } = call {
-            tool.server = Some(server.clone());
-            tool.name = Some(name.clone());
-        } else if let Call::Other { tool: name, .. } = call {
-            tool.name = Some(name.clone());
-        }
-        Some(tool)
-    }
-}
-
-impl Groups {
-    pub(in crate::rows) fn member(&self, key: &ItemKey) -> Option<Member> {
-        let &(run, index) = self.positions.get(key)?;
-        let group = &self.runs[run];
-        (group.count >= MIN_CALLS).then(|| Member { group: group.clone(), index })
+impl CallGroups {
+    pub(crate) fn of(log: &SessionLog) -> Self {
+        Self(Arc::clone(log.groups()))
     }
 
-    pub(crate) fn read(log: &SessionLog, proposal: impl Fn(&ToolUseId) -> bool) -> Self {
-        let mut groups = Self::default();
-        groups.extend(log, 0, proposal);
-        groups
+    pub(in crate::rows) fn member(&self, item: &Item) -> Option<Member> {
+        let ContentBlock::Call { call, .. } = item.block()? else { return None };
+        let at = item.order;
+        let group = *self.0.get(self.0.partition_point(|group| group.last < at))?;
+        (group.head <= at).then(|| Member { group, at, kind: tool(item).map_or(call.kind(), |tool| tool.kind) })
     }
 
-    /// A patch can change a result without moving its call. Only a shared prefix can keep its groups.
-    pub(crate) fn unchanged_prefix(before: &SessionLog, log: &SessionLog) -> usize {
-        let previous = before.items();
-        if previous.len() <= log.items().len()
-            && previous.iter().zip(log.items()).all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
-        {
-            previous.len()
-        } else {
-            0
-        }
-    }
-
-    fn extend(&mut self, log: &SessionLog, first: usize, proposal: impl Fn(&ToolUseId) -> bool) {
-        let items = log.items();
-        let mut next =
-            items[..first].last().and_then(|i| Position::of_place(i.order.position).row()).map_or(0, |row| row + 1);
-        for item in &items[first..] {
-            let Some(row) = Position::of_place(item.order.position).row() else { continue };
-            if row > next && !log.holds(next..row) {
-                self.last = None;
-            }
-            next = row + 1;
-            if !drawn_in_row(item) {
-                continue;
-            }
-            let Some(content) = item.block() else {
-                self.last = None;
-                continue;
-            };
-            match content {
-                ContentBlock::Call { .. } if visible_call(content).is_none() => {}
-                ContentBlock::Call { call, .. } if shown_by_another_item(call, item.reply.as_deref()) => {}
-                ContentBlock::Call { id, call } => {
-                    if !proposal(id)
-                        && let Some(tool) = Tool::of(item, call)
-                    {
-                        self.push_call(key_of(item), row, tool);
-                    } else {
-                        self.last = None;
-                    }
-                }
-                ContentBlock::CallResult { .. } if item.paired.is_some() => {}
-                ContentBlock::Unknown => {}
-                ContentBlock::Thinking { text } if text.is_empty() => {}
-                ContentBlock::Text { .. }
-                | ContentBlock::Thinking { .. }
-                | ContentBlock::Image { .. }
-                | ContentBlock::CallResult { .. } => self.last = None,
-            }
-        }
-    }
-
-    fn push_call(&mut self, key: ItemKey, row: usize, tool: Tool) {
-        if self.last.as_ref() != Some(&tool) {
-            self.runs.push(Group { key: key.clone(), rows: row..row + 1, count: 0, kind: tool.kind });
-            self.last = Some(tool);
-        }
-        let run = self.runs.len() - 1;
-        let group = &mut self.runs[run];
-        self.positions.insert(key, (run, group.count));
-        group.count += 1;
-        group.rows.end = row + 1;
-    }
-
-    /// Only the previous header and the previous last call can change when a run grows.
-    pub(super) fn update(
-        &mut self,
-        log: &SessionLog,
-        first: usize,
-        proposal: impl Fn(&ToolUseId) -> bool,
-        mut redraw: impl FnMut(Range<usize>),
-    ) {
-        if first == 0 {
-            let new = Self::read(log, proposal);
-            self.changed_from(&new, &mut redraw);
-            new.changed_from(self, &mut redraw);
-            *self = new;
+    /// A group is measured again where it starts and ends, or all through if it's new or gone.
+    pub(crate) fn update(&mut self, log: &SessionLog, mut redraw: impl FnMut(Range<usize>)) {
+        if Arc::ptr_eq(&self.0, log.groups()) {
             return;
         }
-        let last = self.runs.last().map(|run| (self.runs.len() - 1, run.rows.clone(), run.count));
-        self.extend(log, first, proposal);
-        let Some((i, rows, count)) = last else { return };
-        if self.runs[i].count >= MIN_CALLS && self.runs[i].count > count {
-            redraw(rows.start..rows.start + 1);
-            if rows.len() > 1 {
-                redraw(rows.end - 1..rows.end);
+        let before = std::mem::replace(self, Self::of(log));
+        let same = |groups: &Self, group: &CallGroup| groups.0.iter().find(|other| other.first == group.first).copied();
+        for group in before.0.iter().filter(|group| same(self, group).is_none()) {
+            redraw(rows(group.head, group.last));
+        }
+        for group in &*self.0 {
+            let Some(old) = same(&before, group) else {
+                redraw(rows(group.head, group.last));
+                continue;
+            };
+            if old.calls != group.calls || old.head != group.head {
+                redraw(rows(old.head, group.head));
+            }
+            if old.last != group.last {
+                redraw(rows(old.last, group.last));
             }
         }
     }
+}
 
-    fn changed_from(&self, before: &Self, redraw: &mut impl FnMut(Range<usize>)) {
-        for run in self.runs.iter().filter(|run| run.count >= MIN_CALLS) {
-            if !before.member(&run.key).is_some_and(|old| old.group == *run) {
-                redraw(run.rows.clone());
-            }
-        }
-    }
+fn rows(a: Order, b: Order) -> Range<usize> {
+    let row = |order: Order| Position::of_place(order.position).row().unwrap_or(0);
+    let (a, b) = (row(a), row(b));
+    a.min(b)..a.max(b) + 1
 }
 
 impl Model {
-    pub(crate) fn regroup(&mut self, log: &SessionLog, first: usize, list: &TranscriptList) {
-        self.groups.update(log, first, |id| self.proposals.contains_key(id), |rows| list.out_of_date(rows));
-    }
-
     /// A click and Find can each change the height of more than the one row they act on.
     pub(crate) fn choose_fold(&mut self, key: ItemKey, fold: Fold, open: bool, list: &TranscriptList) {
         if fold == Fold::Calls
             && self.folds.is_open(&key, fold) != open
-            && let Some(member) = self.groups.member(&key)
+            && let Some(group) = self.call_groups.0.iter().find(|group| ItemKey::of_group(group) == key)
         {
-            list.out_of_date(member.group.rows);
+            list.out_of_date(rows(group.head, group.last));
         }
         self.folds.choose(key, fold, open);
     }

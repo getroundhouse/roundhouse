@@ -2,7 +2,10 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 pub mod calls;
+mod line;
 pub mod remote_command;
+
+pub use line::{chunked, has_no_line, visible_call};
 
 #[cfg(feature = "find")]
 pub mod markdown;
@@ -18,7 +21,7 @@ mod tools;
 #[cfg(feature = "find")]
 pub use parts::{Fold, Part};
 #[cfg(feature = "find")]
-pub use reading::{Count, chunked, count, exit_output, visible_call, visit};
+pub use reading::{Count, count, exit_output, visit};
 
 #[cfg(all(test, feature = "find"))]
 mod tests;

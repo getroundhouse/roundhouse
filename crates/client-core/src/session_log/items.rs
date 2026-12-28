@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use protocol::client::reader::{Body, Delivery, Item, ItemId, Order, Part};
+use protocol::client::window::CallGroup;
 use protocol::model::Seq;
 
 use super::{Position, SessionLog};
@@ -54,6 +55,11 @@ impl Items {
 impl SessionLog {
     pub fn items(&self) -> &[Arc<Item>] {
         &self.items.ordered
+    }
+
+    /// As the hub sent them, since it has the calls that aren't loaded.
+    pub fn groups(&self) -> &Arc<[CallGroup]> {
+        &self.groups
     }
 
     pub fn item(&self, id: ItemId) -> Option<&Item> {

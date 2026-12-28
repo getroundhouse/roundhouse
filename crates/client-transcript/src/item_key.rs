@@ -3,6 +3,7 @@
 //! by that event's `seq`.
 
 use gpui_kit::ElementId;
+use protocol::client::window::CallGroup;
 use protocol::model::{AttachmentId, ClientMessageId, MessageId, Seq, ToolUseId};
 
 use crate::task_lines::Group;
@@ -33,6 +34,11 @@ pub(crate) enum ItemKey {
 }
 
 impl ItemKey {
+    /// By its first call, which might not be loaded.
+    pub(crate) fn of_group(group: &CallGroup) -> Self {
+        ItemKey::Event(group.first.seq, usize::try_from(group.first.member).unwrap_or(usize::MAX))
+    }
+
     /// One sent without an ID is its event.
     pub(crate) fn prompt(seq: Seq, client_msg_id: Option<&ClientMessageId>) -> Self {
         client_msg_id.map_or(ItemKey::Event(seq, 0), |id| ItemKey::Prompt(id.clone()))
