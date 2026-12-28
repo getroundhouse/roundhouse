@@ -1,6 +1,8 @@
 # Infrastructure
 
-Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
+Terraform for Roundhouse's AWS account. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
+
+**A new AWS resource goes in `us-west-2`,** near the relay and the gateway in Seattle. RunsOn and this root's state are in `us-east-2`, where the account started. Alarms on Route 53's health checks are in `us-east-1`, the only region that has their metrics.
 
 [`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. Terraform generates the new publisher key. Other workflow secrets come from `secrets.enc.yaml` as described under [Secrets](#secrets).
 
@@ -11,7 +13,7 @@ Under **Settings → Actions → Policies**, allow `pull_request_target` only fo
 | File | What it holds |
 |---|---|
 | `main.tf` | The backend, and the providers' versions |
-| `aws.tf` | The AWS provider, which refuses any other account, and the same in us-east-1 for what has to be there |
+| `aws.tf` | The AWS provider for each region, which refuses any other account |
 | `runs-on.tf` | RunsOn's stack, and the VPC its runners start in |
 | `state.tf` | The bucket this root's state is kept in |
 | `ci-image.tf` | The role `.github/workflows/linux-image.yml` builds the runners' image with, and GitHub's OIDC provider it trusts |
@@ -24,7 +26,7 @@ Under **Settings → Actions → Policies**, allow `pull_request_target` only fo
 | `gateway.tf` | The gateway's machine, its firewall, health check and alarm, and the DNS zone for hubs' public names, as `gateway/README.md` says |
 | `certificate-function.tf` | The function hubs call for their DNS records and certificates, its hostname, table, permissions and alarms, and the CAA records, as `certificate-function/README.md` says |
 | `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
-| `alerts.tf` | The topic alarms email the address alerts go to through |
+| `alerts.tf` | The topics alarms email the address alerts go to through, one in each region with alarms |
 | `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's and the gateway's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
 | `.sops.yaml` | The key SOPS encrypts a new file with |
 | `../.github/runs-on.yml` | The runners a job's label can name |

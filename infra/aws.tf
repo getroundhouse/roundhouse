@@ -7,6 +7,14 @@ provider "aws" {
 
 data "aws_region" "current" {}
 
+# us-west-2, for what Roundhouse's own services use, near the relay and the gateway in Seattle.
+provider "aws" {
+  alias  = "us_west_2"
+  region = "us-west-2"
+
+  allowed_account_ids = ["752393545121"]
+}
+
 # us-east-1, where Route 53 publishes its health checks' metrics, so an alarm on one, and the topic it emails through,
 # have to be there too.
 provider "aws" {
