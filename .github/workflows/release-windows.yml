@@ -33,6 +33,10 @@ jobs:
         uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
         with:
           fetch-depth: 0
+      # Each run is a new machine with its own user, and Git won't read the last one's checkout on the sticky disk until
+      # it's told to.
+      - if: *self-hosted
+        run: git config --global --add safe.directory '*'
       - name: Set up Rust and compiler caches
         if: *self-hosted
         uses: ./.github/actions/homelab-rust
