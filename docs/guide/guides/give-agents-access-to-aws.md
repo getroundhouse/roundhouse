@@ -24,7 +24,7 @@ You approve two requests in the chat: turning on the hub's public address, and s
 
 | | |
 |---|---|
-| **URL** | `https://HUB_ADDRESS` |
+| **URL** | `https://oidc.HUB_ADDRESS` |
 | **Audience** | `sts.amazonaws.com` |
 | **Thumbprint** | Leave it out. AWS reads it from the hub |
 
@@ -36,13 +36,13 @@ You approve two requests in the chat: turning on the hub's public address, and s
   "Statement": [{
     "Effect": "Allow",
     "Principal": {
-      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/HUB_ADDRESS"
+      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/oidc.HUB_ADDRESS"
     },
     "Action": ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"],
     "Condition": {
       "StringEquals": {
-        "HUB_ADDRESS:aud": "sts.amazonaws.com",
-        "HUB_ADDRESS:sub": "project:PROJECT_ID"
+        "oidc.HUB_ADDRESS:aud": "sts.amazonaws.com",
+        "oidc.HUB_ADDRESS:sub": "project:PROJECT_ID"
       }
     }
   }]
@@ -62,7 +62,7 @@ Workspaces on **Local** use the machine's AWS login. To use each project's role 
 - **Roles don't isolate projects.** An agent can ask one in another project to use its role, and agents on Local can read the hub's signing key. Scope each role to what you'd allow any agent on the hub.
 - **Credentials last an hour** and renew automatically. Removing the role or archiving a workspace stops renewal. To cut off credentials already issued, revoke the role's active sessions in IAM.
 - **Sessions are tagged** with the IDs of the project and workspace, as `RoundhouseProject` and `RoundhouseWorkspace`. CloudTrail records both, and IAM policies can match them.
-- **The hub's public address serves only** the OIDC discovery document and public keys. Traffic passes through Roundhouse's gateway, which can't decrypt it.
+- **AWS reads only** the OIDC discovery document and public keys from the hub. Traffic passes through Roundhouse's gateway, which can't decrypt it.
 - **Roundhouse controls the address's domain,** so it could impersonate a hub to AWS. That would take a new certificate, which public Certificate Transparency logs would show.
 
 ## Limitations

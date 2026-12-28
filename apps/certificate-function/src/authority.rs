@@ -3,17 +3,17 @@ use serde::{Deserialize, Serialize};
 
 /// Let's Encrypt, which keeps each order's progress, so the function only has to remember its URL.
 pub trait Authority: Sync {
-    /// Orders a certificate for a hostname, in place of an earlier one if the hub has had one. Let's Encrypt doesn't
-    /// count a replacement against its limits.
+    /// Orders one certificate for all of a hub's hostnames, in place of an earlier one if the hub has had one. Let's
+    /// Encrypt doesn't count a replacement against its limits.
     fn order(
         &self,
-        hostname: &str,
+        hostnames: &[String],
         replaces: Option<&CertificateId>,
     ) -> impl Future<Output = Result<OrderUrl, AuthorityError>> + Send;
 
     fn progress(&self, order: &OrderUrl) -> impl Future<Output = Result<Progress, AuthorityError>> + Send;
 
-    /// Says the record an order needs is there to be looked at.
+    /// Says the record an order needs is there to be looked at, for each hostname that isn't proved yet.
     fn record_is_there(&self, order: &OrderUrl) -> impl Future<Output = Result<(), AuthorityError>> + Send;
 
     fn finish(
@@ -36,8 +36,9 @@ pub struct CertificateId(pub String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progress {
-    /// Let's Encrypt has to find this in the hostname's `_acme-challenge` record.
-    NeedsRecord(String),
+    /// Let's Encrypt has to find all of these in the hub's `_acme-challenge` record, one for each hostname. A wildcard
+    /// is looked for where the name it's under is.
+    NeedsRecord(Vec<String>),
     /// Let's Encrypt is looking at the record or making the certificate.
     Waiting,
     /// It takes the certificate request now.

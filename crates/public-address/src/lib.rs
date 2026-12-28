@@ -1,5 +1,5 @@
-//! What a hub, the gateway and the certificate function agree on about the hub's public address,
-//! `<service>.<hub>.<domain>`. It does no I/O.
+//! What a hub, the gateway and the certificate function agree on about the hub's public address, `<hub>.<domain>`, and
+//! its services', `<service>.<hub>.<domain>`. It does no I/O.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

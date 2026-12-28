@@ -9,7 +9,7 @@ pub trait Dns: Sync {
     /// Whether every one of the zone's servers answers with the change.
     fn is_everywhere(&self, change: &ChangeId) -> impl Future<Output = anyhow::Result<bool>> + Send;
 
-    /// Deletes every record under the hub's name.
+    /// Deletes every record at the hub's name and under it.
     fn remove(&self, hub: HubName) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
@@ -22,8 +22,8 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Cname(String),
-    /// Letters, digits and punctuation, without a quote or a backslash.
-    Txt(String),
+    /// Texts of letters, digits and punctuation, without a quote or a backslash.
+    Txt(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

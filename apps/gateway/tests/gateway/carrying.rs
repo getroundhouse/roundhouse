@@ -28,6 +28,9 @@ async fn a_client_reaches_the_hub_it_names_and_the_log_has_only_what_the_setting
     assert_eq!(fields, ["bytes", "hub", "ip"]);
     assert_eq!((ended["fields"]["ip"].as_str(), ended["fields"]["hub"].as_str()), (Some("127.0.0.1"), Some(HUB)));
     assert!(ended["fields"]["bytes"].as_u64().unwrap() > 1000, "a TLS handshake alone is more: {ended}");
+
+    let at_its_own_name = running.ask(&format!("{HUB}.{DOMAIN}"), "hello").await.unwrap();
+    assert_eq!(at_its_own_name, "the hub heard hello");
 }
 
 #[tokio::test]
@@ -36,7 +39,12 @@ async fn a_client_that_names_no_hub_is_let_go_and_not_logged() {
     let running = Running::start().await;
     let other = format!("{}y", &HUB[..51]);
 
-    for hostname in [format!("oidc.{other}.{DOMAIN}"), format!("oidc.{HUB}.other.example"), DOMAIN.to_owned()] {
+    for hostname in [
+        format!("{other}.{DOMAIN}"),
+        format!("oidc.{other}.{DOMAIN}"),
+        format!("oidc.{HUB}.other.example"),
+        DOMAIN.to_owned(),
+    ] {
         assert!(running.ask(&hostname, "hello").await.is_err(), "{hostname}");
     }
 

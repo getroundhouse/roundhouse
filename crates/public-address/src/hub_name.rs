@@ -26,13 +26,28 @@ impl HubName {
         Self(hash)
     }
 
-    /// The hub in `<service>.<hub>.<domain>`, all in lowercase. Which services there are is up to the hub.
+    /// The hub in `<hub>.<domain>` or `<service>.<hub>.<domain>`, all in lowercase. Which services there are is up to
+    /// the hub.
     pub fn in_hostname(hostname: &str, domain: &str) -> Option<Self> {
-        let (service, hub) = hostname.strip_suffix(domain)?.strip_suffix('.')?.split_once('.')?;
-        if service.is_empty() {
-            return None;
-        }
+        let name = hostname.strip_suffix(domain)?.strip_suffix('.')?;
+        let hub = match name.split_once('.') {
+            Some(("", _)) => return None,
+            Some((_service, hub)) => hub,
+            None => name,
+        };
         hub.parse().ok()
+    }
+
+    /// The hub's public address.
+    pub fn hostname(self, domain: &str) -> String {
+        format!("{self}.{domain}")
+    }
+
+    /// What its DNS records and certificate are for: its public address, and a wildcard for its services.
+    pub fn hostnames(self, domain: &str) -> [String; 2] {
+        let own = self.hostname(domain);
+        let services = format!("*.{own}");
+        [own, services]
     }
 }
 
@@ -79,16 +94,19 @@ mod tests {
     }
 
     #[test]
-    fn a_hostname_has_one_label_for_the_service_and_one_for_the_hub() {
+    fn a_hostname_has_a_label_for_the_hub_and_may_have_one_before_it_for_a_service() {
         let hub = |hostname: &str| HubName::in_hostname(hostname, "hubs.example");
 
-        assert_eq!(hub(&format!("oidc.{NAME}.hubs.example")), NAME.parse().ok());
+        for named in [format!("{NAME}.hubs.example"), format!("oidc.{NAME}.hubs.example")] {
+            assert_eq!(hub(&named), NAME.parse().ok(), "{named}");
+        }
 
         for other in [
-            format!("{NAME}.hubs.example"),
+            NAME.to_owned(),
             format!(".{NAME}.hubs.example"),
             format!("a.b.{NAME}.hubs.example"),
             format!("oidc.{NAME}.other.example"),
+            format!("{NAME}hubs.example"),
             format!("oidc.{NAME}hubs.example"),
             format!("oidc.{NAME}"),
             "oidc.hub.hubs.example".to_owned(),

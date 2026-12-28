@@ -32,7 +32,7 @@ pub enum Address {
     Off,
 }
 
-/// A PKCS#10 request in DER, for `*.<hub>.<domain>`.
+/// A PKCS#10 request in DER, for [`HubName::hostnames`](crate::HubName::hostnames).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CertificateRequest(#[serde(with = "base64_text")] pub Vec<u8>);

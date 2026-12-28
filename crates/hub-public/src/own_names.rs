@@ -19,6 +19,15 @@ impl OwnNames {
         Self { hub, domain, certificate: Mutex::new(Arc::new(certificate)) }
     }
 
+    pub(crate) fn hub(&self) -> HubName {
+        self.hub
+    }
+
+    /// Whether it's the hub's public address, rather than one of its services'.
+    pub(crate) fn is_the_hubs(&self, hostname: &str) -> bool {
+        hostname == self.hub.hostname(&self.domain)
+    }
+
     /// For the connections from now on.
     pub(crate) fn show(&self, certificate: CertifiedKey) {
         *self.certificate.lock() = Arc::new(certificate);

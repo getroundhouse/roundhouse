@@ -4,7 +4,7 @@ use certificate_function::{AFTER_A_FAILURE_MS, AFTER_AN_ORDER_MS, CertificateId,
 use iroh_base::SecretKey;
 use public_address::{Address, Answer, CertificateRequest, HubName};
 
-use crate::stand_ins::{Hub, ON_WITHOUT_A_CERTIFICATE, StandInFunction, function, on};
+use crate::stand_ins::{Hub, ON_WITHOUT_A_CERTIFICATE, StandInFunction, function, on, proofs};
 
 const DONE: Answer = Answer::Done { certificate: None };
 
@@ -15,8 +15,9 @@ fn certificate(chain: &str) -> Answer {
 fn address_of(hub: &Hub) -> BTreeMap<String, Value> {
     let (name, iroh_key) = (hub.name(), hub.iroh_key.public());
     BTreeMap::from([
+        (format!("{name}.hubs.example"), Value::Cname("gateway.example".to_owned())),
         (format!("*.{name}.hubs.example"), Value::Cname("gateway.example".to_owned())),
-        (format!("_roundhouse.{name}.hubs.example"), Value::Txt(format!("iroh={iroh_key}"))),
+        (format!("_roundhouse.{name}.hubs.example"), Value::Txt(vec![format!("iroh={iroh_key}")])),
     ])
 }
 
@@ -47,10 +48,11 @@ async fn a_hub_asks_until_it_has_its_certificate() {
     let answer = hub.asks_until_answered(&function, on(b"request")).await;
 
     assert_eq!(answer, certificate("chain 0"));
-    assert_eq!(proof(&function, hub.name()), Some(Value::Txt("proof 0".to_owned())));
+    assert_eq!(proof(&function, hub.name()), Some(Value::Txt(proofs("0"))));
     let orders = function.authority.orders.lock();
     assert_eq!(orders.len(), 1);
-    assert_eq!(orders[0].hostname, format!("*.{}.hubs.example", hub.name()));
+    let own = format!("{}.hubs.example", hub.name());
+    assert_eq!(orders[0].hostnames, [own.clone(), format!("*.{own}")]);
     assert_eq!(orders[0].replaces, None);
     assert_eq!(orders[0].finished_with, Some(CertificateRequest(b"request".to_vec())));
 }
@@ -122,7 +124,7 @@ async fn turning_off_deletes_the_records_and_turning_on_again_carries_on_with_th
     assert_eq!(*function.dns.records.lock(), address_of(&other));
 
     assert_eq!(hub.asks_until_answered(&function, on(b"request")).await, certificate("chain 0"));
-    assert_eq!(proof(&function, hub.name()), Some(Value::Txt("proof 0".to_owned())));
+    assert_eq!(proof(&function, hub.name()), Some(Value::Txt(proofs("0"))));
 }
 
 #[tokio::test]

@@ -60,11 +60,10 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
     }
 
     fn address_records(&self, hub: HubName, iroh_key: &str) -> Vec<Record> {
-        let domain = &self.domain;
-        vec![
-            Record { name: format!("*.{hub}.{domain}"), value: Value::Cname(self.gateway.clone()) },
-            Record { name: record_name(hub, domain), value: Value::Txt(iroh_key.to_owned()) },
-        ]
+        let to_gateway =
+            hub.hostnames(&self.domain).map(|name| Record { name, value: Value::Cname(self.gateway.clone()) });
+        let key = Record { name: record_name(hub, &self.domain), value: Value::Txt(vec![iroh_key.to_owned()]) };
+        to_gateway.into_iter().chain([key]).collect()
     }
 
     async fn turn_off(&self, hub: HubName, known: Known) -> Result<Answer, Stopped> {

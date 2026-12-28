@@ -19,8 +19,8 @@ const ANOTHER: &str = "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy";
 /// One that's good for both hubs' names, so only the hub's own check tells them apart.
 fn certificate() -> (CertifiedKey, CertificateDer<'static>) {
     let key = KeyPair::generate().unwrap();
-    let names = [HUB, ANOTHER].map(|hub| format!("*.{hub}.hubs.example"));
-    let certificate = CertificateParams::new(names).unwrap().self_signed(&key).unwrap().der().clone();
+    let names = [HUB, ANOTHER].map(|hub| hub.parse::<HubName>().unwrap().hostnames("hubs.example"));
+    let certificate = CertificateParams::new(names.concat()).unwrap().self_signed(&key).unwrap().der().clone();
     let key = PrivatePkcs8KeyDer::from(key.serialize_der());
     let certified = CertifiedKey::from_der(vec![certificate.clone()], key.into(), &aws_lc_rs::default_provider());
     (certified.unwrap(), certificate)
@@ -49,11 +49,31 @@ async fn a_hub_answers_over_either_tls_and_only_for_its_own_names() {
         assert!(answer.starts_with("HTTP/1.1 404 "), "{answer}");
         assert!(connection.close_reason().is_none(), "the hub left the connection for the gateway to close");
     }
-    for another in [format!("oidc.{ANOTHER}.hubs.example"), format!("{HUB}.hubs.example"), "hubs.example".to_owned()] {
+    for another in
+        [format!("oidc.{ANOTHER}.hubs.example"), format!("{ANOTHER}.hubs.example"), "hubs.example".to_owned()]
+    {
         let connection = gateway.reach(hub).await;
         let asked = get(&connection, &another, &certificate, &TLS13);
         assert!(waiting::task::for_signal("the refusal", asked).await.is_err(), "{another}");
     }
+    entrance.close().await;
+}
+
+#[tokio::test]
+async fn the_hubs_address_shows_a_page_that_says_which_hub_it_is() {
+    let gateway = Gateway::start().await;
+    let (certified, certificate) = certificate();
+    let (entrance, hub) = open(&gateway, certified, Limits::DEFAULT).await;
+    let connection = gateway.reach(hub).await;
+
+    let address = format!("{HUB}.hubs.example");
+    let asked = get(&connection, &address, &certificate, &TLS13);
+    let (_, answer) = waiting::task::for_signal("the hub's page", asked).await.unwrap();
+
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    assert!(answer.contains("content-security-policy: default-src 'none'"), "{answer}");
+    assert!(answer.contains("Hello from your hub"), "{answer}");
+    assert!(answer.replace("<wbr />", "").contains(&format!("<code>{HUB}</code>")), "{answer}");
     entrance.close().await;
 }
 
