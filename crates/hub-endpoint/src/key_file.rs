@@ -39,5 +39,5 @@ pub(crate) fn write(path: &Path, key: &SecretKey, port: Option<u16>) -> Result<(
     let io = |source| EndpointError::KeyFile { path: path.to_path_buf(), source };
     let kept = Kept { key: URL_SAFE_NO_PAD.encode(key.to_bytes()), port };
     let json = serde_json::to_vec(&kept).map_err(|e| io(std::io::Error::other(e)))?;
-    crate::private_file::write(path, &json).map_err(io)
+    private_files::replace(path, &json).map_err(io)
 }

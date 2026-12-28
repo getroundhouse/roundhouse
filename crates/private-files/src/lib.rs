@@ -5,6 +5,8 @@
 //! keep other users out.
 
 pub mod managed_clones;
+mod replacing;
+mod syncing;
 
 #[cfg(test)]
 mod tests;
@@ -13,6 +15,8 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+pub use replacing::replace;
+pub use syncing::sync_dir;
 #[cfg(unix)]
 pub use unix::{create_dir, create_dir_all, file_options, program_options, restrict};
 #[cfg(windows)]

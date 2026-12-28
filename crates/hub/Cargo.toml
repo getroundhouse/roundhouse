@@ -45,6 +45,7 @@ private-files.workspace = true
 connection-iroh.workspace = true
 connection-rpc.workspace = true
 hub-endpoint = { workspace = true, features = ["portmapper"] }
+hub-public.workspace = true
 process.workspace = true
 protocol = { workspace = true, features = ["markdown"] }
 providers.workspace = true

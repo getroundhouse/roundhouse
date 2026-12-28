@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use connection_iroh::{
     BindEndpoint, BindSockets, Endpoint, EndpointBinder, EndpointSpec, Incoming, LiveEndpoint, OnListenerRebound,
-    RecoveringListener, RelayMode, SecretKey, TransportError,
+    RecoveringListener, SecretKey, TransportError,
 };
 use parking_lot::Mutex;
 use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
@@ -330,10 +330,9 @@ async fn bind(
             alpns.push(PAIR_ALPN.to_vec());
         }
     }
-    let (relay, sockets, portmapper) = match relays.urls().map_err(|e| TransportError::Bind(e.to_string()))? {
-        Some(urls) => (urls.mode(), BindSockets::DualStack(port), true),
-        None => (RelayMode::Disabled, BindSockets::Loopback(port), false),
-    };
+    let relay = relays.mode().map_err(|e| TransportError::Bind(e.to_string()))?;
+    let (sockets, portmapper) =
+        if relays.any() { (BindSockets::DualStack(port), true) } else { (BindSockets::Loopback(port), false) };
     let spec = EndpointSpec { key: key.clone(), sockets, relay, alpns, transport: None, portmapper };
     let bound = match offers.clients {
         Some(clients) => binder.bind_with_hooks(spec, client_list::OnTheList::new(&clients.list)).await?,

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use github::{Github, GithubConfig};
+use hub_public::PublicEntrance;
 use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
@@ -14,6 +15,7 @@ use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
+use super::public_entrance::relays_for_gateway;
 use super::shutdown::{Serving, asked_to_go, shut_down};
 use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
@@ -252,6 +254,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     } = config;
     let browser = config.browser_builds.kept_in(paths.browser_dir.clone());
     let github = Github::new(github);
+    let gateway_relays = relays_for_gateway(&relays);
     let endpoints =
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
@@ -289,10 +292,11 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     tokio::spawn(hub.clone().carry_on_starts());
 
     watch_while_serving(&hub, watchers, &mut serving);
+    let public_entrance = PublicEntrance::start(&paths.data_dir, gateway_relays, hub.public_address_on.subscribe());
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
-    let state = Serving { accept, tasks: serving, github_logins: watching_github_logins, awake };
+    let state = Serving { accept, tasks: serving, public_entrance, github_logins: watching_github_logins, awake };
     Ok(shut_down(&hub, &endpoints, lock, state, signalled).await)
 }
 

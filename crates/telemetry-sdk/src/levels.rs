@@ -19,6 +19,7 @@ pub(crate) const OURS: &[&str] = &[
     "github",
     "hub",
     "hub_endpoint",
+    "hub_public",
     "hub_telemetry",
     "mobile",
     "model_asr_nemotron",

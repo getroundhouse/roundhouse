@@ -79,6 +79,20 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
 }
 
 #[test]
+fn the_public_address_starts_off_new_or_updated_and_is_remembered() {
+    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let store = store_with_session(dir.path());
+    let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
+    assert!(!store.preferences().unwrap().public_address_on);
+    assert!(!updated.preferences().unwrap().public_address_on);
+
+    lock(&store.writer).execute("UPDATE hub_settings SET public_address_on = 1", []).unwrap();
+    drop(store);
+
+    assert!(reopened(dir.path()).preferences().unwrap().public_address_on);
+}
+
+#[test]
 fn migrating_to_channels_selects_stable_and_leaves_automatic_updates_off_when_disabled() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("hub.db");

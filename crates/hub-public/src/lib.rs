@@ -1,0 +1,19 @@
+//! The hub's public address, `<service>.<hub>.<domain>`: its name, its certificate, and the entrance the gateway
+//! carries HTTPS to, as `docs/decisions/hub-public-name.md` says.
+//!
+//! Anyone on the internet can reach the entrance, and nothing here may lead them to the endpoint that clients and
+//! workers dial, as `docs/decisions/public-address-on-a-separate-endpoint.md` says. So this crate can't depend on
+//! `hub-endpoint`, which has that endpoint's key.
+
+#![warn(clippy::wildcard_enum_match_arm)]
+
+mod certificate;
+mod entrance;
+mod keeper;
+mod kept;
+mod own_names;
+mod registration;
+#[cfg(test)]
+mod tests;
+
+pub use keeper::PublicEntrance;

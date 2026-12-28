@@ -7,7 +7,7 @@ A hub behind NAT can answer HTTPS at a public name while its machine is awake. T
 
 The gateway accepts TCP on port 443 and reads the hostname from the TLS handshake. It looks up which iroh key answers for that name, dials the hub over iroh and copies bytes both ways. TLS ends at the hub.
 
-**The name is the hash of a key the hub keeps only for its name.** It's a post-quantum ML-DSA key. The hub uses it to sign a request that gives its current iroh key and asks for a certificate. A function in Roundhouse's AWS account checks the signature, puts the iroh key in DNS and answers Let's Encrypt's DNS challenge. So the iroh key can change while the name stays, and breaking the iroh key isn't enough to get a certificate.
+**The name is the hash of a key the hub keeps only for its name.** It's a post-quantum ML-DSA key. The hub uses it to sign a request that gives an iroh key and asks for a certificate. A function in Roundhouse's AWS account checks the signature, puts the iroh key in DNS and answers Let's Encrypt's DNS challenge. So the iroh key can change while the name stays, and breaking the iroh key isn't enough to get a certificate.
 
 The certificate's private key never leaves the hub. CAA records refuse web challenges and other accounts, so breaking into the gateway isn't enough either.
 
@@ -28,6 +28,6 @@ Hubs' names are on a different domain from the site, the relays and app updates.
 
 - **Roundhouse can still impersonate a hub.** It controls the domain's DNS, so it could get a certificate for a hub's name. The public Certificate Transparency logs would show it.
 - **A name lasts only as long as its key.** A hub that loses its data directory gets another name. If ML-DSA weakened, the function would have to record a new key for each name while the old one could still be trusted.
-- **Those logs list every hub that has a certificate,** and DNS gives its iroh key to anyone who has the name. Scanners find new names within seconds, so whatever a hub serves there has to be safe for a stranger to reach.
+- **Those logs list every hub that has a certificate,** and DNS shows its iroh key, so the hub has [one only for this](public-address-on-a-separate-endpoint.md). Scanners find new names within seconds, so whatever a hub serves there has to be safe for a stranger to reach.
 - **Roundhouse runs another machine and the certificate function,** and has to keep the domain while anything trusts a name on it.
 - **Let's Encrypt limits new certificates for each domain,** 50 a week by default, across all hubs.

@@ -130,6 +130,7 @@ pub struct Hub {
     pub(super) computers: super::computers::Computers,
     pub(super) codex_apps_on: AtomicBool,
     pub(super) local_project_github: AtomicBool,
+    pub(crate) public_address_on: watch::Sender<bool>,
     pub(super) configuring: Mutex<()>,
     pub(crate) switch_changes: watch::Sender<()>,
     pub(super) feed: Feed,

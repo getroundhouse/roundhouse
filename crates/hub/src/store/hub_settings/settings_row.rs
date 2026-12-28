@@ -8,6 +8,7 @@ columns! {
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, update_channel, rev,
         github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
+        public_address_on,
     }
 }
 
@@ -20,6 +21,8 @@ columns! {
 pub struct Preferences {
     pub settings: HubSettings,
     pub channel: Channel,
+    /// Not in [`HubSettings`], since no client can turn it on.
+    pub public_address_on: bool,
 }
 
 pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
@@ -61,7 +64,11 @@ pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
             }),
             rev: rev_of(row, c.rev)?,
         };
-        Ok(Preferences { settings, channel: text_at(row, c.update_channel)? })
+        Ok(Preferences {
+            settings,
+            channel: text_at(row, c.update_channel)?,
+            public_address_on: row.at(c.public_address_on)?,
+        })
     })
 }
 
