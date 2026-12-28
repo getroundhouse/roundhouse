@@ -86,7 +86,7 @@ pub(super) fn news() -> Value {
             "failure":super::chats::failure(),"stopped_by":starter(),"question_id":text(),"question_count":positive(),
             "first_question":text(),"omitted_chars":positive(),"proposal":link("proposal"),"revision":positive(),
             "title":text(),"requires_person":{"const":true},"what":text(),
-            "instruction":text(), "from":choices(&["roundhouse"]),
+            "from":choices(&["roundhouse"]),
             "follow_id":text(), "happened":happened, "follow_ended":{"type":"boolean"},
             "pull_request":positive(), "pull_requests":{"type":"array","items":positive()},
             "checks":{"type":"array","items":text()}, "until":until(), "workspace":link("workspace"), "chat":link("chat"),

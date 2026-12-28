@@ -5,7 +5,7 @@ use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::link::Link;
 use protocol::model::{DraftToKeep, SessionStatus, Title, WorkspaceStatus};
 
-use crate::support::{one_chat, open_on_the_chat, sidebar_row};
+use crate::support::{Ui, one_chat, open_on_the_chat, sidebar_row};
 
 #[gpui_kit::test]
 fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: &mut TestAppContext) {
@@ -31,9 +31,7 @@ fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: 
     let sent = format!("Check {link} for tests.");
     assert_eq!(ui.composer_text(), sent);
     ui.press("enter");
-    ui.wait("the full address in the prompt", |_| {
-        asked.last("session_submit").is_some_and(|request| request["text"] == sent)
-    });
+    ui.wait("the full address in the prompt", |_| asked.submitted().is_some_and(|prompt| prompt.text == sent));
     let chip = SharedString::from(format!("chip/{link}/6"));
     ui.wait("the workspace chip in the sent prompt", |ui| ui.has(chip.clone()));
     ui.click(chip);
@@ -197,4 +195,26 @@ fn a_proposal_in_the_first_prompt_is_followed_only_while_visible(cx: &mut TestAp
     ui.wait("the removed chip to stop following the proposal", |ui| {
         ui.view().records().proposal_listing(&proposal.id).is_none()
     });
+}
+
+#[gpui_kit::test]
+fn a_proposal_in_a_chats_draft_is_followed_only_while_its_chat_is_in_front(cx: &mut TestAppContext) {
+    use spec_screens::proposal_chats as proposals;
+
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let other = hub.chat(&hub.workspaces()[0].id, SessionStatus::Idle, vec![]);
+    let elsewhere = hub.chat(&hub.workspace(&hub.projects()[0].id, "tracks"), SessionStatus::Idle, proposals::events());
+    let proposal = proposals::proposal(&hub.session(&elsewhere).unwrap(), vec![proposals::first(None)]);
+    hub.add_proposal(&proposal);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let followed = |ui: &mut Ui<'_>| ui.view().records().proposal_listing(&proposal.id).is_some();
+    ui.paste_text(&Link::Proposal(proposal.id.clone()).to_string());
+    ui.wait("the draft's proposal to be followed", followed);
+
+    ui.activate_chat(&other);
+    ui.wait("the draft behind another chat to let go of it", |ui| !followed(ui));
+    ui.activate_chat(&chat);
+    ui.wait("the proposal to be followed again", followed);
+    ui.click("home");
+    ui.wait("the draft behind Home to let go of it", |ui| !followed(ui));
 }

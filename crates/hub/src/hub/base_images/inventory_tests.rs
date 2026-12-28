@@ -4,15 +4,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{InstanceId, ProviderName, RepoUrl, WorkspaceStatus};
-use protocol::worker::WorkerRequest;
+use protocol::worker::PrepareBaseImage;
 
 use super::Ages;
 use crate::hub::Hub;
 use crate::hub::observations::ProviderImages;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, hub_keeping_base_images};
+use crate::hub::stand_in_workers::{Asked, hub_keeping_base_images};
 
 fn given(path: &Path) -> (Arc<Hub>, Arc<Asked>) {
-    let (hub, asked) = hub_keeping_base_images(path, Ages::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(path, Ages::DEFAULT);
     let url = RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap();
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap();
     (hub, asked)
@@ -37,11 +37,11 @@ async fn rollback_requires_a_disk_the_provider_can_still_supply() {
         expected: hub.store.get_project(&made.project_id).unwrap().rev,
         change: MachineChange::RollBack { image: older.clone() },
     };
-    asked.fail_lists(true);
+    asked.provider.fail_lists(true);
     assert!(hub.change_machine(rollback.clone()).await.is_err());
     assert_eq!(current(&hub), newest);
 
-    asked.fail_lists(false);
+    asked.provider.fail_lists(false);
     hub.provider(&made.provider).unwrap().destroy(&older).await.unwrap();
     assert_eq!(hub.change_machine(rollback).await.unwrap_err().code, ErrorCode::Conflict);
     assert_eq!(current(&hub), newest);
@@ -67,9 +67,9 @@ async fn two_workspaces_share_one_replacement_when_the_snapshot_is_deleted_outsi
     let copies = [second.unwrap().instance_id, third.unwrap().instance_id];
     let replacement = current(&hub);
     assert_ne!(replacement, lost);
-    assert_eq!(asked.base_images_made(), [lost, unrelated.clone(), replacement.clone()]);
+    assert_eq!(asked.provider.base_images_made(), [lost, unrelated.clone(), replacement.clone()]);
     for id in copies {
-        assert!(asked.instances_made().contains(&(id, Some(replacement.clone()))));
+        assert!(asked.provider.instances_made().contains(&(id, Some(replacement.clone()))));
     }
     assert!(provider.list().await.unwrap().iter().any(|instance| instance.instance_id == first.instance_id));
     assert_eq!(hub.observation_value::<ProviderImages>(&first.provider), Some([unrelated, replacement].into()));
@@ -80,7 +80,7 @@ async fn restoring_an_archive_rebuilds_its_missing_base_image_without_rolling_ba
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = given(dir.path());
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    hub.setups_finished().await;
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
     let older = current(&hub);
     let lost = hub.build_another_base_image(&made.project_id, &made.provider).await.unwrap();
@@ -93,7 +93,7 @@ async fn restoring_an_archive_rebuilds_its_missing_base_image_without_rolling_ba
     assert_ne!(lost, replacement);
     assert_ne!(older, replacement);
     assert_eq!(hub.observation_value::<ProviderImages>(&made.provider), Some([older, replacement.clone()].into()));
-    assert_eq!(asked.instances_made().last(), Some(&(made.instance_id, Some(replacement))));
+    assert_eq!(asked.provider.instances_made().last(), Some(&(made.instance_id, Some(replacement))));
 }
 
 #[tokio::test]
@@ -106,15 +106,15 @@ async fn a_failed_list_cannot_authorize_a_rebuild_even_after_a_copy_says_not_fou
     let before = hub.observations.timed_value::<ProviderImages>(&first.provider);
     assert_eq!(before.as_ref().unwrap().1, [lost.clone()].into());
     hub.provider(&first.provider).unwrap().destroy(&lost).await.unwrap();
-    asked.fail_lists(true);
+    asked.provider.fail_lists(true);
 
     let error = make("rowan").await.unwrap_err();
 
     assert!(error.message.contains("provider unavailable"), "{error:?}");
     assert_eq!(hub.observations.timed_value::<ProviderImages>(&first.provider), before);
     assert_eq!(current(&hub), lost);
-    assert_eq!(asked.base_images_made(), std::slice::from_ref(&lost));
-    asked.fail_lists(false);
+    assert_eq!(asked.provider.base_images_made(), std::slice::from_ref(&lost));
+    asked.provider.fail_lists(false);
     make("ash").await.unwrap();
     assert_ne!(current(&hub), lost);
     assert_eq!(hub.observation_value::<ProviderImages>(&first.provider), Some([current(&hub)].into()));
@@ -126,12 +126,12 @@ async fn a_provider_programs_not_found_is_not_enough_when_it_still_lists_the_ima
     let (hub, asked) = given(dir.path());
     hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let image = current(&hub);
-    asked.refuse_copies(ApiError::new(ErrorCode::NotFound, "missing another resource"));
+    asked.provider.refuse_copies(ApiError::new(ErrorCode::NotFound, "missing another resource"));
 
     let error = hub.workspace_create("r".into(), Some("ash".into()), None, None).await.unwrap_err();
 
     assert!(error.message.contains("missing another resource"));
-    assert_eq!(asked.base_images_made(), [image]);
+    assert_eq!(asked.provider.base_images_made(), [image]);
 }
 
 #[tokio::test]
@@ -141,12 +141,12 @@ async fn an_image_disappearing_again_does_not_start_an_endless_series_of_builds(
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let provider = hub.provider(&made.provider).unwrap();
     provider.destroy(&current(&hub)).await.unwrap();
-    asked.refuse_copies(ApiError::new(ErrorCode::NotFound, "copy unavailable"));
+    asked.provider.refuse_copies(ApiError::new(ErrorCode::NotFound, "copy unavailable"));
 
     let error = hub.workspace_create("r".into(), Some("ash".into()), None, None).await.unwrap_err();
 
     assert!(error.message.contains("copy unavailable"));
-    assert_eq!(asked.base_images_made().len(), 2);
+    assert_eq!(asked.provider.base_images_made().len(), 2);
 }
 
 #[tokio::test]
@@ -171,14 +171,11 @@ async fn a_missing_snapshot_does_not_count_towards_the_two_images_kept_after_a_b
 async fn a_failed_replacement_leaves_no_active_image_even_when_the_provider_has_an_older_one() {
     let dir = tempfile::tempdir().unwrap();
     let starts = AtomicUsize::new(0);
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, move |request| {
-        if matches!(request, WorkerRequest::PrepareBaseImage(_)) && starts.fetch_add(1, Ordering::SeqCst) == 2 {
-            return Some(Err(ApiError::new(ErrorCode::Worker, "couldn't prepare the replacement")));
-        }
-        None
+    let (hub, asked) = given(dir.path());
+    asked.on(move |_: &PrepareBaseImage| {
+        let third = starts.fetch_add(1, Ordering::SeqCst) == 2;
+        third.then(|| Err(ApiError::new(ErrorCode::Worker, "couldn't prepare the replacement")))
     });
-    let url = RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap();
-    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap();
     let make = |name: &str| hub.workspace_create("r".into(), Some(name.into()), None, None);
     let first = make("birch").await.unwrap();
     let older = current(&hub);
@@ -200,8 +197,8 @@ async fn a_failed_replacement_leaves_no_active_image_even_when_the_provider_has_
     let replacement = current(&hub);
     assert_ne!(replacement, lost);
     assert_ne!(replacement, older);
-    assert_eq!(asked.base_images_made(), [older.clone(), lost, replacement.clone()]);
-    assert_eq!(asked.instances_made().last(), Some(&(retry.instance_id, Some(replacement.clone()))));
+    assert_eq!(asked.provider.base_images_made(), [older.clone(), lost, replacement.clone()]);
+    assert_eq!(asked.provider.instances_made().last(), Some(&(retry.instance_id, Some(replacement.clone()))));
     let images = hub.read_project_images(&first.project_id, &first.provider, provider.as_ref()).await.unwrap();
     assert_eq!(images.active.as_ref(), Some(&replacement));
     assert_eq!(images.available, [replacement, older]);
@@ -215,14 +212,14 @@ async fn cleanup_waits_for_a_successful_list_and_then_keeps_two_actual_images() 
     let build = || hub.build_another_base_image(&first.project_id, &first.provider);
     build().await.unwrap();
     let before = hub.observations.timed_value::<ProviderImages>(&first.provider);
-    asked.fail_lists(true);
+    asked.provider.fail_lists(true);
 
     let third = build().await.unwrap();
 
-    assert_eq!(asked.instances_destroyed(), 0);
+    assert_eq!(asked.provider.instances_destroyed(), 0);
     assert_eq!(hub.observations.timed_value::<ProviderImages>(&first.provider), before);
-    asked.fail_lists(false);
+    asked.provider.fail_lists(false);
     let fourth = build().await.unwrap();
-    assert_eq!(asked.instances_destroyed(), 2);
+    assert_eq!(asked.provider.instances_destroyed(), 2);
     assert_eq!(hub.observation_value::<ProviderImages>(&first.provider), Some([third, fourth].into()));
 }

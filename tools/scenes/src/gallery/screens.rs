@@ -4,15 +4,14 @@ use spec_screens::{chats, question_chats};
 use test_hub::TestHub;
 
 use super::frame::{
-    CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, QUEUE_OVER_A_QUESTION, SIDEBAR, SIDEBAR_MENU,
-    TABS, TABS_MENU, TURN_CARD,
+    CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
+    TURN_CARD,
 };
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
     archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, directed, followed_pull_request,
-    following_pull_request, news_queued_during_an_approval, planning, queue_held, queued, queued_compaction,
-    setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines,
-    working_background,
+    following_pull_request, planning, queue_held, queued, queued_compaction, setup_failed, steered, streaming, titled,
+    unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines, working_background,
 };
 use super::{long_chats, pictures};
 
@@ -89,12 +88,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     chat("started-chat", super::worlds::chat_start),
     chat("answering-a-proposal", || super::worlds::workspace_start(test_hub::answers::answering)),
-    Screen {
-        name: "queued-proposal-reply",
-        hub: Some(|| super::worlds::workspace_start(test_hub::answers::queued_reply)),
-        frame: QUEUE,
-        steps: &[Step::Select(FOCUS)],
-    },
     chat("answered-a-proposal", || super::worlds::workspace_start(test_hub::answers::answered)),
     chat("changing-chats", || super::worlds::workspace_start(test_hub::starts::changing_chats)),
     chat("changing-workspaces", || super::worlds::workspace_start(test_hub::starts::changing_workspaces)),
@@ -106,12 +99,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     chat("started-workspace", || super::worlds::workspace_start(test_hub::starts::delivered)),
     chat("workspace-start-chat-closed", || super::worlds::workspace_start(test_hub::starts::closed)),
     chat("workspace-not-created", || super::worlds::workspace_start(test_hub::starts::not_made)),
-    Screen {
-        name: "queued-workspace-start",
-        hub: Some(super::worlds::start_queued),
-        frame: QUEUE_OVER_A_QUESTION,
-        steps: &[Step::Select(FOCUS)],
-    },
     Screen {
         name: "following-pull-request",
         hub: Some(following_pull_request),
@@ -154,12 +141,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen { name: "queued-compaction", hub: Some(queued_compaction), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
     Screen { name: "queue-held", hub: Some(queue_held), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
-    Screen {
-        name: "queued-follow-news",
-        hub: Some(news_queued_during_an_approval),
-        frame: QUEUE_OVER_A_QUESTION,
-        steps: &[Step::Select(FOCUS)],
-    },
     Screen {
         name: "outline",
         hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),

@@ -1,52 +1,57 @@
+use hub_scheduling::testing::{idle, running, starting};
 use protocol::capability::conversation::HistoryFormat;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::events::user_prompt;
-use protocol::fixtures::{conversation_opened, request_failed, turn_ended};
+use protocol::fixtures::{conversation_opened, request_failed};
 use protocol::model::AgentKind;
-use protocol::model::SessionStatus::{Idle, Interrupted, Running};
+use protocol::model::SessionStatus::{Idle, Interrupted};
+use protocol::worker::sessions::WorkerEvent;
 
-use super::earlier::{picked_up, refused};
-use super::{change, session};
+use super::session;
+use crate::store::follows::scripted::turn_ended;
 use crate::store::older::store_from_before;
 use crate::store::schema::BEFORE_REPOSITORIES;
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{StatusChange, TurnEdge};
 
 #[test]
 fn the_reply_says_how_its_turn_ended_until_the_next_turn_ends() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let before = session(&store).rev;
+    let now = |execution| store.hears("s", WorkerEvent::ExecutionChanged(Box::new(execution)));
 
-    change(&store, Running, TurnEdge::Starts);
-    let failed = change(&store, Idle, TurnEdge::Ends(Some(TurnOutcome::Error)));
-
+    store.hears("s", turn_ended(TurnOutcome::Error));
+    now(idle());
     let ended = session(&store);
-    assert_eq!((ended.reply_seq, ended.reply_outcome), (failed.seq, Some(TurnOutcome::Error)));
+    assert_eq!((ended.reply_seq, ended.reply_outcome), (ended.last_seq, Some(TurnOutcome::Error)));
     assert!(ended.rev > before);
     assert!(ended.turn_failed());
-    change(&store, Running, TurnEdge::Starts);
+
+    now(running());
     let started = session(&store);
-    assert_eq!(started.reply_outcome, Some(TurnOutcome::Error), "the reply is still the failed turn's");
+    assert_eq!(started.reply_seq, ended.reply_seq, "the reply is still the failed turn's");
+    assert_eq!(started.reply_outcome, Some(TurnOutcome::Error));
     assert!(!started.turn_failed(), "but a turn has started since");
-    change(&store, Idle, TurnEdge::Ends(None));
-    assert_eq!(session(&store).reply_outcome, None, "a turn that ended without saying how");
+    store.hears("s", turn_ended(TurnOutcome::Success));
+    assert_eq!(session(&store).reply_outcome, Some(TurnOutcome::Success));
 }
 
 #[test]
 fn a_failed_request_can_be_tried_again_until_something_is_sent_or_another_turn_starts() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: &EventBody, status, turn| {
-        let change = StatusChange { status, turn, background_tasks: None };
-        store.append(&"s".into(), None, body, None, None, Some(change.into())).unwrap().event.seq
-    };
+    let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event.seq;
+    let execution = |state| store.hears("s", WorkerEvent::ExecutionChanged(Box::new(state)));
     let fail = || {
-        append(&user_prompt("Fix it"), Running, TurnEdge::Starts);
-        let failed = append(&request_failed("limited", None), Running, TurnEdge::Neither);
-        append(&request_failed("limited", Some("child")), Running, TurnEdge::Neither);
+        execution(running());
+        let failed = append(&request_failed("limited", None));
+        append(&request_failed("limited", Some("child")));
         assert_eq!(session(&store).retry, None, "the turn is still going");
-        append(&refused(), Idle, TurnEdge::Ends(Some(TurnOutcome::Error)));
+        let mut ended = turn_ended(TurnOutcome::Error);
+        let WorkerEvent::TurnEnded { end, .. } = &mut ended else { unreachable!() };
+        end.request_failed = true;
+        store.hears("s", ended);
+        execution(idle());
         assert_eq!(session(&store).retry, Some(failed), "not the subagent's");
     };
 
@@ -60,20 +65,22 @@ fn a_failed_request_can_be_tried_again_until_something_is_sent_or_another_turn_s
     let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
     for sent in [user_prompt("Try Sonnet"), switched, compact] {
         fail();
+        execution(starting());
+        append(&conversation_opened("thread".into()));
+        execution(idle());
         let before = session(&store).rev;
-        append(&conversation_opened("thread".into()), Idle, TurnEdge::Neither);
         assert!(session(&store).retry.is_some(), "restarting sent nothing");
-        store.append(&"s".into(), None, &sent, None, None, None).unwrap();
+        append(&sent);
         let after = session(&store);
         assert_eq!(after.retry, None, "{sent:?}");
         assert!(after.rev > before);
     }
 
     fail();
-    append(&picked_up("build"), Running, TurnEdge::Starts);
+    execution(running());
     assert_eq!(session(&store).retry, None, "the agent went on by itself");
     let ended = turn_ended(TurnOutcome::Error);
-    append(&ended, Idle, TurnEdge::Ends(Some(TurnOutcome::Error)));
+    store.hears("s", ended);
     assert_eq!(session(&store).retry, None, "a turn that failed some other way, after one that failed on a request");
 }
 
@@ -120,7 +127,6 @@ fn migration_clears_only_requested_stops_of_background_work_in_archived_chats() 
     assert_eq!(read("SELECT body FROM events WHERE session_id='server' AND seq=5"), exit);
     for id in ["server", "unlisted"] {
         let chat = store.get_session(&id.into()).unwrap().session;
-        assert!(chat.queue_held);
         assert_eq!(chat.reply_outcome, Some(TurnOutcome::Success));
     }
 }
@@ -165,7 +171,6 @@ fn migration_cancels_only_an_unfinished_turn_stopped_on_request_just_before_arch
         assert_eq!(chat.status, Idle, "{id}");
         assert_eq!(chat.reply_seq, chat.last_seq);
         assert_eq!(chat.reply_outcome, Some(TurnOutcome::Cancelled));
-        assert!(chat.queue_held);
     }
     for id in ["earlier", "after", "closed", "live", "crash", "replaced", "idle", "damaged", "dropped", "launch"] {
         let chat = store.get_session(&id.into()).unwrap().session;

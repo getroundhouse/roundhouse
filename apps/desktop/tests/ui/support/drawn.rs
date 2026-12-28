@@ -1,8 +1,11 @@
 #![cfg(test)]
 
+use std::sync::Arc;
+
 use gpui_kit::base::Scrollbar;
 use gpui_kit::component::Theme;
 use gpui_kit::{App, AppContext as _, Bounds, Pixels, Window};
+use protocol::client::chat_view::{ChatStatus, ChatView};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 
@@ -79,12 +82,29 @@ impl Ui<'_> {
         self.cx.read_entity(&pane, |p, _| p.session().map(|s| s.status))
     }
 
-    /// The chat's status comes on the hub's feed, apart from its events, so it can be idle before the last of the turn
-    /// is drawn.
+    pub(crate) fn chat_view(&self) -> Option<Arc<ChatView>> {
+        self.cx.read_entity(&self.transcript()?, |t, _| t.chat_view().cloned())
+    }
+
+    /// The agent has the prompt. The session's own status is running from when the hub has it.
+    pub(crate) fn agent_works(&self) -> bool {
+        self.chat_view().is_some_and(|view| view.status == ChatStatus::Working)
+    }
+
+    #[track_caller]
+    pub(crate) fn wait_for_stop(&mut self) {
+        self.wait("Stop to finish", |ui| ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopped));
+    }
+
+    /// The chat's status, its view and its events each come on their own, so one can say the turn is over before the
+    /// others do.
     #[track_caller]
     pub(crate) fn wait_idle_with(&mut self, what: &str, mut text: impl FnMut(&str) -> bool) {
         self.wait(what, |ui| {
-            ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end() && text(&ui.assistant_text())
+            ui.session_status() == Some(SessionStatus::Idle)
+                && !ui.agent_works()
+                && ui.turn_drawn_to_its_end()
+                && text(&ui.assistant_text())
         });
     }
 

@@ -1,16 +1,14 @@
-//! A follow told through its chat's queue, as a worker asks for its agent.
-
 use protocol::model::{AskKey, Follow, FollowUntil, PullRequestsSnapshot};
 use protocol::worker::{FollowAnswer, StartFollow, StopFollow};
 
-use super::{ApiError, Arc, Asked, Hub, SessionId, Told, ToldBy, WorkspaceId, remote_rules};
+use super::{ApiError, Arc, Asked, Hub, SessionId, Told, WorkspaceId, remote_rules};
 use crate::store::FollowAsked;
 
 impl Hub {
     /// Answers with the follow it started, or with the chat's open follow of the same pull requests, which takes the
     /// ask's `until` and timeout, saying the problems its pull requests have already. Or with the one an earlier ask
     /// with the same key started or changed.
-    pub(crate) async fn start_queue_follow(
+    pub(crate) async fn start_pull_request_follow(
         self: &Arc<Self>,
         id: &WorkspaceId,
         session_id: SessionId,
@@ -22,7 +20,7 @@ impl Hub {
             return Ok(answer(self.as_read(started), None));
         }
         let asked = Asked { pull_requests, until, timeout_seconds, call };
-        let (follow, snapshot) = self.new_follow(id, session_id, asked, ToldBy::Queue).await?;
+        let (follow, snapshot) = self.new_follow(id, session_id, asked).await?;
         let (follow, earlier) = self.follow_asked(follow, snapshot, key).await?;
         Ok(answer(follow, earlier))
     }
@@ -34,7 +32,7 @@ impl Hub {
 
     /// Ends one of the chat's follows, telling its agent nothing, since it asked.
     pub(crate) async fn stop_follow(
-        &self,
+        self: &Arc<Self>,
         session_id: &SessionId,
         asked: StopFollow,
     ) -> Result<FollowAnswer, ApiError> {
@@ -63,8 +61,7 @@ impl Hub {
         };
         self.keep_wait_read(&follow).await;
         drop(judging);
-        // An open follow told through the queue is work that goes on with no agent running, and this one may have
-        // started or ended.
+        // An open follow is work that goes on with no agent running, and this one may have started or ended.
         self.work_changed();
         self.announce_chat_of(&follow).await;
         Ok((follow, earlier))

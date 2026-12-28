@@ -9,7 +9,7 @@ use process::Environment;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::child_process;
-use crate::child_process::{ChildProcess, Spawned, Stderr};
+use crate::child_process::{ChildProcess, Spawned};
 use crate::published_providers::PublishedProviders;
 
 #[derive(Clone)]
@@ -96,8 +96,7 @@ pub(crate) fn process(command: ProviderCommand, protocol: Protocol, environment:
         Box::pin(async move {
             let program = command.program.path(protocol).await?;
             check_deadline(deadline)?;
-            let Spawned { process, reader, writer } =
-                child_process::spawn_in(&program, &command.args, &environment, Stderr::Hubs)?;
+            let Spawned { process, reader, writer } = child_process::spawn_in(&program, &command.args, &environment)?;
             Ok(Opened { reader, writer, process: Some(process) })
         })
     })

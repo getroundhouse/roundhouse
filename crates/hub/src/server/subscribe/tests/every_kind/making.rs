@@ -33,7 +33,7 @@ pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub>
     drop(store);
     let hub = hub_in_again(dir);
     github_kept(&hub, &chip(), protocol::fixtures::issue("example/project", 12, "Decide"));
-    hub.start_follow(Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }).await.unwrap();
+    hub.seed_wait(Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }).await.unwrap();
     hub
 }
 

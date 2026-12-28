@@ -6,22 +6,23 @@ use tokio::sync::{broadcast, mpsc};
 use tracing::warn;
 
 use crate::hub::Hub;
+use crate::scheduling::SessionHandle;
 use crate::server::Outgoing;
-use crate::session::{Live, LiveItem, LiveSession};
+use crate::session::LiveItem;
 
 /// The log is always the source of durable events: live items only say that it has moved, so a slow client can fall
 /// behind and catch up without losing anything.
 pub(in super::super) async fn pump(
     hub: Arc<Hub>,
-    session: Arc<LiveSession>,
+    chat: SessionHandle,
     id: SessionId,
     subscription_id: u64,
     mut next: Seq,
-    mut live: broadcast::Receiver<Live>,
     frames: mpsc::Sender<Outgoing>,
 ) {
+    let mut live = chat.transcript().subscribe();
     'resync: loop {
-        let snapshot = session.snapshot();
+        let snapshot = chat.transcript().snapshot();
         if send_through(&hub, &id, subscription_id, &mut next, snapshot.last_seq, &frames).await.is_err() {
             return;
         }
@@ -30,7 +31,11 @@ pub(in super::super) async fn pump(
             return;
         }
         loop {
-            let item = match live.recv().await {
+            let received = tokio::select! {
+                received = live.recv() => received,
+                () = chat.ended() => return,
+            };
+            let item = match received {
                 Ok(item) => item,
                 // Missed live items. The log has every durable event, and a new snapshot replaces
                 // the tail, so this loses nothing.

@@ -1,16 +1,14 @@
 //! Select and copy through the app on an in-memory hub's terminal.
 
-use std::sync::Arc;
-
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
 use protocol::model::{SessionStatus, WorkspaceStatus};
 use protocol::terminal::{
-    MOST_TEXT_BYTES, RowJson, RowNumber, RowRun, Span, TerminalPicture, TerminalRow, TerminalRowsReply, TerminalSize,
+    MOST_TEXT_BYTES, RowJson, RowNumber, RowRun, Span, TerminalPicture, TerminalRow, TerminalSize,
 };
-use protocol::worker::{WorkerFrame, WorkerRequest, WorkerResponse};
+use protocol::worker::terminals::TerminalText;
 use test_hub::{TestHub, WorkerAnswer};
 use tokio::sync::oneshot;
 
@@ -186,34 +184,33 @@ fn terminal_copy_reaches_the_clipboard_after_the_first_page_scrolls_away(cx: &mu
     ui.click(tab);
     ui.wait("the end of the selected output", |ui| rows(ui).last().is_some_and(|row| row == "end"));
 
-    // Let Ghostty supply both text pages. Hold the second retention check until the view sees the eviction.
+    // Ghostty supplies both pages. The second is held until the view sees its first row leave the hub's copy.
     let worker = hub.connected_worker(&workspace);
-    let (waiting, check) = flume::unbounded();
-    worker.on_request(Arc::new(move |request| {
-        let WorkerRequest::TerminalRows(rows) = request else { return None };
-        if rows.count != 0 || rows.from == RowNumber::new(0) {
+    let (waiting, second) = flume::unbounded();
+    worker.on(move |asked: &TerminalText| {
+        if asked.range.from.row == RowNumber::new(0) {
             return None;
         }
-        let (answer, held) = oneshot::channel();
-        waiting.send((rows.clone(), answer)).unwrap();
-        Some(WorkerAnswer::Later(held))
-    }));
+        let (release, held) = oneshot::channel();
+        waiting.send((asked.clone(), release)).unwrap();
+        Some(WorkerAnswer::Hold(held))
+    });
     ui.cx.write_to_clipboard(ClipboardItem::new_string(NOTHING_YET.to_owned()));
     ui.press(SELECT_ALL);
     ui.press(COPY);
     let mut held = None;
-    ui.wait("the second page's retention check", |_| {
-        held = check.try_recv().ok();
+    ui.wait("the second page of the text", |_| {
+        held = second.try_recv().ok();
         held.is_some()
     });
-    let (check, answer) = held.unwrap();
+    let (asked, release) = held.unwrap();
 
-    let first = check.from;
+    let first = asked.range.from.row;
     let top = first.plus(LINES + 1 - u64::from(SIZE.rows));
     let spans = vec![Span { text: "new output".into(), ..Span::default() }];
     let row = RowJson::new(&TerminalRow { spans, ..TerminalRow::default() }).unwrap();
     let picture = TerminalPicture {
-        numbering: check.numbering,
+        numbering: asked.numbering,
         size: SIZE,
         top,
         first,
@@ -224,11 +221,10 @@ fn terminal_copy_reaches_the_clipboard_after_the_first_page_scrolls_away(cx: &mu
         cursor: None,
         state: None,
     };
-    assert!(worker.sender().unwrap().send(WorkerFrame::TerminalPicture { terminal: id, picture }));
+    worker.show_terminal_picture(&id, picture).unwrap();
     ui.wait("the new output after eviction", |ui| rows(ui).last().is_some_and(|row| row == "new output"));
     assert_eq!(clipboard(&ui).as_deref(), Some(NOTHING_YET));
-    let kept = TerminalRowsReply { numbering: check.numbering, first, top, from: check.from, rows: Vec::new() };
-    answer.send(Ok(WorkerResponse::TerminalRows(kept))).unwrap();
+    release.send(()).unwrap();
 
     ui.wait("all the selected text on the clipboard", |ui| clipboard(ui).as_deref() == Some(expected.as_str()));
 }

@@ -1,14 +1,11 @@
 //! Tests only on Unix stand in for a hub on a Unix socket, or reach what the hub runs with a signal or `ps`, which the
-//! tests have no way of on Windows yet, but for `attaching` and `hub_copies`, as only Unix's earlier builds left a
-//! worker listening.
+//! tests have no way of on Windows yet.
 
 #![cfg(test)]
 
 mod accounts;
 mod allowing_tools;
 mod approvals;
-#[cfg(unix)]
-mod attaching;
 mod attachments;
 #[cfg(unix)]
 mod background;
@@ -18,7 +15,6 @@ mod carrying_on;
 mod changes_watch;
 mod chat_accounts;
 mod chats;
-mod claiming;
 #[cfg(unix)]
 mod client_restart;
 mod codex;
@@ -43,7 +39,6 @@ mod feed;
 #[cfg(unix)]
 mod finding_a_hub;
 mod floors;
-mod git_credential;
 mod github_accounts;
 #[cfg(unix)]
 mod hub_copies;
@@ -98,6 +93,7 @@ mod tool_servers;
 mod tools;
 mod using_apps;
 mod worker_computer;
+mod worker_launching;
 mod worker_listener;
 #[cfg(unix)]
 mod worker_preflight;

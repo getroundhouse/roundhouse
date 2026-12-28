@@ -201,7 +201,7 @@ fn migration_and_new_events_index_the_same_prompts_and_final_replies() {
     "#
     );
     let store = store_from_before(dir.path(), BEFORE_REPOSITORIES, &old);
-    store.append(&"s".into(), None, &reply("MÉRGE now"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &reply("MÉRGE now")).unwrap();
 
     let page = find(&store, &query("mérge"));
     assert_eq!(find(&store, &SearchTranscript { chat: Some("s".into()), ..query("mérge") }), page);
@@ -241,9 +241,8 @@ fn rolling_back_an_event_also_removes_its_index_entry() {
 fn a_restored_chat_can_reuse_a_position_for_new_text() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |store: &Store, text: &str| {
-        store.append(&"s".into(), None, &events::user_prompt(text), None, None, None).unwrap().event.seq
-    };
+    let append =
+        |store: &Store, text: &str| store.append(&"s".into(), None, &events::user_prompt(text)).unwrap().event.seq;
     append(&store, "kept");
     let saved = crate::store::backup::back_up(&lock(&store.writer), 1, &dir.path().join("backups")).unwrap();
     let seq = append(&store, "apples");

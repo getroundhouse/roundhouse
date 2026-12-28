@@ -5,19 +5,15 @@ use std::sync::Arc;
 
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
-use protocol::client::ErrorCode;
 use protocol::client::switches::Switch;
 use protocol::model::{AgentKind, AskKey, Session, SessionId, Workspace, WorkspaceId};
-use protocol::worker::{
-    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection, UseBrowser,
-    WorkerAsk,
-};
+use protocol::worker::{BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection};
 use serde_json::Value;
 
 use super::super::Hub;
 use crate::browser_sessions::tests::stand_in::{Record, stopped, with_a_stand_in};
+use crate::browser_sessions::{BrowserCall, NotACall};
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
-use crate::worker_link::WorkerLink;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// An address the stand-in for Chrome shows `file:///etc/hosts` for, as a tab that went back to it would.
@@ -35,10 +31,11 @@ async fn keyed_call(
     tool: BrowserTool,
     key: Option<AskKey>,
 ) -> BrowserAnswer {
-    let ask = WorkerAsk::Browser(UseBrowser { tool, key });
-    let reply = hub.answer_ask(workspace, &WorkerLink::unconnected(), chat.clone(), ask).await.unwrap();
-    let AskReply::Browser(answer) = reply else { panic!("not the browser's answer: {reply:?}") };
-    answer
+    match BrowserCall::of(tool) {
+        Ok(call) => hub.browser.use_tool(workspace, chat, call, key).await,
+        Err(NotACall::Answered(answer)) => answer,
+        Err(NotACall::Unknown) => panic!("not a tool"),
+    }
 }
 
 async fn another_chat(hub: &Arc<Hub>, workspace: &Workspace) -> Session {
@@ -60,8 +57,6 @@ async fn stop(hub: &Hub, record: &Record) {
     }
 }
 
-/// The workspace is the one the worker's connection is for, and the chat has to be one of its, so nothing a worker asks
-/// reaches another workspace's session.
 #[tokio::test]
 async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,8 +70,6 @@ async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs(
     let shot = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     call(&hub, &v.id, &elsewhere.id, BrowserTool::TakeScreenshot).await;
     let listed = call(&hub, &w.id, &b.id, BrowserTool::Tabs { switch: None }).await;
-    let ask = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot, key: None });
-    let refused = hub.answer_ask(&v.id, &WorkerLink::unconnected(), a.id.clone(), ask).await.unwrap_err();
     let (tabs, others) = (hub.browser.tabs(&w.id), hub.browser.tabs(&v.id));
     stop(&hub, &record).await;
 
@@ -93,7 +86,6 @@ async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs(
     assert!(listed.text.contains(&format!("\n- {b_tab} (this chat's): ")), "{}", listed.text);
     assert!(!listed.text.contains(&others[0].target().0), "another workspace's tab: {}", listed.text);
     assert_eq!(tabs.len(), 2);
-    assert_eq!(refused.code, ErrorCode::NotFound, "{refused:?}");
 }
 
 #[tokio::test]
@@ -166,19 +158,12 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
     assert!(!after.text.starts_with(told), "told only once: {}", after.text);
 }
 
-#[tokio::test]
-async fn a_tool_of_a_newer_workers_or_a_direction_is_refused_as_unsupported() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_with_stand_in_workers(dir.path());
-    let (w, a) = a_chat(&hub).await;
-    let ask = |tool| WorkerAsk::Browser(UseBrowser { tool, key: None });
-
-    let tool = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id.clone(), ask(BrowserTool::Unknown)).await;
+#[test]
+fn a_tool_of_a_newer_workers_or_a_direction_is_unknown() {
     let scroll = BrowserTool::Scroll { direction: ScrollDirection::Unknown };
-    let direction = hub.answer_ask(&w.id, &WorkerLink::unconnected(), a.id, ask(scroll)).await;
-
-    assert_eq!(tool.unwrap_err().code, ErrorCode::Unsupported);
-    assert_eq!(direction.unwrap_err().code, ErrorCode::Unsupported);
+    for tool in [BrowserTool::Unknown, scroll] {
+        assert!(matches!(BrowserCall::of(tool), Err(NotACall::Unknown)));
+    }
 }
 
 /// Chrome opens a file of the hub's machine if it's asked to, so the hub never asks it to, and doesn't so much as start

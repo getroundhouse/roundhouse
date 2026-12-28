@@ -9,6 +9,10 @@ pub enum TranscriptEvent {
     Error(String),
     /// What was typed and attached is handed back, to be offered again.
     NotSent { message: String, prompt: Prompt<FileToSend> },
+    /// The person wants to change a prompt that didn't get through and send it again.
+    Resend(Prompt<FileToSend>),
+    /// [`Transcript::chat_view`](super::Transcript::chat_view) changed.
+    ViewChanged,
     /// The turn ended, so anything derived from the worktree may be out of date.
     TurnEnded,
     /// `left` is the focus of the one that went, if one did, so focus that was in it can move to what's drawn now.

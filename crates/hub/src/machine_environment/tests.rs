@@ -1,4 +1,3 @@
-use super::MachineEnvironment;
 use super::environment::merged;
 use super::login_shell::{PATH_MARKER, marked_path, read_until};
 
@@ -17,19 +16,6 @@ fn the_profiles_path_comes_first_and_keeps_what_the_hub_had() {
     assert_eq!(merged_with_read, vars(&expected));
     assert_eq!(merged(Vec::new(), Some("/hub/bin")), vars(&[("PATH", "/hub/bin")]));
     assert_eq!(merged(vars(&[("LANG", "C")]), None), vars(&[("LANG", "C")]));
-}
-
-#[test]
-fn a_commands_own_variables_go_over_the_machines() {
-    let machine = MachineEnvironment::only(&[("LANG", "C"), ("PATH", "/bin")]);
-    let mut command = std::process::Command::new("worker");
-
-    machine.with(&vars(&[("LANG", "en_GB.UTF-8")])).apply(&mut command);
-
-    let os = std::ffi::OsStr::new;
-    let mut given: Vec<_> = command.get_envs().collect();
-    given.sort();
-    assert_eq!(given, [(os("LANG"), Some(os("en_GB.UTF-8"))), (os("PATH"), Some(os("/bin")))]);
 }
 
 #[test]

@@ -1,5 +1,4 @@
 use super::*;
-use crate::store::OneValue;
 use crate::store::tests::open_in;
 
 fn connecting<'a>(id: &'a AccountId, agent: AgentKind, file: &'a LoginFile) -> Connecting<'a> {
@@ -54,35 +53,4 @@ fn a_row_naming_a_file_the_hub_doesnt_make_or_with_no_connect_time_holds_no_logi
     assert!(store.held_logins(AgentKind::Claude).unwrap().is_empty());
     assert_eq!(store.login_files().unwrap().len(), 2);
     assert!(store.login_files().unwrap().iter().all(|(_, file)| file.is_none()));
-}
-
-#[test]
-fn every_connection_keeps_its_checkpoints_in_order_on_the_disk() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = open_in(dir.path());
-    let checkpoint_fullfsync = |conn: &rusqlite::Connection| -> i64 {
-        conn.pragma_query_value(None, "checkpoint_fullfsync", OneValue::read).unwrap()
-    };
-
-    let set = [&*lock(&store.writer), &*lock(&store.reader), &lock(&store.finder).conn].map(checkpoint_fullfsync);
-
-    assert_eq!(set, [1, 1, 1], "whichever connection closes last checkpoints");
-}
-
-#[test]
-fn a_commit_that_has_to_last_is_made_with_full_syncs_and_the_writer_syncs_as_usual_after_even_one_that_fails() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = open_in(dir.path());
-    let syncs = |conn: &rusqlite::Connection| -> (i64, i64) {
-        let read = |pragma: &str| conn.pragma_query_value(None, pragma, OneValue::read).unwrap();
-        (read("synchronous"), read("fullfsync"))
-    };
-
-    let during = store.lasting(|tx| Ok(syncs(tx))).unwrap();
-    let failed = store.lasting(|_| Err::<(), _>(rusqlite::Error::QueryReturnedNoRows));
-    let after = syncs(&lock(&store.writer));
-
-    assert_eq!(during, (2, 1), "FULL, with fullfsync");
-    assert!(failed.is_err());
-    assert_eq!(after, (1, 0), "NORMAL, without");
 }

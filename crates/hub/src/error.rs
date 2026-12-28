@@ -4,7 +4,19 @@ use protocol::client::{ApiError, ErrorCode};
 use providers::ProviderError;
 use tracing::error;
 
+use crate::scheduling::SubmitError;
 use crate::store::StoreError;
+
+impl From<SubmitError> for ApiError {
+    fn from(error: SubmitError) -> Self {
+        match error {
+            SubmitError::Store(source) => source.into(),
+            SubmitError::Refused(refusal) => StoreError::Refused(refusal).into(),
+            SubmitError::Closing => ApiError::new(ErrorCode::Unavailable, error.to_string()),
+            SubmitError::Api(source) => source,
+        }
+    }
+}
 
 /// Failures of a single request are [`ApiError`]s.
 #[derive(Debug, thiserror::Error)]

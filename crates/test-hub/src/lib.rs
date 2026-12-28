@@ -49,8 +49,8 @@ pub use settings::{AccountsHandle, GithubHandle};
 const _: bool = release_guard::TESTING_ENABLED;
 pub use stand_ins::{GhStandIn, PAIRING_CODE};
 pub use test_worker::{
-    AgentGate, AgentTurn, RequestHook, ScriptedAgents, TerminalShows, TitleHook, WorkerAnswer, WorkerHandle,
-    WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
+    AgentGate, AgentTurn, BuildAsked, Call, ScriptedAgents, SessionCommand, TerminalShows, TitleHook, WorkerAnswer,
+    WorkerHandle, WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
 };
 pub use tool_servers::ToolServersHandle;
-pub use wire::{Asked, Following, HangsUp, HeldList, WireAction, WireRule, WireRules};
+pub use wire::{Asked, Following, HangsUp, HeldList, SUBMIT, WireAction, WireRule, WireRules};

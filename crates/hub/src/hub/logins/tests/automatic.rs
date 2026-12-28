@@ -1,11 +1,15 @@
+use protocol::client::HubNotice;
 use protocol::client::accounts::Choice;
 use protocol::fixtures::limits::share;
 use protocol::model::AgentKind;
 use protocol::model::limits::{A_WEEK, Limit};
+use protocol::prompt::Prompt;
 
 use super::two_accounts::TwoAccounts;
 use crate::hub::LimitsTold;
+use crate::hub::stand_in_workers::{TIMEOUT, sends};
 use crate::logins::NO_ACCOUNT_TO_SPARE;
+use crate::scheduling::ControlError;
 use crate::store::now_ms;
 
 #[tokio::test]
@@ -55,4 +59,37 @@ async fn a_new_chat_goes_on_an_account_by_what_was_heard_of_its_limits() {
         "Personal's week is used up, and nothing's heard of Work's"
     );
     assert!(failed.contains(NO_ACCOUNT_TO_SPARE), "{failed}");
+}
+
+/// The person can press its card the moment it shows, so nothing of the failed start can be left in the way.
+#[tokio::test]
+async fn a_chat_can_be_put_on_an_account_as_soon_as_it_says_it_needs_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let accounts = TwoAccounts::start(dir.path()).await;
+    let (chats, work) = (&accounts.chats, &accounts.work.id);
+    for account in [work, &accounts.personal.id] {
+        chats.hub.reserve_all_for_test(account.clone()).await;
+    }
+    chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
+    let (prompted, started) = (accounts.another_chat().await, accounts.another_chat().await);
+
+    let mut feed = chats.hub.subscribe_feed();
+    sends(&chats.hub, &prompted, Prompt::new("go")).await;
+    loop {
+        let told = tokio::time::timeout(TIMEOUT, feed.recv())
+            .await
+            .expect("the chat to need an account")
+            .expect("the feed goes on");
+        if matches!(&*told, HubNotice::Session(told) if told.id == prompted && told.needs_an_account) {
+            break;
+        }
+    }
+    let moved = chats.assign(&prompted, work, false).await.unwrap();
+    assert!(!moved.needs_an_account && moved.hub_account() == Some(work));
+
+    let refused = chats.hub.scheduled_session(&started).await.unwrap().start_agent().await;
+    assert!(matches!(&refused, Err(ControlError::Refused(why)) if why == NO_ACCOUNT_TO_SPARE), "{refused:?}");
+    assert!(chats.record(&started).needs_an_account);
+    let moved = chats.assign(&started, work, false).await.unwrap();
+    assert!(!moved.needs_an_account && moved.hub_account() == Some(work));
 }

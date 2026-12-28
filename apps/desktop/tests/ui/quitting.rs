@@ -5,9 +5,8 @@ use std::task::{Context, Waker};
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
-use protocol::client::ClientRequest;
 use protocol::model::SessionStatus;
-use test_hub::{Asked, HeldList, TestHub};
+use test_hub::{Asked, HeldList, SUBMIT, TestHub};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -17,7 +16,7 @@ fn last_draft_text(asked: &Asked) -> Option<String> {
 }
 
 fn last_prompt_text(asked: &Asked) -> Option<String> {
-    asked.last("session_submit")?.get("text")?.as_str().map(str::to_string)
+    asked.submitted().map(|prompt| prompt.text)
 }
 
 fn quit_with_a_held_reply(ui: &mut Ui<'_>, held: &HeldList) {
@@ -37,7 +36,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     let asked = test_hub.asked();
     let mut ui = open_on_the_chat(cx, &test_hub, &chat);
     let hub = ui.view().hub().clone();
-    let prompt = test_hub.wire().hold(|request| matches!(request, ClientRequest::SessionSubmit(_)));
+    let prompt = test_hub.wire().hold_seven_requests(SUBMIT);
     ui.allow_quit_to_finish();
     let tasks = ui.cx.read(desktop::app_tasks).unwrap();
     ui.paste_text("say:hi");
@@ -64,7 +63,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     });
 
     assert!(hub.commands().finished().try_recv().is_ok(), "quitting didn't wait for the prompt");
-    assert_eq!(asked.count("session_submit"), 1);
+    assert_eq!(asked.count(SUBMIT), 1);
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:hi"));
 }
 
@@ -179,22 +178,6 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(
     }
 }
 
-#[gpui_kit::test]
-fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let asked = hub.asked();
-    let held = hub.wire().held_replies.clone();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait_for_the_sidebar_of_changes();
-    held.hold();
-    ui.paste_text("say:look");
-    ui.press("enter");
-
-    quit_with_a_held_reply(&mut ui, &held);
-
-    assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:look"));
-}
-
 /// A zero-capacity channel lets the save finish only when Quit is actually receiving it.
 fn hold_a_save(ui: &mut Ui<'_>) -> flume::Sender<()> {
     ui.allow_quit_to_finish();
@@ -246,11 +229,9 @@ fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let held = hub.wire().held_replies.clone();
+    let _held = hub.wire().hold_seven_requests(SUBMIT);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.expire_quit_immediately();
-    ui.wait_for_the_sidebar_of_changes();
-    held.hold();
     ui.paste_text("say:look");
     ui.press("enter");
 

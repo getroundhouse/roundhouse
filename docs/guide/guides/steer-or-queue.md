@@ -6,21 +6,21 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 |---|---|
 | `Enter` | Steers: the agent reads the prompt at its next chance |
 | `Cmd-Enter` | Queues: the prompt is sent as a new turn once the agent finishes |
-| `Cmd-.` | Stops the agent's turn |
+| `Cmd-.` | During a turn, stops the agent, its background work and its follows |
 
 With the agent idle, both keys just send.
 
 To steer, keep the same agent, model and speed. With Claude Code you can change effort before pressing `Enter`. Claude uses the new effort on its next request to the model and keeps it for later turns.
 
-If the agent can’t apply your choice yet, `Enter` leaves your draft in the composer. Wait for the agent to read any earlier prompt or press `Cmd-Enter` to queue yours for the next turn.
+If you pick another model or a speed the turn can’t change to, `Enter` still sends. Your prompt waits for the turn to end, then uses your choice. To [switch agents](switch-agents.md) during a turn, press `Cmd-Enter`. `Enter` leaves that draft in the composer.
 
-In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts can run while a goal is open. Pausing a goal leaves the queue alone. Stopping the turn pauses the goal and holds the queue.
+In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts wait until the goal is met or cleared. You can still steer.
 
 ## Steer
 
 Type and press `Enter` while the agent works. It reads the prompt at its next chance, such as when a running tool finishes, and takes it into what it's doing.
 
-Until then the prompt shows faint at the end of the chat, so it's plain the agent hasn't seen it.
+Until then the prompt shows faint at the end of the chat, so it's plain the agent hasn't seen it. If something holds it up, such as setup or a machine that can't be reached, the prompt says what it's waiting for.
 
 ![A prompt sent while a tool runs, waiting for the agent](../../spec/screens/steered.png)
 
@@ -36,7 +36,7 @@ Each prompt keeps the settings you queued it with. Above the composer, a model l
 
 - **Edit the text in place.** Attached files appear above the text and stay with the prompt. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. Click **Save** or press `Enter` to keep the change. **Cancel** leaves the prompt as it was. Escape cancels dictation first, then the edit.
 - **Take it out.**
-- **Send it now** with the arrow. If the agent can’t steer with that choice, the prompt stays in the queue.
+- **Send it now** with the arrow. It steers if it can. Otherwise it goes next, ahead of the rest of the queue. One for another agent stays in the queue until the chat is idle.
 
 ![Three prompts queued while the agent writes](../../spec/screens/queued.png)
 
@@ -44,14 +44,23 @@ The hub keeps the queue, so it's sent with the app closed. Queue the next three 
 
 ## Stop
 
-`Cmd-.`, or the Stop button, stops the agent's turn. The chat stays usable.
+During a turn, press `Cmd-.` or click **Stop** to end the turn, the agent's background work and the chat's follows. Other chats carry on. Between turns, `Cmd-.` does nothing.
 
-Stopping means stopping:
+- **A prompt the agent hasn't read is withdrawn,** including one still waiting for setup or for the agent's machine. It stays in the chat and says so.
+- **Setup carries on.** To end it and send what's waiting instead, [skip setup](../get-started/set-up-your-repository.md#skip-setup).
+- **The queue holds,** rather than sending its next prompt. It says why.
 
-- **A steered prompt the agent hasn't read is dropped,** and says so, including one still waiting for setup or for the agent's machine.
-- **The queue holds,** rather than sending its next prompt. It says it's waiting.
+While the chat is stopping, **Stop** is disabled. You can queue a prompt but not send one.
+
+Once the agent’s machine receives the request, Roundhouse gives a running agent up to five seconds to stop its work. If needed, Roundhouse ends the agent’s process and waits up to five more seconds to confirm it exited. Reaching the machine or starting the agent can take longer.
+
+If Roundhouse can’t confirm the stop, the agent may still be working. Press **Stop** to try again.
 
 To go on, send any prompt, or press the arrow on a queued one. The rest of the queue follows once that turn ends.
+
+## Send one again
+
+If a prompt never reached the agent, or Roundhouse couldn't confirm that it did, the prompt says which. Click **Edit and resend** to copy its text and files into the composer. If delivery wasn't confirmed, the agent may have read the first one, so check what it did before you send another.
 
 ![The queue held after a stop](../../spec/screens/queue-held.png)
 

@@ -9,16 +9,14 @@ use agents::HubToolServer;
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::SessionId;
+use protocol::model::{RunId, SessionId};
 use protocol::worker::ToolsToken;
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 use tracing::{info, warn};
 
-use super::hub::ToolHub;
 use super::proxy::Proxy;
-use super::{Computers, http};
-use crate::asks::Asks;
+use super::{Computers, HubCalls, http};
 
 pub(super) const PATH: &str = "/mcp";
 
@@ -40,12 +38,17 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// and output, leaving 40 to agents, git and scripts. *Unconfirmed:* that 40 is enough.
 pub(super) const MAX_CONNECTIONS: usize = 104;
 
+/// The servers an agent has, which are `None` until its launch has found them.
+pub(crate) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
+
 #[derive(Debug)]
 pub(crate) struct Caller {
     pub(crate) questions: agents::ChatQuestions,
     pub(crate) session_id: SessionId,
+    pub(crate) run: RunId,
     pub(crate) worktree: PathBuf,
     pub(crate) listings: tokio::sync::mpsc::Sender<super::Listing>,
+    pub(crate) given: Given,
 }
 
 #[cfg(test)]
@@ -55,7 +58,9 @@ impl Caller {
             questions: agents::ChatQuestions::default(),
             listings: tokio::sync::mpsc::channel(1).0,
             session_id: session.into(),
+            run: RunId::new(1),
             worktree: "/no/worktree".into(),
+            given: Given::default(),
         }
     }
 }
@@ -68,8 +73,8 @@ pub(crate) struct Addresses {
     pub(crate) servers: Vec<HubToolServer>,
 }
 
-pub(crate) struct Tools<H = Arc<Asks>> {
-    pub(super) asks: H,
+pub(crate) struct Tools {
+    pub(crate) hub: HubCalls,
     pub(crate) build: Build,
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
@@ -105,11 +110,11 @@ impl From<ServeError> for ApiError {
     }
 }
 
-impl<H: ToolHub> Tools<H> {
-    pub(crate) fn new(asks: H, build: Build, computers: Computers) -> Self {
+impl Tools {
+    pub(crate) fn new(hub: HubCalls, build: Build, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
-        Self { asks, build, tokens, proxy: Proxy::default(), computers, serving, starting: tokio::sync::Mutex::new(()) }
+        Self { hub, build, tokens, proxy: Proxy::default(), computers, serving, starting: tokio::sync::Mutex::new(()) }
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) -> Arc<Caller> {
@@ -118,22 +123,28 @@ impl<H: ToolHub> Tools<H> {
         caller
     }
 
-    pub(super) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
+    pub(crate) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
         self.tokens.lock().get(token).cloned()
     }
 }
 
+#[cfg(test)]
 impl Tools {
     /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
-    #[cfg(test)]
-    pub(crate) fn for_a_test(asks: Arc<Asks>) -> Self {
+    pub(crate) fn for_a_test(hub: HubCalls) -> Self {
         let computers = Computers::stand_in(PathBuf::from("/no/records"));
-        Self::new(asks, Build::UNSTAMPED, computers)
+        Self::new(hub, Build::UNSTAMPED, computers)
     }
+}
 
-    /// `None` unless serving.
+impl Tools {
+    /// `None` unless serving. Waits for a start that's under way.
     pub(crate) async fn addresses(&self) -> Option<Addresses> {
         let _started = self.starting.lock().await;
+        self.addresses_now()
+    }
+
+    pub(crate) fn addresses_now(&self) -> Option<Addresses> {
         let port = match *self.serving.lock() {
             Serving::On { port, .. } => port,
             Serving::NotYet | Serving::Stopped => return None,
@@ -143,9 +154,7 @@ impl Tools {
         let servers = servers.map(|(id, name, path)| HubToolServer { id, name, url: at(&path) }).collect();
         Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), computer: at(COMPUTER_PATH), servers })
     }
-}
 
-impl<H: ToolHub> Tools<H> {
     /// Prefer the last port on first bind. Once serving, every caller gets the same port.
     pub(crate) async fn serve(self: &Arc<Self>, port: Option<u16>) -> Result<u16, ServeError> {
         self.start(bind(port)).await
@@ -234,7 +243,7 @@ pub(super) async fn answered(port: u16) -> bool {
     clippy::disallowed_methods,
     reason = "the pause after a connection that couldn't be taken, for what it needed to come free"
 )]
-async fn accept(listener: TcpListener, tools: Arc<Tools<impl ToolHub>>, port: u16) {
+async fn accept(listener: TcpListener, tools: Arc<Tools>, port: u16) {
     // Dropped when serving stops, which ends every connection with it.
     let mut connections = JoinSet::new();
     loop {

@@ -2,13 +2,15 @@ use protocol::event::diagnostic::{Initiator, LoginSource, Report, SuppliedLogin}
 use protocol::event::{EventBody, FailureKind, TurnOutcome};
 use protocol::fixtures::{self, events};
 use protocol::model::{RunId, Seq};
+use protocol::worker::WORKER_PROTOCOL_VERSION;
 use protocol::worker::reads::TARGET_ANSWER_BYTES;
-use protocol::worker::{WorkerRequest, WorkerResponse};
+use protocol::worker::sessions::WorkerEvent;
 use serde_json::json;
 
 use super::reads::read;
 use super::{Server, answered, body, said, support};
-use crate::worker_link::WorkerLink;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
+use crate::store::{FromWorker, RunLaunch, Schedule};
 
 fn started(expires_at_ms: i64) -> EventBody {
     let mut claims = protocol::capability::Capabilities::default();
@@ -30,9 +32,7 @@ async fn another_chat_can_locate_both_refusals_after_the_worker_and_login_are_go
     let EventBody::RequestFailed { failure, .. } = &mut refused else { unreachable!() };
     failure.kind = FailureKind::Refused;
     failure.http_status = Some(400);
-    let append = |n, event| {
-        server.hub.store.append(&target.id, Some(RunId::new(n)), &event, Some("private log"), None, None).unwrap()
-    };
+    let append = |n, event| server.hub.store.append(&target.id, Some(RunId::new(n)), &event).unwrap();
     append(7, started(1000));
     append(7, fixtures::events::user_prompt("private message"));
     append(7, refused.clone());
@@ -85,25 +85,23 @@ async fn check_timeline(server: &Server, chat: &str, history: &serde_json::Value
     assert_eq!(rows[2]["seq"], 4);
     assert_eq!(rows[2]["derived"], history["events"][1]["derived"]);
     assert_eq!(timeline["coverage"]["r7"]["delivery"], "complete");
-    assert!(!timeline.to_string().contains("private log"));
+    assert!(!timeline.to_string().contains("private raw"));
 }
 
 #[tokio::test]
-async fn reading_a_connected_worker_uses_only_hub_evidence() {
-    let server = Server::new();
-    let (sent, mut requests) = tokio::sync::mpsc::unbounded_channel();
-    let link = WorkerLink::answering(move |request| {
-        sent.send(request).unwrap();
-        Some(Ok(WorkerResponse::Ok))
-    });
-    server.hub.workers.lock().insert("w".into(), link.clone());
+async fn a_connected_worker_says_so_and_what_it_hasnt_reported_is_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    hub.ensure_worker(&"w".into()).await.unwrap();
+    let server = Server::on(hub, dir);
     let failure = fixtures::request_failed("private message", None);
-    server.hub.store.append(&"s".into(), Some(RunId::new(1)), &failure, None, None, None).unwrap();
+    server.hub.store.append(&"s".into(), Some(RunId::new(1)), &failure).unwrap();
 
     let unknown = json!({"state":"unknown","reason":"not_reported"});
     for input in [json!({}), json!({"detail":"full"})] {
         let chat = read(&server, "get_diagnostics", &input).await;
         assert_eq!(chat["worker"]["connection"], "connected");
+        assert_eq!(chat["worker"]["protocol"], WORKER_PROTOCOL_VERSION);
         assert_eq!(chat["resources"], unknown);
         assert_eq!(chat["hub"]["process"], unknown);
         assert_eq!(chat["worker"]["process"], unknown);
@@ -116,11 +114,6 @@ async fn reading_a_connected_worker_uses_only_hub_evidence() {
     assert_eq!(workspace["worker"]["process"], unknown);
     assert_eq!(workspace["resources"], unknown);
     assert!(workspace.get("run").is_none());
-
-    // Stop comes after any request the hub sent, even one it didn't wait for.
-    link.close().await;
-    let first = waiting::task::wait_ok(|| requests.try_recv()).await;
-    assert!(matches!(first, WorkerRequest::Stop), "{first:?}");
 }
 
 #[tokio::test]
@@ -152,9 +145,7 @@ async fn invalid_positions_or_targets_do_not_fall_back_to_another_view() {
 #[tokio::test]
 async fn a_timeline_shows_each_visible_message_once_and_only_markers_for_hidden_content() {
     let server = Server::new();
-    let append = |event| {
-        server.hub.store.append(&"s".into(), Some(RunId::new(2)), &event, Some("hidden raw"), None, None).unwrap()
-    };
+    let append = |event| server.hub.store.append(&"s".into(), Some(RunId::new(2)), &event).unwrap();
     for event in [
         events::user_prompt("Try again"),
         EventBody::Diagnostic { fact: Box::new(Report::PromptDispatched { prompt_seq: Seq::FIRST }) },
@@ -205,7 +196,7 @@ async fn a_large_timeline_entry_keeps_its_anchor_and_pages_in_both_directions() 
     blocks.extend((0..32).map(|_| {
         fixtures::typed_call("tool", protocol::capability::calls::Call::Command(fixtures::typed_command("hidden")))
     }));
-    let append = |event| server.hub.store.append(&"s".into(), Some(RunId::new(2)), &event, None, None, None).unwrap();
+    let append = |event| server.hub.store.append(&"s".into(), Some(RunId::new(2)), &event).unwrap();
     append(events::user_prompt(&long));
     append(message);
     append(events::replied("A different reply", 1, 0.0));
@@ -241,18 +232,17 @@ async fn a_large_timeline_entry_keeps_its_anchor_and_pages_in_both_directions() 
 
 #[tokio::test]
 async fn login_counts_come_from_the_recorded_run_even_without_worker_measurements() {
-    use protocol::model::RunCapabilities;
-
-    use crate::store::SessionChange;
-
     let server = Server::new();
     let store = &server.hub.store;
-    let session = "s".into();
-    let start = |run, body: EventBody| {
-        let EventBody::AgentStarted { capabilities: Some(claims), .. } = &body else { unreachable!() };
-        let claims = Some(RunCapabilities { run, claims: claims.clone() });
-        let change = SessionChange { claims, ..SessionChange::default() };
-        store.append(&session, Some(run), &body, None, None, Some(change)).unwrap();
+    let start = |run, body| {
+        let EventBody::AgentStarted { login, capabilities, .. } = body else { unreachable!() };
+        let mut execution = hub_scheduling::testing::running();
+        let running = execution.run.as_mut().unwrap();
+        (running.id, running.capabilities) = (run, capabilities.map(|claims| *claims));
+        let event = store.worker_event("s", WorkerEvent::ExecutionChanged(Box::new(execution)));
+        let launched = RunLaunch { run, resumed: false, login };
+        let connected = FromWorker { launched: Some(&launched), ..FromWorker::default() };
+        let _ = store.record_worker_event(&mut Schedule::new("s".into()), &event, connected).unwrap();
     };
     let run = RunId::new(1);
     start(run, started(1000));
@@ -264,7 +254,7 @@ async fn login_counts_come_from_the_recorded_run_even_without_worker_measurement
     assert_eq!(complete["login"]["refresh_interval_ms"], 300_000);
 
     let gap = EventBody::Diagnostic { fact: Box::new(Report::HelperGap {}) };
-    store.append(&session, Some(run), &gap, None, None, None).unwrap();
+    store.append(&"s".into(), Some(run), &gap).unwrap();
     let partial = read(&server, "get_diagnostics", &input).await;
     assert_eq!(partial["login"]["coverage"]["helper"], "partial");
     assert!(partial["login"]["helper"].get("calls").is_none());

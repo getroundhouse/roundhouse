@@ -8,4 +8,4 @@ mod keeping;
 
 #[cfg(test)]
 use keeping::keep;
-pub(crate) use keeping::keep_in;
+pub(crate) use keeping::{keep_in, may_link_images};

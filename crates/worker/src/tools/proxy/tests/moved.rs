@@ -2,11 +2,11 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::{Method, Response, StatusCode};
 use parking_lot::Mutex;
-use protocol::worker::AskReply;
 use tokio::sync::mpsc;
 
 use super::signed_in::{FIRST, answered_by, with};
 use super::{Agent, Answer, Events, StandIn, as_set};
+use crate::tools::stand_in_hub::Answered;
 
 const INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}"#;
 const CALL: &str = r#"{"jsonrpc":"2.0","id":"call-7","method":"tools/call","params":{"name":"list"}}"#;
@@ -99,7 +99,7 @@ async fn a_call_is_made_again_where_its_server_has_moved_as_its_sign_in_is_renew
     let after = giving("after").await;
     let renewed = with(&after, "made-up-second", FIRST.next());
     let set = with(&refusing, "made-up-first", FIRST);
-    let (agent, _asks) = answered_by(set, move |_| Ok(AskReply::ToolServer(renewed.clone()))).await;
+    let (agent, _asks) = answered_by(set, move |_| Answered::ToolServer(renewed.clone())).await;
 
     let called = agent.post(CALL).await;
 

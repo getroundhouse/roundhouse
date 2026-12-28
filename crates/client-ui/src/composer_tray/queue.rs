@@ -1,14 +1,15 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{ControlSize, Corner, InRegion as _, Lined as _, Region, Shaped as _, Space, Type, Typeset as _};
 
-/// Keep the label in view as the prompts scroll. A held queue needs the whole width for its explanation.
+/// Keep the label in view as the prompts scroll. `held` says why nothing is sent from the queue by itself, which needs
+/// the whole width.
 pub fn queued_prompts(
     prompts: impl IntoIterator<IntoIter: ExactSizeIterator, Item = AnyElement>,
-    held: bool,
+    held: Option<SharedString>,
     scroll: &ScrollHandle,
     window: &Window,
     cx: &App,
@@ -25,9 +26,8 @@ pub fn queued_prompts(
     let queue = v_flex().region(Region::Queue).w_full();
     let muted = look::colors(cx).text_muted;
     let label = div().flex_none().typeset(Type::Detail, window).text_color(muted);
-    if held {
-        let reason =
-            label.px(Space::Medium).py(Space::Small).line_under(cx).child("Queued, waiting since the agent stopped");
+    if let Some(held) = held {
+        let reason = label.px(Space::Medium).py(Space::Small).line_under(cx).child(held);
         return queue.child(reason).child(rows.p(Space::XSmall)).into_any_element();
     }
     let heading = label

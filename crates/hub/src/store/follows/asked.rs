@@ -1,5 +1,4 @@
-//! A follow its agent asks for through the chat's queue. Asked for the same pull requests as an open one of the chat's
-//! told through the queue, that one changes rather than a second one starting, so each event is told once.
+//! Reuse the chat's open follow of the same pull requests so the agent hears each event once.
 
 use protocol::model::{AskKey, Follow, FollowOf, FollowUntil, PullRequestFollow, ToldBy};
 use rusqlite::{Connection, params};
@@ -58,11 +57,10 @@ impl Store {
     }
 }
 
-/// The chat's open follow, told through the queue, of the pull requests `follow` asks for, with what it has told.
 fn open_of_the_same(tx: &Connection, follow: &Follow) -> Result<Option<(Follow, Told)>, StoreError> {
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(asked), .. }) = &follow.of else { return Ok(None) };
     let which = "session_id = ? AND told_by = ?";
-    let open = open_follows_on(tx, which, params![follow.session_id.as_str(), text_of(&ToldBy::Queue)])?;
+    let open = open_follows_on(tx, which, params![follow.session_id.as_str(), text_of(&ToldBy::Prompt)])?;
     let same = |open: &Follow| {
         let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &open.of else { return false };
         watch.requested == asked.requested
@@ -102,21 +100,21 @@ fn change_on(
 #[cfg(test)]
 mod tests {
     use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
+    use protocol::model::{FollowEnd, FollowEnded};
 
     use super::*;
     use crate::store::columns::OneValue;
     use crate::store::tests::store_with_session;
 
-    /// Of #7, through the queue, as the call `id` asks.
     fn asked(id: &str, until: FollowUntil) -> Follow {
-        let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait(id) };
+        let mut follow = Follow { told_by: ToldBy::Prompt, ..pull_request_wait(id) };
         pull_requests_of_mut(&mut follow).until = until;
         follow
     }
 
     /// The chat's record shows the change. A follow told by its task, as an older worker's is, goes on as it is.
     #[test]
-    fn asking_for_the_same_pull_requests_changes_the_chats_open_follow_told_through_the_queue_keeping_what_it_told() {
+    fn asking_for_the_same_pull_requests_changes_the_open_follow_and_keeps_what_it_told() {
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());
         let read = || store.get_session(&"s".into()).unwrap().session;
@@ -142,5 +140,20 @@ mod tests {
         assert_eq!(serde_json::from_str::<Told>(&told).unwrap().count, 2, "what it told, and what judging it told");
         let found = |key: &str| store.follow_of_key(&"s".into(), &key.into()).unwrap().map(|follow| follow.id);
         assert_eq!((found("b"), found("a")), (Some("a".into()), None), "found by the key that changed it");
+    }
+    #[test]
+    fn an_ask_sent_again_finds_the_follow_it_started_even_after_it_ended_and_starts_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_session(dir.path());
+        let ask = |id| store.follow_asked(&asked(id, FollowUntil::Merged), &"key".into(), |_, _| {}).unwrap();
+        ask("a");
+        let ended = FollowEnded { at_ms: 2, how: FollowEnd::Cancelled };
+        store.end_follow(&"s".into(), &"a".into(), ended).unwrap();
+
+        let again = ask("b");
+
+        let FollowAsked::Again(found) = again else { panic!("the first ask's") };
+        assert_eq!((found.id.as_str(), found.ended), ("a", Some(ended)));
+        assert_eq!(store.remote_follows().unwrap(), []);
     }
 }

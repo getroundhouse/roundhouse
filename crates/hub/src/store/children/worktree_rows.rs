@@ -1,7 +1,6 @@
-use protocol::model::{AskKey, ChildStatus, ChildWorktree, ChildWorktreeId, MadeBy, SessionId, WorkspaceId};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use protocol::model::{ChildStatus, ChildWorktree, ChildWorktreeId, MadeBy, WorkspaceId};
+use rusqlite::{Row, params};
 
-use super::super::made::Made;
 use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
@@ -9,11 +8,6 @@ columns! {
         id, workspace_id, path, branch, session_id, made_by, created_at_ms, state, removed_at_ms, rev,
     }
 }
-
-const THERE: &str = "state != 'removed'";
-
-/// By its key, which is unique within the session.
-const BY_ASK: &str = "WHERE session_id = ? AND ask_key = ?";
 
 fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
     let c = ChildColumns::at(0);
@@ -32,118 +26,29 @@ fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
         made_by: json_at(row, c.made_by)?.unwrap_or(MadeBy::Unknown),
         created_at_ms: row.at(c.created_at_ms)?,
         status,
-        // Kept apart, as the observation `ChildWorktreeBranches`, and sent nowhere.
-        branches: None,
         rev: rev_of(row, c.rev)?,
     })
 }
 
-/// The worktree's record as `conn` reads it, so inside a change its revision is that change's.
-fn child_on(conn: &Connection, id: &ChildWorktreeId) -> Result<ChildWorktree, StoreError> {
-    conn.query_row(
-        &format!("SELECT {} FROM child_worktrees WHERE id = ?", ChildColumns::LIST),
-        [id.as_str()],
-        child_from_row,
-    )
-    .optional()?
-    .ok_or_else(|| StoreError::NotFound { kind: "worktree", id: id.to_string() })
-}
-
 impl Store {
-    /// Records the worktree before its worker is asked for it, or returns the one the session's ask with `key` made
-    /// already. `None` if another of the workspace's worktrees that isn't removed has its path.
-    pub fn insert_child(&self, child: &ChildWorktree, key: &AskKey) -> Result<Option<Made<ChildWorktree>>, StoreError> {
-        let conn = lock(&self.writer);
-        let select = format!("SELECT {} FROM child_worktrees {BY_ASK}", ChildColumns::LIST);
-        let asked = params![child.session_id.as_str(), key.as_str()];
-        if let Some(earlier) = conn.query_row(&select, asked, child_from_row).optional()? {
-            return Ok(Some(Made::Earlier(earlier)));
-        }
-        let added = conn.execute(
-            "INSERT INTO child_worktrees
-                 (id, workspace_id, path, branch, session_id, made_by, created_at_ms, state, ask_key)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'creating', ?)
-                 ON CONFLICT DO NOTHING",
-            params![
-                child.id.as_str(),
-                child.workspace_id.as_str(),
-                child.path,
-                child.branch.as_str(),
-                child.session_id.as_str(),
-                serde_json::to_string(&child.made_by)?,
-                child.created_at_ms,
-                key.as_str(),
-            ],
-        )?;
-        if added == 0 {
-            return Ok(None);
-        }
-        child_on(&conn, &child.id).map(|made| Some(Made::New(made)))
-    }
-
-    pub fn child_for_ask(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<ChildWorktree>, StoreError> {
-        let select = format!("SELECT {} FROM child_worktrees {BY_ASK}", ChildColumns::LIST);
-        let asked = params![session_id.as_str(), key.as_str()];
-        Ok(lock(&self.reader).query_row(&select, asked, child_from_row).optional()?)
-    }
-
-    /// `None` if it isn't being made, as when it was removed meanwhile, which then stays removed.
-    pub fn child_ready(&self, id: &ChildWorktreeId) -> Result<Option<ChildWorktree>, StoreError> {
-        let conn = lock(&self.writer);
-        let made = conn
-            .execute("UPDATE child_worktrees SET state = 'ready' WHERE id = ? AND state = 'creating'", [id.as_str()])?;
-        (made > 0).then(|| child_on(&conn, id)).transpose()
-    }
-
-    /// Deletes the record of a worktree still being made, so its path is free for the next name.
-    pub fn discard_child(&self, id: &ChildWorktreeId) -> Result<(), StoreError> {
-        lock(&self.writer).execute("DELETE FROM child_worktrees WHERE id = ? AND state = 'creating'", [id.as_str()])?;
-        Ok(())
-    }
-
-    /// Keeping the record, with its branch.
-    pub fn child_removed(&self, id: &ChildWorktreeId) -> Result<ChildWorktree, StoreError> {
-        let conn = lock(&self.writer);
-        conn.execute(
-            "UPDATE child_worktrees SET state = 'removed', removed_at_ms = ? WHERE id = ?",
-            params![self.clock.now_ms(), id.as_str()],
-        )?;
-        child_on(&conn, id)
-    }
-
-    /// Oldest first.
+    /// Those not removed, oldest first.
     pub fn children_of(&self, workspace_id: &WorkspaceId) -> Result<Vec<ChildWorktree>, StoreError> {
-        self.children_where(workspace_id, THERE)
-    }
-
-    /// Those removed too, oldest first.
-    pub fn every_child_of(&self, workspace_id: &WorkspaceId) -> Result<Vec<ChildWorktree>, StoreError> {
-        self.children_where(workspace_id, "1")
-    }
-
-    pub(super) fn children_where(
-        &self,
-        workspace_id: &WorkspaceId,
-        which: &str,
-    ) -> Result<Vec<ChildWorktree>, StoreError> {
         let conn = lock(&self.reader);
-        let select = format!(
-            "SELECT {} FROM child_worktrees
-                 WHERE workspace_id = ? AND {which} ORDER BY created_at_ms, rowid",
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM child_worktrees WHERE workspace_id = ? AND state != 'removed' \
+             ORDER BY created_at_ms, rowid",
             ChildColumns::LIST
-        );
-        let mut statement = conn.prepare_cached(&select)?;
+        ))?;
         let rows = statement.query_map([workspace_id.as_str()], child_from_row)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// That's there or being made.
-    pub fn child_at(&self, workspace_id: &WorkspaceId, path: &str) -> Result<Option<ChildWorktree>, StoreError> {
-        let select = format!(
-            "SELECT {} FROM child_worktrees WHERE workspace_id = ? AND path = ? AND {THERE}",
-            ChildColumns::LIST
-        );
-        let conn = lock(&self.reader);
-        Ok(conn.query_row(&select, params![workspace_id.as_str(), path], child_from_row).optional()?)
+    /// Keeps the record, with its branch. Returns whether it was still there.
+    pub fn child_removed(&self, id: &ChildWorktreeId) -> Result<bool, StoreError> {
+        let removed = lock(&self.writer).execute(
+            "UPDATE child_worktrees SET state = 'removed', removed_at_ms = ? WHERE id = ? AND state != 'removed'",
+            params![self.clock.now_ms(), id.as_str()],
+        )?;
+        Ok(removed > 0)
     }
 }

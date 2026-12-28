@@ -5,27 +5,36 @@ use serde::{Deserialize, Serialize};
 use crate::attachment::{AttachmentBytes, MediaType};
 use crate::client::{ApiError, ClientResponse, ErrorCode};
 use crate::model::FileVersion;
-use crate::worker::WorkerResponse;
 
 /// Files tracked, new or ignored, and the folders whose files are only listed once someone asks, since one such as
 /// `target` or `node_modules` can hold hundreds of thousands.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct WorktreeFiles {
     /// In order.
+    #[n(1)]
     pub paths: Vec<String>,
     /// In order. Reading one lists what's directly in it.
     #[serde(default)]
+    #[n(2)]
     pub folders: Vec<String>,
+    #[n(3)]
     pub truncated: bool,
 }
 
 /// Only opening a file explicitly can name one outside the worktree. Keep the string form for a worktree path so
 /// earlier clients and automatic reads (such as pictures in Markdown) stay confined, even on a Windows worker.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum FilePath {
-    Worktree(String),
-    Outside { absolute: String },
+    #[n(1)]
+    Worktree(#[n(1)] String),
+    #[n(2)]
+    Outside {
+        #[n(1)]
+        absolute: String,
+    },
 }
 
 impl FilePath {
@@ -46,30 +55,50 @@ impl From<&str> for FilePath {
 /// bytes it read, so a client tells whether what it shows is what the summary lists. It's `None` from a worker from
 /// before the field, for a file reached through a link, whose version a summary gives as the link's, and for files
 /// outside the worktree or read from a commit. A video has none, since its bytes aren't read.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileContents {
     /// Bytes that aren't UTF-8 are replaced.
+    #[n(1)]
     Text {
+        #[n(1)]
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(2)]
         version: Option<FileVersion>,
     },
     /// By what its bytes start with rather than by its name. It's sent up to a bigger size than text, since it can't be
     /// shown in part.
+    #[n(2)]
     Image {
+        #[n(1)]
         media_type: MediaType,
+        #[n(2)]
         data: AttachmentBytes,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(3)]
         version: Option<FileVersion>,
     },
     /// With none of its bytes, which a player reads with `WorkspaceFileReadRange`.
-    Video { media_type: MediaType, bytes: u64 },
+    #[n(3)]
+    Video {
+        #[n(1)]
+        media_type: MediaType,
+        #[n(2)]
+        bytes: u64,
+    },
     /// By a NUL byte near its start, as git decides.
+    #[n(4)]
     Binary,
     /// Bigger than a client is sent.
-    TooBig { bytes: u64 },
+    #[n(5)]
+    TooBig {
+        #[n(1)]
+        bytes: u64,
+    },
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 
@@ -86,13 +115,16 @@ impl FileContents {
 
 /// A worktree's file as a read of it gives it. On the wire it's the keys of `contents`, with `ignored` beside `kind`
 /// only when it's true, so a peer from before the key reads the contents it always has.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WorktreeFile {
     #[serde(flatten)]
+    #[n(1)]
     pub contents: FileContents,
     /// Git ignores it, as a list of the worktree's files has it: a file git tracks isn't, whatever pattern its name
     /// matches. `false` from a worker from before the key, and from one that couldn't ask git.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(2)]
     pub ignored: bool,
 }
 
@@ -111,17 +143,6 @@ impl crate::client::Reply for FileContents {
 
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::FileContents(file) = response else { return Err(response) };
-        Ok(file.contents)
-    }
-}
-
-impl crate::worker::Reply for FileContents {
-    fn tagged(self) -> WorkerResponse {
-        WorkerResponse::FileContents(self.into())
-    }
-
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::FileContents(file) = response else { return Err(response) };
         Ok(file.contents)
     }
 }
@@ -162,58 +183,79 @@ impl ByteRange {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct FileRange {
+    #[n(1)]
     pub start: u64,
+    #[n(2)]
     pub data: AttachmentBytes,
     /// The whole file's, so a reader knows where it ends, and that it changed when this does.
+    #[n(3)]
     pub file_bytes: u64,
 }
 
 /// A file as a commit held it, opened to be read a page of lines at a time.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileOpened {
-    Text(OpenedText),
+    #[n(1)]
+    Text(#[n(1)] OpenedText),
     /// By what it starts with. `WorkspaceFileReadAt` reads it whole.
+    #[n(2)]
     NotText,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OpenedText {
+    #[n(1)]
     pub bytes: u64,
     /// A last one without a line ending included.
+    #[n(2)]
     pub lines: u32,
     /// Page `n` is lines `n * page_lines + 1` to `(n + 1) * page_lines`, numbered from 1, and the last page has what's
     /// left.
+    #[n(3)]
     pub page_lines: u32,
     /// As many pages as fit in one reply, with no line cut short, when the file is small enough. Otherwise none.
     #[serde(default)]
+    #[n(4)]
     pub pages: Vec<FilePage>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct FilePages {
+    #[n(1)]
     pub pages: Vec<FilePage>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct FilePage {
     /// From 0.
+    #[n(1)]
     pub index: u32,
+    #[n(2)]
     pub lines: Vec<PageLine>,
 }
 
 /// Without its line ending.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PageLine {
     /// Bytes that aren't UTF-8 are replaced.
+    #[n(1)]
     pub text: String,
     /// The whole line's bytes, when it's too long to be sent whole and `text` is its start, cut where a character
     /// ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub cut: Option<u64>,
 }
 
@@ -226,7 +268,6 @@ mod tests {
     use crate::attachment::{AttachmentBytes, MediaType};
     use crate::client::{ClientResponse, ErrorCode};
     use crate::model::FileVersion;
-    use crate::worker::WorkerResponse;
 
     #[test]
     fn a_read_of_part_of_a_file_gets_what_the_file_has_of_it() {
@@ -279,14 +320,10 @@ mod tests {
         let ignored = WorktreeFile { contents: contents.clone(), ignored: true };
 
         let client = crate::client::Reply::tagged(contents.clone());
-        let worker = crate::worker::Reply::tagged(contents.clone());
 
         assert_eq!(serde_json::to_string(&client).unwrap(), r#"{"result":"file_contents","kind":"too_big","bytes":9}"#);
-        assert_eq!(serde_json::to_string(&worker).unwrap(), r#"{"result":"file_contents","kind":"too_big","bytes":9}"#);
-        assert_eq!(crate::client::Reply::read(ClientResponse::FileContents(ignored.clone())), Ok(contents.clone()));
-        assert_eq!(crate::worker::Reply::read(WorkerResponse::FileContents(ignored)), Ok(contents));
+        assert_eq!(crate::client::Reply::read(ClientResponse::FileContents(ignored)), Ok(contents));
         assert!(<FileContents as crate::client::Reply>::read(ClientResponse::Ok).is_err());
-        assert!(<FileContents as crate::worker::Reply>::read(WorkerResponse::Ok).is_err());
     }
 
     fn any_contents() -> impl Strategy<Value = FileContents> {
@@ -316,7 +353,6 @@ mod tests {
 
             let sent = serde_json::to_string(&file).unwrap();
             let client = serde_json::to_string(&ClientResponse::FileContents(file.clone())).unwrap();
-            let worker = serde_json::to_string(&WorkerResponse::FileContents(file.clone())).unwrap();
 
             if !ignored {
                 prop_assert_eq!(&sent, &serde_json::to_string(&contents).unwrap());
@@ -324,9 +360,7 @@ mod tests {
             prop_assert_eq!(&serde_json::from_str::<WorktreeFile>(&sent).unwrap(), &file);
             prop_assert_eq!(serde_json::from_str::<FileContents>(&sent).unwrap(), contents);
             let read: ClientResponse = serde_json::from_str(&client).unwrap();
-            prop_assert_eq!(read, ClientResponse::FileContents(file.clone()));
-            let read: WorkerResponse = serde_json::from_str(&worker).unwrap();
-            prop_assert_eq!(read, WorkerResponse::FileContents(file));
+            prop_assert_eq!(read, ClientResponse::FileContents(file));
         }
     }
 }

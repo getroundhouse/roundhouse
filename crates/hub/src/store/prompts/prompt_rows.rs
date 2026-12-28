@@ -1,62 +1,68 @@
-use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId};
-use rusqlite::{Connection, params};
+use protocol::model::{PromptDrop, QueueOrigin, SessionId};
+use protocol::prompt::PromptFrom;
+use protocol::worker::sessions::PromptFailure;
+use rusqlite::Transaction;
 
-use super::super::follows::Judged;
-use super::super::starts::prompt_settled_on;
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
+use super::super::drafts::let_go;
+use super::super::proposals::take_back_answer_on;
+use super::super::starts::{StartEnded, prompt_ended_on};
+use super::super::{Judged, StoreError};
+use crate::scheduling::{Attempt, Disposition, Ending, PromptRecord};
 
-/// Notes how `body`, recorded at `at_ms`, changes the session's waiting prompts, in the transaction that records it,
-/// and returns them if it changed them. A prompt waits until a `PromptTaken` or `PromptDropped` names it, which ends
-/// the follow of the start it was sent for, if it was a start's, telling what that told.
-pub(in super::super) fn note_prompts(
-    conn: &Connection,
-    id: &SessionId,
-    (seq, at_ms): (Seq, i64),
-    body: &EventBody,
-) -> Result<(Option<Vec<Seq>>, Judged), StoreError> {
-    let settled = if let EventBody::PromptTaken { prompt } = body {
-        Some((*prompt, true))
-    } else if let EventBody::PromptDropped { prompt } = body {
-        Some((*prompt, false))
-    } else if matches!(body, EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }) {
-        None
-    } else {
-        return Ok((None, Judged::default()));
-    };
-    let json: String = conn.query_row("SELECT untaken FROM chats WHERE id = ?", [id.as_str()], OneValue::read)?;
-    let mut untaken: Vec<Seq> = serde_json::from_str(&json)?;
-    match settled {
-        None => untaken.push(seq),
-        Some((prompt, _)) if untaken.contains(&prompt) => untaken.retain(|waiting| *waiting != prompt),
-        // Settled already, as a prompt dropped with a lost worker and then taken by the agent after it.
-        Some(_) => return Ok((None, Judged::default())),
+/// Follows up a prompt that has just left the queue, once its disposition is written. `why` says why its agent never
+/// got it, if it didn't. One withdrawn while its delivery is unknown is followed up once that's known.
+///
+/// A chat's question isn't, since the prompt's entries in the log close and reopen it.
+pub(in super::super) fn settled_on(
+    tx: &Transaction<'_>,
+    chat: &SessionId,
+    prompt: &PromptRecord,
+    why: PromptDrop,
+    at_ms: i64,
+) -> Result<Judged, StoreError> {
+    let Some(ended) = ended(&prompt.disposition, why) else { return Ok(Judged::default()) };
+    // The person answers again only if the agent can't have the answer already.
+    let undelivered = matches!(ended, StartEnded::Dropped(why) if why != PromptDrop::Unconfirmed);
+    let mut judged = prompt_ended_on(tx, chat, &prompt.id, ended, at_ms)?;
+    if undelivered && let PromptFrom::ProposalResponse { proposal, revision, .. } = &prompt.from {
+        judged.proposals.push(take_back_answer_on(tx, proposal, *revision)?);
     }
-    conn.execute("UPDATE chats SET untaken = ? WHERE id = ?", params![serde_json::to_string(&untaken)?, id.as_str()])?;
-    let told = match settled {
-        Some((prompt, taken)) => prompt_settled_on(conn, id, prompt, taken, at_ms)?,
-        None => Judged::default(),
-    };
-    Ok((Some(untaken), told))
+    // A chat keeps its own files for its composer. Those another chat brought are copies. The log still shows the
+    // files of a prompt it has.
+    if undelivered && prompt.logged.is_none() && prompt.origin == QueueOrigin::Chat {
+        let mut let_go_of = Vec::new();
+        for file in &prompt.prompt.files {
+            if let_go(tx, chat, &file.id)? {
+                let_go_of.push(file.id.clone());
+            }
+        }
+        if !let_go_of.is_empty() {
+            judged.files.chats.push((chat.clone(), let_go_of));
+        }
+    }
+    Ok(judged)
 }
 
-impl Store {
-    /// Oldest first.
-    pub fn untaken_prompts(&self) -> Result<Vec<(SessionId, Vec<Seq>)>, StoreError> {
-        let conn = lock(&self.reader);
-        columns! {
-            struct UntakenColumns { id, untaken }
+fn ended(disposition: &Disposition, why: PromptDrop) -> Option<StartEnded> {
+    match disposition {
+        Disposition::Queued
+        | Disposition::Pending
+        | Disposition::Ended { how: Ending::Withdrawn(Attempt::Unknown) } => None,
+        Disposition::Delivered | Disposition::Ended { how: Ending::Withdrawn(Attempt::Accepted) } => {
+            Some(StartEnded::Taken)
         }
-        let c = UntakenColumns::at(0);
-        let mut statement =
-            conn.prepare(&format!("SELECT {} FROM chats WHERE untaken <> '[]'", UntakenColumns::LIST))?;
-        let rows = statement
-            .query_map([], |row| Ok((SessionId::from(row.at::<String>(c.id)?), row.at::<String>(c.untaken)?)))?;
-        let mut untaken = Vec::new();
-        for row in rows {
-            let (id, json) = row?;
-            untaken.push((id, serde_json::from_str(&json)?));
-        }
-        Ok(untaken)
+        Disposition::Ended {
+            how:
+                Ending::Failed(PromptFailure::Unconfirmed(_))
+                | Ending::Withdrawn(Attempt::Failed(PromptFailure::Unconfirmed(_))),
+        } => Some(StartEnded::Dropped(PromptDrop::Unconfirmed)),
+        Disposition::Ended {
+            how:
+                Ending::Removed
+                | Ending::Failed(PromptFailure::Rejected(_) | PromptFailure::Launch(_))
+                | Ending::Withdrawn(
+                    Attempt::NotDelivered | Attempt::Failed(PromptFailure::Rejected(_) | PromptFailure::Launch(_)),
+                ),
+        } => Some(StartEnded::Dropped(why)),
     }
 }

@@ -124,14 +124,13 @@ fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(c
     // The prompt's text shows in place of the editor once it closes.
     wait_until_catching_up(&mut ui);
     assert!(!ui.has(id("queued")), "the editor stays open");
-    assert_eq!(asked.count("session_change_queued"), 0, "nothing was asked");
+    assert_eq!(asked.count("ChatViews.edit"), 0, "nothing was asked");
     held.let_go();
     ui.wait("the pane to be back on the hub", |ui| !ui.off("send"));
     ui.press("enter");
 
     ui.wait("the editor to close", |ui| ui.has(id("queued")));
-    // It's asked on a separate thread, so the hub may not have it yet as the editor closes.
-    crate::support::wait_until("the hub to be asked for the change", || asked.count("session_change_queued") > 0);
-    let changed = asked.last("session_change_queued").expect("the change was asked");
-    assert_eq!(changed["text"], "say:kept while away", "what was typed while the hub was away");
+    ui.wait("what was typed while the hub was away", |ui| {
+        crate::queue::queued(ui)[0].prompt.text == "say:kept while away"
+    });
 }

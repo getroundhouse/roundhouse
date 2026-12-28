@@ -41,7 +41,7 @@ impl Provider for Fake {
         Ok(())
     }
 
-    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
+    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: &WorkerTicket) -> Result<(), ProviderError> {
         self.let_start_go.notified().await;
         Ok(())
     }

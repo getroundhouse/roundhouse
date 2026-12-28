@@ -49,6 +49,7 @@ mod steps;
 mod subagent_tab;
 mod tab;
 mod tab_keys;
+mod talking;
 mod terminals;
 #[cfg(test)]
 mod tests;

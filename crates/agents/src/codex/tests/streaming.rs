@@ -6,11 +6,12 @@ use protocol::prompt::Prompt;
 use protocol::tail::Tail;
 use serde_json::{Value, json};
 
+use super::handoff::script::heard;
 use super::harness::Harness;
 use super::script::{item, turn};
 use crate::codex::running::CodexProcess;
 use crate::testing::Asking;
-use crate::{AgentError, AgentOutput, AgentProcess};
+use crate::{AgentOutput, AgentProcess, ExecutionReport, HandoffOutcome};
 
 fn text(id: &str, words: &str) -> Value {
     json!({"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"first",
@@ -60,12 +61,10 @@ async fn a_prompt_during_the_final_answer_waits_for_the_whole_reply_then_starts_
     let (mut h, agent, mut tail) = writing(Some("final_answer")).await;
     let next = Prompt::new("A followed chat ended its turn");
 
-    let sent = agent.prompt(Seq::new(2), &next).await;
-
-    assert!(matches!(sent, Err(AgentError::AfterTheTurn)), "{sent:?}");
+    agent.prompt(Seq::new(2), &next).await.unwrap();
     agent.shared.rpc.write(&json!({"method":"test/finish"})).await.unwrap();
     let full = "Half a sentence and the rest.";
-    let mut recorded = false;
+    let (mut blocked, mut recorded) = (false, false);
     loop {
         match &h.next().await {
             AgentOutput::Delta(delta) => tail.apply(delta),
@@ -77,28 +76,25 @@ async fn a_prompt_during_the_final_answer_waits_for_the_whole_reply_then_starts_
                 recorded = true;
             }
             AgentOutput::Event { body: EventBody::TurnEnded { result, .. }, .. } => {
-                assert!(recorded);
+                assert!(blocked && recorded);
                 assert_eq!(result.as_deref(), Some(full));
                 break;
             }
-            AgentOutput::Event { body: EventBody::PromptTaken { .. } | EventBody::PromptDropped { .. }, .. } => {
-                panic!("the first turn settled the deferred prompt")
+            AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome }) if prompt.as_str() == "2" => {
+                assert_eq!(*outcome, HandoffOutcome::Blocked);
+                blocked = true;
             }
             AgentOutput::Event { .. }
             | AgentOutput::Retrying(_)
             | AgentOutput::Report(_)
+            | AgentOutput::Execution(_)
             | AgentOutput::Exited { .. } => {}
         }
     }
 
+    heard(&mut h.rx, "idle, ready").await;
     agent.prompt(Seq::new(2), &next).await.unwrap();
     assert_eq!(h.request("turn/start").await["params"]["input"][0]["text"], next.text);
-    loop {
-        if let AgentOutput::Event { body: EventBody::PromptTaken { prompt }, .. } = h.next().await {
-            assert_eq!(prompt, Seq::new(2));
-            break;
-        }
-    }
     agent.stop().await;
 }
 
@@ -121,17 +117,10 @@ async fn steering_during_commentary_or_unmarked_text_removes_the_unfinished_text
 
         agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
 
-        let mut taken = false;
         loop {
             match h.next().await {
                 AgentOutput::Delta(delta) => tail.apply(&delta),
-                AgentOutput::Event { body: EventBody::PromptTaken { prompt }, .. } => {
-                    assert_eq!(prompt, Seq::new(2));
-                    assert!(tail.is_empty(), "{tail:?}");
-                    taken = true;
-                }
                 AgentOutput::Event { body: body @ EventBody::Assistant { .. }, .. } => {
-                    assert!(taken);
                     assert_eq!(tail.messages[0].blocks[0].text, "New answer");
                     tail.on_agent_event(RunId::new(1), &body);
                     assert!(tail.is_empty(), "{tail:?}");
@@ -140,6 +129,7 @@ async fn steering_during_commentary_or_unmarked_text_removes_the_unfinished_text
                 AgentOutput::Event { .. }
                 | AgentOutput::Retrying(_)
                 | AgentOutput::Report(_)
+                | AgentOutput::Execution(_)
                 | AgentOutput::Exited { .. } => {}
             }
         }

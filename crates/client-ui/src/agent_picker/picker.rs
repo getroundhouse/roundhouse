@@ -15,7 +15,7 @@ use look::{
     ButtonKind, ControlSize, IconSize, IconSizing as _, InRegion as _, Lined as _, RowSize, Space, Type, Typeset as _,
 };
 use protocol::capability::settings::{Effort, ModelCatalog};
-use protocol::model::{AgentDescription, AgentKind, ModelName, SwitchBlock};
+use protocol::model::{AgentDescription, AgentKind, ModelName};
 
 use super::keys::{self, Column};
 use crate::{Picked, model_label};
@@ -120,13 +120,8 @@ impl AgentPicker {
         self
     }
 
-    pub fn availability(mut self, block: Option<SwitchBlock>, needs_login: &[AgentKind]) -> Self {
-        let blocked = block.map(|reason| match reason {
-            SwitchBlock::Turn => "Wait for this turn to finish before switching agents.",
-            SwitchBlock::Background => "Wait for background work to finish before switching agents.",
-            SwitchBlock::Queue => "Send or remove queued prompts before switching agents.",
-            SwitchBlock::Unavailable => "Wait until the chat is idle to switch agents.",
-        });
+    /// `blocked` says why the hub would refuse to switch agents now.
+    pub fn availability(mut self, blocked: Option<String>, needs_login: &[AgentKind]) -> Self {
         let mut reasons = Vec::new();
         for row in &mut self.agents {
             if let ChatChoice::Agent(kind) = row.choice {
@@ -137,7 +132,7 @@ impl AgentPicker {
                 }
             }
         }
-        self.reason = blocked.map(str::to_owned).or_else(|| (!reasons.is_empty()).then(|| reasons.join(" ")));
+        self.reason = blocked.or_else(|| (!reasons.is_empty()).then(|| reasons.join(" ")));
         self
     }
 

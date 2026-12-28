@@ -1,8 +1,7 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use rrpc::{Admission, Change, Context, Error, Feed, Result, Update, encode};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, advance, timeout};
 
 use crate::frame::{Frame, Start};
@@ -28,27 +27,40 @@ trait Store: Stock {}
 
 struct Scan {
     complete: oneshot::Sender<Result<(u64, u64)>>,
-    changed: Arc<Notify>,
+    changed: mpsc::Sender<u64>,
 }
 
 struct Counter(mpsc::Sender<Scan>);
 
 impl Counter {
-    fn scan<U: rrpc::Message>(&self, changed: Arc<Notify>) -> Feed<u64, U> {
+    fn scan(&self, changed: mpsc::Sender<u64>) -> impl Future<Output = Result<(u64, u64)>> + use<> {
         let (complete, result) = oneshot::channel();
         let scan = Scan { complete, changed };
         let scans = self.0.clone();
-        Feed::deferred(async move {
+        async move {
             scans.try_send(scan).unwrap();
             result.await.unwrap()
-        })
+        }
+    }
+}
+
+struct Counts {
+    changes: mpsc::Receiver<u64>,
+    through: u64,
+}
+
+impl rrpc::FeedSource<u64> for Counts {
+    async fn next(&mut self) -> Result<Change<u64>> {
+        let value = self.changes.recv().await.ok_or(Error::Disconnected)?;
+        self.through += 1;
+        Ok(Change::Value { value, through: self.through })
     }
 }
 
 impl Stock for Counter {
     fn inventory(&self, cx: Context) -> impl Future<Output = Result<Feed<u64, ()>>> {
         assert!(!cx.watching());
-        std::future::ready(Ok(self.scan(Arc::default())))
+        std::future::ready(Ok(Feed::deferred(self.scan(mpsc::channel(1).0))))
     }
 
     fn lookup(&self, cx: Context, id: u8) -> impl Future<Output = Result<Admission<Feed<u64, ()>, u8>>> {
@@ -58,13 +70,11 @@ impl Stock for Counter {
     }
 
     fn count(&self, _: Context) -> impl Future<Output = Result<Admission<Feed<u64, u64>, u8>>> {
-        let changed = Arc::new(Notify::new());
-        let feed = self.scan(changed.clone()).follow(move || {
-            let changed = changed.clone();
-            async move {
-                changed.notified().await;
-                Ok(Change::Value { value: 43, through: 8 })
-            }
+        let (sender, changes) = mpsc::channel(1);
+        let scan = self.scan(sender);
+        let feed = Feed::deferred_with(async move {
+            let (value, through) = scan.await?;
+            Ok((value, through, Counts { changes, through }))
         });
         std::future::ready(Ok(Admission::Accepted(feed)))
     }
@@ -125,7 +135,7 @@ async fn snapshots_and_watches_can_scan_past_registration_and_follow_after_the_l
 
     let mut opening = tokio::spawn(client.count().at_least(7).watch());
     let scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
-    scan.changed.notify_one();
+    scan.changed.try_send(43).unwrap();
     assert!(timeout(READ * 2, &mut opening).await.is_err());
     scan.complete.send(Ok((42, 7))).unwrap();
     let Admission::Accepted(mut watch) = opening.await.unwrap().unwrap() else { panic!() };
@@ -133,6 +143,11 @@ async fn snapshots_and_watches_can_scan_past_registration_and_follow_after_the_l
     assert!(watch.ready());
     assert!(matches!(timeout(OPEN, watch.next()).await, Ok(Ok(Update::Value(43)))));
     assert_eq!(watch.through(), 8);
+    scan.changed.try_send(44).unwrap();
+    assert!(matches!(timeout(OPEN, watch.next()).await, Ok(Ok(Update::Value(44)))));
+    assert_eq!(watch.through(), 9);
+    drop(watch);
+    timeout(OPEN, scan.changed.closed()).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,47 +1,25 @@
 use std::path::Path;
+use std::sync::Arc;
 
-use protocol::client::ApiError;
-use protocol::model::BranchName;
-use protocol::worker::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, RemoveWorkspace, RepoSource, WorkerFrame};
-use tokio::sync::mpsc;
-use tokio::task::AbortHandle;
+use protocol::worker::{ArchiveScript, RemoveWorkspace, RepoSource};
+use tokio::sync::watch;
 
-use crate::branch_watch::Whose;
 use crate::git::tests::{new_repo, prepare, run};
+use crate::serve::State;
 pub(super) use crate::serve::tests::config;
-use crate::serve::{Outgoing, Worker};
-
-pub(super) fn watch() -> AbortHandle {
-    tokio::spawn(std::future::pending::<()>()).abort_handle()
-}
-
-pub(super) async fn ends(watch: &AbortHandle, which: &str) {
-    let failure = format!("the watch {which} to be stopped");
-    waiting::task::wait(failure, || watch.is_finished()).await;
-}
-
-pub(super) async fn next_frame<T>(
-    frames: &mut mpsc::Receiver<Outgoing>,
-    wanted: impl Fn(&WorkerFrame) -> Option<T>,
-) -> T {
-    let found = async {
-        loop {
-            let frame = frames.recv().await.expect("the worker stopped sending").frame;
-            if let Some(found) = wanted(&frame) {
-                return found;
-            }
-        }
-    };
-    waiting::task::for_signal("matching worker frame", found).await
-}
 
 /// A worker for the workspace `alder`, whose own worktree is made, in a repository with an ignored `.env` in its main
 /// checkout.
 pub(super) struct Served {
-    pub(super) dir: tempfile::TempDir,
-    pub(super) worker: Worker,
+    _dir: tempfile::TempDir,
+    pub(super) state: Arc<State>,
     pub(super) source: RepoSource,
     pub(super) own: String,
+}
+
+/// With no hub connected.
+pub(super) fn state(config: crate::serve::Config) -> Arc<State> {
+    Arc::new(State::new(config, watch::channel(None).1))
 }
 
 pub(super) async fn served() -> Served {
@@ -50,45 +28,27 @@ pub(super) async fn served() -> Served {
     std::fs::write(repo.join(".gitignore"), "ignored/\n.env\n").unwrap();
     run(&repo, &["commit", "-qam", "ignore .env"]);
     std::fs::write(repo.join(".env"), "SECRET=1\n").unwrap();
-    let worker = Worker::new(config(dir.path()));
+    let state = state(config(dir.path()));
     let own = prepare(&dir.path().join("ws"), &repo, "alder", None).await.unwrap().path;
-    Served { worker, source: RepoSource::Checkout { path: repo.to_str().unwrap().to_string() }, own, dir }
+    Served { state, source: RepoSource::Checkout { path: repo.to_str().unwrap().to_string() }, own, _dir: dir }
 }
 
 impl Served {
+    /// Makes another worktree for the workspace, on `alder/try`.
     pub(super) fn child(&self) -> String {
         let children = Path::new(&self.own).with_file_name(".children");
-        children.join("alder").join("try").to_str().unwrap().to_string()
+        let path = children.join("alder").join("try").to_str().unwrap().to_string();
+        run(Path::new(&self.own), &["worktree", "add", "-q", "-b", "alder/try", &path]);
+        path
     }
 
-    pub(super) fn adding(&self) -> AddChildWorktree {
-        let on = ChildBranch::New { branch: BranchName::from("alder/try"), base: "HEAD".into() };
-        AddChildWorktree { source: self.source.clone(), own: self.own.clone(), path: self.child(), on }
+    pub(super) fn archiving(&self, script: Option<&str>) -> ArchiveScript {
+        let script = script.map(str::to_owned);
+        ArchiveScript { script, source: self.source.clone(), path: self.own.clone(), env: vec![] }
     }
 
     pub(super) fn removing(&self, path: &str, force: bool) -> RemoveWorkspace {
         let own = (path != self.own).then(|| self.own.clone());
         RemoveWorkspace { source: self.source.clone(), path: path.to_string(), force, own }
     }
-}
-
-pub(super) fn added(response: Result<ChildWorktreeAdded, ApiError>) -> ChildWorktreeAdded {
-    match response {
-        Ok(added) => added,
-        other => panic!("not made: {other:?}"),
-    }
-}
-
-pub(super) async fn committed(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str, whose: Whose) {
-    run(Path::new(worktree), &["commit", "-q", "--allow-empty", "-m", "more"]);
-    let tip = run(Path::new(worktree), &["rev-parse", "HEAD"]);
-    next_frame(frames, |frame| {
-        let branches = match (whose, frame) {
-            (Whose::Own, WorkerFrame::Branches { branches }) => branches,
-            (Whose::Child, WorkerFrame::ChildBranches { path, branches }) if path == worktree => branches,
-            _ => return None,
-        };
-        branches.checked_out().filter(|branch| branch.tip.as_str() == tip).map(drop)
-    })
-    .await;
 }

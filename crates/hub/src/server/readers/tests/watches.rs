@@ -9,10 +9,9 @@ use protocol::fixtures::events::{command, taken, text, user_prompt, within};
 use protocol::model::{Place, RunId, Seq};
 use rrpc::{Context, Delivery, Error, Source, Update};
 
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
+use crate::hub::tests::{hub_in, writing};
 use crate::server::rpc::Service;
-use crate::server::tests::{WAIT, application_session, revocable_service};
-use crate::session::{Item, Origin};
+use crate::server::tests::{WAIT, application_session, logs, revocable_service, the_chat, writes};
 use crate::store::tests::hold_reader;
 
 pub(super) fn document() -> Document {
@@ -97,7 +96,7 @@ pub(super) async fn open(service: &Service, window: Window, minimum: Option<u64>
 }
 
 pub(super) async fn next(source: &mut Source) -> Delta {
-    let Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, source()).await.unwrap().unwrap() else {
+    let Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap() else {
         panic!()
     };
     let delta: Delta = rrpc::decode(&bytes).unwrap();
@@ -125,7 +124,7 @@ async fn a_reopened_watch_discards_an_obsolete_read_and_ends_on_revocation() {
     assert_eq!(next(&mut source).await.window, Window::LATEST);
     assert_eq!(request(&service, old.reader, anchor(1), 1).await, Err(Error::Expired));
 
-    let mut pending = source();
+    let mut pending = source.next();
     let mut cx = std::task::Context::from_waker(Waker::noop());
     assert!(pending.as_mut().poll(&mut cx).is_pending());
     request(&service, fresh.reader, anchor(1), 1).await.unwrap();
@@ -140,7 +139,7 @@ async fn a_reopened_watch_discards_an_obsolete_read_and_ends_on_revocation() {
     assert_eq!((delta.window, delta.generation), (anchor(2), 2));
     assert!(matches!(delta.change, Change::Replace { .. }));
 
-    let mut idle = source();
+    let mut idle = source.next();
     assert!(idle.as_mut().poll(&mut cx).is_pending());
     revoke.send_replace(true);
     assert!(matches!(idle.as_mut().poll(&mut cx), Poll::Ready(Err(Error::Unauthorized))));
@@ -154,19 +153,17 @@ async fn continuous_writing_shares_deliveries_with_history() {
     let events: Vec<_> = (1..=INITIAL_ITEMS).map(|n| (i64::from(n), text(&n.to_string(), "earlier"))).collect();
     hub.store().seed_events(&document().chat, &events).unwrap();
     let run = RunId::new(1);
-    let session = carried_on(&hub, &stand_in_worker(&hub), run);
+    let chat = the_chat(&hub).await;
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &client);
-    session.send_item(Item::Tail { run, tail: writing(run, "now") }).await;
-    flushed(&session).await;
+    writes(&chat, writing(run, "now"));
     let (opening, mut source) = open(&service, Window::LATEST, None).await;
     assert_eq!(opening.writing.unwrap().tail, writing(run, "now"));
 
     let mut saved = 0;
     for n in 0..INITIAL_ITEMS {
         let tail = writing(run, &format!("now {n}"));
-        session.send_item(Item::Tail { run, tail: tail.clone() }).await;
-        flushed(&session).await;
+        writes(&chat, tail.clone());
         let delta = next(&mut source).await;
         let (count, current, complete) = match delta.change {
             Change::Writing(current) => {
@@ -210,10 +207,10 @@ async fn short_saves_move_waiting_prompts_without_resending_their_bodies() {
     assert_eq!(newest[0].order.id.seq, prompt);
     let capacity = usize::try_from(INITIAL_ITEMS).unwrap();
     assert_eq!(filled(&mut source).await, capacity);
-    let live = hub.live_session(&document().chat).await.unwrap();
+    let chat = the_chat(&hub).await;
 
     for n in 0..8 {
-        let (event, _) = live.record(Origin::Hub, text(&format!("new-{n}"), "saved"), None).await.unwrap();
+        let event = logs(&chat, text(&format!("new-{n}"), "saved")).await;
         let delta = next(&mut source).await;
         assert_eq!(delta.through, event.seq);
         let Change::Patch { order, changed, complete: true, .. } = delta.change else { panic!() };
@@ -230,7 +227,7 @@ async fn short_saves_move_waiting_prompts_without_resending_their_bodies() {
         assert_eq!(order, [queued[0]]);
         assert!(changed.is_empty());
     }
-    live.record(Origin::Hub, taken(prompt), None).await.unwrap();
+    logs(&chat, taken(prompt)).await;
     let Change::Patch { order, changed, complete: true, .. } = next(&mut source).await.change else { panic!() };
     assert_eq!(order.len(), capacity);
     assert_eq!(changed.len(), 1);
@@ -255,8 +252,7 @@ async fn a_reader_at_one_call_hears_its_group_grow() {
     };
     assert_eq!(groups, [group(3, 3)]);
 
-    let live = hub.live_session(&document().chat).await.unwrap();
-    live.record(Origin::Hub, call(4), None).await.unwrap();
+    logs(&the_chat(&hub).await, call(4)).await;
     let Change::Patch { order, changed, groups, .. } = next(&mut anchored).await.change else { panic!() };
     assert_eq!((order, changed, groups), (vec![at], vec![], vec![group(4, 4)]));
 }
@@ -285,24 +281,21 @@ async fn a_reader_away_from_the_end_hears_status_but_skips_other_writing_and_hid
     let hub = hub_in(dir.path());
     hub.store().seed_events(&document().chat, &[(1, text("first", "first"))]).unwrap();
     let run = RunId::new(1);
-    let session = carried_on(&hub, &stand_in_worker(&hub), run);
+    let chat = the_chat(&hub).await;
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &client);
     let (_, mut source) = open(&service, anchor(1), None).await;
     assert!(matches!(next(&mut source).await.change, Change::Replace { .. }));
 
-    session.send_item(Item::Tail { run, tail: writing(run, "away") }).await;
-    flushed(&session).await;
-    let (hidden, _) = session.record(Origin::Hub, within("child", text("child", "elsewhere")), None).await.unwrap();
-    let change = tokio::time::timeout(WAIT, source()).await.unwrap().unwrap();
+    writes(&chat, writing(run, "away"));
+    let hidden = logs(&chat, within("child", text("child", "elsewhere"))).await;
+    let change = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap();
     assert!(matches!(change,Delivery::Progress(seq) if seq == hidden.seq.get()));
 
     let retrying = Retrying { run: Some(run), attempt: 2, of: None, status: None, delay_ms: None };
-    session.send_item(Item::Retrying { run, retrying }).await;
-    flushed(&session).await;
+    writes(&chat, Tail { retrying: Some(retrying), ..writing(run, "away") });
     let Change::Writing(Some(writing)) = next(&mut source).await.change else { panic!() };
     assert_eq!(writing.tail, Tail { retrying: Some(retrying), ..Tail::default() });
-    session.send_item(Item::Tail { run, tail: Tail::default() }).await;
-    flushed(&session).await;
+    writes(&chat, Tail::default());
     assert_eq!(next(&mut source).await.change, Change::Writing(None));
 }

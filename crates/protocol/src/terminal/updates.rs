@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerminalExit {
     /// What it exited with. `None` when a signal ended it, or when how it ended isn't known, as when its worker went.
+    #[n(1)]
     pub code: Option<i32>,
 }
 

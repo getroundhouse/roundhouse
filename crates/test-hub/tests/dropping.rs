@@ -12,9 +12,9 @@ use protocol::client::subscriptions::Subject;
 use protocol::client::titles::RenameOutcome;
 use protocol::model::SessionStatus;
 use protocol::terminal::TerminalSize;
-use protocol::worker::WorkerRequest;
 use test_hub::{
-    GithubAnswer, GithubScript, TestHub, ToolServerGate, ToolServerScript, live_tasks, rename_chat, rename_workspace,
+    BuildAsked, GithubAnswer, GithubScript, TestHub, ToolServerGate, ToolServerScript, live_tasks, rename_chat,
+    rename_workspace,
 };
 
 const ROUNDS: usize = 7;
@@ -24,10 +24,10 @@ const ROUNDS: usize = 7;
 enum Stage {
     /// Its worker may or may not have started.
     Prompted,
-    /// Its worker hasn't answered the hub's hello.
+    /// Its worker hasn't said which build it is, the first thing the hub asks.
     Greeting,
     /// As [`Stage::Greeting`], with only the chat starting the worker, so the start is dropped with the chat partway
-    /// through the hello.
+    /// through.
     ChatGreeting,
     /// Its turn waits on a gate, a client follows the chat, the workspace's changes and a terminal, and the wire holds
     /// a reply and a request back.
@@ -68,15 +68,14 @@ fn busy_hub(stage: Stage) -> Busy {
         assert_eq!(client.send(rename_workspace(&workspace, "elm")).wait(), Ok(RenameOutcome::Renamed));
         assert_eq!(client.send(rename_chat(&chat, "wait")).wait(), Ok(RenameOutcome::Renamed));
     }
-    let greeting = matches!(stage, Stage::Greeting | Stage::ChatGreeting)
-        .then(|| hub.hold_worker(|request| matches!(request, WorkerRequest::Hello(_))));
+    let greeting = matches!(stage, Stage::Greeting | Stage::ChatGreeting).then(|| hub.hold_worker().of::<BuildAsked>());
     client.session_prompt(&chat, "wait", None).unwrap();
     let mut held: Vec<Box<dyn Any>> = vec![Box::new(client), Box::new(following), Box::new(asked)];
     match stage {
         Stage::Prompted => {}
         Stage::Greeting | Stage::ChatGreeting => {
             let greeting = greeting.unwrap();
-            waiting::thread::wait("the worker's hello to be held", || greeting.runs() > 0);
+            waiting::thread::wait("the worker's first answer to be held", || greeting.runs() > 0);
             return Busy { hub, github, worker: Some(Box::new(greeting)), held };
         }
         Stage::AtWork => {
@@ -92,7 +91,8 @@ fn busy_hub(stage: Stage) -> Busy {
                 held.push(Box::new(held_client(&hub, subject)));
             }
             // Both connect before a reply is held, since the hub's reply to a client's hello would be held too.
-            let (asking, listing) = (hub.connect("held").unwrap(), hub.connect("held").unwrap());
+            let connect = || hub.connector()(&"held".into()).unwrap();
+            let (asking, listing) = (connect(), connect());
             let request = hub.wire().hold(|asked| matches!(asked, ClientRequest::WorkspaceFiles(_)));
             held.push(Box::new(std::thread::spawn(move || listing.workspace_files(&"w".into()).is_err())));
             waiting::thread::wait("a request to be held", || request.held() > 0);
@@ -142,9 +142,13 @@ fn dropping_a_hub_ends_every_task_it_started_and_frees_github_s_port() {
                 )),
             });
             waiting::thread::wait("GitHub's port to be free", || TcpListener::bind(github).is_ok());
-            // With it go the threads it started, such as the one that writes its cache file.
-            waiting::thread::wait("nothing to hold the hub", || gone.strong_count() == 0);
+            // A client in this process shares the hub it calls.
             drop(held);
+            // With it go the threads it started, such as the one that writes its cache file.
+            waiting::thread::wait_ok(|| match gone.strong_count() {
+                0 => Ok(()),
+                held => Err(format!("{held} hold a hub {stage:?} in round {round}")),
+            });
         }
     }
 }

@@ -119,7 +119,7 @@ fn a_speed_change_alone_is_durable_and_can_be_cleared() {
     let initial = store.get_session(&id).unwrap().session;
     let speed = Speed::from("priority".to_owned());
     let set = Settings { speed: Some(speed.clone()), ..Settings::default() };
-    store.set_session_settings(&id, &set, None).unwrap();
+    store.configures(&id, &set).unwrap();
     drop(store);
     let reopened = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
     let chat = reopened.get_session(&id).unwrap().session;
@@ -127,6 +127,6 @@ fn a_speed_change_alone_is_durable_and_can_be_cleared() {
     assert_eq!(ModelSelection::execution(&chat).speed, speed);
     assert_eq!(chat.composer_selection().speed, speed);
     let clear = Settings { speed: Some(Speed::Standard), ..Settings::default() };
-    reopened.set_session_settings(&id, &clear, None).unwrap();
+    reopened.configures(&id, &clear).unwrap();
     assert_eq!(reopened.get_session(&id).unwrap().session.speed, Speed::Standard);
 }

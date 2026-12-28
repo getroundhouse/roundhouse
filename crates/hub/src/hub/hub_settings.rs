@@ -18,8 +18,6 @@ impl Hub {
         let settings = &saved.settings;
         self.awake.want(settings.keep_awake);
         self.updates.configure(saved);
-        let allows = settings.allow_asked_in_full_access == Some(true);
-        self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
@@ -50,10 +48,6 @@ impl Hub {
             | Switch::LocalProjectGithub
             | Switch::UsageCreditModels => true,
         }
-    }
-
-    pub(crate) fn allows_asked_in_full_access(&self) -> bool {
-        self.allows_asked_in_full_access.load(Ordering::Relaxed)
     }
 
     /// Turning it off refuses a running agent's next use of an app, since each is asked first.

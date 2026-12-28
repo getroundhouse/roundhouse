@@ -215,6 +215,7 @@ impl HintCollector {
             | Body::Notice { .. }
             | Body::PromptTaken { .. }
             | Body::PromptDropped { .. }
+            | Body::PromptUnconfirmed { .. }
             | Body::AgentStarted { .. }
             | Body::AgentInit { .. }
             | Body::AgentState { .. }

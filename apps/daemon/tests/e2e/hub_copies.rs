@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use process::testing::Shipped;
@@ -10,9 +10,10 @@ use protocol::paths::{DaemonFiles, Paths};
 
 #[cfg(target_os = "macos")]
 use crate::finding_a_hub::command_line;
+use crate::support::TestDaemon;
 #[cfg(target_os = "macos")]
 use crate::support::wait_for_turn_end;
-use crate::support::{TestDaemon, wait_until};
+use crate::worker_launching::Local;
 
 /// Every update leaves a copy behind, so a client that starts a hub removes those nothing runs from, once they're old
 /// enough. A worker that outlived the hub of its build runs from that build's copy, which stays.
@@ -37,8 +38,7 @@ fn starting_a_hub_removes_the_copies_nothing_runs_from_but_not_a_worker_s() {
         File::create(&copy).unwrap();
         set_age(&copy, ago);
     }
-    let state_dir = daemon.path("old-worker");
-    let worker = crate::attaching::start_listening(&active.worker(), &daemon.path("workspaces"), &state_dir);
+    let worker = daemon.runtime().block_on(worker_from(active.worker()));
     let mut launcher = daemon.daemon_at(shipped.whole());
     launcher.build = Some(build(4));
 
@@ -46,9 +46,9 @@ fn starting_a_hub_removes_the_copies_nothing_runs_from_but_not_a_worker_s() {
     let started = local_hub::connect_or_start(daemon.runtime(), &paths, &launcher, "test");
     drop(hub);
     // The old worker still needs its executable each time Git asks for credentials.
-    let helper = daemon.env.command(active.worker()).arg("git-credential").arg(&state_dir).arg("erase").output();
-    process::signal_group(worker.pid, process::Signal::Kill);
-    wait_until("the worker to go", || !worker.is_running());
+    let state_dir = worker.in_instance("");
+    let helper = daemon.env.command(active.worker()).arg("git-credential").arg(state_dir).arg("erase").output();
+    drop(worker);
 
     started.unwrap();
     assert!(helper.unwrap().status.success());
@@ -103,8 +103,7 @@ fn starting_a_hub_removes_the_bundles_nothing_runs_from_but_not_a_worker_s() {
         File::create(unused.whole().join("Contents").join("Info.plist")).unwrap();
         set_age(&unused.program(), ago);
     }
-    let state_dir = daemon.path("old-worker");
-    let worker = crate::attaching::start_listening(&active.worker(), &daemon.path("workspaces"), &state_dir);
+    let worker = daemon.runtime().block_on(worker_from(active.worker()));
     let mut launcher = daemon.daemon_at(shipped.whole());
     launcher.build = Some(build(4));
 
@@ -112,15 +111,23 @@ fn starting_a_hub_removes_the_bundles_nothing_runs_from_but_not_a_worker_s() {
     let started = local_hub::connect_or_start(daemon.runtime(), &paths, &launcher, "test");
     drop(hub);
     // The old worker still needs its executable each time Git asks for credentials.
-    let helper = daemon.env.command(active.worker()).arg("git-credential").arg(&state_dir).arg("erase").output();
-    process::signal_group(worker.pid, process::Signal::Kill);
-    wait_until("the worker to go", || !worker.is_running());
+    let state_dir = worker.in_instance("");
+    let helper = daemon.env.command(active.worker()).arg("git-credential").arg(state_dir).arg("erase").output();
+    drop(worker);
 
     started.unwrap();
     assert!(helper.unwrap().status.success());
     let left: Vec<_> = (1..=4).map(|number| copy(number).whole().exists()).collect();
     assert_eq!(left, [true, false, true, true], "the bundles of builds 1 to 4");
     assert!(!copy(2).whole().parent().unwrap().exists(), "build 2's directory was left with nothing in it");
+}
+
+/// A worker that has claimed its instance and dials a hub that never answers, as one whose hub has gone does.
+async fn worker_from(program: PathBuf) -> Local {
+    let worker = Local::new(|_| program).await;
+    worker.start().await.unwrap();
+    worker.claimed().await;
+    worker
 }
 
 /// Stops a detached hub `connect_or_start` started, even if an assertion fails.

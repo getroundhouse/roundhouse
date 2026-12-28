@@ -8,15 +8,15 @@ use serde_json::{Map, Value, json};
 use super::roundhouse::Tool;
 use super::{Caller, Code, RpcError, instructions, pull_request, pull_requests, review, roundhouse, wait};
 use crate::hub::Hub;
-use crate::worker_link::WorkerLink;
+use crate::scheduling::RunCaller;
 
-pub(in super::super) async fn answer(
+pub(in crate::hub) async fn answer(
     hub: &Arc<Hub>,
-    link: &WorkerLink,
     session: &Session,
+    from: RunCaller,
     ForwardMcp { headers, body, key, question_run }: ForwardMcp,
 ) -> Response {
-    let caller = Caller { hub, session, link, key };
+    let caller = Caller { hub, session, from, key };
     serve(&caller, &headers, body.as_bytes(), question_run).await.into()
 }
 

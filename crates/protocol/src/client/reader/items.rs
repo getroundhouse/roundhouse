@@ -51,6 +51,9 @@ pub struct Item {
     /// For a failed request read with the chat's diagnostics, unless its run's events don't say.
     #[n(19)]
     pub login: Option<LoginExpiry>,
+    /// On a prompt the agent may or may not have and on the question it answers.
+    #[n(20)]
+    pub unconfirmed: Option<Unconfirmed>,
 }
 
 impl Item {
@@ -75,6 +78,7 @@ impl Item {
             interaction: crate::model::InteractionMode::Typing,
             said_in: None,
             login: None,
+            unconfirmed: None,
         }
     }
 }
@@ -82,8 +86,8 @@ impl Item {
 #[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
-    /// Neither a prompt nor a question with an answer. A hub from before client protocol 8 can also say it of a prompt
-    /// its agent took.
+    /// Delivery doesn't apply, or the prompt or its question has [unconfirmed delivery](Item::unconfirmed).
+    /// A hub from before client protocol 8 can also say this of a prompt its agent took.
     #[n(1)]
     Unreported,
     /// The agent has yet to take or drop it.
@@ -93,6 +97,14 @@ pub enum Delivery {
     Taken(#[n(1)] Seq),
     #[n(4)]
     Dropped(#[n(1)] Seq),
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unconfirmed {
+    /// By Stop, while the prompt was on its way.
+    #[n(1)]
+    pub withdrawn: bool,
 }
 
 #[rrpc::message]

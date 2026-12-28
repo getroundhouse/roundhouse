@@ -1,8 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::{FollowUntil, QueuedCompaction, QueuedPrompt};
-use crate::prompt::{Prompt, PromptFrom};
+use crate::model::FollowUntil;
 
 #[test]
 fn an_agent_with_only_waits_in_the_background_isnt_counted_as_running() {
@@ -60,42 +59,16 @@ fn a_chat_has_work_going_on_while_its_agent_works_or_it_follows_something() {
 #[test]
 fn each_status_is_in_the_groups_that_say_what_its_agent_is_doing() {
     use SessionStatus::{Background, Idle, Interrupted, Running, Unknown, WaitingApproval};
-    let groups = |status: SessionStatus| {
-        [status.in_turn(), status.is_active(), status.is_working(), status.between_turns(), status.is_done()]
-    };
+    let groups =
+        |status: SessionStatus| [status.in_turn(), status.is_active(), status.is_working(), status.between_turns()];
 
-    // In a turn, active, working, between turns, done.
-    assert_eq!(groups(Idle), [false, false, false, true, true]);
-    assert_eq!(groups(Running), [true, true, true, false, false]);
-    assert_eq!(groups(WaitingApproval), [true, true, false, false, false]);
-    assert_eq!(groups(Interrupted), [false, false, false, false, true]);
-    assert_eq!(groups(Background), [false, true, false, true, false]);
-    assert_eq!(groups(Unknown), [false; 5]);
-}
-
-#[test]
-fn a_compaction_waits_for_the_turn_and_every_prompt_to_be_taken_and_needs_a_conversation() {
-    use AskingToCompact::{AfterTheTurn, NothingToCompact, Now, QueuedAlready};
-    let says = |status, untaken: &[Seq], agent_opened| Session {
-        untaken: Some(untaken.to_vec()),
-        agent_opened: Some(agent_opened),
-        ..session(status)
-    };
-    assert_eq!(says("idle", &[], true).asking_to_compact(), Now);
-    assert_eq!(says("running", &[], true).asking_to_compact(), AfterTheTurn);
-    assert_eq!(says("idle", &[Seq::new(5)], true).asking_to_compact(), AfterTheTurn, "a prompt on its way");
-    assert_eq!(says("idle", &[], false).asking_to_compact(), NothingToCompact);
-    assert_eq!(session("running").asking_to_compact(), AfterTheTurn, "a record that doesn't say still says when");
-    assert_eq!(session("idle").asking_to_compact(), Now, "and is asked otherwise");
-    let compaction = QueuedPrompt {
-        intent: None,
-        client_msg_id: "c".into(),
-        prompt: Prompt::new("/compact"),
-        from: PromptFrom::Person,
-        compaction: Some(QueuedCompaction { keeping: None }),
-    };
-    let queued = Session { queued: vec![compaction], ..says("running", &[], true) };
-    assert_eq!(queued.asking_to_compact(), QueuedAlready);
+    // In a turn, active, working, between turns.
+    assert_eq!(groups(Idle), [false, false, false, true]);
+    assert_eq!(groups(Running), [true, true, true, false]);
+    assert_eq!(groups(WaitingApproval), [true, true, false, false]);
+    assert_eq!(groups(Interrupted), [false; 4]);
+    assert_eq!(groups(Background), [false, true, false, true]);
+    assert_eq!(groups(Unknown), [false; 4]);
 }
 
 #[test]
@@ -140,26 +113,4 @@ fn the_chat_last_worked_in_is_the_one_last_sent_something_or_of_two_at_once_the_
     let at_once = [chat("made-first", 3, Some(5)), chat("made-last", 5, None)];
     assert_eq!(Session::last_worked_in(&at_once).map(|c| &c.id), Some(&at_once[1].id));
     assert!(Session::last_worked_in(&[]).is_none());
-}
-
-#[test]
-fn switching_requires_all_work_to_have_stopped_even_after_an_interruption() {
-    use SwitchBlock::{Background, Queue, Turn, Unavailable};
-
-    for status in ["idle", "interrupted"] {
-        let chat = session(status);
-        assert_eq!(chat.switch_block(), None);
-        let approval = OpenApproval { seq: Seq::FIRST, approval_id: "a".into() };
-        assert_eq!(Session { open_approvals: vec![approval], ..chat.clone() }.switch_block(), Some(Turn));
-        let follow = crate::fixtures::pull_request_wait("f");
-        assert_eq!(Session { follows: vec![follow], ..chat.clone() }.switch_block(), Some(Background));
-        let task = AgentTask::new("t", TaskKind::Command);
-        assert_eq!(Session { background_tasks: vec![task], ..chat.clone() }.switch_block(), Some(Background));
-        assert_eq!(Session { untaken: Some(vec![Seq::FIRST]), ..chat.clone() }.switch_block(), Some(Queue));
-        assert_eq!(Session { closed_at_ms: Some(1), ..chat }.switch_block(), Some(Unavailable));
-    }
-    assert_eq!(session("running").switch_block(), Some(Turn));
-    assert_eq!(session("waiting_approval").switch_block(), Some(Turn));
-    assert_eq!(session("background").switch_block(), Some(Background));
-    assert_eq!(session("unknown").switch_block(), Some(Unavailable));
 }

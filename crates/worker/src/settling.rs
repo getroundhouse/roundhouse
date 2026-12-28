@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use notify::event::{AccessKind, AccessMode};
 use notify::{Event, EventKind};
-use tokio::sync::{Notify, watch};
+use tokio::sync::Notify;
 
 #[derive(Debug)]
 pub(crate) enum Told<'a> {
@@ -44,24 +44,16 @@ pub(crate) struct Settling {
     pub(crate) at_least_every: Duration,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Woke {
-    Heard,
-    Due,
-    Stopping,
-}
-
 impl Settling {
     /// `wake` holds one telling while nothing waits, so what was heard while the watch was reading wakes this at once.
     #[expect(
         clippy::disallowed_methods,
         reason = "a watch reads at least every `at_least_every`, and once what it heard has been quiet for `quiet`"
     )]
-    pub(crate) async fn wait(&self, wake: &Notify, stopping: &mut watch::Receiver<bool>) -> Woke {
+    pub(crate) async fn wait(&self, wake: &Notify) {
         tokio::select! {
             () = wake.notified() => {}
-            () = tokio::time::sleep(self.at_least_every) => return Woke::Due,
-            _ = stopping.wait_for(|stopping| *stopping) => return Woke::Stopping,
+            () = tokio::time::sleep(self.at_least_every) => return,
         }
         let at_most = async {
             match self.at_most {
@@ -72,10 +64,9 @@ impl Settling {
         tokio::pin!(at_most);
         loop {
             tokio::select! {
-                () = wake.notified() => {}
-                () = tokio::time::sleep(self.quiet) => return Woke::Heard,
-                () = &mut at_most => return Woke::Heard,
-                _ = stopping.wait_for(|stopping| *stopping) => return Woke::Stopping,
+            () = wake.notified() => {}
+            () = tokio::time::sleep(self.quiet) => return,
+            () = &mut at_most => return,
             }
         }
     }
@@ -118,9 +109,8 @@ mod tests {
         at_least_every: Duration::from_mins(5),
     };
 
-    async fn waited(settling: Settling, every: Duration, for_: Duration) -> (Woke, Duration) {
+    async fn waited(settling: Settling, every: Duration, for_: Duration) -> Duration {
         let wake = Arc::new(Notify::new());
-        let (_stop, mut stopping) = watch::channel(false);
         let telling = wake.clone();
         let tells = tokio::spawn(async move {
             let started = tokio::time::Instant::now();
@@ -132,9 +122,9 @@ mod tests {
         });
         tokio::task::yield_now().await;
         let started = tokio::time::Instant::now();
-        let returned = settling.wait(&wake, &mut stopping).await;
+        settling.wait(&wake).await;
         tells.abort();
-        (returned, started.elapsed())
+        started.elapsed()
     }
 
     /// A watch with no `at_most` waits for the writes to stop.
@@ -145,21 +135,18 @@ mod tests {
         let patient = Settling { at_most: None, ..SETTLING };
         let long = waited(patient, Duration::from_millis(10), Duration::from_secs(3)).await;
 
-        assert_eq!(quick.0, Woke::Heard);
-        assert!((Duration::from_millis(100)..Duration::from_millis(200)).contains(&quick.1), "{:?}", quick.1);
-        assert_eq!(endless, (Woke::Heard, Duration::from_secs(1)));
-        assert_eq!(long.0, Woke::Heard);
-        assert!(long.1 > Duration::from_secs(3), "{:?}", long.1);
+        assert!((Duration::from_millis(100)..Duration::from_millis(200)).contains(&quick), "{quick:?}");
+        assert_eq!(endless, Duration::from_secs(1));
+        assert!(long > Duration::from_secs(3), "{long:?}");
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_watch_that_hears_nothing_reads_every_few_minutes() {
         let wake = Notify::new();
-        let (_stop, mut stopping) = watch::channel(false);
         let started = tokio::time::Instant::now();
 
-        let returned = SETTLING.wait(&wake, &mut stopping).await;
+        SETTLING.wait(&wake).await;
 
-        assert_eq!((returned, started.elapsed()), (Woke::Due, Duration::from_mins(5)));
+        assert_eq!(started.elapsed(), Duration::from_mins(5));
     }
 }

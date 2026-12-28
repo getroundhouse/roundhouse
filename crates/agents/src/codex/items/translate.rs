@@ -31,7 +31,7 @@ impl Reader<'_> {
             }
         }
         match item {
-            Item::UserMessage {} => self.user_message(completed, params, raw).await,
+            Item::UserMessage {} => self.user_message(completed, params).await,
             Item::AgentMessage { id, text } => self.reply(id, text, params, completed, raw).await,
             Item::Plan { id, text } => self.plan(id, text, params, completed, raw).await,
             Item::Reasoning { id, summary } => {
@@ -79,7 +79,8 @@ impl Reader<'_> {
         Ok(())
     }
 
-    async fn user_message(&self, completed: bool, params: &Value, raw: String) {
+    /// Its line isn't kept, since Codex echoes the whole prompt and any short file in it.
+    async fn user_message(&self, completed: bool, params: &Value) {
         if !completed {
             return;
         }
@@ -89,12 +90,7 @@ impl Reader<'_> {
         if self.scope.parent.is_some() {
             return;
         }
-        let pending = self.shared.state.lock().untaken.pop_front();
-        if let Some(pending) = pending {
-            // Codex echoes the whole prompt. Keeping that line would copy the file into the hub's log.
-            let raw = (!pending.may_inline_text).then_some(raw);
-            self.shared.run.event(EventBody::PromptTaken { prompt: pending.seq }, raw).await;
-        }
+        crate::codex::handoff::echoed(self.shared, params).await;
     }
 
     async fn other(&self, value: &Value, raw: String) {

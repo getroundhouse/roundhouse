@@ -58,7 +58,7 @@ impl Transcript {
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {
         self.session.read(|log| {
             let item = log.row(row)?.first()?;
-            matches!(item.body, Body::UserPrompt { .. }).then(|| item.delivery.into())
+            matches!(item.body, Body::UserPrompt { .. }).then(|| item.into())
         })
     }
 

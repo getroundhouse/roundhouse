@@ -38,6 +38,7 @@ async fn collect_until_idle(h: &mut Harness) -> (Vec<EventBody>, Vec<Value>, usi
             AgentOutput::Event { body: EventBody::AgentInit { .. }, .. }
             | AgentOutput::Delta(_)
             | AgentOutput::Retrying(_)
+            | AgentOutput::Execution(_)
             | AgentOutput::Exited { .. } => {}
             AgentOutput::Event { body, .. } => {
                 let idle = matches!(body, EventBody::AgentState { state: AgentRunState::Idle });
@@ -218,7 +219,6 @@ async fn compact_refuses_keeping_and_mid_turn_and_cancels_cleanly() {
 
     let asked = Seq::new(5);
     agent.compact(asked, None).await.unwrap();
-    assert!(agent.prompt(Seq::new(6), &Prompt::new("interrupt")).await.is_err(), "cannot prompt while compacting");
     agent.cancel().await.unwrap();
     let (events, _, _) = collect_until_idle(&mut h).await;
     agent.stop().await;

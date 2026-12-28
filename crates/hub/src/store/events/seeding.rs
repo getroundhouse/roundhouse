@@ -1,18 +1,47 @@
 use std::collections::HashMap;
 
 use protocol::event::{AgentTask, EventBody, SessionEvent};
+#[cfg(test)]
+use protocol::model::RunId;
 use protocol::model::{InteractionMode, Place, Seq, SessionId, SubagentId};
+#[cfg(test)]
+use protocol::worker::sessions::Said;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
-use super::super::prompts::note_prompts;
 use super::super::sent::note_sent;
 use super::super::subagents::note_subagents;
+#[cfg(test)]
+use super::super::{Appended, Schedule};
 use super::super::{OneValue, Store, StoreError, lock, place_column, seq_column, seq_of};
 use super::recording::{clear_decision_draft, interaction_column, interaction_of, last_place};
+#[cfg(test)]
+use super::{insert_said, insert_scheduled};
+
+#[cfg(test)]
+pub(super) const RAW: &str = "hidden private raw🌱";
 
 impl Store {
+    /// Logs `body` in one commit, as the chat's task would. What a `run` says has [`RAW`] beside it.
+    #[cfg(test)]
+    pub(crate) fn append(
+        &self,
+        chat: &SessionId,
+        run: Option<RunId>,
+        body: &EventBody,
+    ) -> Result<Appended, StoreError> {
+        let mut schedule = Schedule::new(chat.clone());
+        schedule.change(self, |tx, chat, now, _| match run {
+            Some(run) => {
+                let said = Said { body: body.clone(), timing: None, raw: Some(RAW.into()), files: Vec::new() };
+                insert_said(tx, chat, now, run, body, &said)
+            }
+            None => insert_scheduled(tx, chat, now, None, body, None),
+        })?;
+        Ok(schedule.take_committed().and_then(|mut committed| committed.events.pop()).expect("it was logged"))
+    }
+
     /// Appends deterministic events in a single transaction, preserving every real SQL invariant (`seq`, `place`,
     /// `last_seq`, prompts, approvals, subagents, background tasks) without per-event session row updates.
     pub(crate) fn seed_events(
@@ -106,9 +135,8 @@ fn insert_one(
     encoded.write(tx, session_id, seq)?;
     super::positions::index(tx, session_id, seq, place, subagent, body)?;
     super::groups::note(tx, session_id, seq)?;
-    let _ = note_sent(tx, session_id, ts_ms, None, body, None)?;
-    let _ = note_prompts(tx, session_id, (seq, ts_ms), body)?;
-    let _ = note_approvals(tx, session_id, seq, body)?;
+    let _ = note_sent(tx, session_id, ts_ms, None, body)?;
+    note_approvals(tx, session_id, seq, body)?;
     let event = SessionEvent {
         timing: None,
         answered_by: None,
@@ -125,7 +153,7 @@ fn insert_one(
     let _ = note_subagents(tx, &event)?;
     let _ = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, session_id, body)?;
-    let _ = clear_claims(tx, session_id, None, body)?;
+    clear_claims(tx, session_id, None, body)?;
     Ok(event)
 }
 

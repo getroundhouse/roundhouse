@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::model::{ClientMessageId, QueuedPrompt, Session, SessionId};
+use protocol::client::chat_view::ChatView;
+use protocol::model::{ClientMessageId, QueuedPrompt, SessionId};
 
 use super::{Connection, Lasting};
 
@@ -24,19 +25,21 @@ impl Connection {
         Shown { queueing, session_id: session_id.clone(), client_msg_id }
     }
 
-    /// What's being queued from here for `session` and isn't on its record yet, oldest first: each prompt
+    /// What's being queued from here for `session` and isn't in its `view` yet, oldest first: each prompt
     /// [`Connection::start_queueing`] was given, until its reply is received.
-    pub fn queueing(&self, session: &Session) -> Vec<QueuedPrompt> {
-        self.lasting().queueing(session)
+    pub fn queueing(&self, session: &SessionId, view: Option<&ChatView>) -> Vec<QueuedPrompt> {
+        self.lasting().queueing(session, view)
     }
 }
 
 impl Lasting {
-    pub(crate) fn queueing(&self, session: &Session) -> Vec<QueuedPrompt> {
-        let on_record = |prompt: &QueuedPrompt| session.queued.iter().any(|q| q.client_msg_id == prompt.client_msg_id);
+    pub(crate) fn queueing(&self, session: &SessionId, view: Option<&ChatView>) -> Vec<QueuedPrompt> {
+        let known = |prompt: &QueuedPrompt| {
+            view.is_some_and(|view| view.prompts.iter().any(|entry| entry.id() == &prompt.client_msg_id))
+        };
         let queueing = self.queueing.0.lock();
-        let prompts = queueing.get(&session.id).into_iter().flatten();
-        prompts.filter(|prompt| !on_record(prompt)).cloned().collect()
+        let prompts = queueing.get(session).into_iter().flatten();
+        prompts.filter(|prompt| !known(prompt)).cloned().collect()
     }
 }
 

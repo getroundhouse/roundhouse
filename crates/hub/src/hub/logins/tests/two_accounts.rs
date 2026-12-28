@@ -11,7 +11,9 @@ use protocol::model::{
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{self, Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{
+    self, Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, sends, the_agent_says,
+};
 
 pub(super) struct Chats {
     pub(super) hub: Arc<Hub>,
@@ -50,7 +52,7 @@ impl Chats {
     }
 
     pub(super) async fn refused_launch(&self, chat: &SessionId) -> String {
-        self.hub.session_prompt(chat.clone(), None, Prompt::new("go"), None).await.unwrap();
+        sends(&self.hub, chat, Prompt::new("go")).await;
         let failed = || {
             let failed = self.log(chat).into_iter().find_map(|e| {
                 let EventBody::AgentExited { reason: ExitReason::StartFailed, stderr_tail, .. } = e.body else {
@@ -60,7 +62,9 @@ impl Chats {
             });
             failed.ok_or("the launch didn't fail")
         };
-        waiting::task::until_ok(TIMEOUT, failed).await.join("\n")
+        let why = waiting::task::until_ok(TIMEOUT, failed).await.join("\n");
+        the_agent_says(&self.hub, &self.asked, chat, []).await;
+        why
     }
 
     pub(super) async fn assign(

@@ -1,18 +1,17 @@
-//! The prompt that tells the agent of an answer is queued in the transaction that keeps the answer, so the agent is
+//! The prompt that tells the agent of an answer is saved in the transaction that keeps the answer, so the agent is
 //! told of every answer kept, even after the hub restarts.
 
 use std::sync::Arc;
 
+use protocol::client::ApiError;
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer, ProposalReply};
-use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
-    AnswerProblem, Choice, ClientMessageId, ClientRequestId, NamedAnswer, Proposal, ProposalId, ProposalResponse,
-    ProposalRevision, Response, RevisionNumber, Round,
+    Choice, ClientMessageId, ClientRequestId, NamedAnswer, Proposal, ProposalId, ProposalResponse, ProposalRevision,
+    Response, RevisionNumber, Round,
 };
-use protocol::prompt::Prompt;
 
 use super::super::{Hub, new_id};
-use crate::store::{AnswerToKeep, Answering};
+use crate::store::AnswerToKeep;
 
 impl Hub {
     pub(crate) async fn answer_proposal(self: &Arc<Self>, answer: ProposalAnswer) -> Result<Proposal, ApiError> {
@@ -54,33 +53,14 @@ impl Hub {
         response: Response,
         request: ClientRequestId,
     ) -> Result<Proposal, ApiError> {
-        let id = proposal.id;
-        let session = self.live_session(&proposal.session_id).await?;
-        let message = ClientMessageId::from(new_id());
-        let (answering, _) = session
-            .queue_with(move |store| {
-                let told = |proposal: &Proposal, response: &Response| Prompt::new(told(proposal, response));
-                let keep = AnswerToKeep { revision, response: &response, request: &request, message, told: &told };
-                Ok(match store.answer_proposal(&id, keep)? {
-                    Answering::Kept { proposal, queued } => (Ok((proposal, true)), queued.queuing()),
-                    Answering::Again(proposal) => (Ok((proposal, false)), None),
-                    Answering::Otherwise(_) => (Err(AnswerProblem::Answered), None),
-                    Answering::Revised(proposal) => {
-                        (Err(AnswerProblem::Revised { newest: proposal.current.number }), None)
-                    }
-                    Answering::Withdrawn(_) => (Err(AnswerProblem::Withdrawn), None),
-                    Answering::Refused(problem) => (Err(problem), None),
-                })
-            })
-            .await?;
-        let (proposal, new) = answering?;
-        if new {
-            self.notify(HubNotice::Proposal(proposal.clone()));
-            // The agent's to have it at its next chance, steering it as the person's own prompt would. It's queued
-            // first, with the answer, so it's sent even if this hub goes away now.
-            session.send_the_hubs_soon();
-        }
-        Ok(proposal)
+        let Proposal { id, session_id, .. } = proposal;
+        let chat = self.scheduled_session(&session_id).await?;
+        let answered = chat.change(move |store, chat| {
+            let message = ClientMessageId::from(new_id());
+            let keep = AnswerToKeep { revision, response: &response, request: &request, message, told };
+            store.answer_proposal(chat, &id, keep)
+        });
+        Ok(answered.await?)
     }
 }
 

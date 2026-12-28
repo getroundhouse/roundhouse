@@ -4,9 +4,8 @@ use desktop::workspace_pane::{CONVERSATION_BAR, SPACE_TALKS_AFTER};
 use dictation::fake::FakeEngine;
 use gpui_kit::{ScrollDelta, SharedString, TestAppContext, point, px};
 use kept_recordings::{Field, SENT, Sent};
-use protocol::fixtures::{approval_request, asking, question};
+use protocol::fixtures::{asking, question};
 use protocol::model::SessionStatus;
-use test_hub::events::{first_turn, user_prompt};
 
 use super::comments::{SIGNALS_PATCH, open_diff};
 use super::conversation::in_conversation_mode;
@@ -15,8 +14,8 @@ use super::keeping::folder;
 use super::proposals::open_in_the_note;
 use super::queue::edit_first;
 use super::support::{
-    attach_agent, ended, hearing, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings,
-    open_with_a_repo, press_space, ready, say, sent, type_keys,
+    ended, hearing, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings, open_with_a_repo,
+    press_space, ready, say, sent, type_keys,
 };
 use crate::queue::queued;
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -222,12 +221,9 @@ fn a_comment_dictated_is_kept(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext) {
-    let events = first_turn(
-        user_prompt("ask"),
-        [approval_request("approval-1", asking(vec![question("First?", &["One", "Two"], false)])).into()],
-    );
-    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
-    let (worker, run) = attach_agent(&hub, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let ask = |text| asking(vec![question(text, &["One", "Two"], false)]);
+    crate::support::ask_in_chat(&hub, &chat, [ask("First?"), ask("What next?")]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let source = ui.source().clone();
@@ -240,11 +236,6 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     ui.wait("the first answer", |_| asked.count("session_decide") == 1);
     ui.wait_for_commands();
 
-    assert!(worker.emit_agent_event(
-        chat.clone(),
-        run,
-        approval_request("approval-2", asking(vec![question("What next?", &["One", "Two"], false)])).into(),
-    ));
     ui.wait("the second question", |ui| ui.shows_label("question-text", "What next?"));
     ui.click("question-other");
     ui.input("Please");
@@ -263,9 +254,8 @@ fn a_secret_answer_stays_out_of_the_recording_of_the_other_answer(cx: &mut TestA
     let mut secret = question("Secret?", &[], false);
     secret.typed = protocol::capability::asking::TypedAnswer::Secret;
     let questions = asking(vec![question("What next?", &["One", "Two"], false), secret]);
-    let events = first_turn(user_prompt("ask"), [approval_request("approval-1", questions).into()]);
-    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
-    attach_agent(&hub, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    crate::support::ask_in_chat(&hub, &chat, [questions]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let source = ui.source().clone();
@@ -287,7 +277,7 @@ fn a_secret_answer_stays_out_of_the_recording_of_the_other_answer(cx: &mut TestA
 #[gpui_kit::test]
 fn a_dictated_proposal_answer_is_kept_separately_from_a_typed_note(cx: &mut TestAppContext) {
     let (hub, mut ui) = crate::support::scripted_workspace(cx);
-    let open = crate::proposals::a_proposal(&hub, &mut ui);
+    let open = crate::support::a_proposal(&hub, &mut ui);
     ui.click(open);
     ui.wait("the answer field", |ui| ui.has("proposal-written-0"));
     let source = ui.source().clone();

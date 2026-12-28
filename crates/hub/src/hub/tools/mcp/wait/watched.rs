@@ -3,7 +3,7 @@
 use protocol::model::{FollowEnd, FollowEnded, FollowUntil, PullRequestFollow, PullRequestWatch};
 use serde_json::{Value, json};
 
-use super::waiting::{called_off, how};
+use super::waiting::how;
 use crate::hub::tools::mcp::Called;
 use crate::hub::tools::mcp::pull_requests::{counts, watch};
 use crate::hub::tools::mcp::values::time as iso;
@@ -38,8 +38,5 @@ pub(super) fn result(wait: &PullRequestFollow, ended: FollowEnded) -> Value {
     body["outcome"] = json!(result.outcome);
     body["reason"] = json!(result.reason);
     body["ended_at"] = json!(iso(result.ended_at_ms));
-    if result.reason == FollowEnd::CalledOffByPerson {
-        body["instruction"] = json!(called_off(result.reason));
-    }
     Called::record(body).to_json()
 }

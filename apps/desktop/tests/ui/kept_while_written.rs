@@ -3,7 +3,6 @@
 use client_core::Connection;
 use desktop::file_comments::Comments;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::capability::Claimed;
 use protocol::capability::approvals::Asks;
 use protocol::capability::asking::Question;
 use protocol::capability::calls::Call;
@@ -11,8 +10,8 @@ use protocol::capability::calls::call::Command;
 use protocol::event::About;
 use protocol::fixtures::{ApprovalRequest, approval_request, asking, question, typed_command};
 use protocol::model::{
-    AnswerSoFar, ApprovalId, CommentDraft, CommitId, DecisionDraft, DiffSide, FileContents, GitDiff, Level,
-    RunCapabilities, RunId, SessionId, SessionStatus, SoFar, UseChoice, WorkspaceId,
+    AnswerSoFar, ApprovalId, CommentDraft, CommitId, DecisionDraft, DiffSide, FileContents, GitDiff, SessionId,
+    SessionStatus, SoFar, UseChoice, WorkspaceId,
 };
 use test_hub::TestHub;
 use test_hub::events::{command, first_turn, typed_call, user_prompt};
@@ -94,19 +93,10 @@ fn a_comment_being_written_is_there_when_the_app_opens_again_until_its_saved(cx:
 #[gpui_kit::test]
 fn whats_typed_in_answer_is_there_when_the_app_opens_again_until_its_sent(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let run = RunId::new(1);
-    let mut claims = protocol::fixtures::claude_claims();
-    claims.asking.questions = Some(Claimed {});
-    let session = hub.update_session(&chat, |s| {
-        s.agent_capabilities = Some(RunCapabilities { run, claims: Box::new(claims) });
-    });
-    let worker = hub.worker(&session.workspace_id);
-    let following = hub.following();
     let client = hub.connect("test").unwrap();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("the chat to be followed", |_| following.any(|l| matches!(l, Level::Session { id } if id == &chat)));
     let asked = question("Which day?", &["Monday", "Tuesday"], false);
-    assert!(worker.emit_agent_event(chat.clone(), run, approval_request("approval-1", asking(vec![asked])).into()));
+    crate::support::ask_in_chat(&hub, &chat, [asking(vec![asked])]);
     ui.wait("the question", |ui| ui.has(id("question")));
     ui.click(id("question-other"));
     ui.input("Friday");

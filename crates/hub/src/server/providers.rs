@@ -196,9 +196,10 @@ mod tests {
         (list, next)
     }
 
-    async fn replace(list: &mut Configurations, next: &mut rrpc::Source) {
+    async fn replace(list: &mut Configurations, source: &mut rrpc::Source) {
         use rrpc::Apply as _;
-        let rrpc::Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, next()).await.unwrap().unwrap() else {
+        let rrpc::Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap()
+        else {
             panic!("expected a replacement")
         };
         list.apply(rrpc::decode(&bytes).unwrap(), through).unwrap();

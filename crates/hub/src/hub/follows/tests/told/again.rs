@@ -2,30 +2,11 @@
 //! something else of them.
 
 use github::PullRequestState;
-use protocol::client::HubNotice;
 use protocol::fixtures::pull_requests_of;
-use protocol::model::{FollowEnd, FollowNews, FollowUntil, PullRequestNumber, PullRequestSelection, SessionId};
-use protocol::worker::{Answer as _, Ask as _, FollowAnswer, PullRequestWaitUntil, StartFollow, StopFollow};
+use protocol::model::{Follow, FollowEnd, FollowNews, FollowUntil, PullRequestSelection};
+use protocol::worker::{FollowAnswer, PullRequestWaitUntil, StartFollow};
 
-use super::following::{Following, asked, news};
-use crate::hub::Notices;
-
-fn number(number: u64) -> PullRequestNumber {
-    PullRequestNumber::try_from(number).unwrap()
-}
-
-/// The `until` of the chat's follow, in the last copy of the chat the feed announced.
-fn announced(feed: &mut Notices, chat: &SessionId) -> Option<FollowUntil> {
-    let mut until = None;
-    while let Ok(notice) = feed.try_recv() {
-        if let HubNotice::Session(session) = &*notice
-            && session.id == *chat
-        {
-            until = session.follows.first().map(|follow| pull_requests_of(follow).until);
-        }
-    }
-    until
-}
+use super::following::{Following, asked, news, number};
 
 /// It ends at the last `until` asked for, and what it told before stays told.
 #[tokio::test]
@@ -39,9 +20,9 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
 
     let mut feed = following.hub.subscribe_feed();
     let merging = following.answer(asked("toolu_2", PullRequestWaitUntil::Merged)).await;
-    let announced = announced(&mut feed, &following.chat);
+    let announced = following.announced(&mut feed);
     let pushed = following.answer(asked("toolu_3", PullRequestWaitUntil::Merged)).await;
-    let open = following.hub.store.get_session(&following.chat).unwrap().session.follows;
+    let open = following.open();
     following.read().await;
     let failing_still = following.hears().await;
     following.github.set(7, PullRequestState::Passed);
@@ -55,9 +36,11 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
     let earlier = [first.earlier, merging.earlier, pushed.earlier];
     assert_eq!(earlier, [None, Some(FollowUntil::RequiredChecks), Some(FollowUntil::Merged)]);
     assert_eq!([&merging.follow.id, &pushed.follow.id], [&follow.id; 2]);
-    let shown: Vec<_> = open.iter().map(|open| (&open.id, pull_requests_of(open).until)).collect();
-    assert_eq!(shown, [(&follow.id, FollowUntil::Merged)], "one follow, until it merges");
-    assert_eq!(announced, Some(FollowUntil::Merged), "as clients were told");
+    let shown = |open: &[Follow]| -> Vec<_> {
+        open.iter().map(|open| (open.id.clone(), pull_requests_of(open).until)).collect()
+    };
+    assert_eq!(shown(&open), [(follow.id.clone(), FollowUntil::Merged)], "one follow, until it merges");
+    assert_eq!(shown(&announced.unwrap()), shown(&open), "as clients were told");
     let checks_failed = FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["checks".into()] };
     assert_eq!(merging.already, [checks_failed], "said, and not told again");
     assert_eq!((failed, failing_still, passed), (vec![news(follow, 1)], Vec::new(), Vec::new()));
@@ -75,14 +58,13 @@ async fn following_other_pull_requests_or_after_the_chats_follow_ended_starts_an
 
     let seven = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
     let both = StartFollow { pull_requests: both, ..asked("toolu_2", PullRequestWaitUntil::RequiredChecks) };
-    let both = following.start_asked(both).await;
-    let stop = StopFollow { follow: seven.id.clone() }.into_ask();
-    FollowAnswer::read(following.ask(stop).await.unwrap()).unwrap();
+    let both = following.answer(both).await.follow;
+    following.stop(&seven).await;
     let again = following.start("toolu_3", PullRequestWaitUntil::RequiredChecks).await;
 
     assert_ne!(both.id, seven.id, "of #7 and #8");
     assert!(![&seven.id, &both.id].contains(&&again.id), "after #7's ended");
-    let open = following.hub.store.get_session(&following.chat).unwrap().session.follows;
+    let open = following.open();
     assert_eq!(open.iter().map(|open| &open.id).collect::<Vec<_>>(), [&both.id, &again.id]);
 }
 
@@ -106,5 +88,5 @@ async fn a_follow_changed_to_an_until_already_met_ends_as_a_new_one_does() {
     assert_eq!([how(&changed), how(&new)], [Some(FollowEnd::ChecksPassed); 2]);
     assert_eq!(following.follow(&merging).ended, changed.follow.ended, "as it's kept");
     assert_eq!(following.hears().await, Vec::<String>::new());
-    assert_eq!(following.hub.store.get_session(&following.chat).unwrap().session.follows, []);
+    assert_eq!(following.open(), []);
 }

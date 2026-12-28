@@ -5,7 +5,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{Context, IntoElement, ParentElement as _, PlatformTextSystem, Render, Styled as _, Window, px, size};
 use look::{Space, Type, Typeset as _};
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, SwitchBlock};
+use protocol::model::{AgentKind, ModelName};
 use spec_screens::{DESKTOP, report};
 
 use super::headless;
@@ -16,7 +16,7 @@ struct Sheet {
     kind: AgentKind,
     model: &'static str,
     effort: Effort,
-    block: Option<SwitchBlock>,
+    blocked: Option<&'static str>,
 }
 
 impl Render for Sheet {
@@ -47,7 +47,7 @@ impl Render for Sheet {
             &self.effort,
             |_, _, _| {},
         )
-        .availability(self.block, &[])
+        .availability(self.blocked.map(str::to_owned), &[])
         .popover(window, cx)
         .default_open(true);
         v_flex()
@@ -67,14 +67,14 @@ impl Render for Sheet {
 fn a_long_catalog_background_work_and_a_model_without_effort_look_as_approved() {
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let cases = [
-        Sheet { kind: AgentKind::Codex, model: "gpt-5.6-luna", effort: Effort::Medium, block: None },
+        Sheet { kind: AgentKind::Codex, model: "gpt-5.6-luna", effort: Effort::Medium, blocked: None },
         Sheet {
             kind: AgentKind::Antigravity,
             model: "gemini-4-hydrogen",
             effort: Effort::Xhigh,
-            block: Some(SwitchBlock::Background),
+            blocked: Some("Wait for background work to finish before switching agents."),
         },
-        Sheet { kind: AgentKind::Codex, model: "gpt-6.1-sol", effort: Effort::Unset, block: None },
+        Sheet { kind: AgentKind::Codex, model: "gpt-6.1-sol", effort: Effort::Unset, blocked: None },
     ];
     let mut problems = Vec::new();
     for (name, sheet) in NAMES.into_iter().zip(cases) {

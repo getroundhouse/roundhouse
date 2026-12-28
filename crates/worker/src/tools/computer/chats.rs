@@ -141,6 +141,7 @@ impl Computers {
         self.launch(caller).map(|launch| launch.run)
     }
 
+    #[cfg(test)]
     pub(in crate::tools) async fn act(&self, caller: &Caller, action: Action) -> Result<Answer, Unanswered> {
         let running = self.helper_of(caller, || true).await?;
         Ok(running.helper.act(action).await?)

@@ -1,16 +1,25 @@
+use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::{
     AccountId, AccountSource, AgentKind, ClientRequestId, Draft, Follow, Interaction, QueuedPrompt, Seq, Session,
-    SessionId, SessionStatus, Title, WorkspaceId,
+    SessionId, Title, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use super::super::made::{Made, inserted, made_by};
+use super::super::made::{Made, made_by};
 use super::super::started_by::{started_by_at, started_by_column};
+use super::super::workspaces::workspace_on;
 use super::super::{
     ByColumn, Columns, Saved, Store, StoreError, StoredSession, columns, json_at, lock, maybe_text_at,
     required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
 };
+use crate::scheduling::Submission;
+
+#[derive(Clone, Copy)]
+enum Creation<'a> {
+    Requested(Option<&'a ClientRequestId>),
+    Ensure,
+}
 
 columns! {
     /// Follows and execution share the chat's revision.
@@ -181,6 +190,24 @@ pub(in crate::store) fn sessions_on(conn: &Connection, workspace_id: &WorkspaceI
     Ok(sessions.into_iter().map(|s| s.session).collect())
 }
 
+/// Read newest first so the writer can stop at the first match, without loading closed chats.
+fn open_session_on(
+    conn: &Connection,
+    workspace: &WorkspaceId,
+    accepts: fn(&Session) -> bool,
+) -> Result<Option<Session>, StoreError> {
+    let query = select_chat("WHERE workspace_id = ? AND closed_at_ms IS NULL ORDER BY created_at_ms DESC, id DESC");
+    let mut statement = conn.prepare_cached(&query)?;
+    let mut rows = statement.query([workspace.as_str()])?;
+    while let Some(row) = rows.next()? {
+        let chat = session_from_row(row)?.session;
+        if accepts(&chat) {
+            return Ok(Some(chat));
+        }
+    }
+    Ok(None)
+}
+
 fn insert_on(
     tx: &Transaction<'_>,
     stored: &StoredSession,
@@ -193,16 +220,35 @@ fn insert_on(
     })
 }
 
+/// Replaces both rows of an existing chat, letting SQLite triggers assign the new revision.
+#[cfg(any(test, feature = "testing"))]
+pub(in super::super) fn rewrite_on(tx: &Transaction<'_>, session: &Session) -> Result<(), StoreError> {
+    let existing = session_on(tx, &session.id)?;
+    let mut stored = StoredSession { session: session.clone(), agent_session_id: existing.agent_session_id };
+    stored.session.agent_opened = session.agent_opened.or(existing.session.agent_opened);
+    with_session_values(&stored, None, |chat, execution| {
+        let id = session.id.as_str();
+        tx.execute(&format!("UPDATE chats SET {} WHERE id = ?", ChatValues::UPDATE_SET), chat.update_params(&id))?;
+        tx.execute(
+            &format!("UPDATE chat_execution SET {} WHERE chat_id = ?", ExecutionValues::UPDATE_SET),
+            execution.update_params(&id),
+        )?;
+        Ok(())
+    })
+}
+
 impl Store {
-    /// Keep the chat, its queued brief, the files it names and the retry receipt together. An agent starting a chat
+    /// Keep the chat, its first prompt, the files it names and the retry receipt together. An agent starting a chat
     /// leaves the time the person last worked in the workspace alone. Return None if archiving won the race.
     pub(crate) fn insert_agent_chat(
         &self,
         stored: &StoredSession,
+        prompt: &Submission,
+        files: &[Attachment],
         follower: Option<&SessionId>,
     ) -> Result<Option<(Session, Saved)>, StoreError> {
         use super::super::attachments::{AddedBy, add_on};
-        use super::super::workspaces::workspace_on;
+        use super::super::scheduling::submit_on;
 
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -211,14 +257,10 @@ impl Store {
             return Ok(None);
         }
         insert_on(&tx, stored, None)?;
-        if !chat.queued.is_empty() {
-            super::super::archive_after_turn::cancel_for_prompt(&tx, &chat.id)?;
+        for file in files {
+            add_on(&tx, &chat.id, file, AddedBy::Client, chat.created_at_ms)?;
         }
-        for queued in &chat.queued {
-            for file in &queued.prompt.files {
-                add_on(&tx, &chat.id, file, AddedBy::Client, chat.created_at_ms)?;
-            }
-        }
+        submit_on(&tx, &chat.id, self.clock.now_ms(), prompt)?;
         let made = session_on(&tx, &chat.id)?;
         let saved = match follower {
             Some(caller) => Saved::FollowedChat(
@@ -243,42 +285,57 @@ impl Store {
         if let Some(made) = made_by(&tx, client_request_id)? {
             return Ok(Made::Earlier(made));
         }
-        let session = &stored.session;
-        insert_on(&tx, stored, client_request_id)?;
-        // Making a chat is doing something in its workspace.
-        tx.execute(
-            "UPDATE workspaces SET user_active_at_ms = ? WHERE id = ?",
-            params![session.created_at_ms, session.workspace_id.as_str()],
-        )?;
-        let made = inserted(&tx, session.id.as_str())?;
-        self.commit_rpc(tx, || Saved::Session(session.id.clone()))?;
-        Ok(made)
+        self.make_session(tx, stored, Creation::Requested(client_request_id)).map(Made::New)
     }
 
-    /// Replaces both rows of an existing chat, letting SQLite triggers assign the new revision.
-    #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn seed_update_session(&self, session: &Session) -> Result<Session, StoreError> {
-        let existing = self.get_session(&session.id)?;
-        let stored = StoredSession {
-            session: Session {
-                agent_opened: session.agent_opened.or(existing.session.agent_opened),
-                ..session.clone()
-            },
-            agent_session_id: existing.agent_session_id,
+    pub(crate) fn open_session(
+        &self,
+        workspace: &WorkspaceId,
+        accepts: fn(&Session) -> bool,
+    ) -> Result<Option<Session>, StoreError> {
+        open_session_on(&lock(&self.reader), workspace, accepts)
+    }
+
+    /// A client and a workspace start can both ask for the first chat. Check again on the writer so the
+    /// second request sees the first chat even if both worked out its settings at the same time.
+    pub(crate) fn ensure_session(
+        &self,
+        stored: &StoredSession,
+        accepts: fn(&Session) -> bool,
+    ) -> Result<Option<Made<Session>>, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let workspace = &stored.session.workspace_id;
+        if let Some(chat) = open_session_on(&tx, workspace, accepts)? {
+            return Ok(Some(Made::Earlier(chat)));
+        }
+        if workspace_on(&tx, workspace)?.status != protocol::model::WorkspaceStatus::Ready {
+            return Ok(None);
+        }
+        let made = self.make_session(tx, stored, Creation::Ensure)?;
+        Ok(Some(Made::New(made.session)))
+    }
+
+    fn make_session(
+        &self,
+        tx: Transaction<'_>,
+        stored: &StoredSession,
+        creation: Creation<'_>,
+    ) -> Result<StoredSession, StoreError> {
+        let session = &stored.session;
+        let (request, explicit) = match creation {
+            Creation::Requested(id) => (id, true),
+            Creation::Ensure => (None, false),
         };
-        with_session_values(&stored, None, |chat, execution| {
-            let mut conn = lock(&self.writer);
-            let tx = conn.transaction()?;
-            let id = session.id.as_str();
-            tx.execute(&format!("UPDATE chats SET {} WHERE id = ?", ChatValues::UPDATE_SET), chat.update_params(&id))?;
-            tx.execute(
-                &format!("UPDATE chat_execution SET {} WHERE chat_id = ?", ExecutionValues::UPDATE_SET),
-                execution.update_params(&id),
-            )?;
-            tx.commit()?;
-            Ok(())
-        })?;
-        self.get_session(&session.id).map(|stored| stored.session)
+        insert_on(&tx, stored, request)?;
+        // A client can open the first chat on behalf of an agent's workspace start.
+        tx.execute(
+            "UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = ?2 AND (start IS NULL OR ?3)",
+            params![session.created_at_ms, session.workspace_id.as_str(), explicit],
+        )?;
+        let made = session_on(&tx, &session.id)?;
+        self.commit_rpc(tx, || Saved::Session(session.id.clone()))?;
+        Ok(made)
     }
 
     pub fn get_session(&self, id: &SessionId) -> Result<StoredSession, StoreError> {
@@ -288,36 +345,5 @@ impl Store {
     /// The workspace's sessions, in the order [`Session::oldest_first`] gives them.
     pub fn list_sessions(&self, workspace_id: &WorkspaceId) -> Result<Vec<Session>, StoreError> {
         sessions_on(&lock(&self.reader), workspace_id)
-    }
-
-    /// Holds the session's queue without an event to say so, since what holds it is a stop kept for an agent the hub
-    /// can't reach, which the turn's own end may then outrun. Says whether it wasn't held already.
-    pub fn hold_queue(&self, id: &SessionId) -> Result<bool, StoreError> {
-        self.lasting(|tx| {
-            super::super::archive_after_turn::cancel_for_chat(tx, id)?;
-            let held = "UPDATE chats SET queue_held = 1 WHERE id = ? AND NOT queue_held";
-            Ok(tx.execute(held, [id.as_str()])? > 0)
-        })
-    }
-
-    /// In a turn or in the background.
-    pub fn active_session_ids(&self) -> Result<Vec<SessionId>, StoreError> {
-        let conn = lock(&self.reader);
-        columns! {
-            struct Active { id, status }
-        }
-        let c = Active::at(0);
-        let mut statement = conn.prepare_cached(&format!("SELECT {} FROM chats", Active::LIST))?;
-        let rows = statement.query_map([], |row| {
-            Ok((SessionId::from(row.at::<String>(c.id)?), text_at::<SessionStatus>(row, c.status)?))
-        })?;
-        let mut active = Vec::new();
-        for row in rows {
-            let (id, status) = row?;
-            if status.is_active() {
-                active.push(id);
-            }
-        }
-        Ok(active)
     }
 }

@@ -136,10 +136,6 @@ impl Connection {
         self.call(conversation::SessionSpeaking { id: id.clone(), through })
     }
 
-    pub fn session_cancel(&self, id: &SessionId) -> Result<()> {
-        self.call(agent::SessionCancel { id: id.clone() })
-    }
-
     /// Queued while the agent is on a turn, for when it ends.
     pub fn session_compact(&self, id: &SessionId, keeping: Option<&str>) -> Result<()> {
         let keeping = keeping.map(str::to_string);

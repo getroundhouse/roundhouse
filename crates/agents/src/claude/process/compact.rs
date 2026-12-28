@@ -8,6 +8,7 @@ use protocol::model::Seq;
 
 #[derive(Debug)]
 pub(super) struct ToCompact {
+    pub(super) asked: Seq,
     pub(super) keeping: Option<String>,
 }
 
@@ -32,14 +33,31 @@ impl AskedToCompact {
         self.sent.insert(uuid.to_string(), asked);
     }
 
-    pub(super) fn taken(&mut self, uuid: &str, asked: Seq) {
-        if let Some(ToCompact { keeping }) = self.sent.remove(uuid) {
-            self.taken = Some(Taken { asked, keeping, answered: false, said: false });
-        }
+    /// Returns the request the CLI took, if it's one it hadn't yet.
+    pub(super) fn taken(&mut self, uuid: &str) -> Option<Seq> {
+        let ToCompact { asked, keeping } = self.sent.remove(uuid)?;
+        self.taken = Some(Taken { asked, keeping, answered: false, said: false });
+        Some(asked)
     }
 
-    pub(super) fn dropped(&mut self, uuid: &str) {
-        self.sent.remove(uuid);
+    /// As [`Self::taken`], for one the CLI won't take.
+    pub(super) fn dropped(&mut self, uuid: &str) -> Option<Seq> {
+        Some(self.sent.remove(uuid)?.asked)
+    }
+
+    /// Empties it of every request the CLI hadn't taken, in the order they were asked.
+    pub(super) fn untaken(&mut self) -> Vec<Seq> {
+        let mut untaken: Vec<_> = self.sent.drain().map(|(_, sent)| sent.asked).collect();
+        untaken.sort_unstable();
+        untaken
+    }
+
+    pub(super) fn underway(&self) -> bool {
+        !self.sent.is_empty() || self.taken.is_some()
+    }
+
+    pub(super) fn turn_over(&mut self) {
+        self.taken = None;
     }
 
     /// The end of any turn forgets the request, so a later compaction the agent starts itself isn't put down to it.
@@ -102,8 +120,8 @@ mod tests {
 
     fn asked_and_taken(keeping: Option<&str>) -> AskedToCompact {
         let mut asked = AskedToCompact::default();
-        asked.sent("u1", ToCompact { keeping: keeping.map(str::to_string) });
-        asked.taken("u1", Seq::new(7));
+        asked.sent("u1", ToCompact { asked: Seq::new(7), keeping: keeping.map(str::to_string) });
+        assert_eq!(asked.taken("u1"), Some(Seq::new(7)));
         asked
     }
 
@@ -182,9 +200,9 @@ mod tests {
         let mut later = compacted(CompactedBy::Unknown);
         asked.answer(&mut later);
         let mut dropped = AskedToCompact::default();
-        dropped.sent("u2", ToCompact { keeping: None });
-        dropped.dropped("u2");
-        dropped.taken("u2", Seq::new(4));
+        dropped.sent("u2", ToCompact { asked: Seq::new(4), keeping: None });
+        assert_eq!(dropped.dropped("u2"), Some(Seq::new(4)));
+        assert_eq!(dropped.taken("u2"), None);
         let mut never = compacted(CompactedBy::Asked);
 
         dropped.answer(&mut never);

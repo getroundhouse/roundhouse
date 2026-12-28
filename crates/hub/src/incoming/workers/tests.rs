@@ -16,13 +16,17 @@ use crate::store::tests::store_with_session;
 /// Any limit longer than a test takes, since none of these tests lets a connection go silent.
 const SILENT_WITHIN: Duration = Duration::from_secs(3);
 
-const WITHIN: Duration = waiting::LIMIT;
-
 /// Bind loopback before the worker dials. No client service has started yet.
 async fn listening(dir: &std::path::Path) -> (Arc<Endpoints>, Incoming) {
     let (endpoints, incoming) = over(dir, Relays::None);
     endpoints.listen(Endpoint::Loopback).await.unwrap();
     (endpoints, incoming)
+}
+
+async fn older(incoming: &Incoming) -> Connection {
+    let (workers, id) = (incoming.workers(), InstanceId::from("w"));
+    let dialed = workers.older_dialed(&id);
+    waiting::task::for_signal("no worker dialed from the instance", dialed).await
 }
 
 fn over(dir: &std::path::Path, relays: Relays) -> (Arc<Endpoints>, Incoming) {
@@ -56,42 +60,15 @@ async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     let another = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_first, first) = dial_as(&worker, &ticket).await;
-    let arrived = incoming.workers().take(&"w".into(), WITHIN).await.unwrap();
+    let _arrived = older(&incoming).await;
     let (_refused, reused) = dial_as(&another, &ticket).await;
     let (_again, again) = dial_as(&worker, &ticket).await;
 
     assert_eq!(admitted_as(first), InstanceId::from("w"));
-    assert_eq!(arrived.instance_id, InstanceId::from("w"));
     let Outcome::Error(refusal) = reused else { panic!("a used ticket admitted another worker") };
     assert_eq!(refusal.code, ErrorCode::Unauthorized);
     assert_eq!(admitted_as(again), InstanceId::from("w"), "known by its key");
-    assert!(
-        incoming.workers().take(&"w".into(), WITHIN).await.is_some(),
-        "and its connection is the instance's from then on"
-    );
-}
-
-/// The worker's timer can say the connection dropped before the hub's does.
-#[tokio::test]
-async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_endpoints, incoming) = listening(dir.path()).await;
-    let ticket = incoming.worker_ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let worker = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
-    let (_first, first) = dial_as(&worker, &ticket).await;
-    admitted_as(first);
-    let _taken = incoming.workers().take(&"w".into(), WITHIN).await.unwrap();
-    let id = InstanceId::from("w");
-
-    let heard_before = {
-        let mut before = std::pin::pin!(incoming.workers().dialed_again(&id));
-        before.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_ready()
-    };
-    let (_again, again) = dial_as(&worker, &ticket).await;
-    admitted_as(again);
-    waiting::task::for_signal("worker dialing again was not heard", incoming.workers().dialed_again(&id)).await;
-
-    assert!(!heard_before, "one connection is no sign of another");
+    older(&incoming).await;
 }
 
 /// The older ticket admits nothing, so one handed to a provider that didn't use it is no use to anyone else.
@@ -133,7 +110,6 @@ async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records(
 
     assert!(before.is_empty());
     assert_eq!(store.providers_with_dialing_workers().unwrap(), [ProviderName::from(ProviderName::LOCAL)]);
-    assert!(store.instance_dials(&"w".into()).unwrap());
 }
 
 /// No relay, no port mapping and no address lookup, even where the endpoint for other machines' workers would use
@@ -165,37 +141,16 @@ async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     let (_connection, outcome) = dial_as(&worker, &Ticket { hub: relayed, ..ticket }).await;
 
     assert_eq!(admitted_as(outcome), InstanceId::from("w"));
-    assert!(incoming.workers().take(&"w".into(), WITHIN).await.is_some());
-}
-
-fn in_memory(dir: &std::path::Path) -> (Incoming, InMemoryDial, HubAddress) {
-    let at = HubAddress { key: "the-hubs-key".into(), relay: None, direct: Vec::new() };
-    let arriving = InMemoryDial::new(at.clone());
-    (Incoming::in_memory(Arc::new(store_with_session(dir)), arriving.clone()), arriving, at)
+    older(&incoming).await;
 }
 
 #[tokio::test]
 async fn an_in_memory_dials_tickets_say_the_hub_is_where_whoever_made_it_said() {
     let dir = tempfile::tempdir().unwrap();
-    let (incoming, _, at) = in_memory(dir.path());
+    let at = HubAddress { key: "the-hubs-key".into(), relay: None, direct: Vec::new() };
+    let incoming = Incoming::in_memory(Arc::new(store_with_session(dir.path())), &InMemoryDial::new(at.clone()));
 
     let ticket = incoming.worker_ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
 
     assert_eq!(ticket.hub, at);
-}
-
-/// As one that dials is refused, so a stopping hub links no worker it didn't have.
-#[tokio::test]
-async fn a_worker_that_arrives_in_memory_once_the_hub_has_begun_to_stop_is_told_to_stop() {
-    let dir = tempfile::tempdir().unwrap();
-    let (incoming, arriving, _) = in_memory(dir.path());
-    let (before, _ended) = arriving.arrive("w".into(), tokio::io::duplex(64).0);
-    assert!(!*before.borrow());
-    assert!(incoming.workers().take(&"w".into(), WITHIN).await.is_some());
-
-    incoming.refuse_more();
-    let (after, _ended) = arriving.arrive("w".into(), tokio::io::duplex(64).0);
-
-    assert!(*after.borrow());
-    assert!(incoming.workers().take(&"w".into(), Duration::ZERO).await.is_none());
 }

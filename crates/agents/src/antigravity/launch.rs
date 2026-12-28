@@ -59,7 +59,7 @@ pub(super) async fn conversation(
     let (transcript, brain_dir) = match (purpose, home.and_then(|dir| ConversationFiles::of(dir, &id))) {
         (Purpose::Agent, Some(files)) => {
             let path = files.transcript();
-            let resumed_same = matches!(&spec.start, Start::Resume { conversation } if *conversation == id);
+            let resumed_same = matches!(&spec.start, Start::Resume { conversation, .. } if *conversation == id);
             let offset = if resumed_same { tokio::fs::metadata(&path).await.map_or(0, |meta| meta.len()) } else { 0 };
             (Some(TranscriptCursor::new(path, offset)), Some(files.brain()))
         }
@@ -93,6 +93,7 @@ pub(super) async fn conversation(
             None,
         )
         .await;
+    super::execution::report(shared).await;
     Ok(())
 }
 
@@ -164,16 +165,16 @@ async fn open_session(
         Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => {
             new_session(shared, cwd, servers, told).await
         }
-        Start::Resume { conversation } => {
+        Start::Resume { conversation, history } => {
             let mut params = session_params(cwd, servers, told);
             params["sessionId"] = json!(conversation);
             let resumed = rpc.ask("session/resume", params).await;
             if let Err(error) = &resumed
                 && conversation_gone(error, conversation, home).await
             {
-                let (history, notice) = shared.context.options.recover("Antigravity").await?;
+                let notice = crate::recovery::conversation_missing("Antigravity", history);
                 if !history.is_empty() {
-                    shared.state.lock().history = Some(super::prompting::history_text(&history));
+                    shared.state.lock().history = Some(super::prompting::history_text(history));
                 }
                 shared.run.event(notice, None).await;
                 return new_session(shared, cwd, servers, told).await;

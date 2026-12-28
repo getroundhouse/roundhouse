@@ -2,9 +2,6 @@
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
-mod asks;
-#[cfg(unix)]
-mod attach;
 pub mod attachments;
 mod bash;
 mod branch_watch;
@@ -17,10 +14,12 @@ pub mod git;
 mod git_environment;
 mod images;
 mod instructions;
+mod latest;
 mod linked_images;
 mod metrics;
 mod replacing;
 mod serve;
+pub use worker_session as session;
 mod settling;
 pub mod setup;
 mod terminals;
@@ -31,13 +30,11 @@ mod tools;
 mod worktree_file;
 
 pub use agents::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
-#[cfg(unix)]
-pub use attach::attach;
 pub use claim::{ClaimError, InstanceClaim, claim_instance, claim_to_serve};
 pub use deleting::{Deleter, delete_trees};
 pub use git_environment::{CredentialHelper, answer_credential_request};
 pub use metrics::Metrics;
-pub use serve::{Config, DialFailed, HubLinkV7, WorkerToolsV7, serve, serve_dialing, serve_dialing_v7};
+pub use serve::{Config, DialFailed, HubLinkV7, WorkerToolsV7, serve_dialing_v7};
 pub use timers::Timers;
 pub use tools::ComputerHelper;
 #[cfg(any(test, feature = "testing"))]

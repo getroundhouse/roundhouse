@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tool_sign_in::{AuthorizationPage, Script, StandIn};
 
-use super::{Endpoint, Incoming};
+use super::{Endpoint, Endpoints, Incoming};
 use crate::hub::tests::hub_in;
 use crate::hub::{Counted, Hub};
 
@@ -46,7 +46,11 @@ impl Listener {
         key: &ClientKey,
         protocols: &'static [ClientProtocol],
     ) -> Self {
-        let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+        let endpoints = match &hub.incoming {
+            Incoming::Network(endpoints) => endpoints.clone(),
+            // Its workers dial in memory, but a client still needs a network.
+            Incoming::InMemory { .. } => Arc::new(Endpoints::in_dir(dir, hub.store().clone())),
+        };
         let clients = Clients { protocols, list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing: false };
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
         let bound =

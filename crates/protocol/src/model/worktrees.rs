@@ -1,14 +1,14 @@
-//! The other worktrees an agent makes for a workspace's work, which `docs/spec/workspaces.md` describes. The hub
-//! records each, so it goes when the workspace is archived.
+//! Other worktrees made for a workspace's work, which nothing makes yet. The hub records each, so it goes when the
+//! workspace is archived.
 
 use serde::{Deserialize, Serialize};
 
-use super::{BranchName, Branches, ChildWorktreeId, Rev, SessionId, SubagentId, WorkspaceId};
+use super::{BranchName, ChildWorktreeId, Rev, SessionId, SubagentId, WorkspaceId};
 
-/// Lives in [`CHILDREN`] beside its workspace's own worktree, in a folder named after that worktree's directory. It
+/// Lives in `.children/` beside its workspace's own worktree, in a folder named after that worktree's directory. It
 /// isn't inside the workspace's own worktree, where it would show in `git status` and go along when archiving moves
 /// the worktree aside.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChildWorktree {
     pub id: ChildWorktreeId,
     pub workspace_id: WorkspaceId,
@@ -20,9 +20,6 @@ pub struct ChildWorktree {
     pub made_by: MadeBy,
     pub created_at_ms: i64,
     pub status: ChildStatus,
-    /// `None` until a worker has watched them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branches: Option<Branches>,
     pub rev: Rev,
 }
 
@@ -41,8 +38,7 @@ pub enum MadeBy {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChildStatus {
     /// Recorded before its worker is asked to make it, so a hub that stops meanwhile leaves a record of what may be
     /// there, rather than a worktree nothing knows of.
@@ -52,73 +48,7 @@ pub enum ChildStatus {
     Removed {
         removed_at_ms: i64,
     },
-    #[serde(other)]
     Unknown,
-}
-
-/// No workspace's name starts with a dot, so this is no workspace's.
-pub const CHILDREN: &str = ".children";
-
-/// What an agent calls a piece of work, such as `try-the-parser`, which names its branch, as `euston/try-the-parser`,
-/// and a worktree's directory. Lowercase, since it names a directory on file systems that don't tell case apart.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(try_from = "String", into = "String")]
-pub struct WorkName(String);
-
-#[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WorkNameError {
-    #[error("a name for the work can't be empty")]
-    Empty,
-    #[error("a name for the work is at most {} characters", WorkName::MOST_CHARS)]
-    TooLong,
-    #[error("a name for the work is lowercase letters, digits and single hyphens, such as `try-the-parser`")]
-    NotKebab,
-    #[error("a name for the work can't be one Windows keeps for a device, such as `con` or `com1`")]
-    Reserved,
-}
-
-/// The names Windows keeps for devices, which no directory there can have.
-const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
-const RESERVED_WITH_A_DIGIT: [&str; 2] = ["com", "lpt"];
-
-impl WorkName {
-    /// Short enough that a branch's name, after its folder and any number a taken name gets, still fits on a line.
-    pub const MOST_CHARS: usize = 40;
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for WorkName {
-    type Error = WorkNameError;
-
-    fn try_from(name: String) -> Result<Self, Self::Error> {
-        if name.is_empty() {
-            return Err(WorkNameError::Empty);
-        }
-        let kebab = name.split('-').all(|word| {
-            !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        });
-        if !kebab {
-            return Err(WorkNameError::NotKebab);
-        }
-        // Every character is one byte by now, so this counts characters, as the limit says.
-        if name.len() > Self::MOST_CHARS {
-            return Err(WorkNameError::TooLong);
-        }
-        let with_a_digit = name.len() == 4 && name.as_bytes()[3].is_ascii_digit();
-        if RESERVED.contains(&name.as_str()) || (with_a_digit && RESERVED_WITH_A_DIGIT.contains(&&name[..3])) {
-            return Err(WorkNameError::Reserved);
-        }
-        Ok(Self(name))
-    }
-}
-
-impl From<WorkName> for String {
-    fn from(name: WorkName) -> String {
-        name.0
-    }
 }
 
 #[cfg(test)]
@@ -126,31 +56,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_name_is_lowercase_words_joined_by_single_hyphens() {
-        let name = |text: &str| WorkName::try_from(text.to_string()).map(String::from);
-
-        assert_eq!(name("try-the-parser"), Ok("try-the-parser".to_string()));
-        assert_eq!(name("v2"), Ok("v2".to_string()));
-        assert_eq!(name(""), Err(WorkNameError::Empty));
-        assert!(name(&"a".repeat(WorkName::MOST_CHARS)).is_ok(), "the longest");
-        assert_eq!(name(&"a".repeat(WorkName::MOST_CHARS + 1)), Err(WorkNameError::TooLong));
-        let long_in_bytes_only = "é".repeat(WorkName::MOST_CHARS / 2 + 1);
-        for refused in
-            ["Try", "try--parser", "-try", "try-", "try_parser", "try/parser", "../up", "trý", &long_in_bytes_only]
-        {
-            assert_eq!(name(refused), Err(WorkNameError::NotKebab), "{refused}");
+    fn who_made_one_keeps_the_form_the_hub_saved_and_a_newer_hubs_reads_as_unknown() {
+        for (made_by, saved) in [
+            (MadeBy::Agent, r#"{"kind":"agent"}"#),
+            (MadeBy::Subagent { subagent: "t".into() }, r#"{"kind":"subagent","call":"t"}"#),
+            (MadeBy::Undetermined, r#"{"kind":"undetermined"}"#),
+        ] {
+            assert_eq!(serde_json::to_string(&made_by).unwrap(), saved);
+            assert_eq!(serde_json::from_str::<MadeBy>(saved).unwrap(), made_by);
         }
-        for reserved in ["con", "prn", "aux", "nul", "com1", "lpt9"] {
-            assert_eq!(name(reserved), Err(WorkNameError::Reserved), "{reserved}");
-        }
-        for allowed in ["console", "com10", "come", "comp", "lpta"] {
-            assert!(name(allowed).is_ok(), "{allowed}");
-        }
-    }
-
-    #[test]
-    fn a_name_that_isnt_one_doesnt_read() {
-        assert!(serde_json::from_str::<WorkName>(r#""Try The Parser""#).is_err());
-        assert_eq!(serde_json::from_str::<WorkName>(r#""try""#).unwrap().as_str(), "try");
+        assert_eq!(serde_json::from_str::<MadeBy>(r#"{"kind":"a_hook"}"#).unwrap(), MadeBy::Unknown);
     }
 }

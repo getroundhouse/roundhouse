@@ -82,7 +82,7 @@ fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(
     hub.hold_turn();
     ui.paste_text("hang");
     ui.press("enter");
-    ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    ui.wait("the agent to start working", |ui| ui.agent_works());
 
     open_the_menu(&mut ui, "usage");
     ui.click_menu_item("Personal");

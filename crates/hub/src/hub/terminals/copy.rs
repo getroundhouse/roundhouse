@@ -80,27 +80,12 @@ impl Gathering {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Incomplete;
 
-/// Whether the copy is of the worker's pictures as they are now, which begin again with a fresh one each time the
-/// worker is asked to watch. What comes before that fresh picture is for a watch that ended.
-#[derive(Debug, PartialEq, Eq)]
-enum Fresh {
-    ToAsk,
-    Asked,
-    Taken,
-}
-
+/// Each time the worker is read, its pictures begin with a fresh one.
+#[derive(Default)]
 pub(crate) struct Copy {
-    fresh: Fresh,
     gathering: Option<Gathering>,
     newest: watch::Sender<Watched>,
     kept: Arc<Mutex<Kept>>,
-}
-
-impl Default for Copy {
-    fn default() -> Self {
-        let (newest, kept) = (watch::Sender::new(Watched::default()), Arc::default());
-        Self { fresh: Fresh::ToAsk, gathering: None, newest, kept }
-    }
 }
 
 impl Copy {
@@ -112,22 +97,8 @@ impl Copy {
         self.kept.clone()
     }
 
-    pub(crate) fn wants_fresh(&self) -> bool {
-        self.fresh == Fresh::ToAsk
-    }
-
-    pub(crate) fn asked(&mut self) {
-        self.fresh = Fresh::Asked;
-        self.gathering = None;
-    }
-
-    fn ask_again(&mut self) {
-        self.fresh = Fresh::ToAsk;
-        self.gathering = None;
-    }
-
     pub(crate) fn clear(&mut self) {
-        self.ask_again();
+        self.gathering = None;
         self.kept.lock().clear(None);
         self.newest.send_modify(|watched| watched.shown = None);
     }
@@ -136,14 +107,9 @@ impl Copy {
         self.newest.send_modify(|watched| watched.exited = Some(exit));
     }
 
-    /// A picture that lacks a row the hub doesn't have is `Incomplete`, after which the worker is to be asked for a
-    /// fresh one.
+    /// A picture that lacks a row the hub doesn't have is `Incomplete`, after which the worker is to be read
+    /// again.
     pub(crate) fn take(&mut self, picture: TerminalPicture) -> Result<(), Incomplete> {
-        if picture.fresh {
-            self.fresh = Fresh::Taken;
-        } else if self.fresh != Fresh::Taken {
-            return Ok(());
-        }
         let mut gathering = match self.gathering.take() {
             Some(gathering) if gathering.is_of(&picture) => gathering,
             Some(_) | None => Gathering::of(&picture),
@@ -160,7 +126,6 @@ impl Copy {
         let base = newest
             .filter(|base| !gathering.fresh && (base.numbering, base.size) == (gathering.numbering, gathering.size));
         let Some(shown) = screen(gathering, base.as_deref(), Ending { first, cursor, state }) else {
-            self.ask_again();
             return Err(Incomplete);
         };
         self.keep_what_left(base.as_deref(), &shown, kept_from);

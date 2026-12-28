@@ -164,7 +164,7 @@ impl Hub {
             match followed {
                 Followed::Terminal(id) => self.terminal_watching_soon(id),
                 Followed::Workspace(id) => {
-                    self.changes_watching_soon(id);
+                    self.watches_changed(id);
                     workspaces.push(id.clone());
                 }
                 Followed::Reference(ask) => references.push(ask.clone()),
@@ -181,7 +181,7 @@ impl Hub {
         for followed in of {
             match followed {
                 Followed::Terminal(id) => self.terminal_watching_soon(id),
-                Followed::Workspace(id) => self.changes_watching_soon(id),
+                Followed::Workspace(id) => self.watches_changed(id),
                 Followed::Proposal(_) | Followed::Hub | Followed::Session(_) | Followed::Reference(_) => {}
             }
         }

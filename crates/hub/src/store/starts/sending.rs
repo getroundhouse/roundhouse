@@ -1,19 +1,20 @@
 //! What the hub writes as it carries an agent's start on once its workspace is ready: the chat it found or made, and
-//! then the prompt queued there, from the asking chat. Each finds the start the follow `follow` is of, so nothing is
+//! then the prompt sent there, from the asking chat. Each finds the start the follow `follow` is of, so nothing is
 //! written once it's gone, as when the person archived the workspace meanwhile.
 
-use protocol::model::{FollowId, QueueDelivery, QueueIntent, QueuedPrompt, SessionId, WorkspaceId};
+use protocol::model::{FollowId, SessionId, WorkspaceId};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, params};
 
 use super::super::attachments::{AddedBy, add_on};
-use super::super::queue::push_on;
+use super::super::scheduling::submit_on;
 use super::super::sessions::session_on;
-use super::super::{OneValue, Store, StoreError, StoredSession, lock};
+use super::super::{Judged, OneValue, Store, StoreError, StoredSession, lock};
 use super::pending::{PendingStart, pending_on, set_pending_on};
+use crate::scheduling::{Submission, Timing};
 
 impl Store {
-    /// The workspace's start, while its prompt hasn't been queued.
+    /// The workspace's start, while its prompt hasn't been sent.
     pub fn pending_start(&self, workspace: &WorkspaceId) -> Result<Option<PendingStart>, StoreError> {
         pending_on(&lock(&self.reader), workspace)
     }
@@ -55,41 +56,37 @@ impl Store {
         Ok(Some(session))
     }
 
-    /// Queues the prompt of `workspace`'s start in its chat, from the chat that asked for it, with its files recorded
-    /// as the chat's, and clears the start, in one commit, whether or not that chat still follows it. The hub has
-    /// written their bytes into the chat's folder first. Returns the chat as it's kept now. `None`, writing nothing,
-    /// once the start has gone, or before its chat is kept.
-    pub fn queue_start_prompt(
-        &self,
-        workspace: &WorkspaceId,
-        follow: &FollowId,
-    ) -> Result<Option<StoredSession>, StoreError> {
+    /// Sends the prompt of `workspace`'s start to its chat, from the chat that asked for it, with its files recorded as
+    /// the chat's, and clears the start, in one commit, whether or not that chat still follows it. The hub has written
+    /// their bytes into the chat's folder first. `false`, writing nothing, once the start has gone, or before its chat
+    /// is kept.
+    pub fn send_start_prompt(&self, workspace: &WorkspaceId, follow: &FollowId) -> Result<(bool, Judged), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let Some(start) = pending_on(&tx, workspace)?.filter(|start| start.follow == *follow) else {
-            return Ok(None);
+            return Ok((false, Judged::default()));
         };
-        let Some(session) = &start.session else { return Ok(None) };
+        let prompt = start.prompt_id();
+        let PendingStart { session: Some(session), prompt: text, files, .. } = start else {
+            return Ok((false, Judged::default()));
+        };
         let asking = tx
             .query_row("SELECT session_id FROM follows WHERE id = ?", [follow.as_str()], OneValue::read::<String>)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind: "follow", id: follow.to_string() })?;
         let at_ms = self.clock.now_ms();
-        for file in &start.files {
-            add_on(&tx, session, file, AddedBy::Client, at_ms)?;
+        for file in &files {
+            add_on(&tx, &session, file, AddedBy::Client, at_ms)?;
         }
-        let prompt = QueuedPrompt {
-            intent: Some(QueueIntent::chat(QueueDelivery::Steer)),
-            client_msg_id: start.prompt_id(),
-            prompt: Prompt::carrying(start.prompt.as_str(), start.files.clone()),
-            from: PromptFrom::Session { session: asking.into() },
-            compaction: None,
-        };
-        push_on(&tx, session, &prompt)?;
+        let text = Prompt::carrying(text, files.into_iter().map(|file| file.id).collect());
+        let submission = Submission::new(prompt, text, PromptFrom::Session { session: asking.into() }, Timing::Now);
+        submit_on(&tx, &session, at_ms, &submission)?;
         set_pending_on(&tx, workspace, None)?;
-        let session = session_on(&tx, session)?;
         tx.commit()?;
-        Ok(Some(session))
+        let mut judged = Judged::default();
+        judged.chats.insert(session);
+        judged.files.starts.push(workspace.clone());
+        Ok((true, judged))
     }
 }
 

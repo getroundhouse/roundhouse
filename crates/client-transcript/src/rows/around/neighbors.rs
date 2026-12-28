@@ -16,7 +16,7 @@ use settled::Settled;
 use subagent::{Names, Subagent};
 
 use super::heard::{self, Heard};
-use super::{Tries, reply, settled, subagent};
+use super::{Standing, Tries, reply, settled, subagent};
 use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
@@ -34,7 +34,7 @@ pub(in super::super) struct Around<'a> {
     pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
     pub(in super::super) closes: Closes,
     pub(in super::super) carried: Vec<Carried>,
-    pub(in super::super) prompt: PromptState,
+    pub(in super::super) prompt: Standing,
     /// The prompt is drawn as the proposal's line, rather than as something the person said.
     pub(in super::super) answers: Option<Answers>,
     /// The sender of a prompt or the subject of a follow's news.
@@ -147,7 +147,7 @@ impl<'a> Around<'a> {
             card: None,
             closes: Closes::Unsaid,
             carried: Vec::new(),
-            prompt: PromptState::Taken,
+            prompt: Standing::TAKEN,
             answers: None,
             prompt_chip: None,
             stopped_by: None,
@@ -173,7 +173,7 @@ impl<'a> Around<'a> {
         }
         if let Body::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
-            around.prompt = item.delivery.into();
+            around.prompt = m.standing(seq, item.into());
             around.read_author(m, seq, from);
         }
         around.read_approval(m, item);
@@ -216,22 +216,17 @@ impl<'a> Around<'a> {
                 self.asked = Some(Asked::Chat { answers, by: None });
                 return;
             }
-            let delivery = item.delivery.into();
-            let reply = if let Some(group) = m.questions.group(seq) {
-                // A queued replacement or a reopened editor takes precedence over the earlier attempt.
-                let Some(queued) = &group.queued else {
-                    self.card.clone_from(&group.card);
-                    if delivery == PromptState::Dropped {
-                        self.prompt = PromptState::Dropped;
-                    }
-                    return;
-                };
-                self.prompt = PromptState::Waiting;
-                Some(queued)
-            } else {
-                self.prompt = delivery;
-                reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
-            };
+            let state = PromptState::from(item);
+            // A reopened editor takes precedence over the earlier attempt.
+            if let Some(group) = m.questions.group(seq) {
+                self.card.clone_from(&group.card);
+                if state == PromptState::Dropped {
+                    self.prompt.state = state;
+                }
+                return;
+            }
+            self.prompt = m.standing(reply.as_ref().map_or(seq, |sent| sent.prompt), state);
+            let reply = reply.as_ref().filter(|_| state != PromptState::Dropped).map(|sent| &sent.reply);
             let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));
             let outcome = reply.cloned().map_or(Outcome::Unanswered, Outcome::Reply);
             let answers = ChatAnswers { questions: questions.clone(), outcome };

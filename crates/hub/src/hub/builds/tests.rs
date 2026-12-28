@@ -1,178 +1,96 @@
-use std::path::Path;
+use std::sync::Arc;
 
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::event::{EventBody, ExitReason};
-use protocol::model::{ObservationKey, RunId, SessionStatus};
-use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::{GitStatus, WorkerRequest, WorkerResponse, previous};
-use tokio::sync::broadcast::error::TryRecvError;
-use tokio::time::sleep_until;
+use protocol::model::WorkspaceId;
+use protocol::prompt::Prompt;
+use protocol::worker::GitStatus;
+use test_worker::WorkerAnswer;
+use tokio::sync::oneshot;
+use tokio::time::{Instant, sleep_until};
 
-use super::*;
-use crate::hub::observations::{Keeper, SessionToolServers, WorkspaceWorkerBuild};
-use crate::hub::setup::SetupGate;
-use crate::hub::tests::{carried_on, flushed, hub_in, hub_with_worktree, serving, stand_in_worker, terminal_in_w};
-use crate::session::{Item, LiveSession, Origin};
-use crate::versions;
+use crate::hub::Hub;
+use crate::hub::observations::WorkspaceWorkerBuild;
+use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers, sends};
+use crate::hub::tests::terminal_in_w;
 
-const RUN: RunId = RunId::new(7);
-
-fn w() -> WorkspaceId {
-    "w".into()
-}
-
-fn prompt() -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next"), from: PromptFrom::Person }
-}
-
-fn with_worker(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>) {
-    let hub = hub_in(dir);
-    let link = stand_in_worker(&hub);
-    (hub, link)
-}
-
-fn carrying_on(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>, Arc<LiveSession>) {
-    let (hub, link) = with_worker(dir);
-    let live = carried_on(&hub, &link, RUN);
-    (hub, link, live)
-}
-
-#[tokio::test]
-async fn a_prompt_recorded_as_the_worker_is_replaced_isnt_interrupted_by_its_agent_stopping() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, link, live) = carrying_on(dir.path());
-    let servers = live.observed_as();
-    let said =
-        hub.observation_said_by_while::<SessionToolServers>(servers.clone(), Keeper::Run(RUN), Vec::new(), 1, || true);
-    said.await.result().unwrap();
-
-    assert!(hub.replace_if_idle(&w(), &link).await, "nothing was at work");
-    assert!(hub.existing_worker(&w()).is_none(), "the worker is still the workspace's");
-    assert!(!hub.observations.keeps::<SessionToolServers>(&servers), "its run's tool servers outlived it");
-    live.record(Origin::Hub, prompt(), None).await.unwrap();
-    let body = Box::new(EventBody::AgentExited {
-        reason: ExitReason::Requested,
-        code: None,
-        signal: None,
-        stderr_tail: vec![],
-    });
-    live.send_item(Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: None, timing: None }).await;
-    flushed(&live).await;
-
-    assert_eq!(live.status(), SessionStatus::Running);
-}
-
-#[tokio::test]
-async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, link, live) = carrying_on(dir.path());
-
-    live.record(Origin::Hub, prompt(), None).await.unwrap();
-    // A prompt from the person has the hub read their account through the worker, which isn't what's at work here.
+async fn assert_kept(hub: &Arc<Hub>, id: &WorkspaceId) {
+    let link = hub.running_worker(id).expect("its worker");
+    // Work can have the hub call the worker too, which isn't what keeps it here.
     waiting::task::wait("a call to the stand-in never ended", || link.calls_under_way() == 0).await;
+    let workspace = hub.workspace(id).await.unwrap();
 
-    assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");
-    assert!(hub.existing_worker(&w()).is_some());
+    assert!(!hub.stop_if_idle(&workspace, &link).await, "it was stopped");
+    assert!(link.is_open());
+}
+
+#[tokio::test]
+async fn a_worker_whose_workspace_has_a_chat_at_work_isnt_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    sends(&hub, &chat.id, Prompt::new("Make the build faster")).await;
+
+    assert_kept(&hub, &workspace.id).await;
+}
+
+/// Its agent goes on to the next turn, as it would have without a restart.
+#[tokio::test]
+async fn an_idle_agent_keeps_a_worker_of_the_hubs_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    a_turn(&hub, &asked, &chat.id, Prompt::new("Make the build faster"), None).await;
+
+    assert_kept(&hub, &workspace.id).await;
 }
 
 #[tokio::test]
 async fn a_worker_with_a_terminal_open_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let link = WorkerLink::answering(|_| Some(Ok(WorkerResponse::Ok)));
-    serving(&hub, &link);
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     hub.terminal_open(terminal_in_w("t")).await.unwrap();
 
-    assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");
-    assert!(hub.existing_worker(&w()).is_some());
+    assert_kept(&hub, &"w".into()).await;
 }
 
+/// Checks halfway between looks: idle, at work, idle, then replaced at the fourth. A call to the worker is what's at
+/// work, since recording anything would let paused time run on.
 #[tokio::test]
-async fn a_worker_with_a_call_under_way_isnt_replaced() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let link = WorkerLink::answering(|request| {
-        let refused = Some(Err(ApiError::new(ErrorCode::Worker, "a stand-in does nothing")));
-        if matches!(request, WorkerRequest::GitStatus(_)) { None } else { refused }
-    });
-    hub.workers.lock().insert(w(), link.clone());
-    let calling = link.clone();
-    tokio::spawn(async move { calling.call(GitStatus { path: "/w".into(), archive_checkout: None }).await });
-    waiting::task::wait("the call never went", || link.calls_under_way() > 0).await;
-
-    assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");
-    assert!(hub.existing_worker(&w()).is_some());
-}
-
-/// Checks halfway between looks: idle, at work, idle, then replaced at the fourth. A setup script is what's at work,
-/// since recording anything would let paused time run on.
-#[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
     reason = "tokio's clock is paused, so sleeping until halfway between looks moves it there"
 )]
 async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_nothing_at_work() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, link) = with_worker(dir.path());
-    let start = tokio::time::Instant::now();
-    let every = hub.timers.look_every;
-    let halfway_after = |look: u32| start + every * look + every / 2;
-    let current = |hub: &Hub| hub.workers.lock().get(&w()).is_some_and(|current| Arc::ptr_eq(current, &link));
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let w = WorkspaceId::from("w");
+    let worker = asked.worker(&w);
+    worker.set_build(Some("0.9.0".into()));
+    let link = hub.ensure_worker(&w).await.unwrap();
+    assert!(hub.observations.keeps::<WorkspaceWorkerBuild>(&w), "which build it is, kept before the looks start");
+    waiting::task::wait("what's read as a worker connects", || link.calls_under_way() == 0).await;
 
-    let replacing = hub.start_replacing_once_idle(w(), link.clone()).await.unwrap();
-    assert!(hub.observations.keeps::<WorkspaceWorkerBuild>(&w()), "which build it is, kept before the looks start");
-    let mut feed = hub.subscribe_feed();
+    tokio::time::pause();
+    let (start, every) = (Instant::now(), hub.timers.look_every);
+    let halfway_after = |look: u32| start + every * look + every / 2;
     sleep_until(halfway_after(1)).await;
-    assert!(current(&hub), "replaced after one look");
-    hub.setup_gates.lock().insert(w(), SetupGate::running());
+    assert!(link.is_open(), "replaced after one look");
+    let (finish, finished) = oneshot::channel();
+    let finished = parking_lot::Mutex::new(Some(finished));
+    worker.on(move |_: &GitStatus| finished.lock().take().map(WorkerAnswer::Hold));
+    let calling = link.send(GitStatus { path: "/w".into(), archive_checkout: None }).unwrap();
+    let calling = tokio::spawn(calling);
     sleep_until(halfway_after(2)).await;
-    hub.setup_gates.lock().remove(&w());
+    finish.send(()).unwrap();
+    let _answered = calling.await.unwrap();
     sleep_until(halfway_after(3)).await;
-    assert!(current(&hub), "replaced after a look that found a setup script running and one that didn't");
+    assert!(link.is_open(), "replaced after a look that found a call under way and one that didn't");
     sleep_until(halfway_after(4)).await;
 
-    // Resuming the clock lets the shared wait use real time while `replace_if_idle` reads the workspace off-thread;
-    // the returned look count proves the fourth look replaced it.
+    // Stopping it takes threads too, which a paused clock doesn't wait for.
     tokio::time::resume();
-    let looks =
-        waiting::task::for_signal("not replaced after two looks in a row that found nothing at work", replacing)
-            .await
-            .unwrap();
-    assert_eq!(looks, 4, "replaced at the fourth look, not a later one");
-    assert!(!current(&hub));
-    let workspace = hub.workspace(&w()).await.unwrap();
-    let provider = hub.provider(&workspace.provider).unwrap();
-    hub.worker_gone(&w(), &link, provider.as_ref(), &workspace.instance_id).await;
-    let gone = ObservationKey::WorkspaceWorkerBuild { workspace_id: w() };
-    loop {
-        match feed.try_recv().map(std::sync::Arc::unwrap_or_clone) {
-            Ok(HubNotice::ObservationRemoved { observation, .. }) if observation == gone => break,
-            Ok(_) | Err(TryRecvError::Lagged(_)) => {}
-            Err(e) => panic!("no client heard the workspace move to the hub's build: {e}"),
-        }
-    }
-    assert!(!hub.observations.keeps::<WorkspaceWorkerBuild>(&w()));
-}
-
-#[tokio::test]
-async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_protocol() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with no worker");
-
-    stand_in_worker(&hub);
-    assert_eq!(
-        hub.status().oldest_running_worker_protocol,
-        Some(versions::WORKERS.newest),
-        "with a worker of the hub's build"
-    );
-
-    let refused = |_| Some(Err(ApiError::new(ErrorCode::Worker, "a stand-in does nothing")));
-    let left = WorkerLink::answering_previous(refused);
-    hub.workers.lock().insert("v".into(), left.clone());
-    assert_eq!(hub.status().oldest_running_worker_protocol, Some(previous::VERSION), "with one an earlier hub left");
-
-    // Still among them while whatever ends it gives back its instance, which a status read just then mustn't count.
-    left.kill();
-    assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "once it has closed");
+    waiting::task::for_signal("not replaced after two looks in a row that found nothing at work", link.closed()).await;
+    assert!(hub.running_worker(&w).is_none());
+    let forgotten = || !hub.observations.keeps::<WorkspaceWorkerBuild>(&w);
+    waiting::task::wait("its build outlived it", forgotten).await;
+    assert_eq!(asked.provider.workers_started(), 1, "the next is started once something needs it");
 }

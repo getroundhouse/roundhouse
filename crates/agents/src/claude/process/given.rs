@@ -83,7 +83,7 @@ impl ClaudeProcess {
         for (request_id, servers) in asked.iter().zip(lines) {
             let line = json!({"type": "control_request", "request_id": request_id,
                 "request": {"subtype": "mcp_set_servers", "servers": servers}});
-            if let Err(e) = write_line(&self.shared, &line).await {
+            if let Err(e) = write_line(&self.shared, line).await {
                 self.shared.tool_servers.lock().unasked(request_id);
                 return Err(e);
             }

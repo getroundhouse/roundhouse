@@ -37,7 +37,7 @@ pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sende
         async move {
             let answer = control(&shared, json!({"subtype": "get_usage"})).await;
             let complete = answer.as_ref().is_ok_and(lists_every_limit);
-            report(&shared, &output, answer.map(|reply| usage_limits(&reply)), complete);
+            report(&shared, &output, answer.map(|reply| usage_limits(&reply)), complete).await;
         }
         .instrument(span),
     );
@@ -53,13 +53,20 @@ fn asks_after(work: Work) -> Option<bool> {
     }
 }
 
-fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Vec<Limit>, AgentError>, complete: bool) {
+/// Waits for room, then sends under the lock, as the context's report does.
+async fn report(
+    shared: &Shared,
+    output: &mpsc::Sender<AgentOutput>,
+    answer: Result<Vec<Limit>, AgentError>,
+    complete: bool,
+) {
+    let Ok(room) = output.reserve().await else { return };
     if let Err(e) = &answer {
         debug!(name: "claude.limits_unsaid", error = %e, "An agent didn't say what's left of its account's limits");
     }
     let mut watch = shared.usage.lock();
     if let Some(limits) = watch.answered(heard(answer)) {
-        let _ = output.try_send(AgentOutput::Report(Report::AccountLimits { limits, complete, gone: Vec::new() }));
+        room.send(AgentOutput::Report(Report::AccountLimits { limits, complete, gone: Vec::new() }));
     }
 }
 

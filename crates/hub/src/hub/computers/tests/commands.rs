@@ -1,20 +1,20 @@
+use protocol::client::reader::{Command, CommandState as State};
 use protocol::computer::{Answer, Asked, ComputerAccessClient, End, Refusal};
 use protocol::event::CommandEnd;
-use protocol::model::ClientDevice;
+use protocol::model::{ClientDevice, StoppedBy};
 use tokio::runtime::Handle;
 
 use super::super::{CommandState, CommandView, Ran};
-use super::{Desk, Settled, Working};
+use super::{Desk, Settled, Working, refused};
+
+fn end(command: Command) -> CommandEnd {
+    let State::Ended(ended) = command.state else { panic!("not ended: {:?}", command.state) };
+    ended.end
+}
 
 fn finished(view: &CommandView) -> (End, String) {
     let CommandState::Done(Ran::Finished(result)) = &view.state else { panic!("not finished: {:?}", view.state) };
     (result.end.clone(), String::from_utf8(result.stdout.as_slice().to_vec()).unwrap())
-}
-
-fn refused(view: Result<CommandView, Refusal>) -> Refusal {
-    let view = view.expect("a command it kept");
-    let CommandState::Done(Ran::Refused(refusal)) = view.state else { panic!("not refused: {:?}", view.state) };
-    refusal
 }
 
 #[tokio::test]
@@ -39,8 +39,10 @@ async fn a_command_runs_once_a_person_at_another_client_allows_it_and_the_next_a
     assert_eq!(refused(again), Refusal::Declined);
     assert!(!desk.has("another"));
     let declined = CommandEnd::Refused { refusal: Refusal::Declined };
-    let folder = Some(cwd);
-    assert_eq!(work.items(), [(Some(CommandEnd::Exited { status: 0 }), folder.clone()), (Some(declined), folder)]);
+    let [first, second] = work.items().try_into().unwrap();
+    assert_eq!(first.folder.as_ref(), Some(&cwd));
+    assert_eq!(second.folder.as_ref(), Some(&cwd));
+    assert_eq!((end(first), end(second)), (CommandEnd::Exited { status: 0 }, declined));
 }
 
 #[tokio::test]
@@ -168,8 +170,8 @@ async fn a_command_its_computer_already_did_under_other_access_isnt_taken_for_th
 
     assert_eq!(refused(again), Refusal::TargetChanged);
     assert_eq!(desk.read("times"), "ran\n");
-    let ends: Vec<_> = work.items().into_iter().map(|(end, _)| end).collect();
-    assert_eq!(ends, [Some(CommandEnd::Lost { started: false })], "it doesn't say that nothing ran");
+    let ends: Vec<_> = work.items().into_iter().map(end).collect();
+    assert_eq!(ends, [CommandEnd::Lost { started: false }], "it doesn't say that nothing ran");
 }
 
 const WAITS: &str = "touch started; while [ ! -e go ]; do sleep 0.05; done; echo done >> times; cat times";
@@ -181,17 +183,7 @@ async fn a_running_command_finishes_through_a_disconnect_and_its_result_comes_ba
     let (id, ()) = tokio::join!(work.run("call-0", &desk, "true"), work.says(Answer::CommandsForChat));
     id.unwrap();
 
-    let started = {
-        let hub = work.hub.clone();
-        let asked = super::super::CommandAsked {
-            device: "studio".into(),
-            command: WAITS.to_owned(),
-            folder: Some(desk.home().to_str().unwrap().to_owned()),
-            reason: "To check it".to_owned(),
-        };
-        let asking = work.asking();
-        tokio::spawn(async move { hub.run_on_computer(asking, &"call-1".into(), asked).await })
-    };
+    let started = tokio::spawn(work.run("call-1", &desk, WAITS));
     waiting::task::wait("it to start", || desk.has("started")).await;
     desk.disconnect(&work.hub).await;
     desk.write("go");
@@ -206,36 +198,43 @@ async fn a_running_command_finishes_through_a_disconnect_and_its_result_comes_ba
 /// A stop request can outlast the call that made it. The original job can still finish or be stopped when
 /// the computer comes back.
 #[tokio::test]
-async fn stopping_while_offline_keeps_watching_the_same_job_after_the_call_returns() {
-    for finished_offline in [true, false] {
-        let work = Working::new().await;
-        let mut desk = Desk::allowing(&work.hub, "studio").await;
-        let command = "echo $$ >> times; until [ -e go ]; do sleep 0.05; done";
-        let (first, id) = tokio::join!(work.run("call", &desk, command), async {
-            work.says(Answer::RunOnce).await;
-            waiting::task::wait("it to start", || desk.has("times") && desk.read("times").ends_with('\n')).await;
-            desk.disconnect(&work.hub).await;
-            let id = work.hub.computers.commands.only_running();
-            tokio::time::pause();
-            let stopped = work.hub.stop_computer_command(&work.chat, &id).await.unwrap();
-            tokio::time::resume();
-            assert!(!matches!(stopped.state, CommandState::Done(_)), "{:?}", stopped.state);
-            id
-        });
-        assert_eq!(first.unwrap().id, id);
-        if finished_offline {
-            let pid = desk.read("times").trim().parse().unwrap();
-            desk.write("go");
-            waiting::task::wait("it to finish offline", || !process::group_running(pid)).await;
-        }
-        desk.reconnect(&work.hub).await;
-        let result = work.hub.computer_command(&work.chat, &id);
-        let result = waiting::task::for_signal("the original job to end", result).await.unwrap();
+async fn stopping_while_offline_ends_the_same_job_after_reconnect() {
+    stop_offline(false).await;
+}
 
-        let expected = if finished_offline { End::Exit(0) } else { End::Signalled };
-        assert_eq!(finished(&result).0, expected);
-        assert_eq!(desk.read("times").lines().count(), 1);
+#[tokio::test]
+async fn stopping_while_offline_keeps_the_result_of_a_job_that_ended_before_reconnect() {
+    stop_offline(true).await;
+}
+
+async fn stop_offline(finished_offline: bool) {
+    let work = Working::new().await;
+    let mut desk = Desk::allowing(&work.hub, "studio").await;
+    let command = "echo $$ >> times; until [ -e go ]; do sleep 0.05; done";
+    let (first, id) = tokio::join!(work.run("call", &desk, command), async {
+        work.says(Answer::RunOnce).await;
+        waiting::task::wait("it to start", || desk.has("times") && desk.read("times").ends_with('\n')).await;
+        desk.disconnect(&work.hub).await;
+        let id = work.hub.computers.commands.only_running();
+        tokio::time::pause();
+        let stopped = work.hub.stop_computer_command(&work.chat, &id).await.unwrap();
+        tokio::time::resume();
+        assert!(!matches!(stopped.state, CommandState::Done(_)), "{:?}", stopped.state);
+        id
+    });
+    assert_eq!(first.unwrap().id, id);
+    if finished_offline {
+        let pid = desk.read("times").trim().parse().unwrap();
+        desk.write("go");
+        waiting::task::wait("it to finish offline", || !process::group_running(pid)).await;
     }
+    desk.reconnect(&work.hub).await;
+    let result = work.hub.computer_command(&work.chat, &id);
+    let result = waiting::task::for_signal("the original job to end", result).await.unwrap();
+
+    let expected = if finished_offline { End::Exit(0) } else { End::Signalled };
+    assert_eq!(finished(&result).0, expected);
+    assert_eq!(desk.read("times").lines().count(), 1);
 }
 
 #[tokio::test]
@@ -271,7 +270,8 @@ async fn what_became_of_a_command_is_unknown_once_its_computer_has_forgotten_it(
         } else {
             assert_eq!(refused(lost), Refusal::OutcomeUnknown);
         }
-        assert_eq!(work.items()[0].0, Some(CommandEnd::Lost { started: confirmed }));
+        let [item] = work.items().try_into().unwrap();
+        assert_eq!(end(item), CommandEnd::Lost { started: confirmed });
     }
 }
 
@@ -295,7 +295,33 @@ async fn stopping_ends_a_running_command_and_withdraws_one_nobody_has_allowed() 
     assert!(matches!(withdrawn.unwrap().state, CommandState::Done(Ran::Stopped)));
     assert_eq!(finished(&stopped.unwrap()), (End::Signalled, "begun\n".to_owned()));
     assert_eq!(work.requests()[0].2, Some(Settled::Withdrawn));
-    let ends: Vec<_> = work.items().into_iter().map(|(end, _)| end).collect();
-    assert_eq!(ends, [Some(CommandEnd::CalledOff), Some(CommandEnd::Stopped)]);
+    let ends: Vec<_> = work.items().into_iter().map(end).collect();
+    assert_eq!(ends, [CommandEnd::CalledOff, CommandEnd::Stopped]);
     assert!(!desk.has("ran"));
+}
+
+#[tokio::test]
+async fn stopping_the_chat_stops_work_and_refuses_a_late_call_even_with_permission() {
+    let work = Working::new().await;
+    let desk = Desk::allowing(&work.hub, "studio").await;
+    let other = Desk::allowing(&work.hub, "laptop").await;
+    let running = tokio::spawn(work.run("call-1", &desk, "touch started; sleep 600"));
+    work.says(Answer::CommandsForChat).await;
+    waiting::task::wait("the command to start", || desk.has("started")).await;
+
+    let waiting = tokio::spawn(work.run("call-2", &other, "touch ran"));
+    work.waiting().await;
+    let late = work.run("call-3", &desk, "touch ran");
+    work.hub.stop_chat(work.chat.clone(), StoppedBy::Person).await.unwrap();
+    let refused = late.await.err();
+    let stopped = waiting::task::for_signal("the running command to stop", running).await.unwrap().unwrap();
+    let withdrawn = waiting::task::for_signal("the request to lapse", waiting).await.unwrap().unwrap();
+
+    assert_eq!(refused, Some(Refusal::ChatUnavailable));
+    assert_eq!(finished(&stopped).0, End::Signalled);
+    assert!(matches!(withdrawn.state, CommandState::Done(Ran::Stopped)));
+    assert_eq!(work.requests()[1].2, Some(Settled::Withdrawn));
+    let ends: Vec<_> = work.items().into_iter().map(end).collect();
+    assert_eq!(ends, [CommandEnd::Stopped, CommandEnd::CalledOff]);
+    assert!(!desk.has("ran") && !other.has("ran"));
 }

@@ -1,20 +1,6 @@
-use serde::{Deserialize, Serialize};
-
-/// Serves tools over MCP on 127.0.0.1, on `port` if it's free and on one the system picks if not, or if there's none.
-/// Once serving, it replies with the port it's already on.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ServeTools {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub port: Option<u16>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ToolsServing {
-    pub port: u16,
-}
-
 crate::tokens!(
     /// Kept out of logs, though it's only as secret as the agent's own files, since its config holds it.
+    #[rrpc::message(transparent)]
     ToolsToken,
 );
 
@@ -62,18 +48,31 @@ pub const UPDATE_PROJECT: &str = "update_project";
 
 /// One authenticated POST to the built-in `roundhouse` server. The worker forwards only the MCP headers.
 /// The key stays with this request across reconnects even for CLIs that provide no tool use ID.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ForwardMcp {
+    #[n(1)]
     pub key: crate::model::AskKey,
+    #[n(2)]
     pub headers: crate::mcp::Headers,
     /// For discovery, the run offering chat questions. For asking or withdrawing, the run whose adapter
     /// verified the main agent made this call. Never taken from the agent's arguments.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub question_run: Option<crate::model::RunId>,
+    #[n(4)]
     pub body: String,
 }
 
 impl ForwardMcp {
+    pub fn is_tool_call(&self) -> bool {
+        use crate::mcp::{Request, Said};
+        match &self.headers.method {
+            Said::Value(method) => method == "tools/call",
+            Said::Nothing => Request::read(&self.headers, self.body.as_bytes()).is_ok_and(|r| r.method == "tools/call"),
+            Said::Unreadable => false,
+        }
+    }
+
     pub fn waits_for_review(&self) -> bool {
         self.calls(UPDATE_PROJECT)
     }
@@ -98,34 +97,46 @@ impl ForwardMcp {
 pub const TOOL_FILE_TRANSFER: std::time::Duration = std::time::Duration::from_mins(5);
 
 /// The worker resolves the worktree from the pending request, never from a path supplied by the hub.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReadToolFiles {
+    #[n(1)]
     pub session_id: crate::model::SessionId,
     /// The worker's key for the original POST, even when the CLI supplied its own tool use ID.
+    #[n(2)]
     pub key: crate::model::AskKey,
+    #[n(3)]
     pub paths: Vec<String>,
+    #[n(4)]
     pub kind: ToolFileKind,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[rrpc::message(open)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolFileKind {
     /// Fail the batch if any file can't be attached.
+    #[n(1)]
     Required,
     /// Omit missing files and anything that can't be displayed as an image or video.
+    #[n(2)]
     AvailableMedia,
-    #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ToolFile {
     /// The requested path, so a partial reply still identifies files with the same name in different folders.
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub contents: crate::attachment::NewAttachment,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToolFiles {
+    #[n(1)]
     pub files: Vec<ToolFile>,
 }

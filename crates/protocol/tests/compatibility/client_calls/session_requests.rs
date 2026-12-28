@@ -1,29 +1,14 @@
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::approvals::{AfterDenial, Decision};
 use protocol::capability::settings::{Effort, Settings};
-use protocol::client::{ClientRequest, agent, attachments, conversation, drafts, log, queue, sessions, waits};
+use protocol::client::{ClientRequest, agent, attachments, conversation, drafts, log, sessions, waits};
 use protocol::model::{
     AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, RunId, Seq, SoFar,
     UseChoice,
 };
-use protocol::prompt::Prompt;
 use protocol::{fixtures, frame};
 
 use super::asked;
-
-#[test]
-fn a_switch_names_the_agent_and_reply_the_person_saw() {
-    let request = sessions::SessionSwitchAgent {
-        id: "s".into(),
-        from: AgentKind::Claude,
-        to: AgentKind::Codex,
-        reply_seq: Seq::new(9),
-    };
-    asked(
-        ClientRequest::SessionSwitchAgent(request),
-        r#"{"method":"session_switch_agent","id":"s","from":"claude","to":"codex","reply_seq":9}"#,
-    );
-}
 
 #[test]
 fn every_request_about_a_session_keeps_its_form() {
@@ -137,20 +122,10 @@ fn a_read_of_a_sessions_log_without_include_raw_includes_none() {
 
 #[test]
 fn every_request_for_a_sessions_agent_keeps_its_form() {
-    let prompt = ClientRequest::SessionPrompt(agent::SessionPrompt {
-        id: "s".into(),
-        client_msg_id: Some("m".into()),
-        prompt: Prompt::new("go"),
-    });
-    asked(prompt, r#"{"method":"session_prompt","id":"s","client_msg_id":"m","text":"go"}"#);
     let decision = Decision::Deny { words: None, then: AfterDenial::Stop, keep: None };
     asked(
         ClientRequest::SessionDecide(agent::SessionDecide { id: "s".into(), approval_id: "a".into(), decision }),
         r#"{"method":"session_decide","id":"s","approval_id":"a","decision":{"decision":"deny","then":"stop"}}"#,
-    );
-    asked(
-        ClientRequest::SessionCancel(agent::SessionCancel { id: "s".into() }),
-        r#"{"method":"session_cancel","id":"s"}"#,
     );
     asked(
         ClientRequest::SessionCompact(agent::SessionCompact { id: "s".into(), client_msg_id: None, keeping: None }),
@@ -177,24 +152,6 @@ fn every_request_for_a_sessions_agent_keeps_its_form() {
             server: "Linear_Northwind".into(),
         }),
         r#"{"method":"session_reload_tool_server","id":"s","server":"Linear_Northwind"}"#,
-    );
-    let queue = queue::SessionQueue { id: "s".into(), client_msg_id: "m".into(), prompt: Prompt::new("next") };
-    asked(
-        ClientRequest::SessionQueue(queue),
-        r#"{"method":"session_queue","id":"s","client_msg_id":"m","text":"next"}"#,
-    );
-    let change = queue::SessionChangeQueued { id: "s".into(), client_msg_id: "m".into(), text: "then".into() };
-    asked(
-        ClientRequest::SessionChangeQueued(change),
-        r#"{"method":"session_change_queued","id":"s","client_msg_id":"m","text":"then"}"#,
-    );
-    asked(
-        ClientRequest::SessionUnqueue(queue::SessionUnqueue { id: "s".into(), client_msg_id: "m".into() }),
-        r#"{"method":"session_unqueue","id":"s","client_msg_id":"m"}"#,
-    );
-    asked(
-        ClientRequest::SessionSendQueued(queue::SessionSendQueued { id: "s".into(), client_msg_id: "m".into() }),
-        r#"{"method":"session_send_queued","id":"s","client_msg_id":"m"}"#,
     );
 }
 

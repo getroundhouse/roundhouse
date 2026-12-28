@@ -2,13 +2,12 @@ use std::net::Ipv4Addr;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 
 use super::*;
 
 fn tools() -> Arc<Tools> {
-    let (frames, _) = mpsc::channel(8);
-    Arc::new(Tools::for_a_test(Arc::new(Asks::new(frames))))
+    Arc::new(Tools::for_a_test(HubCalls::new(watch::channel(None).1)))
 }
 
 async fn free_port() -> u16 {

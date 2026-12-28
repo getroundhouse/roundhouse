@@ -52,7 +52,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
     assert!(said.contains("Opened TextEdit"), "the helper's answer: {said}");
     assert_eq!(helpers_while_on.len(), 1, "{helpers_while_on:?}");
     let [(said, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
-    assert!(said.contains("Computer use is off, so agents can't use apps"), "{said}");
+    assert!(said.contains("Computer use is off."), "{said}");
     wait_until("the chat's helper to end once it's off", || helpers(&daemon, &workspace).is_empty());
 }
 

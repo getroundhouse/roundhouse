@@ -11,8 +11,8 @@ use telemetry_sdk::testing::Logs;
 use super::super::Plans;
 use super::plans::Service;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_turn, hub_whose_stand_ins_answer_first, the_agent_says};
-use crate::hub::tests::described;
+use crate::hub::stand_in_workers::{Asked, a_turn, hub_set_up_with_stand_in_workers, the_agent_says};
+use crate::hub::tests::{described, offered_agent};
 use crate::logins::plan_session;
 use crate::store::SessionLogin;
 
@@ -21,9 +21,10 @@ pub(super) fn with_workers(dir: &Path, service: &Arc<Service>) -> (Arc<Hub>, Arc
     codex.kind = AgentKind::Codex;
     codex.login = None;
     codex.sign_in = Some(AgentSignIn::ChatGpt);
-    let (mut hub, asked) = hub_whose_stand_ins_answer_first(dir, vec![codex], |_| None);
-    Arc::get_mut(&mut hub).unwrap().plans = Plans::new(service.clone());
-    (hub, asked)
+    hub_set_up_with_stand_in_workers(dir, |hub| {
+        hub.agents = vec![offered_agent(codex)];
+        hub.plans = Plans::new(service.clone());
+    })
 }
 
 #[tokio::test]
@@ -98,9 +99,13 @@ async fn a_renewal_refused_before_contacting_the_service_still_records_the_decis
     let request = RenewAgentLogin { attempt: Some(1), run, previous: LoginToken::new("first"), can_reuse: true };
     assert!(hub.renew_agent_login(chat.clone(), request).await.is_err());
     the_agent_says(&hub, &asked, &chat.id, []).await;
-    let end = hub.session_get(chat.id.clone()).await.unwrap().last_seq;
-    let history = hub.store.diagnostics(&chat.id, end, None).unwrap();
-    let failure = &history.failure().unwrap().entry;
+    // The agent has its answer before the hub records what it was.
+    let failed = || {
+        let end = hub.store.get_session(&chat.id).unwrap().session.last_seq;
+        let history = hub.store.diagnostics(&chat.id, end, None).unwrap();
+        history.failure().map(|failure| failure.entry.clone()).ok_or("nothing is recorded")
+    };
+    let failure = waiting::task::until_ok(waiting::LIMIT, failed).await;
     assert_eq!(failure.run, Some(run));
     assert!(matches!(
         failure.fact,

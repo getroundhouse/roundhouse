@@ -24,7 +24,11 @@ pub(super) async fn ensure_mode_process(shared: &Arc<Shared>) -> Result<(), Agen
         state.needs_mode_swap().then(|| state.session_id.clone().map(|id| (state.mode, id))).flatten()
     };
     let Some((target_mode, session_id)) = swap else { return Ok(()) };
-    stop_current_for_swap(shared).await;
+    if !stop_current_for_swap(shared).await {
+        // Two can't work in one conversation.
+        let why = "Antigravity's process wasn't seen to exit, so another wasn't started in its place";
+        return Err(AgentError::Failed(why.into()));
+    }
     if shared.run.requested() {
         finish_stopped_during_swap(shared).await;
         return Err(AgentError::Exited);
@@ -32,13 +36,14 @@ pub(super) async fn ensure_mode_process(shared: &Arc<Shared>) -> Result<(), Agen
     spawn_swapped_child(shared, &session_id, target_mode).await
 }
 
-async fn stop_current_for_swap(shared: &Shared) {
+/// Whether it was seen to exit.
+async fn stop_current_for_swap(shared: &Shared) -> bool {
     let exited = {
         let slot = shared.child.lock();
         slot.replacing.store(true, Ordering::SeqCst);
         slot.exited.clone()
     };
-    stop_group(|| shared.run.pid(), exited).await;
+    stop_group(|| shared.run.pid(), exited).await
 }
 
 async fn spawn_swapped_child(

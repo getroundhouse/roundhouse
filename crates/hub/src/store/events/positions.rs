@@ -19,6 +19,28 @@ pub(super) fn index(
     Ok(())
 }
 
+/// The column held whether the prompt was taken before one could be unconfirmed.
+fn settlement_column(how: Settlement) -> Option<i64> {
+    match how {
+        Settlement::Dropped => Some(0),
+        Settlement::Taken => Some(1),
+        Settlement::Unconfirmed { withdrawn: false } => Some(2),
+        Settlement::Unconfirmed { withdrawn: true } => Some(3),
+        Settlement::Unknown => None,
+    }
+}
+
+pub(in crate::store) fn settled(at: Option<u64>, how: Option<i64>) -> Option<(Seq, Settlement)> {
+    let how = match how? {
+        0 => Settlement::Dropped,
+        1 => Settlement::Taken,
+        2 => Settlement::Unconfirmed { withdrawn: false },
+        3 => Settlement::Unconfirmed { withdrawn: true },
+        _ => Settlement::Unknown,
+    };
+    Some((Seq::new(at?), how))
+}
+
 fn document(db: &Connection, id: &str, child: Option<&str>) -> rusqlite::Result<i64> {
     let key = params![id, child];
     if let Some(doc) = db
@@ -46,8 +68,7 @@ fn write(db: &Connection, doc: i64, seq: Seq, place: Place, body: &EventBody) ->
                     .execute(params![seq.get(), doc])?;
             }
         }
-        Some(Fact::Taken(target)) => settle(db, doc, seq, place, target, Settlement::Taken)?,
-        Some(Fact::Dropped(target)) => settle(db, doc, seq, place, target, Settlement::Dropped)?,
+        Some(Fact::Settled(target, how)) => settle(db, doc, seq, place, target, how)?,
         None => {}
     }
 
@@ -75,13 +96,15 @@ fn settle(db: &Connection, doc: i64, seq: Seq, place: Place, target: Seq, how: S
     if target >= seq {
         return Ok(());
     }
-    let settled = db
+    // One nobody answered for stays where it was recorded.
+    let moves = !matches!(how, Settlement::Unconfirmed { .. });
+    let changed = db
         .prepare_cached(
-            "UPDATE transcript_items SET position=coalesce(asked,?),settled=?,taken=?
+            "UPDATE transcript_items SET position=coalesce(asked,iif(?,?,prompt_place)),settled=?,taken=?
              WHERE doc=? AND seq=? AND member=0 AND prompt_place IS NOT NULL",
         )?
-        .execute(params![place.get(), seq.get(), how == Settlement::Taken, doc, target.get()])?;
-    if settled > 0 {
+        .execute(params![moves, place.get(), seq.get(), settlement_column(how), doc, target.get()])?;
+    if changed > 0 {
         db.prepare_cached("UPDATE transcript_documents SET edited=? WHERE doc=?")?.execute(params![seq.get(), doc])?;
     }
     Ok(())

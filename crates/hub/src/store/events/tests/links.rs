@@ -13,7 +13,7 @@ use crate::store::tests::{idle_session, open_in, store_with_session};
 use crate::store::{OneValue, Store, StoreError};
 
 pub(super) fn append(store: &Store, body: &EventBody, run: u64) {
-    store.append(&"s".into(), Some(RunId::new(run)), body, None, None, None).unwrap();
+    store.append(&"s".into(), Some(RunId::new(run)), body).unwrap();
 }
 
 fn sources(store: &Store, through: u64) -> Vec<String> {
@@ -203,7 +203,7 @@ fn a_result_needs_one_earlier_call_in_the_same_chat_document_and_conversation() 
     other.session.id = "other".into();
     store.insert_session(&other, None).unwrap();
     let call = |id| command("m", id, "pwd", None);
-    store.append(&"other".into(), None, &call("foreign"), None, None, None).unwrap();
+    store.append(&"other".into(), None, &call("foreign")).unwrap();
     let mut child = result("c");
     let EventBody::AgentUser { subagent, .. } = &mut child else { unreachable!() };
     *subagent = Some("nested".into());
@@ -244,7 +244,7 @@ fn a_failed_link_rolls_back_the_event_and_chunks_and_deleting_the_log_removes_ev
         .lock()
         .execute_batch("CREATE TRIGGER fail BEFORE INSERT ON transcript_sources BEGIN SELECT raise(ABORT,'fail'); END;")
         .unwrap();
-    assert!(matches!(store.append(&"s".into(), None, &result, None, None, None), Err(StoreError::Database(_))));
+    assert!(matches!(store.append(&"s".into(), None, &result), Err(StoreError::Database(_))));
     assert_eq!((count("events"), count("command_output")), (1, 0));
     store.writer.lock().execute_batch("DROP TRIGGER fail").unwrap();
     append(&store, &result, 1);

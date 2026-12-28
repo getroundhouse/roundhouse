@@ -2,11 +2,13 @@ use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::fixtures::approval_request;
 use protocol::model::{
-    ApprovalId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev, SessionId,
-    SessionStatus, SetupStatus, Title, Workspace,
+    Account, ApprovalId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev, RunId,
+    SessionId, SetupStatus, Title, Workspace,
 };
 
+pub(crate) use super::follows::scripted::turn_ended;
 use super::*;
+use crate::lifecycle::Input;
 
 pub(crate) fn hold_reader(store: &Store) -> parking_lot::MutexGuard<'_, rusqlite::Connection> {
     store.reader.lock()
@@ -56,6 +58,15 @@ pub(crate) fn idle_session(now: i64) -> StoredSession {
     }
 }
 
+/// Sends `s` a prompt. Returns when, with the account's record if that's when it was last used.
+pub(crate) fn person_sends(store: &Store) -> (i64, Option<Account>) {
+    let mut chat = Schedule::new("s".into());
+    let submission = hub_scheduling::testing::submission("go", hub_scheduling::Timing::Now);
+    store.submit_prompt(&mut chat, &submission).unwrap();
+    let sent = store.get_session(&"s".into()).unwrap().session.user_active_at_ms.unwrap();
+    (sent, chat.take_committed().and_then(|committed| committed.account))
+}
+
 /// Ready in the repository `r`, before its setup has started.
 pub(crate) fn workspace_w(now: i64) -> Workspace {
     Workspace {
@@ -74,9 +85,13 @@ pub(super) fn notice(text: &str) -> EventBody {
 pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
     let question = protocol::fixtures::question("Where?", &[], false);
     let questions = vec![ChatQuestion { question, context: Some("Pick a branch.".into()) }];
-    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None, withdrawn: None };
-    let saved = store.append(&"s".into(), None, &body, None, None, None).unwrap();
-    let Some(QuestionChange::Opened(open)) = saved.question else { panic!("no question") };
+    store.meets_its_worker("s");
+    let asked = super::follows::scripted::plays("s", |schedule| {
+        store.ask_question(schedule, RunId::new(1), key.into(), questions)
+    });
+    let Some(QuestionChange::Opened(open)) = asked.events.into_iter().find_map(|event| event.question) else {
+        panic!("no question")
+    };
     *open
 }
 
@@ -85,10 +100,7 @@ fn sequence_numbers_start_at_one_with_no_gaps() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     for expected in 1..=5 {
-        assert_eq!(
-            store.append(&"s".into(), None, &notice("x"), None, None, None).unwrap().event.seq,
-            Seq::new(expected)
-        );
+        assert_eq!(store.append(&"s".into(), None, &notice("x")).unwrap().event.seq, Seq::new(expected));
     }
     let events = store.read_events(&"s".into(), Seq::new(1), 100, u64::MAX, false).unwrap();
     assert_eq!(events.iter().map(|e| e.seq.get()).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
@@ -96,34 +108,11 @@ fn sequence_numbers_start_at_one_with_no_gaps() {
 }
 
 #[test]
-fn a_status_change_commits_with_its_event() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.append(&"s".into(), None, &notice("x"), None, None, Some(SessionStatus::Running.into())).unwrap();
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.status, SessionStatus::Running);
-    store.append(&"s".into(), None, &notice("x"), None, None, None).unwrap();
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.status, SessionStatus::Running);
-}
-
-#[test]
-fn a_repeated_client_msg_id_returns_the_original_and_adds_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let first = store.append(&"s".into(), None, &notice("a"), None, Some(&"msg-1".into()), None).unwrap();
-    assert!(!first.duplicate);
-    store.append(&"s".into(), None, &notice("b"), None, None, None).unwrap();
-    let again = store.append(&"s".into(), None, &notice("c"), None, Some(&"msg-1".into()), None).unwrap();
-    assert!(again.duplicate);
-    assert_eq!(again.event, first.event, "the same event, in the same place");
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.last_seq, Seq::new(2));
-}
-
-#[test]
 fn reads_page_by_count_and_by_size_and_always_make_progress() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     for _ in 0..10 {
-        store.append(&"s".into(), None, &notice(&"x".repeat(1000)), None, None, None).unwrap();
+        store.append(&"s".into(), None, &notice(&"x".repeat(1000))).unwrap();
     }
     assert_eq!(store.read_events(&"s".into(), Seq::new(1), 3, u64::MAX, false).unwrap().len(), 3);
     assert_eq!(store.read_events(&"s".into(), Seq::new(9), 100, u64::MAX, false).unwrap().len(), 2);
@@ -134,25 +123,13 @@ fn reads_page_by_count_and_by_size_and_always_make_progress() {
 }
 
 #[test]
-fn raw_lines_are_kept_and_only_returned_when_asked_for() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.append(&"s".into(), None, &notice("x"), Some("{\"original\":true}"), None, None).unwrap();
-    assert_eq!(store.read_events(&"s".into(), Seq::new(1), 1, u64::MAX, false).unwrap()[0].raw, None);
-    assert_eq!(
-        store.read_events(&"s".into(), Seq::new(1), 1, u64::MAX, true).unwrap()[0].raw.as_deref(),
-        Some("{\"original\":true}")
-    );
-}
-
-#[test]
 fn open_approvals_are_those_requested_and_not_resolved() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let requested = |id: &str| EventBody::from(approval_request(id, protocol::fixtures::to_run("ls")));
-    store.append(&"s".into(), None, &requested("a"), None, None, None).unwrap();
-    store.append(&"s".into(), None, &requested("b"), None, None, None).unwrap();
-    store.append(&"s".into(), None, &cancelled_approval("a".into()), None, None, None).unwrap();
+    store.append(&"s".into(), None, &requested("a")).unwrap();
+    store.append(&"s".into(), None, &requested("b")).unwrap();
+    store.append(&"s".into(), None, &cancelled_approval("a".into())).unwrap();
     assert_eq!(store.open_approvals(&"s".into()).unwrap(), vec![ApprovalId::from("b")]);
 }
 
@@ -162,10 +139,10 @@ fn data_survives_reopening_and_migrations_do_not_rerun() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let s = SessionId::from("s");
-    store.append(&s, None, &notice("kept"), None, None, None).unwrap();
+    store.append(&s, None, &notice("kept")).unwrap();
     store.set_draft(&s, &DraftToKeep::new("half a thought"), None).unwrap();
     let options = Settings { model: Some(ModelName::named("haiku")), ..Settings::default() };
-    store.set_session_settings(&s, &options, None).unwrap();
+    store.configures(&s, &options).unwrap();
     let before = store.list_records().unwrap();
     drop(store);
 
@@ -178,18 +155,16 @@ fn data_survives_reopening_and_migrations_do_not_rerun() {
 }
 
 #[test]
-fn an_event_keeps_its_run_and_no_run_is_handed_out_twice() {
+fn an_event_keeps_its_run_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let first = store.next_run().unwrap();
-    store.append(&"s".into(), Some(first), &notice("from the agent"), None, None, None).unwrap();
-    store.append(&"s".into(), None, &notice("from the hub"), None, None, None).unwrap();
+    let first = protocol::model::RunId::new(1);
+    store.append(&"s".into(), Some(first), &notice("from the agent")).unwrap();
+    store.append(&"s".into(), None, &notice("from the hub")).unwrap();
     drop(store);
 
     let store = open_in(dir.path());
-    let second = store.next_run().unwrap();
 
-    assert!(second > first, "a reopened store handed out {second} after {first}");
     let events = store.read_events(&"s".into(), Seq::new(1), 10, u64::MAX, false).unwrap();
     assert_eq!(events.iter().map(|e| e.run).collect::<Vec<_>>(), vec![Some(first), None]);
 }
@@ -221,21 +196,22 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
     let session = |store: &Store| store.get_session(&"s".into()).unwrap().session.rev;
     let workspace = |store: &Store| store.get_workspace(&"w".into()).unwrap().rev;
 
-    store.append(&"s".into(), None, &notice("x"), None, None, Some(SessionStatus::Running.into())).unwrap();
+    store.meets_its_worker("s");
     let status_changed = session(&store);
     newer(status_changed, "a change of status");
-    store.append(&"s".into(), None, &notice("y"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &notice("y")).unwrap();
     assert_eq!(session(&store), status_changed, "an event alone isn't announced, so it leaves the revision");
     let model = Settings { model: Some(ModelName::named("model")), ..Settings::default() };
-    store.set_session_settings(&"s".into(), &model, None).unwrap();
+    store.configures(&"s".into(), &model).unwrap();
     newer(session(&store), "a model");
     let title = Title::typed("title").unwrap();
     store.retitle_session(&"s".into(), &title, Retitle::FirstLine).unwrap();
     newer(session(&store), "a title");
-    store.set_session_closed(&"s".into(), Some(1)).unwrap();
+    store.closes("s", true);
     newer(session(&store), "closing");
     newer(store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap().rev, "a ready workspace");
-    newer(store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap().rev, "setup");
+    store.advance_workspace(&"w".into(), Input::StartSetup, None).unwrap().expect("it's ready");
+    newer(workspace(&store), "setup");
     store.set_workspace_branch(&"w".into(), &"renamed".into()).unwrap();
     newer(workspace(&store), "a branch");
     newer(store.retitle_workspace(&"w".into(), &title, Retitle::FirstLine).unwrap().record.rev, "a title");
@@ -350,18 +326,6 @@ fn each_workspace_gets_its_own_ports() {
     next.port_base = 55_010;
     store.insert_workspace(&next, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     assert_eq!(store.next_port_base().unwrap(), 55_020);
-}
-
-#[test]
-fn a_setup_cut_off_by_a_restart_counts_as_failed() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap();
-    store.fail_interrupted_setups().unwrap();
-    assert_eq!(store.get_workspace(&"w".into()).unwrap().setup, SetupStatus::Failed { code: None });
-    store.set_workspace_setup(&"w".into(), SetupStatus::Succeeded).unwrap();
-    store.fail_interrupted_setups().unwrap();
-    assert_eq!(store.get_workspace(&"w".into()).unwrap().setup, SetupStatus::Succeeded);
 }
 
 #[test]

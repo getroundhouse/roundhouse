@@ -4,7 +4,7 @@ use std::time::Instant;
 use protocol::client::ErrorCode;
 use protocol::client_to_hub::INITIAL_READ;
 use rrpc::{Change, Context, Error, Feed, Message, Result};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::watch;
 
 use super::rpc::Service;
 use crate::hub::{Counted, Hub};
@@ -51,9 +51,18 @@ impl Service {
         scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
         through: fn(&T) -> u64,
     ) -> Result<Feed<T, U>> {
+        Ok(Feed::deferred(self.finite_scan(cx, scan, through)?))
+    }
+
+    pub(super) fn finite_scan<T: Message>(
+        &self,
+        cx: Context,
+        scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
+        through: fn(&T) -> u64,
+    ) -> Result<impl Future<Output = Result<(T, u64)>> + Send + 'static> {
         self.access.registered()?;
         let service = self.clone();
-        Ok(Feed::deferred(async move {
+        Ok(async move {
             let bytes = service.limits.snapshot_bytes;
             let hub = &service.hub;
             let list = service
@@ -61,7 +70,7 @@ impl Service {
                 .await?;
             let position = through(&list);
             Ok((list, position))
-        }))
+        })
     }
 
     /// Register before reading. Changes during the baseline or its delivery wake the next read.
@@ -72,16 +81,12 @@ impl Service {
             return Ok(Feed::new(list, through));
         }
         let feed = Feed::new(list.clone(), through);
-        let following = Arc::new(Mutex::new(Following {
+        Ok(feed.follow(Following {
             hub: self.hub.clone(),
             access: self.access.clone(),
             previous: list,
             expires,
             waiting,
-        }));
-        Ok(feed.follow(move || {
-            let following = following.clone();
-            async move { following.lock().await.next().await }
         }))
     }
 }
@@ -94,7 +99,7 @@ struct Following<L> {
     waiting: watch::Receiver<()>,
 }
 
-impl<L: List> Following<L> {
+impl<L: List> rrpc::FeedSource<L::Change> for Following<L> {
     async fn next(&mut self) -> Result<Change<L::Change>> {
         loop {
             let changed = self.waiting.changed();
@@ -185,7 +190,7 @@ mod tests {
             .unwrap();
         let rrpc::Response::Deferred { mut initial, .. } = feed.response().unwrap() else { panic!() };
         let scan = tokio::select! {
-            result = &mut initial => panic!("unexpected result {result:?}"),
+            _ = &mut initial => panic!("unexpected scan completion"),
             scan = running => scan.unwrap(),
         };
         assert!(scan.active());

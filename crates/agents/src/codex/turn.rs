@@ -32,36 +32,8 @@ pub(super) async fn interrupt(shared: &Shared, thread: &ThreadId, turn: &TurnId)
     tokio::time::timeout(END_WAIT, interrupt).await.map_err(|_| AgentError::NoAnswer)?
 }
 
-pub(super) async fn send(shared: &Shared, input: Vec<Value>, separate_turn: bool) -> Result<(), AgentError> {
-    let (thread, active) = {
-        let state = shared.state.lock();
-        // A steer makes Codex abandon the answer without completing its message.
-        if state.turn.is_some() && (separate_turn || state.writing_final_answer()) {
-            return Err(AgentError::AfterTheTurn);
-        }
-        (state.thread.clone().ok_or(AgentError::Exited)?, state.turn.clone())
-    };
-    if let Some(active) = active {
-        let mut done = shared.turn_done.subscribe();
-        match shared.rpc.ask("turn/steer", json!({"threadId":thread,"expectedTurnId":active,"input":input})).await {
-            Ok(_) => return Ok(()),
-            // Taking a prompt and ending a turn can cross on the wire, which Codex refuses as having no turn to steer.
-            // The prompt then starts the next turn once this one's end is heard.
-            Err(refusal) if super::rpc::no_active_turn(&refusal) => {
-                match tokio::time::timeout(END_WAIT, done.wait_for(|id| id.as_ref() == Some(&active))).await {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(_)) => return Err(AgentError::Exited),
-                    Err(_) => return Err(refusal),
-                }
-            }
-            Err(refusal) if super::rpc::refused(&refusal) => return Err(AgentError::AfterTheTurn),
-            Err(error) => return Err(error),
-        }
-    }
-    start(shared, input).await
-}
-
-async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
+/// Starts a turn with what follows a plan's decision. The settings it gives let the agent carry the plan out.
+pub(super) async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
     let (thread, settings, last_ended) = {
         let mut state = shared.state.lock();
         if state.asking() {

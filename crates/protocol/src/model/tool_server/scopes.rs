@@ -13,9 +13,21 @@ const LONGEST: usize = 200;
 ///
 /// What isn't a scope, one longer than is kept, and any past as many as are kept are left out as they're read, so every
 /// set is bounded. [`ToolScopes::said`] reads what another machine said only where none of it is left out.
+#[rrpc::message(transparent)]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
-pub struct ToolScopes(Vec<String>);
+pub struct ToolScopes(#[cbor(decode_with = "bounded")] Vec<String>);
+
+fn bounded<C>(
+    decoder: &mut rrpc::minicbor::Decoder<'_>,
+    _: &mut C,
+) -> Result<Vec<String>, rrpc::minicbor::decode::Error> {
+    let mut scopes = ToolScopes::default();
+    for scope in decoder.array_iter::<&str>()? {
+        scopes.add(scope?);
+    }
+    Ok(scopes.0)
+}
 
 impl ToolScopes {
     pub fn of<S: AsRef<str>>(said: impl IntoIterator<Item = S>) -> Self {

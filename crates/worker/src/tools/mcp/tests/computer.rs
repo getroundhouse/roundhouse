@@ -5,49 +5,39 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::{ApiError, ErrorCode};
 use protocol::model::RunId;
-use protocol::worker::{AskAnswer, AskReply, ComputerAllowed, UseComputer, WorkerAsk, WorkerFrame};
+use protocol::worker::computer::Permission;
 use serde_json::{Value, json};
 
 use super::support::{answered_with, caller_in, code, headers, request};
 use super::*;
+use crate::tools::stand_in_hub::{Answered, Hub};
 use crate::tools::{Caller, Computers, Lease, Tools};
 
-/// What the stand-in hub does with each ask to use the computer.
+/// What the hub answers when it's asked whether the chat can use the computer.
 #[derive(Clone, Copy)]
-enum Hub {
-    Allows,
-    /// As while computer use is off.
-    Refuses,
+enum Says {
+    Allowed,
+    Off,
     /// As while it restarts.
-    AnswersNothing,
+    Nothing,
 }
 
 /// Tools whose chat `s` has an agent running for as long as the lease is held, with its helpers' records in `records`,
 /// and whose hub allows each call.
 fn tools(records: &Path) -> (Tools, Arc<Caller>, Lease) {
-    tools_with(records, Arc::new(Mutex::new(Hub::Allows)))
+    tools_with(records, Arc::new(Mutex::new(Says::Allowed)))
 }
 
-/// As [`tools`], but the hub does what `hub` says when it's asked.
-fn tools_with(records: &Path, hub: Arc<Mutex<Hub>>) -> (Tools, Arc<Caller>, Lease) {
-    let (frames, mut sent) = tokio::sync::mpsc::channel(8);
-    let asks = Arc::new(Asks::new(frames));
-    let answering = asks.clone();
-    tokio::spawn(async move {
-        while let Some(queued) = sent.recv().await {
-            let frame = queued.frame;
-            let WorkerFrame::Ask { id, ask: WorkerAsk::Computer(UseComputer {}), .. } = frame else { continue };
-            let reply = match *hub.lock() {
-                Hub::Allows => Ok(AskReply::Computer(ComputerAllowed {})),
-                Hub::Refuses => Err(ApiError::new(ErrorCode::Unavailable, "Computer use is off")),
-                Hub::AnswersNothing => continue,
-            };
-            answering.answer(AskAnswer { answer: id, outcome: reply.into() });
-        }
+/// As [`tools`], but the hub answers as `says` does when it's asked.
+fn tools_with(records: &Path, says: Arc<Mutex<Says>>) -> (Tools, Arc<Caller>, Lease) {
+    let (calls, hub) = Hub::connected();
+    hub.answering(move |_| match *says.lock() {
+        Says::Allowed => Some(Answered::Computer(Permission::Allowed)),
+        Says::Off => Some(Answered::Computer(Permission::Disabled)),
+        Says::Nothing => None,
     });
-    let mut tools = Tools::for_a_test(asks);
+    let mut tools = Tools::for_a_test(calls);
     tools.computers = Arc::new(Computers::stand_in(records.to_path_buf()));
     let caller = Arc::new(caller_in(records));
     let lease = tools.computers.lease(caller.clone(), RunId::new(1));
@@ -147,22 +137,22 @@ async fn what_cant_be_asked_says_why_and_a_tool_it_doesnt_have_is_refused() {
 #[tokio::test]
 async fn a_call_the_hub_doesnt_allow_says_why_and_ends_the_chats_helper() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = Arc::new(Mutex::new(Hub::Allows));
-    let (tools, caller, _lease) = tools_with(dir.path(), hub.clone());
+    let says = Arc::new(Mutex::new(Says::Allowed));
+    let (tools, caller, _lease) = tools_with(dir.path(), says.clone());
     let open = || called(&tools, &caller, "open_app", json!({ "app": "TextEdit" }));
 
     let first = open().await;
     let while_on = helpers(dir.path());
-    *hub.lock() = Hub::Refuses;
+    *says.lock() = Says::Off;
     let refused = open().await;
     waiting::task::wait("the chat's helper to end", || helpers(dir.path()).is_empty()).await;
-    *hub.lock() = Hub::Allows;
+    *says.lock() = Says::Allowed;
     let again = open().await;
 
     assert_eq!((&first["result"]["isError"], &again["result"]["isError"]), (&json!(false), &json!(false)));
     assert_eq!(while_on, ["0.pid"]);
     assert_eq!(refused["result"]["isError"], true);
-    assert_eq!(refused["result"]["content"][0]["text"], "Roundhouse's hub didn't allow it: Computer use is off");
+    assert_eq!(refused["result"]["content"][0]["text"], "Roundhouse's hub didn't allow it. Computer use is off.");
     assert_eq!(helpers(dir.path()), ["1.pid"]);
 }
 
@@ -170,12 +160,12 @@ async fn a_call_the_hub_doesnt_allow_says_why_and_ends_the_chats_helper() {
 #[tokio::test]
 async fn a_call_the_hub_doesnt_answer_does_nothing_and_leaves_the_chats_helper() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = Arc::new(Mutex::new(Hub::Allows));
-    let (tools, caller, _lease) = tools_with(dir.path(), hub.clone());
+    let says = Arc::new(Mutex::new(Says::Allowed));
+    let (tools, caller, _lease) = tools_with(dir.path(), says.clone());
     let open = || called(&tools, &caller, "open_app", json!({ "app": "TextEdit" }));
 
     open().await;
-    *hub.lock() = Hub::AnswersNothing;
+    *says.lock() = Says::Nothing;
     // So the hub isn't waited for in real time.
     tokio::time::pause();
     let unheard = open().await;
@@ -183,7 +173,7 @@ async fn a_call_the_hub_doesnt_answer_does_nothing_and_leaves_the_chats_helper()
     let listed = tools.computers.act(&caller, ::computer::Action::Windows { app: None }).await.unwrap().text;
 
     assert_eq!(unheard["result"]["isError"], true);
-    assert_eq!(unheard["result"]["content"][0]["text"], "Nothing was done, since the hub didn't answer within 5s.");
+    assert_eq!(unheard["result"]["content"][0]["text"], "Nothing was done, since the deadline elapsed.");
     assert_eq!(listed.matches("- window").count(), 1, "only the first call opened an app: {listed}");
     assert_eq!(helpers(dir.path()), ["0.pid"], "the helper that was running answered");
 }

@@ -9,7 +9,7 @@ use protocol::prompt::Prompt;
 use super::stand_ins::{NEVER, Tries, doesnt_know, listing};
 use crate::link::{Link, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
-use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
+use crate::{ChatError, ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
 
 fn log() -> BuildLog {
     BuildLog { text: "done".into() }
@@ -92,15 +92,15 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
         matches!(file.take_errors().as_slice(), [ClientError::Rpc(rrpc::Error::Disconnected)]),
         "the file wasn't asked for"
     );
-    let Err(NotTaken { error: ClientError::Rpc(rrpc::Error::Disconnected), prompt }) = prompt_while_catching_up else {
+    let Err(NotTaken { error: ChatError::Failed(error), prompt }) = prompt_while_catching_up else {
         panic!("the prompt wasn't handed back: {prompt_while_catching_up:?}")
     };
+    assert!(error.is_disconnected(), "{error:?}");
     assert_eq!(prompt.text, "hello");
     assert_eq!(once_caught_up.unwrap(), log());
     let heard: Vec<ClientRequest> = heard.try_iter().collect();
     let asked = heard.iter().filter(|request| matches!(request, ClientRequest::ReadBuildLog(_))).count();
     assert_eq!(asked, 1, "only what was asked once it had caught up was sent");
-    assert!(!heard.iter().any(|request| matches!(request, ClientRequest::SessionPrompt(_))), "the prompt was sent");
     assert_ne!(hub.round(), round_catching_up, "a connection that has caught up is a new round");
 }
 

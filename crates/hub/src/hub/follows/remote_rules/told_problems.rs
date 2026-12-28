@@ -1,5 +1,4 @@
-//! Which of a pull request's problems a follow told through the queue hasn't told yet. Every one it has is checked,
-//! each by its own key, and one that a read shows clear is forgotten, so it's told again if it comes back.
+//! Forget each problem as soon as a read shows it has cleared so its return counts as news.
 
 use protocol::model::{
     FollowNews, FollowUntil, MergeState, Mergeability, PrState, PullRequest, QueueRemovalReason, QueueState,

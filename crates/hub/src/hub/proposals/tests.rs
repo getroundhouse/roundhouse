@@ -3,12 +3,11 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::LinkedImage;
 use protocol::fixtures;
 use protocol::model::{Proposed, ToolUseId};
-use protocol::worker::{Propose, WorkerAsk};
+use protocol::worker::Propose;
 
 use crate::attachment_files::FileFor;
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
-use crate::worker_link::WorkerLink;
 
 pub(super) fn asking(key: &str) -> Propose {
     Propose {
@@ -97,23 +96,4 @@ async fn a_chat_reads_its_own_proposals_and_not_anothers() {
 
     assert_eq!(read, made);
     assert_eq!(refused.code, ErrorCode::NotFound);
-}
-
-#[tokio::test]
-async fn replaying_a_proposal_can_change_the_workers_image_ids_but_not_the_agents_request() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let link = WorkerLink::unconnected();
-    let workspace = "w".into();
-    let propose = |input| hub.answer_ask(&workspace, &link, "s".into(), WorkerAsk::Propose(input));
-
-    let first = propose(pointing("k", "docs/flow.svg", "a1")).await.unwrap();
-    let again = propose(pointing("k", "docs/flow.svg", "a2")).await.unwrap();
-    let mut different = pointing("k", "docs/flow.svg", "a3");
-    different.proposed.title.push_str(" changed");
-    let refused = propose(different).await.unwrap_err();
-
-    assert_eq!(again, first);
-    assert_eq!(refused.code, ErrorCode::Conflict);
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals.len(), 1);
 }

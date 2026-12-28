@@ -1,8 +1,7 @@
 use protocol::fixtures;
-use protocol::model::{Choice, ClientRequestId, OptionPlace, Proposal, Response, Rev, RevisionNumber, Withdrawal};
-use protocol::prompt::Prompt;
+use protocol::model::{Choice, ClientRequestId, OptionPlace, Response, Rev, RevisionNumber, Withdrawal};
 
-use super::super::{AnswerToKeep, Answering, Made, NewRevision, Revising, Store, Withdrawing};
+use super::super::{AnswerToKeep, Made, NewRevision, Revising, Schedule, Store, Withdrawing};
 use super::rule::Said;
 
 pub(super) fn proposal(store: &Store) -> Rev {
@@ -22,15 +21,14 @@ pub(super) fn proposed(store: &Store) {
 /// Answers `p`, as a client does when it sends its answer again.
 pub(super) fn answer(store: &Store) -> Said {
     let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], note: String::new(), at_ms: 5 });
-    let (request, told) = (ClientRequestId::from("r"), |_: &Proposal, _: &Response| Prompt::new("I chose B"));
-    let (answered, request, told) = (&answered, &request, &told);
-    let keep = AnswerToKeep { revision: RevisionNumber::FIRST, response: answered, request, message: "m".into(), told };
-    match store.answer_proposal(&"p".into(), keep).unwrap() {
-        Answering::Kept { proposal, .. } | Answering::Again(proposal) => Said::record(&proposal),
-        Answering::Otherwise(_) | Answering::Revised(_) | Answering::Withdrawn(_) | Answering::Refused(_) => {
-            panic!("not kept")
-        }
-    }
+    let keep = AnswerToKeep {
+        revision: RevisionNumber::FIRST,
+        response: &answered,
+        request: &ClientRequestId::from("r"),
+        message: "m".into(),
+        told: |_, _| "I chose B".into(),
+    };
+    Said::record(&store.answer_proposal(&mut Schedule::new("s".into()), &"p".into(), keep).unwrap())
 }
 
 pub(super) fn revise(store: &Store) -> Said {

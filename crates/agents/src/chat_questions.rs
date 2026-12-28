@@ -258,7 +258,7 @@ mod tests {
             spec.settings.mode = Some(description.capabilities.approvals.modes.unwrap().others[0]);
         }
         if resumed {
-            spec.start = Start::Resume { conversation: "saved".into() };
+            spec.start = Start::Resume { conversation: "saved".into(), history: Vec::new() };
         }
         spec
     }

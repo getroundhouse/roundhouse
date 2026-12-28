@@ -223,8 +223,10 @@ impl Hub {
         let Some(data) = self.attachment_files.read(&kept_for, &attachment.id).await? else {
             return Err(internal(format!("the hub doesn't have {} to send", attachment.name)));
         };
-        let (path, name, data) = (worktree.to_string(), attachment.name.clone(), AttachmentBytes::new(data));
+        let (path, name) = (worktree.to_string(), attachment.name.clone());
+        let (data, offer) = link.hold(AttachmentBytes::new(data))?;
         let path = link.call(AttachmentWrite { path, name, data }).await?.path;
+        drop(offer);
         let (session, id, kept) = (session_id.clone(), attachment.id.clone(), path.clone());
         self.blocking(move |store| store.set_attachment_placed_at(&session, &id, &kept)).await?;
         if !attachment.media_type.is_bitmap()

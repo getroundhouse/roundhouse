@@ -30,10 +30,12 @@ members = [
     "crates/hub-endpoint",
     "crates/hub-public",
     "crates/worker-endpoint",
+    "crates/worker-session",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
     "crates/tool-server-http",
+    "crates/hub-scheduling",
     "crates/hub",
     "crates/hub-telemetry",
     "crates/hub-transcript",
@@ -145,10 +147,12 @@ default-members = [
     "crates/hub-endpoint",
     "crates/hub-public",
     "crates/worker-endpoint",
+    "crates/worker-session",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
     "crates/tool-server-http",
+    "crates/hub-scheduling",
     "crates/hub",
     "crates/hub-telemetry",
     "crates/hub-transcript",
@@ -260,10 +264,12 @@ hub-endpoint = { path = "crates/hub-endpoint" }
 hub-public = { path = "crates/hub-public" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
+worker-session = { path = "crates/worker-session" }
 github = { path = "crates/github" }
 tool-sign-in = { path = "crates/tool-sign-in" }
 tool-server-http = { path = "crates/tool-server-http" }
 hub = { path = "crates/hub" }
+hub-scheduling = { path = "crates/hub-scheduling" }
 hub-telemetry = { path = "crates/hub-telemetry" }
 hub-transcript = { path = "crates/hub-transcript" }
 transcript = { path = "crates/transcript", default-features = false }

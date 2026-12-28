@@ -47,8 +47,8 @@ impl Waiting {
 
 impl ComputerRequests {
     /// Takes what the log says is waiting, and answers with the rows that changes, if any.
-    pub(crate) fn read(&mut self, log: &SessionLog) -> Option<Vec<usize>> {
-        let waiting: Vec<Waiting> = log.open_requests().into_iter().filter_map(Waiting::of).collect();
+    pub(super) fn read(&mut self, log: &SessionLog, open: &[&Item]) -> Option<Vec<usize>> {
+        let waiting: Vec<Waiting> = open.iter().copied().filter_map(Waiting::of).collect();
         if self.waiting == waiting {
             return None;
         }
@@ -96,7 +96,7 @@ impl ComputerRequests {
         }
     }
 
-    fn notify(&self, cx: &mut App) {
+    pub(super) fn notify(&self, cx: &mut App) {
         if let Some(id) = self.composer.get() {
             cx.defer(move |cx| cx.notify(id));
         }
@@ -111,29 +111,14 @@ fn review(waiting: &[Waiting], command: &Command) -> Option<Review> {
 }
 
 impl Transcript {
-    /// A card comes and goes with its request, and so does what its command says.
-    pub(super) fn follow_computer_requests(&mut self, cx: &mut Context<Self>) {
-        let changed = {
-            let mut m = self.model.borrow_mut();
-            let Some(changed) = m.computers.read(&self.log) else { return };
-            m.computers.notify(cx);
-            changed
-        };
-        self.redraw_rows(changed, cx);
-    }
-
     pub(crate) fn answer_computer(&mut self, seq: Seq, id: ApprovalId, answer: Answer, cx: &mut Context<Self>) {
         if self.read_only || self.model.borrow().computers.answering.is_some() {
             return;
         }
         self.set_answering(seq, Some(seq), cx);
-        let answered = self.hub.client::<ComputerAccessClient>().decide(self.session_id.clone(), id, answer).enqueue();
+        let answered = self.hub.send(|api: ComputerAccessClient| api.decide(self.session_id.clone(), id, answer));
         cx.spawn(async move |this, cx| {
-            let result = match answered {
-                Ok(reply) => reply.await,
-                Err(error) => Err(error),
-            };
-            let Err(why) = refusals::worded("answer that", result) else { return };
+            let Err(why) = refusals::worded("answer that", answered.await) else { return };
             let _ = this.update(cx, |t, cx| {
                 if !t.model.borrow().computers.is_answering(seq) {
                     return;
@@ -186,9 +171,10 @@ mod tests {
     fn reviews(events: &[EventBody], before: usize) -> (Vec<Option<Review>>, Vec<usize>) {
         let up_to = |count| log((1..).zip(&events[..count]).map(|(seq, body)| event(Seq::new(seq), body.clone())));
         let mut m = Model::default();
-        m.computers.read(&up_to(before));
+        let earlier = up_to(before);
+        m.computers.read(&earlier, &earlier.open_requests());
         let log = up_to(events.len());
-        let mut changed = m.computers.read(&log).unwrap_or_default();
+        let mut changed = m.computers.read(&log, &log.open_requests()).unwrap_or_default();
         let commands = log.loaded_items().iter().filter_map(|item| {
             if let Body::Command(command) = &item.body { Some(m.computers.review(command)) } else { None }
         });

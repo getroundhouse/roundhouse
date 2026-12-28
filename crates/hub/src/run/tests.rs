@@ -2,10 +2,8 @@ use std::time::Duration;
 
 use protocol::computer::{Answer, Refusal};
 use protocol::event::{CommandEnd, EventBody};
-use protocol::fixtures::{approval_request, decided, on_computer, to_run};
-use protocol::model::{
-    ApprovalId, LineCounts, Observation, Observed, RunId, SessionStatus, WorkspaceId, WorkspaceStatus,
-};
+use protocol::fixtures::{decided, on_computer};
+use protocol::model::{ApprovalId, LineCounts, Observation, Observed, WorkspaceId, WorkspaceStatus};
 use rusqlite::Connection;
 
 use super::*;
@@ -13,35 +11,6 @@ use crate::hub::WorkspaceLines;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Move};
-
-#[test]
-fn a_starting_hub_withdraws_its_own_requests_and_keeps_the_agents_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let chat = "s".into();
-    let project = ApprovalId::for_project_change("project");
-    let computer = ApprovalId::for_computer("computer");
-    let worker = ApprovalId::from("worker");
-    for (id, run) in [(&project, None), (&worker, Some(RunId::new(1))), (&computer, None)] {
-        let body = approval_request(id.as_str(), to_run("ls")).into();
-        store.append(&chat, run, &body, None, None, Some(SessionStatus::WaitingApproval.into())).unwrap();
-    }
-
-    recover(&store).unwrap();
-    recover(&store).unwrap();
-
-    assert_eq!(store.open_approvals(&chat).unwrap(), [worker]);
-    assert_eq!(store.get_session(&chat).unwrap().session.status, SessionStatus::WaitingApproval);
-    let events = store.read_events(&chat, protocol::model::Seq::FIRST, 10, u64::MAX, false).unwrap();
-    let withdrawn: Vec<_> = events
-        .into_iter()
-        .filter_map(|event| {
-            let EventBody::ApprovalResolved { approval_id, decision: None, .. } = event.body else { return None };
-            Some(approval_id)
-        })
-        .collect();
-    assert_eq!(withdrawn, [project, computer]);
-}
 
 /// The last hub was the only one watching them.
 #[test]
@@ -65,7 +34,7 @@ fn a_starting_hub_says_what_it_can_of_each_command_left_unfinished() {
         asked.needs_approval(&approvals[0]),
     ];
     for body in recorded {
-        store.append(&chat, None, &body, None, None, None).unwrap();
+        store.append(&chat, None, &body).unwrap();
     }
 
     recover(&store).unwrap();
@@ -120,25 +89,13 @@ fn a_workspace_left_being_archived_or_restored_is_handed_over_as_it_was_left() {
     store.insert_workspace(&restoring, &crate::store::WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     store.start_move(&"w".into(), Move::Archive).unwrap().unwrap();
 
-    let left = recover(&store).unwrap();
-
-    let (ready, archived) = (WorkspaceId::from("w"), WorkspaceId::from("birch"));
-    assert_eq!(left.moves, [(ready, Move::Archive), (archived, Move::Restore)]);
-    assert_eq!(store.get_workspace(&"w".into()).unwrap().status, WorkspaceStatus::Archiving);
-    assert_eq!(store.get_workspace(&"birch".into()).unwrap().status, WorkspaceStatus::Restoring);
-}
-
-/// Its worker can't tell this hub how it ended.
-#[test]
-fn a_starting_hub_records_a_setup_the_last_left_running_as_failed() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.set_workspace_setup(&"w".into(), protocol::model::SetupStatus::Running).unwrap();
-
     recover(&store).unwrap();
 
-    let setup = store.get_workspace(&"w".into()).unwrap().setup;
-    assert_eq!(setup, protocol::model::SetupStatus::Failed { code: None }, "it's left as the last run left it");
+    let mut left = store.unfinished_workspaces().unwrap();
+    left.sort();
+    assert_eq!(left, [WorkspaceId::from("birch"), WorkspaceId::from("w")]);
+    assert_eq!(store.get_workspace(&"w".into()).unwrap().status, WorkspaceStatus::Archiving);
+    assert_eq!(store.get_workspace(&"birch".into()).unwrap().status, WorkspaceStatus::Restoring);
 }
 
 /// What GitHub is asked after a sign-in was only in the last hub's memory.

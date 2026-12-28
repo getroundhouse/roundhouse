@@ -3,8 +3,8 @@
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, turn_ending_with, user_prompt};
 use protocol::model::{
-    AgentDescription, AgentKind, Follow, FollowNews, FollowOf, PromptDrop, QueuedPrompt, SessionId, SessionStatus,
-    SetupStatus, StartedBy, Title, ToldBy, WorkspaceId,
+    AgentDescription, AgentKind, Follow, FollowNews, FollowOf, PromptDrop, SessionId, SessionStatus, SetupStatus,
+    StartedBy, Title, ToldBy, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
@@ -117,9 +117,7 @@ pub fn following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, Sessio
         get_transcript_before: Some(protocol::model::Seq::FIRST.next()),
         background: vec![protocol::event::TaskKind::Command; 2],
     };
-    let queued = queued(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
-    let prompt =
-        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let prompt = prompt_with(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
     let said = "The parser fix is in. The tests are still running.";
     turn_ending_with(&mut events, prompt, [text("m3", said)], replied(said, 3, 0.01));
     let caller = hub.chat(source, SessionStatus::Idle, events);
@@ -128,7 +126,7 @@ pub fn following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, Sessio
         session_id: caller.clone(),
         workspace_id: source.clone(),
         call: None,
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::Chat { session: receiver.clone() },
         ended: None,
         started_at_ms: 1,
@@ -146,9 +144,7 @@ pub fn stopped_turn(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionI
         get_transcript_before: Seq::FIRST.next(),
         stopped_by: StoppedBy::Chat { session: by.clone() },
     };
-    let queued = queued(FollowNews::Chat { session: receiver, event: Box::new(event) });
-    let prompt =
-        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let prompt = prompt_with(FollowNews::Chat { session: receiver, event: Box::new(event) });
     let said = "The parser fix is paused. I’ll wait for the review.";
     let events = first_turn(prompt, [text("m1", said), replied(said, 3, 0.01)]);
     (hub.chat(source, SessionStatus::Idle, events), by)
@@ -165,9 +161,7 @@ pub fn stopped_following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId
         first_question: "Should an empty object return the same error as an empty array?".into(),
         omitted_chars: None,
     };
-    let queued = queued(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
-    let prompt =
-        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let prompt = prompt_with(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
     let result = json!({"chat":format!("roundhouse://chat/{receiver}"),"follow_id":FOLLOW,"follow_ended":true,"end_reason":"cancelled"});
     let said = "The parser needs your input. I’ve stopped following it.";
     let events = first_turn(
@@ -196,7 +190,7 @@ pub fn starting(hub: &TestHub, source: &WorkspaceId) -> (SessionId, WorkspaceId)
         session_id: caller.clone(),
         workspace_id: source.clone(),
         call: Some(CALL.into()),
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::Start { workspace: workspace.clone() },
         ended: None,
         started_at_ms: 1,
@@ -204,31 +198,27 @@ pub fn starting(hub: &TestHub, source: &WorkspaceId) -> (SessionId, WorkspaceId)
     (caller, workspace)
 }
 
-fn received(hub: &TestHub, workspace: &WorkspaceId) -> (SessionId, QueuedPrompt) {
+fn received(hub: &TestHub, workspace: &WorkspaceId) -> (SessionId, FollowNews) {
     let session = hub.chat(workspace, SessionStatus::Running, vec![user_prompt(PROMPT)]);
     hub.update_session(&session, |record| record.title = Title::tidied("Fix JSON parsing"));
     let setup = SetupStatus::Failed { code: Some(1) };
     hub.update_workspace(workspace, |record| record.setup = setup);
     let news =
         FollowNews::PromptTaken { chat_follow_id: None, workspace: workspace.clone(), session: session.clone(), setup };
-    (session, queued(news))
+    (session, news)
 }
 
-fn queued(news: FollowNews) -> QueuedPrompt {
-    QueuedPrompt {
-        intent: None,
-        client_msg_id: "follow:parser:1".into(),
+fn prompt_with(news: FollowNews) -> EventBody {
+    EventBody::UserPrompt {
+        client_msg_id: Some("follow:parser:1".into()),
         prompt: Prompt::new(json!(news).to_string()),
         from: PromptFrom::Follow { follow: FOLLOW.into(), news },
-        compaction: None,
     }
 }
 
-fn told(hub: &TestHub, source: &WorkspaceId, workspace: &WorkspaceId, queued: QueuedPrompt, said: &str) -> SessionId {
+fn told(hub: &TestHub, source: &WorkspaceId, workspace: &WorkspaceId, news: FollowNews, said: &str) -> SessionId {
     let mut events = called(workspace);
-    let prompt =
-        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
-    turn_ending_with(&mut events, prompt, [text("m4", said)], replied(said, 3, 0.01));
+    turn_ending_with(&mut events, prompt_with(news), [text("m4", said)], replied(said, 3, 0.01));
     hub.chat(source, SessionStatus::Idle, events)
 }
 
@@ -252,7 +242,7 @@ pub fn closed(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
         session: Some(chat.clone()),
         why: PromptDrop::ChatClosed,
     };
-    let caller = told(hub, source, &workspace, queued(news), "I’ll leave the parser fix for now.");
+    let caller = told(hub, source, &workspace, news, "I’ll leave the parser fix for now.");
     hub.update_workspace(&workspace, |record| record.started_by = by(&caller));
     (caller, chat)
 }
@@ -264,16 +254,7 @@ pub fn not_made(hub: &TestHub, source: &WorkspaceId) -> SessionId {
         name: "lisbon".into(),
         why: "The branch already exists.".into(),
     };
-    told(hub, source, &workspace, queued(news), "I’ll check which workspace has that branch.")
-}
-
-/// The caller is still busy so the news sits in the queue.
-#[expect(clippy::unwrap_used, reason = "the caller was just seeded on this test hub")]
-pub fn waiting(hub: &TestHub, caller: &SessionId) -> SessionId {
-    let workspace = made(hub, &hub.session(caller).unwrap().workspace_id);
-    let (session, news) = received(hub, &workspace);
-    hub.update_session(caller, |record| record.queued = vec![news]);
-    session
+    told(hub, source, &workspace, news, "I’ll check which workspace has that branch.")
 }
 
 fn changes(hub: &TestHub, source: &WorkspaceId, prompt: &str, calls: &[(&str, serde_json::Value)]) -> SessionId {

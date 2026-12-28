@@ -200,24 +200,20 @@ pub struct Session {
     pub retry: Option<Seq>,
 }
 
-/// What keeps a chat from switching agents, as far as the hub's session record says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SwitchBlock {
-    Turn,
-    Background,
-    Queue,
-    Unavailable,
-}
-
-/// What asking the agent to compact would do, as [`Session::asking_to_compact`] reads it.
+/// What asking the agent to compact would do.
+#[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskingToCompact {
+    #[n(1)]
     Now,
     /// Queues it, since the agent compacts only once its turn is done.
+    #[n(2)]
     AfterTheTurn,
     /// Nothing more, since a compaction is queued already.
+    #[n(3)]
     QueuedAlready,
     /// The hub refuses it, since the agent hasn't had a turn.
+    #[n(4)]
     NothingToCompact,
 }
 
@@ -235,39 +231,6 @@ impl Session {
         self.composer
             .as_ref()
             .map_or_else(|| crate::prompt::ModelSelection::execution(self), |choice| choice.selection.clone())
-    }
-
-    pub fn switch_block(&self) -> Option<SwitchBlock> {
-        self.delivery_block().or_else(|| (!self.queued.is_empty()).then_some(SwitchBlock::Queue))
-    }
-
-    /// Waiting entries carry their own choices. A prompt already handed to the worker must settle first.
-    pub fn delivery_block(&self) -> Option<SwitchBlock> {
-        if !self.is_open() || self.status == SessionStatus::Unknown {
-            Some(SwitchBlock::Unavailable)
-        } else if !self.open_approvals.is_empty() || self.status.in_turn() {
-            Some(SwitchBlock::Turn)
-        } else if !self.status.is_done() || !self.background_tasks.is_empty() || !self.follows.is_empty() {
-            Some(SwitchBlock::Background)
-        } else if self.untaken.as_ref().is_some_and(|prompts| !prompts.is_empty()) {
-            Some(SwitchBlock::Queue)
-        } else {
-            None
-        }
-    }
-
-    /// What asking the agent to compact would do, as far as the record says. The hub has the last word.
-    pub fn asking_to_compact(&self) -> AskingToCompact {
-        let untaken = self.untaken.as_ref().is_some_and(|untaken| !untaken.is_empty());
-        if self.queued.iter().any(|queued| queued.compaction.is_some()) {
-            AskingToCompact::QueuedAlready
-        } else if self.status.in_turn() || untaken {
-            AskingToCompact::AfterTheTurn
-        } else if self.agent_opened == Some(false) {
-            AskingToCompact::NothingToCompact
-        } else {
-            AskingToCompact::Now
-        }
     }
 
     pub fn settings(&self) -> Settings {

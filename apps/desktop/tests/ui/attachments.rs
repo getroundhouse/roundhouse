@@ -230,6 +230,22 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 }
 
 #[gpui_kit::test]
+fn switching_chats_before_the_composer_is_restored_keeps_the_prompt_with_its_draft(cx: &mut TestAppContext) {
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
+    ui.paste_text("next");
+    let pane = ui.pane().unwrap();
+    ui.transcript().unwrap().update(ui.cx, |_, cx| {
+        cx.emit(TranscriptEvent::Resend(Prompt::new("first")));
+        // Switch after the pane hears the event and before it has the window to set the text.
+        cx.defer(move |cx| pane.update(cx, |pane, cx| pane.activate(second, cx)));
+    });
+    ui.frame();
+    assert!(ui.composer_text().is_empty());
+    ui.show_chat(&first);
+    ui.wait("the original draft with the prompt", |ui| ui.composer_text() == "first\n\nnext");
+}
+
+#[gpui_kit::test]
 fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppContext) {
     let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
     let first_transcript = ui.transcript().unwrap();

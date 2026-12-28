@@ -16,14 +16,14 @@ pub(crate) enum Serves {
 }
 
 impl Serves {
-    pub(super) fn workspace(&self) -> Option<&WorkspaceId> {
+    pub(crate) fn workspace(&self) -> Option<&WorkspaceId> {
         match self {
             Self::Workspace { id, .. } => Some(id),
             Self::BaseImage { .. } | Self::ProjectGit => None,
         }
     }
 
-    pub(super) fn span(&self, instance_id: &InstanceId) -> Span {
+    pub(crate) fn span(&self, instance_id: &InstanceId) -> Span {
         match self {
             Self::Workspace { id, .. } => spans::worker(id, instance_id),
             Self::BaseImage { .. } => spans::base_image_worker(instance_id),

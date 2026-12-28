@@ -10,10 +10,10 @@ use test_hub::events::{first_turn, text, user_prompt};
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
-fn draws_rows(
+fn draws_rows<T>(
     ui: &mut Ui<'_>,
     transcript: &Entity<Transcript>,
-    change: impl FnOnce(&mut Transcript, &mut Context<Transcript>),
+    change: impl FnOnce(&mut Transcript, &mut Context<Transcript>) -> T,
 ) -> bool {
     let drawn = |ui: &Ui<'_>| ui.cx.read_entity(transcript, |t, _| t.list().rows_drawn());
     let before = drawn(ui);

@@ -7,4 +7,4 @@ mod starting;
 mod tests;
 
 pub use job::Job;
-pub use starting::{GroupChild, spawn_group};
+pub use starting::{GroupChild, let_go, spawn_group};

@@ -1,11 +1,36 @@
-use tokio::sync::watch;
+use std::sync::Arc;
 
-/// Returns a stand-in's sets once they're as `done` says, which comes before the clock moves, since nothing else is
-/// waited for, and otherwise fails once [`waiting::LIMIT`] elapses.
-pub(super) async fn until<T: Clone>(sets: &mut watch::Receiver<Vec<T>>, done: impl FnMut(&Vec<T>) -> bool) -> Vec<T> {
-    waiting::task::for_signal("the stand-in wasn't set what was waited for", sets.wait_for(done)).await.unwrap().clone()
+use protocol::client::ApiError;
+use test_worker::{Call, WorkerHandle};
+use tokio::task::JoinHandle;
+
+use super::super::{Followed, Following};
+use crate::hub::Hub;
+use crate::hub::tests::hub_with_a_worker;
+use crate::worker_link::WorkerLink;
+
+/// A link its own settings were applied on already.
+pub(super) struct Linked {
+    pub(super) link: Arc<WorkerLink>,
+    pub(super) worker: WorkerHandle,
+    _hub: Arc<Hub>,
+    _dir: tempfile::TempDir,
 }
 
-pub(super) async fn until_set<T: Clone>(sets: &mut watch::Receiver<Vec<T>>, count: usize) -> Vec<T> {
-    until(sets, |sets| sets.len() >= count).await
+impl Linked {
+    pub(super) async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, link, worker) = hub_with_a_worker(dir.path()).await;
+        Self { link, worker, _hub: hub, _dir: dir }
+    }
+
+    pub(super) fn asked<R: Call>(&self) -> Vec<R> {
+        self.worker.asked()
+    }
+
+    /// Finishes once the worker has failed a set.
+    pub(super) fn follow(&self, followed: impl Followed) -> JoinHandle<ApiError> {
+        let link = self.link.clone();
+        tokio::spawn(async move { Following(followed).follow(&link).await })
+    }
 }

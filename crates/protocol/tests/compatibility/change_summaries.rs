@@ -1,61 +1,7 @@
 use protocol::frame;
-use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, FileDiff, FileDiffBody, FileVersion,
-    LineCounts,
-};
-use protocol::worker::{self, WorkerFrame, WorkerRequest, WorkerResponse};
+use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, FileVersion, LineCounts};
 
 use super::keeps_its_form;
-use super::worker_calls::{answered, asked};
-
-#[test]
-fn the_request_for_a_summary_of_changes_keeps_its_form() {
-    let asking = worker::SummarizeChanges { path: "/w".into(), base_ref: Some("origin/main".into()) };
-
-    asked(
-        WorkerRequest::SummarizeChanges(asking),
-        r#"{"method":"summarize_changes","path":"/w","base_ref":"origin/main"}"#,
-    );
-}
-
-#[test]
-fn the_request_to_watch_a_worktree_s_changes_keeps_its_form() {
-    let asking = worker::WatchChanges {
-        path: "/w".into(),
-        base_ref: Some("origin/main".into()),
-        watching: true,
-        report_failures: false,
-    };
-
-    asked(
-        WorkerRequest::WatchChanges(asking),
-        r#"{"method":"watch_changes","path":"/w","base_ref":"origin/main","watching":true}"#,
-    );
-}
-
-#[test]
-fn a_watch_only_reports_failed_reads_when_asked() {
-    let watch = worker::WatchChanges { path: "/w".into(), base_ref: None, watching: true, report_failures: true };
-    asked(
-        WorkerRequest::WatchChanges(watch),
-        r#"{"method":"watch_changes","path":"/w","base_ref":null,"watching":true,"report_failures":true}"#,
-    );
-    keeps_its_form(
-        &WorkerFrame::Changes { path: "/w".into(), summary: None },
-        r#"{"frame":"changes","path":"/w","summary":null}"#,
-    );
-}
-
-#[test]
-fn a_watched_worktree_s_summary_keeps_its_form() {
-    let summary = ChangeSummary::new("c1".into(), Vec::new());
-
-    keeps_its_form(
-        &WorkerFrame::Changes { path: "/w".into(), summary: Some(summary) },
-        r#"{"frame":"changes","path":"/w","summary":{"base_commit":"c1","lines":{"added":0,"removed":0},"files":[]}}"#,
-    );
-}
-
 #[test]
 fn a_summary_of_changes_keeps_its_form() {
     let renamed = ChangedFile {
@@ -76,10 +22,10 @@ fn a_summary_of_changes_keeps_its_form() {
     };
     let summary = ChangeSummary::new("c1".into(), vec![renamed, deleted]);
 
-    answered(
-        WorkerResponse::ChangeSummary(summary),
+    keeps_its_form(
+        &summary,
         concat!(
-            r#"{"result":"change_summary","base_commit":"c1","lines":{"added":2,"removed":1},"files":["#,
+            r#"{"base_commit":"c1","lines":{"added":2,"removed":1},"files":["#,
             r#"{"path":"b.rs","from":"a.rs","status":"renamed","lines":{"added":2,"removed":1},"version":"0123abcd"},"#,
             r#"{"path":"c.png","from":null,"status":"deleted","lines":null,"version":null}]}"#,
         ),
@@ -90,18 +36,13 @@ fn a_summary_of_changes_keeps_its_form() {
 #[test]
 fn a_summary_says_how_many_files_it_leaves_out_and_one_from_before_the_bound_leaves_none() {
     let summary = ChangeSummary { left_out: 12, ..ChangeSummary::new("c1".into(), Vec::new()) };
-    let before = r#"{"result":"change_summary","base_commit":"c1","lines":{"added":0,"removed":0},"files":[]}"#;
+    let before = r#"{"base_commit":"c1","lines":{"added":0,"removed":0},"files":[]}"#;
 
-    answered(
-        WorkerResponse::ChangeSummary(summary),
-        concat!(
-            r#"{"result":"change_summary","base_commit":"c1","lines":{"added":0,"removed":0},"files":[],"#,
-            r#""left_out":12}"#
-        ),
+    keeps_its_form(
+        &summary,
+        concat!(r#"{"base_commit":"c1","lines":{"added":0,"removed":0},"files":[],"#, r#""left_out":12}"#),
     );
-    let Ok(WorkerResponse::ChangeSummary(read)) = frame::decode::<WorkerResponse>(before.as_bytes()) else {
-        panic!("{before}")
-    };
+    let read: ChangeSummary = frame::decode(before.as_bytes()).unwrap();
     assert_eq!(read.left_out, 0);
 }
 
@@ -127,83 +68,11 @@ fn a_changed_file_whose_name_isn_t_utf_8_is_marked_and_one_from_before_the_mark_
 }
 
 #[test]
-fn a_changed_file_from_a_newer_worker_reads_with_what_this_build_knows() {
+fn a_changed_file_from_a_newer_hub_reads_with_what_this_build_knows() {
     let line = br#"{"path":"d","status":"copied","mode":"executable"}"#;
 
     let file: ChangedFile = frame::decode(line).unwrap();
 
     assert_eq!(file.status, ChangeStatus::Unknown);
     assert_eq!((file.from, file.lines, file.version), (None, None, None), "fields it left out");
-}
-
-fn after() -> ChangedFileAt {
-    ChangedFileAt { untracked: true, path: "node_modules/a.js".into() }
-}
-
-fn page() -> ChangedFilesPage {
-    let file = ChangedFile {
-        path: "node_modules/b.js".into(),
-        from: None,
-        status: ChangeStatus::Untracked,
-        lines: None,
-        version: None,
-        name_not_utf8: false,
-    };
-    ChangedFilesPage { base_commit: "c1".into(), files: vec![file], left_out: 0 }
-}
-
-const AFTER: &str = r#""after":{"untracked":true,"path":"node_modules/a.js"}"#;
-const PAGE: &str = concat!(
-    r#""base_commit":"c1","files":[{"path":"node_modules/b.js","from":null,"status":"untracked","lines":null,"#,
-    r#""version":null}],"left_out":0"#
-);
-
-#[test]
-fn the_request_for_a_page_of_changed_files_and_its_reply_keep_their_form() {
-    let asking = worker::ListChangedFiles { path: "/w".into(), base_ref: Some("origin/main".into()), after: after() };
-
-    asked(
-        WorkerRequest::ListChangedFiles(asking),
-        &format!(r#"{{"method":"list_changed_files","path":"/w","base_ref":"origin/main",{AFTER}}}"#),
-    );
-    answered(WorkerResponse::ChangedFilesPage(page()), &format!(r#"{{"result":"changed_files_page",{PAGE}}}"#));
-}
-
-/// A request names the tracked file at its path, as a hub from before `untracked` asked for one, unless it says it's
-/// the untracked one.
-#[test]
-fn the_request_for_one_file_s_diff_and_its_reply_keep_their_forms() {
-    let asking = worker::DiffFile {
-        path: "/w".into(),
-        base_ref: Some("origin/main".into()),
-        file: "b.rs".into(),
-        untracked: false,
-        from: Some("a.rs".into()),
-        first_line: 0,
-    };
-    let untracked = worker::DiffFile { file: "a.rs".into(), untracked: true, from: None, ..asking.clone() };
-    let diff = FileDiff {
-        base_commit: "c1".into(),
-        version: Some(FileVersion::from("0123abcd".to_string())),
-        body: FileDiffBody::Patch { patch: "+b\n".into(), next_line: None },
-    };
-
-    asked(
-        WorkerRequest::DiffFile(asking),
-        r#"{"method":"diff_file","path":"/w","base_ref":"origin/main","file":"b.rs","from":"a.rs","first_line":0}"#,
-    );
-    asked(
-        WorkerRequest::DiffFile(untracked),
-        concat!(
-            r#"{"method":"diff_file","path":"/w","base_ref":"origin/main","file":"a.rs","untracked":true,"from":null,"#,
-            r#""first_line":0}"#,
-        ),
-    );
-    answered(
-        WorkerResponse::FileDiff(diff),
-        concat!(
-            r#"{"result":"file_diff","base_commit":"c1","version":"0123abcd","#,
-            r#""body":{"diff":"patch","patch":"+b\n","next_line":null}}"#,
-        ),
-    );
 }

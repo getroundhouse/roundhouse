@@ -4,23 +4,32 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Kept out of `Debug`, since it may be a password.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Typed {
-    Key(KeyPress),
+    #[n(1)]
+    Key(#[n(1)] KeyPress),
+    #[n(2)]
     Paste {
+        #[n(1)]
         text: String,
     },
     /// `lines` is negative for up. A full-screen program that asked for them reads arrow keys, and otherwise nothing is
     /// sent, since the client scrolls the history itself.
+    #[n(3)]
     Wheel {
+        #[n(1)]
         lines: i32,
     },
+    #[n(4)]
     Text {
+        #[n(1)]
         text: String,
     },
     /// One a newer peer knows, which the program is sent nothing for.
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 
@@ -37,44 +46,68 @@ impl std::fmt::Debug for Typed {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct KeyPress {
+    #[n(1)]
     pub key: Key,
     #[serde(default, skip_serializing_if = "Mods::is_none")]
+    #[n(2)]
     pub mods: Mods,
     /// What the key typed, with its modifiers, such as `A` with shift, or `å` with option on a Mac.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub text: Option<String>,
     /// The modifiers that went into `text`, such as shift for `A`, so they aren't sent as well.
     #[serde(default, skip_serializing_if = "Mods::is_none")]
+    #[n(4)]
     pub consumed: Mods,
 }
 
 /// A key, by what it is on a US keyboard, so a program that reads keys rather than text, such as one using the
 /// kitty protocol, is told the same key on every layout. Written as one string: the character, for a key that types
 /// one, and otherwise its name, such as `enter` or `f5`.
+#[rrpc::message(open)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     /// A key that types a character, by the one it types with no modifiers, such as `a` or `;`.
-    Char(char),
+    #[n(1)]
+    Char(#[n(1)] char),
+    #[n(2)]
     Enter,
+    #[n(3)]
     Tab,
+    #[n(4)]
     Backspace,
+    #[n(5)]
     Escape,
+    #[n(6)]
     Space,
+    #[n(7)]
     Up,
+    #[n(8)]
     Down,
+    #[n(9)]
     Left,
+    #[n(10)]
     Right,
+    #[n(11)]
     Home,
+    #[n(12)]
     End,
+    #[n(13)]
     PageUp,
+    #[n(14)]
     PageDown,
+    #[n(15)]
     Insert,
+    #[n(16)]
     Delete,
     /// A function key, from 1 to 12.
-    F(u8),
+    #[n(17)]
+    F(#[n(1)] u8),
     /// One a newer peer knows, which the program is sent only the text of.
+    #[n(18)]
     Unknown,
 }
 
@@ -125,17 +158,22 @@ impl<'de> Deserialize<'de> for Key {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[expect(clippy::struct_excessive_bools, reason = "each is one key, held or not")]
 pub struct Mods {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(1)]
     pub shift: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(2)]
     pub ctrl: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(3)]
     pub alt: bool,
     /// Command on a Mac, and the Windows key elsewhere.
     #[serde(default, skip_serializing_if = "std::ops::Not::not", rename = "super")]
+    #[n(4)]
     pub super_key: bool,
 }
 

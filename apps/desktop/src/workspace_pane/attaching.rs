@@ -2,7 +2,7 @@
 //! says.
 
 use client_core::{FileToSend, FilesFor};
-use gpui_kit::Context;
+use gpui_kit::{App, Context};
 use protocol::model::{AttachmentId, SessionId};
 use protocol::prompt::{Prompt, says_or_carries};
 
@@ -91,21 +91,29 @@ impl WorkspacePane {
         for problem in self.files_for(Some(&chat)).put_back(files) {
             cx.emit(PaneEvent::Error(problem));
         }
-        if !text.is_empty() && self.active.as_ref() == Some(&chat) {
+        if text.is_empty() {
+            self.keep_draft(&chat, cx);
+        } else if self.active.as_ref() == Some(&chat) {
             // Setting the composer needs the window.
             self.with_window(cx, move |t, window, cx| {
-                let text = joined(text, &t.composer.text(cx));
-                t.composer.restore(text, 0, window, cx);
-                t.keep_typed(true, cx);
+                if t.active.as_ref() == Some(&chat) {
+                    let text = joined(text, &t.composer.text(cx));
+                    t.composer.restore(text, 0, window, cx);
+                    t.keep_typed(true, cx);
+                } else {
+                    t.return_to_draft(&chat, text, cx);
+                }
             });
         } else {
-            if !text.is_empty() {
-                let draft = self.held(&chat).draft.get_or_insert_default();
-                draft.text = joined(text, &draft.text);
-            }
-            self.keep_draft(&chat, cx);
+            self.return_to_draft(&chat, text, cx);
         }
         cx.notify();
+    }
+
+    fn return_to_draft(&mut self, chat: &SessionId, text: String, cx: &App) {
+        let draft = self.held(chat).draft.get_or_insert_default();
+        draft.text = joined(text, &draft.text);
+        self.keep_draft(chat, cx);
     }
 
     /// Asks for plan mode in the chat that a prompt written in plan mode was given back to, so it isn't then sent with

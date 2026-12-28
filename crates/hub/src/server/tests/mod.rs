@@ -1,4 +1,6 @@
 mod agent_accounts;
+mod chat_views;
+mod chats;
 mod connection;
 mod greeting;
 mod in_use;
@@ -11,6 +13,7 @@ mod streams;
 mod subagents;
 mod tool_servers;
 
+pub(super) use chats::{logs, the_chat, writes};
 pub(super) use connection::{Connection, WAIT, revocable_service, unread_connection, unread_greeting};
 mod projects;
 mod titles;

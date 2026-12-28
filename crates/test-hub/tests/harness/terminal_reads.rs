@@ -1,13 +1,11 @@
-use std::sync::Arc;
-
 use client_core::{Hub, Introduction};
-use protocol::terminal::{MOST_TEXT_BYTES, RowNumber, TerminalRowsReply, TerminalSize, TerminalTextReply};
-use protocol::worker::{WorkerRequest, WorkerResponse};
+use protocol::terminal::{MOST_TEXT_BYTES, RowNumber, TerminalSize, TerminalTextReply};
+use protocol::worker::terminals::TerminalText;
 use test_hub::{TestHub, WorkerAnswer};
 use tokio::sync::oneshot;
 
 #[test]
-fn a_copy_never_finishes_if_an_unread_page_is_clipped_or_stale() {
+fn a_copy_never_finishes_if_an_unread_page_is_gone_or_late() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("aspen"), "elm");
     let line = "x".repeat(70);
@@ -29,56 +27,37 @@ fn a_copy_never_finishes_if_an_unread_page_is_clipped_or_stale() {
     assert_eq!(all, output.replace('\r', ""));
 
     let worker = hub.connected_worker(&workspace);
-    let failures = [false, true].map(|renumbered| {
-        worker.on_request(Arc::new(move |request| second_page_retention(request, renumbered)));
-        open.selected_text().recv_timeout(waiting::LIMIT).err()
-    });
-    let refused = Some(flume::RecvTimeoutError::Disconnected);
-    assert_eq!(failures, [refused, refused], "the second page was clipped or renumbered");
-
     let (later, second) = flume::unbounded();
-    worker.on_request(Arc::new(move |request| {
-        let WorkerRequest::TerminalText(asked) = request else { return None };
+    worker.on(move |asked: &TerminalText| {
         if asked.range.from.row == RowNumber::new(0) {
             return None;
         }
         let (answer, held) = oneshot::channel();
         later.send((asked.clone(), answer)).unwrap();
         Some(WorkerAnswer::Later(held))
-    }));
+    });
 
+    // The rows go before their page is read, then the page comes only once the client has connected again.
     for reconnect in [false, true] {
         let copy = open.selected_text();
         let (asked, answer) = second.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(asked.terminal, id);
         assert!(!asked.rectangle);
-        let mut page = TerminalTextReply { numbering: asked.numbering, text: String::new(), rest: None, joins: false };
+        let mut page = None;
         if reconnect {
             let _ = open.take_frame();
             client.carry_on_to(&connect());
             screen();
-            page.text = "late".into();
-        } else {
-            page.numbering = asked.numbering.next();
+            let numbering = asked.numbering;
+            page = Some(TerminalTextReply { numbering, text: "late".into(), rest: None, joins: false });
         }
-        answer.send(Ok(WorkerResponse::TerminalText(page))).unwrap();
+        answer.send(Ok(page)).unwrap();
         assert!(
             matches!(copy.recv_timeout(waiting::LIMIT), Err(flume::RecvTimeoutError::Disconnected)),
-            "stale page, reconnect = {reconnect}"
+            "reconnect = {reconnect}"
         );
     }
     assert!(!original.is_disconnected());
-}
-
-fn second_page_retention(request: &WorkerRequest, renumbered: bool) -> Option<WorkerAnswer> {
-    let WorkerRequest::TerminalRows(check) = request else { return None };
-    if check.count != 0 || check.from == RowNumber::new(0) {
-        return None;
-    }
-    let (first, numbering) =
-        if renumbered { (check.from, check.numbering.next()) } else { (check.from.plus(1), check.numbering) };
-    let reply = TerminalRowsReply { numbering, first, top: RowNumber::new(977), from: first, rows: Vec::new() };
-    Some(WorkerAnswer::Now(Ok(WorkerResponse::TerminalRows(reply))))
 }
 
 #[test]
@@ -91,8 +70,7 @@ fn an_invalid_continuation_cannot_complete_a_copy() {
     waiting::thread::wait("terminal screen", || open.take_frame().is_some());
     open.select_all();
     let worker = hub.connected_worker(&workspace);
-    worker.on_request(Arc::new(|request| {
-        let WorkerRequest::TerminalText(asked) = request else { return None };
+    worker.on(|asked: &TerminalText| {
         if asked.range.from == asked.range.to {
             return None;
         }
@@ -102,8 +80,8 @@ fn an_invalid_continuation_cannot_complete_a_copy() {
             rest: Some(asked.range.to),
             joins: false,
         };
-        Some(WorkerAnswer::Now(Ok(WorkerResponse::TerminalText(page))))
-    }));
+        Some(WorkerAnswer::Now(Ok(Some(page))))
+    });
 
     assert!(matches!(open.selected_text().recv_timeout(waiting::LIMIT), Err(flume::RecvTimeoutError::Disconnected)));
     assert_eq!(hub.asked().count("Terminals.text"), 1);

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use protocol::client::reader::{Document, Order, Writing};
 use protocol::client::window::{CallGroup, Change, Delta, Snapshot, Waiting, Window};
 use protocol::client_to_hub::INITIAL_READ;
@@ -10,8 +8,9 @@ use tokio::sync::watch;
 
 use super::query::failed;
 use super::registry::{Registration, Request};
+use crate::scheduling::SessionHandle;
 use crate::server::rpc::Service;
-use crate::session::LiveSession;
+use crate::session::Transcript;
 use crate::store::{Loaded, ReaderError};
 
 type Delivery = rrpc::Change<Delta>;
@@ -39,7 +38,7 @@ struct Extent {
 pub(super) struct Stream {
     service: Service,
     registration: Registration,
-    session: Arc<LiveSession>,
+    chat: SessionHandle,
     changes: watch::Receiver<()>,
     document: Document,
     resolved: bool,
@@ -53,8 +52,8 @@ pub(super) struct Stream {
     had_writing: bool,
 }
 
-pub(super) fn snapshot(session: &LiveSession, document: &Document, window: Window) -> (Seq, Option<Writing>) {
-    let (seq, tail) = session.writing(document.child.as_ref(), window.follows());
+pub(super) fn snapshot(transcript: &Transcript, document: &Document, window: Window) -> (Seq, Option<Writing>) {
+    let (seq, tail) = transcript.writing(document.child.as_ref(), window.follows());
     (seq, (tail != Tail::default()).then(|| Writing::new(tail)))
 }
 
@@ -62,7 +61,7 @@ impl Stream {
     pub(super) fn new(
         service: Service,
         registration: Registration,
-        session: Arc<LiveSession>,
+        chat: SessionHandle,
         changes: watch::Receiver<()>,
         document: Document,
         resolved: bool,
@@ -71,7 +70,7 @@ impl Stream {
         Self {
             service,
             registration,
-            session,
+            chat,
             changes,
             document,
             resolved,
@@ -84,50 +83,40 @@ impl Stream {
             history: History::Pending,
         }
     }
+}
 
-    pub(super) async fn next(&mut self) -> rrpc::Result<Delivery> {
-        let session = self.session.clone();
+impl rrpc::FeedSource<Delta> for Stream {
+    async fn next(&mut self) -> rrpc::Result<Delivery> {
+        let chat = self.chat.clone();
         let mut revoked = self.service.access.revoked().clone();
         let delivery = tokio::select! {
             biased;
             ended = revoked.wait_for(|v| *v) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
-            () = session.until_ended() => return Err(Error::Expired),
+            () = chat.ended() => return Err(Error::Expired),
             delivery = self.advance() => delivery?,
         };
         self.service.access.registered()?;
         Ok(delivery)
     }
+}
 
+impl Stream {
     async fn advance(&mut self) -> rrpc::Result<Delivery> {
         loop {
-            let desired = &mut self.registration.desired;
-            let wake = tokio::select! {
-                biased;
-                moved = desired.changed() => {
-                    moved.map_err(|_| Error::Expired)?;
-                    Wake::Move
-                }
-                changed = self.changes.changed() => {
-                    changed.map_err(|_| Error::Expired)?;
-                    Wake::Session
-                }
-                () = std::future::ready(()), if self.history != History::Complete => Wake::Fill,
-            };
-            let request = *desired.borrow();
-            if desired.has_changed().map_err(|_| Error::Expired)? {
-                continue;
-            }
-            let saved = self.session.last_seq();
+            let (wake, request) = self.wake().await?;
+            let saved = self.chat.transcript().last_seq();
+            // Even at the same sequence a turn starting can have cleared Retry.
+            let retry = self.waiting.as_ref().is_some_and(|waiting| waiting.retry.is_some());
             match wake {
                 // The app discards whatever is still on its way for the old window.
                 Wake::Move => {
                     self.sent = None;
                     self.waiting = None;
                 }
-                Wake::Session if self.history != History::Due && saved == self.through => {
+                Wake::Session if self.history != History::Due && saved == self.through && !retry => {
                     // A writer gets one turn ahead of history. Then even continuous typing
                     // shares the next delivery with a batch of saved items.
-                    let (seq, writing) = snapshot(&self.session, &self.document, request.window);
+                    let (seq, writing) = snapshot(self.chat.transcript(), &self.document, request.window);
                     if seq == self.through {
                         if writing.is_some() || self.had_writing {
                             self.had_writing = writing.is_some();
@@ -158,6 +147,20 @@ impl Stream {
             };
             return Ok(self.deliver(request, batch));
         }
+    }
+
+    async fn wake(&mut self) -> rrpc::Result<(Wake, Request)> {
+        let desired = &mut self.registration.desired;
+        let wake = tokio::select! {
+            biased;
+            moved = desired.changed() => moved.map(|()| Wake::Move),
+            changed = self.changes.changed() => changed.map(|()| Wake::Session),
+            () = std::future::ready(()), if self.history != History::Complete => Ok(Wake::Fill),
+        }
+        .map_err(|_| Error::Expired)?;
+        // A move that raced the wake still takes precedence over writing and history.
+        let request = desired.borrow_and_update();
+        Ok((if request.has_changed() { Wake::Move } else { wake }, *request))
     }
 
     async fn load(&mut self, window: Window) -> rrpc::Result<Option<Loaded>> {
@@ -200,7 +203,7 @@ impl Stream {
         let previous = self.sent.replace(visible.clone());
         // SQLite may already have a commit the session hasn't announced, or another save
         // may have followed the read. Never attach writing from a different boundary.
-        let (seq, writing) = snapshot(&self.session, &self.document, request.window);
+        let (seq, writing) = snapshot(self.chat.transcript(), &self.document, request.window);
         let writing = if seq == through { writing } else { None };
         let unchanged = !self.had_writing && writing.is_none();
         self.had_writing = writing.is_some();

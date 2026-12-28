@@ -1,14 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
-#[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
-use protocol::client::ApiError;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Terminal, TerminalId, WorkspaceId};
-use tokio::sync::{Mutex as AsyncMutex, watch};
+use tokio::sync::{Mutex as AsyncMutex, oneshot};
 
-use super::watching::Watch;
+use super::screens::Watch;
 use crate::worker_link::WorkerLinkId;
 
 #[derive(Default)]
@@ -17,74 +15,123 @@ pub(crate) struct Terminals {
     /// every terminal whose revision it takes in. A stored record gets that from the transaction it changes in, and
     /// one kept in memory has no transaction.
     pub(super) changing: AsyncMutex<()>,
-    pub(super) open: Mutex<HashMap<TerminalId, Open>>,
-    /// Each link to a worker an earlier hub left that's being asked which terminals it runs, with the terminals whose
-    /// shells it said had ended meanwhile, which have no record to remove yet, so carrying on gives them none. Changed
-    /// under `changing`, but for a link being added, which nothing else has heard of yet.
-    pub(super) asked_what_runs: Mutex<HashMap<WorkerLinkId, HashSet<TerminalId>>>,
-    #[cfg(test)]
-    pub(super) pending_ends: AtomicUsize,
+    pub(super) known: Mutex<Known>,
+}
+
+#[derive(Default)]
+pub(super) struct Known {
+    pub(super) open: HashMap<TerminalId, Open>,
+    /// Asked for, and not yet said by their worker to run.
+    opening: HashMap<TerminalId, Opening>,
+    /// Each workspace's newest connection, whose worker's list is the one that counts.
+    links: HashMap<WorkspaceId, WorkerLinkId>,
 }
 
 pub(super) struct Open {
-    pub(super) workspace_id: WorkspaceId,
-    pub(super) link: Option<WorkerLinkId>,
-    pub(super) stage: Stage,
+    pub(super) record: Terminal,
     pub(super) watch: Arc<Watch>,
 }
 
-pub(super) enum Stage {
-    /// Another open of it waits on `outcome` rather than starting it too. `ended` once its shell has ended before it
-    /// had a record, which the open refuses.
-    Opening {
-        outcome: Outcome,
-        ended: bool,
-    },
-    Open(Terminal),
+type Opened = Result<Terminal, ApiError>;
+
+struct Opening {
+    workspace_id: WorkspaceId,
+    waiting: Vec<oneshot::Sender<Opened>>,
 }
 
-pub(super) type Outcome = watch::Receiver<Option<Result<Terminal, ApiError>>>;
+pub(super) enum Asked<'a> {
+    Open(Terminal),
+    Opening(Waiting<'a>),
+}
 
-impl Open {
-    pub(super) fn new(workspace_id: WorkspaceId, link: Option<WorkerLinkId>, stage: Stage) -> Self {
-        Self { workspace_id, link, stage, watch: Watch::new() }
+/// An open of a terminal that isn't open yet, which counts as opening until this is dropped.
+pub(super) struct Waiting<'a> {
+    terminals: &'a Terminals,
+    id: TerminalId,
+    pub(super) opened: oneshot::Receiver<Opened>,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.opened.close();
+        let mut known = self.terminals.known.lock();
+        if let Some(opening) = known.opening.get_mut(&self.id) {
+            opening.waiting.retain(|waiting| !waiting.is_closed());
+            if opening.waiting.is_empty() {
+                known.opening.remove(&self.id);
+            }
+        }
+    }
+}
+
+impl Known {
+    pub(super) fn in_workspace<'a>(&'a self, id: &'a WorkspaceId) -> impl Iterator<Item = &'a Open> {
+        self.open.values().filter(move |open| open.record.workspace_id == *id)
     }
 
-    pub(super) fn record(&self) -> Option<&Terminal> {
-        let Stage::Open(record) = &self.stage else { return None };
-        Some(record)
+    pub(super) fn follow(&mut self, workspace: &WorkspaceId, link: WorkerLinkId) {
+        self.links.insert(workspace.clone(), link);
     }
 
-    pub(super) fn on(&self, link: WorkerLinkId) -> bool {
-        self.link == Some(link)
+    pub(super) fn follow_none(&mut self, workspace: &WorkspaceId) {
+        self.links.remove(workspace);
     }
 
-    pub(super) fn opening_by(&self, noted: &Outcome) -> Option<bool> {
-        match &self.stage {
-            Stage::Opening { outcome, ended } if outcome.same_channel(noted) => Some(*ended),
-            Stage::Opening { .. } | Stage::Open(_) => None,
+    /// Not once a newer connection has been taken up, or the worker has gone.
+    pub(super) fn follows(&self, workspace: &WorkspaceId, link: WorkerLinkId) -> bool {
+        self.links.get(workspace) == Some(&link)
+    }
+
+    /// Tells every open of it in the workspace how it went.
+    pub(super) fn opened(&mut self, id: &TerminalId, workspace: &WorkspaceId, opened: &Opened) {
+        if self.opening.get(id).is_some_and(|opening| opening.workspace_id == *workspace)
+            && let Some(opening) = self.opening.remove(id)
+        {
+            for waiting in opening.waiting {
+                // An error only means whoever asked has gone.
+                let _ = waiting.send(opened.clone());
+            }
         }
     }
 }
 
 impl Terminals {
-    #[cfg(test)]
-    pub(super) fn pending_ends(&self) -> usize {
-        self.pending_ends.load(Ordering::SeqCst)
-    }
-
     pub(crate) fn count(&self) -> usize {
-        self.open.lock().len()
+        let known = self.known.lock();
+        known.open.len() + known.opening.len()
     }
 
     pub(crate) fn open_in(&self, workspace_id: &WorkspaceId) -> bool {
-        self.open.lock().values().any(|open| open.workspace_id == *workspace_id)
+        let known = self.known.lock();
+        known.in_workspace(workspace_id).next().is_some()
+            || known.opening.values().any(|opening| opening.workspace_id == *workspace_id)
+    }
+
+    pub(super) fn record(&self, id: &TerminalId) -> Option<Terminal> {
+        self.known.lock().open.get(id).map(|open| open.record.clone())
+    }
+
+    pub(super) fn ask(&self, id: &TerminalId, workspace_id: &WorkspaceId) -> Result<Asked<'_>, ApiError> {
+        let mut known = self.known.lock();
+        let open = known.open.get(id).map(|open| &open.record);
+        let theirs = open.map(|record| &record.workspace_id);
+        let theirs = theirs.or_else(|| known.opening.get(id).map(|opening| &opening.workspace_id));
+        if theirs.is_some_and(|theirs| theirs != workspace_id) {
+            return Err(ApiError::new(ErrorCode::Conflict, format!("terminal {id} is another workspace's")));
+        }
+        if let Some(record) = open {
+            return Ok(Asked::Open(record.clone()));
+        }
+        let (waiting, opened) = oneshot::channel();
+        let opening = || Opening { workspace_id: workspace_id.clone(), waiting: Vec::new() };
+        known.opening.entry(id.clone()).or_insert_with(opening).waiting.push(waiting);
+        Ok(Asked::Opening(Waiting { terminals: self, id: id.clone(), opened }))
     }
 
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Vec<Terminal>) {
         let _changing = self.changing.lock().await;
         let listed = list.await;
-        let records = self.open.lock().values().filter_map(|open| open.record().cloned()).collect();
+        let records = self.known.lock().open.values().map(|open| open.record.clone()).collect();
         (listed, records)
     }
 }

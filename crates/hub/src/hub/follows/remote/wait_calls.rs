@@ -1,8 +1,7 @@
 use super::{
-    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, GitHubRepository, Hub,
-    PullRequestFollow, PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot,
-    ReadPullRequests, START_WITHIN, SessionId, StartPullRequestWait, ToldBy, ToolUseId, Unread, WaitAnswer,
-    WorkspaceId, new_id, remote_rules,
+    ApiError, Arc, Duration, ErrorCode, Follow, FollowOf, FollowUntil, GitHubRepository, Hub, PullRequestFollow,
+    PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
+    SessionId, ToldBy, ToolUseId, Unread, WorkspaceId, new_id, remote_rules,
 };
 
 /// What an agent asks to follow, however it asks.
@@ -25,34 +24,12 @@ impl Hub {
         Ok(snapshot)
     }
 
-    /// Starts a follow told by its task.
-    ///
-    /// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
-    pub(crate) async fn start_remote_wait(
-        self: &Arc<Self>,
-        id: &WorkspaceId,
-        session_id: SessionId,
-        asked: StartPullRequestWait,
-    ) -> Result<WaitAnswer, ApiError> {
-        if let Some(started) = self.started_by(&session_id, asked.call.as_ref()).await? {
-            return self.with_pull_request(started).await;
-        }
-        let StartPullRequestWait { pull_requests, until, timeout_seconds, call } = asked;
-        let asked = Asked { pull_requests, until, timeout_seconds, call };
-        let (mut follow, _) = self.new_follow(id, session_id, asked, ToldBy::Task).await?;
-        let at_ms = follow.started_at_ms;
-        remote_rules::judge(&mut follow, at_ms);
-        let follow = self.start_follow_told(follow).await?;
-        self.with_pull_request(follow).await
-    }
-
     /// A follow of what was asked, as just read, before it's judged.
     pub(super) async fn new_follow(
         self: &Arc<Self>,
         id: &WorkspaceId,
         session_id: SessionId,
         asked: Asked,
-        told_by: ToldBy,
     ) -> Result<(Follow, PullRequestsSnapshot), ApiError> {
         let timeout_ms = timeout_ms(asked.timeout_seconds)?;
         let read = self.read_remote_for_agent(id, asked.pull_requests.clone());
@@ -79,8 +56,8 @@ impl Hub {
         };
         let watch = PullRequestWatch {
             requested: asked.pull_requests,
-            // What a follow told by its task tells news from. One told through the queue keeps what it has told.
-            baseline: if told_by == ToldBy::Task { remote_rules::baseline(&snapshot) } else { Vec::new() },
+            // Only waits an older Roundhouse started told news from this. A follow keeps what it has told.
+            baseline: Vec::new(),
             snapshot: snapshot.clone(),
             deadline_at_ms,
             read_error: None,
@@ -94,7 +71,7 @@ impl Hub {
             call: asked.call,
             started_at_ms: at_ms,
             ended: None,
-            told_by,
+            told_by: ToldBy::Prompt,
             of: FollowOf::PullRequests(PullRequestFollow { number, until, watch: Some(Box::new(watch)) }),
         };
         Ok((follow, snapshot))
@@ -107,24 +84,20 @@ impl Hub {
     ) {
         let (kept, at_ms) = (self.as_kept(snapshot), self.now_ms());
         let judged = self
-            .judge_follows(id, move |follow, told| match follow.told_by {
-                // Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
-                ToldBy::Task => {
-                    remote_rules::expired(follow, at_ms);
-                    remote_rules::observe(follow, &kept, at_ms);
-                    Vec::new()
+            .judge_follows(id, move |follow, told| {
+                if follow.told_by == ToldBy::Prompt {
+                    return remote_rules::follow_on(follow, told, &kept, at_ms);
                 }
-                ToldBy::Queue => remote_rules::follow_on(follow, told, &kept, at_ms),
-                // A newer hub's, which this one can't judge, and only its deadline ends.
-                ToldBy::Unknown => remote_rules::expired(follow, at_ms).into_iter().collect(),
+                // This hub can't judge a newer one's, which only its deadline ends.
+                remote_rules::expired(follow, at_ms).into_iter().collect()
             })
             .await;
         self.after_judging(judged).await;
     }
 
     /// Notes that a read failed, as `unread` says, on the follows watching any of the pull requests it affected, or
-    /// every pull request when it names none. An error that may pass leaves them waiting, and one that says they're
-    /// gone ends them. One told through the queue tells an error that may pass once, and goes on.
+    /// every pull request when it names none. One that says they're gone ends them. One that may pass is told once,
+    /// and the follow goes on.
     pub(in crate::hub) async fn remote_follows_failed(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -152,18 +125,10 @@ impl Hub {
                 }
                 watch.read_error = Some(error.message.clone());
                 watch.last_attempt_at_ms = at_ms;
-                match follow.told_by {
-                    // Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
-                    ToldBy::Task => {
-                        if matches!(error.code, ErrorCode::Unavailable | ErrorCode::Unsupported | ErrorCode::NotFound) {
-                            watch.affected = ours;
-                            follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::Unavailable });
-                        }
-                        Vec::new()
-                    }
-                    ToldBy::Queue => remote_rules::unread(follow, told, error.code, about, &ours, at_ms),
-                    ToldBy::Unknown => Vec::new(),
+                if follow.told_by != ToldBy::Prompt {
+                    return Vec::new();
                 }
+                remote_rules::unread(follow, told, error.code, about, &ours, at_ms)
             })
             .await;
         self.after_judging(judged).await;
@@ -178,7 +143,6 @@ impl Hub {
             if let Ok(judged) = expired
                 && !judged.changed.is_empty()
             {
-                self.wait_reads_settled().await;
                 self.after_judging(judged).await;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;

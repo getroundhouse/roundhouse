@@ -51,9 +51,9 @@ pub(super) struct Shared {
     /// Those the session was last given, by its launch or by a set, which a resume in a new process gives it again.
     pub(super) tools: Mutex<Option<ToolServers>>,
     pub(super) controls: tokio::sync::Mutex<()>,
-    /// Held while an idle prompt is written and taken, so nothing `notifications::read` handles can come before its
-    /// `PromptTaken`.
-    pub(super) intake: tokio::sync::Mutex<()>,
+    /// Held from finding out what came of a prompt until that's been said, so each is said once and in order.
+    pub(super) looking: tokio::sync::Mutex<()>,
+    pub(super) execution: crate::execution::Reporter,
     pub(super) run: Run,
     pub(super) usage: Mutex<UsageWatch>,
     /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.
@@ -149,7 +149,7 @@ pub(super) async fn start_conversation(
     };
     if let Some(tap) = &tap {
         let conversation = match &spec.start {
-            protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
+            protocol::capability::conversation::Start::Resume { conversation, .. } => Some(conversation),
             protocol::capability::conversation::Start::New { .. }
             | protocol::capability::conversation::Start::Handoff { .. }
             | protocol::capability::conversation::Start::Fork { .. }
@@ -183,7 +183,8 @@ pub(super) async fn open_process(
         &context.env,
         &context.options,
     )?;
-    let run = Run::new(launched.record, context.options.pid_file.clone(), output);
+    let options = &context.options;
+    let run = Run::new(launched.record, options.pid_file.clone(), output, options.gone.clone());
     let rpc = Arc::new(Rpc::new(launched.stdin, Dialect::JsonRpc2, "Antigravity", tap.clone()));
     let replacing = Arc::new(AtomicBool::new(false));
     let child_gone = Arc::new(AtomicBool::new(false));
@@ -199,7 +200,8 @@ pub(super) async fn open_process(
         state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3)),
         tools: Mutex::new(tools),
         controls: tokio::sync::Mutex::new(()),
-        intake: tokio::sync::Mutex::new(()),
+        looking: tokio::sync::Mutex::new(()),
+        execution: crate::execution::Reporter::default(),
         run,
         usage: Mutex::new(UsageWatch::default()),
         turn_done: watch::channel(0).0,

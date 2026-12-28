@@ -11,12 +11,10 @@ use process::ProcessRecord;
 use protocol::model::{SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::paths::WORKER_RECORD_FILE;
 
-use crate::support::{
-    Gate, TestDaemon, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end, wait_until, workspace,
-};
+use crate::support::{Gate, TestDaemon, commit_settings, wait_for_setup, wait_until, workspace};
 
 fn held(started: &Path, go: &Gate) -> String {
-    format!("touch {}; {}", started.display(), go.shell_wait())
+    format!("echo ran >> {}; {}", started.display(), go.shell_wait())
 }
 
 fn workspace_with_a_held_archive(daemon: &TestDaemon, client: &Connection) -> (Workspace, PathBuf, Gate) {
@@ -48,7 +46,7 @@ fn worker_of(daemon: &TestDaemon, client: &Connection, id: &WorkspaceId) -> u32 
 }
 
 #[test]
-fn an_archive_cut_short_with_the_worktree_still_there_leaves_the_workspace_ready() {
+fn an_archive_cut_short_while_its_script_runs_ends_once_that_script_does() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (made, started, go) = workspace_with_a_held_archive(&daemon, &client);
@@ -57,16 +55,14 @@ fn an_archive_cut_short_with_the_worktree_still_there_leaves_the_workspace_ready
 
     daemon.restart_hub();
     let client = daemon.client();
-    wait_for_workspace(&client, &made.id, WorkspaceStatus::Ready);
-    // Only the worker that was archiving it can say how far it got while it's still at it, so the next hub keeps it to
-    // ask, rather than stopping it and starting another.
-    assert_eq!(worker_of(&daemon, &client, &made.id), archiving, "settled by the worker that was archiving it");
+    // Only the worker running the script can say how it ends, so the next hub keeps that worker to ask.
+    assert_eq!(workspace(&client, &made.id).status, WorkspaceStatus::Archiving);
+    assert_eq!(worker_of(&daemon, &client, &made.id), archiving);
 
     go.open();
-    let session = test_hub::listed_sessions(&client, &made.id).remove(0);
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
-    assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "still here");
-    assert_eq!(client.workspace_archive(&made.id, false).unwrap().status, WorkspaceStatus::Archived);
+    wait_for_workspace(&client, &made.id, WorkspaceStatus::Archived);
+    assert_eq!(std::fs::read_to_string(&started).unwrap(), "ran\n", "the script ran again");
+    assert!(!PathBuf::from(made.path.unwrap()).exists());
 }
 
 #[test]

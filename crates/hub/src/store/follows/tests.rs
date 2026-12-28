@@ -1,15 +1,13 @@
+use std::collections::HashSet;
+
 use protocol::fixtures::{pull_requests_of, pull_requests_of_mut};
-use protocol::model::{FollowOf, FollowUntil, PullRequestFollow, PullRequestNumber, ToldBy};
+use protocol::model::{FollowOf, FollowUntil, PullRequestFollow, ToldBy};
 
 use super::*;
+use crate::lifecycle::{Evidence, Input, Work};
+use crate::scheduling::{Refusal, Timing};
 use crate::store::columns::OneValue;
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Ended, Move, Told, ToldProblem};
-
-fn archive(store: &Store) -> protocol::model::Workspace {
-    store.start_move(&"w".into(), Move::Archive).unwrap().expect("it was ready");
-    store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().0
-}
 
 fn follow(id: &str) -> Follow {
     Follow {
@@ -19,7 +17,7 @@ fn follow(id: &str) -> Follow {
         call: Some(format!("toolu_{id}").into()),
         started_at_ms: 1,
         ended: None,
-        told_by: ToldBy::Task,
+        told_by: ToldBy::Prompt,
         of: FollowOf::PullRequests(PullRequestFollow { number: 7, until: FollowUntil::Checks, watch: None }),
     }
 }
@@ -47,10 +45,11 @@ fn a_follow_is_kept_as_it_was_asked_for_and_ends_once() {
     assert_eq!(store.workspaces_with_follows().unwrap(), HashSet::from(["w".into()]));
 
     let merged = FollowEnded { at_ms: 7, how: FollowEnd::Merged };
-    let ended = store.end_follow(&"a".into(), merged).unwrap();
-    assert_eq!(ended, Some(Follow { ended: Some(merged), ..asked }));
-    let again = store.end_follow(&"a".into(), FollowEnded { at_ms: 8, how: FollowEnd::Cancelled }).unwrap();
-    assert_eq!(again, None, "it ended once");
+    let ended = store.end_follow(&"s".into(), &"a".into(), merged).unwrap();
+    assert_eq!(ended.changed, [Follow { ended: Some(merged), ..asked }]);
+    let again =
+        store.end_follow(&"s".into(), &"a".into(), FollowEnded { at_ms: 8, how: FollowEnd::Cancelled }).unwrap();
+    assert!(again.changed.is_empty(), "it ended once");
     assert_eq!(how(&store, "a"), Some(merged));
     assert!(store.workspaces_with_follows().unwrap().is_empty());
     store.start_follow(&protocol::fixtures::pull_request_wait("b")).unwrap();
@@ -62,54 +61,56 @@ fn a_follow_is_kept_as_it_was_asked_for_and_ends_once() {
 }
 
 #[test]
-fn independent_follows_coexist_and_retries_reuse_the_original() {
+fn a_chat_shows_each_of_its_open_follows() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let first = store.start_follow(&follow("a")).unwrap();
     let second = store.start_follow(&Follow { started_at_ms: 5, ..follow("b") }).unwrap();
-    let retried = store.start_follow(&Follow { id: "retry".into(), ..first.clone() }).unwrap();
 
-    assert_eq!(retried, first);
     let session = store.get_session(&"s".into()).unwrap().session;
     assert_eq!(session.follows, [first, second]);
-    assert_eq!(how(&store, "a"), None);
-    assert_eq!(how(&store, "b"), None);
+}
+
+/// Its agent hears of none, since that would start it again.
+#[test]
+fn stopping_or_closing_a_chat_or_archiving_its_workspace_ends_its_follows_and_no_others() {
+    type End = (&'static str, fn(&Store) -> Judged, &'static [&'static str]);
+    let ends: [End; 3] = [
+        ("stopped", |store| store.stops("s").told, &["a"]),
+        ("closed", |store| store.closes("s", true).told, &["a"]),
+        ("archived", |store| store.archives("w"), &["a", "b"]),
+    ];
+    for (why, end, ended) in ends {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_two_chats(dir.path());
+        store.start_follow(&follow("a")).unwrap();
+        store.start_follow(&Follow { session_id: "t".into(), ..follow("b") }).unwrap();
+
+        let told = end(&store);
+
+        for id in ["a", "b"] {
+            let how = how(&store, id).map(|ended| ended.how);
+            assert_eq!(how, ended.contains(&id).then_some(FollowEnd::Cancelled), "{why}: {id}");
+        }
+        let mut changed: Vec<_> = told.changed.iter().map(|follow| follow.id.as_str()).collect();
+        changed.sort_unstable();
+        assert_eq!(changed, ended, "{why}");
+        assert!(store.news_in("s").is_empty() && store.news_in("t").is_empty(), "{why}");
+    }
 }
 
 #[test]
-fn closing_a_chat_or_archiving_its_workspace_ends_its_follows() {
+fn archiving_asks_first_while_a_chat_follows_something() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
+    let at_risk = || store.work_at_risk(&"w".into(), &HashSet::new()).unwrap();
+    assert!(at_risk().is_empty());
+
     store.start_follow(&follow("a")).unwrap();
-    store.start_follow(&Follow { session_id: "t".into(), ..follow("b") }).unwrap();
+    assert_eq!(at_risk(), [("s".into(), Work::Follow)]);
 
-    store.set_session_closed(&"s".into(), Some(3)).unwrap();
-    let after_closing = (how(&store, "a"), how(&store, "b"));
-    let archived = archive(&store);
-
-    let cancelled = |at_ms| Some(FollowEnded { at_ms, how: FollowEnd::Cancelled });
-    assert_eq!(after_closing, (cancelled(3), None), "only the closed chat's");
-    assert_eq!(how(&store, "b"), cancelled(archived.archived_at_ms.unwrap()));
-    assert!(store.workspaces_with_follows().unwrap().is_empty());
-}
-
-/// A workspace's follows are called off as it starts being archived, before the archive script runs.
-#[test]
-fn a_workspaces_follows_are_called_off_together_and_no_others() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_two_chats(dir.path());
-    store.start_follow(&follow("a")).unwrap();
-    store.start_follow(&Follow { session_id: "t".into(), ..follow("b") }).unwrap();
-
-    let elsewhere = store.call_off_workspace_follows(&"v".into(), 2).unwrap();
-    let mut called_off = store.call_off_workspace_follows(&"w".into(), 3).unwrap();
-    called_off.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-
-    assert!(elsewhere.is_empty());
-    let ids: Vec<_> = called_off.into_iter().map(|follow| follow.id).collect();
-    assert_eq!(ids, [FollowId::from("a"), FollowId::from("b")]);
-    let cancelled = Some(FollowEnded { at_ms: 3, how: FollowEnd::Cancelled });
-    assert_eq!((how(&store, "a"), how(&store, "b")), (cancelled, cancelled));
+    store.stops("s");
+    assert!(at_risk().is_empty());
 }
 
 /// One that has ended isn't, nor is another chat's, and a call off sent again after the agent has started another
@@ -119,12 +120,12 @@ fn a_chats_open_follow_is_called_off_by_its_id_and_no_other() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
     store.start_follow(&follow("a")).unwrap();
-    store.end_follow(&"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Merged }).unwrap();
+    store.end_follow(&"s".into(), &"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Merged }).unwrap();
     store.start_follow(&Follow { call: Some("toolu_2".into()), ..follow("b") }).unwrap();
     store.start_follow(&Follow { session_id: "t".into(), ..follow("c") }).unwrap();
     let call_off = |follow: &str, at_ms| {
-        let called_off = store.call_off_session_follow(&"s".into(), &follow.into(), at_ms).unwrap();
-        called_off.map(|follow| follow.id)
+        let ended = FollowEnded { at_ms, how: FollowEnd::CalledOffByPerson };
+        store.end_follow(&"s".into(), &follow.into(), ended).unwrap().changed.pop().map(|follow| follow.id)
     };
 
     let (ended, elsewhere, called_off) = (call_off("a", 3), call_off("c", 3), call_off("b", 3));
@@ -142,20 +143,27 @@ fn a_chats_open_follow_is_called_off_by_its_id_and_no_other() {
     );
 }
 
+/// An agent told to stop can still be asking as it goes.
 #[test]
-fn a_follow_doesnt_start_in_a_closed_chat_or_an_archived_workspace() {
+fn a_follow_doesnt_start_in_a_stopped_or_closed_chat_or_an_archived_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
-    store.set_session_closed(&"s".into(), Some(3)).unwrap();
-    let in_a_closed_chat = store.start_follow(&follow("a"));
-    store.start_move(&"w".into(), Move::Archive).unwrap();
-    let as_it_is_archived = store.start_follow(&Follow { session_id: "t".into(), ..follow("b") });
-    store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap();
-    let in_an_archived_workspace = store.start_follow(&Follow { session_id: "t".into(), ..follow("b") });
+    let refused = |follow: &Follow| matches!(store.start_follow(follow), Err(StoreError::NotFound { .. }));
+    let elsewhere = Follow { session_id: "t".into(), ..follow("b") };
 
-    assert!(matches!(in_a_closed_chat, Err(StoreError::NotFound { .. })), "{in_a_closed_chat:?}");
-    assert!(matches!(as_it_is_archived, Err(StoreError::NotFound { .. })), "{as_it_is_archived:?}");
-    assert!(matches!(in_an_archived_workspace, Err(StoreError::NotFound { .. })), "{in_an_archived_workspace:?}");
+    store.stops("s");
+    let stopped = store.start_follow(&follow("a"));
+    assert!(matches!(stopped, Err(StoreError::Refused(Refusal::Stopping))), "{stopped:?}");
+    store.sends("s", &hub_scheduling::testing::submission("again", Timing::Now));
+    store.start_follow(&follow("a")).unwrap();
+
+    store.closes("s", true);
+    assert!(refused(&follow("c")), "closed");
+    store.advance_workspace(&"w".into(), Input::Archive, None).unwrap().expect("it was ready");
+    assert!(refused(&elsewhere), "being archived");
+    store.advances(&"w".into(), Evidence::Blocked);
+    store.archives("w");
+    assert!(refused(&elsewhere), "archived");
     assert!(store.workspaces_with_follows().unwrap().is_empty());
 }
 
@@ -167,21 +175,6 @@ fn a_follow_nobody_asked_for_isnt_there() {
     assert!(matches!(store.follow(&"nothing".into()), Err(StoreError::NotFound { kind: "wait", .. })));
 }
 
-#[test]
-fn a_follow_is_found_by_the_call_that_started_it_whether_or_not_it_has_ended() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.start_follow(&follow("a")).unwrap();
-    store.start_follow(&Follow { call: Some("toolu_2".into()), started_at_ms: 5, ..follow("b") }).unwrap();
-
-    let first = store.follow_of_call(&"s".into(), &"toolu_a".into()).unwrap();
-    let none = store.follow_of_call(&"s".into(), &"toolu_3".into()).unwrap();
-
-    assert_eq!(first.map(|follow| (follow.id, follow.ended.map(|ended| ended.how))), Some(("a".into(), None)));
-    assert_eq!(none, None);
-}
-
-/// However the follow ends: by the agent, or as its workspace is archived.
 #[test]
 fn a_chats_record_shows_its_open_follow_and_moves_as_one_starts_or_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -197,24 +190,22 @@ fn a_chats_record_shows_its_open_follow_and_moves_as_one_starts_or_ends() {
 
     store.start_follow(&follow("a")).unwrap();
     moved(Some("a"));
-    store.end_follow(&"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Cancelled }).unwrap();
+    store.end_follow(&"s".into(), &"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Cancelled }).unwrap();
     moved(None);
     store.start_follow(&follow("b")).unwrap();
     moved(Some("b"));
     store.start_follow(&follow("c")).unwrap();
     moved(Some("b"));
-    store.end_follow(&"b".into(), FollowEnded { at_ms: 3, how: FollowEnd::Cancelled }).unwrap();
+    store.end_follow(&"s".into(), &"b".into(), FollowEnded { at_ms: 3, how: FollowEnd::Cancelled }).unwrap();
     moved(Some("c"));
-    store.end_follow(&"c".into(), FollowEnded { at_ms: 3, how: FollowEnd::Cancelled }).unwrap();
+    store.end_follow(&"s".into(), &"c".into(), FollowEnded { at_ms: 3, how: FollowEnd::Cancelled }).unwrap();
     moved(None);
-    store.start_follow(&follow("d")).unwrap();
-    store.call_off_workspace_follows(&"w".into(), 4).unwrap();
-    moved(None);
-
-    assert_eq!(read().follows, []);
-    let shown = follow("e");
+    let shown = follow("d");
     store.start_follow(&shown).unwrap();
     assert_eq!(read().follows, [shown], "as it was asked for");
+    moved(Some("d"));
+    store.stops("s");
+    moved(None);
 }
 
 /// What it asked for, what it saw as it started and its deadline stay, so the hub's next read finds the rest again. One
@@ -249,35 +240,31 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     assert_eq!(left.as_deref(), Some("not a watch"));
 }
 
-/// Its chat's revision moves too, and one that had ended keeps how it ended.
+/// An open one was read again by the hub, so what it had read isn't kept. One that has ended keeps its last read.
 #[test]
-fn an_open_wait_the_singular_tool_started_is_called_off_once_as_the_database_migrates() {
+fn a_wait_that_ended_before_reads_were_observed_keeps_what_it_last_read() {
     let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
-    let chat = |id: &str| {
-        format!(
-            "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
-                 VALUES ('{id}', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);"
-        )
-    };
-    let waits =
-        "INSERT INTO waits (id, session_id, workspace_id, number, call, until, started_at_ms, ended_at_ms, ended)
-        VALUES ('open', 's', 'w', 7, 'toolu_1', 'checks', 1, NULL, NULL),
-            ('ended', 's', 'w', 7, 'toolu_2', 'done', 1, 2, 'merged');";
-    // The chat `t` is made after the waits, so its revision is newer than `s`'s until `s`'s moves.
-    let rows = format!("{}{waits}{}", chat("s"), chat("t"));
+    let mut watch = pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap();
+    watch.read_error = Some("offline".into());
+    let (kept, mode) =
+        (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&idle_session(1).session.mode).unwrap());
+    let rows = format!(
+        "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
+             VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);
+         INSERT INTO waits (id, session_id, workspace_id, number, call, until, started_at_ms, watch, ended_at_ms, ended)
+             VALUES ('open', 's', 'w', 7, NULL, 'required_checks', 1, '{kept}', NULL, NULL),
+                 ('ended', 's', 'w', 7, NULL, 'required_checks', 1, '{kept}', 2, 'cancelled');"
+    );
 
-    let store = crate::store::older::store_from_before(dir.path(), crate::store::schema::AT_THE_FLOOR, &rows);
+    let store =
+        crate::store::older::store_from_before(dir.path(), crate::store::schema::BEFORE_WAIT_READ_OBSERVED, &rows);
 
-    let read = |id: &str| store.get_session(&id.into()).unwrap().session;
-    assert_eq!(read("s").follows, [], "no follow is open");
-    assert!(read("s").rev > read("t").rev, "its chat's revision moved");
-    assert_eq!(how(&store, "open").map(|ended| ended.how), Some(FollowEnd::Cancelled));
-    assert_eq!(how(&store, "ended"), Some(FollowEnded { at_ms: 2, how: FollowEnd::Merged }));
+    let of = |id: &str| pull_requests_of(&store.follow(&id.into()).unwrap()).watch.clone();
+    assert_eq!([of("open"), of("ended")], [Some(Box::new(watch.recorded())), Some(watch)]);
 }
 
 /// Open and ended, and one that ended with no watch, as one the singular tool started did. Nothing is left by the old
-/// names, and closing the chat ends the open one, by the trigger made again.
+/// names. The open one ends, since only an older worker could tell its agent of it.
 #[test]
 fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     let dir = tempfile::tempdir().unwrap();
@@ -302,20 +289,22 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
             conn.prepare("SELECT name FROM sqlite_master WHERE name LIKE ?1 OR sql LIKE ?1 ORDER BY name").unwrap();
         query.query_map([like], OneValue::read::<String>).unwrap().collect::<Result<_, _>>().unwrap()
     };
-    store.set_session_closed(&"s".into(), Some(9)).unwrap();
 
     let watched = |id: &str| {
-        let mut follow = follow(id);
+        let mut follow = Follow { told_by: ToldBy::Task, ..follow(id) };
         pull_requests_of_mut(&mut follow).watch = Some(Box::new(watch.clone()));
         follow
     };
-    let open = watched("open");
+    let cancelled = migrated[0].ended;
+    assert_eq!(cancelled.map(|ended| ended.how), Some(FollowEnd::Cancelled));
+    let open = Follow { ended: cancelled, ..watched("open") };
     let ended = Follow { ended: Some(FollowEnded { at_ms: 3, how: FollowEnd::ChecksPassed }), ..watched("ended") };
     let mut unwatched =
         Follow { call: None, ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::Merged }), ..follow("unwatched") };
+    unwatched.told_by = ToldBy::Task;
     pull_requests_of_mut(&mut unwatched).until = FollowUntil::Done;
-    assert_eq!(migrated, [open.clone(), ended, unwatched]);
-    assert_eq!(listed, [open], "only the open one");
+    assert_eq!(migrated, [open, ended, unwatched]);
+    assert_eq!(listed, []);
     assert_eq!(named("%waits%"), Vec::<String>::new(), "nothing by the old names");
     let made_again = [
         "follows",
@@ -331,37 +320,4 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
         "follows_workspace",
     ];
     assert_eq!(named("follows%"), made_again);
-    assert_eq!(how(&store, "open"), Some(FollowEnded { at_ms: 9, how: FollowEnd::Cancelled }));
-    assert_eq!(how(&store, "ended").map(|ended| ended.how), Some(FollowEnd::ChecksPassed), "as it ended");
-}
-
-/// As every one kept before follows were told any other way was, having told nothing. One told through the queue reads
-/// back so, in its record and in its chat's, which the store reads apart, and keeps what it has told beside it.
-#[test]
-fn a_follow_kept_before_the_queue_told_any_is_told_by_its_task_and_one_told_through_the_queue_keeps_what_it_told() {
-    let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
-    let rows = format!(
-        "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
-             VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);
-         INSERT INTO follows (id, session_id, workspace_id, number, call, until, started_at_ms)
-             VALUES ('kept', 's', 'w', 7, 'toolu_kept', 'checks', 1);"
-    );
-    let before = crate::store::schema::BEFORE_TOLD_THROUGH_THE_QUEUE;
-    let store = crate::store::older::store_from_before(dir.path(), before, &rows);
-    let queued = Follow { told_by: ToldBy::Queue, started_at_ms: 2, ..follow("told") };
-    let mut told = Told::default();
-    told.of_mut(PullRequestNumber::try_from(7).unwrap()).keep(ToldProblem::Draft);
-
-    store.follow_asked(&queued, &"k".into(), |_, kept| *kept = told.clone()).unwrap();
-
-    assert_eq!(store.follow(&"kept".into()).unwrap(), follow("kept"));
-    assert_eq!(store.follow(&"told".into()).unwrap(), queued);
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.follows, [follow("kept"), queued]);
-    let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    let kept = |id: &str| -> Told {
-        let json: String = conn.query_row("SELECT told FROM follows WHERE id = ?", [id], OneValue::read).unwrap();
-        serde_json::from_str(&json).unwrap()
-    };
-    assert_eq!((kept("kept"), kept("told")), (Told::default(), told));
 }

@@ -1,36 +1,54 @@
-//! What a hub asks of an agent's CLI outside any session. Sending one again only asks again.
+//! What a hub asks of an agent's CLI outside any session. Asking again only asks the CLI again, and leaving ends the
+//! CLI that was answering.
 
-use serde::{Deserialize, Serialize};
-
+use super::held_files::Held;
+use super::workspaces::UNTIL_DONE;
 use crate::attachment::NewAttachment;
-use crate::model::{AgentKind, AgentLogin};
+use crate::client::ApiError;
+use crate::model::{AgentAccount, AgentKind, AgentLogin, CliSource};
 
-/// Asks a small model of `agent`'s for a title for `prompt`, in a one-off call.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::service]
+pub trait OneOffs {
+    /// Asks a small model of the agent's for a title for a prompt.
+    #[rpc(timeout = UNTIL_DONE)]
+    fn title(request: TitleFor) -> Query<Result<TitleReply, ApiError>>;
+
+    #[rpc(timeout = UNTIL_DONE)]
+    fn account(request: AccountFor) -> Query<Result<AgentAccount, ApiError>>;
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TitleFor {
-    #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
-    pub cli_source: crate::model::CliSource,
+    #[n(1)]
+    pub cli_source: CliSource,
+    #[n(2)]
     pub agent: AgentKind,
+    #[n(3)]
     pub prompt: String,
     /// Read with its words, since a prompt such as "how do we fix this?" can be about a screenshot.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub images: Vec<NewAttachment>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
+    pub images: Option<Held<Vec<NewAttachment>>>,
+    #[n(5)]
     pub login: Option<AgentLogin>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TitleReply {
     /// As the model answered, which can be anything.
+    #[n(1)]
     pub title: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountFor {
-    #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
-    pub cli_source: crate::model::CliSource,
+    #[n(1)]
+    pub cli_source: CliSource,
+    #[n(2)]
     pub agent: AgentKind,
     /// `None` reads the account this machine's CLI is logged in to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub login: Option<AgentLogin>,
 }

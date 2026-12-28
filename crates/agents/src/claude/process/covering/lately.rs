@@ -44,6 +44,7 @@ impl Lately {
             EventBody::Assistant { subagent: None, blocks, .. } => self.assistant(blocks),
             EventBody::UserPrompt { .. }
             | EventBody::PromptDropped { .. }
+            | EventBody::PromptUnconfirmed { .. }
             | EventBody::AgentStarted { .. }
             | EventBody::AgentState { state: AgentRunState::Unknown }
             | EventBody::TaskChanged { .. }

@@ -2,9 +2,10 @@
 
 use std::path::PathBuf;
 
-use client_core::ClientError;
+use client_core::{ChatError, ClientError};
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
+use protocol::client::chat_view::PromptRefusal;
 use protocol::client::files::WorkspaceFilePatch;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::{EventBody, TurnOutcome};
@@ -77,7 +78,7 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
 
     let err = client.session_prompt(&session.id, "say:no", None).unwrap_err();
-    assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
+    assert!(matches!(err, ChatError::Refused(PromptRefusal::Other(_))), "{err}");
     let before = read_all(&client, &session.id);
     assert!(before.len() > 3);
 
@@ -142,12 +143,10 @@ fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_t
     let session = test_hub::listed_session(&client, &session.id);
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(session.reply_outcome, Some(TurnOutcome::Cancelled));
-    assert!(session.queue_held);
     let finished = test_hub::listed_session(&client, &finished.id);
     assert_eq!(finished.status, SessionStatus::Idle);
     assert_eq!((finished.reply_seq, finished.reply_outcome), (reply, Some(TurnOutcome::Success)));
     assert!(finished.background_tasks.is_empty());
-    assert!(!finished.queue_held);
 }
 
 #[test]
@@ -169,7 +168,6 @@ fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
     assert_eq!(after.status, SessionStatus::Idle);
     assert_eq!(after.reply_outcome, Some(TurnOutcome::Cancelled));
     assert!(after.open_approvals.is_empty());
-    assert!(after.queue_held);
 }
 
 /// Taking `a.txt` out of git's index leaves it in the worktree, so it's two files at one path: its deletion, and the

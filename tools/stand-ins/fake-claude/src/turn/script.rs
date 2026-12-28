@@ -90,6 +90,10 @@ pub(crate) fn run_turn(
     } else if stopped {
         cancelled(config, out, queued);
     } else {
+        // The real CLI says this of the prompts that joined the turn before its result, and of its first after.
+        for joined in taken.drain(1..) {
+            lifecycle(out, &joined, "completed");
+        }
         emit(out, crate::result::success(&config.session_id));
         for file in finished {
             std::fs::write(file, "").unwrap();

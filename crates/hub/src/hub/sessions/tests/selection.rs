@@ -1,266 +1,89 @@
 use std::sync::Arc;
 
-use protocol::capability::Control;
-use protocol::capability::conversation::{HistoryItem, Start};
+use protocol::capability::approvals::Modes;
+use protocol::capability::conversation::HistoryFormat;
 use protocol::capability::settings::{Effort, Settings, Speed};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::event::{AgentRunState, EventBody, TurnOutcome};
-use protocol::fixtures::turn_ended;
-use protocol::model::{AgentKind, AttachmentId, ModelName, Seq, Session};
-use protocol::prompt::{ModelSelection, Prompt};
-use protocol::worker::WorkerRequest;
+use protocol::client::ErrorCode;
+use protocol::client::accounts::{AccountConnect, Choice};
+use protocol::client::sessions::SessionSelect;
+use protocol::fixtures::full_access;
+use protocol::model::{AgentKind, LoginToken, ModelName};
+use protocol::prompt::ModelSelection;
 
-use super::switching::agents;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, answering_first, opened, the_agent_says};
+use crate::hub::tests::{described, hub_describing};
 
-fn review(chat: &Session) -> Prompt<AttachmentId> {
-    let choice = ModelSelection { agent: AgentKind::Codex, effort: Effort::Low, ..ModelSelection::execution(chat) };
-    Prompt::new("review").with_selection(choice)
+/// Codex can take over from Claude, but not plan.
+fn claude_and_codex(dir: &std::path::Path) -> Arc<Hub> {
+    let mut claude = described();
+    claude.capabilities.conversation.handoff = Some(HistoryFormat::Messages);
+    let mut codex = claude.clone();
+    codex.kind = AgentKind::Codex;
+    codex.name = "Codex".into();
+    codex.capabilities.approvals.modes = Some(Modes { default: full_access(), others: Vec::new() });
+    hub_describing(dir, vec![claude, codex])
 }
 
 #[tokio::test]
-async fn a_picker_edit_does_not_move_the_conversation_or_redirect_a_hub_prompt() {
+async fn a_picker_edit_changes_the_composer_and_leaves_the_conversation() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
-    let before = hub.session_get(id.clone()).await.unwrap();
-    let picked = hub
-        .session_select(protocol::client::sessions::SessionSelect {
-            level_id: None,
-            speed: None,
-            id: id.clone(),
-            agent: AgentKind::Codex,
-            model: Some(chat.model.clone()),
-            effort: Some(Effort::Low),
-        })
-        .await
-        .unwrap();
-    assert_eq!(picked.last_seq, before.last_seq);
-    assert_eq!(picked.account, before.account);
-    assert_eq!(ModelSelection::execution(&picked), ModelSelection::execution(&before));
+    let hub = claude_and_codex(dir.path());
+    let before = hub.session_get("s".into()).await.unwrap();
+    let picking = SessionSelect {
+        level_id: None,
+        speed: None,
+        id: before.id.clone(),
+        agent: AgentKind::Codex,
+        model: Some(ModelName::named("sonnet")),
+        effort: Some(Effort::Low),
+    };
+    let picked = hub.session_select(picking).await.unwrap();
     assert_eq!(picked.composer_selection().agent, AgentKind::Codex);
-    let saved = hub.session_get(id.clone()).await.unwrap();
-    assert_eq!(saved.composer, picked.composer);
-    let automatic = a_turn(&hub, &asked, id, Prompt::new("notification"), None).await;
-    assert_eq!(automatic.agent, chat.agent);
-    assert_eq!(automatic.settings.effort, Some(chat.effort));
-    let next = a_turn(&hub, &asked, id, Prompt::new("review").with_composer(&saved), None).await;
-    assert_eq!(next.agent, AgentKind::Codex);
-    assert_eq!(next.settings.effort, Some(Effort::Low));
-}
-
-async fn planning(hub: &Arc<Hub>, asked: &Asked) -> (Session, Seq) {
-    let (_, chat) = a_chat(hub).await;
-    let id = &chat.id;
-    let (seq, _) = hub.session_prompt(id.clone(), None, Prompt::new("plan"), None).await.unwrap();
-    hub.live_session(id).await.unwrap().delivered().await;
-    let start = asked.launches(id).pop().unwrap().start;
-    the_agent_says(hub, asked, id, [opened(&start), EventBody::PromptTaken { prompt: seq }]).await;
-    (chat, seq)
+    assert_eq!(ModelSelection::execution(&picked), ModelSelection::execution(&before));
+    assert_eq!((picked.last_seq, &picked.account), (before.last_seq, &before.account));
 }
 
 #[tokio::test]
-async fn a_steer_cannot_switch_agents_and_a_mixed_queue_hands_off_at_each_turn() {
+async fn a_choice_the_chat_couldnt_go_on_with_is_refused_before_its_saved() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (chat, _) = planning(&hub, &asked).await;
-    let id = &chat.id;
-
-    let steer = hub.session_prompt(id.clone(), None, review(&chat), None).await.unwrap_err();
-    assert_eq!(steer.code, ErrorCode::Conflict);
-    hub.session_queue(id.clone(), "review".into(), review(&chat), None).await.unwrap();
-    let back = Prompt::new("finish").with_selection(ModelSelection::execution(&chat));
-    hub.session_queue(id.clone(), "back".into(), back, None).await.unwrap();
-    let now = hub.session_send_queued(id.clone(), "review".into()).await.unwrap_err();
-    assert_eq!(now.code, ErrorCode::Conflict);
-    assert_eq!(hub.session_get(id.clone()).await.unwrap().queued.len(), 2);
-    assert_eq!(asked.launches(id).len(), 1);
-    let end = || [turn_ended(TurnOutcome::Success), EventBody::AgentState { state: AgentRunState::Idle }];
-    the_agent_says(&hub, &asked, id, end()).await;
-    waiting::task::until(TIMEOUT, "the queued review", || asked.prompts_given(id).len() == 2).await;
-    let second = asked.launches(id).pop().unwrap();
-    assert_eq!(second.agent, AgentKind::Codex);
-    assert_eq!(hub.session_get(id.clone()).await.unwrap().composer, chat.composer);
-    assert_eq!(second.settings.effort, Some(Effort::Low));
-    let user = |text: &str| HistoryItem::User { text: text.to_owned() };
-    assert_eq!(second.start, Start::Handoff { conversation: None, history: vec![user("plan")] });
-    let review_seq = asked.prompts_given(id)[1];
-    the_agent_says(&hub, &asked, id, [opened(&second.start), EventBody::PromptTaken { prompt: review_seq }]).await;
-    the_agent_says(&hub, &asked, id, end()).await;
-    waiting::task::until(TIMEOUT, "the return to the first agent", || asked.prompts_given(id).len() == 3).await;
-
-    let third = asked.launches(id).pop().unwrap();
-    assert_eq!(third.agent, chat.agent);
-    let Start::Handoff { history, .. } = third.start else { panic!() };
-    assert_eq!(history, [user("plan"), user("review")]);
-    let again = hub.session_prompt(id.clone(), Some("review".into()), review(&chat), None).await.unwrap();
-    assert_eq!(again, (review_seq, true));
-    assert_eq!(asked.prompts_given(id).len(), 3);
-    let events = hub.store.read_events(id, Seq::FIRST, 100, u64::MAX, false).unwrap();
-    assert_eq!(events.iter().filter(|e| matches!(e.body, EventBody::AgentChanged { .. })).count(), 2);
-    assert!(hub.session_get(id.clone()).await.unwrap().queued.is_empty());
-}
-
-#[tokio::test]
-async fn a_live_effort_change_precedes_its_steer_and_waits_for_earlier_prompts_to_be_taken() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (chat, first) = planning(&hub, &asked).await;
-    let id = &chat.id;
-    let live = hub.live_session(id).await.unwrap();
-    let original = ModelSelection::execution(&chat);
-    let back = Prompt::new("review").with_selection(original.clone());
-    hub.session_queue(id.clone(), "back".into(), back, None).await.unwrap();
-    let pick = ModelSelection { effort: Effort::Low, ..original.clone() };
-    let prompt = Prompt::new("quick check").with_selection(pick.clone());
-    let (steer, _) = hub.session_prompt(id.clone(), Some("check".into()), prompt.clone(), None).await.unwrap();
-    live.delivered().await;
-    let controls = || {
-        asked.requests(|request| {
-            let WorkerRequest::AgentControl(asked) = request else { return None };
-            matches!(asked.control, Control::Prompt { .. } | Control::Change(_)).then(|| asked.control.clone())
-        })
+    let hub = claude_and_codex(dir.path());
+    let chat = hub.session_get("s".into()).await.unwrap();
+    let choice = |agent| ModelSelection {
+        agent,
+        model: ModelName::named("sonnet"),
+        effort: Effort::Low,
+        ..ModelSelection::execution(&chat)
     };
-    let refused = hub.session_send_queued(id.clone(), "back".into()).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::Conflict);
-    let sent = controls();
-    let [Control::Prompt { seq, .. }, Control::Change(change), Control::Prompt { seq: next, .. }] = sent.as_slice()
-    else {
-        panic!("expected a single effort change between prompts, got {sent:?}");
-    };
-    assert_eq!((*seq, *next), (first, steer));
-    assert_eq!(*change, Settings { effort: Some(Effort::Low), ..Settings::default() });
-    let running = hub.session_get(id.clone()).await.unwrap();
-    assert_eq!(ModelSelection::execution(&running), pick);
-    assert_eq!(running.queued[0].prompt.selection.as_deref(), Some(&original));
+    let refused = async |chat, choice| hub.check_selection(chat, &choice).await.map_err(|e| e.code).err();
 
-    the_agent_says(&hub, &asked, id, [EventBody::PromptTaken { prompt: steer }]).await;
-    let sent = hub.session_send_queued(id.clone(), "back".into()).await.unwrap();
-    live.delivered().await;
-    assert!(sent.queued.is_empty());
-    assert_eq!(ModelSelection::execution(&sent), original);
-    assert_eq!(asked.launches(id).len(), 1);
-    let again = hub.session_prompt(id.clone(), Some("check".into()), prompt, None).await.unwrap();
-    assert_eq!(again, (steer, true));
-    assert_eq!(controls().len(), 5);
-    assert_eq!(ModelSelection::execution(&hub.session_get(id.clone()).await.unwrap()), original);
-}
-
-#[tokio::test]
-async fn a_refused_effort_change_keeps_the_running_choice_and_the_queued_prompt() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (chat, first) = planning(&hub, &asked).await;
-    let id = &chat.id;
-    answering_first(&hub, &chat.workspace_id, &asked, |request| {
-        let WorkerRequest::AgentControl(asked) = request else { return None };
-        matches!(asked.control, Control::Change(_)).then(|| Err(ApiError::new(ErrorCode::Worker, "refused")))
-    });
-    let choice = |effort| ModelSelection { effort, ..ModelSelection::execution(&chat) };
-    let bad = Prompt::new("unsupported").with_selection(choice(Effort::Max));
-    let error = hub.session_prompt(id.clone(), None, bad, None).await.unwrap_err();
-    assert_eq!(error.code, ErrorCode::InvalidRequest);
-    let queued = Prompt::new("quick check").with_selection(choice(Effort::Low));
-    hub.session_queue(id.clone(), "check".into(), queued, None).await.unwrap();
-
-    let error = hub.session_send_queued(id.clone(), "check".into()).await.unwrap_err();
-    assert_eq!(error.code, ErrorCode::Worker);
-    let kept = hub.session_get(id.clone()).await.unwrap();
-    assert_eq!(kept.effort, chat.effort);
-    assert_eq!(kept.queued.len(), 1);
-    assert_eq!(asked.prompts_given(id), [first]);
-}
-
-#[tokio::test]
-async fn a_new_effort_resumes_the_same_conversation_and_a_refusal_leaves_it_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    let first = a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
-    let Start::New { conversation: Some(conversation) } = first.start else { panic!() };
-    let original = ModelSelection::execution(&chat);
-    for choice in [
-        ModelSelection { agent: AgentKind::Codex, model: ModelName::named("gone"), ..original.clone() },
-        ModelSelection { speed: Speed::Fast, ..original.clone() },
+    assert_eq!(refused(&chat, choice(AgentKind::Codex)).await, None);
+    for wrong in [
+        ModelSelection { model: ModelName::named("gone"), ..choice(AgentKind::Codex) },
+        ModelSelection { effort: Effort::Max, ..choice(AgentKind::Claude) },
+        ModelSelection { speed: Speed::Fast, ..choice(AgentKind::Claude) },
     ] {
-        let refused = hub.session_prompt(id.clone(), None, Prompt::new("try").with_selection(choice), None).await;
-        assert!(refused.is_err());
-        assert!(hub.live_session(id).await.unwrap().agent_running());
-        assert_eq!(ModelSelection::execution(&hub.session_get(id.clone()).await.unwrap()), original);
+        assert_eq!(refused(&chat, wrong).await, Some(ErrorCode::InvalidRequest));
     }
+    let planning = protocol::model::Session { mode: protocol::fixtures::plan_mode(), ..chat.clone() };
+    assert_eq!(refused(&planning, choice(AgentKind::Codex)).await, Some(ErrorCode::Unsupported));
 
-    let adjusted = ModelSelection { effort: Effort::Low, ..original };
-    let second = a_turn(&hub, &asked, id, Prompt::new("details").with_selection(adjusted), None).await;
-    assert_eq!(second.start, Start::Resume { conversation });
-    assert_eq!(second.settings.effort, Some(Effort::Low));
-}
-
-#[tokio::test]
-async fn removing_the_first_prompt_does_not_switch_the_agent() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    hub.store.hold_queue(id).unwrap();
-    hub.session_queue(id.clone(), "review".into(), review(&chat), None).await.unwrap();
-    hub.session_queue(id.clone(), "next".into(), Prompt::new("next"), None).await.unwrap();
-    hub.session_unqueue(id.clone(), "review".into()).await.unwrap();
-    hub.session_send_queued(id.clone(), "next".into()).await.unwrap();
-    hub.live_session(id).await.unwrap().delivered().await;
-    assert_eq!(asked.launches(id)[0].agent, chat.agent);
-    assert_eq!(asked.prompts_given(id).len(), 1);
-}
-
-#[tokio::test]
-async fn an_unavailable_queued_model_holds_the_whole_queue_without_a_handoff() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    let missing =
-        ModelSelection { agent: AgentKind::Codex, model: ModelName::named("gone"), ..ModelSelection::execution(&chat) };
-    let prompt = Prompt::new("review").with_selection(missing.clone());
-    hub.session_queue(id.clone(), "review".into(), prompt, None).await.unwrap();
-    hub.session_queue(id.clone(), "next".into(), Prompt::new("second"), None).await.unwrap();
-
-    hub.live_session(id).await.unwrap().delivered().await;
-    let held = hub.session_get(id.clone()).await.unwrap();
-
-    assert!(held.queue_held);
-    assert_eq!(held.agent, chat.agent);
-    assert_eq!(held.queued.len(), 2);
-    assert_eq!(held.queued[0].prompt.selection.as_deref(), Some(&missing));
-    assert!(asked.launches(id).is_empty());
-}
-
-#[tokio::test]
-async fn a_direct_change_cannot_redirect_a_prompt_still_on_its_way_to_the_agent() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    hub.session_prompt(id.clone(), None, Prompt::new("plan"), None).await.unwrap();
-    hub.live_session(id).await.unwrap().delivered().await;
-    let change = Settings { effort: Some(Effort::Low), ..Settings::default() };
-    let refused = hub.session_configure(id.clone(), change).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::Conflict);
-    assert_eq!(asked.launches(id)[0].settings.effort, Some(chat.effort.clone()));
-    assert_eq!(hub.session_get(id.clone()).await.unwrap().effort, chat.effort);
+    let token = LoginToken::new("synthetic-token".to_owned());
+    let connect = AccountConnect { agent: AgentKind::Codex, name: "Work".into(), token, account: None };
+    let account = hub.account_connect(connect).await.unwrap().id;
+    hub.reserve_all_for_test(account).await;
+    hub.select_for_test(AgentKind::Codex, Choice::Automatic).await;
+    let spent = hub.check_selection(&chat, &choice(AgentKind::Codex)).await.unwrap_err();
+    assert_eq!(spent.message, crate::logins::NO_ACCOUNT_TO_SPARE);
 }
 
 #[tokio::test]
 async fn a_level_edit_and_an_unranked_model_only_change_the_composer() {
     use protocol::capability::settings::{ModelCatalog, ServiceTier};
-    use protocol::client::sessions::SessionSelect;
     use protocol::model_scale::ModelSpeed;
     use protocol::prompt::SelectionOrigin;
 
     use crate::hub::AgentOffer;
-    use crate::hub::tests::{described, hub_offering};
+    use crate::hub::tests::hub_offering;
 
     let dir = tempfile::tempdir().unwrap();
     let mut codex = described();

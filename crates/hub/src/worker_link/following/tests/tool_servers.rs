@@ -1,185 +1,104 @@
-//! What a link follows is tested where it's the git credential's too.
-
 use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServerAuthGiven, ToolServerKey};
-use protocol::worker::{ToolServersSet, WorkerRequest, WorkerResponse};
-use telemetry_sdk::testing::Logs;
-use tokio::sync::watch;
+use protocol::worker::ToolServersSet;
+use test_worker::WorkerAnswer;
 
-use super::super::{Following, SET_WITHIN, Servers};
-use super::support::{until, until_set};
+use super::super::Servers;
+use super::support::Linked;
 use crate::store::tests::open_in;
 use crate::tool_servers::ToolServers;
 use crate::tool_servers::tests::{add_to_project, named};
-use crate::worker_link::WorkerLink;
 
+const LINEAR: &str = "https://linear.example.com/mcp";
+const DOCS: &str = "https://docs.example.com/mcp";
+
+/// With projects `r` and `r2`.
 fn servers_in(dir: &Path) -> ToolServers {
-    ToolServers::new(Arc::new(open_in(dir)), dir)
+    let store = Arc::new(open_in(dir));
+    for project in ["r", "r2"] {
+        let (repository, path) = (format!("repo-{project}"), format!("/{project}"));
+        store.add_project(&project.into(), &repository.as_str().into(), project, &path, 0).unwrap();
+    }
+    ToolServers::new(store, dir)
 }
 
-fn add(servers: &ToolServers, id: &str, name: &str, auth: ToolServerAuthGiven) {
-    let url = "https://mcp.example.com/mcp".into();
-    servers.add(ToolServerAdd { id: id.into(), name: name.into(), url, auth }).unwrap();
+fn server(id: &str, name: &str, url: &str, auth: ToolServerAuthGiven) -> ToolServerAdd {
+    ToolServerAdd { id: id.into(), name: name.into(), url: url.into(), auth }
 }
 
 fn a_key() -> ToolServerAuthGiven {
     ToolServerAuthGiven::Key { header: "Authorization".into(), key: ToolServerKey::new("Bearer made-up") }
 }
 
-fn following(
-    servers: &ToolServers,
-    answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
-) -> (Arc<WorkerLink>, watch::Receiver<Vec<ToolServersSet>>) {
-    following_for("r", servers, answer)
-}
+/// The name agents are given a server by, what the person calls it, its address, and the header each request carries.
+type Spelled = (String, String, String, Option<(String, String)>);
 
-/// A link of a workspace of `project`.
-fn following_for(
-    project: &str,
-    servers: &ToolServers,
-    answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
-) -> (Arc<WorkerLink>, watch::Receiver<Vec<ToolServersSet>>) {
-    let (kept, sets) = watch::channel(Vec::new());
-    let link = WorkerLink::answering(move |request| {
-        let WorkerRequest::ToolServersSet(set) = request else { panic!("{request:?}") };
-        kept.send_modify(|sets| sets.push(set));
-        answer()
-    });
-    tokio::spawn(Following::new(Arc::clone(&link), Servers::new(servers.sent(), project.into())).follow());
-    (link, sets)
-}
-
-/// The name agents are given a server by, what the person calls it, and the header each request to it carries.
-type Spelled<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
-
-fn spelled(set: &ToolServersSet) -> Vec<Spelled<'_>> {
+fn spelled(set: &ToolServersSet) -> Vec<Spelled> {
     let spelled = set.servers.iter().map(|server| {
-        assert_eq!(server.url.as_str(), "https://mcp.example.com/mcp");
-        let carried = server.header.as_ref().map(|header| (header.name.as_str(), header.value.as_str()));
-        (server.name.as_str(), server.label.as_str(), carried)
+        let carried = server.header.as_ref().map(|h| (h.name.as_str().to_owned(), h.value.as_str().to_owned()));
+        (server.name.as_str().to_owned(), server.label.as_str().to_owned(), server.url.as_str().to_owned(), carried)
     });
     spelled.collect()
 }
 
-#[tokio::test(start_paused = true)]
-async fn every_link_is_sent_the_whole_set_as_a_server_is_added_renamed_and_removed() {
+#[tokio::test]
+async fn a_worker_is_sent_the_whole_set_of_its_project_as_a_server_is_added_renamed_and_removed() {
+    let linked = Linked::new().await;
+    let before = linked.asked::<ToolServersSet>().len();
     let dir = tempfile::tempdir().unwrap();
     let servers = servers_in(dir.path());
-    let mut links: Vec<_> = (0..2).map(|_| following(&servers, || Some(Ok(WorkerResponse::Ok)))).collect();
-    let key = Some(("Authorization", "Bearer made-up"));
-    let mut made = Vec::new();
-    // Each change once the last has reached every link, since a link is sent only the newest set.
+    linked.follow(Servers::new(servers.sent(), "r".into()));
+    let mut had = linked.link.tool_servers();
+    let sent = || linked.asked::<ToolServersSet>().split_off(before);
     let changes: [&dyn Fn(); 4] = [
-        &|| add(&servers, "k", "Linear (Northwind)", a_key()),
-        &|| add(&servers, "n", "Docs", ToolServerAuthGiven::Neither),
+        &|| drop(add_to_project(&servers, "r", server("k", "Linear (Northwind)", LINEAR, a_key())).unwrap()),
+        &|| drop(servers.add(server("n", "Docs", DOCS, ToolServerAuthGiven::Neither)).unwrap()),
         &|| drop(servers.edit(named("n", "Sentry")).unwrap()),
         &|| drop(servers.remove(&"k".into()).unwrap()),
     ];
 
+    // Each once the last has arrived, since a worker is sent only the newest set.
     for (at, change) in changes.iter().enumerate() {
         change();
-        for (_, sets) in &mut links {
-            made.push(until_set(sets, at + 1).await);
-        }
+        waiting::task::until(waiting::LIMIT, "the worker to be sent a change", || sent().len() > at).await;
     }
 
-    for sets in &made[made.len() - 2..] {
-        let sets: Vec<_> = sets.iter().map(spelled).collect();
-        let linear = ("Linear_Northwind", "Linear (Northwind)", key);
-        let expected = [
-            vec![linear],
-            vec![("Docs", "Docs", None), linear],
-            vec![linear, ("Sentry", "Sentry", None)],
-            vec![("Sentry", "Sentry", None)],
-        ];
-        assert_eq!(sets, expected);
-    }
-    assert!(links.iter().all(|(link, _)| link.is_open()));
-}
-
-/// A change to another project's server sends a link its set again, which is as it was.
-#[tokio::test(start_paused = true)]
-async fn a_link_is_sent_only_the_servers_its_workspaces_project_has_as_they_change() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(open_in(dir.path()));
-    for project in ["r", "r2"] {
-        store
-            .add_project(&project.into(), &format!("repo-{project}").into(), project, &format!("/{project}"), 0)
-            .unwrap();
-    }
-    let servers = ToolServers::new(store, dir.path());
-    let answer = || Some(Ok(WorkerResponse::Ok));
-    let (mut first, mut second) = (following_for("r", &servers, answer), following_for("r2", &servers, answer));
-    let url = || "https://mcp.example.com/mcp".to_string();
-    let changes: [&dyn Fn(); 3] = [
-        &|| add(&servers, "every", "Docs", ToolServerAuthGiven::Neither),
-        &|| {
-            let (id, name) = ("k".into(), "Linear".to_string());
-            add_to_project(&servers, "r", ToolServerAdd { id, name, url: url(), auth: a_key() }).unwrap();
-        },
-        &|| drop(servers.remove(&"k".into()).unwrap()),
+    let of = |name: &str, label: &str, url: &str, key: Option<(&str, &str)>| {
+        (name.to_owned(), label.to_owned(), url.to_owned(), key.map(|(name, value)| (name.into(), value.into())))
+    };
+    let linear = || of("Linear_Northwind", "Linear (Northwind)", LINEAR, Some(("Authorization", "Bearer made-up")));
+    let expected = [
+        vec![linear()],
+        vec![of("Docs", "Docs", DOCS, None), linear()],
+        vec![linear(), of("Sentry", "Sentry", DOCS, None)],
+        vec![of("Sentry", "Sentry", DOCS, None)],
     ];
-    let mut made = Vec::new();
-
-    for (at, change) in changes.iter().enumerate() {
-        change();
-        made = vec![until_set(&mut first.1, at + 1).await, until_set(&mut second.1, at + 1).await];
-    }
-
-    let (docs, linear) = (("Docs", "Docs", None), ("Linear", "Linear", Some(("Authorization", "Bearer made-up"))));
-    let sets = |of: usize| made[of].iter().map(spelled).collect::<Vec<_>>();
-    assert_eq!(sets(0), [vec![docs], vec![docs, linear], vec![docs]]);
-    assert_eq!(sets(1), [vec![docs], vec![docs], vec![docs]]);
+    assert_eq!(sent().iter().map(spelled).collect::<Vec<_>>(), expected);
+    let applied = servers.sent().borrow().to(&"r".into()).1;
+    waiting::task::for_signal("the link never had them", had.wait_for(|had| *had == applied)).await.unwrap();
+    let elsewhere = servers.sent().borrow().to(&"r2".into()).0;
+    assert_eq!(elsewhere.servers.len(), 1, "a project's own server goes to its workers alone");
 }
 
-/// A worker from before it passed calls on, which answers a request it doesn't know so.
-#[tokio::test(start_paused = true)]
-async fn an_older_worker_goes_without_and_is_sent_no_more_keys_and_nothing_is_stopped_for_it() {
-    let logs = Logs::capture();
+/// It's ended then, so it can't go on with a server that was removed.
+#[tokio::test]
+async fn following_ends_once_a_worker_fails_a_set_and_the_link_never_counts_it_as_had() {
+    let linked = Linked::new().await;
+    linked
+        .worker
+        .on(|_: &ToolServersSet| Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Internal, "made-up trouble")))));
     let dir = tempfile::tempdir().unwrap();
     let servers = servers_in(dir.path());
-    let older = || Some(Err(ApiError::new(ErrorCode::Unsupported, "this worker doesn't know the request")));
-    let (link, mut sets) = following(&servers, older);
-    let (current, mut current_sets) = following(&servers, || Some(Ok(WorkerResponse::Ok)));
+    let had = linked.link.tool_servers().borrow().clone();
+    let following = linked.follow(Servers::new(servers.sent(), "r".into()));
 
-    add(&servers, "k", "Linear", a_key());
-    until_set(&mut sets, 1).await;
-    until_set(&mut current_sets, 1).await;
-    add(&servers, "n", "Docs", ToolServerAuthGiven::Neither);
-    until_set(&mut current_sets, 2).await;
-    tokio::time::advance(SET_WITHIN).await;
+    servers.add(server("k", "Linear", LINEAR, a_key())).unwrap();
 
-    assert_eq!(sets.borrow().len(), 1);
-    assert!(link.is_open() && current.is_open());
-    let told = logs.events().iter().filter(|e| e["event"] == "worker.tool_servers_unsupported").count();
-    assert_eq!(told, 1, "{}", logs.text());
-    assert!(!logs.text().contains("made-up"), "{}", logs.text());
-}
-
-/// A worker that fails a set is ended, so it can't go on with a server that was removed.
-#[tokio::test(start_paused = true)]
-async fn a_worker_that_fails_a_set_or_never_answers_one_is_ended_and_holds_up_no_other() {
-    let dir = tempfile::tempdir().unwrap();
-    let servers = servers_in(dir.path());
-    let (failing, _failing_sets) =
-        following(&servers, || Some(Err(ApiError::new(ErrorCode::Internal, "made-up trouble"))));
-    let (stuck, mut stuck_sets) = following(&servers, || None);
-    let (answering, mut answered) = following(&servers, || Some(Ok(WorkerResponse::Ok)));
-
-    add(&servers, "k", "Linear", a_key());
-    until_set(&mut stuck_sets, 1).await;
-    servers.remove(&"k".into()).unwrap();
-    until(&mut answered, |sets| sets.last().is_some_and(|set| set.servers.is_empty())).await;
-    let failed = tokio::time::timeout(SET_WITHIN / 2, failing.wait_closed()).await;
-    let stuck_meanwhile = stuck.is_open();
-    let ended = tokio::time::timeout(SET_WITHIN * 2, stuck.wait_closed()).await;
-
-    assert!(failed.is_ok(), "the one that refused wasn't ended at once");
-    assert!(stuck_meanwhile);
-    assert!(ended.is_ok(), "the one that never answered wasn't ended");
-    assert!(answering.is_open());
+    let failed = waiting::task::for_signal("it went on following", following).await.unwrap();
+    assert!(failed.message.contains("made-up trouble"), "{}", failed.message);
+    assert_eq!(*linked.link.tool_servers().borrow(), had);
 }

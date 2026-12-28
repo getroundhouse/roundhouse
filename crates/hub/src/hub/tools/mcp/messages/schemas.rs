@@ -5,7 +5,7 @@ use crate::hub::tools::mcp::files;
 use crate::hub::tools::mcp::schema::{choices, link, object, text};
 
 const SEND: &str = "Send a prompt to another open chat on this hub. Steer at the agent's next chance \
-    (default) or queue for a separate turn. Both wait for open approvals and held queues. For a queued prompt, use \
+    (default) or queue for a separate turn. Steering resumes a stopped chat. For a queued prompt, use \
     chat and queued_prompt_id together with change_chat_queue.";
 
 const ALTER: &str = "Use chat and queued_prompt_id from get_chat or prompt_chat to change another open chat’s queue. Edit with \

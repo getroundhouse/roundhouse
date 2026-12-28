@@ -5,7 +5,7 @@ use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedStrin
 use protocol::model::{
     LineCounts, Local, Observation, Observed, OwnPullRequest, PrState, Rev, WorkspaceId, WorkspaceStatus,
 };
-use protocol::worker::WorkerRequest;
+use protocol::worker::{ArchiveScript, RemoveWorkspace};
 use test_hub::TestHub;
 
 use crate::support::{MORE_THAN_FIT, Ui, home_row, pencil, sidebar_row as row, with_a_chat};
@@ -59,8 +59,7 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
 ) {
     let (hub, mut ui, [going, showing]) = two_on_a_hub(cx);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
-    let held =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
+    let held = hub.hold_worker().of::<ArchiveScript>().of::<RemoveWorkspace>();
     ui.hover("send");
     assert!(!ui.visible(archive_button(&going)), "the pointer is elsewhere");
     assert!(!ui.visible(archive_button(&showing)), "not even the workspace showing has one");
@@ -108,8 +107,7 @@ fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_
 fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut TestAppContext) {
     let (hub, mut ui, [going, showing]) = two_on_a_hub(cx);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.pane().is_some());
-    let held =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
+    let held = hub.hold_worker().of::<ArchiveScript>().of::<RemoveWorkspace>();
     ui.hover(row(&going));
     let button = archive_button(&going);
 
@@ -313,8 +311,7 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the pull request's Archive", |ui| ui.shows_label("pull-request-action", "Archive"));
-    let held =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
+    let held = hub.hold_worker().of::<ArchiveScript>().of::<RemoveWorkspace>();
 
     ui.press("secondary-shift-a");
     ui.wait("it to start archiving", |_| held.runs() == 1);

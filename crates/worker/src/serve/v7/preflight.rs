@@ -1,14 +1,10 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use agents::{AgentOptions, AgentPreflight, DrainGrace};
-use agents_managed::AgentClis;
 use parking_lot::Mutex;
 use protocol::model::{CliSource, CliVersion};
-use protocol::paths::AGENTS_DIR;
 use protocol::worker::preflight::{
     ModelDiscovery, ModelDiscoveryOutcome, ModelDiscoveryProgress, ModelDiscoveryRequest, ModelDiscoverySubmission,
 };
@@ -18,18 +14,9 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::super::Config;
+use super::super::State;
 
 pub(super) type StatusFeed = Admission<Feed<Report, Report>, Refusal>;
-
-struct Runtime {
-    clis: AgentClis,
-    scratch_dir: PathBuf,
-    state_dir: PathBuf,
-    home: Option<PathBuf>,
-    machine: process::Environment,
-    drain_grace: Duration,
-}
 
 struct ActiveJob {
     cancel: watch::Sender<bool>,
@@ -37,6 +24,7 @@ struct ActiveJob {
 }
 
 struct LedgerState {
+    stopping: bool,
     ledger: Ledger<ModelDiscovery>,
     changes: watch::Sender<()>,
     active: HashMap<[u8; 16], ActiveJob>,
@@ -44,61 +32,56 @@ struct LedgerState {
 
 pub(super) struct PreflightJobs {
     epoch: Instant,
-    runtime: Runtime,
-    calls: AtomicU64,
-    stopping: AtomicBool,
+    worker: Arc<State>,
     state: Mutex<LedgerState>,
 }
 
-enum Interrupted {
+enum DiscoveryError {
     TimedOut,
     Cancelled,
+    Failed(String),
 }
 
-enum RunOutcome {
-    Done(std::result::Result<(AgentPreflight, Option<CliVersion>), String>),
-    Interrupted(Interrupted),
+impl From<agents::AgentError> for DiscoveryError {
+    fn from(error: agents::AgentError) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+type Discovered = std::result::Result<ModelDiscoveryOutcome, DiscoveryError>;
+
+struct Reports {
+    jobs: Arc<PreflightJobs>,
+    job: Job<ModelDiscovery>,
+    changes: watch::Receiver<()>,
+    revision: u64,
+}
+
+impl rrpc::FeedSource<Report> for Reports {
+    async fn next(&mut self) -> Result<rrpc::Change<Report>> {
+        loop {
+            self.changes.changed().await.map_err(|_| Error::Disconnected)?;
+            let state = self.jobs.state.lock();
+            let status = state.ledger.status(self.job, Access::Controller)?;
+            if status.revision == self.revision {
+                continue;
+            }
+            self.revision = status.revision;
+            let value = state.ledger.report(&self.job.run(), Access::Controller)?;
+            return Ok(rrpc::Change::Value { value, through: self.revision });
+        }
+    }
 }
 
 impl PreflightJobs {
-    pub(super) fn from_config(config: Config) -> Self {
-        Self::new(Runtime {
-            clis: config.clis,
-            scratch_dir: config.scratch_dir,
-            state_dir: config.state_dir,
-            home: config.home,
-            machine: config.machine,
-            drain_grace: config.timers.agent_drain,
-        })
-    }
-
-    #[cfg(any(test, feature = "testing"))]
-    pub(super) fn for_test(
-        clis: AgentClis,
-        scratch_dir: PathBuf,
-        state_dir: PathBuf,
-        machine: process::Environment,
-    ) -> Self {
-        Self::new(Runtime {
-            clis,
-            scratch_dir,
-            state_dir,
-            home: None,
-            machine,
-            drain_grace: crate::Timers::DEFAULT.agent_drain,
-        })
-    }
-
-    fn new(runtime: Runtime) -> Self {
-        let (changes, _) = watch::channel(());
-        let state = LedgerState { ledger: Ledger::default(), changes, active: HashMap::new() };
-        Self {
-            epoch: Instant::now(),
-            runtime,
-            calls: AtomicU64::new(0),
-            stopping: AtomicBool::new(false),
-            state: Mutex::new(state),
-        }
+    pub(super) fn new(worker: Arc<State>) -> Self {
+        let state = LedgerState {
+            stopping: false,
+            ledger: Ledger::default(),
+            changes: watch::Sender::new(()),
+            active: HashMap::new(),
+        };
+        Self { epoch: Instant::now(), worker, state: Mutex::new(state) }
     }
 
     fn now_ms(&self) -> u64 {
@@ -110,7 +93,8 @@ impl PreflightJobs {
         job: Job<ModelDiscovery>,
         request: ModelDiscoveryRequest,
     ) -> Result<ModelDiscoverySubmission> {
-        if self.stopping.load(Ordering::SeqCst) {
+        let mut state = self.state.lock();
+        if state.stopping {
             return Ok(ModelDiscoverySubmission::Stopping);
         }
         if !agents::supports_model_discovery(request.agent) || request.cli_source == CliSource::Unknown {
@@ -132,10 +116,6 @@ impl PreflightJobs {
             deadline_ms: now_ms.saturating_add(request.timeout_ms),
             recovery: Recovery::MarkLost,
         };
-        let mut state = self.state.lock();
-        if self.stopping.load(Ordering::SeqCst) {
-            return Ok(ModelDiscoverySubmission::Stopping);
-        }
         let _ = state.ledger.expire(now_ms);
         match state.ledger.admit(start, now_ms) {
             Ok(rrpc_jobs::Admission::Started(accepted)) => {
@@ -159,27 +139,8 @@ impl PreflightJobs {
         };
         let initial_rev = state.ledger.status(job, Access::Controller)?.revision;
         let report = state.ledger.report(run, Access::Controller)?;
-        let watcher = Arc::new(tokio::sync::Mutex::new((state.changes.subscribe(), initial_rev)));
-        drop(state);
-        let jobs = Arc::clone(self);
-        Ok(Admission::Accepted(Feed::new(report, initial_rev).follow(move || {
-            let watcher = Arc::clone(&watcher);
-            let jobs = Arc::clone(&jobs);
-            async move {
-                let mut guard = watcher.lock().await;
-                loop {
-                    guard.0.changed().await.map_err(|_| Error::Disconnected)?;
-                    let state = jobs.state.lock();
-                    let status = state.ledger.status(job, Access::Controller)?;
-                    if status.revision == guard.1 {
-                        continue;
-                    }
-                    guard.1 = status.revision;
-                    let report = state.ledger.report(&job.run(), Access::Controller)?;
-                    return Ok(rrpc::Change::Value { value: report, through: status.revision });
-                }
-            }
-        })))
+        let watcher = Reports { jobs: self.clone(), job, changes: state.changes.subscribe(), revision: initial_rev };
+        Ok(Admission::Accepted(Feed::new(report, initial_rev).follow(watcher)))
     }
 
     pub(super) fn cancel(&self, run: &Run) -> Result<Cancellation> {
@@ -197,10 +158,16 @@ impl PreflightJobs {
         Ok(outcome)
     }
 
+    /// Starts no more. Those running go on until [`Self::stop_all`].
+    pub(super) fn refuse(&self) {
+        self.state.lock().stopping = true;
+    }
+
+    /// Returns once every CLI it ran has gone.
     pub(super) async fn stop_all(&self) {
-        self.stopping.store(true, Ordering::SeqCst);
-        let handles: Vec<JoinHandle<()>> = {
+        let active = {
             let mut state = self.state.lock();
+            state.stopping = true;
             let active = std::mem::take(&mut state.active);
             for (id, job) in &active {
                 let _ = state.ledger.cancel(Job::from_id(*id), Access::Controller);
@@ -209,22 +176,26 @@ impl PreflightJobs {
             if !active.is_empty() {
                 state.changes.send_replace(());
             }
-            active.into_values().map(|job| job.handle).collect()
+            active
         };
-        for handle in handles {
-            let _ = handle.await;
+        for job in active.into_values() {
+            let _ = job.handle.await;
         }
     }
 
-    fn advance(&self, job: Job<ModelDiscovery>, step: ModelDiscoveryProgress) -> std::result::Result<(), Interrupted> {
+    fn advance(
+        &self,
+        job: Job<ModelDiscovery>,
+        step: ModelDiscoveryProgress,
+    ) -> std::result::Result<(), DiscoveryError> {
         let mut state = self.state.lock();
         match state.ledger.progress(job, step, self.now_ms()) {
             Ok(()) => {
                 state.changes.send_replace(());
                 Ok(())
             }
-            Err(Error::Expired) => Err(Interrupted::TimedOut),
-            Err(_) => Err(Interrupted::Cancelled),
+            Err(Error::Expired) => Err(DiscoveryError::TimedOut),
+            Err(_) => Err(DiscoveryError::Cancelled),
         }
     }
 
@@ -245,112 +216,72 @@ impl PreflightJobs {
         request: ModelDiscoveryRequest,
         deadline: Instant,
         cancel: &mut watch::Receiver<bool>,
-    ) -> RunOutcome {
-        if let Err(early) = self.advance(job, ModelDiscoveryProgress::PreparingCli) {
-            return RunOutcome::Interrupted(early);
-        }
-        let prepared = match race(
-            self.runtime.clis.prepare_selected(request.agent, request.cli_source, &self.runtime.machine),
-            deadline,
-            cancel,
-        )
-        .await
-        {
-            Ok(Ok(cli)) => cli,
-            Ok(Err(error)) => return RunOutcome::Done(Err(error.to_string())),
-            Err(early) => return RunOutcome::Interrupted(early),
+    ) -> Discovered {
+        self.advance(job, ModelDiscoveryProgress::PreparingCli)?;
+        let config = &self.worker.config;
+        let prepared = config.prepare_cli(request.agent, request.cli_source);
+        let prepared = tokio::select! {
+            biased;
+            early = stop_signal(deadline, cancel) => return Err(early),
+            prepared = prepared => prepared?,
         };
-        if let Err(early) = self.advance(job, ModelDiscoveryProgress::QueryingAgent) {
-            return RunOutcome::Interrupted(early);
-        }
-        let room = match self.scratch_room() {
-            Ok(room) => room,
-            Err(message) => return RunOutcome::Done(Err(message)),
-        };
+        self.advance(job, ModelDiscoveryProgress::QueryingAgent)?;
+        let room = self.scratch_room().map_err(DiscoveryError::Failed)?;
         let cli_version = prepared.managed_version().map(CliVersion::new);
-        let call = self.calls.fetch_add(1, Ordering::Relaxed);
         let options = AgentOptions {
-            pid_file: Some(self.runtime.state_dir.join(AGENTS_DIR).join(format!("preflight-{call}.pid"))),
+            pid_file: Some(self.worker.call_pid_file("preflight")),
             login: request.login,
-            drain_grace: DrainGrace(self.runtime.drain_grace),
-            ..prepared.options(self.runtime.home.as_deref(), self.runtime.machine.clone())
+            drain_grace: DrainGrace(config.timers.agent_drain),
+            ..prepared.options(config.home.as_deref(), config.machine.clone())
         };
-        let result = agents::preflight_until(request.agent, &options, room.path(), stop_signal(deadline, cancel)).await;
-        drop(room);
-        match result {
-            Ok(Ok(preflight)) => RunOutcome::Done(Ok((preflight, cli_version))),
-            Ok(Err(error)) => RunOutcome::Done(Err(error.to_string())),
-            Err(early) => RunOutcome::Interrupted(early),
-        }
+        let found =
+            agents::preflight_until(request.agent, &options, room.path(), stop_signal(deadline, cancel)).await??;
+        Ok(match found {
+            AgentPreflight::Ready { catalog, account } => {
+                ModelDiscoveryOutcome::Found { catalog, cli_version, account }
+            }
+            AgentPreflight::NotLoggedIn => ModelDiscoveryOutcome::NotLoggedIn { cli_version },
+        })
     }
 
     fn scratch_room(&self) -> std::result::Result<tempfile::TempDir, String> {
-        private_files::create_dir_all(&self.runtime.scratch_dir)
+        private_files::create_dir_all(&self.worker.config.scratch_dir)
             .map_err(|e| format!("couldn't prepare scratch folder: {e}"))?;
         tempfile::Builder::new()
             .prefix("preflight-")
-            .tempdir_in(&self.runtime.scratch_dir)
+            .tempdir_in(&self.worker.config.scratch_dir)
             .map_err(|e| format!("couldn't create preflight folder: {e}"))
     }
 
-    fn settle(&self, job: Job<ModelDiscovery>, outcome: RunOutcome) {
+    fn settle(&self, job: Job<ModelDiscovery>, discovered: Discovered) {
         let mut state = self.state.lock();
         state.active.remove(&job.run().id);
-        let now_ms = self.now_ms();
+        // An accepted cancellation can race the CLI's answer. Confirm it only now that the CLI is gone.
         let cancelling =
             matches!(state.ledger.status(job, Access::Controller), Ok(status) if status.phase == Phase::Cancelling);
-        match outcome {
-            RunOutcome::Interrupted(Interrupted::Cancelled) => {
-                let _ = state.ledger.cancel(job, Access::Controller);
-                let _ = state.ledger.cancelled(job, now_ms);
+        let outcome = match discovered {
+            Err(DiscoveryError::Cancelled) => None,
+            _ if cancelling => None,
+            Ok(outcome) => Some(outcome),
+            Err(DiscoveryError::TimedOut) => {
+                Some(ModelDiscoveryOutcome::Failed { message: "timed out discovering models".into() })
             }
-            _ if cancelling => {
-                let _ = state.ledger.cancelled(job, now_ms);
-            }
-            RunOutcome::Interrupted(Interrupted::TimedOut) => {
-                let failed = ModelDiscoveryOutcome::Failed { message: "timed out discovering models".into() };
-                let _ = state.ledger.finish(job, failed, now_ms);
-            }
-            RunOutcome::Done(Ok((AgentPreflight::Ready { catalog, account }, cli_version))) => {
-                let found = ModelDiscoveryOutcome::Found { catalog, cli_version, account };
-                let _ = state.ledger.finish(job, found, now_ms);
-            }
-            RunOutcome::Done(Ok((AgentPreflight::NotLoggedIn, cli_version))) => {
-                let _ = state.ledger.finish(job, ModelDiscoveryOutcome::NotLoggedIn { cli_version }, now_ms);
-            }
-            RunOutcome::Done(Err(message)) => {
-                let _ = state.ledger.finish(job, ModelDiscoveryOutcome::Failed { message }, now_ms);
-            }
-        }
+            Err(DiscoveryError::Failed(message)) => Some(ModelDiscoveryOutcome::Failed { message }),
+        };
+        let now_ms = self.now_ms();
+        let _ = match outcome {
+            Some(outcome) => state.ledger.finish(job, outcome, now_ms),
+            None => state.ledger.cancelled(job, now_ms),
+        };
         state.changes.send_replace(());
     }
 }
 
 #[expect(clippy::disallowed_methods, reason = "enforces the per-request preflight timeout deadline")]
-async fn stop_signal(deadline: Instant, cancel: &mut watch::Receiver<bool>) -> Interrupted {
-    if *cancel.borrow() {
-        return Interrupted::Cancelled;
-    }
+async fn stop_signal(deadline: Instant, cancel: &mut watch::Receiver<bool>) -> DiscoveryError {
     tokio::select! {
         biased;
-        _ = cancel.wait_for(|cancelled| *cancelled) => Interrupted::Cancelled,
-        () = tokio::time::sleep_until(deadline) => Interrupted::TimedOut,
-    }
-}
-
-#[expect(clippy::disallowed_methods, reason = "enforces the per-request preflight timeout deadline")]
-async fn race<T>(
-    work: impl Future<Output = T>,
-    deadline: Instant,
-    cancel: &mut watch::Receiver<bool>,
-) -> std::result::Result<T, Interrupted> {
-    if *cancel.borrow() {
-        return Err(Interrupted::Cancelled);
-    }
-    tokio::select! {
-        biased;
-        _ = cancel.wait_for(|cancelled| *cancelled) => Err(Interrupted::Cancelled),
-        () = tokio::time::sleep_until(deadline) => Err(Interrupted::TimedOut),
-        value = work => Ok(value),
+        _ = cancel.wait_for(|cancelled| *cancelled) => DiscoveryError::Cancelled,
+        () = tokio::time::sleep_until(deadline) => DiscoveryError::TimedOut,
     }
 }

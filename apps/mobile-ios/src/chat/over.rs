@@ -119,6 +119,8 @@ impl ChatView {
                 // Nothing is sent from it, it has no turns, approvals are the agent's, not the subagent's, and
                 // nothing's found in it.
                 TranscriptEvent::NotSent { .. }
+                | TranscriptEvent::Resend(_)
+                | TranscriptEvent::ViewChanged
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded
                 | TranscriptEvent::Asking { .. }

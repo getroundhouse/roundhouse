@@ -3,13 +3,15 @@ use serde_json::json;
 use super::*;
 use crate::hub::tools::mcp::pull_requests;
 
-pub(super) const CONTROLS: [&str; 12] = [
+pub(super) const CONTROLS: [&str; 14] = [
     "change_workspace",
     "change_chat",
     "stop_chat",
     "close_chat",
     "reopen_chat",
     "archive_workspace",
+    "archive_self_after_turn",
+    "cancel_self_archive",
     "restore_workspace",
     "create_workspace_section",
     "rename_workspace_section",

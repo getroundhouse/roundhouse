@@ -60,9 +60,9 @@ async fn a_kind_of_agent_the_hub_has_no_description_of_is_refused() {
     let newer = claudes.session_create(W.into(), AgentKind::Unknown, Settings::default(), None).await;
 
     assert_eq!(code(&refused), Some(ErrorCode::InvalidRequest), "{refused:?}");
-    assert_eq!(hub.session_list(W.into()).await.unwrap().len(), 1, "no chat was made");
+    assert_eq!(hub.store.list_sessions(&W.into()).unwrap().len(), 1, "no chat was made");
     assert_eq!(code(&newer), Some(ErrorCode::InvalidRequest), "a kind from a newer client: {newer:?}");
-    assert_eq!(claudes.session_list(W.into()).await.unwrap().len(), 1, "no chat of a kind from a newer client");
+    assert_eq!(claudes.store.list_sessions(&W.into()).unwrap().len(), 1, "no chat of a kind from a newer client");
 }
 
 /// One this hub doesn't know, as from a newer client, is refused too.
@@ -86,7 +86,7 @@ async fn an_effort_or_a_mode_the_agent_isnt_offered_is_refused_for_a_new_chat_an
 
         assert_eq!(code(&new_chat), Some(ErrorCode::InvalidRequest), "{case}, for a new chat: {new_chat:?}");
         assert_eq!(code(&changed), Some(ErrorCode::InvalidRequest), "{case}, for a change: {changed:?}");
-        assert_eq!(hub.session_list(W.into()).await.unwrap().len(), 1, "{case}: no chat was made");
+        assert_eq!(hub.store.list_sessions(&W.into()).unwrap().len(), 1, "{case}: no chat was made");
         let kept = hub.session_get("s".into()).await.unwrap();
         assert_eq!(ChatSettings::of(&kept), ChatSettings::of(&before), "{case}: the chat's settings didn't change");
     }

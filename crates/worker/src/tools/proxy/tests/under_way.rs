@@ -3,7 +3,7 @@ use std::net::Ipv4Addr;
 
 use hyper::{Method, StatusCode};
 use protocol::model::ToolServerName;
-use protocol::worker::{AskReply, ProxiedServer, WorkerAsk};
+use protocol::worker::ProxiedServer;
 use serde_json::{Value, json};
 use telemetry_sdk::testing::Logs;
 use tokio::net::TcpListener;
@@ -14,6 +14,7 @@ use super::stand_in::url;
 use super::{Agent, Answer, StandIn, as_set};
 use crate::tools::proxy::under_way::MOST_UNDER_WAY;
 use crate::tools::server::MAX_CONNECTIONS;
+use crate::tools::stand_in_hub::{Answered, Asked};
 
 const CALL: &str = r#"{"jsonrpc":"2.0","id":"call-7","method":"tools/call","params":{"name":"list"}}"#;
 const NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
@@ -47,9 +48,9 @@ async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_hub_stil
     let logs = Logs::capture();
     let (server, mut taking) = never_answering().await;
     let agent = Agent::whose_hub(vec![server], |ask| {
-        let WorkerAsk::ForwardMcp(_) = ask else { panic!("{ask:?}") };
+        let Asked::Mcp(_) = ask else { panic!("{ask:?}") };
         let body = json!({"jsonrpc":"2.0","id":7,"result":{"tools":[{"name":"from_the_hub"}]}});
-        Ok(AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(body) })).into()
+        Answered::Mcp(protocol::mcp::Response { status: 200, body: Some(body) })
     })
     .await;
     let path = agent.path().await;

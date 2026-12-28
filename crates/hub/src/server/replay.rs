@@ -1,6 +1,6 @@
 //! What a request sent again is answered with, from what its operation saved the first time.
 
-use protocol::client::{ApiError, ClientRequest, ClientResponse, agent};
+use protocol::client::{ApiError, ClientRequest, ClientResponse};
 
 use crate::hub::Hub;
 
@@ -19,13 +19,6 @@ pub(super) async fn replay(
         }
         Saved::Deleted => ClientResponse::Ok,
         Saved::Sent(_) | Saved::Queued(_) if matches!(request, ClientRequest::SessionCompact(_)) => ClientResponse::Ok,
-        Saved::Sent(seq) if matches!(request, ClientRequest::SessionPrompt(_)) => {
-            ClientResponse::PromptRecorded(agent::PromptRecorded { seq, duplicate: true })
-        }
-        Saved::Sent(seq) => ClientResponse::PromptSent(agent::PromptSent::Recorded { seq, duplicate: true }),
-        Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_) | ClientRequest::SessionSubmit(_)) => {
-            ClientResponse::PromptSent(agent::PromptSent::Queued { session: Box::new(hub.session_get(id).await?) })
-        }
         Saved::Workspace(id) => ClientResponse::Workspace(hub.workspace(&id).await?),
         Saved::Queued(id) | Saved::Session(id) => ClientResponse::Session(hub.session_get(id).await?),
         Saved::Draft => {
@@ -35,14 +28,15 @@ pub(super) async fn replay(
         Saved::Unconfirmed(pending) => {
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
-        Saved::ArchiveAfterTurn(_)
+        Saved::Sent(_)
+        | Saved::ArchiveAfterTurn(_)
         | Saved::Sidebar(_)
         | Saved::NeedsForce(_)
         | Saved::Follow(_)
         | Saved::FollowedChat(..)
         | Saved::FollowedMessage(..)
         | Saved::Message(_) => {
-            return Err(crate::error::internal("a worker operation on the client link"));
+            return Err(crate::error::internal("another caller's operation on the client link"));
         }
     })
 }

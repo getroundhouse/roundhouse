@@ -34,7 +34,7 @@ fn subagents_message() -> EventBody {
 fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: &EventBody| store.append(&"s".into(), None, body, None, None, None).unwrap();
+    let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap();
 
     append(&prompt("Fix\n  this", 0));
     append(&EventBody::PromptTaken { prompt: Seq::new(1) });
@@ -56,7 +56,7 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
 fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: &EventBody| store.append(&"s".into(), None, body, None, None, None).unwrap().event;
+    let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event;
 
     append(&prompt("taken", 0));
     append(&subagents_message());
@@ -67,10 +67,15 @@ fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     append(&prompt("dropped", 0));
     let dropped = append(&EventBody::PromptDropped { prompt: Seq::new(7) });
     append(&prompt("waiting", 0));
+    let sent = append(&prompt("unconfirmed", 0));
+    let uncertain = append(&EventBody::PromptUnconfirmed { prompt: sent.seq, withdrawn: false });
 
     let at = |event: &protocol::event::SessionEvent| SettledAt::of(event).unwrap().1;
-    let settled: Vec<_> = outline(&store).prompts.iter().map(PromptLine::settled).collect();
-    assert_eq!(settled, [Some(at(&taken)), Some(at(&taken_after)), Some(at(&dropped)), None]);
+    let page = outline(&store);
+    page.validate(&"s".into(), None).unwrap();
+    let settled: Vec<_> = page.prompts.iter().map(PromptLine::settled).collect();
+    assert_eq!(settled, [Some(at(&taken)), Some(at(&taken_after)), Some(at(&dropped)), None, Some(at(&uncertain))]);
+    assert_eq!(page.prompts.last().unwrap().settled_place(), Some(sent.place));
     assert_ne!(at(&taken).place.get(), taken.seq.get(), "at its place among the agent's events, as well as its seq");
 }
 
@@ -90,7 +95,7 @@ fn compaction(by: CompactedBy, tokens: Option<(u64, u64)>) -> EventBody {
 fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: &EventBody| store.append(&"s".into(), None, body, None, None, None).unwrap().event;
+    let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event;
 
     append(&prompt("Fix this", 0));
     // A subagent's message, which isn't among the agent's events, so the compaction after it isn't placed at its `seq`.
@@ -128,7 +133,7 @@ fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
     chat("second", "w");
     chat("other", "w2");
     let sent = |chat: &str, at_ms: i64, text: &str| {
-        let seq = store.append(&chat.into(), None, &prompt(text, 0), None, None, None).unwrap().event.seq;
+        let seq = store.append(&chat.into(), None, &prompt(text, 0)).unwrap().event.seq;
         let when = "UPDATE events SET ts_ms = ?1 WHERE session_id = ?2 AND seq = ?3";
         lock(&store.writer).execute(when, params![at_ms, chat, seq.get().cast_signed()]).unwrap();
     };
@@ -136,7 +141,7 @@ fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
     sent("s", 10, "Fix the login");
     sent("s", 30, "Add a test");
     sent("second", 20, "Why does\nit loop?");
-    store.append(&"second".into(), None, &notice("x"), None, None, None).unwrap();
+    store.append(&"second".into(), None, &notice("x")).unwrap();
     sent("other", 15, "Write the docs");
 
     let listed = store.workspace_prompt_lines(&"w".into()).unwrap();
@@ -159,13 +164,13 @@ fn a_listed_line_is_the_line_its_event_makes() {
         .iter()
         .enumerate()
         .map(|(files, text)| {
-            let event = store.append(&"s".into(), None, &prompt(text, files), None, None, None).unwrap().event;
+            let event = store.append(&"s".into(), None, &prompt(text, files)).unwrap().event;
             PromptLine::of(&event).unwrap()
         })
         .collect();
     let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
-    made.extend(PromptLine::of(&store.append(&"s".into(), None, &answer, None, None, None).unwrap().event));
+    made.extend(PromptLine::of(&store.append(&"s".into(), None, &answer).unwrap().event));
 
     assert_eq!(outline(&store).prompts, made);
 }
@@ -181,7 +186,7 @@ fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
         store.outline("missing".into(), None, Scan::new(&deadline), 1024).unwrap(),
         OutlineOutcome::TranscriptMissing
     );
-    let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let append = |body: EventBody| store.append(&"s".into(), None, &body).unwrap();
     append(prompt("why", 1));
     append(subagents_message());
     append(compaction(CompactedBy::Agent, Some((9, 2))));
@@ -207,7 +212,7 @@ fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
 fn a_later_page_takes_nothing_from_after_the_first_read() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let append = |body: EventBody| store.append(&"s".into(), None, &body).unwrap();
     let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     // Each label needs a separate page, even after shortening it to one line.
     let read = |cursor| store.outline("s".into(), cursor, Scan::new(&deadline), 1024).unwrap();

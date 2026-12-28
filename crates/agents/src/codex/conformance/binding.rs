@@ -99,11 +99,9 @@ stream_max_retries = 0
     }
 
     fn named(&self, room: &Path) -> Vec<(String, String)> {
-        let mut named = vec![(room.display().to_string(), "/scratch".into())];
-        if let Ok(resolved) = room.canonicalize() {
-            named.push((resolved.display().to_string(), "/scratch".into()));
-        }
-        named
+        // The resolved path first, since on macOS it holds the other.
+        let resolved = room.canonicalize().unwrap_or_else(|_| room.to_path_buf());
+        [resolved, room.to_path_buf()].map(|path| (path.display().to_string(), "/scratch".into())).into()
     }
 
     /// Deletes only the conversation this trial created. No history of the person's is listed.

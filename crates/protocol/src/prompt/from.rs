@@ -37,7 +37,7 @@ pub enum PromptFrom {
         #[n(4)]
         reply: Box<QuestionReply>,
     },
-    /// The hub telling the agent what happened on one of the chat's follows told through its queue.
+    /// News from one of the chat's follows.
     #[n(4)]
     Follow {
         #[n(1)]

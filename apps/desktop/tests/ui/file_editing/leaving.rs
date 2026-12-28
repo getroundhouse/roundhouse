@@ -337,19 +337,19 @@ fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContex
     e.ui.cx.update(App::shutdown);
 }
 
-/// A quit the system starts, from the Dock or at logout, comes without the menu, and saves what's typed as the menu's
-/// does.
 #[gpui_kit::test]
 fn a_quit_without_the_menu_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let finish_search = e.hub.hold_search(e.ui.view().hub());
-    let commands = e.ui.view().hub().commands();
+    let tasks = e.ui.cx.read(desktop::app_tasks).unwrap();
+    e.ui.allow_quit_to_finish();
     e.type_at_the_end_of(2, "x");
 
-    e.ui.cx.update(App::shutdown);
+    let wait = e.ui.cx.update(desktop::app::native_quit);
+    tasks.handle().block_on(waiting::task::for_signal("native Quit", wait));
 
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
-    assert!(commands.finished().try_recv().is_ok(), "the native quit hook timed out waiting for a search");
+    assert!(e.ui.view().hub().commands().finished().try_recv().is_ok());
     finish_search();
 }
 

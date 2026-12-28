@@ -11,9 +11,9 @@ use process::run_to_end;
 use protocol::dialing::WorkerTicket;
 use tracing::{debug, info, warn};
 use worker::DialFailed;
-use worker_endpoint::{Admitted, DialError, WorkerEndpoint};
+use worker_endpoint::{DialError, WorkerEndpoint};
 
-use crate::worker_role::{Given, config};
+use super::Given;
 
 /// The longest one dial may take, so a hub that's gone doesn't hold the worker in one attempt.
 const DIAL_WITHIN: Duration = Duration::from_secs(10);
@@ -42,7 +42,7 @@ pub(crate) fn dial(
     };
     let read = ticket.read().context("reading the ticket")?;
     if let Some(log) = detach {
-        return start_detached(on_stdin.then_some(&ticket), &log);
+        return start_detached(on_stdin.then_some(&ticket), &log, &given.state_dir);
     }
     let ticket = read;
     let Some(claim) = worker::claim_to_serve(&given.state_dir)? else {
@@ -51,32 +51,14 @@ pub(crate) fn dial(
     };
     let stops_with = std::mem::replace(&mut given.config.stops_with, Box::pin(std::future::pending()));
     let timers = given.config.worker_timers;
-    let protocol = match (given.config.worker_protocol, ticket.protocol) {
-        (crate::WorkerProtocol::Seven, _) | (_, protocol::dialing::WorkerProtocol::V7) => crate::WorkerProtocol::Seven,
-        (crate::WorkerProtocol::Current, protocol::dialing::WorkerProtocol::Legacy) => crate::WorkerProtocol::Current,
-    };
-    let config = config(given, None)?;
+    let config = given.config()?;
     let served = run_to_end(async {
         let endpoint = WorkerEndpoint::bind(&ticket.hub, port, advertise, timers.hub_silent_within).await?;
         info!(name: "hub.dialing", key = endpoint.key(), port = ?port, advertise = ?advertise, "Dialing the hub");
         let hub = LookingUp { endpoint: &endpoint, file: hub_address_file, told_of_another: AtomicBool::new(false) };
-        let served = match protocol {
-            crate::WorkerProtocol::Current => {
-                let dial = || async {
-                    let Admitted { connection, send, recv, instance_id } =
-                        hub.dial(|| endpoint.dial_admitted(&ticket.secret)).await?;
-                    info!(name: "hub.admitted", %instance_id, "The hub admitted this worker");
-                    // The connection closes once it's dropped, so it goes with the stream the hub writes on.
-                    Ok((recv, Holding::new(send, connection.clone()), Some(connection)))
-                };
-                worker::serve_dialing(dial, config, timers.without_a_hub, stops_with).await
-            }
-            crate::WorkerProtocol::Seven => {
-                let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
-                let tools = worker::WorkerToolsV7::new(config);
-                worker::serve_dialing_v7(dial, &claim, tools, timers.without_a_hub, stops_with).await
-            }
-        };
+        let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
+        let tools = worker::WorkerToolsV7::new(config);
+        let served = worker::serve_dialing_v7(dial, &claim, tools, timers.without_a_hub, stops_with).await;
         endpoint.close().await;
         served.map_err(anyhow::Error::from)
     })?;
@@ -132,7 +114,11 @@ impl LookingUp<'_> {
 
 /// `on_stdin`, the ticket this read from its stdin, goes on the worker's stdin, which the same arguments have it
 /// read from. Its stderr goes to `log`, which it logs to, so a worker that can't start says why there.
-fn start_detached(on_stdin: Option<&WorkerTicket>, log: &Path) -> anyhow::Result<()> {
+///
+/// It's recorded before it's given that ticket, without which it exits, having done nothing, as it also does if this
+/// process ends first. So whatever ends the instance's worker finds any that could claim it. One with its ticket in its
+/// arguments, as another provider can give it, is sure to be found only once this returns.
+fn start_detached(on_stdin: Option<&WorkerTicket>, log: &Path, state_dir: &Path) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("finding this binary to start the worker with")?;
     let mut worker = process::Detached::new(&exe, &exe);
     worker
@@ -142,72 +128,13 @@ fn start_detached(on_stdin: Option<&WorkerTicket>, log: &Path) -> anyhow::Result
         .stdout(std::process::Stdio::null())
         .stderr(crate::run::open_log(log)?);
     let mut started = worker.spawn().context("starting the worker")?;
+    info!(name: "worker.detached", pid = started.id(), "Started the worker apart from what ran this");
+    let launched = process::ProcessRecord::capture(started.id());
+    anyhow::ensure!(!launched.started.is_empty(), "the worker had gone before it could be recorded");
+    launched.save(&state_dir.join(protocol::paths::LAUNCHED_RECORD_FILE)).context("recording the worker")?;
     if let (Some(mut stdin), Some(ticket)) = (started.stdin.take(), on_stdin) {
         std::io::Write::write_all(&mut stdin, ticket.line_for_stdin().as_bytes())
             .context("giving the worker its ticket")?;
     }
-    info!(name: "worker.detached", pid = started.id(), "Started the worker apart from what ran this");
     Ok(())
-}
-
-/// Closing a connection drops whatever the hub hasn't yet acknowledged, such as what agents said as they stopped, so
-/// shutting this waits, up to [`HUB_HAS_IT_WITHIN`], until the hub has acknowledged all of it.
-struct Holding {
-    send: connection_iroh::SendStream,
-    _connection: connection_iroh::Connection,
-    acknowledged: Acknowledged,
-}
-
-enum Acknowledged {
-    Finishing,
-    Waiting(std::pin::Pin<Box<dyn Future<Output = ()> + Send>>),
-    Done,
-}
-
-/// A hub that's there acknowledges within milliseconds, and one that's gone never does.
-const HUB_HAS_IT_WITHIN: Duration = Duration::from_secs(5);
-
-impl Holding {
-    fn new(send: connection_iroh::SendStream, connection: connection_iroh::Connection) -> Self {
-        Self { send, _connection: connection, acknowledged: Acknowledged::Finishing }
-    }
-}
-
-impl tokio::io::AsyncWrite for Holding {
-    fn poll_write(
-        mut self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-        buf: &[u8],
-    ) -> std::task::Poll<std::io::Result<usize>> {
-        std::pin::Pin::new(&mut self.send).poll_write(cx, buf).map_err(std::io::Error::from)
-    }
-
-    fn poll_flush(
-        mut self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.send).poll_flush(cx)
-    }
-
-    fn poll_shutdown(
-        mut self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<std::io::Result<()>> {
-        if matches!(self.acknowledged, Acknowledged::Finishing) {
-            // Finishing a stream that's finished already, or that the hub stopped, leaves nothing to wait for.
-            if self.send.finish().is_err() {
-                self.acknowledged = Acknowledged::Done;
-                return std::task::Poll::Ready(Ok(()));
-            }
-            let stopped = self.send.stopped();
-            self.acknowledged = Acknowledged::Waiting(Box::pin(async move {
-                let _ = tokio::time::timeout(HUB_HAS_IT_WITHIN, stopped).await;
-            }));
-        }
-        if let Acknowledged::Waiting(acknowledged) = &mut self.acknowledged {
-            std::task::ready!(acknowledged.as_mut().poll(cx));
-            self.acknowledged = Acknowledged::Done;
-        }
-        std::task::Poll::Ready(Ok(()))
-    }
 }

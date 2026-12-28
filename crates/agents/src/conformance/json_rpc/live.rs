@@ -13,6 +13,7 @@ use super::agent::{JsonRpcAgent, spec};
 use super::lines::JsonRpc;
 use crate::conformance::capture::{self, Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
+use crate::conformance::launching;
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
 use crate::{AgentOptions, AgentOutput, AgentProcess};
@@ -117,7 +118,7 @@ impl Launcher for RealCli {
     ) -> Result<Arc<dyn AgentProcess>, Failed> {
         let start = if resume {
             let missing = || Failed(format!("{} reported no conversation", self.agent.name()));
-            Start::Resume { conversation: self.conversation.lock().clone().ok_or_else(missing)? }
+            Start::Resume { conversation: self.conversation.lock().clone().ok_or_else(missing)?, history: Vec::new() }
         } else {
             Start::New { conversation: None }
         };
@@ -135,7 +136,7 @@ impl Launcher for RealCli {
             }
         });
         self.agent
-            .start(self.bin.clone(), spec, sender, self.options.clone(), Some(self.tap.clone()))
+            .start(self.bin.clone(), spec, sender, launching(&self.options), Some(self.tap.clone()))
             .await
             .map_err(|e| Failed(e.to_string()))
     }

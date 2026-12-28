@@ -1,5 +1,5 @@
 //! What an agent's start of a workspace makes and sends, kept on the workspace's row in `start` until the prompt is
-//! queued, which the hub alone reads.
+//! sent, which the hub alone reads.
 
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ModeChoice;
@@ -19,7 +19,7 @@ pub struct PendingStart {
     /// The asking chat's follow of the start, which the prompt is sent under.
     pub follow: FollowId,
     pub prompt: String,
-    /// The files the prompt carries, whose bytes wait in the start's folder until the prompt is queued, when they
+    /// The files the prompt carries, whose bytes wait in the start's folder until the prompt is sent, when they
     /// become its chat's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<Attachment>,
@@ -41,7 +41,7 @@ pub struct PendingStart {
 }
 
 impl PendingStart {
-    /// What its prompt is queued and recorded under, so the commit that records its agent taking it finds the follow.
+    /// What its prompt is sent and recorded under, so the commit that records its agent taking it finds the follow.
     pub fn prompt_id(&self) -> ClientMessageId {
         prompt_id(&self.follow)
     }
@@ -49,7 +49,7 @@ impl PendingStart {
 
 const PROMPT_ID: &str = "start:";
 
-/// What the prompt of the start `follow` follows is queued and recorded under.
+/// What the prompt of the start `follow` follows is sent and recorded under.
 pub(super) fn prompt_id(follow: &FollowId) -> ClientMessageId {
     ClientMessageId::from(format!("{PROMPT_ID}{follow}"))
 }
@@ -59,7 +59,7 @@ pub(super) fn follow_of(prompt_id: &str) -> Option<FollowId> {
     prompt_id.strip_prefix(PROMPT_ID).map(FollowId::from)
 }
 
-/// The workspace's, on `conn`, while its prompt hasn't been queued.
+/// The workspace's, on `conn`, while its prompt hasn't been sent.
 pub(in crate::store) fn pending_on(
     conn: &Connection,
     workspace: &WorkspaceId,

@@ -154,8 +154,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Its secret is in its file already. On disk before this returns, so a secret the hub has said it holds isn't lost
-    /// to a power cut.
+    /// If the server has a secret, write its file before adding the server.
     pub(crate) fn add_tool_server(&self, adding: &AddingToolServer<'_>) -> Result<ToolServer, StoreError> {
         self.add_with_client(adding, None)
     }
@@ -167,7 +166,7 @@ impl Store {
     ) -> Result<ToolServer, StoreError> {
         let AddingToolServer { id, name, url, auth, secret, project } = *adding;
         let auth = serde_json::to_string(auth)?;
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let binding = client.map(|app| app.bind(tx)).transpose()?;
             let kind = if project.is_some() { ONLY } else { EVERY };
             tx.execute(
@@ -182,9 +181,7 @@ impl Store {
         })
     }
 
-    /// `None` when it's all so already, or there's no such server. All of it is written at once, with the file, so a
-    /// hub that stops leaves the server as it was or as it was edited. On disk before this returns, since the file
-    /// before is let go of then.
+    /// Returns `None` for a missing or unchanged server. Commit the edit before releasing the previous file.
     pub(crate) fn edit_tool_server(
         &self,
         id: &ToolServerId,
@@ -202,7 +199,7 @@ impl Store {
         let EditingToolServer { name, url, known_by } = *editing;
         let auth = known_by.map(|known_by| serde_json::to_string(known_by.auth)).transpose()?;
         let secret = known_by.and_then(|known_by| known_by.secret).map(LoginFile::as_str);
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let binding = client.map(|app| app.bind(tx)).transpose()?;
             let update = "UPDATE tool_servers
                 SET name = coalesce(?2, name), url = coalesce(?3, url), auth = coalesce(?4, auth),
@@ -214,7 +211,7 @@ impl Store {
             let (name, url) = (name.map(ToolServerName::as_str), url.map(ToolServerUrl::as_str));
             if tx.execute(update, params![id.as_str(), name, url, auth, secret, binding])? == 0 {
                 if matches!(client, Some(super::Binding::New { .. })) {
-                    return Err(rusqlite::Error::QueryReturnedNoRows);
+                    return Err(rusqlite::Error::QueryReturnedNoRows.into());
                 }
                 return Ok(None);
             }

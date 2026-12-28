@@ -313,4 +313,11 @@ pub enum Body {
     Unknown,
     #[n(39)]
     Command(#[n(1)] Box<super::Command>),
+    #[n(40)]
+    PromptUnconfirmed {
+        #[n(1)]
+        prompt: Seq,
+        #[n(2)]
+        withdrawn: bool,
+    },
 }

@@ -8,22 +8,24 @@ use parking_lot::Mutex;
 use protocol::client::ApiError;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
+use protocol::worker::v7::WorkerV7;
 use providers::{
     Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
     WorkerLiveness, WorkerReach,
 };
-use tokio::io::DuplexStream;
-use tokio::sync::{oneshot, watch};
+use rrpc::Side;
+use rrpc_runtime::Limits;
+use rrpc_stdio::{Stdio, negotiate_profile};
+use tokio::io::{duplex, split};
+use tokio::sync::oneshot;
 
+use crate::calls::{Asked, Call, Hooks, WorkerAnswer};
 use crate::handle::{WorkerConfig, WorkerHandle};
-use crate::serve::serve_stream;
 
 const DUPLEX_BYTES: usize = 64 * 1024;
 
-/// Gives the hub its half of an in-memory worker stream and returns `(stop_rx, ended_tx)`.
-/// `stop_rx` signals when the hub closes the link, and `ended_tx` notifies the hub once the worker task exits.
-pub type ConnectWorker =
-    Arc<dyn Fn(InstanceId, DuplexStream) -> (watch::Receiver<bool>, watch::Sender<bool>) + Send + Sync>;
+/// Gives the hub its end of a worker's connection, with the ticket the worker was started with.
+pub type ConnectWorker = Arc<dyn Fn(&WorkerTicket, Stdio) + Send + Sync>;
 
 type DestroyHook = Box<dyn Fn(&InstanceId) + Send + Sync>;
 
@@ -37,12 +39,14 @@ pub struct WorkerRegistry {
 #[derive(Default)]
 struct RegistryState {
     default_config: WorkerConfig,
+    default_hooks: Hooks,
+    asked: Asked,
     workers: HashMap<InstanceId, WorkerHandle>,
 }
 
 impl WorkerRegistry {
     pub fn with_default(default_config: WorkerConfig) -> Self {
-        Self { inner: Arc::new(Mutex::new(RegistryState { default_config, workers: HashMap::new() })) }
+        Self { inner: Arc::new(Mutex::new(RegistryState { default_config, ..RegistryState::default() })) }
     }
 
     /// Returns the live [`WorkerHandle`] for `instance_id`, creating one initialized from the default config if absent.
@@ -51,15 +55,16 @@ impl WorkerRegistry {
         if let Some(handle) = inner.workers.get(instance_id) {
             return handle.clone();
         }
-        let handle = WorkerHandle::from_config(inner.default_config.clone());
+        let handle = inner.made(inner.default_config.clone());
         inner.workers.insert(instance_id.clone(), handle.clone());
         handle
     }
 
     /// Inserts or replaces the initial [`WorkerHandle`] for `instance_id`.
     pub fn insert(&self, instance_id: InstanceId, config: WorkerConfig) -> WorkerHandle {
-        let handle = WorkerHandle::from_config(config);
-        self.inner.lock().workers.insert(instance_id, handle.clone());
+        let mut inner = self.inner.lock();
+        let handle = inner.made(config);
+        inner.workers.insert(instance_id, handle.clone());
         handle
     }
 
@@ -72,22 +77,26 @@ impl WorkerRegistry {
         }
     }
 
-    /// Sets a default [`RequestHook`](crate::RequestHook) for future workers and applies it to every existing worker.
-    pub fn set_on_request(&self, hook: Option<crate::RequestHook>) {
+    /// As [`WorkerHandle::on`], on every worker, including those still to come.
+    pub fn on<R: Call>(&self, hook: impl Fn(&R) -> Option<WorkerAnswer<R::Reply>> + Send + Sync + 'static) {
+        let mut hooks = Hooks::default();
+        hooks.set(hook);
         let mut inner = self.inner.lock();
         for handle in inner.workers.values() {
-            handle.state.lock().on_request.clone_from(&hook);
+            handle.state.lock().hooks.extend(&hooks);
         }
-        inner.default_config.on_request = hook;
+        inner.default_hooks.extend(&hooks);
     }
 
-    /// Enables or disables an in-process [`ScriptedAgents`](crate::ScriptedAgents) host on every worker.
-    pub fn set_scripted_agents(&self, scripted: Option<crate::ScriptedAgents>) {
-        let mut inner = self.inner.lock();
-        for handle in inner.workers.values() {
-            handle.state.lock().scripted.clone_from(&scripted);
-        }
-        inner.default_config.scripted = scripted;
+    /// Those of one kind that any of its workers was asked, in the order they arrived.
+    pub fn asked<R: Call>(&self) -> Vec<R> {
+        self.inner.lock().asked.of()
+    }
+}
+
+impl RegistryState {
+    fn made(&self, config: WorkerConfig) -> WorkerHandle {
+        WorkerHandle::with(config, self.default_hooks.clone(), self.asked.clone())
     }
 }
 
@@ -174,9 +183,8 @@ impl ProviderAsked {
     }
 }
 
-/// In-memory [`Provider`] that spawns a [`serve_stream`] stand-in worker over `tokio::io::duplex` and delivers the hub
-/// half through [`ConnectWorker`]. The hub links the worker and exchanges Hello and JSON lines as it would over a
-/// socket.
+/// In-memory [`Provider`] whose workers speak Worker 7 over `tokio::io::duplex`. The hub gets its end of each through
+/// [`ConnectWorker`].
 pub struct InMemoryProvider {
     name: String,
     reach: WorkerReach,
@@ -217,14 +225,6 @@ impl InMemoryProvider {
 
     pub fn asked(&self) -> Arc<ProviderAsked> {
         Arc::clone(&self.asked)
-    }
-}
-
-struct MarkEndedOnDrop(watch::Sender<bool>);
-
-impl Drop for MarkEndedOnDrop {
-    fn drop(&mut self) {
-        self.0.send_replace(true);
     }
 }
 
@@ -302,27 +302,24 @@ impl Provider for InMemoryProvider {
         &self,
         instance_id: &InstanceId,
         _workers: &WorkerBuilds,
-        _ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
         self.asked.starts.fetch_add(1, Ordering::SeqCst);
         self.instances.lock().insert(instance_id.clone(), running(instance_id));
         let handle = self.registry.worker(instance_id);
-        let (hub_side, worker_side) = tokio::io::duplex(DUPLEX_BYTES);
-        let (worker_read, worker_write) = tokio::io::split(worker_side);
-        let (stop_rx, ended_tx) = (self.connect)(instance_id.clone(), hub_side);
-        tokio::spawn(async move {
-            let _ended = MarkEndedOnDrop(ended_tx);
-            serve_stream(worker_read, worker_write, handle.state, handle.sender, stop_rx).await;
-        });
+        let dial = Dial { connect: self.connect.clone(), ticket: ticket.clone(), instance_id: instance_id.clone() };
+        let dialed = dial.reach(&handle).await;
+        handle.state.lock().dial = Some(dial);
+        dialed.map_err(|error| ProviderError::io("connecting the worker", std::io::Error::other(error.to_string())))
+    }
+
+    async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        self.registry.worker(instance_id).end();
         Ok(())
     }
 
-    async fn end_worker(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
-        Ok(())
-    }
-
-    async fn kill_worker(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
-        Ok(())
+    async fn kill_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        self.end_worker(instance_id).await
     }
 
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
@@ -360,6 +357,33 @@ impl Provider for InMemoryProvider {
         self.asked.base_images.lock().push(instance_id.clone());
         Ok(Some(1536 * 1024 * 1024))
     }
+}
+
+/// How a worker that was started reaches the hub, however often it has to.
+#[derive(Clone)]
+pub(crate) struct Dial {
+    connect: ConnectWorker,
+    ticket: WorkerTicket,
+    instance_id: InstanceId,
+}
+
+impl Dial {
+    pub(crate) async fn reach(&self, worker: &WorkerHandle) -> rrpc::Result<()> {
+        let (to_hub, to_worker) = connected(&self.instance_id).await?;
+        (self.connect)(&self.ticket, to_worker);
+        worker.serve(to_hub)
+    }
+}
+
+/// Both ends of a connection, the worker's first. Each instance has its own key, which its workers keep.
+async fn connected(id: &InstanceId) -> rrpc::Result<(Stdio, Stdio)> {
+    let (worker, hub) = duplex(DUPLEX_BYTES);
+    let ((worker_reads, worker_writes), (hub_reads, hub_writes)) = (split(worker), split(hub));
+    let (key, limits) = (format!("key-of-{id}").into_bytes(), Limits::default());
+    tokio::try_join!(
+        negotiate_profile::<WorkerV7>(worker_reads, worker_writes, Side::Initiator, b"the-hub".to_vec(), limits),
+        negotiate_profile::<WorkerV7>(hub_reads, hub_writes, Side::Responder, key, limits),
+    )
 }
 
 fn running(id: &InstanceId) -> Instance {

@@ -4,6 +4,7 @@ use protocol::model::{
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::attachments::named_on;
+use super::super::scheduling::WAITING;
 use super::super::sessions::{draft_column, session_on};
 use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Reading, Saved, Store, StoreError, lock};
@@ -148,20 +149,22 @@ pub(in super::super) fn let_go(
     session_id: &SessionId,
     id: &AttachmentId,
 ) -> Result<bool, StoreError> {
-    let removed = conn.execute(
+    let scheduled = format!(
+        "AND NOT EXISTS (
+                 SELECT 1 FROM scheduled_prompts, json_each(prompt, '$.attachments') AS named
+                 WHERE scheduled_prompts.session_id = ?1 AND {WAITING} AND json_extract(named.value, '$.id') = ?2)"
+    );
+    let query = format!(
         "DELETE FROM attachments WHERE session_id = ?1 AND id = ?2 AND by_client AND placed_at IS NULL
              AND NOT EXISTS (
                  SELECT 1 FROM chats, json_each(chats.draft, '$.files') AS named
                  WHERE chats.id = ?1 AND json_extract(named.value, '$.id') = ?2)
              AND NOT EXISTS (
-                 SELECT 1 FROM chats, json_each(chats.queued) AS waiting,
-                     json_each(waiting.value, '$.attachments') AS named
-                 WHERE chats.id = ?1 AND json_extract(named.value, '$.id') = ?2)
-             AND NOT EXISTS (
                  SELECT 1 FROM events, json_each(events.body, '$.attachments') AS named
                  WHERE events.session_id = ?1 AND events.kind = 'user_prompt'
-                     AND json_extract(named.value, '$.id') = ?2)",
-        params![session_id.as_str(), id.as_str()],
-    )?;
+                     AND json_extract(named.value, '$.id') = ?2)
+             {scheduled}"
+    );
+    let removed = conn.execute(&query, params![session_id.as_str(), id.as_str()])?;
     Ok(removed > 0)
 }

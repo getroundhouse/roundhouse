@@ -2,8 +2,8 @@ use github::{Repositories, Script, StandIn};
 use protocol::client::ErrorCode;
 use protocol::client::github_repositories::RepositoryVisibility;
 use protocol::client::records::{AddTo, GithubTarget, NewGithub, ProjectAdd, RepositoryChoice, RepositoryStep};
-use protocol::model::{CloneSettings, GithubRepositoryName};
-use protocol::worker::{RepoUrlReply, WorkerRequest, WorkerResponse};
+use protocol::model::{CloneSettings, GithubRepositoryName, RepoUrl};
+use protocol::worker::{CloneRepository, InitRepository, LinkRepository};
 
 use crate::hub::stand_in_workers::hub_with_stand_in_workers_reading;
 
@@ -13,10 +13,7 @@ async fn overlapping_adds_with_the_same_request_id_and_a_later_retry_clone_only_
     let repositories = Repositories::default();
     repositories.set("R_site", "example/site");
     let serving = StandIn::with(Script { repositories: Some(repositories), ..Script::default() }).await;
-    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, |request| {
-        let WorkerRequest::CloneRepository(clone) = request else { return None };
-        Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(clone.url.clone()) })))
-    });
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
     let plan = ProjectAdd {
         client_request_id: "one".into(),
         project: AddTo::New { name: "Site".into() },
@@ -42,13 +39,10 @@ async fn overlapping_adds_with_the_same_request_id_and_a_later_retry_clone_only_
     assert_ne!(Some(independent), added.added);
     assert!(hub.project_progress(&plan.client_request_id).steps.is_empty());
     assert_eq!(hub.add_project(plan).await.unwrap(), added);
-    let clones = asked.requests(|request| {
-        let WorkerRequest::CloneRepository(clone) = request else { return None };
-        Some(std::path::PathBuf::from(&clone.path))
-    });
-    assert_eq!(clones, [dir.path().canonicalize().unwrap().join("site")]);
-    assert_eq!(asked.workers_started(), 1);
-    assert_eq!(asked.instances_destroyed(), 1);
+    let clones = asked.requests::<CloneRepository>().into_iter().map(|clone| std::path::PathBuf::from(clone.path));
+    assert_eq!(clones.collect::<Vec<_>>(), [dir.path().canonicalize().unwrap().join("site")]);
+    assert_eq!(asked.provider.workers_started(), 1);
+    assert_eq!(asked.provider.instances_destroyed(), 1);
 }
 
 #[tokio::test]
@@ -59,7 +53,7 @@ async fn qualifying_both_names_leaves_another_repositorys_own_name_free() {
     repositories.set("R_right", "example/api");
     repositories.set("R_other", "example/Acme-api");
     let serving = StandIn::with(Script { repositories: Some(repositories), ..Script::default() }).await;
-    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, |_| None);
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
     let plan = ProjectAdd {
         client_request_id: "services".into(),
         project: AddTo::New { name: "Services".into() },
@@ -72,7 +66,7 @@ async fn qualifying_both_names_leaves_another_repositorys_own_name_free() {
     let repos = hub.store.repositories_in(&project).unwrap();
     assert_eq!(repos.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["acme-api-1", "example-api", "Acme-api"]);
     assert_eq!(repos[2].short_name, None);
-    assert_eq!(asked.workers_started(), 0);
+    assert_eq!(asked.provider.workers_started(), 0);
 }
 
 #[tokio::test]
@@ -88,7 +82,7 @@ async fn the_owner_menu_keeps_the_first_login_for_a_shared_organization() {
         .to_string(),
     };
     let serving = StandIn::with(Script { graphql: vec![viewer("ada"), viewer("grace")], ..Script::default() }).await;
-    let (hub, _) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, |_| None);
+    let (hub, _) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
     let grace = crate::hub::tests::connect_github(&hub, 8, "grace", "g-token");
     let owners = hub.repository_owners().await.unwrap().owners;
     assert_eq!(owners.iter().map(|owner| owner.login.as_str()).collect::<Vec<_>>(), ["ada", "example", "grace"]);
@@ -107,13 +101,9 @@ async fn a_retry_after_a_failed_clone_uses_the_repository_just_created() {
     repositories.viewer("a-token", "ada");
     let serving = StandIn::with(Script { repositories: Some(repositories.clone()), ..Script::default() }).await;
     let first = AtomicBool::new(true);
-    let (hub, _) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, move |request| {
-        let WorkerRequest::CloneRepository(clone) = request else { return None };
-        if first.swap(false, Ordering::Relaxed) {
-            Some(Err(ApiError::new(ErrorCode::Worker, "Couldn't clone.")))
-        } else {
-            Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(clone.url.clone()) })))
-        }
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
+    asked.on(move |_: &CloneRepository| {
+        first.swap(false, Ordering::Relaxed).then(|| Err(ApiError::new(ErrorCode::Worker, "Couldn't clone.")))
     });
     let account = hub.repository_owners().await.unwrap().owners[0].account.clone();
     let mut plan = ProjectAdd {
@@ -150,7 +140,7 @@ async fn a_folder_and_a_new_repository_cannot_claim_the_same_github_name() {
     let repositories = Repositories::default();
     repositories.viewer("a-token", "ada");
     let serving = StandIn::with(Script { repositories: Some(repositories.clone()), ..Script::default() }).await;
-    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, |_| None);
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
     let account = hub.repository_owners().await.unwrap().owners[0].account.clone();
     let create = |name| NewGithub {
         account: account.clone(),
@@ -173,48 +163,36 @@ async fn a_folder_and_a_new_repository_cannot_claim_the_same_github_name() {
     };
     assert!(hub.add_project(plan.clone()).await.unwrap().added.is_none());
     assert!(!repositories.exists("ada/Notes"));
-    let writes = || {
-        asked.requests(|request| {
-            if let WorkerRequest::InitRepository(init) = request {
-                assert!(init.existing);
-                return Some((init.path.clone(), None));
-            }
-            let WorkerRequest::LinkRepository(link) = request else { return None };
-            Some((link.path.clone(), Some(link.url.to_string())))
-        })
-    };
-    assert!(writes().is_empty());
+    let none = (asked.requests::<InitRepository>(), asked.requests::<LinkRepository>());
+    assert_eq!(none, (vec![], vec![]));
+    let initialized = asked.clone();
+    asked.on(move |_: &LinkRepository| {
+        assert_eq!(initialized.requests::<InitRepository>().len(), 1, "linked before it was a repository");
+        None
+    });
     plan.repositories.pop();
     plan.client_request_id = "one".into();
     let added = hub.add_project(plan).await.unwrap();
     assert!(added.added.is_some(), "{added:?}");
-    assert_eq!(writes(), [(path.clone(), None), (path, Some("https://github.com/ada/Notes".into()))]);
+    assert_eq!(asked.requests::<InitRepository>(), [InitRepository { path: path.clone(), existing: true }]);
+    let url = RepoUrl::try_from("https://github.com/ada/Notes".to_owned()).unwrap();
+    assert_eq!(asked.requests::<LinkRepository>(), [LinkRepository { path, url }]);
 }
 
 #[tokio::test]
 async fn disconnecting_while_an_earlier_row_runs_prevents_creation() {
-    use std::sync::{Arc, OnceLock};
-
     let dir = tempfile::tempdir().unwrap();
     let repositories = Repositories::default();
     repositories.viewer("a-token", "ada");
     let serving = StandIn::with(Script { repositories: Some(repositories.clone()), ..Script::default() }).await;
-    let disconnect = Arc::new(OnceLock::<Box<dyn Fn() + Send + Sync>>::new());
-    let during_init = Arc::clone(&disconnect);
-    let (hub, _) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, move |request| {
-        if matches!(request, WorkerRequest::InitRepository(_)) {
-            during_init.get().unwrap()();
-        }
-        None
-    });
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false);
     let account = hub.repository_owners().await.unwrap().owners[0].account.clone();
     let login = account.clone();
-    let weak = Arc::downgrade(&hub);
-    disconnect.get_or_init(|| {
-        Box::new(move || {
-            let hub = weak.upgrade().unwrap();
-            hub.github_logins.disconnect(&login, hub.now_ms()).unwrap();
-        })
+    let weak = std::sync::Arc::downgrade(&hub);
+    asked.on(move |_: &InitRepository| {
+        let hub = weak.upgrade().unwrap();
+        hub.github_logins.disconnect(&login, hub.now_ms()).unwrap();
+        None
     });
     let plan = ProjectAdd {
         client_request_id: "disconnect".into(),

@@ -96,7 +96,7 @@ To check for new tools on a working server in Claude Code, open its tool list an
 
 ![A saved change and the Reload button below Figma's tools](../../spec/screens/mcp-tools-deferred.png)
 
-Reloading interrupts any call Claude Code is making to that server. **Stop** and anything you send wait while Claude Code reconnects, for up to 30 seconds. If it connects, the card says `Connected` and the tools appear at the start of the next turn. If it fails, try again from the server list.
+Reloading interrupts any call Claude Code is making to that server. Anything you send waits while Claude Code reconnects, for up to 30 seconds. If you press [Stop](../guides/steer-or-queue.md#stop), the reconnect shares the five seconds Claude Code has to stop its work. If it connects, the card says `Connected` and the tools appear at the start of the next turn. If it fails, try again from the server list.
 
 Antigravity tries a failed server again at your next prompt.
 

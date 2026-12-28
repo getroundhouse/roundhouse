@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use client_core::{Connection, Restart};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{BranchName, Branches, Head, Seq, SessionId, SetupStatus};
-use protocol::worker::{WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
-use crate::dialing::NextHub;
 use crate::support::{
     self, Follower, Gate, TestDaemon, assert_gapless, assistant_text, commit_settings, is_alive, pending_approval,
     read_all, started_pid, wait_for_approval, wait_for_setup, wait_for_turn_end, wait_until,
@@ -73,19 +71,6 @@ pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection,
     let events = wait_for_turn_end(&daemon.client(), session, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
     assert_eq!(support::calls::results(&events), [("finished hanging".to_string(), false)]);
-}
-
-#[test]
-fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-
-    finish_during_restart(&mut daemon, client, &session.id);
-
-    let log =
-        std::fs::read_to_string(protocol::paths::worker_log(&daemon.paths().worker_logs_dir, &workspace.instance_id));
-    assert_eq!(log.unwrap().matches("\"event\":\"hub.admitted\"").count(), 2);
 }
 
 /// Another program takes the port the hub kept while it restarts, and the local worker, with no relay to fall back on,
@@ -230,8 +215,6 @@ fn an_idle_agent_is_carried_on_with_and_stops_with_the_next_hub() {
     wait_until("the agent to stop with the hub", || !is_alive(agent));
 }
 
-/// The worker's watch reads the branch while no hub records it. A stand-in for a hub rather than none lets the test
-/// know the watch read it before the next hub came.
 #[test]
 fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     let mut daemon = TestDaemon::start();
@@ -245,17 +228,11 @@ fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     drop(client);
 
     daemon.kill_hub();
-    let mut stand_in = NextHub::admitting(&daemon.paths().data_dir);
     support::git(Path::new(&workspace.path.unwrap()), &["switch", "-q", "-c", "next-thing"]);
-    let next_thing = Head::Branch { name: BranchName::from("next-thing") };
-    stand_in.frame_until("the watch the last hub asked for to read the branch", |frame| match frame {
-        WorkerFrame::Branches { branches } => (branches.head == next_thing).then_some(()),
-        _ => None,
-    });
-    stand_in.close();
     daemon.start_hub();
 
     let client = daemon.client();
+    let next_thing = Head::Branch { name: BranchName::from("next-thing") };
     support::branches_once(&client, &workspace.id, "the next hub to hear of the branch", on(next_thing));
 }
 
@@ -317,62 +294,4 @@ fn an_agent_at_work_while_a_restart_waits(daemon: &TestDaemon) -> u32 {
     wait_until("the setup to start", || client.hub_status().unwrap().running_setups == 1);
     assert_eq!(client_core::restart_hub(&client).unwrap(), Restart::Finishing);
     agent
-}
-
-/// The worker lets go, so the next hub isn't sent again what the last one recorded.
-#[test]
-fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
-    let mut daemon = TestDaemon::start();
-    // Its agent would say how full its context is after its turn ends, which could come after the hub last said what
-    // it recorded, and be kept for the next hub, rightly.
-    std::fs::create_dir_all(daemon.agent_state()).unwrap();
-    std::fs::write(daemon.agent_state().join("no-context"), "").unwrap();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    drop(client);
-    restart(&mut daemon);
-
-    let mut next = NextHub::admitting(&daemon.paths().data_dir);
-    // What a worker kept comes straight after the hello's reply, so it would come before the reply to this call.
-    let running = next.call(2, WorkerRequest::RunningAgents);
-    assert!(
-        matches!(&running, WorkerOutcome::Response(WorkerResponse::RunningAgents(reply)) if reply.agents.len() == 1),
-        "{running:?}"
-    );
-    assert_eq!(next.call(3, WorkerRequest::Stop), WorkerOutcome::Response(WorkerResponse::Ok));
-    next.close();
-}
-
-/// The next hub reaches it, so an update doesn't end the agents of a worker an earlier build left listening on a
-/// socket.
-#[cfg(unix)]
-#[test]
-fn a_local_worker_an_earlier_build_left_listening_is_reached_by_the_next_hub() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    drop(client);
-    let instance = daemon.paths().instances_dir.join(workspace.instance_id.to_string());
-    let record = instance.join(protocol::paths::WORKER_RECORD_FILE);
-    let worker = process::ProcessRecord::read(&record).expect("the hub's worker record");
-    // Which stops its worker, and forgets it dialed, as of an instance whose worker an earlier build started.
-    daemon.stop_hub();
-    wait_until("the hub's worker to stop", || !worker.is_running());
-    let logged_before = std::fs::metadata(daemon.hub_log()).unwrap().len();
-
-    let listening =
-        crate::attaching::start_listening(crate::support::test_worker(), &daemon.path("workspaces"), &instance);
-    daemon.start_hub();
-
-    let logged = || {
-        let logged = std::fs::read(daemon.hub_log()).unwrap();
-        String::from_utf8_lossy(&logged[usize::try_from(logged_before).unwrap()..]).into_owned()
-    };
-    wait_until("the hub to reach the worker", || logged().contains("\"event\":\"recovery.worker_connected\""));
-    assert!(!logged().contains("recovery.worker_unreached"), "{}", logged());
-    wait_until("the hub to end the worker it had no use for", || !is_alive(listening.pid));
 }

@@ -161,7 +161,11 @@ Both deadlines start at submission. The open timeout covers registration or refu
 
 Use `Feed::new(value, through)` when the encoded baseline is ready by `cx.open_deadline()`. This cutoff includes time spent receiving and dispatching the request. For a slower scan, check access and install the receiver first, then return `Feed::deferred(scan()).follow(next)`. The future has until `cx.deadline()` to yield `rrpc::Result<(S, u64)>` with the snapshot and its position.
 
-Only use `deferred` on a profile where both peers understand `Registered`. The runtime sends it before polling the future. Both `snapshot()` and `watch()` wait for the complete baseline. A failed scan returns its error. The server drops the pending future when it sees the stream close or the read deadline expires.
+Pass a source to `feed.follow(source)`. The feed owns it. Implement `rrpc::FeedSource<U>` with `async fn next(&mut self) -> rrpc::Result<rrpc::Change<U>>` to read a receiver or advance a cursor. The server finishes writing each update before asking for the next one. [The preview](examples/print-shop/tests/consumer/proof.rs) keeps its receiver in the source. A closure that returns a future still works when the future owns everything it needs.
+
+When the scan itself positions the receiver, return `Feed::deferred_with(scan())`. The scan yields `(snapshot, through, source)`. The first update can then pick up where the snapshot left off.
+
+Use either deferred form only when both peers understand `Registered`. The runtime sends it before polling the future. Both `snapshot()` and `watch()` wait for the complete baseline. A failed scan returns its error. The server drops the pending future when it sees the stream close or the read deadline expires.
 
 Use `rrpc_runtime::register` to start required and optional subscriptions together. The optional result has its own wait. The host owns the handshake, groups readers by role and installs each receiver before publishing data. [The stock example](examples/print-shop/tests/consumer/setup.rs) exposes dependent calls only after required admission. The host serializes replacement with admission, checks `Watch::ready()` and applies the replacement baseline before resuming those calls. A readiness check alone cannot reserve a connection for dispatch.
 

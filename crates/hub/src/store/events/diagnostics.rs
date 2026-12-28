@@ -20,7 +20,7 @@ impl Store {
             ""
         } else {
             "AND subagent IS NULL AND kind IN ('diagnostic','agent_started','agent_exited','user_prompt',
-            'prompt_taken','prompt_dropped','request_failed','turn_ended')"
+            'prompt_taken','prompt_dropped','prompt_unconfirmed','request_failed','turn_ended')"
         };
         let sql = format!(
             "SELECT {}, NULL FROM events WHERE session_id=?1 AND seq>?2 AND seq<=?3 {restriction} ORDER BY seq LIMIT 128",

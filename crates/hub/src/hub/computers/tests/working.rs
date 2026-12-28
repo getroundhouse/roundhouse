@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::Asks;
-use protocol::client::reader::{Body, CommandState as State, Document};
+use protocol::client::reader::{Body, Command, Document};
 use protocol::client::window::Window;
 use protocol::computer::{Answer, ComputerAccessClient, ComputerRequest, Refusal};
-use protocol::event::{CommandEnd, EventBody};
-use protocol::model::{ApprovalId, ClientDevice, Seq, SessionId, Workspace};
+use protocol::event::EventBody;
+use protocol::model::{ApprovalId, ClientDevice, Seq, SessionId};
 use protocol::prompt::Prompt;
 use tokio::runtime::Handle;
 
-use super::super::{Asking, CommandAsked, CommandView};
+use super::super::{CommandAsked, CommandState, CommandView, Ran};
 use super::Desk;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_chat, hub_with_stand_in_workers, opened, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, a_chat, hub_with_stand_in_workers, the_agent_says};
+use crate::scheduling::RunCaller;
 
 /// A hub with a chat whose agent is on a turn.
 pub(super) struct Working {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
-    pub(super) workspace: Workspace,
     pub(super) chat: SessionId,
     _dir: tempfile::TempDir,
 }
@@ -27,34 +27,27 @@ impl Working {
     pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
-        let (workspace, chat) = a_chat(&hub).await;
+        let (_, chat) = a_chat(&hub).await;
         on_a_turn(&hub, &asked, &chat.id).await;
-        Self { hub, asked, workspace, chat: chat.id, _dir: dir }
+        Self { hub, asked, chat: chat.id, _dir: dir }
     }
 
-    pub(super) fn asking(&self) -> Asking {
-        let link = self.hub.running_worker(&self.workspace.id).unwrap();
-        self.hub.asking_from(&link, &self.chat).unwrap()
-    }
-
-    pub(super) async fn run(&self, key: &str, on: &Desk, command: &str) -> Result<CommandView, Refusal> {
-        self.run_from(self.asking(), key, on, command).await
-    }
-
-    pub(super) async fn run_from(
+    /// Captures the caller now, so the test can let the call reach the hub late.
+    pub(super) fn run(
         &self,
-        asking: Asking,
         key: &str,
         on: &Desk,
         command: &str,
-    ) -> Result<CommandView, Refusal> {
+    ) -> impl Future<Output = Result<CommandView, Refusal>> + use<> {
+        let from = RunCaller::for_chat(&self.hub, &self.chat);
         let asked = CommandAsked {
             device: on.key.into(),
             command: command.to_owned(),
             folder: Some(on.home().to_str().unwrap().to_owned()),
             reason: "To check it".to_owned(),
         };
-        self.hub.run_on_computer(asking, &key.into(), asked).await
+        let (hub, chat, key) = (self.hub.clone(), self.chat.clone(), key.into());
+        async move { hub.run_on_computer(&chat, from, &key, asked).await }
     }
 
     /// Everything a person has been asked, and how each was answered, oldest first.
@@ -74,16 +67,17 @@ impl Working {
         requests
     }
 
-    /// How the chat's item for each command says it ended, oldest first, and the folder it says.
-    pub(super) fn items(&self) -> Vec<(Option<CommandEnd>, Option<String>)> {
+    /// As they appear in the chat, oldest first.
+    pub(super) fn items(&self) -> Vec<Command> {
         let document = Document { chat: self.chat.clone(), child: None };
         let read = self.hub.store.subscription_batch(&document, Window::LATEST, Seq::default(), None).unwrap();
-        let commands = read.items.iter().filter_map(|item| {
-            let Body::Command(command) = &item.body else { return None };
-            let end = if let State::Ended(ended) = &command.state { Some(ended.end.clone()) } else { None };
-            Some((end, command.folder.clone()))
-        });
-        commands.collect()
+        read.items
+            .into_iter()
+            .filter_map(|item| {
+                let Body::Command(command) = item.body else { return None };
+                Some(*command)
+            })
+            .collect()
     }
 
     /// Waits for a person to be asked something nobody has answered.
@@ -116,8 +110,18 @@ pub(super) enum Settled {
 
 async fn on_a_turn(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId) {
     let from = ClientDevice { id: "studio".into(), name: "Studio".into() };
-    let (seq, _) = hub.session_prompt(chat.clone(), None, Prompt::new("work"), Some(from)).await.unwrap();
-    waiting::task::wait("the agent to be given the prompt", || asked.prompts_given(chat).contains(&seq)).await;
-    let spec = asked.launches(chat).pop().unwrap();
-    the_agent_says(hub, asked, chat, [opened(&spec.start), EventBody::PromptTaken { prompt: seq }]).await;
+    let selection = protocol::prompt::ModelSelection::execution(&hub.session_get(chat.clone()).await.unwrap());
+    let prompt = Prompt::new("work").with_selection(selection);
+    let sent = hub
+        .submit_prompt(chat.clone(), "work".into(), prompt, crate::scheduling::Timing::Now, Some(&from))
+        .await
+        .unwrap();
+    let seq = sent.at.unwrap();
+    the_agent_says(hub, asked, chat, [EventBody::PromptTaken { prompt: seq }]).await;
+}
+
+pub(super) fn refused(view: Result<CommandView, Refusal>) -> Refusal {
+    let view = view.expect("a command it kept");
+    let CommandState::Done(Ran::Refused(refusal)) = view.state else { panic!("not refused: {:?}", view.state) };
+    refusal
 }

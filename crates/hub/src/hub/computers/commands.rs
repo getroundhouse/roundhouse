@@ -12,11 +12,12 @@ use rrpc_jobs::Job;
 use tokio::time::{Instant, timeout};
 use tracing::Instrument as _;
 
-use super::Asking;
+use super::asking::Asking;
 use super::calling::job_id;
 use super::kept::{Command, CommandState, CommandView, KEPT, Ran};
 use super::offers::Offered;
 use crate::hub::Hub;
+use crate::scheduling::RunCaller;
 
 /// The shortest any agent's CLI waits for a tool is 60 seconds, and the worker needs some of it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(45);
@@ -32,26 +33,27 @@ impl Hub {
     /// Returns once it's done, or after a while with how it stands.
     pub(in crate::hub) async fn run_on_computer(
         self: &Arc<Self>,
-        asking: Asking,
+        chat: &SessionId,
+        from: RunCaller,
         key: &AskKey,
         asked: CommandAsked,
     ) -> Result<CommandView, Refusal> {
         let until = Instant::now() + ANSWER_WITHIN;
-        let session = self.still_running(&asking)?;
-        let job = job_id(&asking.chat, key, &asked)?;
+        let session = self.sessions.resident(chat).ok_or(Refusal::ChatUnavailable)?;
+        let chat_stops = session.computer_command(from).await?;
+        let job = job_id(chat, key, &asked)?;
         let CommandAsked { device, command, folder, reason } = asked;
         let id = CommandId::from(uuid::Uuid::from_bytes(job.run().id).to_string());
         let offered = self.computers.offers.of(&device)?;
-        let starting = Command::new(id, asking.chat.clone(), offered.device(), command);
+        let starting = Command::new(id, chat.clone(), offered.device(), command);
         let (command, first) = self.computers.commands.add(starting)?;
         if first {
             let (hub, running) = (Arc::clone(self), Arc::clone(&command));
-            let chat_stops = session.stops.subscribe();
-            drop(session);
             // It ends with the command, which its computer limits, or once that computer has been gone too long.
             let work = async move {
+                let asking = Asking { chat: session, from };
                 let ran = hub.run_command(&asking, &offered, job, &running, folder, reason);
-                let ran = Box::pin(hub.recording(&running, ran, chat_stops)).await.unwrap_or_else(Ran::Refused);
+                let ran = Box::pin(running.recording(&asking.chat, ran, chat_stops)).await.unwrap_or_else(Ran::Refused);
                 hub.computers.commands.finish(&running, ran);
             };
             tokio::spawn(work.in_current_span());
@@ -73,7 +75,7 @@ impl Hub {
         let executor = CommandExecutorClient::new(offered.client.clone());
         let folder = executor.resolve_folder(target.clone(), folder).await.map_err(|_| Refusal::NotConnected)??;
         let _ = running.folder.set(folder.to_string());
-        if !self.already_allowed(&asking.chat, &target).await? {
+        if !self.already_allowed(&running.chat, &target).await? {
             let allowed = self.ask_person(asking, offered, running, folder.to_string(), reason).await;
             if *running.stop.borrow() {
                 return Ok(Ran::Stopped);
@@ -81,13 +83,14 @@ impl Hub {
             allowed.map_err(|refusal| self.computers.offers.instead_of(refusal, &target))?;
         }
         // The agent can have been replaced, or the computer's access taken away, while a person decided.
-        self.still_running(asking)?;
-        let offered = self.computers.offers.still(&target)?;
+        let current = asking.chat.computer_command(asking.from).await;
         if *running.stop.borrow() {
             return Ok(Ran::Stopped);
         }
+        current?;
+        let offered = self.computers.offers.still(&target)?;
         running.state.send_replace(CommandState::Starting);
-        let cx = CommandContext { target: target.clone(), chat: asking.chat.clone(), run: asking.run };
+        let cx = CommandContext { target: target.clone(), chat: running.chat.clone(), run: asking.from.run };
         let spec = CommandSpec { command: running.line.clone(), cwd: folder };
         let started = CommandExecutorClient::new(offered.client.clone()).start(cx, job, spec).await;
         match started {
@@ -101,9 +104,7 @@ impl Hub {
         let ended = self.computers.offers.ended(&target, job, running);
         match timeout(known, ended).await {
             Ok(Some(result)) => Ok(Ran::Finished(result)),
-            _ if matches!(*running.state.borrow(), CommandState::Running | CommandState::Reconnecting) => {
-                Ok(Ran::LostAfterStart)
-            }
+            _ if running.state.borrow().started() => Ok(Ran::LostAfterStart),
             _ => Err(Refusal::OutcomeUnknown),
         }
     }
@@ -123,9 +124,11 @@ impl Hub {
     }
 
     /// What this chat's agent could use now, and which of them the prompt it's working on came from.
-    pub(in crate::hub) fn computers_offered(&self, chat: &SessionId) -> Vec<ComputerOffered> {
-        let session = self.sessions.lock().live.get(chat).cloned();
-        let from = session.and_then(|session| session.prompted_from());
+    pub(in crate::hub) async fn computers_offered(&self, chat: &SessionId) -> Vec<ComputerOffered> {
+        let from = match self.sessions.resident(chat) {
+            Some(chat) => chat.prompted_from().await,
+            None => None,
+        };
         let offered = |offered: Arc<Offered>| ComputerOffered {
             here: from.as_ref().is_some_and(|from| from.id == offered.target.device),
             device: offered.device(),

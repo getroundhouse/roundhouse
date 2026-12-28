@@ -1,5 +1,5 @@
 use protocol::event::{ContentBlock, EventBody, TaskOutcome, TurnOutcome};
-use protocol::model::{Seq, SubagentId};
+use protocol::model::SubagentId;
 use protocol::tail::{DeltaChange, Tail};
 use serde_json::json;
 
@@ -8,7 +8,7 @@ use crate::AgentOutput;
 use crate::codex::tests::script::{bodies, command, item, message, play, turn};
 
 #[tokio::test]
-async fn child_output_and_completion_do_not_take_the_roots_prompt_calls_or_reply() {
+async fn child_output_and_completion_do_not_take_the_roots_calls_or_reply() {
     let output = play(vec![
         turn("thread","root-turn","inProgress"),
         command("thread","root-turn","root-command",false),
@@ -24,7 +24,6 @@ async fn child_output_and_completion_do_not_take_the_roots_prompt_calls_or_reply
         message("child","child-turn","Child report"),
         turn("child","child-turn","completed"),
         activity("thread","root-turn","child","finished","completed",true),
-        item("thread","root-turn",json!({"type":"userMessage"}),true),
         command("thread","root-turn","root-command",true),
         message("thread","root-turn","Root reply"),
         turn("thread","root-turn","completed"),
@@ -45,13 +44,7 @@ async fn child_output_and_completion_do_not_take_the_roots_prompt_calls_or_reply
     );
     assert!(events.iter().any(|body| matches!(body,EventBody::SubagentEnded {subagent,outcome:TaskOutcome::Finished,report:Some(report),..} if subagent.as_str()=="child" && report=="Child report")));
     assert!(events.iter().any(|body| matches!(body,EventBody::AgentUser {subagent:None,blocks} if blocks.iter().any(|block| matches!(block,ContentBlock::CallResult {tool_use_id,..} if tool_use_id.as_str()=="root-command")))));
-    assert!(
-        !events.iter().any(|body| matches!(body, EventBody::ToolCallDropped { .. } | EventBody::PromptDropped { .. }))
-    );
-    let taken =
-        events.iter().position(|body| matches!(body,EventBody::PromptTaken {prompt} if *prompt==Seq::FIRST)).unwrap();
-    let ended = events.iter().position(|body| matches!(body, EventBody::SubagentEnded { .. })).unwrap();
-    assert!(taken > ended, "the child must not consume the user's pending prompt");
+    assert!(!events.iter().any(|body| matches!(body, EventBody::ToolCallDropped { .. })));
     assert!(output.iter().any(|output| matches!(output,AgentOutput::Delta(delta) if delta.subagent.as_ref().is_some_and(|id|id.as_str()=="child"))));
     assert!(events.iter().any(|body| matches!(body,EventBody::Assistant {subagent:Some(parent),model:Some(model),..} if parent.as_str()=="child" && model=="gpt-6-luna")));
 }

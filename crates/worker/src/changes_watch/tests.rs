@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use protocol::model::{ChangeStatus, ChangeSummary};
-use protocol::worker::WorkerFrame;
-use tokio::sync::{mpsc, watch};
+use protocol::worker::SummarizeChanges;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 use super::each_folder::EachFolder;
 use super::from_the_top::FromTheTop;
@@ -16,7 +17,7 @@ use super::system::Watching;
 use super::watching::*;
 use crate::git::ChangeSummaries;
 use crate::git::tests::{new_repo, prepare, run};
-use crate::serve::{Outbox, Outgoing};
+use crate::latest::{Following, latest};
 use crate::testing::given;
 
 /// Each way a platform watches, tested whichever platform runs the tests.
@@ -237,48 +238,40 @@ async fn a_watch_of_more_folders_than_it_may_hold_holds_none_and_reads_on_a_time
 }
 
 struct Watched {
-    frames: mpsc::Receiver<Outgoing>,
+    following: Following<Option<ChangeSummary>>,
     passes: Arc<AtomicUsize>,
-    _stopping: watch::Sender<bool>,
+    watching: JoinHandle<()>,
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        self.watching.abort();
+    }
 }
 
 impl Watched {
-    async fn start(worktree: &Path) -> Self {
-        let (frames, received) = mpsc::channel(16);
-        let outbox = Arc::new(Outbox::default());
-        outbox.attach(frames, false).await;
-        let hub = outbox.connection().await.unwrap();
-        let stopping = watch::Sender::new(false);
+    fn start(worktree: &Path) -> Self {
+        let (latest, following) = latest();
         let (_, given) = watch::channel(Arc::new(given()));
-        let watched = super::Watched { worktree: worktree.to_path_buf(), base_ref: None, report_failures: true };
+        let asked = SummarizeChanges { path: worktree.to_str().unwrap().into(), base_ref: None };
         let passes = Arc::new(AtomicUsize::new(0));
         let count = passes.clone();
-        let watching = watch_with(
-            given,
-            ChangeSummaries::default(),
-            watched,
-            outbox.clone(),
-            hub,
-            stopping.subscribe(),
-            move || {
-                count.fetch_add(1, Ordering::SeqCst);
-            },
-        );
-        tokio::spawn(watching);
-        Self { frames: received, passes, _stopping: stopping }
+        let watching = watch_with(given, ChangeSummaries::default(), asked, latest, move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        Self { following, passes, watching: tokio::spawn(watching) }
     }
 
     fn passes(&self) -> usize {
         self.passes.load(Ordering::SeqCst)
     }
 
-    /// Drops the frame, so the watch can send the next.
-    async fn next(&mut self) -> ChangeSummary {
-        let outgoing = waiting::task::for_signal("changes summary frame", self.frames.recv()).await.unwrap();
-        let WorkerFrame::Changes { summary, .. } = &*outgoing.frame else {
-            panic!("not a summary: {:?}", outgoing.frame)
-        };
-        summary.clone().expect("a successful read")
+    async fn next(&mut self) -> Option<ChangeSummary> {
+        waiting::task::for_signal("next summary", self.following.next()).await.unwrap().0
+    }
+
+    async fn summary(&mut self) -> ChangeSummary {
+        self.next().await.expect("a successful read")
     }
 }
 
@@ -291,16 +284,16 @@ fn status_of(summary: &ChangeSummary, path: &str) -> Option<ChangeStatus> {
 async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
     let dir = tempfile::tempdir().unwrap();
     let worktree = worktree(dir.path()).await;
-    let mut watched = Watched::start(&worktree).await;
+    let mut watched = Watched::start(&worktree);
 
-    let first = watched.next().await;
+    let first = watched.summary().await;
     write(&worktree.join("a.txt"), "one\nand two\n");
-    let edited = watched.next().await;
+    let edited = watched.summary().await;
     let after_edit = watched.passes();
     write(&worktree.join("a.txt"), "one\nand two\n");
     waiting::task::wait("watch to re-read unchanged a.txt", || watched.passes() > after_edit).await;
     write(&worktree.join("b.txt"), "new\n");
-    let after_unchanged = watched.next().await;
+    let after_unchanged = watched.summary().await;
 
     assert_eq!(first.files, []);
     assert_eq!(status_of(&edited, "a.txt"), Some(ChangeStatus::Modified));
@@ -316,17 +309,17 @@ async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
 async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     let dir = tempfile::tempdir().unwrap();
     let worktree = worktree(dir.path()).await;
-    let mut watched = Watched::start(&worktree).await;
-    watched.next().await;
+    let mut watched = Watched::start(&worktree);
+    watched.summary().await;
     let made_elsewhere = dir.path().join("made-elsewhere");
     for n in 0..5 {
         write(&made_elsewhere.join(format!("deeper/{n}.rs")), "fn f() {}\n");
     }
 
     std::fs::rename(&made_elsewhere, worktree.join("fresh")).unwrap();
-    let summary = watched.next().await;
+    let summary = watched.summary().await;
     write(&worktree.join("fresh/deeper/late.rs"), "fn late() {}\n");
-    let late = watched.next().await;
+    let late = watched.summary().await;
 
     let listed: Vec<&str> = summary.files.iter().map(|file| file.path.as_str()).collect();
     let moved_in =
@@ -334,4 +327,23 @@ async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     assert_eq!(listed, moved_in);
     assert!(summary.files.iter().all(|file| file.status == ChangeStatus::Untracked), "{:?}", summary.files);
     assert_eq!(status_of(&late, "fresh/deeper/late.rs"), Some(ChangeStatus::Untracked));
+}
+
+#[tokio::test]
+async fn changes_that_can_t_be_read_are_told_as_none_until_they_can() {
+    let dir = tempfile::tempdir().unwrap();
+    let worktree = worktree(dir.path()).await;
+    let mut watched = Watched::start(&worktree);
+    watched.summary().await;
+    let (git, aside) = (worktree.join(".git"), dir.path().join("aside"));
+
+    std::fs::rename(&git, &aside).unwrap();
+    write(&worktree.join("a.txt"), "one\nand two\n");
+    let unread = watched.next().await;
+    std::fs::rename(&aside, &git).unwrap();
+    write(&worktree.join("b.txt"), "new\n");
+    let read = watched.summary().await;
+
+    assert_eq!(unread, None);
+    assert_eq!(status_of(&read, "a.txt"), Some(ChangeStatus::Modified));
 }

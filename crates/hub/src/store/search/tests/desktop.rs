@@ -60,38 +60,6 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
 }
 
 #[test]
-fn the_preview_pairs_a_queued_prompt_with_the_turn_that_took_it() {
-    use protocol::model::Place;
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store
-        .seed_events(
-            &"s".into(),
-            &[
-                (1, events::user_prompt("first")),
-                (2, events::taken(Seq::new(1))),
-                (3, events::user_prompt("queued")),
-                (4, reply("first response")),
-                (5, events::taken(Seq::new(3))),
-                (6, events::user_prompt("waiting")),
-                (7, reply("second response")),
-            ],
-        )
-        .unwrap();
-    let preview = |text: &str| {
-        let needle = search(text);
-        let (mode, found) = groups(&store, &needle);
-        shown(preview(&store, &needle, mode, &found[0], 0)).0
-    };
-    assert_eq!(preview("first response").prompt.as_deref(), Some("first"));
-    assert!(preview("waiting").reply.is_none());
-    let queued = preview("queued");
-    assert_eq!((queued.seq, queued.place), (Seq::new(3), Place::new(3)));
-    assert_eq!(queued.reply.as_deref(), Some("second response"));
-    assert_eq!(preview("second response").prompt.as_deref(), Some("queued"));
-}
-
-#[test]
 fn desktop_ranks_messages_and_workspaces_by_the_best_match_but_keeps_the_newest_age() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());

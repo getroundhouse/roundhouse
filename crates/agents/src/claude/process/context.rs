@@ -102,7 +102,7 @@ pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sende
         async move {
             loop {
                 let answer = control(&shared, json!({"subtype": "get_context_usage"})).await;
-                report(&shared, &output, answer);
+                report(&shared, &output, answer).await;
                 if !shared.context.lock().finish() {
                     break;
                 }
@@ -112,9 +112,10 @@ pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sende
     );
 }
 
-/// Sent under the lock, without waiting, so it can't come after the process's exit. A report there's no room for is
-/// dropped, since the next ask brings another. Whether it's a change is the hub's to say.
-fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Value, AgentError>) {
+/// Waits for room, since nothing asks again until the next turn. Then it's sent under the lock, so it can't come after
+/// the process's exit. Whether it's a change is the hub's to say.
+async fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Value, AgentError>) {
+    let Ok(room) = output.reserve().await else { return };
     let mut watch = shared.context.lock();
     let context = match answer {
         Ok(reply) => context_usage(&reply, &watch.windows),
@@ -129,7 +130,7 @@ fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Va
     if let Some(context) = context
         && watch.over != Some(Over::Exited)
     {
-        let _ = output.try_send(AgentOutput::Report(Report::Context { context }));
+        room.send(AgentOutput::Report(Report::Context { context }));
     }
 }
 

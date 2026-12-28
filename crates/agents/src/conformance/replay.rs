@@ -39,8 +39,9 @@ pub struct Launch<'a> {
 const FINISHING: Duration = Duration::from_secs(10);
 
 /// A capture holds only the conversation's processes. So a one-off call an adapter makes beside one, for the account's
-/// limits, is refused as a CLI without that command refuses it, before it can claim a process of the capture.
-const DISPATCHER: &str = r#"[ "$1" = usage ] && exit 2
+/// limits or its sign-in, is refused as a CLI without that command refuses it, before it can claim a process of the
+/// capture.
+const DISPATCHER: &str = r#"case "$1" in usage | login) exit 2 ;; esac
 n=0
 while ! mkdir "$DIR/claimed-$n" 2>/dev/null; do
   n=$((n + 1))

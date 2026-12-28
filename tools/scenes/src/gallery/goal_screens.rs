@@ -63,10 +63,13 @@ fn blocked() -> TestHub {
     with_goal(chat_world(SessionStatus::Idle, events), goal)
 }
 
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn before_reply() -> TestHub {
     let (_, mut goal) = goal_chats::blocked_goal();
     goal.blocked_at = None;
-    with_goal(streaming(), goal)
+    let hub = chat_world(SessionStatus::Running, chats::streaming());
+    hub.working_for(&hub.last_session_id().unwrap(), 72_400);
+    with_goal(hub, goal)
 }
 
 fn review() -> TestHub {

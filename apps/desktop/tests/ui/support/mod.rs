@@ -19,6 +19,8 @@ mod motion;
 mod new_workspace;
 mod order;
 mod projects;
+mod prompts;
+mod proposing;
 mod quitting;
 mod shown;
 mod stand_in;
@@ -46,6 +48,8 @@ pub(crate) use order::{
     worked_in,
 };
 pub(crate) use projects::{project_row, two_projects_hub, with_a_chat};
+pub(crate) use prompts::{ask_in_chat, call_in_chat};
+pub(crate) use proposing::{a_proposal, proposing};
 pub(crate) use quitting::quits;
 #[cfg(target_os = "macos")]
 pub(crate) use scenes::support::made_up_model;

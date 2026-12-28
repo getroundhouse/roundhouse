@@ -1,7 +1,6 @@
 use protocol::model::{Branch, BranchName, CommitId, RemoteName};
 
 use super::super::*;
-use crate::hub::tests::{hub_with_worktree, taking_worker};
 
 /// Each of `had` is a branch, its newest commit, and its upstream's tip as the worktree knows it. The upstream has the
 /// branch's name.
@@ -82,22 +81,4 @@ fn a_fetch_that_moves_the_upstream_away_from_the_branch_isnt_a_push() {
 
     assert_eq!(fetched, None);
     assert_eq!(ahead_and_fetched, None);
-}
-
-#[tokio::test]
-async fn only_the_worker_the_workspace_has_now_is_heard() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let (replaced, _) = taking_worker(&hub);
-    let (current, _) = taking_worker(&hub);
-    let id = WorkspaceId::from("w");
-
-    let frame = |branch: &str| WorkerFrame::Branches { branches: on(branch, &[]) };
-    hub.branches_frame(&id, &replaced, frame("aspen")).await;
-    let from_replaced = hub.branches_of(&id);
-    hub.branches_frame(&id, &current, frame("header")).await;
-    let from_current = hub.branches_of(&id);
-
-    assert_eq!(from_replaced, None);
-    assert_eq!(from_current, Some(on("header", &[])));
 }

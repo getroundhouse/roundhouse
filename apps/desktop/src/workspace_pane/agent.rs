@@ -1,6 +1,7 @@
 use client_ui::model_selection::{Choices, Pick, Picker, SelectionLabel, Target};
 use gpui_kit::{AnyElement, App, Context, Entity, Pixels, Window};
 use protocol::client::agent_catalog::Resolved;
+use protocol::client::chat_view::{ChatView, PromptRefusal, Sending};
 use protocol::client::sessions::SessionSelect;
 use protocol::model::{AgentDescription, AgentKind};
 use protocol::prompt::ModelSelection;
@@ -31,13 +32,27 @@ impl WorkspacePane {
         SelectionLabel::new(selection, models, catalog.as_ref().and_then(|c| c.preferences.as_ref()))
     }
 
-    pub(super) fn queue_hint(&self, cx: &App) -> Option<String> {
-        let chat = self.session().filter(|s| s.status.in_turn())?;
+    /// `None` until the hub has said how the chat stands.
+    pub(super) fn chat_view<'a>(&self, cx: &'a App) -> Option<&'a ChatView> {
+        self.transcript()?.read(cx).chat_view().map(AsRef::as_ref)
+    }
+
+    /// What Enter would do, where that isn't plain, or how a Stop is going.
+    pub(super) fn sending_hint(&self, cx: &App) -> Option<String> {
+        let (chat, view) = (self.session()?, self.chat_view(cx)?);
         let next = chat.composer_selection();
-        if next.can_steer(chat) {
+        let waits = match view.sending(&next) {
+            Sending::Joins | Sending::Starts => return None,
+            Sending::Waits => true,
+            Sending::Refused(PromptRefusal::Stopping) => return client_core::chat_waits::of_stop(view),
+            Sending::Refused(PromptRefusal::AgentBusy) => false,
+            Sending::Refused(why) => return Some(why.to_string()),
+        };
+        let running = ModelSelection::execution(chat);
+        // The transcript says what a prompt with the turn's own choice waits for.
+        if !view.status.in_turn() || running == next {
             return None;
         }
-        let running = ModelSelection::execution(chat);
         let describe = |selection: &ModelSelection| {
             let title = self.queued_model(selection).title();
             if running.agent == next.agent {
@@ -47,8 +62,12 @@ impl WorkspacePane {
             let agent = records.agents().of(selection.agent).map_or(selection.agent.as_str(), |a| &a.name);
             format!("{title} in {agent}")
         };
+        let (running, next) = (describe(&running), describe(&next));
+        if waits {
+            return Some(format!("This turn is using {running}. Your prompt waits for it to end, then uses {next}."));
+        }
         let key = if cx.platform_info().is_mac() { "Cmd-Enter" } else { "Ctrl-Enter" };
-        Some(format!("This turn is using {}. {key} queues your prompt with {}.", describe(&running), describe(&next)))
+        Some(format!("This turn is using {running}. {key} queues your prompt with {next}."))
     }
 
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -66,17 +85,6 @@ impl WorkspacePane {
 
     pub(super) fn new_chat_agent(&self) -> AgentKind {
         self.model_lookup.default_agent(&self.workspace().provider, self.records.snapshot().agents())
-    }
-
-    /// It changes only with a new connection.
-    pub(super) fn pass_on_agents(&self, cx: &mut Context<Self>) {
-        let held = self.records.snapshot();
-        for session in self.sessions() {
-            if let Some((transcript, _)) = self.chats.get(&session.id).and_then(|chat| chat.transcript.as_ref()) {
-                let agent = held.agents().of(session.agent);
-                transcript.update(cx, |t, cx| t.set_agent(agent, cx));
-            }
-        }
     }
 }
 

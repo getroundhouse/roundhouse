@@ -90,6 +90,7 @@ fn other(body: &Body, title: Option<&str>, emit: &mut Emit<'_>) {
         | Body::AgentMode { .. }
         | Body::PromptTaken { .. }
         | Body::PromptDropped { .. }
+        | Body::PromptUnconfirmed { .. }
         | Body::ToolCallDropped { .. }
         | Body::AgentStarted { .. }
         | Body::AgentInit { .. }

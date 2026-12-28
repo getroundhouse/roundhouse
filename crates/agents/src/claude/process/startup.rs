@@ -4,16 +4,18 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use parking_lot::Mutex;
+use protocol::capability::conversation::Start;
 use protocol::worker::AgentSpec;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tracing::Instrument as _;
 
-use super::compact::AskedToCompact;
 use super::context::ContextWatch;
 use super::covering::{Covering, Starting};
+use super::execution::Conversation;
 use super::run_files::RunFiles;
 use super::running::{ClaudeProcess, Shared};
 use super::{Tap, launch, plan, supervise};
+use crate::execution::Reporter;
 use crate::limits::UsageWatch;
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
@@ -25,31 +27,27 @@ pub(super) async fn begin(
     options: AgentOptions,
     tap: Option<Tap>,
 ) -> Result<Arc<dyn AgentProcess>, AgentError> {
-    let files = RunFiles::of(&options);
-    let mut recovery = super::recovery::Recovery::default();
-    if let protocol::capability::conversation::Start::Handoff { history, .. } = &spec.start {
+    let (mut files, mut recovery) = (RunFiles::of(&options), super::recovery::Recovery::default());
+    if let Start::Handoff { history, .. } = &spec.start {
         recovery.seed = Some(super::history::seed(history, &spec.cwd)?);
     }
-    let launched = launch(
-        &bin,
-        &spec,
-        matches!(spec.start, protocol::capability::conversation::Start::Resume { .. }),
-        &options,
-        tap.as_ref(),
-        &output,
-        &mut recovery,
-    )
-    .await?;
+    let resume = matches!(spec.start, Start::Resume { .. });
+    let launched = launch(&bin, &spec, resume, &options, tap.as_ref(), &output, &mut recovery).await?;
+    let settings = crate::registry::launch(&spec)?;
+    let mode = settings.mode;
+    // A supervisor can panic. Leave the record for cleanup unless the run observes an exit.
+    let record = files.take_record();
     let shared = Arc::new(Shared {
         questions: options.questions.clone(),
         stdin: tokio::sync::Mutex::new(Some(launched.stdin)),
-        // Its record goes with the run's other files, which a start cancelled before there's a run removes too.
-        run: Run::new(launched.record, None, output.clone()),
+        run: Run::new(launched.record, record, output.clone(), options.gone.clone()),
         confirmed: AtomicBool::new(false),
         held_output: Mutex::new(Vec::new()),
         unconfirmed_prompts: Mutex::new(Vec::new()),
-        untaken: Mutex::new(HashMap::new()),
-        compacts: Mutex::new(AskedToCompact::default()),
+        state: Mutex::new(Conversation::new(settings)),
+        moved: watch::Sender::default(),
+        execution: Reporter::default(),
+        controls: tokio::sync::Mutex::new(()),
         waiting: Mutex::new(HashMap::new()),
         pending_controls: Mutex::new(HashMap::new()),
         tool_servers: Mutex::default(),
@@ -64,7 +62,6 @@ pub(super) async fn begin(
             &output,
         ),
     });
-    let mode = crate::registry::launch(&spec)?.mode;
     plan::start_in(mode, &shared, &mut *shared.stdin.lock().await, &output).await;
     // Until the supervisor takes over, cancelling a write to the CLI must still stop its whole group.
     launched.group.finished();

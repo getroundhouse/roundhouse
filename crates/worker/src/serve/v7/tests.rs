@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use agents_managed::AgentClis;
@@ -8,17 +8,27 @@ use protocol::worker::preflight::{
 };
 use rrpc::{Admission, Delivery, Response};
 use rrpc_jobs::{Cancellation, Job, Phase, Refusal, Report, Status};
+use tokio::sync::watch;
 
+use super::super::tests::config;
+use super::super::{Config, State};
 use super::preflight::PreflightJobs;
 
 #[cfg(unix)]
-fn fake_codex(dir: &Path, body: &str) -> AgentClis {
-    use std::os::unix::fs::PermissionsExt as _;
+fn program(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(name);
+    process::testing::write_program(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    path
+}
 
-    let script = dir.join("fake-codex");
-    std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    AgentClis::new(None, None, Some(script), None)
+#[cfg(unix)]
+fn fake_codex(dir: &Path, body: &str) -> AgentClis {
+    AgentClis::new(None, None, Some(program(dir, "fake-codex", body)), None)
+}
+
+fn jobs(dir: &Path, clis: AgentClis) -> Arc<PreflightJobs> {
+    let config = Config { clis, ..config(dir) };
+    Arc::new(PreflightJobs::new(Arc::new(State::new(config, watch::channel(None).1))))
 }
 
 fn request(agent: AgentKind) -> ModelDiscoveryRequest {
@@ -36,7 +46,7 @@ async fn finish_phase(feed: super::preflight::StatusFeed) -> Phase<ModelDiscover
     let mut last = decode_report(&initial);
     while last.phase.active() {
         let source = next.as_mut().expect("active job should follow");
-        let delivery = waiting::task::for_signal("next preflight status update", source()).await.unwrap();
+        let delivery = waiting::task::for_signal("next preflight status update", source.next()).await.unwrap();
         let Delivery::Value(bytes, _) = delivery else { panic!("unexpected delivery") };
         last = decode_report(&bytes);
     }
@@ -46,12 +56,7 @@ async fn finish_phase(feed: super::preflight::StatusFeed) -> Phase<ModelDiscover
 #[tokio::test]
 async fn unsupported_agents_and_unknown_cli_sources_are_refused_before_admission() {
     let dir = tempfile::tempdir().unwrap();
-    let jobs = Arc::new(PreflightJobs::for_test(
-        AgentClis::new(None, None, None, None),
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
+    let jobs = jobs(dir.path(), AgentClis::new(None, None, None, None));
     let job = Job::from_id([1; 16]);
     assert!(matches!(
         jobs.start_models(job, request(AgentKind::Unknown)).unwrap(),
@@ -82,12 +87,7 @@ async fn codex_preflight_runs_to_completion_and_joins_duplicate_starts() {
   esac
 done"#,
     );
-    let jobs = Arc::new(PreflightJobs::for_test(
-        clis,
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
+    let jobs = jobs(dir.path(), clis);
     let first = Job::from_id([2; 16]);
     let ModelDiscoverySubmission::Started(started) = jobs.start_models(first, request(AgentKind::Codex)).unwrap()
     else {
@@ -107,105 +107,11 @@ done"#,
 
 #[cfg(unix)]
 #[tokio::test]
-async fn antigravity_preflight_runs_to_completion_over_acp() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("fake-agy");
-    let body = r#"#!/bin/sh
-if [ "$1" = "login" ]; then
-  printf 'Signed in as dev@example.com (Google OAuth).\n'
-  exit 0
-fi
-while IFS= read -r line; do
-  case "$line" in
-    *'"method":"initialize"'*)
-      printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.1"}}}\n' ;;
-    *'"method":"session/new"'*)
-      printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-v7","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini Neon (High)"}]},"configOptions":[{"id":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"}]},{"id":"thought_level","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}\n' ;;
-    *'"method":"session/close"'*)
-      printf '{"jsonrpc":"2.0","id":3,"result":{}}\n' ;;
-  esac
-done
-"#;
-    std::fs::write(&script, body).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let clis = AgentClis::new(None, None, None, Some(script));
-    let jobs = Arc::new(PreflightJobs::for_test(
-        clis,
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
-    let job = Job::from_id([10; 16]);
-    let ModelDiscoverySubmission::Started(_) = jobs.start_models(job, request(AgentKind::Antigravity)).unwrap() else {
-        panic!("expected Started");
-    };
-    let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
-    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
-        panic!("expected catalog, got {phase:?}");
-    };
-    assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
-    assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("dev@example.com"));
-    assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
-    assert_eq!(catalog.offered.len(), 1);
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn claude_preflight_runs_to_completion_over_stream_json() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("fake-claude");
-    let body = r#"#!/bin/sh
-if [ "$1" = "auth" ]; then
-  printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"ada@example.com","orgId":"0000","subscriptionType":"max"}\n'
-  exit 0
-fi
-while IFS= read -r line; do
-  case "$line" in
-    *'"subtype":"initialize"'*)
-      printf '{"type":"control_response","response":{"subtype":"success","request_id":"roundhouse-login-initialize","response":{"account":{"apiProvider":"firstParty"},"models":[{"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","displayName":"Opus 4.6","overflow":true,"supportedEffortLevels":["low","medium","high","max"]}]}}}\n' ;;
-  esac
-done
-"#;
-    std::fs::write(&script, body).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let clis = AgentClis::new(None, Some(script), None, None);
-    let jobs = Arc::new(PreflightJobs::for_test(
-        clis,
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
-    let job = Job::from_id([12; 16]);
-    let ModelDiscoverySubmission::Started(_) = jobs.start_models(job, request(AgentKind::Claude)).unwrap() else {
-        panic!("expected Started");
-    };
-    let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
-    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
-        panic!("expected catalog, got {phase:?}");
-    };
-    assert_eq!(cli_version, None);
-    assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("ada@example.com"));
-    assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
-    assert_eq!(catalog.offered.len(), 1);
-    assert_eq!(catalog.offered[0].label, "Opus 5.5");
-}
-
-#[cfg(unix)]
-#[tokio::test]
 async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
     let clis = fake_codex(dir.path(), &agents::testing::wait_for_cancellation(&pid_file));
-    let jobs = Arc::new(PreflightJobs::for_test(
-        clis,
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
+    let jobs = jobs(dir.path(), clis);
     let job = Job::from_id([3; 16]);
     let ModelDiscoverySubmission::Started(started) = jobs.start_models(job, request(AgentKind::Codex)).unwrap() else {
         panic!("expected Started");
@@ -217,11 +123,7 @@ async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     };
     assert_eq!(joined.run(), started.run());
 
-    waiting::task::wait("fake codex to record its pid", || {
-        std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).is_some()
-    })
-    .await;
-    let pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let pid = super::super::tests::recorded_pid(&pid_file).await;
     assert!(process::group_running(pid), "fake codex process group should be running before cancel");
 
     let feed = jobs.status_feed(&job.run()).unwrap();
@@ -229,39 +131,35 @@ async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     let phase = finish_phase(feed).await;
     assert_eq!(phase, Phase::Cancelled);
     assert!(!process::group_running(pid), "CLI process group must have exited before Cancelled is confirmed");
+}
 
-    // Different logins must not coalesce onto the same discovery job.
-    let first_login = Job::from_id([6; 16]);
-    let second_login = Job::from_id([7; 16]);
-    let req_a = ModelDiscoveryRequest {
-        login: Some(AgentLogin { token: LoginToken::new("token-a") }),
-        ..request(AgentKind::Codex)
+#[cfg(unix)]
+#[tokio::test]
+async fn preflights_under_different_logins_run_apart_and_stopping_ends_both_and_refuses_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = jobs(dir.path(), fake_codex(dir.path(), "exec sleep 60"));
+    let start = |id: u8, login: &str| {
+        let login = Some(AgentLogin { token: LoginToken::new(login) });
+        let asked = ModelDiscoveryRequest { login, ..request(AgentKind::Codex) };
+        jobs.start_models(Job::from_id([id; 16]), asked).unwrap()
     };
-    let req_b = ModelDiscoveryRequest {
-        login: Some(AgentLogin { token: LoginToken::new("token-b") }),
-        ..request(AgentKind::Codex)
-    };
-    assert!(matches!(jobs.start_models(first_login, req_a).unwrap(), ModelDiscoverySubmission::Started(_)));
-    assert!(matches!(jobs.start_models(second_login, req_b).unwrap(), ModelDiscoverySubmission::Started(_)));
+
+    assert!(matches!(start(6, "token-a"), ModelDiscoverySubmission::Started(_)));
+    assert!(matches!(start(7, "token-b"), ModelDiscoverySubmission::Started(_)));
     jobs.stop_all().await;
-    assert!(matches!(
-        jobs.start_models(Job::from_id([5; 16]), request(AgentKind::Codex)).unwrap(),
-        ModelDiscoverySubmission::Stopping
-    ));
+
+    for id in [6, 7] {
+        let ended = finish_phase(jobs.status_feed(&Job::<ModelDiscovery>::from_id([id; 16]).run()).unwrap()).await;
+        assert_eq!(ended, Phase::Cancelled);
+    }
+    assert!(matches!(start(5, "token-a"), ModelDiscoverySubmission::Stopping));
 }
 
 #[cfg(unix)]
 #[tokio::test]
 async fn signed_out_ambient_preflights_settle_as_not_logged_in_for_every_agent() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = tempfile::tempdir().unwrap();
-    let write = |name: &str, body: &str| {
-        let path = dir.path().join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    };
+    let write = |name: &str, body: &str| program(dir.path(), name, body);
     let claude = write("claude-out", r#"printf '{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}\n'"#);
     let codex = write(
         "codex-out",
@@ -273,12 +171,7 @@ async fn signed_out_ambient_preflights_settle_as_not_logged_in_for_every_agent()
 done"#,
     );
     let agy = write("agy-out", r#"printf "Error: not signed in; run 'agy login'\n" >&2; exit 1"#);
-    let jobs = Arc::new(PreflightJobs::for_test(
-        AgentClis::new(None, Some(claude), Some(codex), Some(agy)),
-        dir.path().join("scratch"),
-        dir.path().join("state"),
-        crate::testing::given(),
-    ));
+    let jobs = jobs(dir.path(), AgentClis::new(None, Some(claude), Some(codex), Some(agy)));
 
     for (idx, agent) in [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity].into_iter().enumerate() {
         let job = Job::from_id([20 + u8::try_from(idx).unwrap(); 16]);

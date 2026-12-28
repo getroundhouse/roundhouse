@@ -1,6 +1,5 @@
 use protocol::client::ApiError;
 use protocol::rpc::Retry;
-use protocol::worker::AskReply;
 pub(in super::super) use protocol::worker::UPDATE_PROJECT as UPDATE;
 use serde_json::{Map, Value, json};
 
@@ -31,7 +30,7 @@ pub(in super::super) async fn update(caller: &Caller<'_>, params: &Map<String, V
     };
     let key = key_of(call_of(params).as_ref(), &caller.key);
     match apply(caller, key.as_str(), change).await {
-        Ok(_) => Called::record(json!({
+        Ok(()) => Called::record(json!({
             "message":"The person approved this script. The hub saved it and started a rebuild. Check get_project for its result."
         })),
         Err(error) => Called::error("change_failed", error.message),
@@ -39,17 +38,13 @@ pub(in super::super) async fn update(caller: &Caller<'_>, params: &Map<String, V
 }
 
 // Concurrent retries share one approval. After saving, the project revision rejects any replay.
-async fn apply(caller: &Caller<'_>, key: &str, change: UpdateProject) -> Result<AskReply, ApiError> {
+async fn apply(caller: &Caller<'_>, key: &str, change: UpdateProject) -> Result<(), ApiError> {
     let session = caller.session;
     let retry = Retry::Keyed { method: UPDATE, key, scope: None };
     let attempt = caller
         .hub
-        .worker_attempts
+        .project_writes
         .enter(Some(session.id.as_str()), retry, false, &change)?
         .ok_or_else(|| crate::error::internal("a project change needs a key"))?;
-    attempt
-        .run(async || {
-            caller.hub.update_project(&session.workspace_id, &session.id, change).await.map(AskReply::ProjectRead)
-        })
-        .await
+    attempt.run(async || caller.hub.update_project(session, caller.from, change).await.map(|_| ())).await
 }

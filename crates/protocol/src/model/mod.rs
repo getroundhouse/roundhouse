@@ -110,7 +110,7 @@ pub use references::{
     ReferenceAsk, ReferenceLabel, ReferenceRead,
 };
 pub use reply_heard::{Ending, ReplyHeard, ReplyPlace, SettledBy, SpokenThrough};
-pub use session::{AgentKind, AskingToCompact, OpenApproval, Session, SessionStatus, SwitchBlock};
+pub use session::{AgentKind, AskingToCompact, OpenApproval, Session, SessionStatus};
 pub use site::{site, web_site};
 pub use start_news::PromptDrop;
 pub use started_by::StartedBy;
@@ -123,7 +123,7 @@ pub use tool_server::{
     ToolServerUrlError, ToolSignInStatus,
 };
 pub use workload::WorkloadToken;
-pub use worktrees::{CHILDREN, ChildStatus, ChildWorktree, MadeBy, WorkName, WorkNameError};
+pub use worktrees::{ChildStatus, ChildWorktree, MadeBy};
 
 pub use crate::prompt::PromptFrom;
 
@@ -150,4 +150,4 @@ pub use pr_watch::{
     GitHubRepository, PullRequestNumber, PullRequestSelection, PullRequestWaitResult, PullRequestWatch,
     PullRequestsSnapshot, SelectionError, WaitBaseline, WaitOutcome,
 };
-pub use workspace::{ArchiveFilter, PORTS_PER_WORKSPACE, SetupStatus, Workspace, WorkspaceStatus};
+pub use workspace::{ArchiveFilter, PORTS_PER_WORKSPACE, SetupAttempt, SetupStatus, Workspace, WorkspaceStatus};

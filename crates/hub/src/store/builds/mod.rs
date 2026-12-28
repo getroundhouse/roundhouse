@@ -6,3 +6,4 @@ mod tests;
 mod build_rows;
 #[cfg(test)]
 pub(in crate::store) use build_rows::NEWEST_START;
+pub(in crate::store) use build_rows::last_agent_build_on;

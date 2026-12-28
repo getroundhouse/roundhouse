@@ -113,13 +113,9 @@ fn approval() -> Value {
 }
 
 fn queued() -> Value {
-    let mut event = super::fields::news();
-    event["properties"]["queued_prompt_id"] = text();
-    crate::hub::tools::mcp::schema::require(&mut event, &["queued_prompt_id"]);
     json!({"oneOf":[
-        event,
         object(&["queued_prompt_id","from","text"], json!({
-            "queued_prompt_id":text(), "from":sender(), "text":text(), "question_id":text(), "files":nonempty(text()), "omitted_chars":positive()
+            "queued_prompt_id":text(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
         object(&["queued_prompt_id","from","kind"], json!({
             "queued_prompt_id":text(), "from":sender(), "kind":choices(&["compaction"])

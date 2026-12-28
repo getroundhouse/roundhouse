@@ -39,7 +39,7 @@ fn a_follow_reads_back_as_itself_and_one_from_a_newer_hub_reads_as_unknown() {
         call: Some("toolu_1".into()),
         started_at_ms: 5,
         ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::LeftQueue }),
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::PullRequests(PullRequestFollow { number: 12, until: FollowUntil::Checks, watch: None }),
     };
     let json = serde_json::to_string(&follow).unwrap();

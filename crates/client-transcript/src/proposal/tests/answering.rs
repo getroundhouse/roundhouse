@@ -83,8 +83,8 @@ fn nothing_is_sent_once_its_responded_to(cx: &mut TestAppContext) {
 fn a_response_only_a_newer_hub_knows_is_drawn_as_responded() {
     let newer = responded(Response::Unknown);
 
-    let line = crate::proposal_response_line(Some(&newer), RevisionNumber::FIRST);
-    assert_eq!((line.verb, line.title.as_deref(), line.said.as_str()), ("Answered", Some("Search"), "Responded"));
+    let line = crate::rows::proposal_response_line(Some(&newer), RevisionNumber::FIRST);
+    assert_eq!((line.verb, line.title.as_deref(), line.said.as_str()), ("answered", Some("Search"), "Responded"));
 }
 
 #[test]
@@ -92,9 +92,9 @@ fn another_round_is_drawn_as_a_reply_with_a_note() {
     let round = protocol::model::Round { note: "Could the board own it?".into(), at_ms: 0 };
     let asked = responded(Response::AnotherRound(round));
 
-    let line = crate::proposal_response_line(Some(&asked), RevisionNumber::FIRST);
+    let line = crate::rows::proposal_response_line(Some(&asked), RevisionNumber::FIRST);
 
-    assert_eq!((line.verb, line.said.as_str()), ("Replied", "Another round, with a note"));
+    assert_eq!((line.verb, line.said.as_str()), ("replied to", "Another round, with a note"));
 }
 
 #[gpui_kit::test]
@@ -169,8 +169,8 @@ fn a_partial_answer_and_a_note_alone_have_different_lines_even_after_a_revision(
     proposal.revisions = vec![first.summary(), second.summary()];
     proposal.current = second;
 
-    let partial = crate::proposal_response_line(Some(&proposal), RevisionNumber::FIRST);
-    let note = crate::proposal_response_line(Some(&proposal), RevisionNumber(2));
-    assert_eq!((partial.verb, partial.said.as_str()), ("Answered", "1 of 2 questions · with a note, in revision 1"));
-    assert_eq!((note.verb, note.said.as_str()), ("Replied", "Note only, in revision 2"));
+    let partial = crate::rows::proposal_response_line(Some(&proposal), RevisionNumber::FIRST);
+    let note = crate::rows::proposal_response_line(Some(&proposal), RevisionNumber(2));
+    assert_eq!((partial.verb, partial.said.as_str()), ("answered", "1 of 2 questions · with a note, in revision 1"));
+    assert_eq!((note.verb, note.said.as_str()), ("replied to", "Note only, in revision 2"));
 }

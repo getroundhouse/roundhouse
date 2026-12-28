@@ -3,7 +3,7 @@ use std::sync::Arc;
 use diagnostics::Entry;
 use protocol::capability::account::CredentialRequests;
 use protocol::capability::{Capabilities, Claimed};
-use protocol::client::reader::{Delivery, Document};
+use protocol::client::reader::{Delivery, Document, Unconfirmed};
 use protocol::client::window::{Filter, INITIAL_ITEMS, Window};
 use protocol::event::EventBody;
 use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
@@ -48,6 +48,29 @@ fn settlements_move_only_prompts_and_replay_keeps_the_same_order_and_identity() 
     append(&store, &user_prompt("waiting"), 1);
     append(&store, &text("c", "more"), 1);
     assert_eq!(order(), [1, 2, 6, 3, 7, 5, 8, 10, 4, 9]);
+    verify_replay(&store);
+}
+
+#[test]
+fn a_prompt_nobody_answered_for_stays_where_it_was_sent_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    for body in [
+        user_prompt("first"),
+        taken(Seq::FIRST),
+        user_prompt("unanswered"),
+        text("a", "working"),
+        EventBody::PromptUnconfirmed { prompt: Seq::new(3), withdrawn: true },
+        text("b", "more"),
+    ] {
+        append(&store, &body, 1);
+    }
+
+    let doc = Document { chat: "s".into(), child: None };
+    let items = store.subscription_batch(&doc, Window::LATEST, Seq::default(), None).unwrap().items;
+
+    let shown: Vec<_> = items.iter().map(|item| (item.order.id.seq.get(), item.unconfirmed)).collect();
+    assert_eq!(shown, [(1, None), (3, Some(Unconfirmed { withdrawn: true })), (4, None), (6, None)]);
     verify_replay(&store);
 }
 

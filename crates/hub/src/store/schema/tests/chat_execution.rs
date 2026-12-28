@@ -1,10 +1,11 @@
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AccountSource, AgentKind, Rev, RunId, Seq, Title};
+use protocol::worker::sessions::{OpenedConversation, WorkerEvent};
 
 use super::super::before::BEFORE_CHAT_EXECUTION;
 use super::super::{migrate_to, open_connection};
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Initialized, Made, OneValue, SessionChange, Store, StoreError};
+use crate::store::{Made, OneValue, Schedule, Store, StoreError};
 
 fn check_composer(chat: &protocol::model::Session) {
     let choice = chat.composer.as_ref().unwrap();
@@ -55,11 +56,9 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     assert!(chat.placed_automatically);
     assert_eq!(agent_session_id, Some("native".into()));
     assert_eq!(chat.agent_opened, Some(true));
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(7), 13)));
     assert!(chat.queue_held);
     assert_eq!(chat.queued[0].prompt.text, "review");
     assert_eq!(chat.queued[0].prompt.selection.as_deref(), Some(&protocol::prompt::ModelSelection::execution(&chat)));
-    assert_eq!(chat.untaken, Some(vec![Seq::FIRST]));
     let events = store.read_events(&id, Seq::FIRST, 1, u64::MAX, false).unwrap();
     assert_eq!(events[0].seq, chat.last_seq);
     assert!(
@@ -82,29 +81,24 @@ fn opening_a_conversation_advances_the_chat_revision_but_replacing_its_private_i
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = "s".into();
-    let open = |name: &str, run, through| {
-        let body = protocol::fixtures::conversation_opened(name.into());
-        let change = SessionChange {
-            initialized: Some(Initialized { conversation: Some(name.into()) }),
-            recorded: Some((run, through)),
-            ..SessionChange::default()
-        };
-        store.append(&id, Some(run), &body, None, None, Some(change)).unwrap();
+    let open = |name: &str| {
+        let opened = Box::new(OpenedConversation { id: Some(name.into()), ..OpenedConversation::default() });
+        store.hears("s", WorkerEvent::ConversationOpened { run: RunId::new(1), opened });
     };
+    store.meets_its_worker("s");
     let before = store.get_session(&id).unwrap().session.rev;
-    open("first", RunId::new(7), 3);
+    open("first");
     let opened = store.get_session(&id).unwrap().session;
     assert_eq!(opened.agent_opened, Some(true));
     assert!(opened.rev > before);
     let hub_rev = store.current_rev().unwrap();
 
-    open("new", RunId::new(8), 9);
+    open("new");
 
     let after = store.get_session(&id).unwrap();
     assert_eq!(after.session.rev, opened.rev);
     assert_eq!(store.current_rev().unwrap(), hub_rev);
     assert_eq!(after.agent_session_id, Some("new".into()));
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(8), 9)));
 }
 
 #[test]
@@ -145,7 +139,8 @@ fn a_failed_rename_rolls_back_the_execution_change_and_its_revision() {
     let change = Settings { effort: Some(Effort::Medium), ..Settings::default() };
     let title = Title::from_first_line("Review").unwrap();
 
-    assert!(matches!(store.set_session_settings(&id, &change, Some(&title)), Err(StoreError::Database(_))));
+    let renamed = store.configure(&mut Schedule::new(id.clone()), &change, Some(&title));
+    assert!(matches!(renamed, Err(StoreError::Database(_))));
 
     assert_eq!(store.get_session(&id).unwrap().session, before);
 }

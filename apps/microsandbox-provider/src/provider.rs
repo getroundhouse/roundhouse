@@ -243,9 +243,8 @@ impl Provider for Microsandbox {
         &self,
         instance_id: &InstanceId,
         workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
-        let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
         self.msb_is_here().await?;
         let sandbox = self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
         let target = guest_target();

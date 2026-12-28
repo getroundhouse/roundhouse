@@ -1,18 +1,15 @@
-use std::sync::Arc;
-
 use protocol::fixtures;
 use protocol::model::{Branches, Head, Level, Observation, Observed, WorkspaceId};
-use protocol::worker::WorkerFrame;
 use rusqlite::Connection;
 
 use crate::hub::Hub;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey, WorkspaceBranches};
-use crate::hub::tests::{hub_in_again, hub_with_worktree, taking_worker};
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
+use crate::hub::tests::{hub_in_again, hub_with_worktree};
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::store::tests::another_workspace;
 use crate::store::{BEFORE_BRANCHES_OBSERVED, now_ms};
-use crate::worker_link::WorkerLink;
 
 fn on(name: &str) -> Branches {
     Branches { head: Head::Branch { name: name.into() }, had: Vec::new() }
@@ -26,30 +23,35 @@ async fn listed(hub: &Hub) -> Option<Observed<Branches>> {
     })
 }
 
-async fn gone(hub: &Hub, link: &Arc<WorkerLink>) {
-    let workspace = hub.workspace(&"w".into()).await.unwrap();
-    let provider = hub.provider(&workspace.provider).unwrap();
-    hub.worker_gone(&"w".into(), link, provider.as_ref(), &workspace.instance_id).await;
-}
-
 #[tokio::test]
 async fn branches_are_current_while_the_worker_watches_and_as_of_when_it_went() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let (link, _) = taking_worker(&hub);
-    let ready = hub.ready_workspace(&"w".into()).await.unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let id = WorkspaceId::from("w");
+    hub.ensure_worker(&id).await.unwrap();
+    let worker = asked.worker(&id);
+    worker.set_branches(on("aspen"));
+    waiting::task::wait_ok_async(|| async {
+        match listed(&hub).await {
+            Some(Observed::Current { value }) if value == on("aspen") => Ok(()),
+            other => Err(format!("waiting for current branches, saw {other:?}")),
+        }
+    })
+    .await;
 
-    hub.watch_branches(&ready, &link).await;
-    hub.branches_frame(&"w".into(), &link, WorkerFrame::Branches { branches: on("aspen") }).await;
-    let watched = listed(&hub).await;
     let before = now_ms();
-    gone(&hub, &link).await;
-    let after_it = listed(&hub).await;
+    worker.hang_up();
 
-    assert_eq!(watched, Some(Observed::Current { value: on("aspen") }));
-    let Some(Observed::AsOf { value, as_of_ms }) = after_it else { panic!("{after_it:?}") };
+    let (value, as_of_ms) = waiting::task::wait_ok_async(|| async {
+        match listed(&hub).await {
+            Some(Observed::AsOf { value, as_of_ms }) => Ok((value, as_of_ms)),
+            other => Err(format!("waiting for the watch to end, saw {other:?}")),
+        }
+    })
+    .await;
     assert_eq!(value, on("aspen"));
-    assert!(as_of_ms >= before, "as of when the worker went, not of the read");
+    assert!(as_of_ms >= before, "as of when the worker went");
+    hub.stop().await;
 }
 
 #[tokio::test]
@@ -103,16 +105,16 @@ async fn branches_are_forgotten_as_the_workspace_is_removed_and_with_what_the_da
     let hub = hub_with_worktree(dir.path());
     another_workspace(&hub.store, "gone");
     for id in ["c", "d"] {
-        hub.store.insert_child(&fixtures::child_worktree(id), &id.into()).unwrap();
+        hub.store.insert_child(&fixtures::child_worktree(id));
     }
     let child = |workspace_id: &str, id: &str| ChildWorktreeKey { workspace_id: workspace_id.into(), id: id.into() };
     hub.branches_known(&"w".into(), on("aspen")).await;
-    hub.child_branches_known(&"w".into(), "c".into(), on("alder/x")).await;
+    hub.observation_read::<ChildWorktreeBranches>(child("w", "c"), on("alder/x"), now_ms()).await.result().unwrap();
 
     hub.worktree_observations_gone(&"w".into()).await;
     let archiving = (hub.branches_of(&"w".into()), hub.observations.keeps::<ChildWorktreeBranches>(&child("w", "c")));
     hub.branches_known(&"gone".into(), on("birch")).await;
-    hub.child_branches_known(&"gone".into(), "d".into(), on("birch/x")).await;
+    hub.observation_read::<ChildWorktreeBranches>(child("gone", "d"), on("birch/x"), now_ms()).await.result().unwrap();
     hub.workspace_observations_gone(&"w".into()).await;
     let removing = hub.observations.keeps::<ChildWorktreeBranches>(&child("w", "c"));
     hub.observations_written().await;

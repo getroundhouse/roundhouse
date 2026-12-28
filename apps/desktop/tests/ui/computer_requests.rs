@@ -5,17 +5,18 @@
 use desktop::computer_access;
 use gpui_kit::{ElementId, ScrollDelta, TestAppContext, point, px};
 use process::testing::WholeEnvironment;
-use protocol::fixtures::mcp::{body, said};
+use protocol::capability::approvals::Asks;
+use protocol::computer::Asked;
+use protocol::event::EventBody;
 use protocol::mcp::Called;
 use protocol::model::{Seq, SessionStatus};
-use protocol::worker::ForwardMcp;
-use serde_json::{Value, json};
+use serde_json::json;
+use test_hub::TestHub;
 use test_hub::events::{mcp, mcp_said};
-use test_hub::{AgentTurn, TestHub};
 
 use crate::hub_switching::save_hubs;
 use crate::settings::open_settings;
-use crate::support::{Ui, direct_source, direct_source_as, scripted_workspace};
+use crate::support::{Ui, call_in_chat, direct_source, direct_source_as, scripted_workspace};
 
 const RUN: &str = "run_on_computer";
 
@@ -55,29 +56,14 @@ fn allow_the_hub(ui: &mut Ui<'_>) {
     ui.press("escape");
 }
 
-async fn call(turn: &mut AgentTurn, tool: &str, args: Value) -> Value {
-    let (id, result) = forward(turn, tool, args).await;
-    turn.event(mcp_said(&id, result["content"][0]["text"].as_str().unwrap(), result["isError"] == true));
-    result["structuredContent"].clone()
-}
-
-async fn forward(turn: &mut AgentTurn, tool: &str, args: Value) -> (String, Value) {
-    let id = turn.next_id("toolu");
-    turn.event(mcp(&turn.next_id("msg"), &id, "roundhouse", tool, args.clone()));
-    let body = String::from_utf8(body("tools/call", &json!({ "name": tool, "arguments": args }))).unwrap();
-    let ask = ForwardMcp { question_run: None, key: id.clone().into(), headers: said(), body };
-    let result = turn.ask_hub(ask).await.unwrap().body.unwrap()["result"].clone();
-    (id, result)
-}
-
 /// Has the agent find the one computer there is and run `commands` on it, one after another.
 fn run(hub: &TestHub, ui: &mut Ui<'_>, commands: &'static [&'static str]) {
     hub.queue_turn(move |mut turn| async move {
-        let listed = call(&mut turn, "list_computers", json!({})).await;
+        let listed = call_in_chat(&turn, "list_computers", json!({})).await.unwrap();
         let computer = listed["computers"][0]["id"].clone();
         for command in commands {
             let input = json!({ "computer": computer, "command": command, "reason": "To check it works" });
-            call(&mut turn, RUN, input).await;
+            let _ = call_in_chat(&turn, RUN, input).await;
         }
         turn.say("done");
     });
@@ -93,6 +79,14 @@ fn asked(ui: &mut Ui<'_>) -> Seq {
     seq
 }
 
+fn command(ui: &Ui<'_>, seq: Seq) -> String {
+    let event = ui.events().into_iter().find(|event| event.seq == seq).unwrap();
+    let EventBody::ApprovalRequested { request, .. } = event.body else { panic!("expected an approval") };
+    let Asks::Computer { request } = request.asks else { panic!("expected a computer request") };
+    let Asked::Run { command, .. } = request.asked else { panic!("expected a command") };
+    command
+}
+
 fn button(name: &'static str, seq: Seq) -> ElementId {
     ElementId::NamedInteger(name.into(), seq.get())
 }
@@ -106,16 +100,19 @@ fn line_of(ui: &mut Ui<'_>, start: &str) -> Option<ElementId> {
 
 #[gpui_kit::test]
 fn run_once_allows_only_the_command_shown(cx: &mut TestAppContext) {
+    const COMMANDS: &[&str] = &["touch first; echo Xcode 26.1", "touch second"];
     let desk = Desk::new(cx);
     let (hub, mut ui) = scripted_workspace(cx);
     allow_the_hub(&mut ui);
 
-    run(&hub, &mut ui, &["touch first; echo Xcode 26.1", "touch second"]);
+    run(&hub, &mut ui, COMMANDS);
     let first = asked(&mut ui);
+    assert_eq!(command(&ui, first), COMMANDS[0]);
     assert!(!desk.has("first"), "nothing runs before it's answered");
     ui.wait("the chat to need its person", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.click(button("run", first));
     let second = asked(&mut ui);
+    assert_eq!(command(&ui, second), COMMANDS[1]);
     ui.click(button("deny", second));
     ui.wait_for_the_turn();
 
@@ -159,10 +156,12 @@ fn another_client_can_revoke_access_even_if_the_first_reply_was_lost(
     let (hub, mut receiver) = scripted_workspace(cx);
     allow_the_hub(&mut receiver);
     hub.queue_turn(|mut turn| async move {
-        let listed = call(&mut turn, "list_computers", json!({})).await;
+        let listed = call_in_chat(&turn, "list_computers", json!({})).await.unwrap();
         let computer = &listed["computers"][0]["id"];
         let input = json!({ "computer": computer, "command": "touch first", "reason": "Check access" });
-        let (id, _) = forward(&mut turn, RUN, input).await;
+        let id = turn.next_id("toolu");
+        turn.event(mcp(&turn.next_id("msg"), &id, "roundhouse", RUN, input.clone()));
+        turn.call_tool_as(&id, RUN, input).await.unwrap();
         let lost = Called::error("unconfirmed", "A change may have succeeded.");
         turn.event(mcp_said(&id, &lost.text, lost.is_error));
         turn.say("done");
@@ -217,7 +216,7 @@ fn listed(hub: &TestHub, ui: &mut Ui<'_>) -> usize {
     hub.queue_turn(move |mut turn| {
         let told = told.clone();
         async move {
-            let answer = call(&mut turn, "list_computers", json!({})).await;
+            let answer = call_in_chat(&turn, "list_computers", json!({})).await.unwrap();
             told.send(answer["computers"].as_array().unwrap().len()).unwrap();
             turn.say("done");
         }

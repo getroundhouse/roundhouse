@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use process::Environment;
 use protocol::model::{AgentLogin, LoginToken};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// The worker adds the run before asking its hub to check or replace access.
 #[derive(Debug)]
@@ -40,18 +40,19 @@ pub struct AgentOptions {
     /// `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,
     pub renewal: Option<mpsc::Sender<RenewLogin>>,
-    /// Only a resume that can't find its saved conversation needs to ask the hub.
-    pub history: Option<crate::HistoryRequest>,
     /// Goes on the CLI last as it starts.
     pub environment: Environment,
     /// The part of `environment` that the agent's commands must have too, which a CLI that filters what its commands
     /// inherit, as Codex can, gives them anyway. Empty where nothing is required.
     pub required_environment: Vec<(String, String)>,
     pub drain_grace: DrainGrace,
+    /// Set as [`AgentProcess::is_gone`](crate::AgentProcess::is_gone) turns true, which can be before the start has
+    /// returned. It says nothing of whether the output has all been read. Two runs can't share one.
+    pub gone: watch::Sender<bool>,
 }
 
-/// How long an exited CLI's output is read before its run ends without the rest, since something it started can hold
-/// its output open for good.
+/// How long an exited CLI's stdout and stderr are read, both at once, before its run ends without the rest, since
+/// something it started can hold them open for good.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrainGrace(pub Duration);
 

@@ -54,9 +54,9 @@ fn a_page_lists_the_files_after_the_one_it_follows_and_how_many_are_left_after_i
     let paths = |page: &ChangedFilesPage| page.files.iter().map(ChangedFile::at).collect::<Vec<_>>();
     let at = |untracked, path: &str| ChangedFileAt { untracked, path: path.into() };
 
-    let first = ChangedFilesPage::after("c1".into(), files(), &at(false, "a.rs"), 2);
-    let gone_from = ChangedFilesPage::after("c1".into(), files(), &at(false, "b.rs"), 2);
-    let last = ChangedFilesPage::after("c1".into(), files(), &at(true, "a.rs"), 2);
+    let first = ChangedFilesPage::after("c1".into(), files(), &at(false, "a.rs"), 1, 2);
+    let gone_from = ChangedFilesPage::after("c1".into(), files(), &at(false, "b.rs"), 1, 2);
+    let last = ChangedFilesPage::after("c1".into(), files(), &at(true, "a.rs"), 1, 2);
 
     assert_eq!((paths(&first), first.left_out), (vec![at(false, "c.rs"), at(true, "a.rs")], 2));
     assert_eq!(
@@ -66,7 +66,7 @@ fn a_page_lists_the_files_after_the_one_it_follows_and_how_many_are_left_after_i
     );
     assert_eq!((paths(&last), last.left_out), (vec![at(true, "b.rs"), at(true, "d.rs")], 0));
     let summary = ChangeSummary::listing_at_most("c1".into(), files(), 2);
-    let rest = ChangedFilesPage::after("c1".into(), files(), &summary.files[1].at(), 2);
+    let rest = ChangedFilesPage::after("c1".into(), files(), &summary.files[1].at(), 1, 2);
     assert_eq!((paths(&rest), rest.left_out), (vec![at(true, "a.rs"), at(true, "b.rs")], 1), "on from the summary");
 }
 
@@ -81,7 +81,7 @@ fn a_page_can_resume_among_files_whose_names_look_the_same_after_decoding() {
         })
         .collect();
     let cursor = files[0].at();
-    let page = ChangedFilesPage::after_occurrence("base".into(), files, &cursor, MOST_FILES_LISTED, MOST_FILES_LISTED);
+    let page = ChangedFilesPage::after("base".into(), files, &cursor, MOST_FILES_LISTED, MOST_FILES_LISTED);
     assert_eq!(page.files.len(), 2);
     assert_eq!(page.files[0].lines.unwrap().added, 5000);
     assert_eq!(page.left_out, 0);

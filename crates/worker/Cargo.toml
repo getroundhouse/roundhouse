@@ -10,6 +10,7 @@ license.workspace = true
 testing = ["protocol/testing"]
 
 [dependencies]
+worker-session.workspace = true
 rrpc.workspace = true
 rrpc-iroh.workspace = true
 rrpc-jobs.workspace = true
@@ -19,7 +20,6 @@ process = { workspace = true, features = ["async-child"] }
 parking_lot.workspace = true
 private-files.workspace = true
 connection-iroh.workspace = true
-connection-rpc.workspace = true
 protocol = { workspace = true, features = ["markdown"] }
 agents.workspace = true
 agents-managed.workspace = true
@@ -49,6 +49,8 @@ usvg.workspace = true
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
+test-worker.workspace = true
+worker-session = { workspace = true, features = ["testing"] }
 agents = { workspace = true, features = ["testing"] }
 anyhow.workspace = true
 computer-helper-standin = { workspace = true, features = ["testing"] }

@@ -62,6 +62,8 @@ enum Request {
         #[serde(default)]
         force: bool,
     },
+    ArchiveSelfAfterTurn {},
+    CancelSelfArchive {},
     RestoreWorkspace {
         workspace: String,
     },
@@ -88,7 +90,8 @@ impl Control {
             Ok(Saved::Session(id)) => Called::record(json!({"chat":Link::Session(id).to_string()})),
             Ok(Saved::Workspace(id)) => Called::record(json!({"workspace":Link::Workspace(id).to_string()})),
             Ok(Saved::ArchiveAfterTurn(id)) => {
-                let text = "This workspace will be archived automatically when you finish this turn.";
+                let text = "Roundhouse will try to archive this workspace when you finish this turn successfully. \
+                            If plans change, call cancel_self_archive before the turn ends.";
                 let record = json!({"workspace":Link::Workspace(id).to_string(), "after_turn":text});
                 Called { text: text.to_owned(), ..Called::record(record) }
             }
@@ -120,7 +123,9 @@ impl Request {
                 let renamed = op.run(hub.workspace_rename(target.id().clone(), &title)).await?;
                 Ok(Saved::Workspace(renamed.id))
             }
-            Self::ArchiveWorkspace { workspace, force } => archive(caller, op, workspace_id(&workspace)?, force).await,
+            Self::ArchiveWorkspace { workspace, force } => archive(caller, op, &workspace, force).await,
+            Self::ArchiveSelfAfterTurn {} => hub.request_archive(caller.session, op).await,
+            Self::CancelSelfArchive {} => hub.cancel_archive_request(caller.session, op).await,
             Self::RestoreWorkspace { workspace } => restore(caller, op, &workspace).await,
             Self::ReopenChat { chat } => {
                 let id = messages::chat_link(&chat)?;
@@ -132,17 +137,14 @@ impl Request {
             }
             Self::CloseChat { chat } => {
                 let id = open_chat(caller, &chat).await?.id;
-                match op.run(hub.session_close(id.clone())).await {
-                    Ok(_) => Ok(Saved::Session(id)),
-                    // Stopping the agent can fail after the close has committed.
-                    Err(e) => hub.recorded(op).await?.ok_or(e),
-                }
+                op.run(hub.session_close(id.clone())).await?;
+                Ok(Saved::Session(id))
             }
             Self::StopChat { chat } => {
                 let id = open_chat(caller, &chat).await?.id;
-                let live = hub.live_session(&id).await?;
                 let by = StoppedBy::Chat { session: caller.session.id.clone() };
-                external(hub, op, Saved::Session(id), live.cancel(by)).await
+                op.run(hub.stop_chat(id.clone(), by)).await?;
+                Ok(Saved::Session(id))
             }
             Self::ChangeChat { chat, title, model, effort, mode } => {
                 let target = open_chat(caller, &chat).await?;
@@ -154,7 +156,8 @@ impl Request {
                 } else {
                     let title = title.as_deref().map(Title::typed).transpose()?;
                     let settings = settings(hub, &target, model, effort, mode)?;
-                    op.run(hub.live_session(&target.id).await?.configure(settings, title)).await?;
+                    let owner = hub.scheduled_session(&target.id).await?;
+                    op.run(hub.configure_chat(&owner, settings, title)).await?;
                 }
                 Ok(Saved::Session(target.id))
             }
@@ -191,14 +194,11 @@ async fn restore(caller: &Caller<'_>, op: Operation, link: &str) -> Result<Saved
     external(hub, op, Saved::Workspace(target.id.clone()), Box::pin(hub.workspace_restore(target.id))).await
 }
 
-async fn archive(caller: &Caller<'_>, op: Operation, id: WorkspaceId, force: bool) -> Result<Saved, ApiError> {
+async fn archive(caller: &Caller<'_>, op: Operation, link: &str, force: bool) -> Result<Saved, ApiError> {
     let hub = caller.hub;
-    let own = &caller.session.workspace_id;
-    if &id == own {
-        if force {
-            return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace to use force"));
-        }
-        return hub.request_archive(caller.session, op).await;
+    let id = workspace_id(link)?;
+    if id == caller.session.workspace_id {
+        return Err(ApiError::new(ErrorCode::Conflict, "use archive_self_after_turn to archive your own workspace"));
     }
     ReadyWorkspace::new(hub.target_workspace(&id).await?)?;
     external(hub, op, Saved::Workspace(id.clone()), Box::pin(hub.workspace_archive(id, force))).await

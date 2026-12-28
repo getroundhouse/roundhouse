@@ -301,24 +301,3 @@ fn an_older_reader_still_sees_the_task_end_when_the_worker_names_the_call_and_ou
     let Earlier::TaskChanged { task, change } = serde_json::from_str(&json).unwrap();
     assert_eq!((task.as_str(), change), ("t1", TaskChange::Ended));
 }
-
-#[test]
-fn the_hub_reads_a_task_ending_from_either_worker() {
-    use protocol::worker::WorkerFrame;
-
-    let mut frame = serde_json::json!({
-        "frame":"agent_event", "session_id":"s", "run":1,
-        "body":{"type":"task_changed","task":"t","change":"ended"}
-    });
-    for expected in [None, Some(TaskOutcome::Stopped)] {
-        let received: WorkerFrame = serde_json::from_value(frame.clone()).unwrap();
-        let WorkerFrame::AgentEvent { body: EventBody::TaskChanged { call, outcome, .. }, .. } = &received else {
-            panic!()
-        };
-        assert_eq!(*outcome, expected);
-        assert_eq!(*call, expected.map(|_| "c".into()));
-        assert_eq!(serde_json::to_value(received).unwrap(), frame);
-        frame["body"]["call"] = serde_json::json!("c");
-        frame["body"]["outcome"] = serde_json::json!("stopped");
-    }
-}

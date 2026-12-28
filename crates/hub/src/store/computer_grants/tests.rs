@@ -88,11 +88,14 @@ fn closing_a_chat_ends_its_permissions_and_a_late_answer_cant_give_it_one() {
     let store = store_with_session(dir.path());
     allow(&store, "chat", laptop("a"));
 
-    store.set_session_closed(&"s".into(), Some(5)).unwrap();
+    let mut chat = crate::store::Schedule::new("s".into());
+    let changes = store.grant_changes();
+    store.change_closed(&mut chat, true, false).unwrap();
+    assert!(changes.has_changed().unwrap());
 
     assert!(ids(&store).is_empty());
     assert!(!allow(&store, "late", laptop("a")));
-    store.set_session_closed(&"s".into(), None).unwrap();
+    store.change_closed(&mut chat, false, false).unwrap();
     assert!(ids(&store).is_empty(), "opening it again brings none back");
 }
 

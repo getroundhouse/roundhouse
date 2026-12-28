@@ -211,7 +211,7 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     let follow = Follow {
         session_id: showing.clone(),
         workspace_id: workspace.clone(),
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         ..pull_request_wait("f")
     };
     hub.add_wait(&follow);
@@ -256,7 +256,6 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     assert_eq!(asked.count("session_close"), 1, "only the chat that was working");
 }
 
-/// Its turn is over, and stopping a turn wouldn't reach that work.
 #[gpui_kit::test]
 fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_meanwhile_asks(
     cx: &mut TestAppContext,
@@ -269,6 +268,11 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
 
     ui.wait("its line", |ui| ui.has(line.clone()));
     assert!(ui.has("send") && !ui.has("stop"), "it takes a prompt");
+    ui.press("secondary-.");
+    let drain = ui.view().hub().drain_commands().unwrap();
+    let mut finished = ui.cx.read(desktop::app_tasks).unwrap().submit(drain);
+    ui.wait("commands after the shortcut", |_| finished.try_recv().is_ok());
+    assert_eq!(hub.asked().count("ChatViews.stop"), 0, "between turns");
     ui.close_from_tab(&chat);
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("close-chat-keep");

@@ -56,7 +56,7 @@ impl Example {
         let link = accept(self.hub(), &listener).await.unwrap();
         next(&mut worker.connected).await;
         let tools = worker.tools.clone();
-        self.hub().seed_worker_v7_run(&self.chat, &link, RUN).await.unwrap();
+        self.test.runs_over(&link, &self.chat, RUN).await;
         (worker, listener, link, tools)
     }
 
@@ -110,10 +110,10 @@ fn each_computer_call_needs_the_launch_token_its_run_and_the_current_setting() {
         let (error, answer) = open(&tools, &token).await;
         assert!(!error && answer.contains("Opened Notes"), "{answer}");
         let newer = RunId::new(42);
-        e.hub().seed_worker_v7_run(&e.chat, &link, newer).await.unwrap();
+        e.test.runs_over(&link, &e.chat, newer).await;
         let (error, answer) = call(&tools, &token, "open_app", json!({"app":"Notes", "run":42})).await;
         assert!(error && answer.contains("couldn't confirm this chat's run"), "{answer}");
-        e.hub().seed_worker_v7_run(&e.chat, &link, RUN).await.unwrap();
+        e.test.runs_over(&link, &e.chat, RUN).await;
         assert_eq!(windows(&tools, &token).await, 1);
         let outcome = tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, false)).await.unwrap();
         assert_eq!(outcome.unwrap(), SetOutcome::Applied);
@@ -171,7 +171,7 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
         let outcome = tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, true)).await.unwrap();
         assert_eq!(outcome.unwrap(), SetOutcome::Applied);
         let run = RunId::new(42);
-        e.hub().seed_worker_v7_run(&e.chat, &link, run).await.unwrap();
+        e.test.runs_over(&link, &e.chat, run).await;
         let mut replacement = None;
         let (_, body) = tools
             .post(&old, "open_app", json!({"app":"Notes"}), || {
@@ -219,7 +219,7 @@ fn a_disconnect_before_a_permission_reply_leaves_the_helper_and_only_a_new_call_
         // Reconnecting precedes the hub associating this run with the new link.
         let (error, answer) = open(&tools, &token).await;
         assert!(error && answer.contains("couldn't confirm this chat's run"), "{answer}");
-        e.hub().seed_worker_v7_run(&e.chat, &again, RUN).await.unwrap();
+        e.test.runs_over(&again, &e.chat, RUN).await;
         assert_eq!(windows(&tools, &token).await, 1);
         listener.close().await;
         finish(again, worker, moved).await;
@@ -273,7 +273,7 @@ fn losing_the_link_drops_an_action_waiting_behind_one_already_sent() {
         drop(link);
         let current = accept(e.hub(), &listener).await.unwrap();
         next(&mut worker.connected).await;
-        e.hub().seed_worker_v7_run(&e.chat, &current, RUN).await.unwrap();
+        e.test.runs_over(&current, &e.chat, RUN).await;
         std::fs::write(dir.join("answer"), "").unwrap();
         let (error, answer) = second.await;
         assert!(error && answer.contains("withdrawn before it reached the helper"), "{answer}");

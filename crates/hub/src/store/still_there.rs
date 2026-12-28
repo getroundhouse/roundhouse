@@ -1,17 +1,17 @@
 //! Asked as a change to what goes with a record takes its revision, so what the hub keeps in memory of a record that's
 //! gone is never kept.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepositoryId, Rev, SessionId, WorkspaceId,
-    WorkspaceStatus,
+    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepositoryId, Rev, RunId, SessionId,
+    WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use super::database::{bump, lock};
-use super::{OneValue, Store, StoreError, text_of};
+use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, text_of};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Record {
@@ -51,6 +51,7 @@ pub(crate) struct RecordsThere {
     worktrees: HashSet<WorkspaceId>,
     child_worktrees: HashSet<ChildWorktreeId>,
     sessions: HashSet<SessionId>,
+    pub(crate) runs: HashMap<SessionId, RunId>,
     /// Those that haven't ended.
     follows: HashSet<FollowId>,
     accounts: HashSet<AccountId>,
@@ -79,11 +80,19 @@ impl Store {
     pub(crate) fn records_there(&self) -> Result<RecordsThere, StoreError> {
         let conn = lock(&self.reader);
         let archived = text_of(&WorkspaceStatus::Archived);
+        columns! { struct Run { session_id, id = "json_extract(execution, '$.run.id')" } }
+        let c = Run::at(0);
+        let runs =
+            format!("SELECT {} FROM scheduled_sessions WHERE json_extract(execution, '$.run') IS NOT NULL", Run::LIST);
         Ok(RecordsThere {
             workspaces: ids(&conn, "SELECT id FROM workspaces", [])?,
             worktrees: ids(&conn, "SELECT id FROM workspaces WHERE status != ?", [archived])?,
             child_worktrees: ids(&conn, "SELECT id FROM child_worktrees", [])?,
             sessions: ids(&conn, "SELECT id FROM chats", [])?,
+            runs: conn
+                .prepare(&runs)?
+                .query_map([], |row| Ok((SessionId::from(row.at::<String>(c.session_id)?), RunId::new(row.at(c.id)?))))?
+                .collect::<rusqlite::Result<_>>()?,
             follows: ids(&conn, "SELECT id FROM follows WHERE ended_at_ms IS NULL", [])?,
             accounts: ids(&conn, "SELECT id FROM accounts", [])?,
             repositories: ids(&conn, "SELECT id FROM repositories", [])?,

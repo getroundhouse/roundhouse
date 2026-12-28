@@ -23,12 +23,12 @@ impl Store {
         authorize: impl FnOnce() -> rrpc::Result<()>,
         change: Preference,
     ) -> Result<rrpc::Result<Preferences>, StoreError> {
-        self.lasting_until(deadline, authorize, |tx| update(tx, change))
+        self.transaction_until(deadline, authorize, |tx| update(tx, change))
     }
 
     #[cfg(test)]
     pub(crate) fn seed_switch(&self, setting: Switch, on: bool) -> Result<HubSettings, StoreError> {
-        Ok(self.lasting_checked(|tx| update(tx, Preference::Switch(setting, on)))?.settings)
+        Ok(self.transaction(|tx| update(tx, Preference::Switch(setting, on)))?.settings)
     }
 }
 

@@ -4,8 +4,8 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::new_workspace::UnsentPrompt;
 use protocol::client::{
-    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, agent, attachments, log,
-    new_workspace, workspaces,
+    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, attachments, log, new_workspace,
+    workspaces,
 };
 use protocol::event::SessionEvent;
 use protocol::fixtures;
@@ -199,11 +199,7 @@ fn every_reply_about_a_sessions_log_keeps_its_form() {
 }
 
 #[test]
-fn every_reply_about_a_prompt_or_a_file_keeps_its_form() {
-    answered(
-        ClientResponse::PromptRecorded(agent::PromptRecorded { seq: Seq::new(3), duplicate: false }),
-        r#"{"result":"prompt_recorded","seq":3,"duplicate":false}"#,
-    );
+fn every_reply_about_a_file_keeps_its_form() {
     let added = Attachment { id: "a1".into(), name: "build.log".into(), media_type: MediaType::Text, size_bytes: 2 };
     answered(
         ClientResponse::Attachment(added),

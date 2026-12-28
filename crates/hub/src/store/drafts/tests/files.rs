@@ -1,11 +1,12 @@
 use protocol::attachment::{Attachment, MAX_PER_PROMPT, MediaType};
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, Draft, DraftToKeep, QueuedPrompt};
+use protocol::model::{AttachmentId, Draft, DraftToKeep, StoppedBy};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::id;
+use crate::scheduling::{Refusal, SessionControl, Submission, Timing};
 use crate::store::tests::store_with_session;
-use crate::store::{AddedBy, Queued};
+use crate::store::{AddedBy, Schedule, StoreError};
 
 fn log_file(id: &str, name: &str) -> Attachment {
     Attachment { id: AttachmentId::from(id), name: name.to_string(), media_type: MediaType::Text, size_bytes: 3 }
@@ -73,26 +74,17 @@ fn prompt_carrying(file: &str) -> EventBody {
 }
 
 #[test]
-fn a_file_the_draft_a_queued_prompt_or_a_sent_one_names_is_kept() {
+fn a_file_the_draft_or_a_sent_prompt_names_is_kept() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    add_files(&store, &["drafted", "queued", "sent", "placed"]);
+    add_files(&store, &["drafted", "sent", "placed"]);
     store.set_draft(&id(), &with_files(&[log_file("drafted", "build.log")]), None).unwrap();
-    let waiting = QueuedPrompt {
-        intent: None,
-        client_msg_id: "q".into(),
-        prompt: Prompt::carrying("", vec![log_file("queued", "build.log")]),
-        from: PromptFrom::Person,
-        compaction: None,
-    };
-    assert!(matches!(store.queue_prompt(&id(), &waiting).unwrap(), Queued::Done(_)));
-    store.append(&id(), None, &prompt_carrying("sent"), None, None, None).unwrap();
+    store.append(&id(), None, &prompt_carrying("sent")).unwrap();
     store.set_attachment_placed_at(&id(), &"placed".into(), ".context/attachments/build.log").unwrap();
 
-    let let_go =
-        ["drafted", "queued", "sent", "placed"].map(|file| store.let_go_of_attachment(&id(), &file.into()).unwrap());
+    let let_go = ["drafted", "sent", "placed"].map(|file| store.let_go_of_attachment(&id(), &file.into()).unwrap());
 
-    assert_eq!(let_go, [false; 4]);
+    assert_eq!(let_go, [false; 3]);
     assert!(store.attachment(&id(), &"sent".into()).unwrap().is_some());
 }
 
@@ -108,22 +100,43 @@ fn an_image_from_the_agent_is_never_let_go_of() {
 }
 
 #[test]
-fn closing_a_session_takes_its_draft_and_lets_go_of_the_files_only_the_draft_named() {
+fn closing_a_chat_takes_its_draft_and_lets_go_of_the_files_only_the_draft_named() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    add_files(&store, &["drafted", "also sent"]);
-    store
-        .set_draft(&id(), &with_files(&[log_file("drafted", "build.log"), log_file("also sent", "build.log")]), None)
-        .unwrap();
-    store.append(&id(), None, &prompt_carrying("also sent"), None, None, None).unwrap();
+    add_files(&store, &["drafted", "sent", "queued"]);
+    let files = ["drafted", "sent", "queued"].map(|file| log_file(file, "build.log"));
+    store.set_draft(&id(), &with_files(&files), None).unwrap();
+    store.append(&id(), None, &prompt_carrying("sent")).unwrap();
+    let prompt = Prompt::carrying("check this", vec!["queued".into()]);
+    store.sends("s", &Submission::new("q".into(), prompt, PromptFrom::Person, Timing::Later));
 
-    let (let_go_of, _) = store.set_session_closed(&id(), Some(1)).unwrap();
+    let closed = store.closes("s", true);
 
-    assert_eq!(let_go_of, [AttachmentId::from("drafted")]);
-    assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default());
-    assert!(store.attachment(&id(), &"also sent".into()).unwrap().is_some());
+    assert_eq!(closed.told.files.chats, [(id(), vec!["drafted".into()])]);
+    let kept = ["drafted", "sent", "queued"].map(|file| store.attachment(&id(), &file.into()).unwrap().is_some());
+    assert_eq!(kept, [false, true, true]);
     let typed_late = store.set_draft(&id(), &DraftToKeep::new("typed as it closed"), None).unwrap();
-    assert!(!typed_late.changed, "a closed session keeps none");
-    assert_eq!(store.set_session_closed(&id(), None).unwrap().0, [], "and none comes back as it opens again");
-    assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default());
+    assert!(!typed_late.changed, "a closed chat keeps none");
+    store.closes("s", false);
+    assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default(), "none comes back as it opens again");
+}
+
+#[test]
+fn a_scheduled_prompt_that_lost_a_file_before_submission_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    store.stop_session(&mut Schedule::new(id()), StoppedBy::Person, false).unwrap();
+    let file = log_file("gone", "build.log");
+    store.add_attachment(&id(), &file, AddedBy::Client).unwrap();
+    assert!(store.let_go_of_attachment(&id(), &file.id).unwrap());
+
+    for timing in [Timing::Now, Timing::Later] {
+        let prompt = Prompt::carrying("check this", vec![file.id.clone()]);
+        let submission = Submission::new("q".into(), prompt, PromptFrom::Person, timing);
+        let refused = store.submit_prompt(&mut Schedule::new(id()), &submission);
+        assert!(matches!(refused, Err(StoreError::Refused(Refusal::MissingFile))), "{refused:?}");
+        assert_eq!(store.scheduled_prompt(&id(), &submission.id), None);
+        assert_eq!(store.submitted(&id(), &submission.id).unwrap(), None);
+        assert_eq!(store.saved_session(&id()).unwrap().control, SessionControl::Stopped);
+    }
 }

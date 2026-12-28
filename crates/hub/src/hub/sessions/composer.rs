@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
+use protocol::capability::settings::Settings;
 use protocol::client::sessions::SessionSelect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::Session;
 use protocol::prompt::{ComposerSelection, ModelSelection, SelectionOrigin};
 
 use crate::hub::{Hub, ModelContext};
+use crate::scheduling::Agents;
+use crate::store::SessionLogin;
 
 impl Hub {
     /// Choosing another agent only looks up its catalog. No account or conversation is reserved.
@@ -19,9 +22,6 @@ impl Hub {
             let context = if agent == chat.agent {
                 ModelContext::Session(id.clone())
             } else {
-                if let Some(worker) = self.running_worker(&chat.workspace_id) {
-                    worker.check_handoff(agent)?;
-                }
                 ModelContext::Workspace(chat.workspace_id)
             };
             let (description, catalog) = self.agent_for(agent, context).await?;
@@ -47,5 +47,40 @@ impl Hub {
         let origin = level_id.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
         let choice = ComposerSelection { selection, origin };
         self.change_session(move |store| store.set_composer(&id, &choice)).await
+    }
+
+    /// Whether the chat could go on with `choice` as it is now. The scheduler looks again before it changes the agent.
+    pub(in crate::hub) async fn check_selection(
+        self: &Arc<Self>,
+        chat: &Session,
+        choice: &ModelSelection,
+    ) -> Result<(), ApiError> {
+        if *choice == ModelSelection::execution(chat) {
+            return Ok(());
+        }
+        let (mode, context) = if choice.agent == chat.agent {
+            (chat.mode, ModelContext::Session(chat.id.clone()))
+        } else {
+            let agents = Agents::new(self.agents.iter().map(|offer| offer.description.clone()).collect());
+            let (_, settings) = agents.change(chat.agent, choice, chat.mode).ok_or_else(|| {
+                ApiError::new(ErrorCode::Unsupported, "this agent can't take over the chat in its approval mode")
+            })?;
+            self.selected_login(choice.agent, SessionLogin::NoneYet).await?;
+            (settings.mode.unwrap_or(chat.mode), ModelContext::Workspace(chat.workspace_id.clone()))
+        };
+        let (description, catalog) = self.agent_for(choice.agent, context).await?;
+        if catalog.offer(&choice.model).is_none() {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
+        }
+        let settings = Settings {
+            model: Some(choice.model.clone()),
+            effort: Some(choice.effort.clone()),
+            mode: Some(mode),
+            speed: (!choice.speed.is_standard()).then(|| choice.speed.clone()),
+            ..Settings::default()
+        };
+        description
+            .takes(Some(&catalog), &settings)
+            .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))
     }
 }

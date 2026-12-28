@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use hub::GhRead;
 use parking_lot::Mutex;
@@ -9,8 +9,7 @@ use protocol::client::updates::{Channel, Check, Reading, UpdateAttempt};
 use protocol::model::{
     AccountId, AgentKind, GithubToken, ModelList, ModelListKey, ModelLookup, ProviderName, Rev, SshLogin,
 };
-use protocol::worker::WorkerRequest;
-use test_worker::{RequestHook, WorkerAnswer};
+use test_worker::{Call, WorkerAnswer, WorkerRegistry};
 use tokio::sync::oneshot;
 
 use crate::harness::TestHub;
@@ -142,68 +141,64 @@ impl TestHub {
         self.kept.lock().push(Box::new(value));
     }
 
-    pub fn reconcile_models(&self) {
-        runtime::block_on(self.hub.reconcile_catalogs());
+    /// Answers each `R` on every existing and future worker first. `None` leaves one to the worker's own state.
+    pub fn on_worker_request<R: Call>(
+        &self,
+        hook: impl Fn(&R) -> Option<WorkerAnswer<R::Reply>> + Send + Sync + 'static,
+    ) {
+        self.registry.on(hook);
     }
 
-    pub fn on_worker_request(&self, hook: impl Fn(&WorkerRequest) -> Option<WorkerAnswer> + Send + Sync + 'static) {
-        let hook: RequestHook = Arc::new(hook);
-        self.registry.set_on_request(Some(hook));
-    }
-
-    /// Holds matching worker requests on every existing and future worker until [`HeldWorker::release`] (or drop).
-    pub fn hold_worker(&self, matches: impl Fn(&WorkerRequest) -> bool + Send + Sync + 'static) -> HeldWorker {
-        let gate = Arc::new(HeldWorkerState {
-            holding: AtomicBool::new(true),
-            runs: AtomicUsize::new(0),
-            waiters: Mutex::new(Vec::new()),
-        });
-        let gate_hook = Arc::clone(&gate);
-        self.on_worker_request(move |req| {
-            if !matches(req) || !gate_hook.holding.load(Ordering::SeqCst) {
-                return None;
-            }
-            gate_hook.runs.fetch_add(1, Ordering::SeqCst);
-            let (tx, rx) = oneshot::channel();
-            gate_hook.waiters.lock().push(tx);
-            Some(WorkerAnswer::Hold(rx))
-        });
-        HeldWorker { gate, registry: self.registry.clone() }
+    /// Holds each request of the kinds [`HeldWorker::of`] names, on every existing and future worker, until
+    /// [`HeldWorker::release`] (or drop).
+    pub fn hold_worker(&self) -> HeldWorker {
+        HeldWorker {
+            held: Arc::new((Mutex::new(Some(Vec::new())), AtomicUsize::new(0))),
+            registry: self.registry.clone(),
+        }
     }
 }
 
-struct HeldWorkerState {
-    holding: AtomicBool,
-    runs: AtomicUsize,
-    waiters: Mutex<Vec<oneshot::Sender<()>>>,
-}
+/// `None` once they're let through.
+type Waiters = Mutex<Option<Vec<oneshot::Sender<()>>>>;
 
-/// Gate holding matching worker requests until [`HeldWorker::release`] or drop.
+/// Holds requests to workers until [`HeldWorker::release`] or drop.
 pub struct HeldWorker {
-    gate: Arc<HeldWorkerState>,
-    registry: test_worker::WorkerRegistry,
+    held: Arc<(Waiters, AtomicUsize)>,
+    registry: WorkerRegistry,
 }
 
 impl HeldWorker {
+    #[must_use]
+    pub fn of<R: Call>(self) -> Self {
+        let held = self.held.clone();
+        self.registry.on(move |_: &R| {
+            let (waiters, runs) = &*held;
+            let (release, released) = oneshot::channel();
+            waiters.lock().as_mut()?.push(release);
+            runs.fetch_add(1, Ordering::SeqCst);
+            Some(WorkerAnswer::Hold(released))
+        });
+        self
+    }
+
+    /// How many it has held.
     pub fn runs(&self) -> usize {
-        self.gate.runs.load(Ordering::SeqCst)
+        self.held.1.load(Ordering::SeqCst)
     }
 
     pub fn release(&self) {
-        self.gate.holding.store(false, Ordering::SeqCst);
-        for waiter in self.gate.waiters.lock().drain(..) {
-            let _ = waiter.send(());
-        }
+        self.held.0.lock().take();
     }
 
+    /// Those that arrive from now on.
     pub fn hold_again(&self) {
-        self.gate.holding.store(true, Ordering::SeqCst);
+        self.held.0.lock().get_or_insert_default();
     }
 }
 
 impl Drop for HeldWorker {
     fn drop(&mut self) {
         self.release();
-        self.registry.set_on_request(None);
     }
 }

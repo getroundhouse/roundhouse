@@ -3,10 +3,11 @@ use protocol::client::records::{
 };
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Linking, Project, ProjectId, RepoOrigin, Repository, RepositoryId, Rev, WorkspaceStatus};
-use protocol::worker::{RemoveProjectClones, WorkerRequest};
+use protocol::worker::{GitStatus, RemoveProjectClones, RemoveWorkspace};
+use test_worker::WorkerAnswer;
 
 use super::{Hub, RepositoryUnlinked, WorkspacePullRequest};
-use crate::hub::stand_in_workers::{a_chat, a_turn, answering_first, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
 
 #[tokio::test]
 async fn archived_projects_keep_history_and_only_an_archived_project_can_be_deleted() {
@@ -97,8 +98,7 @@ async fn removing_only_archives_affected_workspaces_and_restoring_reconnects_the
     let changed = make(web.clone()).await.unwrap();
     let other = make("site-api".into()).await.unwrap();
     // Recording the setup outcome can change an archived workspace's revision, which restore and delete both check.
-    hub.wait_for_setup(&changed.id).await;
-    hub.wait_for_setup(&other.id).await;
+    hub.setups_finished().await;
 
     hub.add_project(removing(&project, &web)).await.unwrap();
 
@@ -158,19 +158,20 @@ async fn an_unreadable_worktree_warns_before_any_archive_and_a_retry_skips_compl
             change: ProjectChange::Archive { force },
         })
     };
-    answering_first(&hub, &second.id, &asked, |request| {
-        matches!(request, WorkerRequest::GitStatus(_)).then(|| Err(ApiError::new(ErrorCode::Worker, "unreadable")))
-    });
+    asked
+        .worker(&second.id)
+        .on(|_: &GitStatus| Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "unreadable")))));
     assert_eq!(archive(false).await.unwrap_err().code, ErrorCode::NeedsForce);
     assert_eq!(hub.workspace(&first.id).await.unwrap().status, WorkspaceStatus::Ready);
-    answering_first(&hub, &second.id, &asked, |request| {
-        matches!(request, WorkerRequest::RemoveWorkspace(_)).then(|| Err(ApiError::new(ErrorCode::Worker, "busy")))
-    });
+    asked.worker(&second.id).on(|_: &GitStatus| None);
+    asked
+        .worker(&second.id)
+        .on(|_: &RemoveWorkspace| Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "busy")))));
     assert_eq!(archive(true).await.unwrap_err().code, ErrorCode::Worker);
     assert_eq!(hub.workspace(&first.id).await.unwrap().status, WorkspaceStatus::Archived);
     assert_eq!(hub.workspace(&second.id).await.unwrap().status, WorkspaceStatus::Ready);
     assert!(hub.store.get_project(&project.id).unwrap().archived_at_ms.is_none());
-    answering_first(&hub, &second.id, &asked, |_| None);
+    asked.worker(&second.id).on(|_: &RemoveWorkspace| None);
     assert!(archive(true).await.unwrap().archived_at_ms.is_some());
 }
 
@@ -182,12 +183,12 @@ async fn confirming_discard_includes_a_workspace_restored_since_the_warning() {
     let make = || hub.workspace_create(project.id.clone(), None, None, None);
     let first = make().await.unwrap();
     let other = make().await.unwrap();
-    hub.wait_for_setup(&other.id).await;
+    hub.setups_finished().await;
     hub.workspace_archive(other.id.clone(), false).await.unwrap();
 
-    answering_first(&hub, &first.id, &asked, |request| {
-        matches!(request, WorkerRequest::GitStatus(_)).then(|| Err(ApiError::new(ErrorCode::Worker, "unreadable")))
-    });
+    asked
+        .worker(&first.id)
+        .on(|_: &GitStatus| Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "unreadable")))));
     let archive = |force| {
         hub.change_project(ChangeProject {
             id: project.id.clone(),
@@ -255,12 +256,8 @@ async fn each_project_removes_its_own_clones_and_the_last_one_removes_the_old_sh
             .await
             .unwrap();
         hub.change_project(ChangeProject { id, expected: away.rev, change: ProjectChange::Delete }).await.unwrap();
-        let removed = asked.requests(|request| {
-            let WorkerRequest::RemoveProjectClones(r) = request else { return None };
-            Some(r.clone())
-        });
         expected.push(RemoveProjectClones { folders: vec![], project_id: away.id, legacy: vec![url.clone(); index] });
-        assert_eq!(removed, expected);
+        assert_eq!(asked.requests::<RemoveProjectClones>(), expected);
     }
 }
 
@@ -285,16 +282,13 @@ async fn a_machine_image_build_prevents_deletion_and_an_archive_cannot_start_ano
 
 #[tokio::test]
 async fn readding_a_checkout_with_the_same_remote_uses_the_folder_chosen_this_time() {
-    use protocol::worker::{RepoUrlReply, WorkerResponse};
-
-    use crate::hub::stand_in_workers::hub_whose_stand_ins_answer_first;
-    use crate::hub::tests::described;
+    use protocol::worker::{ReadRepoUrl, RepoUrlReply};
 
     let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_whose_stand_ins_answer_first(dir.path(), vec![described()], |request| {
-        let WorkerRequest::ReadRepoUrl(_) = request else { return None };
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.on(|_: &ReadRepoUrl| {
         let url = protocol::model::RepoUrl::try_from("https://example.invalid/site.git".to_owned()).unwrap();
-        Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(url) })))
+        Some(Ok(RepoUrlReply { url: Some(url) }))
     });
     let id = site(&hub, "site", &["api"]).id;
     let folder = |name: &str| {

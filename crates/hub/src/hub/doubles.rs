@@ -32,7 +32,7 @@ pub(crate) fn in_memory_dial() -> InMemoryDial {
 pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
     let dial = in_memory_dial();
     let arriving = dial.clone();
-    let connect: ConnectWorker = Arc::new(move |instance_id, stream| arriving.arrive(instance_id, stream));
+    let connect: ConnectWorker = Arc::new(move |ticket, transport| arriving.dial(ticket, transport));
     let provider =
         InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, WorkerRegistry::default());
     InMemoryHub {

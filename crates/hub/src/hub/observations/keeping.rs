@@ -71,27 +71,4 @@ impl Hub {
             self.tell_of_observation(notice);
         }
     }
-
-    /// Forgets what the cache file kept of observations that were only true of what kept them. It runs as the hub
-    /// starts, once it has carried on with what an earlier hub left.
-    pub(crate) async fn unkept_observations_gone(&self) {
-        let _changing = self.observations.changing.lock().await;
-        let observations = &self.observations;
-        if !observations.tables.lock().keep_unkept() {
-            return;
-        }
-        let rev = match self.blocking(Store::next_rev).await {
-            Ok(rev) => rev,
-            Err(e) => {
-                return warn!(
-                    name: "observation.unkept_unforgotten",
-                    error = e.message,
-                    "Couldn't forget what nothing keeps of what's only true while it's kept"
-                );
-            }
-        };
-        for notice in observations.tables.lock().forget_unkept(rev, &observations.writer) {
-            self.tell_of_observation(notice);
-        }
-    }
 }

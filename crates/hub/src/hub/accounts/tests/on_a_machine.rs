@@ -14,10 +14,10 @@ use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_turn, logged_in, the_agent_
 
 pub(super) type Machine = Arc<Mutex<Result<AgentAccount, ApiError>>>;
 
-pub(super) fn on_a_machine(hub: &Hub, workspace: &WorkspaceId, asked: &Arc<Asked>, who: AgentAccount) -> Machine {
+pub(super) fn on_a_machine(asked: &Asked, workspace: &WorkspaceId, who: AgentAccount) -> Machine {
     let machine = Arc::new(Mutex::new(Ok(who)));
     let reads = machine.clone();
-    logged_in(hub, workspace, asked, move |_| reads.lock().clone());
+    logged_in(asked, workspace, move |_| reads.lock().clone());
     machine
 }
 

@@ -254,6 +254,15 @@ impl Observations {
                 // What goes with the hub itself, which has no record, is never gone: it goes only as the hub lets go.
                 let gone = |goes_with: GoesWith<'_>| goes_with.record().is_some_and(|record| !there.has(&record));
                 tables.forget_of(&gone, &writer);
+                // A continuing run won't announce its start again when the worker reconnects.
+                let servers = &mut tables.session_tool_servers;
+                for chat in servers.kept.keys().cloned().collect::<Vec<_>>() {
+                    if let Some(&run) = there.runs.get(&chat.session_id) {
+                        servers.keepers.insert(chat, Keeper::Run(run));
+                    } else {
+                        servers.forget(&chat, &writer);
+                    }
+                }
             }
             // The task that works out GitHub's observations forgets those of workspaces, and their sessions', as it
             // starts.
@@ -278,6 +287,12 @@ impl Observations {
     pub(crate) fn in_a_test(dir: &std::path::Path, store: &Store) -> Arc<Self> {
         let file = CacheFile::open(&dir.join("cache.db"), &[&super::PART]);
         Arc::new(Self::open(Arc::new(file), store))
+    }
+
+    /// Resolves once a change under way has been kept, since what keeps a thing current goes before its time moves.
+    #[cfg(test)]
+    pub(crate) async fn change_kept(&self) {
+        drop(self.changing.lock().await);
     }
 
     pub(super) async fn lock_changing(&self) -> tokio::sync::MutexGuard<'_, ()> {

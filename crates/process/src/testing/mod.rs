@@ -7,6 +7,8 @@ mod login_shell;
 mod once_per_run;
 mod open_files;
 mod program;
+#[cfg(unix)]
+mod reap;
 mod repository;
 mod running;
 mod session_role;
@@ -24,6 +26,8 @@ pub use login_shell::login_shell;
 pub use once_per_run::once_per_run;
 pub use open_files::raise_open_file_limit;
 pub use program::{install_program, write_program};
+#[cfg(unix)]
+pub use reap::reap;
 pub use repository::repository_with_a_commit;
 pub use running::is_running;
 pub use session_role::start_in_session_if_asked;

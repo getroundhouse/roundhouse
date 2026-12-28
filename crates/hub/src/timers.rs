@@ -19,13 +19,10 @@ pub struct Timers {
     /// How long a worker has to stop before the hub ends it as stuck. As the hub restarts, it's how long its workers
     /// have to let it go.
     pub shutdown_grace: Duration,
-    pub hello_within: Duration,
     /// The provider protocol's `HELLO_ANSWERED_WITHIN`.
     pub provider_hello_within: Duration,
-    /// How long the hub waits as it starts for a provider to list its instances, and for a worker an earlier hub left
-    /// to dial. A slow provider has its sessions interrupted, and a worker that hasn't dialed isn't ended: its
-    /// workspace is disconnected until it dials. For a provider, the provider protocol's
-    /// `ANSWERED_AS_THE_HUB_STARTS_WITHIN`.
+    /// How long the hub waits as it starts for the workers an earlier hub left to dial. One that hasn't isn't ended:
+    /// its workspace is disconnected until it dials. The provider protocol's `ANSWERED_AS_THE_HUB_STARTS_WITHIN`.
     pub before_serving: Duration,
     /// How often the hub looks at a workspace whose worker is another build.
     pub look_every: Duration,
@@ -70,8 +67,6 @@ impl Timers {
         // running can hold open, and the worker exits within a second of flushing after that. So this is only reached
         // if something is stuck.
         shutdown_grace: Duration::from_secs(15),
-        // A worker on this machine answers in milliseconds. Hitting this means something is wrong with it.
-        hello_within: Duration::from_secs(10),
         provider_hello_within: protocol::provider::HELLO_ANSWERED_WITHIN,
         // The local provider answers in milliseconds, so this is reached by a provider that's stuck, or slow enough
         // that waiting for it would keep every client waiting.
@@ -159,13 +154,12 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform17(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform16(duration())) {
             let [
                 wait_poll,
                 agent_spacing,
                 picks_up_within,
                 shutdown_grace,
-                hello_within,
                 provider_hello_within,
                 before_serving,
                 look_every,
@@ -184,7 +178,6 @@ mod tests {
                 agent_spacing,
                 picks_up_within,
                 shutdown_grace,
-                hello_within,
                 provider_hello_within,
                 before_serving,
                 look_every,

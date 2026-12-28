@@ -8,23 +8,16 @@ fn ticket() -> Ticket {
             direct: vec!["192.168.1.20:7868".parse().unwrap()],
         },
         secret: TicketSecret::from("c2VjcmV0".to_string()),
-        protocol: WorkerProtocol::Legacy,
     }
 }
 
 #[test]
 fn a_ticket_is_one_word_that_reads_back_as_itself() {
-    for protocol in WorkerProtocol::SUPPORTED {
-        let ticket = Ticket { protocol: *protocol, ..ticket() };
-        let given = WorkerTicket::from(&ticket);
+    let ticket = ticket();
+    let given = WorkerTicket::from(&ticket);
 
-        assert!(
-            given.as_str().chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
-            "{}",
-            given.as_str()
-        );
-        assert_eq!(given.read(), Ok(ticket));
-    }
+    assert!(given.as_str().chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{}", given.as_str());
+    assert_eq!(given.read(), Ok(ticket));
 }
 
 #[test]

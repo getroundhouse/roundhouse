@@ -4,14 +4,14 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap, HeaderValue, ORIGIN};
 use hyper::{Method, StatusCode, Uri};
-use protocol::client::{ApiError, ErrorCode};
 use protocol::model::RunId;
-use protocol::worker::{AskAnswer, AskOutcome, AskReply, ComputerAllowed, ToolsToken, WorkerAsk, WorkerFrame};
+use protocol::worker::ToolsToken;
+use protocol::worker::computer::Permission;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::asks::Asks;
+use crate::tools::stand_in_hub::{Answered, Asked, Hub};
 use crate::tools::{Caller, Lease, Listing, Source};
 
 const PORT: u16 = 50_123;
@@ -25,13 +25,13 @@ fn with_listings() -> (Tools, mpsc::Receiver<Listing>) {
     (tools, received)
 }
 
-fn connected() -> (Tools, mpsc::Receiver<Listing>, mpsc::Receiver<crate::asks::QueuedAsk>) {
+fn connected() -> (Tools, mpsc::Receiver<Listing>, Hub) {
     let (listings, received) = mpsc::channel(1);
-    let (frames, sent) = mpsc::channel(8);
-    let tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
+    let (calls, hub) = Hub::connected();
+    let tools = Tools::for_a_test(calls);
     let caller = Caller { listings, ..Caller::for_a_test("s") };
     tools.admit(ToolsToken::new("token-s"), caller);
-    (tools, received, sent)
+    (tools, received, hub)
 }
 
 fn sent_headers() -> HeaderMap {
@@ -71,24 +71,24 @@ async fn send(tools: &Tools, method: &Method, path: &str, headers: &HeaderMap, b
 
 #[tokio::test]
 async fn an_authenticated_request_reaches_the_hub_and_the_run_sees_only_what_that_hub_lists() {
-    let (tools, mut listings, mut sent) = connected();
+    let (tools, mut listings, mut hub) = connected();
     let headers = sent_headers();
     let reply =
         json!({"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"new_in_the_hub","inputSchema":{"type":"object"}}]}});
-    let mut hub = async || {
-        let frame = sent.recv().await.unwrap().frame;
-        tools.asks.ask_again(None, true).await;
-        assert_eq!(sent.try_recv().unwrap().frame, frame, "a reconnect keeps the same key and input");
-        let WorkerFrame::Ask { id, session_id, ask: WorkerAsk::ForwardMcp(request), .. } = frame else { panic!() };
-        assert_eq!(session_id.as_str(), "s");
+    let mut answering = async || {
+        let lost = hub.next().await;
+        hub.reconnect();
+        let call = hub.next().await;
+        assert_eq!(call.asked, lost.asked, "a reconnect keeps the same key and input");
+        assert_eq!((call.chat.as_str(), call.run), ("s", RunId::new(1)));
+        let Asked::Mcp(request) = call.asked.clone() else { panic!("{:?}", call.asked) };
         assert_eq!(request.body.as_bytes(), list());
         assert_eq!(request.headers.method, Said::Value("tools/list".into()));
-        let answer = AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(reply.clone()) });
-        tools.asks.answer(AskAnswer { answer: id, outcome: Ok(answer).into() });
+        call.answer(Answered::Mcp(protocol::mcp::Response { status: 200, body: Some(reply.clone()) }));
         request.key
     };
 
-    let ((status, body), first) = tokio::join!(post(&tools, &headers, list()), hub());
+    let ((status, body), first) = tokio::join!(post(&tools, &headers, list()), answering());
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), reply);
@@ -96,31 +96,13 @@ async fn an_authenticated_request_reaches_the_hub_and_the_run_sees_only_what_tha
     assert!(source == Source::BuiltIn("roundhouse".into()));
     assert_eq!(listed[0].name, "new_in_the_hub");
 
-    let (_, second) = tokio::join!(post(&tools, &headers, list()), hub());
+    let (_, second) = tokio::join!(post(&tools, &headers, list()), answering());
     assert_ne!(first, second, "a fresh POST has its own key even with the same JSON-RPC ID");
-}
-
-#[tokio::test]
-async fn a_hub_that_predates_forwarding_cannot_supply_a_tool_list() {
-    let (tools, mut listings, mut sent) = connected();
-    let headers = sent_headers();
-    let hub = async {
-        let WorkerFrame::Ask { id, .. } = sent.recv().await.unwrap().frame else { panic!() };
-        let error = ApiError::new(ErrorCode::Unsupported, "unknown ask");
-        tools.asks.answer(AskAnswer { answer: id, outcome: Err(error).into() });
-    };
-    let ((status, body), ()) = tokio::join!(post(&tools, &headers, list()), hub);
-
-    assert_eq!(status, StatusCode::OK);
-    let reply: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(reply["id"], 1);
-    assert!(reply["error"]["message"].as_str().unwrap().contains("Update the hub"));
-    assert!(listings.try_recv().is_err());
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_call_whose_reply_never_arrives_warns_that_it_may_have_changed_something() {
-    let (tools, _, _sent) = connected();
+    let (tools, _, _hub) = connected();
     let mut headers = sent_headers();
     headers.insert(METHOD_HEADER, HeaderValue::from_static("tools/call"));
     headers.insert("mcp-name", HeaderValue::from_static("new_tool"));
@@ -168,7 +150,7 @@ fn opening(mut headers: HeaderMap) -> (HeaderMap, Bytes) {
 
 #[tokio::test(start_paused = true)]
 async fn an_agent_replaced_while_the_body_arrives_cannot_ask_as_its_successor() {
-    let (tools, _, mut sent) = connected();
+    let (tools, _, mut hub) = connected();
     let (lease, headers) = computer(&tools);
     lease.started(Arc::new(agents::testing::Process::default()));
     let (headers, request) = opening(headers);
@@ -188,7 +170,7 @@ async fn an_agent_replaced_while_the_body_arrives_cannot_ask_as_its_successor() 
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let reply: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(reply["result"]["isError"], true);
-    assert!(sent.try_recv().is_err(), "the old agent asked for permission");
+    assert!(hub.heard_nothing_more(), "the old agent asked for permission");
     assert!(reply["result"]["content"][0]["text"].as_str().unwrap().contains("isn't running"), "{reply}");
 }
 
@@ -197,7 +179,7 @@ async fn an_agent_replaced_while_the_body_arrives_cannot_ask_as_its_successor() 
 #[tokio::test]
 async fn late_permission_and_refusal_cannot_open_or_close_windows_on_the_next_agents_helper() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut tools, _, mut sent) = connected();
+    let (mut tools, _, mut hub) = connected();
     tools.computers = Arc::new(crate::tools::Computers::stand_in(dir.path().to_owned()));
     let open = ::computer::Action::Open { app: "TextEdit".into(), files: vec![] };
     let (old, headers) = computer(&tools);
@@ -206,16 +188,14 @@ async fn late_permission_and_refusal_cannot_open_or_close_windows_on_the_next_ag
     tools.computers.act(&original, open.clone()).await.unwrap();
     let (headers, request) = opening(headers);
     let mut pending = Vec::new();
-    let allowed = AskOutcome::Response(AskReply::Computer(ComputerAllowed {}));
-    let refused = AskOutcome::Error(ApiError::new(ErrorCode::Unavailable, "off"));
-    for outcome in [allowed, refused] {
+    for permission in [Permission::Allowed, Permission::Disabled] {
         let mut call = Box::pin(send(&tools, &Method::POST, "/computer", &headers, request.clone()));
-        let frame = tokio::select! {
+        let asked = tokio::select! {
             reply = &mut call => panic!("answered before permission: {reply:?}"),
-            ask = sent.recv() => ask.unwrap().frame,
+            asked = hub.next() => asked,
         };
-        let WorkerFrame::Ask { id, ask: WorkerAsk::Computer(_), .. } = frame else { panic!() };
-        pending.push((AskAnswer { answer: id, outcome }, call));
+        assert_eq!(asked.asked, Asked::Computer);
+        pending.push((asked, permission, call));
     }
     drop(old);
     waiting::task::wait("the first helper to exit", || std::fs::read_dir(dir.path()).unwrap().next().is_none()).await;
@@ -224,12 +204,9 @@ async fn late_permission_and_refusal_cannot_open_or_close_windows_on_the_next_ag
     next.started(Arc::new(agents::testing::Process::default()));
     tools.computers.act(&caller, open).await.unwrap();
 
-    for (answer, call) in pending {
-        let expected = match &answer.outcome {
-            AskOutcome::Response(_) => "isn't running",
-            AskOutcome::Error(_) => "didn't allow it",
-        };
-        tools.asks.answer(answer);
+    for (asked, permission, call) in pending {
+        let expected = if permission == Permission::Allowed { "isn't running" } else { "didn't allow it" };
+        asked.answer(Answered::Computer(permission));
         let (status, body) = call.await;
         assert_eq!(status, StatusCode::OK);
         let reply: Value = serde_json::from_slice(&body).unwrap();

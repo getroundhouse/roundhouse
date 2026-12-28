@@ -93,9 +93,10 @@ async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_wo
 async fn a_connected_plan_can_answer_before_the_first_checkout() {
     let mut config = crate::hub::doubles::in_memory_hub(crate::clock::Clock::fixed(1_700_000_000_000));
     config.agents = vec![discoverable()];
-    let mut hub = Hub::in_memory(config).await.unwrap();
+    let mut hub = Arc::into_inner(Hub::in_memory(config).await.unwrap()).unwrap();
     let service = Arc::new(Service::default());
-    Arc::get_mut(&mut hub).unwrap().plans = Plans::new(service.clone());
+    hub.plans = Plans::new(service.clone());
+    let hub = Arc::new(hub);
     service.replies.lock().push_back(Ok(ModelCatalog::default()));
     let (_, finish) = opening(&hub, asking()).await;
     let AccountSignInEnded::Connected { account } = hub.account_sign_in_finish(finish).await.unwrap() else {

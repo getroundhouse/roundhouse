@@ -24,6 +24,7 @@ pub(super) fn work(body: &EventBody) -> Work {
         | EventBody::CompactionAsked { .. }
         | EventBody::PromptTaken { .. }
         | EventBody::PromptDropped { .. }
+        | EventBody::PromptUnconfirmed { .. }
         | EventBody::ToolCallDropped { .. }
         | EventBody::AgentStarted { .. }
         | EventBody::AgentState { .. }

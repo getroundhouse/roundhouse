@@ -1,12 +1,10 @@
-use std::sync::Arc;
-
 use protocol::client::Outcome;
 use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList, RepositoryOwners};
 use protocol::client::projects::{ProjectList, ProjectProgress, Projects, Rename, RenameOutcome};
 use protocol::client::records::{ProjectAdd, ProjectAddition, ProjectFolder};
 use protocol::model::ClientRequestId;
 use rrpc::{Change, Context, Error, Feed, HandlerResult, Result};
-use tokio::sync::Mutex;
+use tokio::sync::watch;
 
 use crate::hub::{Counted, Hub, off_thread};
 use crate::server::lists::{List, failure};
@@ -89,25 +87,30 @@ impl Service {
         if !cx.watching() {
             return Ok(feed);
         }
-        let following = Arc::new(Mutex::new((waiting, initial)));
-        let (hub, access) = (self.hub.clone(), self.access.clone());
-        let mut through = 0;
-        Ok(feed.follow(move || {
-            let (following, hub, id, access) = (following.clone(), hub.clone(), id.clone(), access.clone());
-            through += 1;
-            async move {
-                let mut state = following.lock().await;
-                loop {
-                    state.0.changed().await.map_err(|_| Error::Disconnected)?;
-                    access.registered()?;
-                    let value = hub.project_progress(&id);
-                    if value != state.1 {
-                        state.1 = value.clone();
-                        return Ok(Change::Value { value, through });
-                    }
-                }
+        Ok(feed.follow(Progress { waiting, previous: initial, service: self.clone(), id, through: 0 }))
+    }
+}
+
+struct Progress {
+    waiting: watch::Receiver<()>,
+    previous: ProjectProgress,
+    service: Service,
+    id: ClientRequestId,
+    through: u64,
+}
+
+impl rrpc::FeedSource<ProjectProgress> for Progress {
+    async fn next(&mut self) -> Result<Change<ProjectProgress>> {
+        loop {
+            self.waiting.changed().await.map_err(|_| Error::Disconnected)?;
+            self.service.access.registered()?;
+            let value = self.service.hub.project_progress(&self.id);
+            if value != self.previous {
+                self.previous = value.clone();
+                self.through += 1;
+                return Ok(Change::Value { value, through: self.through });
             }
-        }))
+        }
     }
 }
 

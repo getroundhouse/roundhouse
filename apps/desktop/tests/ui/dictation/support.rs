@@ -7,10 +7,9 @@ use dictation::fake::FakeEngine;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use models::ModelFiles;
-use protocol::capability::Claimed;
 use protocol::event::EventBody;
-use protocol::model::{RunCapabilities, RunId, SessionId, SessionStatus};
-use test_hub::{Asked, TestHub, WorkerHandle};
+use protocol::model::SessionStatus;
+use test_hub::{Asked, TestHub};
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
@@ -34,17 +33,6 @@ pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Ask
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| !ui.view().records().projects().is_empty());
     (hub, ui, asked)
-}
-
-/// Attaches a live stand-in agent run to `chat` so the hub accepts `SessionDecide` and routes live worker events.
-pub(super) fn attach_agent(hub: &TestHub, chat: &SessionId) -> (WorkerHandle, RunId) {
-    let run = RunId::new(1);
-    let mut claims = protocol::fixtures::claude_claims();
-    claims.asking.questions = Some(Claimed {});
-    let session = hub.update_session(chat, |s| {
-        s.agent_capabilities = Some(RunCapabilities { run, claims: Box::new(claims) });
-    });
-    (hub.worker(&session.workspace_id), run)
 }
 
 pub(super) const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];

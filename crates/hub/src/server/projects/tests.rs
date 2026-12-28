@@ -233,30 +233,6 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (handler, _client) = service(&hub);
-    let access = handler.access.clone();
-    let api_session = application_session(handler, None);
-    let api = ProjectsClient::new(api_session.client());
-    let mut watch = api.summaries().watch().await.unwrap();
-    let large = rename(&"A".repeat(512));
-    assert_eq!(api.rename(large.clone()).await, Err(Error::TooLarge));
-    assert_eq!(api.summaries().snapshot().await.unwrap(), watch.initial);
-    let _ = hub.apply_rename(access.clone(), large).await.unwrap();
-    let update = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap();
-    let Update::Replace(list) = update else { panic!() };
-    assert_eq!(list.projects[0].name.len(), 512);
-    let applied = watch.through();
-    let _ = hub.apply_rename(access, rename(&"B".repeat(1024))).await.unwrap();
-    assert!(matches!(tokio::time::timeout(WAIT, watch.next()).await.unwrap(), Err(Error::TooLarge)));
-    assert_eq!(watch.through(), applied);
-    assert_eq!(api.summaries().snapshot().await, Err(Error::TooLarge));
-}
-
-#[tokio::test]
-async fn a_project_list_larger_than_the_wire_frame_relists_up_to_the_snapshot_limit() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let (mut handler, _client) = service(&hub);
-    handler.limits = Limits::default();
     let limits = handler.limits;
     let access = handler.access.clone();
     let api_session = application_session(handler, None);
@@ -266,6 +242,9 @@ async fn a_project_list_larger_than_the_wire_frame_relists_up_to_the_snapshot_li
     let _ = hub.apply_rename(access.clone(), rename(&left)).await.unwrap();
     let mut watch = api.summaries().watch().await.unwrap();
     assert_eq!(watch.initial.projects.len(), 1);
+    let large = rename(&"A".repeat(limits.frame_bytes * 2));
+    assert_eq!(api.rename(large.clone()).await, Err(Error::TooLarge));
+    assert_eq!(api.summaries().snapshot().await.unwrap(), watch.initial);
 
     // Each row fits in a frame. Together with the envelope, the list needs a fresh snapshot.
     let added = hub.store().add_project(&"other".into(), &"rep".into(), &right, "/other", 0).unwrap();
@@ -277,9 +256,16 @@ async fn a_project_list_larger_than_the_wire_frame_relists_up_to_the_snapshot_li
     assert!(list.projects[0].name == left && list.projects[1].name == right);
     assert_eq!(watch.through(), applied.get());
 
+    // A single row can also outgrow a frame.
+    let _ = hub.apply_rename(access.clone(), large).await.unwrap();
+    let update = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap();
+    let Update::Replace(list) = update else { panic!() };
+    assert_eq!(list.projects[0].name.len(), limits.frame_bytes * 2);
+    let applied = watch.through();
+
     let huge = rename(&"C".repeat(limits.snapshot_bytes - right.len()));
     let _ = hub.apply_rename(access, huge).await.unwrap();
     assert!(matches!(tokio::time::timeout(WAIT, watch.next()).await.unwrap(), Err(Error::TooLarge)));
-    assert_eq!(watch.through(), applied.get());
+    assert_eq!(watch.through(), applied);
     assert_eq!(api.summaries().snapshot().await, Err(Error::TooLarge));
 }

@@ -184,15 +184,6 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?.into_iter().map(ProviderName::from).collect())
     }
 
-    /// It has been given a ticket, or the hub has admitted it. A local worker an earlier build left has neither, since
-    /// it listens instead.
-    pub fn instance_dials(&self, id: &InstanceId) -> Result<bool, StoreError> {
-        let conn = lock(&self.reader);
-        let sql =
-            "SELECT EXISTS (SELECT 1 FROM instances WHERE id = ? AND (ticket IS NOT NULL OR worker_key IS NOT NULL))";
-        Ok(conn.query_row(sql, [id.as_str()], OneValue::read)?)
-    }
-
     pub fn instance_destroyed(&self, id: &InstanceId) -> Result<(), StoreError> {
         lock(&self.writer).execute("DELETE FROM instances WHERE id = ?", [id.as_str()])?;
         Ok(())

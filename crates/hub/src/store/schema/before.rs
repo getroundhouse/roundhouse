@@ -4,8 +4,6 @@ pub(crate) const BEFORE_LOCAL_PROJECT_GITHUB: usize = 146;
 
 pub(crate) const BEFORE_WORKSPACE_SCRIPTS: usize = 143;
 
-pub(crate) const AT_THE_FLOOR: usize = super::migration::STARTS_AT.migrations;
-
 pub(crate) const BEFORE_WORKSPACE_PLACEMENT: usize = 80;
 
 pub(crate) const BEFORE_GITHUB_SET_UP: usize = 85;
@@ -34,8 +32,6 @@ pub(crate) const BEFORE_APPS_OBSERVED: usize = 100;
 
 pub(crate) const BEFORE_BRANCHES_OBSERVED: usize = 101;
 
-pub(crate) const BEFORE_WORKER_BUILD_OBSERVED: usize = 102;
-
 pub(crate) const BEFORE_TITLES_TIDIED: usize = 105;
 
 pub(crate) const BEFORE_TASK_KINDS_GIVEN: usize = 107;
@@ -47,8 +43,6 @@ pub(crate) const BEFORE_BROWSER_ON: usize = 114;
 pub(crate) const BEFORE_PROJECT_TOOL_SERVERS: usize = 115;
 
 pub(crate) const BEFORE_FOLLOWS: usize = 116;
-
-pub(crate) const BEFORE_TOLD_THROUGH_THE_QUEUE: usize = 117;
 
 pub(crate) const BEFORE_COMPUTER_ON: usize = 119;
 
@@ -79,3 +73,4 @@ pub(crate) const BEFORE_EARLIER_FACTS: usize = 161;
 pub(crate) const BEFORE_CALL_GROUPS: usize = 164;
 
 pub(crate) const BEFORE_SETTLED_PROMPTS: usize = 165;
+pub(crate) const BEFORE_CHAT_SCHEDULING: usize = 166;

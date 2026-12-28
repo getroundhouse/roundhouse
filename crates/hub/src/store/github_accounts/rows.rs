@@ -158,13 +158,12 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Records the login on its account, as [`connect_login`] says. On disk before this returns, so a login the hub
-    /// said it holds isn't lost to a power cut, and the hub lets go of the replaced login's file only after.
+    /// Commit the new login before releasing the previous file.
     pub(crate) fn connect_github_login(
         &self,
         connecting: &GithubConnecting<'_>,
     ) -> Result<GithubConnected, StoreError> {
-        self.lasting(|tx| connect_login(tx, connecting))
+        self.transaction(|tx| Ok(connect_login(tx, connecting)?))
     }
 
     /// Oldest first: sign-ins with GitHub, for renewing each before its token ends, and `gh`'s, for reading its token.
@@ -182,8 +181,7 @@ impl Store {
         Ok(rows.into_iter().filter_map(|(account, file)| Some((account, file?))).collect())
     }
 
-    /// Returns the record when that changed it. Not synced, since the file is what lasts: a row a power cut takes back
-    /// says the login ends when it did, so it's renewed again.
+    /// Returns the updated account when the expiry changed.
     pub(crate) fn renew_github_sign_in(
         &self,
         id: &GithubAccountId,

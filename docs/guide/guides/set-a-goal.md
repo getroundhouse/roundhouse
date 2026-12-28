@@ -18,7 +18,7 @@ A running goal stays above the composer. If Codex sets a goal, it appears there 
 
 Open the goal or type `/goal` on its own to read the full objective and see how much time and how many tokens Codex has used. If Codex reports a token budget, it appears beside the usage. The last request can take Codex past that limit.
 
-[Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to send it in a separate turn. The next queued prompt goes through when the chat is ready, even if the goal is still open.
+[Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to send it once the goal is met or cleared. The queue keeps its order until then.
 
 When Codex needs your help, **Goal blocked** appears below the reply that explains what it needs. Give Codex what it needs, then choose **Resume goal**.
 
@@ -38,10 +38,10 @@ When Codex reports **Goal met**, the objective, time and tokens used stay in the
 
 ## Pause or stop
 
-- **Pause** lets the current turn finish and prevents Codex from starting another for the goal. Queued prompts can still run.
-- **Stop** or `Cmd-.` ends the current turn as well. The goal pauses and queued prompts wait.
+- **Pause** lets the current turn finish and prevents Codex from starting another for the goal. Queued prompts keep waiting.
+- **Stop** or `Cmd-.` ends the current turn as well, with any background work. The goal pauses.
 - **Resume** lets Codex pick up the goal again. If it's blocked, give it what it needs first. Resume is unavailable while the goal is over budget.
-- **Clear goal** removes the current goal and keeps its history. A turn already in progress can finish. The queue stays as it was.
+- **Clear goal** removes the current goal and keeps its history. A turn already in progress can finish. Queued prompts can run after it.
 
 Switching to Plan mode pauses an active goal. Leave Plan mode to resume it. If the Codex process stops, Roundhouse pauses any unfinished active goal before reopening the chat.
 

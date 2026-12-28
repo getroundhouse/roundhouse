@@ -22,6 +22,12 @@ pub(crate) struct Query {
     pub(crate) respond: flume::Sender<Result<Vec<u8>>>,
 }
 
+impl Query {
+    pub(crate) fn answers(&self, reply: impl rrpc::Message) {
+        self.respond.send(Ok(rrpc::encode(reply).unwrap())).unwrap();
+    }
+}
+
 pub(crate) struct Peer(pub(crate) flume::Sender<Query>);
 
 impl rrpc::Link for Peer {

@@ -1,5 +1,5 @@
-//! What the hub's record makes of the adapter's lists is tested in `session::tests::status`,
-//! `hub::sessions::tests::background` and `hub::sessions::tests::chats`.
+//! What the session makes of the adapter's lists is tested in `worker_session::session::tests::background`, and what
+//! the hub makes of an exit or a lost worker in `scheduling::tests::{letting_go, recovering}`.
 
 #![cfg(test)]
 
@@ -7,7 +7,7 @@ use protocol::event::{EventBody, TaskKind};
 use protocol::model::SessionStatus;
 
 use crate::support::{
-    TestDaemon, assistant_text, is_alive, read_all, signal, started_pid, wait_for_status, wait_for_turn_end, wait_until,
+    TestDaemon, assistant_text, read_all, signal, started_pid, wait_for_status, wait_for_turn_end, wait_until,
 };
 
 #[test]
@@ -83,28 +83,6 @@ fn stopping_the_hub_with_work_in_the_background_interrupts_it() {
     let recovered = test_hub::listed_session(&daemon.client(), &session.id);
     assert_eq!(recovered.status, SessionStatus::Interrupted);
     assert!(recovered.background_tasks.is_empty());
-}
-
-/// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running with
-/// its work.
-#[test]
-fn an_agent_gone_with_its_hub_with_work_in_the_background_is_interrupted() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, &format!("background:{}", daemon.path("never").display()), None).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Background);
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
-    drop(client);
-
-    // Nothing the agent says on its way out is recorded, so the next hub finds it at work.
-    daemon.kill_hub_and_workers();
-    wait_until("the agent to stop", || !is_alive(agent));
-    daemon.start_hub();
-
-    let recovered = test_hub::listed_session(&daemon.client(), &session.id);
-    assert_eq!(recovered.status, SessionStatus::Interrupted);
-    assert!(recovered.background_tasks.is_empty(), "the agent took its work with it");
 }
 
 #[test]

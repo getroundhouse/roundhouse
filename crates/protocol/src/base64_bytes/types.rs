@@ -3,8 +3,9 @@
 macro_rules! base64_bytes {
     ($($(#[$doc:meta])* $name:ident),+ $(,)?) => {$(
         $(#[$doc])*
+        #[rrpc::message(transparent)]
         #[derive(Clone, PartialEq, Eq)]
-        pub struct $name(Vec<u8>);
+        pub struct $name(#[cbor(with = "rrpc::minicbor::bytes")] Vec<u8>);
 
         impl $name {
             pub fn new(bytes: Vec<u8>) -> Self {

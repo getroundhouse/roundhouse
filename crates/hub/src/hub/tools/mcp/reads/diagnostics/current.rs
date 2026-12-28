@@ -3,7 +3,8 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use diagnostics::History;
 use hub_telemetry::Target;
 use protocol::event::diagnostic::LoginSource;
-use protocol::model::{AccountSource, AgentSignIn, RunId, Session, Workspace, WorkspaceId};
+use protocol::model::{AccountSource, AgentSignIn, RunId, Session, SessionId, Workspace, WorkspaceId};
+use protocol::worker::WORKER_PROTOCOL_VERSION;
 use serde_json::{Value, json};
 
 use super::super::calls::problem;
@@ -12,9 +13,8 @@ use super::super::pages;
 use super::super::values::time;
 use super::summary::Processes;
 use super::{Chat, Connection, Detail, Section, Selection, Snapshot, Worker};
-use crate::hub::Hub;
 use crate::hub::tools::mcp::Caller;
-use crate::session::LiveSession;
+use crate::hub::{Hub, SessionKey, SessionToolServers};
 use crate::worker_link::WorkerLink;
 
 pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, input: &Input<'_>) -> Result<Value, Value> {
@@ -31,11 +31,21 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
     let evidence =
         if cursor.is_none() { history(caller, session.as_ref(), &selection).await? } else { History::default() };
     let now = hub.running_worker(&id);
-    let live = session.as_ref().and_then(|s| hub.sessions.lock().live.get(&s.id).cloned());
-    let state = live.as_ref().and_then(|s| s.said_of_its_servers(hub, now.as_ref()?));
-    let active = state.as_ref().map(|(run, _)| *run);
+    let connected = session.as_ref().filter(|s| {
+        let chat = hub.sessions.resident(&s.id);
+        now.is_some() && chat.is_some_and(|chat| !chat.view().borrow().stale)
+    });
+    let active = connected.and_then(running);
+    let reported = if let Some((s, run)) = session.as_ref().zip(active) {
+        let of = SessionKey { workspace_id: s.workspace_id.clone(), session_id: s.id.clone() };
+        let servers = hub.observation_value::<SessionToolServers>(&of);
+        // They're forgotten as another run starts, so they're this run's if it's still the chat's after.
+        if still_runs(hub, &s.id, run).await { servers } else { None }
+    } else {
+        None
+    };
     let processes = if cursor.is_none() {
-        let agent = live.as_deref().zip(active);
+        let agent = session.as_ref().map(|s| &s.id).zip(active);
         latest(hub, &workspace, now.as_deref(), agent, &selection).await
     } else {
         Processes::default()
@@ -44,14 +54,14 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
         if now.is_some() {
             return None;
         }
-        session.as_ref()?.agent_capabilities.as_ref().map(|claims| claims.run)
+        running(session.as_ref()?)
     });
     let chat = session.as_ref().map(|s| Chat {
         session: s,
         history: &evidence,
         run,
         selected_login: selected(hub, s),
-        servers: state.as_ref().and_then(|(_, servers)| servers.as_deref()),
+        servers: reported.as_deref(),
     });
     let worker = worker_status(caller, &id, now.as_deref());
     let snapshot =
@@ -63,13 +73,13 @@ async fn latest(
     hub: &Hub,
     workspace: &Workspace,
     link: Option<&WorkerLink>,
-    agent: Option<(&LiveSession, RunId)>,
+    agent: Option<(&SessionId, RunId)>,
     selection: &Selection,
 ) -> Processes {
     let requested = |section| selection.requested(false).any(|s| s == section);
     let from_worker = async |run| {
         let target = Target {
-            worker: link?.metric_source()?,
+            worker: link?.key().to_owned(),
             instance: workspace.instance_id.clone(),
             workspace: workspace.id.clone(),
             run,
@@ -85,16 +95,25 @@ async fn latest(
     let mut processes = Processes { hub: hub_process, ..Processes::default() };
     if let Some(link) = link
         && (worker.is_some() || agent_process.is_some())
-        && hub.running_worker(&workspace.id).is_some_and(|now| now.id == link.id)
+        && hub.running_worker(&workspace.id).is_some_and(|now| now.id() == link.id())
     {
         processes.worker = worker;
-        if let Some((session, run)) = agent
-            && session.runs_on(link.id, run)
+        if let Some((chat, run)) = agent
+            && still_runs(hub, chat, run).await
         {
             processes.agent = agent_process;
         }
     }
     processes
+}
+
+/// The record names the run until its exit is logged.
+fn running(session: &Session) -> Option<RunId> {
+    session.agent_capabilities.as_ref().map(|claims| claims.run)
+}
+
+async fn still_runs(hub: &Hub, chat: &SessionId, run: RunId) -> bool {
+    hub.session_get(chat.clone()).await.is_ok_and(|now| running(&now) == Some(run))
 }
 
 fn selection(input: &Input<'_>) -> Result<Selection, Value> {
@@ -147,7 +166,7 @@ fn worker_status(caller: &Caller<'_>, id: &WorkspaceId, now: Option<&WorkerLink>
             Connection::Disconnected
         },
         build_matches: now.and_then(WorkerLink::said_build).map(|b| b == hub.build().version()),
-        protocol: now.and_then(WorkerLink::version),
+        protocol: now.map(|_| WORKER_PROTOCOL_VERSION),
     }
 }
 

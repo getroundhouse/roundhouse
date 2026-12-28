@@ -87,7 +87,7 @@ async fn a_limit_an_agent_says_has_gone_is_forgotten_and_the_accounts_others_sta
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    on_a_machine(&hub, &workspace.id, &asked, logged_in_as("ada@example.com", "Max"));
+    on_a_machine(&asked, &workspace.id, logged_in_as("ada@example.com", "Max"));
     let credits = Limit { id: "credits".into(), ..week() };
     a_turn_hearing(&hub, &asked, &chat.id, vec![week(), credits]).await;
     named(&hub, &chat.id, |account| account.limits.len() == 2).await;

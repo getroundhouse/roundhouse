@@ -6,6 +6,7 @@ use protocol::model::{
 use protocol::worker::{Revise, Withdraw};
 
 use super::tests::asking;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 
@@ -59,7 +60,7 @@ async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
 #[tokio::test]
 async fn a_withdrawal_without_why_of_another_chats_or_once_chosen_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
     let other = crate::store::tests::idle_session(now_ms());
     let other =

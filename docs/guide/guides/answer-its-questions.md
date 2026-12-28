@@ -26,11 +26,13 @@ On a phone, if a blocked goal covers the questions, tap their title to bring the
 
 If the agent no longer needs an answer, it can withdraw the whole card. Open the line marked **Withdrawn** to read the questions and the agent’s reason. The card leaves **Review** and any draft on it is cleared without being sent.
 
-Only the main agent in the chat that asked can withdraw the card. Once you or another agent sends an answer, the card can’t be withdrawn while the answer is queued or after it arrives.
+Only the main agent in the chat that asked can withdraw the card. Once you or another agent sends an answer, the card can’t be withdrawn.
 
 ## After you send
 
-If the agent has finished its turn, your answer can start another one.
+Your answer goes ahead of queued prompts, even when the queue is on hold. If the agent has finished its turn, your answer can start another one.
+
+If your answer never reaches the agent, the card comes back with it as a draft. If Roundhouse can’t confirm delivery, the card stays closed. The agent may have read your answer.
 
 The question stays in the chat with a preview of your answer. For a card with several questions, the line shows how many you answered. Open the line to read the full questions and answers, including any you skipped.
 

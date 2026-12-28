@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::{Follow, FollowEnd, FollowUntil, LeftQueue, PullRequestNumber, SetupStatus};
+use crate::model::{FollowEnd, FollowUntil, LeftQueue, PullRequestNumber, SetupStatus};
 
 fn seven() -> PullRequestNumber {
     PullRequestNumber::try_from(7).unwrap()
@@ -46,7 +46,7 @@ fn a_problem_goes_on_an_end_doesnt_and_news_from_a_newer_hub_says_neither() {
 }
 
 #[test]
-fn an_end_tells_what_it_was_about_and_one_its_agent_asked_for_tells_nothing() {
+fn an_end_names_the_pull_request_and_distinguishes_a_persons_stop_from_cancellation() {
     let six = PullRequestNumber::try_from(6).unwrap();
     let ended = |how, affected: Vec<PullRequestNumber>| {
         let mut follow = crate::fixtures::pull_request_wait("f");
@@ -59,22 +59,8 @@ fn an_end_tells_what_it_was_about_and_one_its_agent_asked_for_tells_nothing() {
     assert_eq!(ended(FollowEnd::NoPullRequest, Vec::new()), Some(FollowNews::Gone { pull_request: seven() }));
     let reached = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()] };
     assert_eq!(ended(FollowEnd::ChecksPassed, Vec::new()), Some(reached));
-    let stopped = ended(FollowEnd::CalledOffByPerson, Vec::new()).unwrap();
-    assert_eq!(stopped.said(), "The person stopped following #7");
+    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![seven()], workspace: None };
+    assert_eq!(ended(FollowEnd::CalledOffByPerson, Vec::new()), Some(stopped));
     assert_eq!(ended(FollowEnd::Cancelled, Vec::new()), None);
     assert_eq!(FollowNews::of_end(&crate::fixtures::pull_request_wait("f")), None, "while it's open");
-}
-
-/// Its other ends say more than the follow keeps, so they're told where they happen.
-#[test]
-fn a_starts_end_tells_only_the_persons_stop_of_itself() {
-    let ended = |how| {
-        let follow = crate::fixtures::start_follow("f", "w-lisbon");
-        FollowNews::of_end(&Follow { ended: Some(super::super::FollowEnded { at_ms: 2, how }), ..follow })
-    };
-
-    let stopped = FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace: Some("w-lisbon".into()) };
-    assert_eq!(ended(FollowEnd::CalledOffByPerson), Some(stopped));
-    assert_eq!(ended(FollowEnd::PromptTaken), None);
-    assert_eq!(ended(FollowEnd::Cancelled), None);
 }

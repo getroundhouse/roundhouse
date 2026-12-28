@@ -120,6 +120,8 @@ impl WorkspacePane {
                 // subagent's.
                 TranscriptEvent::GoTo(target) => cx.emit(PaneEvent::GoTo(target.clone())),
                 TranscriptEvent::NotSent { .. }
+                | TranscriptEvent::Resend(_)
+                | TranscriptEvent::ViewChanged
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded
                 | TranscriptEvent::Asking { .. }

@@ -93,8 +93,8 @@ impl<S: LoginSecret> Locked<'_, S> {
         None
     }
 
-    /// The file lasts through a power cut before the row is written, so a row never names a file that isn't there. A
-    /// file `write_row` fails to name is let go of, and the one it would have replaced is kept.
+    /// Sync the new file before writing the row. Keep the old file until the write succeeds.
+    /// If a power cut takes back the commit after deletion, `tidy` clears the stale reference at startup.
     pub(crate) fn connect<T>(
         &self,
         secret: &S,

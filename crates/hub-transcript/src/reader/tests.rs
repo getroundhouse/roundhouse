@@ -4,7 +4,7 @@ use protocol::capability::calls::output::Ended;
 use protocol::client::reader::{Body, Command, CommandState, Field, ItemId, Order};
 use protocol::event::{CommandEnd, ContentBlock, EventBody, TaskChange, TaskOutcome};
 use protocol::fixtures::{self, events, on_computer};
-use protocol::model::{InteractionMode, Place, PromptFrom, QuestionReply, RunId, Seq};
+use protocol::model::{InteractionMode, Place, PromptFrom, QuestionReply, RunId, Seq, Settlement};
 
 use super::*;
 use crate::Role;
@@ -23,14 +23,14 @@ fn input(event: &EventBody) -> Input<'_> {
         timing: None,
         agent: None,
         recorded_at_ms: 45,
-        delivery: Delivery::Unreported,
+        settled: None,
         preview: None,
         paired: None,
     }
 }
 
 fn source(role: Role, n: u64, event: &EventBody) -> Link<'_> {
-    Link { role, source: id(n), event, child: None, task: None, preview: None, delivery: Delivery::Unreported }
+    Link { role, source: id(n), event, child: None, task: None, preview: None, settled: None }
 }
 
 #[test]
@@ -129,8 +129,8 @@ fn a_dropped_answer_reopens_the_question_and_a_later_reply_replaces_it() {
         asked_at: Place::FIRST,
         reply: Box::new(QuestionReply { by: None, answers: vec![QuestionAnswer::default()] }),
     };
-    let dropped = Link { delivery: Delivery::Dropped(Seq::new(3)), ..source(Role::Answer, 2, &answer) };
-    let next = Link { delivery: Delivery::Waiting, ..source(Role::Answer, 4, &answer) };
+    let dropped = Link { settled: Some((Seq::new(3), Settlement::Dropped)), ..source(Role::Answer, 2, &answer) };
+    let next = source(Role::Answer, 4, &answer);
     let one = item(input(&asked), std::slice::from_ref(&dropped)).unwrap();
     assert!(matches!(one.body, Body::QuestionAsked { reply: None, .. }));
     let two = item(input(&asked), &[dropped, next]).unwrap();
@@ -200,7 +200,7 @@ fn moving_a_proposal_response_keeps_the_answered_revision_and_attachments() {
     prompt.files.push(fixtures::image("sketch"));
     let mut read = input(&event);
     read.order.position = Place::new(9);
-    read.delivery = Delivery::Taken(Seq::new(10));
+    read.settled = Some((Seq::new(10), Settlement::Taken));
     let saved = item(read, &[]).unwrap();
     assert_eq!(saved.order.position, Place::new(9));
     assert_eq!(saved.place, Place::FIRST);

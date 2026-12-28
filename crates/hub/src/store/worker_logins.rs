@@ -40,7 +40,7 @@ impl Store {
     }
 
     pub(crate) fn set_project_github(&self, asked: &ProjectGithubSet) -> Result<bool, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let project = asked.project.as_str();
             let account = asked.account.as_ref().map(GithubAccountId::as_str);
             let values = params![account, project, asked.expected.get()];
@@ -65,7 +65,7 @@ impl Store {
         managed: bool,
         reconnect: bool,
     ) -> Result<WorkerLogin, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let id = workspace.as_str();
             if reconnect {
                 let query = format!("SELECT {} FROM worker_logins WHERE workspace_id=?", Assignment::LIST);

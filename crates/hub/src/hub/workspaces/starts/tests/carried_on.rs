@@ -1,35 +1,26 @@
 //! A start the hub carries on with from where an earlier hub left it.
 
-use protocol::event::{EventBody, NoticeLevel};
-use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName, SetupStatus};
+use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName};
 use protocol::prompt::PromptFrom;
+use protocol::provider::WorkerEnvironment;
 
-use super::starting::{followed, given_a_prompt, left_ready, log, prompts, told};
-use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
+use super::starting::{followed, given_a_prompt, left_ready, prompts, told};
+use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_environment, hub_with_stand_in_workers};
 use crate::hub::tests::described;
 use crate::store::PendingStart;
 
-/// The next hub fails a setup that was running as the last went, and carries the start on once it serves. The prompt
-/// still goes, with the notice any chat's first prompt after a failed setup has.
 #[tokio::test]
-async fn a_hub_carries_on_a_start_whose_workspace_was_ready_and_sends_its_prompt_after_a_failed_setup() {
+async fn a_hub_carries_on_a_start_whose_workspace_was_ready_and_sends_its_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
-    let follow = left_ready(&hub, &chat, |start| start).await;
-    let id = followed(&follow);
-    hub.store.set_workspace_setup(&id, SetupStatus::Failed { code: None }).unwrap();
+    let id = followed(&left_ready(&hub, &chat, |start| start).await);
 
     hub.clone().carry_on_starts().await;
     let (started, _) = given_a_prompt(&hub, &asked, &id).await;
 
     let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
-    let warned = log(&hub, &started.id).into_iter().any(|event| {
-        matches!(event.body, EventBody::Notice { level: NoticeLevel::Warning, ref message, .. }
-            if message.contains("setup didn't finish"))
-    });
-    assert!(warned, "{:?}", log(&hub, &started.id));
     assert_eq!(hub.store.pending_start(&id).unwrap(), None);
 }
 
@@ -62,13 +53,30 @@ async fn a_start_whose_chat_cant_be_given_what_it_asked_for_sends_nothing_and_en
     assert!(hub.workspace(&id).await.is_ok(), "the workspace stays");
 }
 
+#[tokio::test]
+async fn two_clients_opening_a_workspace_as_its_start_resumes_share_the_first_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    let id = followed(&left_ready(&hub, &chat, |start| start).await);
+    let open = || hub.session_ensure(id.clone(), AgentKind::Claude);
+
+    let (one, other, ()) = tokio::join!(open(), open(), hub.clone().carry_on_starts());
+    let (started, prompts) = given_a_prompt(&hub, &asked, &id).await;
+
+    assert_eq!(one.unwrap().id, started.id);
+    assert_eq!(other.unwrap().id, started.id);
+    assert_eq!(hub.store.list_sessions(&id).unwrap().len(), 1);
+    assert_eq!(prompts.len(), 1);
+}
+
 /// A client that shows the workspace before the hub makes its chat, as after a restart, which keeps nothing the hub
 /// held of it in memory, makes the one the start asked for, whatever it asks.
 #[tokio::test]
 async fn a_client_that_opens_a_started_workspace_first_makes_its_chat_with_the_agent_the_start_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let codex = AgentDescription { kind: AgentKind::Codex, name: "Codex".into(), ..described() };
-    let (hub, _) = hub_whose_stand_ins_answer_first(dir.path(), vec![described(), codex], |_| None);
+    let (hub, _) = hub_with_environment(dir.path(), WorkerEnvironment::HUB_MACHINE, vec![described(), codex]);
     let (_, chat) = a_chat(&hub).await;
     let follow = left_ready(&hub, &chat, |start| PendingStart { agent: AgentKind::Codex, ..start }).await;
 
@@ -81,15 +89,14 @@ async fn a_client_that_opens_a_started_workspace_first_makes_its_chat_with_the_a
 #[tokio::test]
 async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
     use protocol::fixtures::mcp::{body, said};
-    use protocol::worker::{ForwardMcp, WorkerAsk};
+    use protocol::worker::ForwardMcp;
     use serde_json::json;
 
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (source, chat) = a_chat(&hub).await;
+    let (_, chat) = a_chat(&hub).await;
     let follow = left_ready(&hub, &chat, |start| start).await;
     let id = followed(&follow);
-    let worker = hub.workers.lock().get(&source.id).unwrap().clone();
     let args =
         json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser","model_scale_level":1});
     let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
@@ -99,7 +106,7 @@ async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
         headers: said(),
         body: String::from_utf8(call).unwrap(),
     };
-    hub.answer_ask(&source.id, &worker, chat.id.clone(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
+    hub.answer_forwarded(&chat.id, ask).await;
     let review = hub.store.list_sessions(&id).unwrap().pop().unwrap();
 
     hub.clone().carry_on_starts().await;

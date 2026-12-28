@@ -9,8 +9,6 @@ use protocol::model::{Seq, Session};
 mod accounts;
 mod approvals;
 mod archive_after_turn;
-mod machine_info;
-pub(crate) use archive_after_turn::ArchiveAfterTurn;
 mod attachments;
 mod backup;
 mod builds;
@@ -29,6 +27,7 @@ mod github_accounts;
 mod github_apps;
 mod github_sign_ins;
 mod hub_settings;
+mod machine_info;
 pub(crate) use hub_settings::Preference;
 pub use hub_settings::Preferences;
 mod instances;
@@ -61,13 +60,18 @@ pub(crate) use repos::Deleted;
 mod run_logins;
 #[cfg(test)]
 mod same_again;
+pub(crate) mod scheduling;
+pub use scheduling::Submitted;
+#[cfg(any(test, feature = "testing"))]
+pub use scheduling::execution_of;
+pub(crate) use scheduling::{Committed, FromWorker, InTheWay, Report, RunLaunch, Schedule};
 mod schema;
 mod search;
 #[cfg(test)]
 pub(crate) use schema::{
     BEFORE_ACCOUNT_IDENTITY_OBSERVED, BEFORE_ACCOUNT_LIMITS_OBSERVED, BEFORE_APPS_OBSERVED, BEFORE_BRANCHES_OBSERVED,
     BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
-    BEFORE_SESSION_CONTEXT_OBSERVED, BEFORE_WAIT_READ_OBSERVED, BEFORE_WORKER_BUILD_OBSERVED,
+    BEFORE_SESSION_CONTEXT_OBSERVED,
 };
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
@@ -83,21 +87,21 @@ pub(crate) mod tests;
 mod titles;
 mod tool_servers;
 mod tools;
+#[cfg(test)]
+mod transaction_tests;
 mod worker_logins;
 pub(crate) use worker_logins::WorkerLogin;
+mod lifecycle;
 mod workspaces;
 
 pub use accounts::Launched;
+pub(crate) use archive_after_turn::ArchiveAfterTurn;
 pub use attachments::AddedBy;
 pub use backup::copy;
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
-pub use events::{
-    AgentChange, FreshConversation, Initialized, Places, SessionChange, StatusChange, TurnEdge, cancelled_approval,
-};
 pub(crate) use events::{AgentLog, FindView, Loaded, ReaderError};
-#[cfg(test)]
-pub(crate) use follows::news_prompt;
+pub use events::{Places, cancelled_approval};
 pub use follows::{FollowAsked, Judged, StackPlace, Told, ToldOf, ToldProblem};
 pub(crate) use github_accounts::{GithubConnected, GithubConnecting, GithubRemoved};
 pub(crate) use github_apps::GithubAppMaking;
@@ -106,12 +110,11 @@ pub use instances::{BaseImage, InstanceStage, RecordedInstance};
 pub(crate) use instances::{WorkerAdmission, WorkerScope};
 pub(crate) use logins::{Connected, Connecting, Held, IdFrom};
 pub use made::{Made, MadeByRequest};
-pub use proposals::{AnswerToKeep, Answering, NewRevision, Revising, Withdrawing};
-pub use queue::{Changed, Queued, Queuing, Unqueued};
+pub use proposals::{AnswerToKeep, NewRevision, Revising, Withdrawing};
 pub use reading::Reading;
 pub(crate) use repos::{AddedProject, Renaming, checked_name};
 pub use repos::{RepoToLink, RepoToRead};
-pub(crate) use run_logins::Placed;
+pub(crate) use run_logins::{LaunchLogin, Placed};
 pub(crate) use sessions::SessionLogin;
 pub use starts::{FilesLetGo, PendingStart, StartRecorded};
 pub(crate) use still_there::Record;

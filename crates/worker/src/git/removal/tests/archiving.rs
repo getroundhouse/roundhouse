@@ -314,6 +314,8 @@ async fn a_worktree_is_there_only_while_git_reads_one_at_its_path() {
     let archived = Archived::ready().await;
     let path = archived.path.to_str().unwrap();
     assert!(worktree_there(&given(), path).await.unwrap());
+    let without_git = given().with("PATH", archived.path.join("no-programs"));
+    assert!(worktree_there(&without_git, path).await.is_err());
     // A folder inside it is in a worktree, and isn't one.
     assert!(!worktree_there(&given(), archived.path.join("ignored").to_str().unwrap()).await.unwrap());
 

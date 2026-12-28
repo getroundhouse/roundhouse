@@ -54,10 +54,10 @@ impl WorkerWord<'_> {
     }
 
     fn keeper(&self) -> Keeper {
-        Keeper::Worker(self.link.id)
+        Keeper::Worker(self.link.id())
     }
 
     fn still_its(&self) -> bool {
-        self.link.is_current(&self.hub.workers.lock(), self.workspace_id)
+        self.link.serves_now(self.workspace_id)
     }
 }

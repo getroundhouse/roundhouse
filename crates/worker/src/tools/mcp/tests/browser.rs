@@ -1,33 +1,32 @@
 //! The `browser` server, which passes each call to the hub as an ask, and the hub's answer to the agent as the tool's
 //! result.
 
-use std::sync::Arc;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{
-    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
-    ScrollDirection, UseBrowser, WorkerAsk,
+    BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes, ScrollDirection,
+    UseBrowser,
 };
 use serde_json::{Value, json};
 
-use super::support::{answered_at, asks, body, caller, code, headers, hub_answers, offering_tasks, request, said};
+use super::support::{answered_at, body, code, connected, headers, hub_answers, offering_tasks, request, said};
 use super::*;
-use crate::tools::browser;
+use crate::tools::stand_in_hub::{Answered, Asked};
+use crate::tools::{Tools, browser};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
 
-async fn at_browser(asks: &Arc<Asks>, headers: &Headers, body: &[u8]) -> Answer {
-    answered_at(Served::Browser, asks, &caller(), headers, body).await
+async fn at_browser(tools: &Tools, headers: &Headers, body: &[u8]) -> Answer {
+    answered_at(Served::Browser, tools, headers, body).await
 }
 
 /// The summary goes first, as a separate text, so a client finds it there, then the text, then the image, as each
 /// version gives one, in base64 with its media type.
 #[tokio::test]
 async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_summary_first_in_both_versions() {
-    let (asks, mut sent) = asks();
+    let (tools, mut hub) = connected();
     let call = json!({ "name": browser::TAKE_SCREENSHOT, "arguments": {} });
     let image = PageImage { media_type: MediaType::Png, data: PageImageBytes::new(PNG.to_vec()) };
     let summary = Some("Took a screenshot of example.com".to_string());
@@ -41,14 +40,14 @@ async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_
     let (current, legacy) = (headers("tools/call", Some(browser::TAKE_SCREENSHOT)), said());
     let (calling, calling_before) = (request("tools/call", &call), body("tools/call", &call));
 
-    let calling = at_browser(&asks, &current, &calling);
-    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(shown.clone())));
-    let (answer, asked) = tokio::join!(calling, hub);
-    let calling_before = at_browser(&asks, &legacy, &calling_before);
-    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(shown)));
-    let (answer_before, asked_before) = tokio::join!(calling_before, hub);
+    let calling = at_browser(&tools, &current, &calling);
+    let answering = hub_answers(&mut hub, Answered::Browser(shown.clone()));
+    let (answer, asked) = tokio::join!(calling, answering);
+    let calling_before = at_browser(&tools, &legacy, &calling_before);
+    let answering = hub_answers(&mut hub, Answered::Browser(shown));
+    let (answer_before, asked_before) = tokio::join!(calling_before, answering);
 
-    let screenshot = WorkerAsk::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot, key: None });
+    let screenshot = Asked::Browser(UseBrowser { tool: BrowserTool::TakeScreenshot, key: None });
     assert_eq!((asked, asked_before), (screenshot.clone(), screenshot));
     assert_eq!(answer.to_json()["result"], json!({ "resultType": "complete", "content": content, "isError": false }));
     assert_eq!(answer_before.to_json()["result"], json!({ "content": content, "isError": false }));
@@ -59,29 +58,25 @@ async fn a_screenshot_is_asked_of_the_hub_and_its_answer_is_the_result_with_the_
 /// the hub sent one, as an older hub doesn't.
 #[tokio::test]
 async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_saying_why() {
-    let (asks, mut sent) = asks();
+    let (tools, mut hub) = connected();
     let switch = json!({ "name": browser::TABS, "arguments": { "switch": "T-2" } });
     let off = BrowserAnswer::failed("The hub's browser is off.");
     let refused = BrowserAnswer { summary: Some("Couldn't switch tabs".to_string()), ..off.clone() };
-    let unreachable = ApiError::new(ErrorCode::Unavailable, "the worker lost its hub");
-    let without_a_browser = ApiError::unsupported_request("this hub", "0.1.0", None);
+    let unreachable = ApiError::new(ErrorCode::Unavailable, "made-up");
 
     let (said_twice, switching) = (headers("tools/call", Some(browser::TABS)), request("tools/call", &switch));
 
-    let calling = at_browser(&asks, &said_twice, &switching);
-    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(refused)));
-    let (failed, asked) = tokio::join!(calling, hub);
-    let calling = at_browser(&asks, &said_twice, &switching);
-    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(off)));
-    let (from_an_older_hub, _) = tokio::join!(calling, hub);
-    let calling = at_browser(&asks, &said_twice, &switching);
-    let hub = hub_answers(&asks, &mut sent, Err(unreachable));
-    let (unanswered, _) = tokio::join!(calling, hub);
-    let calling = at_browser(&asks, &said_twice, &switching);
-    let hub = hub_answers(&asks, &mut sent, Err(without_a_browser));
-    let (unsupported, _) = tokio::join!(calling, hub);
+    let calling = at_browser(&tools, &said_twice, &switching);
+    let answering = hub_answers(&mut hub, Answered::Browser(refused));
+    let (failed, asked) = tokio::join!(calling, answering);
+    let calling = at_browser(&tools, &said_twice, &switching);
+    let answering = hub_answers(&mut hub, Answered::Browser(off));
+    let (from_an_older_hub, _) = tokio::join!(calling, answering);
+    let calling = at_browser(&tools, &said_twice, &switching);
+    let answering = hub_answers(&mut hub, Answered::Refused(unreachable));
+    let (unanswered, _) = tokio::join!(calling, answering);
 
-    let WorkerAsk::Browser(UseBrowser { tool, key }) = asked else { panic!("{asked:?}") };
+    let Asked::Browser(UseBrowser { tool, key }) = asked else { panic!("{asked:?}") };
     assert_eq!(tool, BrowserTool::Tabs { switch: Some(BrowserTabId::new("T-2")) });
     assert!(key.is_some(), "a switch changes which tab the chat acts on, so it's keyed");
     let content = |text: &str| json!([{ "type": "text", "text": text }]);
@@ -94,29 +89,26 @@ async fn what_the_hub_couldnt_do_and_a_hub_that_couldnt_answer_are_results_sayin
     let older = &from_an_older_hub.to_json()["result"];
     assert_eq!(older["content"], content("The hub's browser is off."), "with no summary, only the text");
     let unanswered = &unanswered.to_json()["result"];
-    let why = "Roundhouse couldn't reach the browser: the worker lost its hub";
+    let why = "Roundhouse couldn't use the browser: made-up";
     assert_eq!((&unanswered["content"], &unanswered["isError"]), (&content(why), &json!(true)));
-    let unsupported = &unsupported.to_json()["result"];
-    let why = "Roundhouse's hub refused the call: this hub, version 0.1.0, doesn't know that request";
-    assert_eq!((&unsupported["content"], &unsupported["isError"]), (&content(why), &json!(true)));
 }
 
 /// Each server answers only its own tools, so neither is reached through the other.
 #[tokio::test]
 async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_that_isnt_one_without_asking_the_hub() {
-    let (asks, mut sent) = asks();
+    let (tools, mut hub) = connected();
     let call = |name: &str, arguments: Value| request("tools/call", &json!({ "name": name, "arguments": arguments }));
     let roundhouses = "get_diff_comments";
 
     let at_browser_refused = [
-        at_browser(&asks, &headers("tools/call", Some(roundhouses)), &call(roundhouses, json!({}))).await,
-        at_browser(&asks, &said(), &body("tools/call", &json!({ "name": roundhouses, "arguments": {} }))).await,
+        at_browser(&tools, &headers("tools/call", Some(roundhouses)), &call(roundhouses, json!({}))).await,
+        at_browser(&tools, &said(), &body("tools/call", &json!({ "name": roundhouses, "arguments": {} }))).await,
     ];
     let switch_to_a_number =
-        at_browser(&asks, &headers("tools/call", Some(browser::TABS)), &call(browser::TABS, json!({ "switch": 2 })))
+        at_browser(&tools, &headers("tools/call", Some(browser::TABS)), &call(browser::TABS, json!({ "switch": 2 })))
             .await;
     let tasks =
-        at_browser(&asks, &headers("tasks/get", Some("w")), &offering_tasks("tasks/get", &json!({ "taskId": "w" })))
+        at_browser(&tools, &headers("tasks/get", Some("w")), &offering_tasks("tasks/get", &json!({ "taskId": "w" })))
             .await;
 
     for refused in &at_browser_refused {
@@ -126,34 +118,34 @@ async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_
     assert_eq!(switch_to_a_number["content"][0]["text"], "`switch` is a tab's ID, as they're listed.");
     assert_eq!(switch_to_a_number["isError"], true, "the agent's to read, not MCP failing");
     assert_eq!(code(&tasks), Code::MethodNotFound);
-    assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+    assert!(hub.heard_nothing_more(), "refused before the hub is asked");
 }
 
 /// What the hub was asked for each call, as the worker heard it, with the CLI naming the call.
-async fn asked_of_the_hub(calls: Vec<(&str, Value)>) -> Vec<WorkerAsk> {
-    let (asks, mut sent) = asks();
+async fn asked_of_the_hub(calls: Vec<(&str, Value)>) -> Vec<Asked> {
+    let (tools, mut hub) = connected();
     let mut asked = Vec::new();
     for (name, arguments) in calls {
         let (said, body) = (
             headers("tools/call", Some(name)),
             offering_tasks("tools/call", &json!({ "name": name, "arguments": arguments })),
         );
-        let calling = at_browser(&asks, &said, &body);
-        let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(BrowserAnswer::said("done"))));
-        asked.push(tokio::join!(calling, hub).1);
+        let calling = at_browser(&tools, &said, &body);
+        let answering = hub_answers(&mut hub, Answered::Browser(BrowserAnswer::said("done")));
+        asked.push(tokio::join!(calling, answering).1);
     }
     asked
 }
 
-fn keyed(tool: BrowserTool) -> WorkerAsk {
-    WorkerAsk::Browser(UseBrowser { tool, key: Some("toolu_1".into()) })
+fn keyed(tool: BrowserTool) -> Asked {
+    Asked::Browser(UseBrowser { tool, key: Some("toolu_1".into()) })
 }
 
 /// Each tool's input is read into the ask, and a call that changes something is keyed by the agent's call where its
 /// CLI names it, or else by a new one the worker makes, so the hub does it once. One that only reads isn't.
 #[tokio::test]
 async fn each_tools_input_is_asked_of_the_hub_and_a_call_that_changes_something_is_keyed() {
-    let (asks, mut sent) = asks();
+    let (tools, mut hub) = connected();
     let asked = asked_of_the_hub(vec![
         (browser::NAVIGATE, json!({ "url": "https://example.com/" })),
         (browser::NAVIGATE_BACK, json!({})),
@@ -165,11 +157,11 @@ async fn each_tools_input_is_asked_of_the_hub_and_a_call_that_changes_something_
     .await;
     let unnamed = request("tools/call", &json!({ "name": browser::NAVIGATE_BACK, "arguments": {} }));
     let said = headers("tools/call", Some(browser::NAVIGATE_BACK));
-    let calling = at_browser(&asks, &said, &unnamed);
-    let hub = hub_answers(&asks, &mut sent, Ok(AskReply::Browser(BrowserAnswer::said("done"))));
-    let (_, unnamed) = tokio::join!(calling, hub);
+    let calling = at_browser(&tools, &said, &unnamed);
+    let answering = hub_answers(&mut hub, Answered::Browser(BrowserAnswer::said("done")));
+    let (_, unnamed) = tokio::join!(calling, answering);
 
-    let unkeyed = |tool| WorkerAsk::Browser(UseBrowser { tool, key: None });
+    let unkeyed = |tool| Asked::Browser(UseBrowser { tool, key: None });
     assert_eq!(
         asked,
         [
@@ -181,7 +173,7 @@ async fn each_tools_input_is_asked_of_the_hub_and_a_call_that_changes_something_
             unkeyed(BrowserTool::TakeScreenshot),
         ]
     );
-    let WorkerAsk::Browser(UseBrowser { key: Some(key), .. }) = unnamed else { panic!("{unnamed:?}") };
+    let Asked::Browser(UseBrowser { key: Some(key), .. }) = unnamed else { panic!("{unnamed:?}") };
     assert_ne!(key.as_str(), "toolu_1", "a new key the worker made where the CLI doesn't name the call");
 }
 
@@ -221,7 +213,7 @@ async fn each_acting_tools_input_is_asked_of_the_hub_keyed() {
 
 #[tokio::test]
 async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
-    let (asks, mut sent) = asks();
+    let (tools, mut hub) = connected();
     let call = |name: &str, arguments: Value| request("tools/call", &json!({ "name": name, "arguments": arguments }));
 
     let mut said = Vec::new();
@@ -240,7 +232,7 @@ async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
         (browser::SCROLL, json!({ "direction": "sideways" })),
         (browser::HANDLE_DIALOG, json!({ "accept": "yes" })),
     ] {
-        let result = at_browser(&asks, &headers("tools/call", Some(name)), &call(name, arguments)).await.to_json();
+        let result = at_browser(&tools, &headers("tools/call", Some(name)), &call(name, arguments)).await.to_json();
         assert_eq!(result["result"]["isError"], true, "{result}");
         said.push(result["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string());
     }
@@ -263,5 +255,5 @@ async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
             "Give `accept`, `true` for OK or `false` for Cancel.",
         ]
     );
-    assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+    assert!(hub.heard_nothing_more(), "refused before the hub is asked");
 }

@@ -7,7 +7,6 @@ mod answering;
 mod archive_after_turn;
 mod chat_questions;
 mod chats;
-mod control_retries;
 mod controls;
 mod current;
 mod diagnostics;
@@ -17,6 +16,7 @@ mod messages;
 mod models;
 mod proposing;
 mod reads;
+mod receipts;
 #[cfg(unix)]
 mod remote_commands;
 mod review;

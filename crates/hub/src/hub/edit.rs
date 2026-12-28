@@ -20,6 +20,10 @@ impl<'a> Edit<'a> {
         Ok(Self { hub, access, deadline, _count: Counted::request(hub) })
     }
 
+    pub(crate) fn admission(&self) -> (Instant, ClientAccess) {
+        (self.deadline, self.access.clone())
+    }
+
     pub(crate) async fn read<T>(&self, read: impl Future<Output = T>) -> rrpc::Result<T> {
         self.access.read_until(self.deadline, read).await
     }
@@ -31,7 +35,7 @@ impl<'a> Edit<'a> {
     ) -> rrpc::Result<T> {
         let (access, deadline) = (self.access.clone(), self.deadline);
         self.hub
-            .blocking(move |store| store.lasting_until(deadline, || access.registered(), write))
+            .blocking(move |store| store.transaction_until(deadline, || access.registered(), write))
             .await
             .map_err(|_| rrpc::Error::Internal)?
     }

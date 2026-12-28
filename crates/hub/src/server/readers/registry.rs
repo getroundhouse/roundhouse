@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
-use protocol::client::ErrorCode;
 use protocol::client::reader::Document;
 use protocol::client::window::{Delta, MAX_ITEMS, MAX_SIDE, ReaderId, Snapshot, Window};
 use rrpc::{Context, Error, Feed};
@@ -74,16 +73,12 @@ impl Service {
     ) -> rrpc::Result<Feed<Snapshot, Delta>> {
         self.scan_until(cx.open_deadline(), |_| async {
             check(initial)?;
-            let session = self
-                .hub
-                .live_session(&document.chat)
-                .await
-                .map_err(|e| if e.code == ErrorCode::NotFound { Error::Expired } else { failure(e.code) })?;
-            let changes = session.transcript_changes();
+            let chat = self.chat(&document.chat).await?;
+            let changes = chat.transcript().changes();
             let resolved = self.resolve_child(&mut document).await?;
             let reader = ReaderId(NEXT.fetch_add(1, Ordering::Relaxed));
             let request = Request { window: initial, generation: 0 };
-            let (through, writing) = super::stream::snapshot(&session, &document, initial);
+            let (through, writing) = super::stream::snapshot(chat.transcript(), &document, initial);
             let baseline = Snapshot { reader, through, writing };
             if !cx.watching() {
                 return Ok(Feed::new(baseline, through.get()));
@@ -91,12 +86,8 @@ impl Service {
             let (sender, desired) = watch::channel(request);
             self.readers.active.lock().insert(reader, sender);
             let registration = Registration { readers: self.readers.clone(), id: reader, desired };
-            let stream = Stream::new(self.clone(), registration, session, changes, document, resolved, &baseline);
-            let stream = Arc::new(tokio::sync::Mutex::new(stream));
-            Ok(Feed::new(baseline, through.get()).follow(move || {
-                let stream = stream.clone();
-                async move { stream.lock().await.next().await }
-            }))
+            let stream = Stream::new(self.clone(), registration, chat, changes, document, resolved, &baseline);
+            Ok(Feed::new(baseline, through.get()).follow(stream))
         })
         .await
     }

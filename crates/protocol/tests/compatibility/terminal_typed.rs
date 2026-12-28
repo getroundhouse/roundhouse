@@ -1,10 +1,8 @@
 use protocol::client::terminals::TerminalTyped;
 use protocol::client::{ClientFrame, ClientRequest};
 use protocol::terminal::{Key, KeyPress, Mods, Typed};
-use protocol::worker::{self, WorkerRequest};
 
 use crate::keeps_its_form;
-use crate::worker_calls::asked;
 
 fn press(key: Key, mods: Mods, text: Option<&str>, consumed: Mods) -> Typed {
     Typed::Key(KeyPress { key, mods, text: text.map(str::to_owned), consumed })
@@ -14,16 +12,12 @@ const NONE: Mods = Mods { shift: false, ctrl: false, alt: false, super_key: fals
 const SHIFT: Mods = Mods { shift: true, ..NONE };
 
 #[test]
-fn what_a_client_and_a_hub_send_of_whats_pressed_keeps_its_form() {
+fn what_a_client_sends_of_whats_pressed_keeps_its_form() {
     let typed = Typed::Paste { text: "ls\n".into() };
-    let client = TerminalTyped { id: "t".into(), typed: typed.clone() };
+    let client = TerminalTyped { id: "t".into(), typed };
     keeps_its_form(
         &ClientFrame { id: 7, request: ClientRequest::TerminalTyped(client) },
         r#"{"id":7,"request":{"method":"terminal_typed","id":"t","typed":{"kind":"paste","text":"ls\n"}}}"#,
-    );
-    asked(
-        WorkerRequest::TerminalTyped(worker::TerminalTyped { terminal: "t".into(), typed }),
-        r#"{"method":"terminal_typed","terminal":"t","typed":{"kind":"paste","text":"ls\n"}}"#,
     );
 }
 

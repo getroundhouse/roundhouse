@@ -46,6 +46,7 @@ pub fn needs(body: &EventBody) -> Vec<Capability> {
         | EventBody::UserPrompt { .. }
         | EventBody::PromptTaken { .. }
         | EventBody::PromptDropped { .. }
+        | EventBody::PromptUnconfirmed { .. }
         | EventBody::AgentStarted { .. }
         | EventBody::AgentInit { .. }
         | EventBody::AgentState { .. }

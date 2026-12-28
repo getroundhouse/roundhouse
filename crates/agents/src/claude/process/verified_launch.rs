@@ -25,6 +25,37 @@ pub(super) struct Launched {
     pub(super) stderr: JoinSet<Vec<String>>,
 }
 
+impl Launched {
+    pub(super) fn start(
+        bin: &Path,
+        spec: &AgentSpec,
+        resume: bool,
+        options: &AgentOptions,
+        tap: Option<&Tap>,
+        recovery: &Recovery,
+    ) -> Result<Self, AgentError> {
+        let seed = recovery.seed.as_ref().map(tempfile::NamedTempFile::path);
+        let raw = super::launch::launch(bin, spec, resume, options, tap, seed)?;
+        let mut stderr = JoinSet::new();
+        stderr.spawn(crate::stdio::read_stderr(raw.stderr).in_current_span());
+        Ok(Self {
+            child: raw.child,
+            // With no record, which a guard removes as it's dropped, since the run's lasts until the run ends, when
+            // `RunFiles` removes it.
+            group: GroupGuard::new(raw.record.pid, None),
+            record: raw.record,
+            stdin: raw.stdin,
+            stdout: Output::new(raw.stdout),
+            stderr,
+        })
+    }
+
+    pub(super) async fn verify(&mut self, options: &AgentOptions) -> Result<(), AgentError> {
+        login_check::initialize(&mut self.stdin, &mut self.stdout, options.login.as_ref(), options.questions.enabled())
+            .await
+    }
+}
+
 pub(super) async fn launch(
     bin: &Path,
     spec: &AgentSpec,
@@ -35,35 +66,19 @@ pub(super) async fn launch(
     recovery: &mut Recovery,
 ) -> Result<Launched, AgentError> {
     loop {
-        let seed = recovery.seed.as_ref().map(tempfile::NamedTempFile::path);
-        let raw = super::launch::launch(bin, spec, resume, options, tap, seed)?;
-        let mut stderr = JoinSet::new();
-        stderr.spawn(crate::stdio::read_stderr(raw.stderr).in_current_span());
-        let mut launched = Launched {
-            child: raw.child,
-            // With no record, which a guard removes as it's dropped, since the run's lasts until the run ends, when
-            // `RunFiles` removes it.
-            group: GroupGuard::new(raw.record.pid, None),
-            record: raw.record,
-            stdin: raw.stdin,
-            stdout: Output::new(raw.stdout),
-            stderr,
-        };
-        let checked = login_check::initialize(
-            &mut launched.stdin,
-            &mut launched.stdout,
-            options.login.as_ref(),
-            options.questions.enabled(),
-        )
-        .await;
-        let error = match checked {
+        let mut launched = Launched::start(bin, spec, resume, options, tap, recovery)?;
+        let error = match launched.verify(options).await {
             Ok(()) => return Ok(launched),
             Err(error) => error,
         };
         drop(launched.group);
-        let _ = launched.child.wait().await;
+        let waited = launched.child.wait().await;
+        // Another could open the conversation alongside one that may still be running.
+        if crate::run::ended(waited, launched.child).is_none() {
+            return Err(error);
+        }
         let stderr = super::supervise::drain_errors(launched.stderr, options.drain_grace).await;
-        if let Some(corrected) = recovery.correct(spec, options, &stderr, output).await? {
+        if let Some(corrected) = recovery.correct(spec, &stderr, output).await? {
             resume = corrected;
             continue;
         }

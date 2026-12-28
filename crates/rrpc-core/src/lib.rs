@@ -6,6 +6,7 @@ mod codec;
 mod dispatch;
 mod error;
 mod events;
+mod feed;
 mod pending;
 mod processing;
 mod profile;
@@ -19,6 +20,7 @@ pub use codec::{Message, decode, encode};
 pub use dispatch::{Context, Domain, Kind, Method, Router, Spec, order};
 pub use error::{Error, Result};
 pub use events::{Cursor, Event, EventPolicy, History, Processing, SourceId, Topic};
+pub use feed::{Acknowledge, Feed, FeedSource, Outgoing, Response, Source};
 pub use minicbor;
 pub use pending::{CommandReply, Pending, PendingQuery, QueryTask};
 pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingError, ProcessingRead, Processor};
@@ -26,6 +28,5 @@ pub use profile::{Profile, Side, Wire, protocol_id};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};
 pub use reply::AtRevision;
 pub use subscription::{
-    Acknowledge, Admission, AdmittedRead, Apply, Change, Delivery, Feed, Generation, Incoming, Opening, Read, Response,
-    Source, Update, Updates, Watch,
+    Admission, AdmittedRead, Apply, Change, Delivery, Generation, Incoming, Opening, Read, Update, Updates, Watch,
 };

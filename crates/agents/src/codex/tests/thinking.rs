@@ -39,6 +39,7 @@ async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
             AgentOutput::Event { .. }
             | AgentOutput::Retrying(_)
             | AgentOutput::Report(_)
+            | AgentOutput::Execution(_)
             | AgentOutput::Exited { .. } => {}
         }
     }

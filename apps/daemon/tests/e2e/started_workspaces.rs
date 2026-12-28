@@ -10,8 +10,7 @@ use protocol::prompt::Prompt;
 
 use crate::attachments::png;
 use crate::support::{
-    TestDaemon, a_sleep_unique_to_this_run, assistant_text, calls, commit_settings, read_all, wait_for_pid,
-    wait_for_setup, wait_for_turn_end, wait_until, workspace,
+    Gate, TestDaemon, assistant_text, calls, commit_settings, read_all, wait_for_turn_end, wait_until, workspace,
 };
 
 const START: &str = r#"mcp:start_workspace {"prompt":"attached","follow":true,"files":["shot.png","notes.txt"]}"#;
@@ -21,21 +20,21 @@ const START: &str = r#"mcp:start_workspace {"prompt":"attached","follow":true,"f
 fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_while_its_setup_ran() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (sleep, long) = (a_sleep_unique_to_this_run(), daemon.path("long-setup"));
-    commit_settings(&daemon, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
     let (asking, chat) = daemon.workspace(&client);
     let worktree = PathBuf::from(asking.path.unwrap());
     std::fs::write(worktree.join("shot.png"), png(300)).unwrap();
     std::fs::write(worktree.join("notes.txt"), "one\n").unwrap();
-    wait_for_setup(&client, &asking.id);
-    std::fs::write(&long, "").unwrap();
+    // Only the workspace the agent starts has a setup script.
+    let (started, go) = (daemon.path("setup-started"), Gate::new(&daemon, "setup-go"));
+    let setup = format!("touch {}; {}", started.display(), go.shell_wait());
+    commit_settings(&daemon, &format!("[scripts]\nsetup = \"{setup}\"\n"));
 
     let answered = calls::run(&client, &chat.id, START, 1);
     let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
     assert_eq!(receipt["follow_ended"], false);
     assert!(!receipt["follow_id"].as_str().unwrap().is_empty());
-    wait_for_pid("the new workspace's setup to start", &sleep);
+    wait_until("the new workspace's setup to start", || started.exists());
     drop(client);
     daemon.kill_hub();
     daemon.start_hub();
@@ -48,6 +47,7 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
         chats = test_hub::listed_sessions(&client, &started.id);
         !chats.is_empty()
     });
+    go.open();
     let events = wait_for_turn_end(&client, &chats[0].id, 1);
     // After the words saying another chat's agent sent it, which the fake agent names as nothing.
     let given = assistant_text(&events);

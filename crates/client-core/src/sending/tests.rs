@@ -1,65 +1,51 @@
-// Against a stand-in hub on a Unix socket.
-#![cfg(unix)]
-
-use std::path::Path;
-
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, agent, attachments, queue};
-use protocol::model::QueuedPrompt;
+use protocol::client::attachments::AttachmentAdd;
+use protocol::client::chat_view::{ChatStatus, ChatView, PromptRefusal, PromptView, Saved, Timing};
+use protocol::client::v7::ClientToHub;
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
+use protocol::model::{AskingToCompact, AttachmentId, ClientMessageId, QueuedPrompt, SessionId};
 use protocol::prompt::Prompt;
 
 use super::*;
-use crate::stand_in_hub::{self, Does};
-use crate::{Hub, View};
+use crate::client::queries::{Peer, Query};
+use crate::stand_in_hub::{Does, StandIn};
+use crate::{ChatError, Hub, View};
 
-#[test]
-fn a_prompt_the_hub_never_takes_comes_back_with_its_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |_| Does::HangsUp);
-    let log = FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap();
-    let written = Written::new(Prompt::carrying("why?", vec![log.clone()]));
+type Submission = (SessionId, ClientMessageId, Prompt<AttachmentId>, Timing);
 
-    let Err(NotTaken { error, prompt }) = client.start_queueing(&"s".into(), written).wait() else {
-        panic!("the hub took it")
-    };
-
-    assert!(error.no_response(), "{error:?}");
-    assert_eq!(prompt.text, "why?");
-    assert_eq!(
-        prompt.files.iter().map(|file| (&file.attachment, &file.data)).collect::<Vec<_>>(),
-        [(&log.attachment, &log.data)]
-    );
-    assert!(client.queueing(&protocol::fixtures::session("s")).is_empty(), "it's handed back, not shown as queued");
+/// Does as `adds` says with each file, and hands over each prompt for the test to answer.
+fn hub(mut adds: impl FnMut(AttachmentAdd) -> Does + Send + 'static) -> (Connection, flume::Receiver<Query>) {
+    let (client, _) =
+        StandIn::default()
+            .dialed_as("phone")
+            .connect_pipe("test", move |request| {
+                if let ClientRequest::AttachmentAdd(add) = request { adds(add) } else { Does::Nothing }
+            })
+            .unwrap();
+    let (send, submitted) = flume::unbounded();
+    client.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected read")).unwrap();
+    (client, submitted)
 }
 
-#[test]
-fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_it_s_on_the_record() {
-    let dir = tempfile::tempdir().unwrap();
-    let (answer, answered) = flume::bounded::<()>(0);
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        let ClientRequest::SessionQueue(queue::SessionQueue { id, .. }) = request else { return Does::Nothing };
-        let _ = answered.recv();
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Session(protocol::fixtures::session(
-            id.as_str(),
-        )))))
-    });
-    let (session, written) = (protocol::fixtures::session("s"), Written::new(Prompt::new("next")));
-    let shown = written.on_its_way();
-
-    let queueing = client.start_queueing(&session.id, written);
-
-    assert_eq!(client.queueing(&session), std::slice::from_ref(&shown));
-    assert!(client.queueing(&protocol::fixtures::session("t")).is_empty(), "only in its own chat");
-    let mut on_record = session.clone();
-    on_record.queued.push(shown);
-    assert!(client.queueing(&on_record).is_empty(), "the record shows it");
-    answer.send(()).unwrap();
-    queueing.wait().unwrap();
-    assert!(client.queueing(&session).is_empty(), "the hub has answered for it");
+fn takes(add: AttachmentAdd) -> Does {
+    let AttachmentAdd { id, name, media_type, data, .. } = add;
+    let size_bytes = data.into_vec().len() as u64;
+    let added = ClientResponse::Attachment(Attachment { id, name, media_type, size_bytes });
+    Does::Answers(Box::new(ReplyOutcome::Response(added)))
 }
 
-fn recorded() -> ClientResponse {
-    ClientResponse::PromptSent(agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false })
+fn next(submitted: &flume::Receiver<Query>) -> (Submission, Query) {
+    let query = submitted.recv_timeout(waiting::LIMIT).unwrap();
+    assert_eq!(query.request.method.name, "ChatViews.submit");
+    (rrpc::decode(&query.request.input).unwrap(), query)
+}
+
+type Taken = Result<Saved, PromptRefusal>;
+
+const SENT: Saved = Saved::Sent { logged: Seq::FIRST };
+
+fn log() -> FileToSend {
+    FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap()
 }
 
 fn on_its_way_in(open: &OpenSession) -> Vec<QueuedPrompt> {
@@ -67,154 +53,105 @@ fn on_its_way_in(open: &OpenSession) -> Vec<QueuedPrompt> {
 }
 
 #[test]
-fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let (answer, answered) = flume::bounded::<()>(0);
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if !matches!(request, ClientRequest::SessionSend(_)) {
-            return Does::Nothing;
-        }
-        let _ = answered.recv();
-        Does::Answers(Box::new(ReplyOutcome::Response(recorded())))
-    });
-    let hub = Hub::caught_up_on(&client);
-    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
-    let written = Written::new(Prompt::new("next"));
+fn a_prompt_the_hub_never_answers_comes_back_with_its_files() {
+    let (client, submitted) = hub(takes);
+    let log = log();
+    let queueing = client.start_queueing(&"s".into(), Written::new(Prompt::carrying("why?", vec![log.clone()])));
+    next(&submitted).1.respond.send(Err(rrpc::Error::Disconnected)).unwrap();
+
+    let Err(NotTaken { error: ChatError::Failed(error), prompt }) = queueing.wait() else { panic!("the hub took it") };
+
+    assert!(error.no_response(), "{error:?}");
+    assert_eq!(prompt.text, "why?");
+    assert_eq!(
+        prompt.files.iter().map(|file| (&file.attachment, &file.data)).collect::<Vec<_>>(),
+        [(&log.attachment, &log.data)]
+    );
+    assert!(client.queueing(&"s".into(), None).is_empty(), "it's handed back, not shown as queued");
+}
+
+#[test]
+fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_the_view_has_it() {
+    let (client, submitted) = hub(takes);
+    let (chat, written) = (SessionId::from("s"), Written::new(Prompt::new("next")));
     let shown = written.on_its_way();
 
-    let sending = open.start_sending(written);
+    let queueing = client.start_queueing(&chat, written);
 
-    assert_eq!(on_its_way_in(&open), std::slice::from_ref(&shown));
-    answer.send(()).unwrap();
-    assert_eq!(sending.wait().unwrap(), agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false });
+    assert_eq!(client.queueing(&chat, None), std::slice::from_ref(&shown));
+    assert!(client.queueing(&"t".into(), None).is_empty(), "only in its own chat");
+    let view = ChatView {
+        status: ChatStatus::Working,
+        stale: false,
+        prompts: vec![PromptView::Queued(shown)],
+        unconfirmed: Vec::new(),
+        waiting: None,
+        suspended: None,
+        tasks: Vec::new(),
+        agent: protocol::model::AgentKind::Codex,
+        steering: None,
+        switch_refused: None,
+        compacting: AskingToCompact::NothingToCompact,
+    };
+    assert!(client.queueing(&chat, Some(&view)).is_empty(), "the view shows it");
+    next(&submitted).1.answers(Taken::Ok(Saved::Queued));
+    assert_eq!(queueing.wait().unwrap(), Saved::Queued);
+    assert!(client.queueing(&chat, None).is_empty(), "the hub has answered for it");
+}
+
+#[test]
+fn a_prompt_being_sent_shows_in_its_chat_until_the_hub_refuses_or_queues_it_or_its_event_comes() {
+    let (client, submitted) = hub(takes);
+    let open = Hub::caught_up_on(&client).open_transcript(&protocol::fixtures::session("s"), View::Own);
+    let send = |reply: Result<Saved, PromptRefusal>| {
+        let written = Written::new(Prompt::new("next"));
+        let shown = written.on_its_way();
+        let sending = open.start_sending(written);
+        assert_eq!(on_its_way_in(&open), std::slice::from_ref(&shown));
+        next(&submitted).1.answers(reply.clone());
+        let answered = sending.wait();
+        assert_eq!(answered.is_ok(), reply.is_ok());
+        shown
+    };
+
+    send(Err(PromptRefusal::Stopping));
+    assert!(on_its_way_in(&open).is_empty(), "handed back");
+    send(Ok(Saved::Queued));
+    assert!(on_its_way_in(&open).is_empty(), "the queue shows it, as it does a typed /compact");
+    let shown = send(Ok(SENT));
     assert_eq!(on_its_way_in(&open), [shown], "its event takes it out, which this hub never sends");
 }
 
 #[test]
-fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
-    let dir = tempfile::tempdir().unwrap();
-    let (answer, answered) = flume::bounded::<()>(0);
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if !matches!(request, ClientRequest::SessionSend(_)) {
-            return Does::Nothing;
-        }
-        let _ = answered.recv();
-        Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Conflict, "the workspace is archived"))))
-    });
-    let hub = Hub::caught_up_on(&client);
-    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
+fn a_refused_prompt_stops_showing_though_nothing_waits_to_hear() {
+    let (client, submitted) = hub(takes);
+    let open = Hub::caught_up_on(&client).open_transcript(&protocol::fixtures::session("s"), View::Own);
 
     drop(open.start_sending(Written::new(Prompt::new("next"))));
 
     assert_eq!(on_its_way_in(&open).len(), 1);
-    answer.send(()).unwrap();
+    next(&submitted).1.answers(Err::<Saved, _>(PromptRefusal::Stopping));
     client.commands().finished().recv().unwrap();
     assert!(on_its_way_in(&open).is_empty());
 }
 
 #[test]
-fn a_prompt_the_hub_queues_stops_showing_as_on_its_way_since_the_queue_shows_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |request| {
-        let ClientRequest::SessionSend(agent::SessionSend { id, .. }) = request else { return Does::Nothing };
-        let session = Box::new(protocol::fixtures::session(id.as_str()));
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::PromptSent(agent::PromptSent::Queued {
-            session,
-        }))))
-    });
-    let hub = Hub::caught_up_on(&client);
-    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
-
-    let sent = open.start_sending(Written::new(Prompt::new("/compact"))).wait().unwrap();
-
-    assert!(matches!(sent, agent::PromptSent::Queued { .. }));
-    assert!(on_its_way_in(&open).is_empty());
-}
-
-#[test]
-fn a_selected_prompt_is_never_retried_without_its_choice_on_an_older_hub() {
-    let dir = tempfile::tempdir().unwrap();
-    let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if let ClientRequest::SessionSubmit(request) = request {
-            let _ = said.send(Some((request.delivery, request.prompt.selection.clone())));
-        } else if matches!(
-            request,
-            ClientRequest::SessionSend(_) | ClientRequest::SessionPrompt(_) | ClientRequest::SessionQueue(_)
-        ) {
-            let _ = said.send(None);
-        } else {
-            return Does::Nothing;
-        }
-        Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "unknown request"))))
-    });
+fn a_prompt_says_its_choice_and_whether_it_goes_now_or_later() {
+    let (client, submitted) = hub(takes);
     let chat = protocol::fixtures::session("s");
     let choice = chat.composer_selection();
+    let open = Hub::caught_up_on(&client).open_transcript(&chat, View::Own);
     let written = || Written::new(Prompt::new("why?").with_selection(choice.clone()));
-    assert!(client.send_prompt(&chat.id, &written()).is_err());
-    assert!(client.start_queueing(&chat.id, written()).wait().is_err());
-    let expected = [protocol::model::QueueDelivery::Steer, protocol::model::QueueDelivery::Queue];
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), expected.map(|how| Some((how, Some(Box::new(choice.clone()))))));
-}
 
-#[test]
-fn a_hub_from_before_session_send_is_sent_the_prompt_as_session_prompt() {
-    let dir = tempfile::tempdir().unwrap();
-    let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        let outcome = if matches!(request, ClientRequest::SessionSend(_)) {
-            let _ = said.send("send");
-            ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "unknown request"))
-        } else if let ClientRequest::SessionPrompt(agent::SessionPrompt { client_msg_id, .. }) = request {
-            let _ = said.send(if client_msg_id.is_some() { "prompt, with its ID" } else { "prompt" });
-            ReplyOutcome::Response(ClientResponse::PromptRecorded(agent::PromptRecorded {
-                seq: Seq::new(1),
-                duplicate: false,
-            }))
-        } else {
-            return Does::Nothing;
-        };
-        Does::Answers(Box::new(outcome))
-    });
+    let (now, later) = (open.start_sending(written()), client.start_queueing(&chat.id, written()));
+    for (timing, reply) in [(Timing::Now, SENT), (Timing::Later, Saved::Queued)] {
+        let ((session, _, prompt, asked), query) = next(&submitted);
+        assert_eq!((session, asked), (chat.id.clone(), timing));
+        assert_eq!(prompt.selection.as_deref(), Some(&choice));
+        query.answers(Taken::Ok(reply));
+    }
 
-    let sent = client.send_prompt(&"s".into(), &Written::new(Prompt::new("why?"))).unwrap();
-
-    assert_eq!(sent, agent::PromptSent::Recorded { seq: Seq::new(1), duplicate: false });
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["send", "prompt, with its ID"]);
-}
-
-/// Says it hasn't got a file the first `missing` prompts carry.
-fn hub_that_says(socket: &Path, mut missing: usize) -> (Connection, flume::Receiver<String>) {
-    let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(socket, move |request| {
-        // Only what these tests send is answered.
-        let (prompt, taken) = if matches!(request, ClientRequest::SessionSend(_)) {
-            ("prompt", recorded())
-        } else if let ClientRequest::SessionQueue(queue::SessionQueue { id, .. }) = &request {
-            ("queued", ClientResponse::Session(protocol::fixtures::session(id.as_str())))
-        } else if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) =
-            request
-        {
-            let _ = said.send(format!("add {id}"));
-            let size_bytes = data.into_vec().len() as u64;
-            let added = ClientResponse::Attachment(Attachment { id, name, media_type, size_bytes });
-            return Does::Answers(Box::new(ReplyOutcome::Response(added)));
-        } else {
-            return Does::Nothing;
-        };
-        if missing > 0 {
-            missing -= 1;
-            let _ = said.send(format!("{prompt}, not taken"));
-            return Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::NotFound, "no attachment"))));
-        }
-        let _ = said.send(prompt.to_string());
-        Does::Answers(Box::new(ReplyOutcome::Response(taken)))
-    });
-    (client, heard)
-}
-
-fn log() -> FileToSend {
-    FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap()
+    assert_eq!((now.wait().unwrap(), later.wait().unwrap()), (SENT, Saved::Queued));
 }
 
 #[test]
@@ -231,118 +168,75 @@ fn a_prompt_on_its_way_is_the_one_written_with_the_hub_s_record_of_each_file() {
 
 #[test]
 fn a_file_of_a_kind_the_hub_doesnt_know_goes_with_the_prompt_as_one_that_goes_as_it_is() {
-    let dir = tempfile::tempdir().unwrap();
     let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        let outcome = if matches!(request, ClientRequest::SessionSend(_)) {
-            let _ = said.send("prompt".to_string());
-            ReplyOutcome::Response(recorded())
-        } else if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) =
-            request
-        {
-            if media_type != MediaType::Other {
-                let _ = said.send(format!("refused {}", media_type.mime()));
-                return Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "no kind"))));
-            }
-            let _ = said.send(format!("add {}", media_type.mime()));
-            let size_bytes = data.into_vec().len() as u64;
-            ReplyOutcome::Response(ClientResponse::Attachment(Attachment { id, name, media_type, size_bytes }))
-        } else {
-            return Does::Nothing;
-        };
-        Does::Answers(Box::new(outcome))
-    });
-
-    client.send_prompt(&"s".into(), &Written::new(Prompt::carrying("why?", vec![log()]))).unwrap();
-
-    let said = ["refused text/plain", "add application/octet-stream", "prompt"];
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), said);
-}
-
-#[test]
-fn a_file_this_connection_gave_the_hub_isnt_sent_again_with_the_prompt() {
-    let dir = tempfile::tempdir().unwrap();
-    let (client, heard) = hub_that_says(&dir.path().join("hub.sock"), 0);
-    let log = log();
-    let attachment = &log.attachment;
-    client
-        .attachment_add(&"s".into(), &attachment.id, &attachment.name, attachment.media_type, log.data.clone())
-        .unwrap();
-
-    client.send_prompt(&"s".into(), &Written::new(Prompt::carrying("why?", vec![log.clone()]))).unwrap();
-
-    let id = &log.attachment.id;
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), [format!("add {id}"), "prompt".to_string()]);
-}
-
-#[test]
-fn a_file_the_hub_turns_out_not_to_have_is_sent_again_and_the_prompt_with_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let (client, heard) = hub_that_says(&dir.path().join("hub.sock"), 1);
-    let log = log();
-    let attachment = &log.attachment;
-    client
-        .attachment_add(&"s".into(), &attachment.id, &attachment.name, attachment.media_type, log.data.clone())
-        .unwrap();
-
-    client.send_prompt(&"s".into(), &Written::new(Prompt::carrying("why?", vec![log.clone()]))).unwrap();
-
-    let added = format!("add {}", log.attachment.id);
-    let said = [added.clone(), "prompt, not taken".to_string(), added, "prompt".to_string()];
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), said);
-}
-
-#[test]
-fn a_queued_prompts_file_the_hub_turns_out_not_to_have_is_sent_again_and_the_prompt_with_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let (client, heard) = hub_that_says(&dir.path().join("hub.sock"), 1);
-    let log = log();
-    let attachment = &log.attachment;
-    client
-        .attachment_add(&"s".into(), &attachment.id, &attachment.name, attachment.media_type, log.data.clone())
-        .unwrap();
-
-    client.start_queueing(&"s".into(), Written::new(Prompt::carrying("why?", vec![log.clone()]))).wait().unwrap();
-
-    let added = format!("add {}", log.attachment.id);
-    let said = [added.clone(), "queued, not taken".to_string(), added, "queued".to_string()];
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), said);
-}
-
-/// Each chat's prompts reach the hub in the order they were written, so the second waits its turn behind the first,
-/// though the first is still adding its file and the second has none to add.
-#[test]
-fn prompts_are_queued_in_the_order_they_were_written_though_the_first_is_still_adding_its_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let (said, heard) = flume::unbounded();
-    let (add, adding) = flume::bounded::<()>(1);
-    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
-        if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) = request {
-            let size_bytes = data.into_vec().len() as u64;
-            let added = ClientResponse::Attachment(Attachment { id, name, media_type, size_bytes });
-            return Does::After(adding.clone(), Box::new(Does::Answers(Box::new(ReplyOutcome::Response(added)))));
+    let (client, submitted) = hub(move |add| {
+        let _ = said.send(add.media_type);
+        if add.media_type == MediaType::Other {
+            return takes(add);
         }
-        let ClientRequest::SessionQueue(queue::SessionQueue { id, client_msg_id, .. }) = request else {
-            return Does::Nothing;
-        };
-        let _ = said.send(client_msg_id);
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Session(protocol::fixtures::session(
-            id.as_str(),
-        )))))
+        Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "no kind"))))
     });
+
+    let queueing = client.start_queueing(&"s".into(), Written::new(Prompt::carrying("why?", vec![log()])));
+    next(&submitted).1.answers(Taken::Ok(Saved::Queued));
+
+    assert_eq!(queueing.wait().unwrap(), Saved::Queued);
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), [MediaType::Text, MediaType::Other]);
+}
+
+/// The hub refuses before it saves anything, so the same prompt goes again rather than a second one.
+#[test]
+fn a_file_the_hub_was_given_goes_again_only_if_the_hub_turns_out_not_to_have_it() {
+    let (said, added) = flume::unbounded();
+    let (client, submitted) = hub(move |add| {
+        let _ = said.send(add.id.clone());
+        takes(add)
+    });
+    let (chat, log) = (SessionId::from("s"), log());
+    let file = log.attachment.clone();
+    client.attachment_add(&chat, &file.id, &file.name, file.media_type, log.data.clone()).unwrap();
+    let queue = |replies: Vec<Result<Saved, PromptRefusal>>| {
+        added.drain();
+        let queueing = client.start_queueing(&chat, Written::new(Prompt::carrying("why?", vec![log.clone()])));
+        let ids: Vec<_> = replies
+            .into_iter()
+            .map(|reply| {
+                let ((_, id, ..), query) = next(&submitted);
+                query.answers(reply);
+                id
+            })
+            .collect();
+        (queueing.wait().is_ok(), added.drain().count(), ids)
+    };
+
+    let (taken, sent_again, _) = queue(vec![Ok(Saved::Queued)]);
+    assert_eq!((taken, sent_again), (true, 0), "it was given already");
+    let (taken, sent_again, ids) = queue(vec![Err(PromptRefusal::MissingFile), Ok(Saved::Queued)]);
+    assert_eq!((taken, sent_again), (true, 1));
+    assert_eq!(ids[0], ids[1]);
+    let (taken, sent_again, _) = queue(vec![Err(PromptRefusal::Missing)]);
+    assert_eq!((taken, sent_again), (false, 0), "the chat is gone, not the file");
+}
+
+/// The second waits its turn behind the first, though the first is still adding its file and the second has none.
+#[test]
+fn prompts_reach_the_hub_in_the_order_they_were_written_though_the_first_is_still_adding_its_file() {
+    let (add, adding) = flume::bounded::<()>(1);
+    let (client, submitted) = hub(move |file| Does::After(adding.clone(), Box::new(takes(file))));
     let written = |id: &str, files| Written { client_msg_id: id.into(), prompt: Prompt::carrying(id, files) };
 
     let first = client.start_queueing(&"s".into(), written("q1", vec![log()]));
     let second = client.start_queueing(&"s".into(), written("q2", Vec::new()));
     waiting::thread::wait("second prompt to wait behind first in line", || {
-        client.line_waiters(&"s".into()) == 1 || !heard.is_empty()
+        client.line_waiters(&"s".into()) == 1 || !submitted.is_empty()
     });
-    let meanwhile: Vec<_> = heard.try_iter().collect();
+    assert!(submitted.is_empty(), "queued while the first was still adding its file");
     add.send(()).unwrap();
-    first.wait().unwrap();
-    second.wait().unwrap();
 
-    assert_eq!(meanwhile, [], "queued while the first was still adding its file");
-    let queued: Vec<_> = heard.try_iter().map(|id| id.as_str().to_string()).collect();
-    assert_eq!(queued, ["q1", "q2"], "in the order they were written");
+    for id in ["q1", "q2"] {
+        let ((_, queued, ..), query) = next(&submitted);
+        assert_eq!(queued.as_str(), id);
+        query.answers(Taken::Ok(Saved::Queued));
+    }
+    assert_eq!([first, second].map(|queueing| queueing.wait().unwrap()), [Saved::Queued; 2]);
 }

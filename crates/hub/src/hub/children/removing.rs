@@ -1,52 +1,14 @@
 //! Each worktree removed keeps its branch and its record.
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ChildWorktree, GitStatus, WorkspaceId};
-use protocol::worker::{self, RemoveWorkspace, RepoSource, WorktreeRemoval, WorktreeRemoved, WouldLose};
+use protocol::model::{ChildWorktree, GitStatus};
+use protocol::worker::{self, RemoveWorkspace, RepoSource};
 use tracing::warn;
 
-use super::git_status;
 use crate::hub::Hub;
-use crate::hub::ready::ReadyWorkspace;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// One removed already answers that it's gone, rather than failing.
-    pub(in crate::hub) async fn remove_child(
-        &self,
-        workspace_id: &WorkspaceId,
-        link: &WorkerLink,
-        path: String,
-        force: bool,
-    ) -> Result<WorktreeRemoval, ApiError> {
-        let _removing = self.child_gate(workspace_id).write_owned().await;
-        let ready = self.ready_workspace(workspace_id).await?;
-        let (id, at) = (ready.id().clone(), path.clone());
-        let Some(child) = self.blocking(move |store| store.child_at(&id, &at)).await? else {
-            return self.not_a_child(&ready, path).await;
-        };
-        let last = git_status(link, &child.path).await;
-        if !force && let Some(status) = last.clone().filter(|status| status.loss_if_removed().is_some()) {
-            return Ok(WorktreeRemoval::WouldLose(WouldLose { status }));
-        }
-        let source = self.workspace_placement(ready.id()).await?.source;
-        let worktree = self.remove_one(&source, link, ready.path(), &child, force).await?;
-        Ok(WorktreeRemoval::Removed(WorktreeRemoved { worktree, last }))
-    }
-
-    async fn not_a_child(&self, ready: &ReadyWorkspace, path: String) -> Result<WorktreeRemoval, ApiError> {
-        if ready.path() == path {
-            let own = "that's this workspace's own worktree, which goes when the workspace is archived";
-            return Err(ApiError::new(ErrorCode::Conflict, own));
-        }
-        let id = ready.id().clone();
-        let all = self.blocking(move |store| store.every_child_of(&id)).await?;
-        match all.into_iter().rev().find(|child| child.path == path) {
-            Some(worktree) => Ok(WorktreeRemoval::Removed(WorktreeRemoved { worktree, last: None })),
-            None => Err(ApiError::new(ErrorCode::NotFound, format!("{path} isn't one of this workspace's worktrees"))),
-        }
-    }
-
     /// Each checks again unless forced, since an agent may have written in one before it stopped. One that can't be
     /// removed, forced, is left and logged, as a failing archive script is, so it can't keep the workspace from being
     /// archived.
@@ -60,7 +22,7 @@ impl Hub {
     ) -> Result<(), ApiError> {
         for child in children {
             match self.remove_one(source, link, own, child, force).await {
-                Ok(_) => {}
+                Ok(()) => {}
                 Err(e) if force => {
                     warn!(
                         name: "child.unremoved",
@@ -86,12 +48,12 @@ impl Hub {
         own: &str,
         child: &ChildWorktree,
         force: bool,
-    ) -> Result<ChildWorktree, ApiError> {
+    ) -> Result<(), ApiError> {
         let removing =
             RemoveWorkspace { source: source.clone(), path: child.path.clone(), force, own: Some(own.into()) };
         link.call(removing).await?;
         let id = child.id.clone();
-        self.blocking(move |store| store.child_removed(&id)).await
+        self.blocking(move |store| store.child_removed(&id)).await.map(drop)
     }
 }
 

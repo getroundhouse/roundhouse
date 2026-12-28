@@ -5,13 +5,12 @@ use protocol::client::tool_server_saves::SaveWhen;
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::model::{ToolScopes, ToolServerAuth, ToolServerAuthGiven, ToolServerKey, ToolSignInStatus};
-use protocol::worker::{AskForToolAccess, AskReply, TokenNumber, ToolAccess, WorkerAsk};
+use protocol::worker::{AskForToolAccess, TokenNumber, ToolAccess};
 use tool_sign_in::{Script, StandIn};
 
 use super::support::{WORKS, finished, in_project, page, save, servers, signed_in, start, told, visited};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
-use crate::worker_link::WorkerLink;
 
 const NEEDS_MORE_ACCESS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsMoreAccess };
 
@@ -56,10 +55,7 @@ async fn only_a_reconnect_to_the_same_server_and_issuer_keeps_a_narrower_selecti
 
 async fn asked(hub: &Arc<Hub>, refused: TokenNumber) -> ToolAccess {
     let wants = ToolScopes::of(["admin", "write"]);
-    let ask = WorkerAsk::AskForToolAccess(AskForToolAccess { server: "t".into(), refused, wants });
-    let answer = hub.answer_ask(&"w".into(), &WorkerLink::unconnected(), "s".into(), ask).await.unwrap();
-    let AskReply::ToolAccess(access) = answer else { panic!("{answer:?}") };
-    access
+    hub.tool_server_wants_access(AskForToolAccess { server: "t".into(), refused, wants }).await.unwrap()
 }
 
 #[tokio::test]

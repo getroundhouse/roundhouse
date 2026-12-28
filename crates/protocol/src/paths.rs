@@ -47,13 +47,12 @@ pub const TOOL_SERVERS_DIR: &str = "tool-servers";
 /// Locked by an instance's worker, so an instance has one worker at a time.
 pub const WORKER_LOCK_FILE: &str = "worker.lock";
 pub const WORKER_RECORD_FILE: &str = "worker.pid";
+/// Written by what launches a detached worker, before the worker can do anything, so it's found though it hasn't locked
+/// the instance yet. Apart from its own record, since another worker can still have the instance.
+pub const LAUNCHED_RECORD_FILE: &str = "launched.pid";
 /// Where a worker records each process it runs that would outlive it, beside that run's other files. Everything in it
 /// is a run's, so the provider stops what's recorded and removes all of it after a killed worker.
 pub const AGENTS_DIR: &str = "agents";
-/// Where a local worker of an earlier build, which listened rather than dialed, listens. It's named relative to the
-/// state directory, since the whole path can be longer than a socket's may be. Goes at worker protocol 7: every worker
-/// of a build since dials its hub.
-pub const WORKER_SOCKET_FILE: &str = "worker.sock";
 /// The key and port of the hub's loopback endpoint, which the workers on its own machine dial.
 pub const LOOPBACK_WORKER_ENDPOINT_FILE: &str = "loopback-worker-endpoint.json";
 /// Written each time the hub binds it, so a local worker whose dial fails finds a hub that came back on another port.

@@ -38,15 +38,11 @@ impl Hub {
     }
 
     pub(super) async fn worker_here(&self) -> Option<Arc<WorkerLink>> {
-        let open: Vec<_> = self
-            .workers
-            .lock()
-            .iter()
-            .filter(|(_, link)| link.is_open())
-            .map(|(id, link)| (id.clone(), Arc::clone(link)))
-            .collect();
-        for (id, link) in open {
-            if self.workspace_shares_hub_filesystem(&id).await {
+        for link in self.running_workers() {
+            if let Some(id) = link.workspace()
+                && self.workspace_shares_hub_filesystem(id).await
+                && link.is_open()
+            {
                 return Some(link);
             }
         }

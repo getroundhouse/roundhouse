@@ -1,77 +1,79 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
-use parking_lot::Mutex;
 use protocol::capability::{context, settings, turns};
 use protocol::client::ApiError;
-use protocol::model::{CacheTtl, InstanceId, ProviderName, RepoUrl};
+use protocol::model::{AgentDescription, CacheTtl, InstanceId, ProviderName, RepoUrl, WorkspaceId};
 use protocol::provider::{ClonePersistence, WorkerFilesystem, WorkerMachines};
-use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit, WorkerRequest, WorkerResponse};
-use providers::{Provider, WorkerEnvironment, WorkerLiveness, WorkerReach};
+use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit};
+use providers::{Provider, WorkerEnvironment, WorkerReach};
 use test_worker::{
-    ConnectWorker, InMemoryProvider, ProviderAsked, RequestHook, WorkerAnswer, WorkerConfig, WorkerRegistry,
+    Call, ConnectWorker, InMemoryProvider, ProviderAsked, ScriptedAgents, WorkerAnswer, WorkerConfig, WorkerHandle,
+    WorkerRegistry,
 };
 
 use super::super::Hub;
 use super::super::base_images::Ages;
 use super::super::doubles::in_memory_dial;
 use super::super::tests::{claimed, described, hub_provided_in_memory, hub_reading_in_memory, reading_as_ada};
+use super::turns::HeldTurns;
 use crate::hub::read_and_linked;
 use crate::incoming::InMemoryDial;
 
+/// Beside the workspaces a test makes, it has `w`, whose worktree is at `/w`, with the chat `s`.
 pub(in super::super) fn hub_with_stand_in_workers(dir: &Path) -> (Arc<Hub>, Arc<Asked>) {
-    hub_whose_stand_ins_answer_first(dir, vec![described()], |_| None)
+    hub_with_environment(dir, WorkerEnvironment::HUB_MACHINE, vec![described()])
 }
 
-pub(in super::super) fn hub_whose_stand_ins_answer_first(
+/// `set_up` changes the hub before anything else holds it.
+pub(in super::super) fn hub_set_up_with_stand_in_workers(
     dir: &Path,
-    agents: Vec<protocol::model::AgentDescription>,
-    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+    set_up: impl FnOnce(&mut Hub),
 ) -> (Arc<Hub>, Arc<Asked>) {
-    hub_with_environment(dir, WorkerEnvironment::HUB_MACHINE, agents, first)
+    stand_ins(
+        |provider| provider,
+        |provider, dial| {
+            let mut hub = hub_provided_in_memory(dir, provider, dial, vec![described()]);
+            set_up(&mut hub);
+            hub
+        },
+    )
 }
 
 pub(in super::super) fn hub_with_environment(
     dir: &Path,
     environment: WorkerEnvironment,
-    agents: Vec<protocol::model::AgentDescription>,
-    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+    agents: Vec<AgentDescription>,
 ) -> (Arc<Hub>, Arc<Asked>) {
     let set_up = |provider: InMemoryProvider| provider.with_environment(environment);
-    stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
+    stand_ins(set_up, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
 }
 
 /// Its provider gives each workspace a machine that goes as the workspace is archived, and keeps base images.
-pub(in super::super) fn hub_keeping_base_images(
-    dir: &Path,
-    ages: Ages,
-    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
-) -> (Arc<Hub>, Arc<Asked>) {
+pub(in super::super) fn hub_keeping_base_images(dir: &Path, ages: Ages) -> (Arc<Hub>, Arc<Asked>) {
     let separate = WorkerEnvironment {
         filesystem: WorkerFilesystem::Separate,
         clones: ClonePersistence::Ephemeral,
         machines: WorkerMachines::PerWorkspace,
     };
     let set_up = |provider: InMemoryProvider| provider.with_environment(separate).keeping_base_images();
-    stand_ins(set_up, first, |provider, dial| {
+    stand_ins(set_up, |provider, dial| {
         let mut hub = hub_provided_in_memory(dir, provider, dial, vec![described()]);
         hub.base_image_ages = ages;
         hub
     })
 }
 
-/// As [`hub_whose_stand_ins_answer_first`], reading GitHub at `api` as ada, with its repository `r` example/project on
-/// github.com. `again` opens the hub `dir` has, as a restart does, with stand-ins that have been asked nothing yet, and
-/// ada's login heard of again, as a hub hears of each as it starts.
+/// Reads GitHub at `api` as ada, with its repository `r` example/project on github.com. `again` opens the hub `dir`
+/// has, as a restart does, with stand-ins that have been asked nothing yet, and ada's login heard of again, as a hub
+/// hears of each as it starts.
 pub(in super::super) fn hub_with_stand_in_workers_reading(
     dir: &Path,
     api: &str,
     again: bool,
-    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
-    let made = |provider, dial| hub_reading_in_memory(dir, provider, dial, api.to_string(), again);
-    let set_up = |provider: InMemoryProvider| provider.with_environment(WorkerEnvironment::HUB_MACHINE);
-    let (hub, asked) = stand_ins(set_up, first, made);
+    let made = |provider, dial: &InMemoryDial| hub_reading_in_memory(dir, provider, dial, api.to_string(), again);
+    let (hub, asked) = stand_ins(|provider| provider, made);
     if !again {
         let address = RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
         read_and_linked(&hub, &address);
@@ -83,39 +85,44 @@ pub(in super::super) fn hub_with_stand_in_workers_reading(
 /// `set_up` says what the stand-ins' provider is like, and `made` makes the hub that has it.
 fn stand_ins(
     set_up: impl FnOnce(InMemoryProvider) -> InMemoryProvider,
-    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
-    made: impl FnOnce(Arc<dyn Provider>, InMemoryDial) -> Hub,
+    made: impl FnOnce(Arc<dyn Provider>, &InMemoryDial) -> Hub,
 ) -> (Arc<Hub>, Arc<Asked>) {
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let hook: RequestHook = Arc::new(move |request| first(request).map(WorkerAnswer::Now));
-    let config = WorkerConfig {
+    let turns = HeldTurns::default();
+    let agents = turns.agents();
+    agents.set_capabilities(claims());
+    let registry = WorkerRegistry::with_default(WorkerConfig {
         workspace_root: "/ws".into(),
-        default_capabilities: claims(),
         archive_bundle: Some(ArchivedGit {
             branches: vec![ArchivedBranch { name: "birch/start".into(), commit: "c0ffee".into() }],
             bundle: Some(ArchivedBundle::from(b"BODY".as_slice())),
             bundle_omitted: false,
         }),
-        on_request: Some(hook),
-        shared_asked: Some(Arc::clone(&requests)),
+        scripted: Some(agents.clone()),
         ..WorkerConfig::default()
-    };
-    let registry = WorkerRegistry::with_default(config);
+    });
     let dial = in_memory_dial();
-    let dial_for_provider = dial.clone();
-    let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
+    let dialing = dial.clone();
+    let connect: ConnectWorker = Arc::new(move |ticket, transport| dialing.dial(ticket, transport));
     let provider =
         set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect.clone(), registry.clone()));
-    let asked = Arc::new(Asked { provider: provider.asked(), registry, requests, connect });
-    let hub = Arc::new(made(Arc::new(provider), dial));
-    (hub, asked)
+    let asked_of_it = provider.asked();
+    let hub = Arc::new(made(Arc::new(provider), &dial));
+    dial.reaches(&hub);
+    if hub.store.get_workspace(&"w".into()).unwrap().path.is_none() {
+        hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+    }
+    let asked = Asked { provider: asked_of_it, connect, registry, agents, turns, hub: OnceLock::new() };
+    let _ = asked.hub.set(Arc::downgrade(&hub));
+    (hub, Arc::new(asked))
 }
 
 pub(in super::super) struct Asked {
-    provider: Arc<ProviderAsked>,
+    pub(in super::super) provider: Arc<ProviderAsked>,
+    pub(in super::super) registry: WorkerRegistry,
+    pub(in super::super) agents: ScriptedAgents,
+    pub(super) turns: HeldTurns,
     connect: ConnectWorker,
-    pub(super) registry: WorkerRegistry,
-    pub(super) requests: Arc<Mutex<Vec<WorkerRequest>>>,
+    hub: OnceLock<Weak<Hub>>,
 }
 
 impl Asked {
@@ -141,74 +148,30 @@ impl Asked {
         remote.asked()
     }
 
-    /// A request the hub doesn't wait for, such as an agent's launch, is taken some time after, so a test waits for it.
-    pub(in super::super) fn requests<T>(&self, picked: impl Fn(&WorkerRequest) -> Option<T>) -> Vec<T> {
-        self.requests.lock().iter().filter_map(picked).collect()
+    /// Every `R` asked of any worker so far, in order. The hub doesn't wait for some, so a test has to.
+    pub(in super::super) fn requests<R: Call>(&self) -> Vec<R> {
+        self.registry.asked()
+    }
+
+    /// Has every worker answer each `R` with this first. `None` leaves one to the stand-in.
+    pub(in super::super) fn on<R: Call>(
+        &self,
+        answer: impl Fn(&R) -> Option<Result<R::Reply, ApiError>> + Send + Sync + 'static,
+    ) {
+        self.registry.on(move |request| answer(request).map(WorkerAnswer::Now));
+    }
+
+    pub(in super::super) fn worker(&self, workspace: &WorkspaceId) -> WorkerHandle {
+        self.registry.worker(&self.hub().store.get_workspace(workspace).expect("a workspace").instance_id)
+    }
+
+    pub(super) fn hub(&self) -> Arc<Hub> {
+        self.hub.get().and_then(Weak::upgrade).expect("the test still has its hub")
     }
 
     pub(in super::super) fn credentials(&self, id: &InstanceId) -> Vec<protocol::worker::GithubCredential> {
-        self.registry
-            .worker(id)
-            .asked()
-            .into_iter()
-            .filter_map(
-                |request| {
-                    if let WorkerRequest::GitCredentialSet(set) = request { Some(set.credential) } else { None }
-                },
-            )
-            .collect()
-    }
-
-    pub(in super::super) fn workers_started(&self) -> usize {
-        self.provider.workers_started()
-    }
-
-    pub(in super::super) fn instances_created(&self) -> usize {
-        self.provider.instances_created()
-    }
-
-    pub(in super::super) fn instances_destroyed(&self) -> usize {
-        self.provider.instances_destroyed()
-    }
-
-    pub(in super::super) fn sizes(&self) -> Vec<Option<protocol::provider::Size>> {
-        self.provider.sizes()
-    }
-
-    pub(in super::super) fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {
-        self.provider.instances_made()
-    }
-
-    pub(in super::super) fn base_images_made(&self) -> Vec<InstanceId> {
-        self.provider.base_images_made()
-    }
-
-    pub(in super::super) fn fail_lists(&self, fail: bool) {
-        self.provider.fail_lists(fail);
-    }
-
-    pub(in super::super) fn refuse_copies(&self, error: ApiError) {
-        self.provider.refuse_copies(error);
-    }
-
-    pub(in super::super) fn fail_environment_reads(&self) {
-        self.provider.fail_environment_reads();
-    }
-
-    pub(in super::super) fn state_asks(&self) -> usize {
-        self.provider.state_asks()
-    }
-
-    pub(in super::super) fn say_workers_are(&self, state: WorkerLiveness) {
-        self.provider.say_workers_are(state);
-    }
-
-    pub(in super::super) fn fail_destroys(&self, fail: bool) {
-        self.provider.fail_destroys(fail);
-    }
-
-    pub(in super::super) fn on_destroy(&self, hook: impl Fn(&InstanceId) + Send + Sync + 'static) {
-        self.provider.on_destroy(hook);
+        let sets = self.registry.worker(id).asked::<protocol::worker::GitCredentialSet>();
+        sets.into_iter().map(|set| set.credential).collect()
     }
 }
 
@@ -221,6 +184,7 @@ fn claims() -> protocol::capability::Capabilities {
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
     let (now, next_turn) = (Some(settings::Takes::Now), Some(settings::Takes::NextTurn));
     claims.prompts.steer = Some(protocol::capability::Claimed {});
+    claims.asking.chat_questions = Some(protocol::capability::Claimed {});
     let live = settings::LiveChanges { model: next_turn, mode: now, effort: now, ..Default::default() };
     claims.settings.live_changes = Some(live);
     claims.account.limits = Some(protocol::capability::Claimed {});

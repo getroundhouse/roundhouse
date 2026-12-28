@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::messages::{Message, MessageColumns};
 use super::query::{dropped, snippet, surrounding};
+use crate::store::scheduling::ONLY_IF_TAKEN;
 use crate::store::{ByColumn, Columns, OneValue, Scan, StoreError, columns, place_of, seq_column, seq_of};
 
 columns! { struct Location { place = "e.place" } }
@@ -31,7 +32,7 @@ pub(super) fn exchange(
     } else {
         scan.check()?;
         let reply = match taken(conn, hit)? {
-            None if waiting(conn, hit)? => None,
+            None if untaken(conn, hit)? => None,
             taken => {
                 scan.check()?;
                 following_reply(conn, hit, taken.unwrap_or(hit.seq))?
@@ -95,8 +96,8 @@ fn taken(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<Option<Seq
     .optional()
 }
 
-fn waiting(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<bool> {
-    conn.prepare_cached("SELECT ?2 IN (SELECT value FROM json_each(untaken)) FROM chats WHERE id=?1")?
+fn untaken(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<bool> {
+    conn.prepare_cached(&format!("SELECT ?2 IN ({ONLY_IF_TAKEN})"))?
         .query_row(params![hit.chat.as_str(), seq_column(hit.seq)], OneValue::read)
 }
 
@@ -122,9 +123,11 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition, scan: &Scan) -> Resu
          WHERE step.session_id=?1 AND step.subagent IS NULL AND step.seq<?2
          AND step.kind IN ('user_prompt','prompt_taken','turn_ended')
          AND NOT coalesce(json_extract(step.body,'$.only_compacted'),0)
+         AND (step.kind!='user_prompt' OR step.seq NOT IN ({}))
          ORDER BY step.seq DESC",
         MessageColumns::LIST,
-        Kind::LIST
+        Kind::LIST,
+        ONLY_IF_TAKEN
     );
     let mut stmt = conn.prepare_cached(&sql)?;
     let mut rows = stmt.query(params![hit.chat.as_str(), seq_column(hit.seq)])?;
@@ -136,7 +139,7 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition, scan: &Scan) -> Resu
         }
         let Some(message) = Message::read(row)? else { continue };
         let prompt = SearchPosition { seq: message.seq, ..hit.clone() };
-        if kind == "user_prompt" && (waiting(conn, &prompt)? || taken(conn, &prompt)?.is_some()) {
+        if kind == "user_prompt" && taken(conn, &prompt)?.is_some() {
             continue;
         }
         if !dropped(conn, &prompt.chat, prompt.seq, message.question.is_some())? {

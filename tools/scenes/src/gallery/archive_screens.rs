@@ -1,6 +1,6 @@
 use gpui_kit::px;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::WorkerRequest;
+use protocol::worker::RemoveWorkspace;
 use test_hub::{TestHub, WorkerAnswer};
 
 use super::frame::Frame;
@@ -10,9 +10,8 @@ use super::worlds::{archived_projects, repositories_seen, several_repositories};
 
 fn refusing() -> TestHub {
     let hub = super::worlds::streaming();
-    hub.on_worker_request(|request| {
-        matches!(request, WorkerRequest::RemoveWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "the folder is in use"))))
+    hub.on_worker_request(|_: &RemoveWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "the folder is in use"))))
     });
     hub
 }

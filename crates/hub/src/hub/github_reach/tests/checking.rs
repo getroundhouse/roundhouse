@@ -25,8 +25,8 @@ async fn refusing() -> StandIn {
 }
 
 /// Tests of a login finish linking before starting the watcher. Its first scan can see an address without a link.
-async fn says_cli(hub: &Arc<Hub>) {
-    reads(hub, "https://github.com/cli/cli.git").await;
+fn says_cli(hub: &Hub) {
+    reads(hub, "https://github.com/cli/cli.git");
 }
 
 async fn listed(hub: &Hub) -> Option<Observed<Reach>> {
@@ -99,7 +99,7 @@ async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_clien
     let (credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
     let _checking = checking(&hub, following);
 
-    says_cli(&hub).await;
+    says_cli(&hub);
     let none = told(&mut feed).await;
     credential.send_replace(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let refused = told(&mut feed).await;
@@ -116,7 +116,7 @@ async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
     left_by_the_last_run(&hub, &refused_as("ada"), 5);
-    reads(&hub, "https://example.com/ada/roundhouse.git").await;
+    reads(&hub, "https://example.com/ada/roundhouse.git");
     let mut feed = hub.subscribe_feed();
     let (_credential, following) =
         watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
@@ -124,7 +124,7 @@ async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
 
     let elsewhere = told(&mut feed).await;
     hub.store.add_project(&"again".into(), &"repo-again".into(), "repo", "/repo", 0).unwrap();
-    reads(&hub, "git@github.com:cli/cli.git").await;
+    reads(&hub, "git@github.com:cli/cli.git");
     let on_github = told(&mut feed).await;
 
     assert_eq!(elsewhere.reach(), Reach::NotOnGithub);
@@ -137,7 +137,7 @@ async fn a_new_default_or_a_renewed_login_has_every_repository_checked_again_wit
     let github = refusing().await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
-    says_cli(&hub).await;
+    says_cli(&hub);
     let mut feed = hub.subscribe_feed();
     let (credential, following) =
         watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
@@ -162,7 +162,7 @@ async fn an_answer_for_a_login_that_has_since_changed_is_let_go_of() {
     let github = StandIn::with(Script { pushes: vec![("cli/cli", vec![held])], ..Script::default() }).await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
-    says_cli(&hub).await;
+    says_cli(&hub);
     let mut feed = hub.subscribe_feed();
     let (credential, following) =
         watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
@@ -188,7 +188,7 @@ async fn every_half_hour_each_repository_is_checked_again() {
     let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
     let mut feed = hub.subscribe_feed();
     let (_credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
-    says_cli(&hub).await;
+    says_cli(&hub);
     let _checking = checking(&hub, following);
     told(&mut feed).await;
     hub.observations.keep_as_read::<RepositoryReach>("repo-r".into(), Reach::NotOnGithub, 0);
@@ -212,7 +212,7 @@ async fn the_hub_checks_with_the_default_its_logins_work_out() {
     .await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
-    says_cli(&hub).await;
+    says_cli(&hub);
     let mut feed = hub.subscribe_feed();
     let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());
 
@@ -231,7 +231,7 @@ async fn a_push_check_uses_the_project_account_even_with_a_different_hub_default
         StandIn::with(Script { pushes: vec![("cli/cli", vec![Answer::takes_pushes()])], ..Script::default() }).await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
-    says_cli(&hub).await;
+    says_cli(&hub);
     crate::hub::tests::reading_as_ada(&hub);
     let grace = crate::hub::tests::connect_github(&hub, 8, "grace", "g-token");
     let project = hub.store.get_project(&"r".into()).unwrap();
@@ -266,7 +266,7 @@ async fn an_installation_the_default_refused_a_repository_is_named_as_its_bot() 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
     hub.github_app_make(GithubManifestCode::new("a-code")).await.unwrap();
-    says_cli(&hub).await;
+    says_cli(&hub);
     let mut feed = hub.subscribe_feed();
 
     let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());

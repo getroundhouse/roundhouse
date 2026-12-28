@@ -97,7 +97,7 @@ pub enum Signing {
 #[serde(rename_all = "kebab-case")]
 pub enum Smoke {
     VersionsAndHubLifecycle,
-    WorkerStdioAndHelpers,
+    WorkerTicketAndHelpers,
     DescribeProvider,
 }
 
@@ -150,7 +150,7 @@ impl Target {
             signed_record: record.name(),
             contents: Contents::worker(),
             signing: Signing::MetadataOnly,
-            smoke: Smoke::WorkerStdioAndHelpers,
+            smoke: Smoke::WorkerTicketAndHelpers,
         });
         Plan {
             target: self,

@@ -31,21 +31,26 @@ where
     in_memory(Protocol::One, opens, serves)
 }
 
+/// Its workers exit once they've read their ticket.
 pub(super) fn local(dir: &Path) -> Arc<dyn Provider> {
+    let worker_exe = dir.join("roundhoused");
+    process::testing::write_program(&worker_exe, "#!/bin/sh\ncat > /dev/null\n").unwrap();
     Arc::new(LocalProvider::new(LocalConfig {
-        worker_exe: dir.join("roundhoused"),
+        worker_exe,
         instances_dir: dir.join("instances"),
         workspaces_root: dir.join("workspaces"),
         clones_dir: dir.join("clones"),
         worker_logs_dir: dir.join("worker-logs"),
         environment: process::Environment::NONE,
-        dials: false,
         hub_address_file: None,
     }))
 }
 
 fn serving_local(dir: &Path) -> Open {
-    let made = local(dir);
+    serving(local(dir))
+}
+
+fn serving(made: Arc<dyn Provider>) -> Open {
     opening(Arc::default(), move |_, stdio| {
         let made = made.clone();
         async move {
@@ -53,6 +58,11 @@ fn serving_local(dir: &Path) -> Open {
             let _ = providers::serve::serve(Box::new(move |_| Ok(made)), "test", reader, writer).await;
         }
     })
+}
+
+/// `made` as the hub has one whose program serves it.
+pub(crate) fn provider_serving(name: &str, made: Arc<dyn Provider>) -> Arc<ProgramProvider> {
+    Arc::new(linked(name, HELLO_WITHIN, serving(made)))
 }
 
 /// Exits on reading a request it has `None` for. Once the answers are used up it stays, as a provider does until its
@@ -134,9 +144,7 @@ async fn it_answers_what_its_programs_provider_answers() {
     assert!(provider.capabilities().has(Feature::FilesystemSurvivesStop), "as the provider's hello said");
 
     provider.create(&id, None, None).await.unwrap();
-    provider.start(&id, &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
-    let connected = provider.connect(&id).await;
-    assert!(matches!(connected, Err(ProviderError::Unsupported(_))), "its workers dial the hub: {connected:?}");
+    provider.start(&id, &WorkerBuilds::default(), &a_ticket()).await.unwrap();
     // No worker has claimed the instance, so the local provider can't say that none will.
     assert_eq!(provider.worker_state(&id).await.unwrap(), providers::WorkerLiveness::Unknown);
     let listed = provider.list().await.unwrap();
@@ -159,7 +167,7 @@ async fn a_request_whose_provider_exits_before_answering_is_asked_again_of_a_new
     });
     let provider = started(open).await;
 
-    provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
+    provider.start(&"i".into(), &WorkerBuilds::default(), &a_ticket()).await.unwrap();
 
     assert_eq!(opens.load(Ordering::SeqCst), 2);
     let asked = asked.lock();
@@ -254,11 +262,9 @@ async fn a_request_a_provider_never_answers_is_given_up_on() {
     let provider = started(open).await;
     let asked = tokio::time::Instant::now();
 
-    let started = tokio::time::timeout(
-        ANSWERED_WITHIN * 2,
-        provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())),
-    )
-    .await;
+    let started =
+        tokio::time::timeout(ANSWERED_WITHIN * 2, provider.start(&"i".into(), &WorkerBuilds::default(), &a_ticket()))
+            .await;
     let Err(ProviderError::Io { source, .. }) = started.expect("no time limit") else { panic!("answered") };
 
     assert_eq!(source.kind(), io::ErrorKind::TimedOut);
@@ -368,7 +374,7 @@ async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_wai
     let provider = started(open).await;
     let asked = tokio::time::Instant::now();
 
-    let started = provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await;
+    let started = provider.start(&"i".into(), &WorkerBuilds::default(), &a_ticket()).await;
 
     let Err(ProviderError::Answered(e)) = started else { panic!("{started:?}") };
     assert_eq!(e.code, ErrorCode::Worker, "{e:?}");

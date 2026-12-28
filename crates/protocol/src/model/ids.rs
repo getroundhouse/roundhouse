@@ -71,6 +71,7 @@ ids!(
     /// The Rust target a worker binary is built for, such as `x86_64-unknown-linux-gnu`.
     #[rrpc::message(transparent)]
     WorkerTarget,
+    #[rrpc::message(transparent)]
     AgentSessionId,
     #[rrpc::message(transparent)]
     ClientMessageId,
@@ -104,6 +105,7 @@ ids!(
     /// Without `refs/heads/`.
     #[rrpc::message(transparent)]
     BranchName,
+    #[rrpc::message(transparent)]
     RemoteName,
     /// A UUID, since a path names a new worktree once the last there is removed.
     ChildWorktreeId,
@@ -111,6 +113,7 @@ ids!(
     ProposalId,
     /// A worker's own name for something it asks its hub to make, so a hub that hears the ask again makes it once.
     /// Unique within the session that asked.
+    #[rrpc::message(transparent)]
     AskKey,
     /// A UUID the hub chose, since one GitHub user can be connected more than once.
     #[rrpc::message(transparent)]

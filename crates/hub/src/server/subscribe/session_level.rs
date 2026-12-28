@@ -26,11 +26,10 @@ pub(super) async fn feeding(
         Some(LogFrom::Seq { seq }) => seq.max(Seq::FIRST),
         Some(LogFrom::Unknown) => return Err(unknown("a place in a log")),
     };
-    let session = hub.live_session(&id).await?;
+    let chat = hub.scheduled_session(&id).await?;
     // Before the list, so nothing that changes after it is missed.
     let feed = hub.subscribe_feed();
     let records = hub.session_records(id.clone()).await?;
-    let live = session.subscribe();
     let hub = hub.clone();
     Ok(Box::pin(async move {
         // First, so a chat has them before the events that draw them.
@@ -40,7 +39,7 @@ pub(super) async fn feeding(
         let list = || async { Ok(Listed::Session(hub.session_records(id.clone()).await?)) };
         let level = Level::Session { id: id.clone() };
         let records = forward(feed, &level, subscription_id, &frames, &closer, list);
-        let log = pump(hub.clone(), session, id.clone(), subscription_id, next, live, frames.clone());
+        let log = pump(hub.clone(), chat, id.clone(), subscription_id, next, frames.clone());
         // The log's ends once its session has gone, and both once the connection has.
         tokio::select! {
             () = records => {}

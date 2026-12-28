@@ -8,7 +8,7 @@ use hyper::client::conn::http1::SendRequest;
 use hyper::header::{HOST, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use protocol::worker::{AskAnswer, AskOutcome, ProxiedServer, ToolsToken, WorkerAsk, WorkerFrame};
+use protocol::worker::{ProxiedServer, ToolsToken};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 use tool_server_http::{KEY, Names};
 
 use super::super::Upstream;
-use crate::asks::Asks;
+use crate::tools::stand_in_hub::{Answered, Asked, Hub};
 use crate::tools::{Caller, Listing, Tools};
 
 pub(super) struct Agent {
@@ -32,7 +32,7 @@ impl Agent {
 
     pub(super) async fn whose_hub(
         servers: Vec<ProxiedServer>,
-        answer: impl FnMut(WorkerAsk) -> AskOutcome + Send + 'static,
+        answer: impl FnMut(Asked) -> Answered + Send + 'static,
     ) -> Self {
         Self::reaching(servers, Upstream::default(), answer).await
     }
@@ -44,10 +44,14 @@ impl Agent {
     async fn reaching(
         servers: Vec<ProxiedServer>,
         upstream: Upstream,
-        mut answer: impl FnMut(WorkerAsk) -> AskOutcome + Send + 'static,
+        mut answer: impl FnMut(Asked) -> Answered + Send + 'static,
     ) -> Self {
-        let (frames, mut sent) = mpsc::channel(8);
-        let mut tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
+        let (calls, hub) = Hub::connected();
+        hub.answering(move |call| {
+            assert_eq!(call.chat.as_str(), "s");
+            Some(answer(call.asked.clone()))
+        });
+        let mut tools = Tools::for_a_test(calls);
         tools.proxy.upstream = upstream;
         let (listings, received) = mpsc::channel(8);
         let caller = Caller { listings, ..Caller::for_a_test("s") };
@@ -55,15 +59,6 @@ impl Agent {
         tools.proxy.set(servers);
         let tools = Arc::new(tools);
         let port = tools.serve(None).await.unwrap();
-        let asks = Arc::clone(&tools.asks);
-        tokio::spawn(async move {
-            while let Some(queued) = sent.recv().await {
-                let frame = queued.frame;
-                let WorkerFrame::Ask { id, session_id, ask, .. } = frame else { panic!("{frame:?}") };
-                assert_eq!(session_id.as_str(), "s");
-                asks.answer(AskAnswer { answer: id, outcome: answer(ask) });
-            }
-        });
         Self { tools, port, listings: received }
     }
 

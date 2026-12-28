@@ -4,7 +4,7 @@ use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, Sh
 use protocol::event::EventBody;
 use protocol::model::{SessionStatus, WorkspaceId};
 use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
 use test_hub::TestHub;
 
 use crate::support::{Ui, sidebar_row};
@@ -165,8 +165,7 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
     });
     let first = create_workspace(&hub, &mut ui);
     let second = create_workspace(&hub, &mut ui);
-    let making =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let making = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
     // Starts making one more, and waits until the stand-in worker holds it.
     let start_making = |ui: &mut Ui<'_>, runs: usize, typed: &str| {
         hub.advance_clock(1_000);

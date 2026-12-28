@@ -180,7 +180,7 @@ fn an_answer_and_a_waiting_prompt_share_a_place_without_repeating_the_queue() {
     assert!(found_in_row(log.row(7).unwrap(), &model, &Needle::new("hidden").unwrap()).is_empty());
     let Some(Drawn::End(end)) = log.drawn(log.row_count()) else { panic!("it has an end") };
     assert_eq!(super::tail::waiting(&end, &model).len(), 1);
-    assert_eq!(around(&log, &model, 2).prompt, PromptState::Waiting);
+    assert_eq!(around(&log, &model, 2).prompt.state, PromptState::Waiting);
 }
 
 #[test]
@@ -286,10 +286,24 @@ fn a_chat_question_carries_delivery_even_when_the_reply_is_outside_the_window() 
             withdrawn: None,
         },
     );
+    let mut model = Model::default();
+    model.waits.insert(Seq::new(900), "Waiting for setup to finish".into());
+    question.delivery = Delivery::Waiting;
+    let waiting = window(vec![question.clone()]);
+    let note = around(&waiting, &model, 1).prompt.note("Dropped");
+    assert_eq!(note.as_deref(), Some("Waiting for setup to finish"));
+
+    question.unconfirmed = Some(protocol::client::reader::Unconfirmed { withdrawn: true });
+    question.delivery = Delivery::Unreported;
+    let stopped = window(vec![question.clone()]);
+    assert_eq!(around(&stopped, &model, 1).prompt.state, PromptState::Unconfirmed { withdrawn: true });
+
+    question.unconfirmed = None;
     question.delivery = Delivery::Taken(Seq::new(901));
     let log = window(vec![question]);
-    let around = around(&log, &Model::default(), 1);
-    assert_eq!(around.prompt, PromptState::Taken);
+    let around = around(&log, &model, 1);
+    assert_eq!(around.prompt.state, PromptState::Taken);
+    assert_eq!(around.prompt.note("Dropped"), None, "the chat view can still list it as waiting");
     assert!(matches!(around.asked, Some(Asked::Chat { .. })));
 }
 

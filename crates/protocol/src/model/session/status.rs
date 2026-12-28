@@ -78,16 +78,4 @@ impl SessionStatus {
             | SessionStatus::Unknown => false,
         }
     }
-
-    /// Work in the background isn't done, since the agent picks up again by itself when it finishes, so a queued prompt
-    /// waits for it.
-    pub fn is_done(self) -> bool {
-        match self {
-            SessionStatus::Idle | SessionStatus::Interrupted => true,
-            SessionStatus::Running
-            | SessionStatus::WaitingApproval
-            | SessionStatus::Background
-            | SessionStatus::Unknown => false,
-        }
-    }
 }

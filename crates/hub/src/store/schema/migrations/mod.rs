@@ -5,6 +5,7 @@ mod accounts;
 mod auto_update;
 mod browser;
 mod call_groups;
+mod chat_scheduling;
 mod codex_apps;
 mod command_output;
 mod commands;

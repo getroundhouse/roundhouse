@@ -9,7 +9,7 @@ use crate::hub::Hub;
 use crate::hub::observations::Keeper;
 use crate::hub::tests::{archived, hub_in, hub_in_again, hub_with_worktree};
 use crate::store::{Ended, Move};
-use crate::worker_link::WorkerLink;
+use crate::worker_link::WorkerLinkId;
 
 fn on_main() -> protocol::model::Branches {
     protocol::model::Branches { head: protocol::model::Head::Detached { commit: "c1".into() }, had: Vec::new() }
@@ -85,7 +85,7 @@ async fn a_restored_workspace_s_worktree_is_kept_again() {
 async fn a_keeper_that_said_nothing_goes_with_its_record() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let worker = Keeper::Worker(WorkerLink::unconnected().id);
+    let worker = Keeper::Worker(WorkerLinkId::next());
     hub.observation_kept_by::<WorkspaceLines>("w".into(), worker).await.result().unwrap();
     let kept_current = hub.observation_is_kept_current::<WorkspaceLines>(&"w".into());
 

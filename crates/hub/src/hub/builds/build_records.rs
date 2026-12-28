@@ -1,66 +1,57 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use protocol::model::{OtherBuild, RunId, WorkspaceId};
+use protocol::client::ApiError;
+use protocol::model::{OtherBuild, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use tracing::{Instrument as _, debug, info, warn};
 
-use super::super::Hub;
-use crate::hub::observations::{Keeper, WorkerWord, WorkspaceWorkerBuild};
+use crate::error::internal;
+use crate::hub::Hub;
+use crate::hub::observations::{WorkerWord, WorkspaceWorkerBuild};
+use crate::lifecycle::Work;
 use crate::spans;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// Replaces `link` once two looks in a row find nothing in the workspace at work.
-    pub(in super::super) async fn replace_once_idle(
-        self: &Arc<Self>,
-        workspace_id: WorkspaceId,
-        link: Arc<WorkerLink>,
-    ) {
-        let _ = self.start_replacing_once_idle(workspace_id, link).await;
-    }
-
+    /// Stops `link`, which an earlier hub started, once two looks in a row find nothing in the workspace at work. The
+    /// next worker starts when something needs it, so a restart doesn't keep one running for every workspace. One of
+    /// this hub's build stays once it's found in use, as one this hub started does.
     #[expect(
         clippy::disallowed_methods,
-        reason = "how often a worker of another build is looked at, to replace it once nothing in its workspace is at work"
+        reason = "how often a worker an earlier hub started is looked at, to stop it once nothing in its workspace is at work"
     )]
-    pub(super) async fn start_replacing_once_idle(
-        self: &Arc<Self>,
-        workspace_id: WorkspaceId,
-        link: Arc<WorkerLink>,
-    ) -> Option<tokio::task::JoinHandle<u32>> {
-        let word = self.worker_word(&workspace_id, &link)?;
-        self.worker_build_heard(&workspace_id, &word).await;
+    pub(in crate::hub) async fn stop_once_idle(self: &Arc<Self>, workspace: Workspace, link: Arc<WorkerLink>) {
+        let another_build = link.is_another_build(self.build);
+        if another_build && let Some(word) = self.worker_word(&workspace.id, &link) {
+            self.worker_build_heard(&workspace.id, &word).await;
+        }
         let hub = self.clone();
-        let span = spans::workspace(&workspace_id);
-        Some(tokio::spawn(
-            async move {
-                let mut idle_before = false;
-                let mut looks = 0u32;
-                loop {
-                    tokio::select! {
-                        () = tokio::time::sleep(hub.timers.look_every) => {}
-                        () = link.wait_closed() => break looks,
-                    }
-                    looks += 1;
-                    let idle = hub.nothing_at_work_in(&workspace_id, &link);
-                    if !idle {
-                        // `other_builds` in the daemon's e2e tests counts these, to know two looks have kept it.
-                        let build = link.build();
-                        debug!(
-                            name: "worker.other_build_kept",
-                            %workspace_id,
-                            build,
-                            "Keeping a worker from another build, with something at work"
-                        );
-                    }
-                    if idle && idle_before && hub.replace_if_idle(&workspace_id, &link).await {
-                        break looks;
-                    }
-                    idle_before = idle;
+        let span = spans::workspace(&workspace.id);
+        let stopping = async move {
+            let mut idle_before = false;
+            loop {
+                tokio::select! {
+                    () = tokio::time::sleep(hub.timers.look_every) => {}
+                    _ = link.closed() => return,
                 }
+                let in_use = hub.in_use(&workspace.id, &link).await;
+                if in_use && !another_build {
+                    return;
+                }
+                let idle = !in_use && link.calls_under_way() == 0;
+                if !idle && another_build {
+                    // `other_builds` in the daemon's e2e tests counts these, to know two looks have kept it.
+                    let (workspace_id, build) = (&workspace.id, link.said_build());
+                    debug!(name: "worker.other_build_kept", %workspace_id, build, "Keeping a worker from another build, with something at work");
+                }
+                if idle && idle_before && hub.stop_if_idle(&workspace, &link).await {
+                    return;
+                }
+                idle_before = idle;
             }
-            .instrument(span),
-        ))
+        };
+        tokio::spawn(stopping.instrument(span));
     }
 
     pub(crate) async fn worker_build_heard(&self, workspace_id: &WorkspaceId, word: &WorkerWord<'_>) {
@@ -71,65 +62,54 @@ impl Hub {
     /// `true` once there's nothing more to wait for: it's stopped, been replaced already, or the hub is stopping. Under
     /// the workspace's gate, so the next worker can't start until this one has stopped.
     ///
-    /// Work is recorded before it asks for the worker, so once nothing is at work, whatever wants the worker next finds
-    /// it gone from the map and waits for the gate.
-    pub(super) async fn replace_if_idle(&self, workspace_id: &WorkspaceId, link: &Arc<WorkerLink>) -> bool {
-        let workspace = match self.workspace(workspace_id).await {
-            Ok(workspace) => workspace,
+    /// Work is recorded before it asks for the worker, so once nothing is at work, whatever wants the worker next waits
+    /// for the gate.
+    pub(super) async fn stop_if_idle(self: &Arc<Self>, workspace: &Workspace, link: &Arc<WorkerLink>) -> bool {
+        let provider = match self.provider(&workspace.provider) {
+            Ok(provider) => provider,
             // Looked at again.
             Err(e) => {
-                warn!(
-                    name: "worker.other_build_unreplaced",
-                    %workspace_id,
-                    error = e.message,
-                    "Couldn't replace a worker from another build"
-                );
+                warn!(name: "worker.idle_unstopped", workspace_id = %workspace.id, error = e.message, "Couldn't stop a worker an earlier hub left");
                 return false;
             }
         };
-        let gate = self.worker_gate(workspace_id);
+        let gate = self.worker_gate(&workspace.id);
         let mut cleared = gate.lock().await;
-        if !self.nothing_at_work_in(workspace_id, link) {
+        if !link.serves_now(&workspace.id) || self.shutting_down.load(Ordering::SeqCst) {
+            return true;
+        }
+        if self.in_use(&workspace.id, link).await || link.calls_under_way() > 0 {
             return false;
         }
-        {
-            let mut workers = self.workers.lock();
-            // A hub that's stopping stops or leaves it, as it does every worker.
-            if !link.is_current(&workers, workspace_id) || self.shutting_down.load(Ordering::SeqCst) {
-                return true;
-            }
-            workers.remove(workspace_id);
-        }
-        // Let go of first, so each agent's exit as the worker stops changes nothing, even if a prompt is recorded
-        // first. What each run kept goes now, since its exit may never reach the hub.
-        let let_go: Vec<RunId> = {
-            let sessions = self.sessions.lock();
-            let here = sessions.live.values().filter(|session| &session.workspace_id == workspace_id);
-            here.filter_map(|session| session.let_go_of_agent_on(link.id)).collect()
-        };
-        for run in let_go {
-            self.keeper_went(Keeper::Run(run)).await;
-        }
-        info!(
-            name: "worker.other_build_stopped",
-            %workspace_id,
-            build = link.build(),
-            "Stopping a worker from another build, with nothing at work"
-        );
-        self.stop_and_clear(&workspace, link, &mut cleared, "replacing a worker from another build").await;
+        link.state().end();
+        info!(name: "worker.idle_stopped", workspace_id = %workspace.id, build = link.said_build(), "Stopping a worker an earlier hub left, with nothing at work");
+        self.stop_and_clear(workspace, provider.as_ref(), &mut cleared).await;
         true
     }
 
-    pub(super) fn nothing_at_work_in(&self, workspace_id: &WorkspaceId, link: &WorkerLink) -> bool {
-        let session_at_work = self
-            .sessions
-            .lock()
-            .live
-            .values()
-            .any(|session| &session.workspace_id == workspace_id && session.status().is_active());
-        !session_at_work
-            && !self.setup_gates.lock().contains_key(workspace_id)
-            && !self.terminals.open_in(workspace_id)
-            && link.calls_under_way() == 0
+    /// `true` too where that can't be told. An idle agent uses a worker of this hub's build, but doesn't keep one of
+    /// another build from being replaced.
+    async fn in_use(self: &Arc<Self>, id: &WorkspaceId, link: &WorkerLink) -> bool {
+        let at_work = self.at_work_in(id, link.is_another_build(self.build)).await.unwrap_or_else(|e| {
+            warn!(name: "worker.idle_unknown", workspace_id = %id, error = e.message, "Couldn't tell whether anything is at work in a workspace");
+            true
+        });
+        at_work || self.terminals.open_in(id)
+    }
+
+    async fn at_work_in(self: &Arc<Self>, id: &WorkspaceId, but_idle_agents: bool) -> Result<bool, ApiError> {
+        let view = self.workspace_lifecycle(id).await.map_err(|e| internal(e.to_string()))?.view();
+        let moving = {
+            let view = view.borrow();
+            view.status != WorkspaceStatus::Ready || view.setup == SetupStatus::Running
+        };
+        if moving {
+            return Ok(true);
+        }
+        let idle_known = if but_idle_agents { self.sessions.fresh() } else { HashSet::new() };
+        let owned = id.clone();
+        let at_risk = self.blocking(move |store| store.work_at_risk(&owned, &idle_known)).await?;
+        // The hub follows for a chat, whichever worker it has.
+        Ok(at_risk.iter().any(|(_, work)| !matches!(work, Work::Follow)))
     }
 }

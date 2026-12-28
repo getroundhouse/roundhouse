@@ -5,7 +5,7 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{FileContents, SessionStatus, WorkspaceStatus};
 use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::{AttachmentWritten, WorkerRequest, WorkerResponse};
+use protocol::worker::{AttachmentWrite, AttachmentWritten};
 use test_hub::events::{finished_turn, first_turn, text};
 use test_hub::{TestHub, WorkerAnswer};
 
@@ -18,25 +18,10 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     let hub = TestHub::scripted();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
-    hub.update_workspace(&workspace, |w| w.path = Some(root.to_str().unwrap().into()));
-    let first = worker::attachments::write(&root, "layout #1.log", b"older").unwrap();
     let path = ".context/attachments/layout #1 (2).log";
-    hub.on_worker_request(move |request| {
-        if let WorkerRequest::FileRead(read) = request
-            && read.file == path.into()
-        {
-            assert_eq!(root, std::path::Path::new(&read.path));
-            let text = std::fs::read_to_string(root.join(path)).unwrap();
-            let read = FileContents::Text { text, version: None };
-            return Some(WorkerAnswer::Now(Ok(WorkerResponse::FileContents(read.into()))));
-        }
-        let WorkerRequest::AttachmentWrite(write) = request else { return None };
-        assert_eq!(root, std::path::Path::new(&write.path));
-        let placed = worker::attachments::write(&root, &write.name, write.data.as_slice()).unwrap();
-        let written = AttachmentWritten { path: placed.to_str().unwrap().into() };
-        Some(WorkerAnswer::Now(Ok(WorkerResponse::AttachmentWritten(written))))
+    hub.on_worker_request(move |write: &AttachmentWrite| {
+        let written = AttachmentWritten { path: format!("{}/{path}", write.path) };
+        Some(WorkerAnswer::Now(Ok(written)))
     });
     hub.on_prompt(|mut turn| async move {
         turn.say("Seen.");
@@ -47,17 +32,14 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     ui.press("enter");
     ui.wait_idle_with("the attached log to reach the agent", |text| text == "Seen.");
     assert_eq!(hub.attachments().count_in_session(&chat), 0, "the hub has released the original bytes");
-    assert_eq!(std::fs::read(first).unwrap(), b"older");
-    assert_eq!(std::fs::read(dir.path().join(path)).unwrap(), b"as sent");
-    std::fs::write(dir.path().join(path), "since edited").unwrap();
+    hub.set_worktree_file(path, FileContents::Text { text: "since edited".into(), version: None });
 
     click_only_attachment(&mut ui);
 
     ui.wait("the log in the file tab", |ui| shown_text(ui).as_deref() == Some("since edited"));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()).as_deref(), Some(path));
     assert_eq!(ui.cx.opened_url(), None);
-    let writes = hub.worker(&workspace).asked().into_iter().filter(|r| matches!(r, WorkerRequest::AttachmentWrite(_)));
-    assert_eq!(writes.count(), 1);
+    assert_eq!(hub.worker(&workspace).asked::<AttachmentWrite>().len(), 1);
 }
 
 #[gpui_kit::test]

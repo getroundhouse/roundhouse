@@ -3691,7 +3691,6 @@ name = "daemon-for-tests"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "connection-iroh",
  "daemon",
  "hub",
  "process",
@@ -6961,6 +6960,7 @@ dependencies = [
  "hub",
  "hub-endpoint",
  "hub-public",
+ "hub-scheduling",
  "hub-telemetry",
  "hub-transcript",
  "jiff 1.1.1",
@@ -7057,6 +7057,17 @@ dependencies = [
  "tracing",
  "waiting",
  "x509-parser",
+]
+
+[[package]]
+name = "hub-scheduling"
+version = "0.1.0"
+dependencies = [
+ "protocol",
+ "rrpc",
+ "serde",
+ "thiserror 2.0.22",
+ "uuid",
 ]
 
 [[package]]
@@ -12965,6 +12976,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "libc",
+ "parking_lot 0.12.5",
  "process",
  "protocol",
  "rrpc",
@@ -16073,14 +16085,20 @@ dependencies = [
 name = "test-worker"
 version = "0.1.0"
 dependencies = [
+ "agents",
  "async-trait",
  "parking_lot 0.12.5",
  "patching",
  "protocol",
  "providers",
+ "rrpc",
+ "rrpc-jobs",
+ "rrpc-runtime",
+ "rrpc-stdio",
  "serde_json",
  "terminal-state",
  "tokio",
+ "worker-session",
 ]
 
 [[package]]
@@ -19240,7 +19258,6 @@ dependencies = [
  "computer",
  "computer-helper-standin",
  "connection-iroh",
- "connection-rpc",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -19267,6 +19284,7 @@ dependencies = [
  "telemetry-sdk",
  "tempfile",
  "terminal-state",
+ "test-worker",
  "thiserror 2.0.22",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -19277,6 +19295,7 @@ dependencies = [
  "waiting",
  "worker",
  "worker-endpoint",
+ "worker-session",
 ]
 
 [[package]]
@@ -19313,6 +19332,27 @@ dependencies = [
  "parking_lot 0.12.5",
  "protocol",
  "tempfile",
+ "thiserror 2.0.22",
+ "tokio",
+ "tracing",
+ "waiting",
+]
+
+[[package]]
+name = "worker-session"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "native-standin",
+ "parking_lot 0.12.5",
+ "process",
+ "proptest",
+ "protocol",
+ "rrpc",
+ "rrpc-runtime",
+ "serde_json",
+ "tempfile",
+ "test-worker",
  "thiserror 2.0.22",
  "tokio",
  "tracing",

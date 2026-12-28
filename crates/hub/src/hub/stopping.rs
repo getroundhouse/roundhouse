@@ -3,14 +3,11 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 use tracing::warn;
 
 use super::Hub;
-use crate::session::Item;
 use crate::store::Store;
-use crate::worker_link::WorkerLink;
 
 impl Hub {
     pub(crate) fn request_shutdown(&self) {
@@ -23,9 +20,11 @@ impl Hub {
         self.request_shutdown();
     }
 
+    /// Goes once the setup scripts and requests under way are done. A prompt not yet delivered isn't waited for, since
+    /// it's saved, and the next hub asks the worker whether it arrived.
     #[expect(
         clippy::disallowed_methods,
-        reason = "how often a restart checks for setup scripts, requests and prompts still on their way"
+        reason = "how often a restart checks for setup scripts and requests under way"
     )]
     pub(crate) fn request_restart(self: &Arc<Self>) {
         if self.restarting.swap(true, Ordering::SeqCst) {
@@ -33,10 +32,7 @@ impl Hub {
         }
         let hub = self.clone();
         tokio::spawn(async move {
-            while !hub.setup_gates.lock().is_empty()
-                || hub.requests.load(Ordering::SeqCst) != 0
-                || !hub.close_prompts_for_restart()
-            {
+            while hub.requests.load(Ordering::SeqCst) != 0 || hub.setup_holds_a_restart() {
                 #[cfg(test)]
                 hub.restart_waits.fetch_add(1, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -45,29 +41,9 @@ impl Hub {
         });
     }
 
-    /// The client gets its reply as soon as a prompt is recorded. Until the worker has it, a restart could leave
-    /// the next hub with no agent to ask whether the prompt arrived.
-    fn close_prompts_for_restart(&self) -> bool {
-        let Ok(mut closed) = self.prompts_closed.try_write() else { return false };
-        // A disconnected worker can stay away indefinitely. The next hub asks what it holds when it dials back.
-        if self
-            .sessions
-            .lock()
-            .live
-            .values()
-            .any(|session| session.has_prompt_to_deliver() && !self.is_disconnected(&session.workspace_id))
-        {
-            return false;
-        }
-        *closed = true;
-        true
-    }
-
-    /// Hold while recording a prompt and again while handing it over. Between the two, the session's list of
-    /// prompts waiting for delivery keeps the hub from restarting.
-    pub(crate) async fn prompt_guard(&self) -> Result<tokio::sync::RwLockReadGuard<'_, bool>, ApiError> {
-        let closed = self.prompts_closed.read().await;
-        if *closed { Err(shutting_down()) } else { Ok(closed) }
+    /// A worker out of reach can stay away indefinitely, and the next hub follows its setup once it's back.
+    fn setup_holds_a_restart(&self) -> bool {
+        self.sessions.setting_up().iter().any(|id| !self.is_disconnected(id))
     }
 
     pub(crate) fn restarting(&self) -> bool {
@@ -84,86 +60,39 @@ impl Hub {
         tokio::join!(self.stop_renewing_plans(), self.stop_renewing_tool_sign_ins());
         self.stop_all_workers().await;
         self.shut_down_providers().await;
-        // Once what their workers sent is recorded, which stopping them waits for.
-        let sessions: Vec<_> = self.sessions.lock().live.drain().map(|(_, session)| session).collect();
-        for session in sessions {
-            session.end().await;
-        }
     }
 
     pub(crate) async fn stop_all_workers(self: &Arc<Self>) {
         // Refuse new workers first, so a client still connected can't start one behind this, and refuse any that dials.
         self.shutting_down.store(true, Ordering::SeqCst);
         self.incoming.refuse_more();
-        self.worker_v7.disconnect();
-        // Before their agents go, so the exit of one whose only work is a wait the next hub keeps cuts nothing off.
-        let waiting = self.blocking(Store::sessions_following_by_task).await.unwrap_or_default();
-        let sessions: Vec<_> =
-            self.sessions.lock().live.values().filter(|session| waiting.contains(&session.id)).cloned().collect();
-        for session in sessions {
-            session.outlive_this_hub().await;
-        }
-        let links: Vec<_> = self.workers.lock().iter().map(|(id, link)| (id.clone(), link.clone())).collect();
-        for (_, link) in &links {
-            link.close().await;
-        }
+        let workers = self.refuse_workers_v7().await;
         // One deadline for all of them, so several stuck workers don't add up.
         let deadline = tokio::time::Instant::now() + self.timers.shutdown_grace;
-        let mut stuck = JoinSet::new();
-        for (workspace_id, link) in links {
-            if tokio::time::timeout_at(deadline, link.wait_closed()).await.is_err() {
-                warn!(name: "worker.not_stopped", %workspace_id, "A worker didn't stop in time");
-                // The hub's exit would end the worker, but not its agents, which would run on unwatched.
-                let hub = self.clone();
-                stuck.spawn(async move { hub.end_stuck_worker_of(&workspace_id, &link).await });
-            }
+        let mut ending = JoinSet::new();
+        for (workspace, worker) in workers {
+            let hub = self.clone();
+            ending.spawn(async move { hub.stop_worker_v7(&workspace, worker, deadline).await });
         }
-        stuck.join_all().await;
+        ending.join_all().await;
         self.end_disconnected_workers().await;
         // So the next hub doesn't wait for them to dial it.
         if let Err(e) = self.blocking(Store::forget_dialing_workers).await {
             warn!(name: "dialed.unforgotten", error = e.message, "Couldn't forget the workers that dialed the hub");
         }
-        self.flush_sessions().await;
+        self.sessions.finish().await;
     }
 
-    /// One opened as the hub began to stop, after it took the workers it stops or leaves, goes as they do.
-    pub(super) async fn let_go_of_one_too_late(self: &Arc<Self>, link: &Arc<WorkerLink>) {
-        if self.restarting() {
-            link.leave(self, tokio::time::Instant::now() + self.timers.shutdown_grace).await;
-        } else {
-            link.close().await;
-        }
-    }
-
-    /// Waits until each has let this hub go, so the next hub, which may start at once, isn't refused as a second hub.
     pub(crate) async fn leave_workers(self: &Arc<Self>) {
         self.shutting_down.store(true, Ordering::SeqCst);
         // Before any is left, so one that dials again at once dials the next hub, not this one.
         self.incoming.refuse_more();
-        self.worker_v7.disconnect();
-        let links: Vec<_> = self.workers.lock().values().cloned().collect();
-        // One deadline for all of it, so several stuck workers don't add up.
-        let deadline = tokio::time::Instant::now() + self.timers.shutdown_grace;
-        for link in &links {
-            link.leave(self, deadline).await;
+        for worker in self.worker_v7.refuse().into_values() {
+            // The next hub has the instance from here on.
+            worker.start().give_up();
+            worker.disconnect();
         }
-        for link in &links {
-            if tokio::time::timeout_at(deadline, link.wait_closed()).await.is_err() {
-                warn!(name: "worker.not_let_go", "A worker didn't let this hub go in time");
-                break;
-            }
-        }
-        self.flush_sessions().await;
-    }
-
-    async fn flush_sessions(&self) {
-        let sessions: Vec<_> = self.sessions.lock().live.values().cloned().collect();
-        for session in sessions {
-            let (done, flushed) = oneshot::channel();
-            session.send_item(Item::Flush(done)).await;
-            let _ = flushed.await;
-        }
+        self.sessions.finish().await;
     }
 }
 

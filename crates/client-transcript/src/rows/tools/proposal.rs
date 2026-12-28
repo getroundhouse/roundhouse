@@ -11,7 +11,7 @@ use protocol::model::{
 };
 
 use super::super::Shared;
-use super::super::around::Answers;
+use super::super::around::{Answers, Standing};
 use super::Toggle;
 use super::line::{call_line, hubs_prompt, incoming};
 use crate::TranscriptEvent;
@@ -47,28 +47,39 @@ pub(super) fn draw(call: &ProposalCall, toggle: &Toggle) -> AnyElement {
         .into_any_element()
 }
 
-const NEVER_GOT: &str = "The agent stopped before it read this, so it never got your answer. Ask it to read the \
-    proposal, which keeps it.";
+fn missed_answer(answers: &Answers) -> &'static str {
+    if answers.proposal.as_ref().is_some_and(|proposal| {
+        proposal.current.number == answers.revision && proposal.standing() == RevisionStanding::Waiting
+    }) {
+        "Your answer never reached the agent. You can reply again."
+    } else {
+        "Your answer never reached the agent."
+    }
+}
 
-/// Faint until the agent has it, in `state`, and saying so when it never got it.
+/// Faint until the agent has it and saying so when it never got it.
 pub(in super::super) fn answered(
     seq: Seq,
     answers: &Answers,
-    state: PromptState,
+    standing: &Standing,
     find: &FindLook,
     shared: &Shared,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let response = describe(answers.proposal.as_deref(), answers.revision, Style::Incoming);
+    // A later answer to the same revision belongs only to its own line.
+    let mut response = response_line(answers.proposal.as_deref(), answers.revision);
+    if standing.state == PromptState::Dropped {
+        response.verb = Style::Incoming.answered();
+        response.said.clear();
+    }
     let verb = response.verb;
     let (sender, words, message) = if let Some(chat) = &answers.by {
-        let message =
-            "The agent stopped before it read this reply. Ask it to read the proposal, which keeps the reply.";
+        let message = "This reply never reached the agent.";
         let id = ElementId::Name(format!("proposal-by/{seq}").into());
         (Some(shared.sender(chat, id)), verb.to_owned(), message)
     } else {
-        (None, format!("You {verb}"), NEVER_GOT)
+        (None, format!("You {verb}"), missed_answer(answers))
     };
     let id = ElementId::Name(format!("open-response/{seq}").into());
     let (title, detail) = match response.title {
@@ -85,7 +96,7 @@ pub(in super::super) fn answered(
     let line = incoming(sender, words, Some(subject), detail)
         .identified(ElementId::Name(format!("answered-proposal/{seq}").into()));
     let never_got = (ElementId::Name(format!("answer-never-got/{seq}").into()), message);
-    hubs_prompt(line, state, never_got, window, cx).into_any_element()
+    hubs_prompt(line, standing, never_got, window, cx).into_any_element()
 }
 
 /// The newest says the agent withdrew it, as the tab does, if it did. Otherwise a revision says what was said to it, or
@@ -102,18 +113,23 @@ fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
     if proposal.revised() { format!("Revision {revision} · {said}") } else { said }
 }
 
-/// A response as it appears in the outline and the queue above the composer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ResponseLine {
-    pub verb: &'static str,
-    pub title: Option<String>,
+/// A response as the chat it was sent to says it.
+pub(crate) struct ResponseLine {
+    pub(crate) verb: &'static str,
+    pub(crate) title: Option<String>,
     /// What the response was, in which revision once there are several, or only that it answers a proposal, until its
     /// record has come.
-    pub said: String,
+    pub(crate) said: String,
 }
 
-pub fn response_line(proposal: Option<&Proposal>, revision: RevisionNumber) -> ResponseLine {
-    describe(proposal, revision, Style::Summary)
+pub(crate) fn response_line(proposal: Option<&Proposal>, revision: RevisionNumber) -> ResponseLine {
+    let style = Style::Incoming;
+    let Some(proposal) = proposal else {
+        return ResponseLine { verb: style.answered(), title: None, said: "a proposal".to_string() };
+    };
+    let (verb, said) = responded(proposal, revision, style).unwrap_or_else(|| (style.answered(), String::new()));
+    let said = if proposal.revised() { format!("{said}, in revision {revision}") } else { said };
+    ResponseLine { verb, title: Some(proposal.current.proposed.title.trim().to_string()), said }
 }
 
 #[derive(Clone, Copy)]
@@ -143,15 +159,6 @@ impl Style {
             Self::Incoming => format!("{} · {}", choice.letter, choice.label),
         }
     }
-}
-
-fn describe(proposal: Option<&Proposal>, revision: RevisionNumber, style: Style) -> ResponseLine {
-    let Some(proposal) = proposal else {
-        return ResponseLine { verb: style.answered(), title: None, said: "a proposal".to_string() };
-    };
-    let (verb, said) = responded(proposal, revision, style).unwrap_or_else(|| (style.answered(), String::new()));
-    let said = if proposal.revised() { format!("{said}, in revision {revision}") } else { said };
-    ResponseLine { verb, title: Some(proposal.current.proposed.title.trim().to_string()), said }
 }
 
 fn responded(proposal: &Proposal, revision: RevisionNumber, style: Style) -> Option<(&'static str, String)> {

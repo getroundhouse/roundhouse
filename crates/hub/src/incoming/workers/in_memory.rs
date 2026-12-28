@@ -1,44 +1,53 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
-use protocol::dialing::HubAddress;
-use protocol::model::InstanceId;
-use tokio::sync::watch;
+use protocol::dialing::{HubAddress, WorkerTicket};
+use rrpc_runtime::{Connection, Duplex};
+use tracing::warn;
 
-use super::Dialed;
-use super::arrivals::Arrivals;
-use crate::worker_link::Carrier;
+use crate::hub::Hub;
 
-/// Where the workers of a hub that keeps everything in memory arrive: a [`Provider`](providers::Provider) holding a
-/// clone hands it each worker's end of a `tokio::io::DuplexStream`, which the hub links as it does a dialed worker.
+/// Where the workers of a hub that keeps everything in memory arrive. A [`Provider`](providers::Provider) holding a
+/// clone hands it the hub's end of each worker's connection.
 #[derive(Clone)]
 pub struct InMemoryDial {
     /// Where each worker's ticket says the hub is, which a worker that arrives through this never reads.
-    pub(super) hub: HubAddress,
-    pub(super) arrivals: Arc<Arrivals>,
+    address: HubAddress,
+    hub: Arc<OnceLock<Weak<Hub>>>,
 }
 
 impl InMemoryDial {
-    pub fn new(hub: HubAddress) -> Self {
-        Self { hub, arrivals: Arc::default() }
+    pub fn new(address: HubAddress) -> Self {
+        Self { address, hub: Arc::default() }
     }
 
-    /// Delivers the hub's end of the stream of `instance_id`'s worker. The worker stops once the receiver it's given
-    /// turns true, as the hub stops or links another, and sends true on the sender as it ends. One that arrives once
-    /// the hub has begun to stop is told to stop at once, as one that dials then is refused.
-    pub fn arrive(
-        &self,
-        instance_id: InstanceId,
-        stream: tokio::io::DuplexStream,
-    ) -> (watch::Receiver<bool>, watch::Sender<bool>) {
-        let (stop_tx, stop_rx) = watch::channel(false);
-        let (ended_tx, ended_rx) = watch::channel(false);
-        let (reader, writer) = tokio::io::split(stream);
-        self.arrivals.arrive(Dialed {
-            instance_id,
-            carrier: Carrier::InMemory { stop: stop_tx, ended: ended_rx },
-            reader: Box::new(reader),
-            writer: Box::new(writer),
+    pub(crate) fn address(&self) -> &HubAddress {
+        &self.address
+    }
+
+    /// Before the hub asks its provider for a worker.
+    pub(crate) fn reaches(&self, hub: &Arc<Hub>) {
+        let _ = self.hub.set(Arc::downgrade(hub));
+    }
+
+    /// Admits a worker as a hub does one that dials over the network. `ticket` is the one its provider was started
+    /// with. `transport` is negotiated for Worker 7 with the hub as the responder, and its peer is what the worker is
+    /// known by, so it has to be the same each time that worker dials. It closes if the hub refuses it.
+    pub fn dial(&self, ticket: &WorkerTicket, transport: impl Duplex) {
+        let Some(hub) = self.hub.get().and_then(Weak::upgrade) else { return transport.close() };
+        let secret = match ticket.read() {
+            Ok(ticket) => ticket.secret,
+            Err(error) => {
+                warn!(name: "dialed.ticket_unread", %error, "Couldn't read an in-memory worker's ticket");
+                return transport.close();
+            }
+        };
+        let worker = String::from_utf8_lossy(&transport.peer()).into_owned();
+        tokio::spawn(async move {
+            match hub.admit_worker_on(worker, secret, Connection::builder(transport)).await {
+                Ok(Some(link)) => hub.accept_worker_v7(link),
+                Ok(None) => {}
+                Err(e) => warn!(name: "dialed.failed", error = e.message, "Couldn't admit an in-memory worker"),
+            }
         });
-        (stop_rx, ended_tx)
     }
 }

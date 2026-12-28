@@ -138,35 +138,6 @@ async fn remove_in_place(given: &Environment, repo: &Path, path: &str, force: Fo
     Worktrees::of(given, repo).await?.changing().await?.remove(&args).await
 }
 
-/// Removes the worktree if a `git worktree add` was stopped part way through making it, which nothing finishes, and
-/// says whether it was. The directory is deleted after git forgets it, since git's checkout can still be writing there
-/// a moment after git is stopped.
-pub(in super::super) async fn remove_part_made(
-    given: &Environment,
-    repo: &Path,
-    worktree: &Path,
-) -> Result<bool, ApiError> {
-    if !worktree.join(".git").exists() {
-        return Ok(false);
-    }
-    let found = git(given, worktree, &["rev-parse", "--absolute-git-dir"]).await?;
-    let record = PathBuf::from(found.stdout.trim());
-    if !found.status.success() || !locked_part_made(&record).await {
-        return Ok(false);
-    }
-    if let Err(refused) = remove_in_place(given, repo, &worktree.to_string_lossy(), Force::PartMade).await
-        && off_thread(record, |record| Ok(record.exists())).await.unwrap_or(true)
-    {
-        return Err(refused);
-    }
-    match off_thread(worktree.to_path_buf(), std::fs::remove_dir_all).await {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => {
-            Err(git_error(format!("deleting what was left of {}: {e}", worktree.display())))
-        }
-        _ => Ok(true),
-    }
-}
-
 /// Git locks a worktree with `initializing` while it makes it, and leaves that only when stopped part way.
 pub(in super::super) async fn locked_part_made(record: &Path) -> bool {
     let reason = off_thread(record.join("locked"), std::fs::read_to_string).await;

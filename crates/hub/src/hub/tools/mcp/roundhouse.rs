@@ -112,7 +112,7 @@ impl Tool {
             Tool::PromptChat => messages::answer(messages::prompt(caller, params).await),
             Tool::ChangeChatQueue => messages::answer(messages::change(caller, params).await),
             Tool::StartChat => workspaces::chat::start(caller, params).await,
-            Tool::ListComputers => computers::list(caller),
+            Tool::ListComputers => computers::list(caller).await,
             Tool::RunOnComputer => computers::run(caller, params).await,
             Tool::ComputerCommand => computers::watch(caller, params).await,
             Tool::StopComputerCommand => computers::stop(caller, params).await,

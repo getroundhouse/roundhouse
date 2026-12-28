@@ -1,45 +1,23 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use agent::{account_for, control_agent, running_agents, start_agent, stop_agent, title_for};
-use agents::AgentProcess;
-use moves::Moves;
-use outbox::Outbox;
-use parking_lot::Mutex;
+use agents::{AgentError, AgentOptions, DrainGrace};
+use agents_managed::AgentCli;
 use protocol::Build;
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ByteRange, RunId, SessionId};
+use protocol::model::{AgentKind, CliSource};
 use protocol::paths::AGENTS_DIR;
-use protocol::prompt::Prompt;
-use protocol::worker::{
-    AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitDiff, GitStatus, Incoming, ListChangedFiles, ReadRepoUrl, Received, ServeTools,
-    SetupLog, SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerRequest,
-};
-use scripts::{Setup, prepare_base_image, run_archive_script, run_setup, stop_setup_script};
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{mpsc, watch};
-use tokio::task::JoinSet;
-use tracing::info;
-use worktrees::Watches;
+use tokio::sync::watch;
 
-use super::holding::Holding;
-use super::{agent, connection, moves, outbox, scripts, worktrees};
-use crate::asks::{Asks, QueuedAsk};
-use crate::branch_watch::Whose;
+use super::moves::Moves;
+use super::usage::RunningAgents;
+use super::v7::{Archive, HubLinkV7, SetupRuns};
+use super::worktrees::Watches;
 use crate::deleting::Deleter;
-use crate::git::{ChangeSummaries, Clones};
-use crate::git_environment::{CredentialHelper, GitEnvironment};
+use crate::git::{self, ChangeSummaries, Clones};
+use crate::git_environment::{CredentialHelper, GitEnvironment, required_environment};
 use crate::terminals::Terminals;
-use crate::tools::{ComputerHelper, Computers, Lease, Tools};
-use crate::{git, setup};
-
-/// Enough to see what went wrong, without sending a whole install log across.
-const SETUP_LOG_TAIL_BYTES: u64 = 256 * 1024;
-/// Enough for every agent to be waiting on an answer at once.
-const QUEUED_ASKS: usize = 64;
+use crate::tools::{ComputerHelper, Computers, HubCalls, Tools};
 
 pub struct Config {
     pub build: Build,
@@ -63,50 +41,52 @@ pub struct Config {
     /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes
     /// git's repository variables out of it, as `git::in_no_repository` says.
     pub machine: process::Environment,
-    /// Set when another worker serves the instance already. This one answers every request with it rather than exit,
-    /// since the hub ends the instance of a worker that failed to start, which would end the one serving it.
-    pub refused: Option<String>,
     pub timers: crate::Timers,
 }
 
-pub(super) struct RunningAgent {
-    pub(super) process: Arc<dyn AgentProcess>,
-    pub(super) run: RunId,
-    pub(super) holding: Arc<Holding>,
-    /// The hub's tool servers as the agent was last given them, which say which of those it reports are the hub's.
-    pub(super) tools: Given,
-    /// Ends the chat's helper as the agent's entry goes, which every way an agent ends comes to.
-    _computer: Option<Lease>,
-}
+impl Config {
+    pub(super) async fn prepare_cli(&self, agent: AgentKind, source: CliSource) -> Result<AgentCli, AgentError> {
+        self.clis.prepare_selected(agent, source, &self.machine).await
+    }
 
-impl RunningAgent {
-    pub(super) fn new(process: Arc<dyn AgentProcess>, run: RunId, tools: Given, computer: Option<Lease>) -> Self {
-        if let Some(lease) = &computer {
-            lease.started(process.clone());
+    #[cfg(any(test, feature = "testing"))]
+    /// A worker of the workspace in `dir`, on a machine with none of the agents' CLIs. Nothing it runs deletes a
+    /// worktree, asks git for a credential, opens a terminal or uses an app until a test names a program for it.
+    pub fn for_test(dir: &std::path::Path, machine: process::Environment) -> Self {
+        let none = || process::Program::new("not-in-this-test", std::iter::empty::<&str>());
+        Self {
+            build: Build::UNSTAMPED,
+            metrics: None,
+            workspaces_root: dir.join("ws"),
+            state_dir: dir.join("state"),
+            clones_dir: dir.join("clones"),
+            home: None,
+            clis: agents_managed::AgentClis::new(None, None, None, None),
+            scratch_dir: dir.to_path_buf(),
+            deleter: Deleter(none()),
+            credential_helper: CredentialHelper(none()),
+            pty_starter: "not-in-this-test".into(),
+            computer_helper: ComputerHelper(none()),
+            machine,
+            timers: crate::Timers::DEFAULT,
         }
-        Self { process, run, holding: Arc::default(), tools, _computer: computer }
     }
 }
 
-pub(super) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
-
+/// What the worker keeps between connections, for all it serves.
 pub(super) struct State {
     pub(super) config: Config,
-    pub(super) agents: Mutex<HashMap<SessionId, RunningAgent>>,
-    /// Serializes starts, so two requests can't launch two processes for one conversation.
-    pub(super) start_lock: tokio::sync::Mutex<()>,
     /// Serializes every patch the worker applies, so two saves of one file can't both read it before either writes.
     /// One for all files, since a patch is quick: finding a hunk takes a step for each place its rarest line is, after
     /// steps linear in the file's length, bounded by the limit on a whole file read.
     pub(super) patch_lock: tokio::sync::Mutex<()>,
-    pub(super) setup: Arc<Mutex<Setup>>,
-    /// Cancels starts and one-off calls before shutdown waits for the start lock.
+    pub(super) setup: SetupRuns,
+    pub(super) archive: Archive,
     pub(super) stopping: watch::Sender<bool>,
-    pub(super) calls: AtomicU64,
+    calls: AtomicU64,
     pub(super) moves: Moves,
-    pub(super) watches: Mutex<Watches>,
-    pub(super) outbox: Arc<Outbox>,
-    pub(super) asks: Arc<Asks>,
+    pub(super) watches: Watches,
+    pub(super) agents: RunningAgents,
     pub(super) tools: Arc<Tools>,
     pub(super) git_environment: GitEnvironment,
     pub(super) clones: Clones,
@@ -115,258 +95,49 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn holding(&self, session_id: &SessionId) -> Option<Arc<Holding>> {
-        self.agents.lock().get(session_id).map(|agent| agent.holding.clone())
-    }
-
-    /// The session's agent, unless its process has gone. Its entry can outlast the process while its last output is
-    /// on the way to the hub.
-    pub(super) fn live_agent(&self, session_id: &SessionId) -> Option<Arc<dyn AgentProcess>> {
-        let agents = self.agents.lock();
-        agents.get(session_id).filter(|agent| !agent.process.is_gone()).map(|agent| agent.process.clone())
-    }
-}
-
-pub(super) fn computers(config: &Config) -> Computers {
-    let records = config.state_dir.join(AGENTS_DIR);
-    Computers::new(config.computer_helper.clone(), config.machine.clone(), records, computer::Limits::PRODUCT)
-}
-
-/// Outlives each hub's connection.
-#[derive(Clone)]
-pub(super) struct Worker {
-    pub(super) state: Arc<State>,
-    /// Each agent's forwarder, so stopping can wait for what the agents said as they stopped.
-    pub(super) forwarders: Arc<tokio::sync::Mutex<JoinSet<()>>>,
-}
-
-impl Worker {
-    pub(super) fn new(config: Config) -> Self {
-        let outbox = Arc::new(Outbox::default());
-        // The outbox keeps no asks. On reconnect, the worker queues only those it can safely repeat.
-        let (asking, asked) = mpsc::channel(QUEUED_ASKS);
-        tokio::spawn(send_asks(asked, outbox.clone()));
-        let asks = Arc::new(Asks::new(asking));
+    /// Removes the git settings that the instance's last worker left, if it was killed.
+    pub(super) fn new(config: Config, hub: watch::Receiver<Option<HubLinkV7>>) -> Self {
         let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, config.machine.clone());
-        // What the last worker left, if it was killed. Not a refused worker's, since the state directory is another
-        // worker's, which is serving it.
-        if config.refused.is_none() {
-            git_environment.remove();
-            git::start_lookup(git_environment.current());
-        }
-        let state = Arc::new(State {
-            agents: Mutex::new(HashMap::new()),
-            start_lock: tokio::sync::Mutex::new(()),
+        git_environment.remove();
+        git::start_lookup(git_environment.current());
+        let records = config.state_dir.join(AGENTS_DIR);
+        let computers = Computers::new(
+            config.computer_helper.clone(),
+            config.machine.clone(),
+            records.clone(),
+            computer::Limits::PRODUCT,
+        );
+        Self {
             patch_lock: tokio::sync::Mutex::new(()),
-            setup: Arc::new(Mutex::new(Setup::Idle)),
+            setup: SetupRuns::default(),
+            archive: Archive::default(),
             stopping: watch::Sender::new(false),
             calls: AtomicU64::new(0),
             moves: Moves::default(),
-            watches: Mutex::new(Watches::default()),
-            terminals: Terminals::new(
-                outbox.clone(),
-                config.state_dir.join(AGENTS_DIR),
-                config.pty_starter.clone(),
-                config.timers,
-            ),
-            outbox,
-            tools: Arc::new(Tools::new(asks.clone(), config.build, computers(&config))),
+            watches: Watches::default(),
+            terminals: Terminals::new(records, config.pty_starter.clone(), config.timers),
+            agents: RunningAgents::default(),
+            tools: Arc::new(Tools::new(HubCalls::new(hub), config.build, computers)),
             clones: Clones::new(config.clones_dir.clone()),
             changes: ChangeSummaries::default(),
             config,
-            asks,
             git_environment,
-        });
-        Self { state, forwarders: Arc::new(tokio::sync::Mutex::new(JoinSet::new())) }
+        }
     }
-}
 
-/// Serves the hub on the worker's stdin and stdout until the hub closes them, then stops everything, so the worker
-/// can't outlive its hub. `serve_dialing` serves one that can.
-pub async fn serve<R, W>(reader: R, writer: W, config: Config)
-where
-    R: AsyncRead + Send + Unpin + 'static,
-    W: AsyncWrite + Send + Unpin + 'static,
-{
-    let refused = config.refused.clone();
-    let worker = Worker::new(config);
-    let last = connection::serve(&worker, reader, writer, refused, None).await;
-    info!(name: "hub.stream_closed", "The hub's stream closed, so agents are stopped");
-    worker.stop(Some(last)).await;
-}
-
-async fn send_asks(mut asked: mpsc::Receiver<QueuedAsk>, outbox: Arc<Outbox>) {
-    while let Some(ask) = asked.recv().await {
-        ask.send(&outbox).await;
+    /// Each one-off call needs a separate record so the provider can stop it if this worker is killed.
+    pub(super) fn call_pid_file(&self, what: &str) -> PathBuf {
+        let call = self.calls.fetch_add(1, Ordering::Relaxed);
+        self.config.state_dir.join(AGENTS_DIR).join(format!("{what}-{call}.pid"))
     }
-}
 
-#[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
-pub(super) async fn handle<T: protocol::worker::Respond>(
-    state: &Arc<State>,
-    forwarders: &Arc<tokio::sync::Mutex<JoinSet<()>>>,
-    request: Result<WorkerRequest, serde_json::Error>,
-) -> Result<T, ApiError> {
-    // One this build can't read is a newer hub's, which does without what this worker refuses, where no answer would
-    // hold the hub's call until the connection closes.
-    let build = state.config.build.version();
-    let unsupported =
-        |unreadable: Option<&serde_json::Error>| ApiError::unsupported_request("this worker", build, unreadable);
-    // What every process this request starts is given, as the hub last set it before sending this.
-    let given = state.git_environment.current();
-    match request.map_err(|e| unsupported(Some(&e)))?.dispatch::<T>() {
-        // About the connection they came on, or to happen in the order they came, which it answers itself.
-        Incoming::Hello(..)
-        | Incoming::Stop(..)
-        | Incoming::GitCredentialSet(..)
-        | Incoming::ToolServersSet(..)
-        | Incoming::TerminalTyped(..)
-        | Incoming::TerminalFit(..) => Err(ApiError::new(ErrorCode::Internal, "the connection answers this itself")),
-        Incoming::Received(Received { through }, reply) => {
-            state.outbox.received(through).await;
-            Ok(reply(()))
-        }
-        Incoming::RunningAgents(reply) => Ok(reply(running_agents(state))),
-        Incoming::Unknown => Err(unsupported(None)),
-        Incoming::TerminalStart(start, reply) => state.terminals.start(start, given).await.map(reply),
-        Incoming::TerminalRows(asked, reply) => Ok(reply(state.terminals.rows(asked).await?)),
-        Incoming::TerminalBounds(asked, reply) => Ok(reply(state.terminals.bounds(asked).await?)),
-        Incoming::TerminalText(asked, reply) => Ok(reply(state.terminals.text(asked).await?)),
-        Incoming::TerminalWatch(watch, reply) => {
-            state.terminals.watch(watch, state.outbox.connection().await)?;
-            Ok(reply(()))
-        }
-        Incoming::TerminalStop(TerminalStop { terminal }, reply) => {
-            state.terminals.stop(&terminal).await;
-            Ok(reply(()))
-        }
-        Incoming::RunningTerminals(reply) => Ok(reply(state.terminals.running())),
-        Incoming::NamesGitHas(asked, reply) => worktrees::names_git_has(state, asked).await.map(reply),
-        Incoming::PrepareWorkspace(asked, reply) => worktrees::prepare(state, asked).await.map(reply),
-        Incoming::CaptureArchive(asked, reply) => worktrees::capture_archive(state, asked).await.map(reply),
-        Incoming::RestoreWorkspace(asked, reply) => worktrees::restore(state, asked).await.map(reply),
-        Incoming::RemoveWorkspace(asked, reply) => worktrees::remove(state, asked).await.map(reply),
-        Incoming::WorktreeThere(asked, reply) => worktrees::there(state, asked).await.map(reply),
-        Incoming::AddChildWorktree(asked, reply) => worktrees::add_child(state, asked).await.map(reply),
-        Incoming::GitStatus(GitStatus { path, archive_checkout }, reply) => {
-            let status = match archive_checkout {
-                Some(checkout) => git::archive_status(&given, Path::new(&checkout), &path).await?,
-                None => git::status(&given, &path).await?,
-            };
-            Ok(reply(status))
-        }
-        Incoming::GitDiff(GitDiff { path, base_ref }, reply) => {
-            Ok(reply(git::diff(&given, &path, base_ref.as_deref()).await?))
-        }
-        Incoming::SummarizeChanges(SummarizeChanges { path, base_ref }, reply) => {
-            state.changes.summarize(&given, Path::new(&path), base_ref.as_deref()).await.map(reply)
-        }
-        Incoming::ListChangedFiles(ListChangedFiles { path, base_ref, after }, reply) => {
-            let page = state.changes.page_after(&given, Path::new(&path), base_ref.as_deref(), &after).await?;
-            Ok(reply(page))
-        }
-        Incoming::ListChangedFilesAt(asked, reply) => {
-            let ListChangedFiles { path, base_ref, after } = asked.page;
-            let page = state
-                .changes
-                .page_at_occurrence(&given, Path::new(&path), base_ref.as_deref(), &after, asked.occurrence)
-                .await?;
-            Ok(reply(page))
-        }
-        Incoming::DiffFile(asked, reply) => Ok(reply(git::diff_file(&given, &asked).await?)),
-        Incoming::WatchBranches(asked, reply) => {
-            worktrees::watch_branches(state, asked.path, Whose::Own).await.map(reply)
-        }
-        Incoming::WatchChanges(asked, reply) => worktrees::watch_changes(state, asked).await.map(reply),
-        Incoming::WatchChildBranches(asked, reply) => {
-            worktrees::watch_branches(state, asked.path, Whose::Child).await.map(reply)
-        }
-        Incoming::RemoveProjectClones(asked, reply) => state.clones.remove_project(&asked).await.map(reply),
-        Incoming::CloneRepository(asked, reply) => {
-            git::clone_repository(&given, &asked.url, Path::new(&asked.path), state.stopping.subscribe())
-                .await
-                .map(reply)
-        }
-        Incoming::LinkRepository(asked, reply) => git::link_repository(&given, asked).await.map(reply),
-        Incoming::InitRepository(asked, reply) => git::init_repository(&given, asked).await.map(reply),
-        Incoming::InspectRepository(asked, reply) => {
-            git::inspect_repository(state.git_environment.without_credential(), &asked.path).await.map(reply)
-        }
-        Incoming::ReadRepoUrl(ReadRepoUrl { path }, reply) => {
-            Ok(reply(git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?))
-        }
-        Incoming::SetupWorkspace(asked, reply) => {
-            run_setup(state, &asked.source, &asked.path, &asked.env, asked.script).await.map(reply)
-        }
-        Incoming::CancelSetup(reply) => {
-            stop_setup_script(state);
-            Ok(reply(()))
-        }
-        Incoming::SetupLog(SetupLog { path: _ }, reply) => {
-            let log = setup::setup_log_path(&state.config.state_dir);
-            Ok(reply(SetupLogReply { text: setup::read_log_tail(&log, SETUP_LOG_TAIL_BYTES) }))
-        }
-        Incoming::ArchiveScript(asked, reply) => {
-            run_archive_script(state, &asked.source, &asked.path, &asked.env, asked.script).await.map(reply)
-        }
-        Incoming::RunImageScript(asked, reply) => scripts::run_image(state, &asked.script).await.map(reply),
-        Incoming::PrepareBaseImage(asked, reply) => prepare_base_image(state, asked).await.map(reply),
-        Incoming::AttachmentWrite(AttachmentWrite { path, name, data }, reply) => {
-            let written = tokio::task::spawn_blocking(move || {
-                crate::attachments::write(Path::new(&path), &name, data.as_slice())
-            })
-            .await
-            .map_err(|e| ApiError::new(ErrorCode::Internal, format!("writing an attachment stopped: {e}")))??;
-            Ok(reply(AttachmentWritten { path: written.to_string_lossy().into_owned() }))
-        }
-        Incoming::ListFiles(asked, reply) => Ok(reply(crate::files::list(&given, Path::new(&asked.path)).await?)),
-        Incoming::FolderRead(FolderRead { path, folder }, reply) => {
-            let files = tokio::task::spawn_blocking(move || crate::files::read_folder(Path::new(&path), &folder))
-                .await
-                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a folder stopped: {e}")))??;
-            Ok(reply(files))
-        }
-        Incoming::FileRead(FileRead { path, file }, reply) => match file {
-            protocol::model::FilePath::Worktree(file) => {
-                Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file).await?))
-            }
-            protocol::model::FilePath::Outside { .. } => {
-                Ok(reply(crate::files::read(Path::new(&path), file).await?.into()))
-            }
-        },
-        Incoming::FileReadRange(FileReadRange { path, file, start, length }, reply) => {
-            let range = ByteRange::new(start, length)?;
-            let part = tokio::task::spawn_blocking(move || crate::files::read_range(Path::new(&path), &file, range))
-                .await
-                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading part of a file stopped: {e}")))??;
-            Ok(reply(part))
-        }
-        Incoming::FileReadAt(FileReadAt { path, commit, file }, reply) => {
-            Ok(reply(crate::files::read_at(&given, Path::new(&path), &commit, &file).await?))
-        }
-        Incoming::FileOpenAt(FileOpenAt { path, commit, file }, reply) => {
-            Ok(reply(crate::files::open_at(&given, Path::new(&path), &commit, &file).await?))
-        }
-        Incoming::FilePages(FilePages { path, commit, file, page_lines, pages }, reply) => {
-            let pages = crate::files::pages(&given, Path::new(&path), &commit, &file, page_lines, &pages).await?;
-            Ok(reply(pages))
-        }
-        Incoming::FilePatch(FilePatch { path, file, patch: hunks, made_from }, reply) => {
-            let _alone = state.patch_lock.lock().await;
-            Ok(reply(crate::files::patch(Path::new(&path), file, &hunks, &made_from).await?))
-        }
-        Incoming::AgentControl(request, reply) => control_agent(state, request).await.map(reply),
-        Incoming::AgentStart(spec, reply) => start_agent(state, forwarders, spec).await.map(reply),
-        Incoming::AgentStop(AgentStop { session_id }, reply) => stop_agent(state, &session_id).await.map(reply),
-        Incoming::TitleFor(TitleFor { agent, prompt, images, login, cli_source }, reply) => {
-            title_for(state, agent, cli_source, &Prompt::carrying(prompt, images), login).await.map(reply)
-        }
-        Incoming::AccountFor(AccountFor { agent, login, cli_source }, reply) => {
-            account_for(state, agent, cli_source, login).await.map(reply)
-        }
-        Incoming::ReadToolFiles(request, reply) => state.tools.read_files(request).await.map(reply),
-        Incoming::ServeTools(ServeTools { port }, reply) => {
-            Ok(reply(ToolsServing { port: state.tools.serve(port).await? }))
+    /// A chat, title or account read inherits the git credential current at launch.
+    pub(super) fn agent_options(&self, cli: AgentCli) -> AgentOptions {
+        let given = self.git_environment.current();
+        AgentOptions {
+            required_environment: required_environment(&given),
+            drain_grace: DrainGrace(self.config.timers.agent_drain),
+            ..cli.options(self.config.home.as_deref(), (*given).clone())
         }
     }
 }

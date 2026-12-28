@@ -3,13 +3,15 @@
 pub(crate) use approvals::{approve_plan, pending_approval, wait_for_approval};
 pub(crate) use feed::{next_notice, next_notice_of, workspace_of};
 pub(crate) use gate::Gate;
-pub(crate) use logs::{log_events, next_log_event};
+pub(crate) use logs::log_events;
+#[cfg(unix)]
+pub(crate) use logs::{hub_logged, worker_logged};
 pub(crate) use observed::{Observing, at_the_hub, branches_once, known};
 pub(crate) use processes::is_alive;
 #[cfg(unix)]
 pub(crate) use processes::{a_sleep_unique_to_this_run, parent_of, signal, terminate, wait_for_pid};
 #[cfg(unix)]
-pub(crate) use stand_ins::earlier_worker;
+pub(crate) use stand_ins::fake_agent;
 pub(crate) use stand_ins::{daemon, test_worker};
 
 mod approvals;

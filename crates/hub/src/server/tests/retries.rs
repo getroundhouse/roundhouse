@@ -144,7 +144,7 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     use protocol::capability::asking::QuestionAnswer;
     use protocol::client::drafts::{ChatQuestionAnswers, ChatQuestionDraft};
     use protocol::event::EventBody;
-    use protocol::model::ChatQuestion;
+    use protocol::model::{ChatQuestion, StoppedBy};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -153,8 +153,8 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     let question = ChatQuestion { question: protocol::fixtures::question("Where?", &[], false), context: None };
     let ask =
         EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
-    hub.store().append(&id, None, &ask, None, None, None).unwrap();
-    hub.store().hold_queue(&id).unwrap();
+    hub.store().append(&id, None, &ask).unwrap();
+    hub.scheduled_session(&id).await.unwrap().stop(StoppedBy::Person).await.unwrap();
     let change = |text: &str| ChatQuestionAnswers {
         id: id.clone(),
         question_id: "q".into(),
@@ -167,52 +167,14 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     let latest = dispatch::handle::<ClientResponse>(&hub, &link, durable("edit"), draft("Release")).await.unwrap();
     assert_eq!(dispatch::handle::<ClientResponse>(&hub, &link, durable("draft"), draft("Main")).await.unwrap(), latest);
     dispatch::handle::<ClientResponse>(&hub, &link, durable("send"), send()).await.unwrap();
-    let queued = hub.store().first_queued(&id).unwrap().unwrap();
-    hub.store().unqueue_prompt(&id, &queued.client_msg_id).unwrap();
+    hub.stop_chat(id.clone(), StoppedBy::Person).await.unwrap();
     drop(hub);
 
     let hub = hub_in_again(dir.path());
     let repeated = dispatch::handle::<ClientResponse>(&hub, &link, durable("send"), send()).await.unwrap();
     assert_eq!(repeated, ClientResponse::Ok);
-    assert!(hub.store().queue(&id).unwrap().is_empty());
-    assert!(hub.store().open_question(&id, &"q".into()).unwrap().draft.is_empty());
-}
-
-#[tokio::test]
-async fn a_recorded_prompt_keeps_its_identity_while_delivery_is_full() {
-    use protocol::client::agent::{PromptSent, SessionSend};
-    use protocol::prompt::Prompt;
-    use protocol::worker::WorkerRequest;
-
-    use crate::hub::tests::{hub_with_worktree, serving, taken};
-    use crate::worker_link::{Answer, WorkerLink};
-
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let (_release, launch) = tokio::sync::oneshot::channel();
-    let held = parking_lot::Mutex::new(Some(launch));
-    let worker = WorkerLink::answering_in_time(move |request| {
-        if matches!(request, WorkerRequest::AgentStart(_)) {
-            return Some(Answer::Later(held.lock().take().unwrap()));
-        }
-        Some(Answer::Now(Ok(taken(&request))))
-    });
-    serving(&hub, &worker);
-    let connection = unread_connection();
-    let send = |key: &str, receipt: bool| {
-        let message = SessionSend { id: "s".into(), client_msg_id: key.into(), prompt: Prompt::new(key) };
-        let greeting = unread_greeting(receipt.then_some(key));
-        dispatch::handle::<ClientResponse>(&hub, &connection, greeting, ClientRequest::SessionSend(message))
-    };
-    let first = send("saved", true).await.unwrap();
-    let second = send("legacy", false).await.unwrap();
-    for n in 2..64 {
-        send(&n.to_string(), false).await.unwrap();
-    }
-    assert_eq!(send("excess", false).await.unwrap_err().code, ErrorCode::Conflict);
-    for (key, receipt, sent) in [("saved", true, first), ("legacy", false, second)] {
-        let ClientResponse::PromptSent(PromptSent::Recorded { seq, duplicate: false }) = sent else { panic!() };
-        let retry = send(key, receipt).await.unwrap_or_else(|e| panic!("{key} retry failed: {e:?}"));
-        assert_eq!(retry, ClientResponse::PromptSent(PromptSent::Recorded { seq, duplicate: true }));
-    }
+    let chat = hub.scheduled_session(&id).await.unwrap();
+    assert!(chat.view().borrow().prompts.is_empty());
+    // Withdrawing the reply opened the question again, with its answers to edit.
+    assert_eq!(hub.store().open_question(&id, &"q".into()).unwrap().draft, change("Release").answers);
 }

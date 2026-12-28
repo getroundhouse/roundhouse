@@ -23,12 +23,10 @@ pub(crate) enum Endpoint {
 }
 
 impl Endpoint {
-    /// `None` for workers that don't dial.
-    pub(crate) fn dialed_by(reach: WorkerReach) -> Option<Self> {
+    pub(crate) fn dialed_by(reach: WorkerReach) -> Self {
         match reach {
-            WorkerReach::Loopback => Some(Self::Loopback),
-            WorkerReach::Relayed => Some(Self::Relayed),
-            WorkerReach::Command => None,
+            WorkerReach::Loopback => Self::Loopback,
+            WorkerReach::Relayed => Self::Relayed,
         }
     }
 }
@@ -63,6 +61,7 @@ pub(crate) struct Endpoints {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
     pub(super) routes: Arc<Routes>,
+    workers_v7: Mutex<Option<mpsc::UnboundedReceiver<connection_iroh::Connection>>>,
     arrived: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
 }
 
@@ -92,6 +91,7 @@ impl Endpoints {
             bound: OnceCell::new(),
         };
         let (clients, arrived) = mpsc::unbounded_channel();
+        let (dialed, workers_v7) = mpsc::unbounded_channel();
         Self {
             discovery: super::discovery::Discovery::new(dir, client_list),
             loopback: one(
@@ -102,7 +102,8 @@ impl Endpoints {
                 false,
             ),
             relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, true),
-            routes: Arc::new(Routes::new(store, clients)),
+            routes: Arc::new(Routes::new(store, dialed, clients)),
+            workers_v7: Mutex::new(Some(workers_v7)),
             arrived: Mutex::new(Some(arrived)),
         }
     }
@@ -121,10 +122,9 @@ impl Endpoints {
         };
         one.bound
             .get_or_try_init(|| async {
-                let bound = Arc::new(
-                    HubEndpoint::bind(&one.key_file, one.relays.clone(), one.ports.clone(), Some(&one.clients))
-                        .await?,
-                );
+                let binding = HubEndpoint::bind(&one.key_file, one.relays.clone(), one.ports.clone(), Some(&one.clients));
+                // Boxed, since it's large and every call that may start a worker would carry it.
+                let bound = Arc::new(Box::pin(binding).await?);
                 if let Some(file) = &one.address_file {
                     // A worker that can't read it still dials where its ticket says, as it did before.
                     if let Err(e) = bound.write_address_to(file.clone()).await {
@@ -139,6 +139,13 @@ impl Endpoints {
             })
             .await
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
+    }
+
+    /// Admits each Worker 7 that dials for as long as it's polled. The hub takes it once, before it carries on with
+    /// what an earlier hub left. A Worker 6 needs only the store, so it's admitted from when an endpoint binds.
+    pub(crate) fn admit_workers_v7(&self, hub: Arc<Hub>) -> Option<impl Future<Output = ()> + Send + use<>> {
+        let dialed = self.workers_v7.lock().take()?;
+        Some(routing::admit_workers_v7(hub, dialed))
     }
 
     /// The hub takes this receiver once, when it is ready to serve clients and pairing requests.

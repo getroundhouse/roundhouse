@@ -81,5 +81,6 @@ pub enum GithubLoginKind {
 
 crate::tokens!(
     /// The token of a GitHub login, which is all it takes to act as its account on GitHub.
+    #[rrpc::message(transparent)]
     GithubToken,
 );

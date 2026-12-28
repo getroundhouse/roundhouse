@@ -9,7 +9,6 @@ use mobile::{MemoryVault, Vault as _};
 use protocol::capability::settings::Settings;
 use protocol::model::{AgentKind, GitFile, GitStatus, HubKey, WorkspaceId, WorkspaceStatus};
 use protocol::pairing::PairingLink;
-use protocol::worker::{WorkerRequest, WorkerResponse};
 use test_hub::{TestHub, WorkerAnswer};
 
 use crate::support::{Phone, TestDaemon, a_workspace, asleep, den};
@@ -286,11 +285,10 @@ fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     // As the worker finds a file written in the worktree and not committed.
-    hub.on_worker_request(|asked| {
-        let WorkerRequest::GitStatus(_) = asked else { return None };
+    hub.on_worker_request(|_: &protocol::worker::GitStatus| {
         let unsaved = GitFile { path: "unsaved.txt".into(), orig_path: None, status: "??".into() };
         let status = GitStatus { files: vec![unsaved], ..GitStatus::default() };
-        Some(WorkerAnswer::Now(Ok(WorkerResponse::GitStatus(status))))
+        Some(WorkerAnswer::Now(Ok(status)))
     });
     let mut phone = Phone::open_on(cx, &hub);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());

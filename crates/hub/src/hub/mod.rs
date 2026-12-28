@@ -5,6 +5,8 @@ pub(crate) use counted::Counted;
 pub(crate) use edit::Edit;
 pub(crate) use feed::Notices;
 pub(crate) use followers::{Followed, Following};
+#[cfg(test)]
+pub(crate) use terminals::TerminalWorker;
 pub(crate) use terminals::Watcher;
 #[cfg(test)]
 pub(crate) use updates::ClientsInUse;
@@ -13,6 +15,7 @@ pub(crate) use updates::{ActivityReports, InUse};
 
 mod accounts;
 mod activity;
+mod agent_calls;
 mod agents;
 mod attachments;
 mod awake;
@@ -22,7 +25,6 @@ mod branches;
 mod builds;
 mod bundles;
 mod carrying_on;
-mod changes_watch;
 mod children;
 mod comments;
 mod computers;
@@ -65,12 +67,13 @@ mod repo_source;
 mod repo_urls;
 mod repos;
 mod sessions;
+pub use sessions::SessionOwners;
+pub(crate) use sessions::{Registration, WorkspaceChats};
 mod setup;
 mod sidebar;
 #[cfg(test)]
 mod stand_in_workers;
 mod stopping;
-mod tellings;
 mod terminals;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -79,12 +82,15 @@ mod tool_servers;
 mod tools;
 mod updates;
 mod wall_clock;
+mod worker_links_v7;
 mod worker_v7;
 mod workers;
 mod workspace_lines;
 mod workspace_scripts;
+mod workspace_workers_v7;
 mod workspaces;
 mod worktree;
+mod worktree_watches;
 
 mod coordinator;
 #[cfg(test)]
@@ -94,11 +100,13 @@ mod in_memory;
 mod in_memory_tests;
 mod parts;
 #[cfg(any(test, feature = "testing"))]
+mod pause;
+#[cfg(any(test, feature = "testing"))]
 mod seeding;
-pub(crate) use agents::ModelContext;
 #[cfg(any(test, feature = "testing"))]
 pub use agents::PreflightStandIn;
 pub use agents::{AgentOffer, ModelSource, PreflightAnswer};
+pub(crate) use agents::{ModelContext, ToPrepare};
 pub(crate) use blocking::off_thread;
 pub use coordinator::Hub;
 use coordinator::new_id;
@@ -106,13 +114,13 @@ pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]
 pub(crate) use observations::{
-    AccountIdentity, ProviderDeclared, Referenced, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,
+    AccountIdentity, Kind, ProviderDeclared, Referenced, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,
     WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
 pub(crate) use observations::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
-    Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal,
-    SessionKey, SessionTodos, SessionToolServers,
+    Keeper, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal, SessionKey,
+    SessionTodos, SessionToolServers,
 };
 pub use worker_v7::WorkerLinkV7;
 

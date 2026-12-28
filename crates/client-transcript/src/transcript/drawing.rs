@@ -32,6 +32,7 @@ impl Transcript {
             .map(SharedString::from);
         let shared = crate::rows::Shared {
             session: self.session_id.clone(),
+            read_only: self.read_only,
             worktree,
             this: cx.weak_entity(),
             linked: self.linked.clone(),

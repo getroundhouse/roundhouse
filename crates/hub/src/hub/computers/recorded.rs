@@ -1,92 +1,72 @@
 //! What the chat's log says of a command, which is all that's left of one once this hub goes.
 
-use std::sync::Arc;
-
-use protocol::client::ApiError;
 use protocol::computer::{CommandResult, End, Output, Refusal};
 use protocol::event::{CommandEnd, EventBody, Printed};
-use protocol::model::SessionId;
 use tokio::sync::watch;
 
 use super::kept::{Command, Ran};
-use crate::hub::Hub;
-use crate::session::{LiveSession, Origin};
+use crate::scheduling::SessionHandle;
 
-impl Hub {
-    /// Carries out `run`, telling the chat's log how far it gets.
+impl Command {
+    /// Keeps the chat resident through the last event, even if it closes while the command is stopping.
     pub(super) async fn recording(
         &self,
-        command: &Command,
+        chat: &SessionHandle,
         run: impl Future<Output = Result<Ran, Refusal>>,
         mut chat_stops: watch::Receiver<()>,
     ) -> Result<Ran, Refusal> {
-        let again = self.record_asked(command).await?;
+        let asked = EventBody::CommandAsked { id: self.id.clone(), on: self.on.clone(), command: self.line.clone() };
+        // Nothing runs until the chat shows the command.
+        let first = self.record(chat, asked).await?;
         let mut run = std::pin::pin!(run);
         let mut started = false;
         let ran = loop {
             tokio::select! {
-                ran = &mut run => break ran.unwrap_or_else(Ran::Refused),
-                () = command.runs(), if !started => {
-                    started = true;
-                    self.record_started(command).await;
-                }
+                // Apply a pending Stop before polling the work that can start the command.
+                biased;
                 Ok(()) = chat_stops.changed() => {
-                    command.stop.send_replace(true);
+                    self.stop.send_replace(true);
                 }
+                () = self.runs(), if !started => {
+                    started = true;
+                    self.record_started(chat).await;
+                }
+                ran = &mut run => break ran.unwrap_or_else(Ran::Refused),
             }
         };
         // One can end before it's seen to run.
         if !started && ran.started() {
-            self.record_started(command).await;
+            self.record_started(chat).await;
         }
-        self.record_ended(command, &ran, again).await;
+        let (end, printed) = ran.recorded(first);
+        let ended = EventBody::CommandEnded { id: self.id.clone(), end, printed };
+        let _ = self.record(chat, ended).await;
         Ok(ran)
     }
 
-    fn chat_of(&self, command: &Command) -> Option<Arc<LiveSession>> {
-        self.sessions.lock().live.get(&command.chat).cloned()
+    async fn record_started(&self, chat: &SessionHandle) {
+        let Some(folder) = self.folder.get() else { return };
+        let started = EventBody::CommandStarted { id: self.id.clone(), folder: folder.clone() };
+        let _ = self.record(chat, started).await;
     }
 
-    /// Comes before anything else is done about it, so nothing runs that the chat doesn't show. Answers whether an
-    /// agent has asked for it before, such as of the last hub.
-    async fn record_asked(&self, command: &Command) -> Result<bool, Refusal> {
-        let (chat, id): (SessionId, _) = (command.chat.clone(), command.id.clone());
-        let unrecorded = |_: ApiError| Refusal::ChatUnavailable;
-        if self.blocking(move |store| store.has_command(&chat, &id)).await.map_err(unrecorded)? {
-            return Ok(true);
-        }
-        let session = self.chat_of(command).ok_or(Refusal::ChatUnavailable)?;
-        let asked =
-            EventBody::CommandAsked { id: command.id.clone(), on: command.on.clone(), command: command.line.clone() };
-        session.record(Origin::Hub, asked, None).await.map_err(unrecorded)?;
-        Ok(false)
-    }
-
-    async fn record_started(&self, command: &Command) {
-        let (Some(session), Some(folder)) = (self.chat_of(command), command.folder.get()) else { return };
-        let started = EventBody::CommandStarted { id: command.id.clone(), folder: folder.clone() };
-        session.record_or_log(Origin::Hub, started).await;
-    }
-
-    async fn record_ended(&self, command: &Command, ran: &Ran, again: bool) {
-        let Some(session) = self.chat_of(command) else { return };
-        let (end, printed) = match ran {
-            // It may have run the first time, whatever stopped it this time.
-            Ran::Refused(_) | Ran::Stopped if again => (CommandEnd::Lost { started: false }, Printed::default()),
-            Ran::Finished(_) | Ran::Refused(_) | Ran::Stopped | Ran::LostAfterStart => ran.recorded(),
-        };
-        let ended = EventBody::CommandEnded { id: command.id.clone(), end, printed };
-        session.record_or_log(Origin::Hub, ended).await;
+    async fn record(&self, chat: &SessionHandle, body: EventBody) -> Result<bool, Refusal> {
+        chat.change(move |store, schedule| store.record_command(schedule, &body)).await.map_err(|error| {
+            tracing::error!(name: "session.event_unrecorded", session_id = %self.chat, %error, "Couldn't record an event");
+            Refusal::ChatUnavailable
+        })
     }
 }
 
 impl Ran {
-    fn recorded(&self) -> (CommandEnd, Printed) {
+    fn recorded(&self, first: bool) -> (CommandEnd, Printed) {
         let end = match self {
             Self::Finished(CommandResult { end, stdout, stderr, truncated }) => {
                 let printed = Printed { stdout: text(stdout), stderr: text(stderr), truncated: *truncated };
                 return (ended(end), printed);
             }
+            // It may have run the first time, whatever stopped it this time.
+            Self::Refused(_) | Self::Stopped if !first => CommandEnd::Lost { started: false },
             Self::Stopped => CommandEnd::CalledOff,
             Self::LostAfterStart => CommandEnd::Lost { started: true },
             Self::Refused(Refusal::OutcomeUnknown) => CommandEnd::Lost { started: false },

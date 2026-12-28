@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::attachment::MediaType;
 use crate::model::AskKey;
@@ -7,58 +7,93 @@ use crate::model::AskKey;
 /// session of the workspace the worker is for. Nothing in it names a workspace or a session, so a worker can't reach
 /// another workspace's. A call that changes something carries a `key`, and asked again with it, the hub answers with
 /// what the first did rather than doing it again.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct UseBrowser {
+    #[n(1)]
     pub tool: BrowserTool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub key: Option<AskKey>,
 }
 
 /// Each tool with its input, by the name the agent calls it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "name", rename_all = "snake_case")]
+#[rrpc::message(open)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BrowserTool {
     /// The chat's tab as it shows now, as an image of what fits in its window.
+    #[n(1)]
     TakeScreenshot,
     /// The workspace's tabs, or with `switch`, has the chat act on that one from now on.
+    #[n(2)]
     Tabs {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         switch: Option<BrowserTabId>,
     },
     /// Opens an address in the chat's tab, which has to be `http` or `https`.
-    Navigate { url: String },
+    #[n(3)]
+    Navigate {
+        #[n(1)]
+        url: String,
+    },
     /// Goes back a page in the chat's tab.
+    #[n(4)]
     NavigateBack,
     /// The elements of the chat's tab a person can act on, numbered, or only those whose role or name holds `find`.
+    #[n(5)]
     Snapshot {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         find: Option<String>,
     },
     /// Runs a JavaScript function in the chat's tab's page, and returns its value.
-    Evaluate { function: String },
+    #[n(6)]
+    Evaluate {
+        #[n(1)]
+        function: String,
+    },
     /// Clicks an element of the chat's tab's page.
-    Click { element: BrowserElement },
-    /// Types `text` in place of what a field holds, and with `submit` presses Enter after.
-    Type {
+    #[n(7)]
+    Click {
+        #[n(1)]
         element: BrowserElement,
+    },
+    /// Types `text` in place of what a field holds, and with `submit` presses Enter after.
+    #[n(8)]
+    Type {
+        #[n(1)]
+        element: BrowserElement,
+        #[n(2)]
         text: String,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[n(3)]
         submit: bool,
     },
     /// Fills each field with its value, in turn.
-    FillForm { fields: Vec<FormField> },
+    #[n(9)]
+    FillForm {
+        #[n(1)]
+        fields: Vec<FormField>,
+    },
     /// Presses a key where the page's focus is, by Playwright's name for it, such as `Enter` or `Control+a`.
-    PressKey { key: String },
+    #[n(10)]
+    PressKey {
+        #[n(1)]
+        key: String,
+    },
     /// Scrolls about a window.
-    Scroll { direction: ScrollDirection },
+    #[n(11)]
+    Scroll {
+        #[n(1)]
+        direction: ScrollDirection,
+    },
     /// Accepts or dismisses the dialog the page has open, with `prompt_text` in a prompt's field.
+    #[n(12)]
     HandleDialog {
+        #[n(1)]
         accept: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(2)]
         prompt_text: Option<String>,
     },
     /// A tool of a newer worker's, which a hub refuses as unsupported.
-    #[serde(other)]
+    #[n(13)]
     Unknown,
 }
 
@@ -120,8 +155,8 @@ impl BrowserToolName {
 }
 
 /// An element of a page, by the number `snapshot` gave it.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[serde(transparent)]
+#[rrpc::message(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BrowserElement(u32);
 
 impl BrowserElement {
@@ -136,26 +171,35 @@ impl BrowserElement {
 
 /// A field of a form, and what to fill it with: text, `true` or `false` for a box or a radio button, or a list's
 /// option.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormField {
+    #[n(1)]
     pub element: BrowserElement,
+    #[n(2)]
     pub value: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[rrpc::message(open)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollDirection {
+    #[n(1)]
     Up,
+    #[n(2)]
     Down,
+    #[n(3)]
     Left,
+    #[n(4)]
     Right,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 
 /// A tab of the workspace's, as the hub lists it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(transparent)]
+#[rrpc::message(transparent)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct BrowserTabId(String);
 
 impl BrowserTabId {
@@ -170,17 +214,19 @@ impl BrowserTabId {
 
 /// What the tool says, which the agent is given as its result. A tool that couldn't do what it's for, as while the
 /// hub's browser is off, says why with `failed` set, rather than the ask being refused.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BrowserAnswer {
+    #[n(1)]
     pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub image: Option<PageImage>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(3)]
     pub failed: bool,
     /// What the call did, in one short sentence a chat shows as the call's line, such as "Clicked Next page on
     /// amazon.com". Only the hub knows what a call acted on, since its input has only an element's number. The worker
     /// gives it to the agent as the result's first text, before `text`. `None` from an older hub.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub summary: Option<String>,
 }
 
@@ -199,9 +245,12 @@ impl BrowserAnswer {
 }
 
 /// An image of a page, such as a screenshot.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PageImage {
+    #[n(1)]
     pub media_type: MediaType,
+    #[n(2)]
     pub data: PageImageBytes,
 }
 
@@ -209,18 +258,6 @@ crate::base64_bytes::base64_bytes!(
     /// An image of a page's bytes.
     PageImageBytes
 );
-
-impl UseBrowser {
-    pub(super) fn retry(&self, method: &'static str) -> crate::rpc::Retry<'_> {
-        if matches!(self.tool, BrowserTool::Unknown) {
-            crate::rpc::Retry::Never
-        } else if self.tool.changes() || self.key.is_some() {
-            crate::rpc::Retry::keyed(method, &self.key, None)
-        } else {
-            crate::rpc::Retry::Safe
-        }
-    }
-}
 
 impl BrowserTool {
     /// A worker sends a key for actions that change the page. Reading it again can show a newer page.

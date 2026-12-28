@@ -5,16 +5,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use error::StoreError;
 use parking_lot::{Mutex, MutexGuard};
 use protocol::event::SessionEvent;
-use protocol::model::{Account, AgentSessionId, OpenApproval, Place, Rev, RunId, Seq, Session, SubagentId};
+use protocol::model::{Account, AgentSessionId, Place, Rev, Seq, Session, SubagentId};
 use rusqlite::{Connection, Row, Transaction};
 use schema::{Database, migrate, open_connection};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tracing::warn;
 
 use super::columns::{At, ByColumn, Column, OneValue};
-use super::follows::Judged;
 use super::search::Finder;
 use super::{error, schema};
 use crate::clock::Clock;
@@ -32,8 +30,6 @@ pub struct Store {
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
     pub(super) sidebar_changes: tokio::sync::watch::Sender<()>,
     pub(super) grant_changes: tokio::sync::watch::Sender<()>,
-    /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
-    pub(super) durable: bool,
 }
 
 /// The waiting future owns the deadline. A blocking scan can outlive it.
@@ -82,44 +78,12 @@ pub struct StoredSession {
 
 pub struct Appended {
     pub event: SessionEvent,
-    /// This `client_msg_id` was already recorded, and `event` is the original.
-    pub duplicate: bool,
-    /// Recording it took it out of the queue.
-    pub dequeued: bool,
     /// The person sent it, so it moved when they were last active, as `Session::user_active_at_ms` says.
     pub by_the_person: bool,
     /// When the person sent it and that changed when the account was last used.
     pub account: Option<Account>,
-    /// Oldest first, if the event changed them.
-    pub untaken: Option<Vec<Seq>>,
-    /// Oldest first, if the event changed them.
-    pub approvals: Option<Vec<OpenApproval>>,
     pub subagents: Vec<SubagentId>,
     pub(crate) question: Option<super::QuestionChange>,
-    /// The run whose claims the event, its exit, took off the session's record.
-    pub claims_taken_off: Option<RunId>,
-    /// What the follow of a start told, if the event settled the start's prompt.
-    pub told: Judged,
-    pub(crate) archive: Option<super::ArchiveAfterTurn>,
-}
-
-impl Appended {
-    pub(super) fn already_recorded(event: SessionEvent) -> Self {
-        Appended {
-            event,
-            duplicate: true,
-            dequeued: false,
-            by_the_person: false,
-            account: None,
-            untaken: None,
-            approvals: None,
-            subagents: Vec::new(),
-            question: None,
-            claims_taken_off: None,
-            told: Judged::default(),
-            archive: None,
-        }
-    }
 }
 
 pub fn now_ms() -> i64 {
@@ -170,32 +134,20 @@ fn column_number(number: u64) -> i64 {
 }
 
 impl Store {
-    /// Every other commit can be lost to a power cut, as `open_connection` says. `fullfsync` too, since without it
-    /// SQLite's sync on a Mac can leave the commit in the drive's cache. SQLite won't change `synchronous` inside a
-    /// transaction, so both are set around it, on the writer, which is held throughout so no other write is made with
-    /// them.
-    pub(super) fn lasting<T>(
-        &self,
-        write: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
-    ) -> Result<T, StoreError> {
-        self.lasting_checked(|tx| Ok(write(tx)?))
-    }
-
-    /// Like `lasting`, with a precondition the writer can refuse in the same transaction.
-    pub(super) fn lasting_checked<T>(
+    pub(super) fn transaction<T>(
         &self,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.lasting_on(&mut lock(&self.writer), write)
+        Self::transaction_on(&mut lock(&self.writer), write)
     }
 
-    pub(crate) fn lasting_until<T>(
+    pub(crate) fn transaction_until<T>(
         &self,
         deadline: Instant,
         authorize: impl FnOnce() -> rrpc::Result<()>,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<rrpc::Result<T>, StoreError> {
-        self.with_writer_until(deadline, authorize, |writer| self.lasting_on(writer, write))
+        self.with_writer_until(deadline, authorize, |writer| Self::transaction_on(writer, write))
     }
 
     /// Check the original registration after queueing, before starting the transaction.
@@ -212,34 +164,14 @@ impl Store {
         write(&mut writer).map(Ok)
     }
 
-    pub(super) fn lasting_on<T>(
-        &self,
+    pub(super) fn transaction_on<T>(
         conn: &mut Connection,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let commit = |conn: &mut Connection| {
-            let tx = conn.transaction()?;
-            let value = write(&tx)?;
-            tx.commit()?;
-            Ok(value)
-        };
-        if !self.durable {
-            return commit(conn);
-        }
-        let set =
-            conn.pragma_update(None, "synchronous", "FULL").and_then(|()| conn.pragma_update(None, "fullfsync", true));
-        let written = set.map_err(StoreError::from).and_then(|()| commit(conn));
-        // Put back on every path, once either may have been set. Left as it is, the writer would only sync more than
-        // it needs to, so what was written still counts.
-        let fullfsync = conn.pragma_update(None, "fullfsync", false);
-        if let Err(e) = fullfsync.and(conn.pragma_update(None, "synchronous", "NORMAL")) {
-            warn!(
-                name: "database.sync_not_put_back",
-                error = %e,
-                "Couldn't have the database sync as it usually does after a write that had to last"
-            );
-        }
-        written
+        let tx = conn.transaction()?;
+        let value = write(&tx)?;
+        tx.commit()?;
+        Ok(value)
     }
 
     /// `None` if there was nothing to remove.
@@ -330,7 +262,6 @@ impl Store {
             project_changes: tokio::sync::watch::Sender::new(()),
             sidebar_changes: tokio::sync::watch::Sender::new(()),
             grant_changes: tokio::sync::watch::Sender::new(()),
-            durable: true,
         })
     }
 

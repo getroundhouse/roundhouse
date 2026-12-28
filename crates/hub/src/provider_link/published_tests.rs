@@ -23,7 +23,7 @@ async fn a_start_names_the_worker_the_hubs_release_published_for_the_providers_m
     let provider =
         ProgramProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, hello_within, open, Arc::new(published));
 
-    provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
+    provider.start(&"i".into(), &WorkerBuilds::default(), &a_ticket()).await.unwrap();
 
     let asked = asked.lock();
     let start = asked.iter().find(|request| request["method"] == "start").unwrap();

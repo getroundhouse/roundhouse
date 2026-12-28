@@ -60,9 +60,9 @@ A map for finding your way before reading code: the parts and what connects them
 
 **[rRPC](../../crates/rrpc/README.md#unary-calls) makes one attempt per command.** [Client 7](../../crates/protocol/src/client/v7.rs) uses a dedicated connection. Client 6 can carry JSON control requests and records alongside it.
 
-**JSON clients and workers** exchange Hello with the hub on the first QUIC stream. Ordered messages stay there. Peers can negotiate separate streams for independent calls and feeds.
+[Worker 7](../../crates/protocol/src/worker/v7.rs) carries calls in both directions on one connection per worker. After admission the hub uses rRPC for chats, worktrees, files, terminals and workspace operations. A worker uses the same connection to call tools on the hub. The hub recognizes a Worker 6 dial so it can ask the provider to end that worker.
 
-The [JSON declarations](../../crates/protocol/src/rpc.rs) say which calls can be retried. Clients and workers negotiate durable retries with the hub in Hello. Those retries reuse the operation ID across connections. The [hub](../../crates/hub/src/retries.rs) joins simultaneous attempts. Its [store](../../crates/hub/src/store/operations.rs) commits the receipt with the change so a replacement hub can recognize it.
+The [JSON declarations](../../crates/protocol/src/rpc.rs) say which calls can be retried. Client 6 negotiates durable retries with the hub in Hello. Those retries reuse the operation ID across connections. The [hub](../../crates/hub/src/retries.rs) joins simultaneous attempts. Its [store](../../crates/hub/src/store/operations.rs) commits the receipt with the change so a replacement hub can recognize it.
 
 ## The crates
 
@@ -82,6 +82,7 @@ crates/
   rrpc-runtime/    Tokio sessions, call admission and command drains
   patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
+  hub-scheduling/  Decisions about the next prompt, the current run and what a chat shows
   hub-telemetry/   Ingestion, storage and retention of worker and client telemetry in DuckDB
   transcript/      The parts of a chat item and which words Find counts in each
   hub-transcript/  How the hub orders items in a chat and links each call to its result
@@ -89,6 +90,7 @@ crates/
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools
   tool-server-http/ Sending an MCP server a request, and reading its events, refusals and redirects, by the hub and the worker alike
   worker/          The worker
+  worker-session/  The task that runs each chat on a worker and reports its progress
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
   connection-iroh/ Transport settings, hub addresses and the frames peers exchange as they connect over iroh
@@ -167,7 +169,17 @@ Everything a hub holds or serves, which of the four kinds in `docs/principles/se
 
 A table named here is in the hub's database, except `facets`, `observed_workspace_lines`, `observed_workspace_changes`, `observed_referenced`, `observed_workspace_pull_request`, `observed_workspace_pull_request_detail`, `observed_workspace_repository_unseen`, `observed_repository_reach`, `observed_github_username`, `observed_github_app_said`, `observed_github_app_bot`, `observed_installed_on`, `observed_model_catalog`, `observed_account_identity`, `observed_account_limits`, `observed_session_context`, `observed_session_todos`, `observed_session_tool_servers`, `observed_session_cache`, `observed_wait_read` and `observed_github_profile`, which are in the cache file `github-cache.db`. Each is sent at the level its row names. A client following a level gets a list and then each change. The transcript follows the session’s records and observations through `ChatRecords.current` on Client 7. JSON consumers use `Subscribe`. On JSON connections the hub supports client versions 5 and 6. Both versions receive the same observations at each level.
 
+### Sending a prompt
+
+At [startup](../../crates/hub/src/run/startup.rs) the hub marks workspaces whose workers might still be running as disconnected before it [opens chats with unfinished work](../../crates/hub/src/hub/workspace_workers_v7/chats.rs). Each chat decides what to do as it opens. A saved prompt can start a worker without another client request. Where an earlier worker may still be running, the hub waits for it to reconnect or for its provider to confirm it has gone.
+
+A [task for each chat](../../crates/hub/src/scheduling/owner.rs) on the hub decides when to send a saved prompt. It checks that the workspace still admits work in the transaction that records the handoff. The [workspace task](../../crates/hub/src/lifecycle/owner.rs) tracks setup, archive and restore attempts. A running setup holds prompts. Failure leaves a warning and releases them. Skipping setup names the attempt to end. Stopping a chat withdraws its pending prompts, keeps explicitly queued prompts and leaves setup alone.
+
+The [worker task](../../crates/worker-session/src/session/owner.rs) takes delivery, control and Stop commands in order for each chat. A reply confirms admission. The [events subscription](../../crates/protocol/src/worker/sessions/service.rs) tells the hub what happened. The hub saves each event’s effects and its position in one transaction before acknowledging it. After a disconnect the hub catches up before deciding what can go next. A prompt whose delivery remains unconfirmed after the run ends needs a person to resend it.
+
 ### Reading a chat
+
+[ChatViews.view](../../crates/protocol/src/client/chat_view/asking.rs) sends the chat’s current state and replaces it on each change. It tells the client what the agent is doing, which prompts are waiting and why. Lists and tools read a [summary](../../crates/hub/src/store/scheduling/summary.rs) saved with the schedule.
 
 The [transcript reader](../../crates/client-core/src/client/open_session/source.rs) opens independent Client 7 subscriptions. [The hub](../../crates/hub/src/server/readers/stream.rs) sends live writing immediately. The first conversation window asks for 128 items and fills newest first. A move on the same reader carries a generation so a late delivery from a previous position can be discarded. The chat’s save sequence tells the reader how much of the log each delivery covers.
 
@@ -200,11 +212,12 @@ Find returns counts in reading order, keyed by item. For long command output it 
 | Workspaces: name, base, worktree's path, status, provider, instance, setup, ports, title, when made and archived | Roundhouse made each, and decides each | `workspaces` | The hub's level |
 | The branch a workspace started on, and the branch an archived one had checked out | Roundhouse chose the first, and recorded the second as the worktree went | `workspaces.branch` | The hub's level |
 | Which pull request is a workspace's, and the branch it was found on | Roundhouse's decision, from the workspace's branches and what GitHub says. Not decided again while its branches aren't known | `workspaces.pull_request_link` and `pull_request_branch` | The hub's level |
-| A workspace's other worktrees, which its agents make: path, the branch it was made on, the session and agent that made it, status, when made | Roundhouse made each, as an agent asked | `child_worktrees` | No client. The agents' tools return them |
-| A chat's title, queue and saved choice for the next prompt | The hub keeps the picker choice and its origin. Each submitted prompt carries its own selection | `chats`, including `composer` and `queued` | The hub's level |
+| A workspace's other worktrees: path, the branch it was made on, the session and agent that made it, status, when made | Roundhouse, which doesn't make any yet | `child_worktrees` | No client |
+| A chat's title and saved choice for the next prompt | The hub keeps the picker choice and its origin | `chats`, including `composer` | The hub's level |
+| A chat's prompts, their order, selection and delivery status | The hub records submissions and the worker reports which prompts the agent took | `scheduled_prompts` | `ChatViews.view` and a summary in `chats.queued` |
 | The current agent, model, mode, effort and account placement | The hub applies a submitted choice between turns. The worker identifies the machine's login | `chat_execution` | The hub's level |
 | Who started each workspace and session: the person, or another session's agent, with the call it started it by | Recorded as Roundhouse made each. NULL for the person, as for every one from before it was kept | `workspaces.started_by` and `chats.started_by` | The hub's level |
-| A chat's status, newest reply and outcome, turn start, open approvals, background tasks, untaken prompts and queue hold | Derived from the log in the event's transaction | `chats` | The hub's level |
+| A chat's status, newest reply and outcome, turn start, open approvals, background tasks, untaken prompts and queue hold | Derived from the schedule and log in the same transaction | `chats` | The hub's level |
 | Whether the agent opened a conversation and what the current run can do | The agent reports both. Its capabilities expire with the run | `chat_execution.agent_opened` and `chat_execution.agent_capabilities` | The hub's level |
 | A session's subagents | Worked out from its log, in the same transaction as the event | `subagents` | A session's level, listed and then each change |
 | A session's follows of pull requests: what each follows them until, what it saw as it started, its deadline, how it's told and what it has told, how it ended, and, once it has, what it last read, frozen. And of the start of each workspace its agent started, until that workspace's chat has the prompt | Asked for by an agent, through its tools | `follows` | The hub's level, on the session's record, but for what each has told, which only the hub reads |
@@ -242,8 +255,8 @@ Find returns counts in reading order, keyed by item. For long command output it 
 | A workspace's lines added and removed | Git's | The hub's memory and `observed_workspace_lines`, each with when it was read. The hub reads them from the worker as a turn ends in the workspace and as its branches move, and while a client follows the workspace its worker, if it's running, watches the worktree and sends them as they change. Forgotten as the workspace is archived | The hub's level, as an observation, listed and then each change |
 | A workspace's changed files, each with its lines and version | Git's | The hub's memory and `observed_workspace_changes`, each with when it was read, from the same read as the lines, and current with them while watched. Forgotten as the workspace is archived. Not kept: the files past a summary's 5,000, and the diff. The worker reads those, and one file's diff, in pages, and the whole diff at once | The workspace's level, as an observation, listed and then each change. `WorkspaceChangedFiles`, `WorkspaceDiff` and `WorkspaceFileDiff` |
 | How many files a workspace has uncommitted | Git's, as the workspace's worker counts them for a read of its pull request someone asked for | In the observation of how the workspace's pull request stands, below, as of the read that counted them | With that observation |
-| A workspace's branches, and each of its other worktrees' | Git's, as the workspace's worker watches them | The hub's memory, and `observed_workspace_branches` for a workspace's own branches, current while its worker watches them and as of when it went otherwise, and forgotten as the workspace is archived. `observed_child_worktree_branches` for another worktree's, forgotten with the workspace | The workspace's level, for its own branches, as an observation. Another worktree's reaches no client |
-| Which build a workspace's worker is, while it's another than the hub's | The worker's, as its hello says, which the hub hears of each worker an earlier hub left that it carries on with | Only the hub's memory, current while that worker is connected, and gone once it isn't, and as the hub starts | The hub's level, as an observation |
+| A workspace's branches | Git's, as the workspace's worker watches them | The hub's memory, and `observed_workspace_branches`, current while its worker watches them and as of when it went otherwise, and forgotten as the workspace is archived. Nothing is added to `observed_child_worktree_branches`, which is forgotten with the workspace | The workspace's level, as an observation |
+| Which build a workspace's worker is, while it's another than the hub's | The hub asks each worker for its build on connection, including after a restart, through [Worker.build](../../crates/protocol/src/worker/connection.rs) | The hub's memory while the worker is connected | The hub's level, as an observation |
 | What GitHub says of an issue or a pull request: its summary, checks, stack, when a review last asked for changes and when it last left the merge queue, and its branch's rules for checks | GitHub's | The hub's memory and `facets`, each facet with when it was read, under one version | An issue's or pull request's level, and the hub's for a workspace's own pull request, with no revision, and `ReferencesRead` and `WorkspacePullRequest`. The rules only say which checks are required |
 | What GitHub says of an issue or a pull request, as a chip draws it | Worked out from GitHub's | The hub's memory and `observed_referenced`, worked out from `facets` while a client follows it, and gone once `facets` forgets it | An issue's or pull request's level, as an observation |
 | How a workspace's pull request stands: the pull request, its summary, and how far its worktree is ahead and behind | Worked out from git's and GitHub's | The hub's memory and `observed_workspace_pull_request`, worked out from the workspace's record, its branches and `facets` as any changes | The hub's level, as an observation |
@@ -268,7 +281,7 @@ The hub reads these from a worker, or from its own machine, each time a client a
 
 Client 7 reads or watches the hub's process details and activity through `Hub.status`. The hub samples while watched and sends a whole reading when it changes. A status read or watch adds no requests to its own count.
 
-[`Hub.restart`](../../crates/protocol/src/client/hub.rs) asks the hub to leave workers running. Before restarting, the hub waits for setup scripts and requests to finish and for connected workers to receive pending prompts. `Hub.shutdown` asks the hub to stop workers and their agents.
+[`Hub.restart`](../../crates/protocol/src/client/hub.rs) asks the hub to leave workers running. The hub waits for requests under way, and for setup scripts on workers it can reach. Then it drains client commands and finishes chat writes. The next hub waits for existing workers to reconnect and resumes unfinished work from the store. `Hub.shutdown` asks the hub to stop workers and their agents.
 
 ### What the hub keeps for itself, served to no client
 
@@ -279,10 +292,12 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | The instances it asked a provider for | `instances` |
 | Each workspace's tools port, and each session's token for its tools | `tools_ports` and `tools_tokens` |
 | Which login each run is under | `runs_under_logins` |
-| Each request that made something, so one sent twice is answered the same | `client_request_id` of `workspaces`, `chats` and `diff_comments`, `events.client_msg_id`, and the ask keys of proposals and other worktrees |
+| Each request that made something, so one sent twice is answered the same | `client_request_id` of `workspaces`, `chats` and `diff_comments`, `events.client_msg_id`, and the ask keys of proposals |
 | What a workspace is made from, and where its worker runs, as settled when it was made | `workspaces.repo_source` and `worker_environment` |
 | Whether a repository's address is to be read from its checkout | `repositories.url_to_read` |
-| The agent's conversation ID and how far the hub recorded its run's events | `agent_session_id`, `recorded_run` and `recorded_through` in `chat_execution` |
+| The agent's conversation ID | `chat_execution.agent_session_id` |
+| The chat's control state, handoff, answers owed to its agent, last reported execution and position in the worker's events | `scheduled_sessions` |
+| The workspace's current setup attempt and progress through archive or restore | `workspace_progress` |
 | When a session's draft was typed, so the newest typing wins | `chats.draft_typed_at_ms` |
 | Where each attachment was put in the worktree, and whether a client added it | `attachments.placed_at` and `by_client` |
 | Where each login and key is | `login_file` of `accounts` and `github_accounts`, `github_apps.key_file` and `made_from`, and `tool_servers.secret_file` |

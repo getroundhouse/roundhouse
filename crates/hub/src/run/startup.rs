@@ -8,7 +8,6 @@ use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
 use protocol::client::machines::MacHubStart;
-use protocol::model::{ApprovalId, WorkspaceId};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
@@ -26,8 +25,7 @@ use crate::provider_set::{Making, ProviderSet};
 use crate::published_providers::{ProviderChannel, PublishedProviders};
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::remote::machine::PermissionCheck;
-use crate::session::Progress;
-use crate::store::{Move, RecordedInstance, Store, StoreError, cancelled_approval};
+use crate::store::{RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
@@ -71,17 +69,12 @@ pub struct HubConfig {
 pub(super) struct LeftHalfDone {
     /// Destroyed before anything new is made.
     pub(super) instances: Vec<RecordedInstance>,
-    /// Stay recorded as that until each is settled.
-    pub(super) moves: Vec<(WorkspaceId, Move)>,
 }
 
 /// Settle work only the previous hub could finish before reconnecting workers or serving clients.
 pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
-    withdraw_hub_requests(store)?;
     end_unfinished_commands(store)?;
-    store.fail_interrupted_setups()?;
     store.end_waiting_github_sign_ins()?;
-    let moves = store.moves_left()?;
     for workspace in store.take_unfinished_workspaces()? {
         warn!(
             name: "workspace.half_made_discarded",
@@ -89,31 +82,13 @@ pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
             "Discarding a workspace left half-made by the last run"
         );
     }
-    Ok(LeftHalfDone { instances: store.take_unfinished_instances()?, moves })
-}
-
-/// The previous hub held the waiters for its requests in memory. A surviving worker can still take
-/// answers to the requests its agents made.
-fn withdraw_hub_requests(store: &Store) -> Result<(), StoreError> {
-    for id in store.sessions_with_approvals()? {
-        let open = store.open_approvals(&id)?;
-        if !open.iter().any(ApprovalId::is_the_hubs) {
-            continue;
-        }
-        let session = store.get_session(&id)?.session;
-        let mut progress = Progress::recorded(&session, &open, None, Vec::new(), None);
-        for request in open.into_iter().filter(ApprovalId::is_the_hubs) {
-            progress.record_in(store, &id, cancelled_approval(request))?;
-        }
-    }
-    Ok(())
+    Ok(LeftHalfDone { instances: store.take_unfinished_instances()? })
 }
 
 /// The previous hub was the only one watching them. One an agent asks about again goes on from here.
 fn end_unfinished_commands(store: &Store) -> Result<(), StoreError> {
     for (id, ended) in store.ends_of_unfinished_commands()? {
-        let (session, open) = (store.get_session(&id)?.session, store.open_approvals(&id)?);
-        Progress::recorded(&session, &open, None, Vec::new(), None).record_in(store, &id, ended)?;
+        store.record_command(&mut crate::store::Schedule::new(id), &ended)?;
     }
     Ok(())
 }
@@ -205,7 +180,6 @@ fn load_providers(
             clones_dir: paths.clones_dir.clone(),
             worker_logs_dir: paths.worker_logs_dir.clone(),
             environment: machine.given(),
-            dials: true,
             hub_address_file: Some(paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE)),
         })
         .with_storage(Arc::new(move |id| crate::local_storage::for_worker(&storage, id, &legacy))),
@@ -242,7 +216,10 @@ pub enum Ended {
 }
 
 /// Says whether another hub is to start. Fails if another hub is using these paths.
-pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
+pub async fn run(
+    config: HubConfig,
+    stops_with: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>,
+) -> Result<Ended, HubError> {
     let HubConfig { paths, shell, home, worker_exe, path, .. } = &config;
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
@@ -284,22 +261,25 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     // Before carrying on listens for workers, since one asks again what the last hub didn't answer, and a start's files
     // are written before it's recorded.
     hub.tidy_start_files().await;
+    // What the hub does by itself while it serves, each ended where it is as it stops, since what any would do is done
+    // again as the next hub starts.
+    let mut serving = JoinSet::new();
+    if let Some(admitting) = endpoints.admit_workers_v7(hub.clone()) {
+        serving.spawn(admitting);
+    }
     hub.carry_on(left_at_work).await;
+    serving.spawn(hub.clone().open_unfinished_chats());
     hub.tidy_draft_files().await;
     let awake = hub.keep_awake();
-    hub.start_queues().await;
-    // What the hub does by itself while it serves, each ended where it is as it stops, since what any would do is done
-    // again as the next hub starts. Telling of what workers are sent comes before any client is served, here or paired,
-    // so each hears every change after the records it lists.
-    let mut serving = JoinSet::new();
+    // Telling of what workers are sent comes before any client is served, here or paired, so each hears every change
+    // after the records it lists.
     serving.spawn(hub.tell_of_what_workers_are_sent());
     hub.listen_if_paired().await;
 
     let accept = serve_clients_that_dial(&hub, &endpoints).await?;
     info!(name: "hub.listening", pid = std::process::id(), "Hub listening");
     tokio::spawn(hub.clone().settle_providers(unfinished.instances));
-    tokio::spawn(hub.clone().settle_moves(unfinished.moves));
-    tokio::spawn(hub.clone().carry_on_starts());
+    serving.spawn(hub.clone().recover_workspaces());
 
     watch_while_serving(&hub, watchers, &mut serving);
     let public_entrance =

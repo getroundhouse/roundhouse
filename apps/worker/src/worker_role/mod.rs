@@ -1,7 +1,5 @@
-mod attaching;
 mod dialing;
+mod given;
 
-mod transport;
-pub(crate) use dialing::Dial;
-use transport::config;
-pub(crate) use transport::{Given, Transport, run};
+pub(crate) use dialing::{Dial, dial};
+pub(crate) use given::Given;

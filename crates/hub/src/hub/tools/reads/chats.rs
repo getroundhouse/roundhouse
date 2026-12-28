@@ -159,9 +159,7 @@ fn approvals(store: &Store, s: &Session) -> Result<Vec<ApprovalRead>, StoreError
     }
     if s.is_open() {
         for group in store.open_questions(&s.id)? {
-            if group.queued_reply(&s.queued).is_none() {
-                waiting.push(ApprovalRead::ChatQuestions { id: group.question_id, questions: group.questions });
-            }
+            waiting.push(ApprovalRead::ChatQuestions { id: group.question_id, questions: group.questions });
         }
     }
     Ok(waiting)

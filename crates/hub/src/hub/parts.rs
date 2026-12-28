@@ -19,11 +19,11 @@ use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
 use super::followers::Followers;
 use super::observations::Observations;
-use super::sessions::Sessions;
+use super::sessions::SessionOwners;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
-use super::{Hub, awake, changes_watch, feed, github_observed, github_reads, pull_requests};
+use super::{Hub, awake, feed, github_observed, github_reads, pull_requests};
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::gh::Gh;
@@ -99,14 +99,15 @@ impl Hub {
             permission_check: None,
             client_attempts: crate::retries::Attempts::default(),
             chat_writes: crate::retries::Attempts::default(),
-            worker_attempts: crate::retries::Attempts::default(),
+            proposal_writes: crate::retries::Attempts::default(),
+            follow_writes: crate::retries::Attempts::default(),
+            project_writes: crate::retries::Attempts::default(),
             additions: super::project_add::Additions::default(),
             links: super::repo_links::Passes::default(),
             repositories_seen: super::repo_links::SeenLately::default(),
             observations: parts.observations,
             github_cache: parts.github_cache,
             line_reads: Jobs::new(),
-            changes_watches: changes_watch::Watches::default(),
             store: parts.store,
             telemetry: parts.telemetry,
             local_files: parts.local_files,
@@ -119,17 +120,13 @@ impl Hub {
             provider_changes: watch::Sender::new(()),
             provider_records: AsyncMutex::default(),
             agents: parts.agents,
-            workers: Mutex::new(HashMap::new()),
-            worker_v7: super::worker_v7::Links::default(),
+            worker_v7: super::worker_links_v7::Links::default(),
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
             base_image_gates: super::base_images::Gates::default(),
             base_image_ages: super::base_images::Ages::DEFAULT,
-            child_gates: Mutex::new(HashMap::new()),
-            ensuring_session: AsyncMutex::new(()),
             first_chats: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(Sessions::default()),
-            setup_gates: Mutex::new(HashMap::new()),
+            sessions: SessionOwners::default(),
             terminals: Terminals::default(),
             model_lists: ModelLists::default(),
             #[cfg(any(test, feature = "testing"))]
@@ -144,7 +141,6 @@ impl Hub {
             sign_ins: Jobs::new(),
             github_checks_stopped: watch::Sender::new(false),
             awake: Arc::new(Awake::default()),
-            allows_asked_in_full_access: AtomicBool::new(false),
             computer_on: AtomicBool::new(false),
             computers: super::computers::Computers::default(),
             codex_apps_on: AtomicBool::new(false),
@@ -159,7 +155,6 @@ impl Hub {
             palette_scan: Arc::default(),
             client_commands: rrpc_runtime::ServerDrain::default(),
             shutting_down: AtomicBool::new(false),
-            prompts_closed: tokio::sync::RwLock::new(false),
             restarting: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             activity: Mutex::default(),

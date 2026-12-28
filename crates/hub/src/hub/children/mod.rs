@@ -1,13 +1,8 @@
-//! The hub records each worktree before asking the worker to make it, so a hub that stops meanwhile leaves a record of
-//! what may be there.
+//! The other worktrees recorded for a workspace, which go when it's archived. Nothing makes them yet.
 
-mod naming;
+mod recorded;
 mod removing;
-mod settling;
 #[cfg(test)]
 mod tests;
 
 pub(super) use removing::{archive_would_lose, would_lose};
-
-mod creation;
-use creation::{Making, add, git_status, watch_child};

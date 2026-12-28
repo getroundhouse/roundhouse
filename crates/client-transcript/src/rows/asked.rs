@@ -1,7 +1,6 @@
 //! Once settled, both chat questions and native requests open from a single line in the transcript.
 
 use ::transcript::calls::first_line;
-use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -34,15 +33,12 @@ pub(super) fn draw(seq: Seq, around: &Around, shared: &Shared, window: &Window, 
     if let Some(card) = &around.card {
         return row()
             .child(card.clone())
-            .when(around.prompt == PromptState::Dropped, |d| {
-                let id = ItemKey::Event(seq, 0).element("answer-dropped");
-                d.child(line::missed_prompt(
-                    id,
-                    "The agent didn’t receive this answer. You can send it again.",
-                    window,
-                    cx,
-                ))
-            })
+            .when_some(
+                around.prompt.note("The agent didn’t receive this answer. You can send it again."),
+                |d, note| {
+                    d.child(line::prompt_note(ItemKey::Event(seq, 0).element("answer-dropped"), note, window, cx))
+                },
+            )
             .into_any_element();
     }
     let Some(asked) = &around.asked else { return empty() };
@@ -84,8 +80,10 @@ pub(super) fn draw(seq: Seq, around: &Around, shared: &Shared, window: &Window, 
             line::drawn(line, None, opened, &toggle, window, cx)
         }
     };
-    let line = row().pb(look::Space::Small).child(line);
-    line.when(around.prompt == PromptState::Waiting, |line| line.opacity(0.6)).into_any_element()
+    let line = div().when(around.prompt.faint(), |line| line.opacity(0.6)).child(line);
+    let note = around.prompt.note("This answer never reached the agent.");
+    let note = note.map(|note| line::prompt_note(key.element("answer-note"), note, window, cx));
+    row().pb(look::Space::Small).child(line).children(note).into_any_element()
 }
 
 fn native_line(questions: &[Question], settled: &Settled, toggle: &Toggle) -> CallLine {

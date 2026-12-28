@@ -2,6 +2,8 @@
 //! from the servers' replies this run.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use agents::AgentOutput;
@@ -10,8 +12,41 @@ use protocol::capability::setup::{ServerIcon, ServerState, ServerTool, ToolServe
 use tokio::sync::mpsc;
 
 use super::server_icons::Icons;
-use super::worker::Given;
-use crate::tools::{Listing, Source};
+use crate::linked_images::{keep_in, may_link_images};
+use crate::session::{Enrich, Enriched};
+use crate::tools::{Given, Listing, Source};
+
+/// What one run's output gains before the hub has it: the images its text points to, and what its tool servers said of
+/// themselves.
+pub(super) struct Details {
+    pub(super) worktree: PathBuf,
+    pub(super) reports: ToolReports,
+}
+
+impl Enrich for Details {
+    fn enrich(&mut self, said: AgentOutput) -> Enriched {
+        match said {
+            AgentOutput::Event { body, timing, raw, mut attachments } if may_link_images(&body) => {
+                let worktree = self.worktree.clone();
+                Enriched::Reading(Box::pin(async move {
+                    let (body, linked) = keep_in(&worktree, body).await;
+                    attachments.extend(linked);
+                    AgentOutput::Event { body, timing, raw, attachments }
+                }))
+            }
+            AgentOutput::Event { .. }
+            | AgentOutput::Delta(_)
+            | AgentOutput::Retrying(_)
+            | AgentOutput::Report(_)
+            | AgentOutput::Execution(_)
+            | AgentOutput::Exited { .. } => Enriched::Ready(self.reports.said(said)),
+        }
+    }
+
+    fn more(&mut self) -> Pin<Box<dyn Future<Output = AgentOutput> + Send + '_>> {
+        Box::pin(self.reports.more())
+    }
+}
 
 pub(super) struct ToolReports {
     given: Given,
@@ -42,41 +77,47 @@ impl ToolReports {
     }
 
     /// Tool lists can arrive before or after the CLI reports its servers. Only the server report answers a reload.
-    pub(super) async fn next(&mut self, output: &mut mpsc::Receiver<AgentOutput>) -> Option<AgentOutput> {
+    fn said(&mut self, said: AgentOutput) -> AgentOutput {
+        let (servers, report): (_, fn(Vec<ToolServerState>) -> Report) = match said {
+            AgentOutput::Report(Report::ToolServers { servers }) => {
+                (servers, |servers| Report::ToolServers { servers })
+            }
+            AgentOutput::Report(Report::ToolServerDetails { servers }) => {
+                (servers, |servers| Report::ToolServerDetails { servers })
+            }
+            AgentOutput::Exited { .. } => {
+                self.reported.clear();
+                self.sent.clear();
+                return said;
+            }
+            AgentOutput::Event { .. }
+            | AgentOutput::Delta(_)
+            | AgentOutput::Retrying(_)
+            | AgentOutput::Report(_)
+            | AgentOutput::Execution(_) => return said,
+        };
+        self.reported = match &*self.given.lock() {
+            Some(tools) => tools.with_sources(servers),
+            None => servers,
+        };
+        self.pending();
+        self.sent = self.details();
+        AgentOutput::Report(report(self.sent.clone()))
+    }
+
+    /// What a listing or an icon that has just arrived adds. Everything it learns stays in `self` if it's dropped.
+    async fn more(&mut self) -> AgentOutput {
         loop {
             tokio::select! {
-                item = output.recv() => {
-                    let item = item?;
-                    let (servers, details) = match item {
-                        AgentOutput::Report(Report::ToolServers { servers }) => (servers, false),
-                        AgentOutput::Report(Report::ToolServerDetails { servers }) => (servers, true),
-                        AgentOutput::Exited { .. } => {
-                            self.reported.clear();
-                            self.sent.clear();
-                            return Some(item);
-                        }
-                        AgentOutput::Event { .. } | AgentOutput::Delta(_) | AgentOutput::Retrying(_)
-                        | AgentOutput::Report(_) => return Some(item),
-                    };
-                    self.reported = match &*self.given.lock() {
-                        Some(tools) => tools.with_sources(servers),
-                        None => servers,
-                    };
-                    if !details {
-                        self.pending();
-                        self.sent = self.details();
-                        let servers = self.sent.clone();
-                        return Some(AgentOutput::Report(Report::ToolServers { servers }));
-                    }
-                }
                 Some(listing) = self.listings.recv() => self.observe(listing),
                 Some(()) = self.images.received() => {}
+                else => return std::future::pending().await,
             }
             self.pending();
             let servers = self.details();
             if servers != self.sent {
                 self.sent.clone_from(&servers);
-                return Some(AgentOutput::Report(Report::ToolServerDetails { servers }));
+                return AgentOutput::Report(Report::ToolServerDetails { servers });
             }
         }
     }
@@ -159,14 +200,13 @@ impl Offered {
 
 #[cfg(test)]
 mod tests {
-    use parking_lot::Mutex;
     use protocol::capability::setup::BuiltInServer;
     use serde_json::json;
 
     use super::*;
 
     fn reports() -> ToolReports {
-        ToolReports::new(Arc::new(Mutex::new(None)), mpsc::channel(1).1)
+        ToolReports::new(Given::default(), mpsc::channel(1).1)
     }
 
     #[test]
@@ -257,11 +297,9 @@ mod tests {
         let sources = [json!({"src": format!("{origin}/logo")}), json!({"src":inline})];
         server.icons = ServerIcon::at_origin(&sources, origin);
         assert_eq!(server.icons.len(), 2);
-        let (tx, mut rx) = mpsc::channel(1);
-        let report = Report::ToolServers { servers: vec![server.clone()] };
-        tx.send(AgentOutput::Report(report)).await.unwrap();
+        let report = AgentOutput::Report(Report::ToolServers { servers: vec![server.clone()] });
 
-        let Some(AgentOutput::Report(Report::ToolServers { servers })) = reports.next(&mut rx).await else { panic!() };
+        let AgentOutput::Report(Report::ToolServers { servers }) = reports.said(report) else { panic!() };
 
         assert_eq!(servers[0].icons.len(), 1);
         assert_eq!(servers[0].icons[0].src, inline);
@@ -269,9 +307,8 @@ mod tests {
 
         server.tools = Some(1);
         server.catalog = Arc::new([ServerTool::named("find").unwrap()]);
-        let details = Report::ToolServerDetails { servers: vec![server] };
-        tx.send(AgentOutput::Report(details)).await.unwrap();
-        let Some(AgentOutput::Report(Report::ToolServerDetails { servers })) = reports.next(&mut rx).await else {
+        let details = AgentOutput::Report(Report::ToolServerDetails { servers: vec![server] });
+        let AgentOutput::Report(Report::ToolServerDetails { servers }) = reports.said(details) else {
             panic!("expected a details update")
         };
         assert_eq!(servers[0].icons.len(), 1);

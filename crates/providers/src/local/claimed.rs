@@ -36,7 +36,6 @@ mod tests {
             clones_dir: dir.join("clones"),
             worker_logs_dir: dir.join("worker-logs"),
             environment: process::Environment::NONE,
-            dials: false,
             hub_address_file: None,
         })
     }

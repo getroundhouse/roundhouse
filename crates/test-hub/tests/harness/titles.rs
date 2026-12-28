@@ -21,7 +21,7 @@ fn a_missing_rename_leaves_both_titles_untouched_and_a_supported_edit_needs_no_f
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let seven = hub.connector_with_seven()(&Introduction::from("desktop")).unwrap();
 
-    let control = hub.connect("control").unwrap();
+    let control = hub.connector()(&"control".into()).unwrap();
     assert_eq!(control.send(rename_workspace(&workspace, "raw")).wait(), Err(Error::Unsupported));
     assert_eq!(control.send(rename_chat(&chat, "raw")).wait(), Err(Error::Unsupported));
 

@@ -3,16 +3,15 @@
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use client_core::{ClientError, SubscriptionItem};
+use client_core::ClientError;
 use protocol::client::ErrorCode;
-use protocol::event::{EventBody, ExitReason, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
+use protocol::event::{EventBody, ExitReason};
+use protocol::model::SessionStatus;
 use protocol::testing::ENV_TEST_PROCESS;
 
-use crate::support::calls::wait_for_tool;
 use crate::support::{
-    Follower, Gate, TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of,
-    pending_approval, read_all, signal, started_pid, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
+    Gate, TestDaemon, assert_gapless, assistant_text, fake_agent, is_alive, parent_of, pending_approval, read_all,
+    signal, started_pid, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
 };
 
 /// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running, as
@@ -44,7 +43,7 @@ fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conver
     let events = read_all(&client, &session.id);
     assert_gapless(&events);
     assert_eq!(pending_approval(&events), None, "nobody can answer an approval for a dead agent");
-    assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::HubRestart, .. })));
+    assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })));
 
     let before = events.len();
     client.session_prompt(&session.id, "recall", None).unwrap();
@@ -55,31 +54,6 @@ fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conver
     let again = |body: &EventBody| matches!(body, EventBody::AgentStarted { resumed: true, previous_build: None, .. });
     assert!(later.iter().any(|e| again(&e.body)), "{later:#?}");
     assert!(assistant_text(later).contains("remember mango"), "{}", assistant_text(later));
-}
-
-#[test]
-fn a_worker_crash_is_reported_and_the_next_prompt_gets_a_new_worker() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    // AgentStarted can be recorded while the prompt is still on its way. The tool call proves the turn is underway.
-    wait_for_tool(&client, &session.id);
-    let agent_pid = started_pid(&read_all(&client, &session.id)).unwrap();
-    let worker_pid = daemon.worker_pid();
-
-    assert_eq!(signal(worker_pid, libc::SIGKILL), 0);
-
-    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
-    let events = read_all(&client, &session.id);
-    assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })));
-    wait_until("the agent to stop along with its worker", || !is_alive(agent_pid));
-
-    client.session_prompt(&session.id, "say:back", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
-    assert_gapless(&events);
-    assert!(assistant_text(&events).ends_with("back"));
-    assert_ne!(daemon.worker_pid(), worker_pid);
 }
 
 #[test]
@@ -132,23 +106,21 @@ fn an_agent_crash_is_reported_and_the_next_prompt_resumes() {
 
 #[test]
 fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
-    let mut daemon = TestDaemon::start();
+    let bins = tempfile::tempdir().unwrap();
+    let claude = bins.path().join("claude");
+    std::os::unix::fs::symlink(fake_agent(), &claude).unwrap();
+    let claude = claude.into_os_string().into_string().unwrap();
+    let daemon = TestDaemon::start_with(vec![(agents::ENV_CLAUDE_BIN, claude.clone())]);
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
-    drop(client);
-    daemon.kill_hub();
-    let mut command = daemon.command();
-    command.env("ROUNDHOUSE_CLAUDE_BIN", "/nonexistent/claude");
-    daemon.hub = Some(command.spawn().unwrap().into());
-    wait_until("the hub", || local_hub::connect_local(daemon.runtime(), &daemon.paths(), "test").is_ok());
-
-    let client = daemon.client();
-    let (prompt, _) = client.session_prompt(&session.id, "say:hi", None).unwrap();
+    // Making the chat asked the binary for its models.
+    std::fs::remove_file(&claude).unwrap();
+    let prompt = client.session_prompt(&session.id, "say:hi", None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
     let reported = events.iter().any(|e| match &e.body {
         EventBody::AgentExited { reason: ExitReason::StartFailed, stderr_tail, .. } => {
-            stderr_tail.iter().any(|line| line.contains("/nonexistent/claude"))
+            stderr_tail.iter().any(|line| line.contains(&claude))
         }
         _ => false,
     });
@@ -230,120 +202,37 @@ fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers
     wait_until("the second turn to finish", || assistant_text(&read_all(&client, &session.id)).ends_with("second"));
 }
 
+/// Something the agent started keeps its stdout open, so the worker can't report the exit until that's read.
 #[test]
-fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
-    // A minute rather than a few seconds, so it's this test that ends the wait, however slowly it gets there.
+fn a_prompt_sent_as_the_agent_dies_goes_to_a_new_one_after_the_last_the_old_one_said() {
     let daemon = TestDaemon::start_with(vec![patient_with_output().env()]);
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
-
-    // Something it started keeps its stdout open, so the worker waits to report the exit.
-    let go = daemon.path("late-output");
-    client.session_prompt(&session.id, &format!("say:first; late:{}:ghost; crash:3", go.display()), None).unwrap();
+    let output = Gate::new(&daemon, "late-output");
+    client.session_prompt(&session.id, &format!("late:{output}:ghost; crash:3"), None).unwrap();
     let mut first = None;
     wait_until("the agent to start", || {
-        first = latest_started_pid(&read_all(&client, &session.id));
+        first = started_pid(&read_all(&client, &session.id));
         first.is_some()
     });
-    let first = first.unwrap();
-    wait_until("the agent to die", || !is_alive(first));
-    let exits =
-        |events: &[SessionEvent]| events.iter().filter(|e| matches!(e.body, EventBody::AgentExited { .. })).count();
-    assert_eq!(exits(&read_all(&client, &session.id)), 0, "the exit should still be on its way");
-    // So the hub resumes the agent's conversation, rather than starting one the CLI refuses as already in use, and the
-    // worker launches again without telling the hub, which is #1284. The agent's start can reach the hub after its
-    // process has gone.
-    let opened = |events: &[SessionEvent]| events.iter().any(|e| matches!(e.body, EventBody::AgentInit { .. }));
-    wait_until("the agent's start to be recorded", || opened(&read_all(&client, &session.id)));
+    wait_until("the agent to die", || !is_alive(first.unwrap()));
 
-    // A prompt in that window goes to a new agent, rather than failing on the dead one's pipe. The new
-    // agent leaves text streaming, which the old one's exit mustn't clear.
-    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut follower = Follower::default();
-    client.session_prompt(&session.id, "partial:still writing; hang", None).unwrap();
-    follower.drain_until(&subscription, "the new agent's text", |f| f.tail_text().contains("still writing"));
-    let late = |events: &[SessionEvent]| {
-        events.iter().any(|e| matches!(&e.body, EventBody::AgentOther { kind, .. } if kind == "late_marker"))
-    };
-    assert!(!late(&follower.events), "the new agent should be writing before the old one's last output");
-    std::fs::write(&go, "").unwrap();
-    let mut second = 0;
-    wait_until("a new agent to start", || {
-        second = latest_started_pid(&read_all(&client, &session.id)).unwrap_or(first);
-        second != first
-    });
-    follower.drain_until(&subscription, "the old agent's last output", |f| late(&f.events));
-    assert_eq!(follower.tail_text(), "still writing", "the old agent's text must not reach anyone");
-    follower.drain_until(&subscription, "the old exit to be reported", |f| exits(&f.events) == 1);
+    let prompt = client.session_prompt(&session.id, "say:after", None).unwrap();
+    assert!(!read_all(&client, &session.id).iter().any(|e| matches!(e.body, EventBody::AgentExited { .. })));
+    output.open();
+
+    wait_until("a new agent to answer", || assistant_text(&read_all(&client, &session.id)).contains("after"));
     let events = read_all(&client, &session.id);
     assert_gapless(&events);
-    assert!(!events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })));
-
-    // It's in the log, but not the running agent's status or text, for a client watching or one starting now.
-    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Running);
-    assert!(is_alive(second));
-    assert_eq!(follower.tail_text(), "still writing");
-    let joining = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let snapshot = loop {
-        if let SubscriptionItem::Tail(tail) = joining.items.recv_timeout(waiting::LIMIT).unwrap() {
-            break tail;
-        }
+    let places = |found: &dyn Fn(&EventBody) -> bool| -> Vec<usize> {
+        events.iter().enumerate().filter(|(_, e)| found(&e.body)).map(|(at, _)| at).collect()
     };
-    assert_eq!(Follower { events: Vec::new(), tail: snapshot }.tail_text(), "still writing");
-
-    // The hub still knows about the new agent, so losing its worker is noticed and it gets stopped.
-    signal(parent_of(second), libc::SIGKILL);
-    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
-    wait_until("the new agent to stop too", || !is_alive(second));
-}
-
-#[test]
-fn a_prompt_sent_as_the_agent_dies_is_delivered_to_a_new_one() {
-    let daemon = TestDaemon::start_with(vec![patient_with_output().env()]);
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    for trial in 0..3 {
-        // The helper keeps stdout open after the crash, holding the exit report until the replacement answers.
-        let output = Gate::new(&daemon, &format!("late-output-{trial}"));
-        let (crash, _) = client.session_prompt(&session.id, &format!("late:{output}:ghost; crash:3"), None).unwrap();
-        let (run, pid) = waiting::thread::until_ok(TIMEOUT, || {
-            let events = read_all(&client, &session.id);
-            // The hub has to know the crashing CLI opened the conversation before it can resume it.
-            let opened = events.iter().find(|e| e.seq > crash && matches!(e.body, EventBody::AgentInit { .. }));
-            opened.and_then(|e| e.run).zip(latest_started_pid(&events)).ok_or("the crashing turn didn't start")
-        });
-        wait_until("the agent to die", || !is_alive(pid));
-
-        let marker = format!("after-{trial}");
-        let (prompt, _) = client.session_prompt(&session.id, &format!("say:{marker}"), None).unwrap();
-
-        let old_exit = |e: &SessionEvent| e.run == Some(run) && matches!(e.body, EventBody::AgentExited { .. });
-        let events = waiting::thread::until_ok(TIMEOUT, || {
-            let events = read_all(&client, &session.id);
-            assert!(!events.iter().any(old_exit), "trial {trial} reported the exit before the replacement answered");
-            let dropped =
-                events.iter().any(|e| matches!(e.body, EventBody::PromptDropped { prompt: p } if p == prompt));
-            assert!(!dropped, "trial {trial} dropped the replacement's prompt");
-            assistant_text(&events).contains(&marker).then_some(events).ok_or("the replacement didn't answer")
-        });
-        assert_gapless(&events);
-        assert_ne!(latest_started_pid(&events).unwrap(), pid, "trial {trial} didn't start a replacement");
-        let failed =
-            events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. }));
-        assert!(!failed, "trial {trial} reported a failed start");
-
-        output.open();
-        wait_until("the old exit to be reported", || read_all(&client, &session.id).iter().any(old_exit));
-        wait_for_status(&client, &session.id, SessionStatus::Idle);
-    }
-
-    let (hang, _) = client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_until("the agent to take the prompt", || {
-        read_all(&client, &session.id)
-            .iter()
-            .any(|e| matches!(e.body, EventBody::PromptTaken { prompt } if prompt == hang))
-    });
-    let agent_pid = latest_started_pid(&read_all(&client, &session.id)).unwrap();
-    signal(parent_of(agent_pid), libc::SIGKILL);
-    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
+    let last_said = places(&|body| matches!(body, EventBody::AgentOther { kind, .. } if kind == "late_marker"));
+    let exited = places(&|body| matches!(body, EventBody::AgentExited { reason: ExitReason::Unexpected, .. }));
+    let started = places(&|body| matches!(body, EventBody::AgentStarted { .. }));
+    let taken = places(&|body| matches!(body, EventBody::PromptTaken { prompt: of } if *of == prompt));
+    let ([said], [exit], [_, again], [taken]) = (&last_said[..], &exited[..], &started[..], &taken[..]) else {
+        panic!("said {last_said:?}, exited {exited:?}, started {started:?}, taken {taken:?}: {events:#?}")
+    };
+    assert!(said < exit && exit < again && again < taken, "{events:#?}");
 }

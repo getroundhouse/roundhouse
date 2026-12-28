@@ -6,13 +6,14 @@ use protocol::model::{AgentKind, Linking, RepoLink, RepoOrigin, RepoUrl, Reposit
 use protocol::prompt::Prompt;
 use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::terminal::TerminalSize;
+use protocol::worker::terminals::TerminalStart;
 use protocol::worker::{
     AgentSpec, ArchiveScript, NamesGitHas, PrepareWorkspace, RemoveWorkspace, RepoSource, RestoreWorkspace,
-    SetupWorkspace, TerminalStart, WorkerRequest, WorktreeFolder,
+    SetupWorkspace, WorktreeFolder,
 };
 
 use crate::hub::repo_source::{resolve_placement, workspace_env_for};
-use crate::hub::stand_in_workers::{TIMEOUT, a_turn, answering_first, hub_with_environment};
+use crate::hub::stand_in_workers::{a_turn, hub_with_environment};
 use crate::hub::tests::described;
 
 fn remote_url() -> RepoUrl {
@@ -32,34 +33,23 @@ fn assert_separate_env(env: &[(String, String)], what: &str) {
 async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_the_provider() {
     let dir = tempfile::tempdir().unwrap();
     let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
-    let (hub, asked) = hub_with_environment(dir.path(), separate, vec![described()], |_| None);
+    let (hub, asked) = hub_with_environment(dir.path(), separate, vec![described()]);
     let url = remote_url();
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap();
 
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     // From here on, nothing after creation may contact the provider for its environment.
-    asked.fail_environment_reads();
+    asked.provider.fail_environment_reads();
     let expected = RepoSource::ProjectClone { project_id: "r".into(), url: url.as_str().to_owned() };
 
-    let names = asked.requests(|r| {
-        if let WorkerRequest::NamesGitHas(NamesGitHas { source, .. }) = r {
-            Some(source.clone())
-        } else if let WorkerRequest::PrepareWorkspace(PrepareWorkspace { source, .. }) = r {
-            Some(source.clone())
-        } else {
-            None
-        }
-    });
-    assert_eq!(names, [expected.clone(), expected.clone()]);
+    let names = asked.requests::<NamesGitHas>().into_iter().map(|asked| asked.source);
+    let prepared = asked.requests::<PrepareWorkspace>().into_iter().map(|asked| asked.source);
+    assert_eq!(names.chain(prepared).collect::<Vec<_>>(), [expected.clone(), expected.clone()]);
 
-    let setup_started = || !asked.requests(|r| matches!(r, WorkerRequest::SetupWorkspace(_)).then_some(())).is_empty();
-    assert!(waiting::task::up_to(TIMEOUT, setup_started).await, "setup started");
-    let setup = asked.requests(|r| {
-        let WorkerRequest::SetupWorkspace(SetupWorkspace { source, env, .. }) = r else { return None };
-        Some((source.clone(), env.clone()))
-    });
-    assert_eq!(setup[0].0, expected);
-    assert_separate_env(&setup[0].1, "setup");
+    hub.setups_finished().await;
+    let setup = &asked.requests::<SetupWorkspace>()[0];
+    assert_eq!(setup.source, expected);
+    assert_separate_env(&setup.env, "setup");
 
     let chat = hub.session_create(made.id.clone(), AgentKind::Claude, Settings::default(), None).await.unwrap();
     let spec: AgentSpec = a_turn(&hub, &asked, &chat.id, Prompt::new("hi"), None).await;
@@ -68,11 +58,7 @@ async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_th
     let open =
         TerminalOpen { workspace_id: made.id.clone(), id: "t1".into(), size: TerminalSize { cols: 80, rows: 24 } };
     hub.terminal_open(open).await.unwrap();
-    let term_envs = asked.requests(|r| {
-        let WorkerRequest::TerminalStart(TerminalStart { env, .. }) = r else { return None };
-        Some(env.clone())
-    });
-    assert_separate_env(&term_envs[0], "terminal");
+    assert_separate_env(&asked.requests::<TerminalStart>()[0].env, "terminal");
 
     assert_separate_archive_and_restore(&hub, &asked, &made.id, &expected).await;
 }
@@ -84,26 +70,16 @@ async fn assert_separate_archive_and_restore(
     expected: &RepoSource,
 ) {
     hub.workspace_archive(id.clone(), false).await.unwrap();
-    let archive_envs = asked.requests(|r| {
-        let WorkerRequest::ArchiveScript(ArchiveScript { source, env, .. }) = r else { return None };
-        Some((source.clone(), env.clone()))
-    });
-    assert_eq!(&archive_envs[0].0, expected);
-    assert_separate_env(&archive_envs[0].1, "archive script");
-    let removals = asked.requests(|r| {
-        let WorkerRequest::RemoveWorkspace(RemoveWorkspace { source, .. }) = r else { return None };
-        Some(source.clone())
-    });
+    let script = &asked.requests::<ArchiveScript>()[0];
+    assert_eq!(&script.source, expected);
+    assert_separate_env(&script.env, "archive script");
+    let removals: Vec<_> = asked.requests::<RemoveWorkspace>().into_iter().map(|asked| asked.source).collect();
     assert_eq!(removals, std::slice::from_ref(expected));
 
-    answering_first(hub, id, asked, |_| None);
     let back = hub.workspace_restore(id.clone()).await.unwrap();
     assert_eq!(back.status, WorkspaceStatus::Ready);
-    let restore_calls = asked.requests(|r| {
-        let WorkerRequest::RestoreWorkspace(RestoreWorkspace { source, .. }) = r else { return None };
-        Some(source.clone())
-    });
-    assert_eq!(restore_calls, std::slice::from_ref(expected));
+    let restores: Vec<_> = asked.requests::<RestoreWorkspace>().into_iter().map(|asked| asked.source).collect();
+    assert_eq!(restores, std::slice::from_ref(expected));
 }
 
 #[tokio::test]
@@ -125,13 +101,13 @@ async fn creation_refuses_unusable_environments_before_recording_a_workspace_or_
     ];
     for (case, env) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_with_environment(dir.path(), env, vec![described()], |_| None);
+        let (hub, asked) = hub_with_environment(dir.path(), env, vec![described()]);
         let mut feed = hub.subscribe_feed();
 
         let err = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap_err();
 
         assert_eq!(err.code, ErrorCode::Unavailable, "{case}");
-        assert_eq!(asked.instances_created(), 0, "{case}: must not ask provider to create an instance");
+        assert_eq!(asked.provider.instances_created(), 0, "{case}: must not ask provider to create an instance");
         let notices: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone))
             .filter(|notice| matches!(notice, HubNotice::Workspace(_) | HubNotice::Removed { .. }))
             .collect();
@@ -154,21 +130,16 @@ async fn a_worktree_is_asked_for_in_its_repository_s_folder_only_where_a_provide
     ];
     for (case, environment, folder) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_with_environment(dir.path(), environment, vec![described()], |_| None);
+        let (hub, asked) = hub_with_environment(dir.path(), environment, vec![described()]);
         if environment.filesystem == WorkerFilesystem::Separate {
             hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
         }
 
         hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
 
-        let folders = asked.requests(|asked| {
-            let (WorkerRequest::NamesGitHas(NamesGitHas { folder, .. })
-            | WorkerRequest::PrepareWorkspace(PrepareWorkspace { folder, .. })) = asked
-            else {
-                return None;
-            };
-            Some(*folder)
-        });
+        let named = asked.requests::<NamesGitHas>().into_iter().map(|asked| asked.folder);
+        let prepared = asked.requests::<PrepareWorkspace>().into_iter().map(|asked| asked.folder);
+        let folders: Vec<_> = named.chain(prepared).collect();
         assert_eq!(folders, [folder, folder], "{case}");
     }
 }

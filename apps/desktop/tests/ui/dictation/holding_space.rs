@@ -2,13 +2,13 @@ use std::time::Duration;
 
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::fixtures::{approval_request, asking, question};
+use protocol::fixtures::{asking, question};
 use protocol::model::SessionStatus;
 use test_hub::events::{finished_turn, user_prompt};
 
 use super::support::{
-    attach_agent, dictating, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready,
-    repeat_space, say, type_keys,
+    dictating, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, repeat_space, say,
+    type_keys,
 };
 use crate::support::{Ui, id, one_chat, open_on_the_chat};
 
@@ -194,7 +194,6 @@ fn space_held_on_the_composers_menu_rather_than_where_the_prompt_is_typed_doesnt
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
-    let (worker, run) = attach_agent(&hub, &chat);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the chat", |ui| ui.events().len() == 2);
@@ -202,17 +201,12 @@ fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestA
     hold_space_to_listen(&mut ui);
 
     // From another client, while Space is still held.
-    assert!(worker.emit_agent_event(
-        chat.clone(),
-        run,
-        approval_request("ask-1", asking(vec![question("Red or blue?", &["Red", "Blue"], false)])).into(),
-    ));
+    crate::support::ask_in_chat(&hub, &chat, [asking(vec![question("Red or blue?", &["Red", "Blue"], false)])]);
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
     ui.wait("the answer sent", |_| asked.count("session_decide") == 1);
     ui.wait_for_commands();
-    assert!(worker.emit_agent_event(chat.clone(), run, finished_turn(1, 0.01)));
     ui.wait("the composer back", |ui| !ui.has(id("question")) && ui.session_status() == Some(SessionStatus::Idle));
     hold_on_to_dictate(&mut ui);
 

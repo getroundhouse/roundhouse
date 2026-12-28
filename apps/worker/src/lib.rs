@@ -5,5 +5,5 @@ mod run;
 mod worker_reach;
 mod worker_role;
 
-pub use config::{Config, WorkerProtocol};
+pub use config::Config;
 pub use run::run;

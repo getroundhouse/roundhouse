@@ -23,10 +23,10 @@ fn log(bodies: Vec<EventBody>) -> SessionLog {
 }
 
 #[test]
-fn a_prompt_waits_until_an_event_says_it_was_taken_or_dropped() {
+fn a_prompt_waits_until_an_event_settles_it() {
     let state = |after: &[EventBody]| {
         let log = log([&[prompt()], after].concat());
-        PromptState::from(log.item_of(Seq::FIRST).unwrap().delivery)
+        PromptState::from(log.item_of(Seq::FIRST).unwrap())
     };
     let first = Seq::FIRST;
     let dropped = || EventBody::PromptDropped { prompt: first };
@@ -36,6 +36,46 @@ fn a_prompt_waits_until_an_event_says_it_was_taken_or_dropped() {
     assert_eq!(state(&[taken(first)]), PromptState::Taken);
     assert_eq!(state(&[dropped()]), PromptState::Dropped);
     assert_eq!(state(&[dropped(), taken(first)]), PromptState::Taken, "another agent took it after all");
+}
+
+#[test]
+fn an_unconfirmed_prompt_keeps_its_row_until_a_late_answer_settles_it() {
+    let unconfirmed = |withdrawn| EventBody::PromptUnconfirmed { prompt: Seq::FIRST, withdrawn };
+    let mut log = log(vec![prompt(), notice(), unconfirmed(false)]);
+    assert_eq!(PromptState::from(log.item_at(0).unwrap()), PromptState::Unconfirmed { withdrawn: false });
+    assert!(log.waiting_prompts().is_empty());
+
+    log.apply_event(event(Seq::new(4), unconfirmed(true)));
+    assert_eq!(PromptState::from(log.item_at(0).unwrap()), PromptState::Unconfirmed { withdrawn: true });
+
+    log.apply_event(event(Seq::new(5), taken(Seq::FIRST)));
+    assert_eq!(PromptState::from(log.item_at(4).unwrap()), PromptState::Taken);
+    assert!(log.item_at(0).is_none());
+}
+
+#[test]
+fn a_settlement_updates_the_answer_on_its_question() {
+    use protocol::client::reader::Body;
+    use protocol::model::QuestionReply;
+
+    let asked =
+        EventBody::QuestionAsked { question_id: "q".into(), questions: Vec::new(), reply: None, withdrawn: None };
+    let from = PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: Seq::FIRST,
+        asked_at: Place::FIRST,
+        reply: Box::new(QuestionReply { by: None, answers: Vec::new() }),
+    };
+    let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("yes"), from };
+    let prompt = Seq::new(2);
+    let mut log = log(vec![asked, answer, EventBody::PromptUnconfirmed { prompt, withdrawn: false }]);
+    let question = |log: &SessionLog| PromptState::from(log.item_of(Seq::FIRST).unwrap());
+    assert_eq!(question(&log), PromptState::Unconfirmed { withdrawn: false });
+    log.apply_event(event(Seq::new(4), EventBody::PromptDropped { prompt }));
+    assert!(matches!(log.item_of(Seq::FIRST).unwrap().body, Body::QuestionAsked { reply: None, .. }));
+    log.apply_event(event(Seq::new(5), taken(prompt)));
+    assert_eq!(question(&log), PromptState::Taken);
+    assert!(matches!(log.item_of(Seq::FIRST).unwrap().body, Body::QuestionAsked { reply: Some(_), .. }));
 }
 
 fn taken(prompt: Seq) -> EventBody {

@@ -6,7 +6,7 @@ use std::process::Command;
 use protocol::event::EventBody;
 use protocol::model::{Seq, WorkspaceStatus};
 
-use crate::support::{Gate, TestDaemon, assert_gapless, assistant_text, git, read_all, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, assert_gapless, assistant_text, git, wait_for_turn_end, wait_until};
 
 #[test]
 fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
@@ -49,26 +49,6 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     let worker_pid = asked("ppid", agent_pid);
     assert_ne!(worker_pid, daemon.hub_pid());
     assert_eq!(asked("pgid", worker_pid), worker_pid);
-}
-
-#[test]
-fn a_prompt_sent_mid_turn_folds_in_and_the_session_stays_running_until_it_is_done() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let first = Gate::new(&daemon, "first");
-    client.session_prompt(&session.id, &format!("slow-until:{first}:first"), None).unwrap();
-    wait_until("the first turn to start", || {
-        read_all(&client, &session.id).iter().any(|e| matches!(e.body, EventBody::AgentInit { .. }))
-    });
-    client.session_prompt(&session.id, "say:second", None).unwrap();
-    first.open_once_the_agent_has_a_prompt();
-
-    let events = wait_for_turn_end(&client, &session.id, 1);
-    let text = assistant_text(&events);
-    assert!(text.ends_with("second"), "{text}");
-    let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
-    assert_eq!(ended, 1, "a folded prompt shares the turn's result");
 }
 
 #[test]

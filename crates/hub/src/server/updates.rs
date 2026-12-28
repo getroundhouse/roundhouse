@@ -75,7 +75,7 @@ async fn losing_registration_ends_an_update_watch_and_refuses_the_next_open() {
         let (service, registration) = revocable_service(hub.clone(), &client);
         let cx = Context::incoming(method, std::time::Instant::now() + WAIT, None, true).unwrap();
         let feed = service.current(cx.clone()).await.unwrap();
-        let rrpc::Response::Feed { next: Some(mut next), .. } = feed.response().unwrap() else { panic!() };
+        let rrpc::Response::Feed { next: Some(mut source), .. } = feed.response().unwrap() else { panic!() };
 
         if error == Error::Unauthorized {
             registration.send_replace(true);
@@ -84,7 +84,7 @@ async fn losing_registration_ends_an_update_watch_and_refuses_the_next_open() {
         }
         hub.seed_hub_update(Check::Checked(Reading { at_ms: at, version: None }), None);
 
-        assert_eq!(tokio::time::timeout(WAIT, next()).await.unwrap().err(), Some(error));
+        assert_eq!(tokio::time::timeout(WAIT, source.next()).await.unwrap().err(), Some(error));
         assert_eq!(service.current(cx).await.err(), Some(error));
     }
 }
@@ -114,11 +114,11 @@ async fn updates_enforce_the_open_deadline_and_survive_an_initial_wake_and_a_qui
     let waiting = hub.updates.changes();
     hub.seed_hub_update(update(1), None);
     let feed = service.list::<UpdateStatus>(cx, waiting).await.unwrap();
-    let rrpc::Response::Feed { initial, next: Some(mut next), .. } = feed.response().unwrap() else {
+    let rrpc::Response::Feed { initial, next: Some(mut source), .. } = feed.response().unwrap() else {
         panic!("expected an update watch")
     };
     assert_eq!(rrpc::decode::<UpdateStatus>(&initial).unwrap(), hub.updates.current());
-    let mut delivery = next();
+    let mut delivery = source.next();
     if let Poll::Ready(result) = delivery.as_mut().poll(&mut std::task::Context::from_waker(Waker::noop())) {
         panic!("the initial update ended the wait with {:?}", result.err());
     }

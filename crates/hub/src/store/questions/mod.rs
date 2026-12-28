@@ -1,5 +1,5 @@
-//! The subscription carries open questions. Their log pages carry replies and withdrawals. A queued reply can be
-//! withdrawn, and a dropped prompt reopens its question in the same transaction as the drop.
+//! The subscription carries open questions. Their log pages carry replies and withdrawals. A prompt that
+//! ends undelivered reopens its question in the same transaction.
 
 mod groups;
 #[cfg(test)]

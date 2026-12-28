@@ -1,13 +1,11 @@
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::fixtures::{approval_request, asking, question};
-use protocol::model::{Level, SessionStatus, WorkspaceStatus};
+use protocol::fixtures::{asking, question};
+use protocol::model::{SessionStatus, WorkspaceStatus};
 use test_hub::NOW_MS;
-use test_hub::events::finished_turn;
 
 use super::support::{
-    attach_agent, ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat,
-    press_space, ready, say,
+    ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat, press_space, ready, say,
 };
 use crate::support::{TestDaemon, Ui, id, one_chat, open_on_the_chat};
 
@@ -55,26 +53,19 @@ fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let (worker, run) = attach_agent(&hub, &chat);
-    let (following, asked) = (hub.following(), hub.asked());
+    let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("the chat to be followed", |_| following.any(|l| matches!(l, Level::Session { id } if id == &chat)));
     let engine = ready(&mut ui);
     ui.click("dictate");
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
-    assert!(worker.emit_agent_event(
-        chat.clone(),
-        run,
-        approval_request("approval-1", asking(vec![question("Red or blue?", &["Red", "Blue"], false)])).into(),
-    ));
+    crate::support::ask_in_chat(&hub, &chat, [asking(vec![question("Red or blue?", &["Red", "Blue"], false)])]);
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
     ui.wait("the answer to be sent", |_| asked.count("session_decide") == 1);
     ui.wait_for_commands();
-    assert!(worker.emit_agent_event(chat.clone(), run, finished_turn(1, 0.01)));
     ui.wait("the composer to come back", |ui| !ui.has(id("question")) && ui.has("dictate"));
 
     assert_eq!(live(&mut ui), None, "the composer comes back with nothing being dictated");

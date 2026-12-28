@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 use protocol::capability::calls::{Call, CallKind, CallOutput};
 use protocol::capability::{Capabilities, laws};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
-use protocol::model::{AgentSessionId, ModelName, Place, RunId, Seq};
+use protocol::model::{AgentSessionId, ClientMessageId, ModelName, Place, RunId, Seq};
 use serde_json::Value;
 
 use super::scenario::{Against, Failed, Scenario};
-use crate::AgentOutput;
+use crate::{AgentOutput, ExecutionReport, HandoffOutcome};
 
 #[derive(Debug)]
 pub struct Seen {
@@ -47,7 +47,33 @@ pub(super) fn record(log: &mut Vec<SessionEvent>, run: Option<RunId>, body: Even
     seq
 }
 
+/// What the prompt recorded at `seq` is handed to the agent as.
+pub(super) fn prompt_id(seq: Seq) -> ClientMessageId {
+    seq.to_string().as_str().into()
+}
+
 impl Trial {
+    /// Whether the agent said once that it took each prompt, and nothing else came of any.
+    pub fn accepted(&self) -> Result<(), String> {
+        let outcomes: Vec<_> = self
+            .seen
+            .iter()
+            .filter_map(|seen| match &seen.output {
+                AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome }) => Some((prompt, outcome)),
+                AgentOutput::Execution(ExecutionReport::Foreground(_))
+                | AgentOutput::Event { .. }
+                | AgentOutput::Delta(_)
+                | AgentOutput::Retrying(_)
+                | AgentOutput::Report(_)
+                | AgentOutput::Exited { .. } => None,
+            })
+            .collect();
+        let sent = self.log.iter().filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
+        let accepted = sent.map(|event| prompt_id(event.seq)).eq(outcomes.iter().map(|(prompt, _)| (*prompt).clone()))
+            && outcomes.iter().all(|(_, outcome)| matches!(outcome, HandoffOutcome::Accepted { .. }));
+        if accepted { Ok(()) } else { Err(format!("the prompts came to {outcomes:?}")) }
+    }
+
     pub fn laws(&self) -> Result<(), String> {
         let none = Capabilities::default();
         let claims = |run: RunId| self.claims.iter().find(|(of, _)| *of == run).map_or(&none, |(_, claims)| claims);
@@ -204,6 +230,7 @@ impl Report {
         };
         checks.extend(also);
         if steps.is_ok() {
+            checks.push(("the agent took each prompt once", trial.accepted()));
             checks.push(("the log keeps the capability laws", trial.laws()));
         }
         Report {

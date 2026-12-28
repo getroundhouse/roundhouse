@@ -1,11 +1,11 @@
 use protocol::capability::approvals::ModeChoice;
-use protocol::model::{Follow, FollowEnd, FollowEnded, StartedBy, Workspace, WorkspaceStatus};
-use protocol::worker::{StartWorkspace, WorkspaceStarted};
+use protocol::model::{Follow, FollowEnd, FollowEnded};
 use serde_json::{Map, Value, json};
 
 use super::calls::{START, definition};
 use super::said::{refused, started};
 use crate::hub::agents::StartModel;
+use crate::hub::workspaces::StartWorkspace;
 
 fn params(arguments: &Value) -> Map<String, Value> {
     json!({ "arguments": arguments }).as_object().unwrap().clone()
@@ -13,12 +13,6 @@ fn params(arguments: &Value) -> Map<String, Value> {
 
 fn follow() -> Follow {
     protocol::fixtures::start_follow("f-1", "w-lisbon")
-}
-
-/// Being made, as the first answer has it.
-fn lisbon() -> Workspace {
-    let started_by = StartedBy::Session { session_id: "s".into(), call: None };
-    Workspace { status: WorkspaceStatus::Creating, started_by, ..protocol::fixtures::workspace("w-lisbon") }
 }
 
 #[test]
@@ -98,9 +92,6 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         attachments: Vec::new(),
         project_id: Some("p-1".into()),
         repository: Some("api".into()),
-        agent: None,
-        model: None,
-        effort: None,
         mode: Some(ModeChoice::Plan),
         base_ref: Some("origin/main".into()),
         provider: Some("local".into()),
@@ -113,7 +104,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         StartModel::Scale { level_number: Some(3), speed: Some(protocol::capability::settings::Speed::Fast) }
     );
     let (unnamed, default, _) = arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
-    assert_eq!((unnamed.call, unnamed.agent, unnamed.base_ref, unnamed.provider), (None, None, None, None));
+    assert_eq!((unnamed.call, unnamed.base_ref, unnamed.provider), (None, None, None));
     assert_eq!(unnamed.key, key);
     assert_eq!(default, StartModel::Scale { level_number: None, speed: None });
     for wrong in [
@@ -140,14 +131,12 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
 /// news of the end did.
 #[test]
 fn a_start_asked_again_once_its_follow_ended_says_how_it_ended() {
-    let ended = |how| Follow { ended: Some(FollowEnded { at_ms: 9, how }), ..follow() };
-    let again = |how, workspace| started(&WorkspaceStarted { workspace, follow: ended(how) });
-
-    let taken = again(FollowEnd::PromptTaken, Some(lisbon()));
-    let not_made = again(FollowEnd::NotMade, None);
-    let stopped = again(FollowEnd::CalledOffByPerson, Some(lisbon()));
-
-    for (result, how) in [(taken, "prompt_taken"), (not_made, "not_made"), (stopped, "called_off_by_person")] {
+    for (end, how) in [
+        (FollowEnd::PromptTaken, "prompt_taken"),
+        (FollowEnd::NotMade, "not_made"),
+        (FollowEnd::CalledOffByPerson, "called_off_by_person"),
+    ] {
+        let result = started(&Follow { ended: Some(FollowEnded { at_ms: 9, how: end }), ..follow() });
         let body = result.structured.unwrap();
         assert_eq!(body["workspace"], "roundhouse://workspace/w-lisbon");
         assert_eq!(body["follow_id"], "f-1");
@@ -169,7 +158,7 @@ fn refusals_say_the_workspace_wasnt_started_and_why() {
 
 #[test]
 fn a_started_workspace_is_said_by_its_link_and_the_follow_of_its_start() {
-    let answer = started(&WorkspaceStarted { workspace: Some(lisbon()), follow: follow() });
+    let answer = started(&follow());
     assert!(!answer.is_error);
     assert_eq!(
         serde_json::from_str::<Value>(&answer.text).unwrap(),

@@ -1,3 +1,4 @@
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::RevisionNumber;
 use protocol::worker::{
     PROPOSE, ProposalRecord, Propose, REVISE_PROPOSAL as REVISE, ReadProposal, Revise, WITHDRAW_PROPOSAL as WITHDRAW,
@@ -9,6 +10,9 @@ use super::super::{Called, Caller, call_of, key_of};
 use super::described::{describe, receipt};
 use super::input::{proposal_id, proposed, revise_schema, revised, schema};
 use super::{answering, media, output};
+use crate::error::internal;
+use crate::retries::Attempt;
+use crate::store::operations::Saved;
 
 pub(in crate::hub::tools::mcp) const GET: &str = "get_proposal";
 
@@ -50,7 +54,8 @@ const GET_DESCRIPTION: &str = "Reads a proposal and its reply by link from any p
     replied_by links to the other chat when its agent replied. Each answer names its question by number and gives \
     either the choice or a written answer. The note applies to the whole proposal. A reply with only a note has no \
     answers. Read the named revision for the full reply, since previous_response is a preview. Omit revision for \
-    the newest.";
+    the newest. Only the proposing chat sees undelivered_reply. It records a missed reply for reference only. \
+    The question still needs a decision.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     let get = json!({
@@ -117,17 +122,17 @@ pub(in crate::hub::tools::mcp) async fn propose(caller: &Caller<'_>, params: &Ma
     };
     let call = call_of(params);
     let key = key_of(call.as_ref(), &caller.key);
-    let asked = Propose { proposed, call, key, images: Vec::new(), attachments: Vec::new() };
-    match caller
-        .commit(asked, async |mut asked| {
-            (asked.images, asked.attachments) = media::collect(caller, &asked.proposed).await?;
-            caller.hub.propose(&caller.session.workspace_id, caller.session.id.clone(), asked).await
-        })
-        .await
-    {
-        Ok(ProposalRecord { proposal, .. }) => sent(&proposal),
-        Err(e) => refused(&e),
-    }
+    let input = (&proposed, &call);
+    let attempt = match caller.attempt(&caller.hub.proposal_writes, "propose", &key, &input) {
+        Ok(attempt) => attempt,
+        Err(e) => return refused(&e),
+    };
+    let write = async {
+        let (images, attachments) = media::collect(caller, &proposed).await?;
+        let asked = Propose { proposed, call, key, images, attachments };
+        caller.hub.propose(&caller.session.workspace_id, caller.session.id.clone(), asked).await
+    };
+    written(caller, attempt, write).await
 }
 
 /// Keyed, and carrying images, as `propose` is. Its reply says when the person had responded to the revision before,
@@ -139,14 +144,31 @@ pub(in crate::hub::tools::mcp) async fn revise(caller: &Caller<'_>, params: &Map
     };
     let call = call_of(params);
     let key = key_of(call.as_ref(), &caller.key);
-    let asked = Revise { id, proposed, changed, call, key, images: Vec::new(), attachments: Vec::new() };
-    match caller
-        .commit(asked, async |mut asked| {
-            (asked.images, asked.attachments) = media::collect(caller, &asked.proposed).await?;
-            caller.hub.revise(&caller.session.id, asked).await
-        })
-        .await
-    {
+    let input = (&id, &proposed, &changed, &call);
+    let attempt = match caller.attempt(&caller.hub.proposal_writes, "revise", &key, &input) {
+        Ok(attempt) => attempt,
+        Err(e) => return refused(&e),
+    };
+    let write = async {
+        let (images, attachments) = media::collect(caller, &proposed).await?;
+        let asked = Revise { id, proposed, changed, call, key, images, attachments };
+        caller.hub.revise(&caller.session.id, asked).await
+    };
+    written(caller, attempt, write).await
+}
+
+/// A repeat answers with the proposal as it is now.
+async fn written(
+    caller: &Caller<'_>,
+    attempt: Attempt<'_, ProposalRecord>,
+    write: impl Future<Output = Result<ProposalRecord, ApiError>>,
+) -> Called {
+    let replay = async |saved| {
+        let Saved::Proposal(id) = saved else { return Err(internal("another call's receipt")) };
+        let proposal = caller.hub.blocking(move |store| store.get_proposal(&id)).await?;
+        Ok(ProposalRecord { proposal, revision: None })
+    };
+    match caller.commit(attempt, async |operation| operation.run(write).await, replay).await {
         Ok(ProposalRecord { proposal, .. }) => sent(&proposal),
         Err(e) => refused(&e),
     }
@@ -159,8 +181,8 @@ fn sent(p: &protocol::model::Proposal) -> Called {
     Called::record(body)
 }
 
-fn refused(e: &protocol::client::ApiError) -> Called {
-    if e.code == protocol::client::ErrorCode::NotFound {
+fn refused(e: &ApiError) -> Called {
+    if e.code == ErrorCode::NotFound {
         return Called::error("not_found", "No such proposal or revision is available to this chat.");
     }
     Called::error("refused", &e.message)
@@ -201,8 +223,10 @@ pub(in crate::hub::tools::mcp) async fn get(caller: &Caller<'_>, params: &Map<St
             None => return Called::error("invalid_input", "Give a positive revision number."),
         },
     };
-    match caller.hub.read_proposal_revision(ReadProposal { id, revision }).await {
-        Ok(ProposalRecord { proposal, revision }) => Called::record(describe(&proposal, revision.as_deref())),
+    match caller.hub.read_proposal_revision(caller.session.id.clone(), ReadProposal { id, revision }).await {
+        Ok((ProposalRecord { proposal, revision }, missed)) => {
+            Called::record(describe(&proposal, revision.as_deref(), missed.as_ref()))
+        }
         Err(e) => refused(&e),
     }
 }

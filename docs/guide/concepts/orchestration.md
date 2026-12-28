@@ -56,7 +56,7 @@ Find the chat in the website project that’s working on checkout. Ask it to try
 
 An agent controls Roundhouse by calling tools. Each call returns a result directly to the agent. For example, the call to start a workspace returns a link as soon as Roundhouse starts creating it.
 
-News arrives later as a prompt in the agent’s queue. That’s how the agent hears whether the new chat received its first prompt. Updates from chats it follows arrive the same way. If the agent has ended its turn, the news can start another one.
+News arrives later as a prompt, ahead of anything in the agent’s queue. That’s how the agent hears whether the new chat received its first prompt. Updates from chats it follows arrive the same way. If the agent has ended its turn, the news can start another one.
 
 > [!NOTE]
 > Reading changes in a workspace can wake the machine it’s on. If [archiving a workspace](../guides/archive-and-restore.md#when-roundhouse-asks-before-archiving) could lose work, Roundhouse refuses. An agent [archiving its workspace](../guides/archive-and-restore.md#ask-the-agent-to-archive-its-workspace) can't override that check. For another workspace, agents are instructed to override it only with your permission.

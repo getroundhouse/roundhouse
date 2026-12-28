@@ -4,7 +4,7 @@ use super::Outcome;
 use super::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
 use super::titles::RenameOutcome;
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{Workspace, WorkspaceId};
+use crate::model::{SetupAttempt, Workspace, WorkspaceId};
 
 // A fresh clone can take thirty minutes before setup and the first prompt.
 const WORKTREE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(35);
@@ -27,6 +27,54 @@ pub trait Workspaces {
 
     #[rpc(timeout = TITLE_TIMEOUT)]
     fn regenerate_title(request: WorkspaceRegenerateTitle) -> Command<Outcome<Workspace>>;
+
+    /// Expires once the hub no longer has the workspace.
+    #[subscription]
+    fn running_setup(id: WorkspaceId) -> State<SetupProgress, SetupProgress>;
+
+    /// Ends the setup shown. It counts as failed once its script has gone, and only then does what waits for it go
+    /// ahead. The reply says the hub has saved this, or that the attempt was over already.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn skip_setup(id: WorkspaceId, attempt: SetupAttempt) -> Command<Result<(), SkipSetupRefusal>>;
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SetupProgress {
+    #[n(1)]
+    pub running: Option<RunningSetup>,
+}
+
+impl rrpc::Apply<Self> for SetupProgress {
+    fn apply(&mut self, next: Self, _: u64) -> rrpc::Result<()> {
+        *self = next;
+        Ok(())
+    }
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunningSetup {
+    #[n(1)]
+    pub attempt: SetupAttempt,
+    /// Someone skipped it, and its script hasn't gone yet.
+    #[n(2)]
+    pub skipping: bool,
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkipSetupRefusal {
+    #[n(1)]
+    NoWorkspace,
+}
+
+impl std::fmt::Display for SkipSetupRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoWorkspace => f.write_str("This workspace no longer exists."),
+        }
+    }
 }
 
 /// Fails if work would be lost or the archive script fails, unless `force` is set. The branch is kept.

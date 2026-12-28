@@ -10,4 +10,4 @@ mod expiration;
 mod telling;
 #[cfg(test)]
 use expiration::{after, found_expired};
-pub(crate) use telling::CacheHeld;
+pub(crate) use telling::{ChatCache, context_changed};

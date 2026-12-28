@@ -4,13 +4,14 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use protocol::event::{AgentRunState, CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
+use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use serde_json::{Value, json};
 
-use super::control::{between_endings, write_prompt_request};
+use super::control::{between_endings, write_prompt};
+use super::handoff::{InFlight, Sent};
 use super::running::Shared;
-use super::state::{InFlightPrompt, PromptOrigin};
+use super::state::PromptOrigin;
 use super::swap::ensure_mode_process;
 use super::{notifications, turn};
 use crate::AgentError;
@@ -35,19 +36,20 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
         state.reply = None;
         state.cancelling = false;
         let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt {
-            rpc_id,
-            origin: PromptOrigin::Compact { asked, started_at: Instant::now() },
-            taken: true,
-        });
+        state.send(rpc_id, PromptOrigin::Compact { asked, started_at: Instant::now() });
+        state.handoff = Some(InFlight::new(rpc_id, Sent::Compaction(asked)));
         Ok((session_id, rpc_id))
     })
     .await?;
-    shared.run.event(EventBody::PromptTaken { prompt: asked }, None).await;
-    shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
-    shared.run.event(EventBody::AgentCompacting { written_chars: None }, None).await;
-    write_prompt_request(shared, &rpc, rpc_id, &session_id, vec![json!({ "type": "text", "text": "/compact" })]).await;
+    write_prompt(shared, &rpc, rpc_id, &session_id, vec![json!({ "type": "text", "text": "/compact" })]).await;
     Ok(())
+}
+
+pub(super) async fn taken(shared: &Shared, asked: Seq) {
+    super::execution::report(shared).await;
+    shared.run.event(EventBody::PromptTaken { prompt: asked }, None).await;
+    super::handoff::show_turn(shared).await;
+    shared.run.event(EventBody::AgentCompacting { written_chars: None }, None).await;
 }
 
 pub(super) async fn finish_ok(shared: &Arc<Shared>, asked: Seq, started_at: Instant, result: &Value, raw: String) {

@@ -5,10 +5,9 @@ use protocol::capability::asking::TypedAnswer;
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
 use protocol::fixtures::question;
-use protocol::model::{ChatQuestion, SessionStatus};
+use protocol::model::{ApprovalId, ChatQuestion, QuestionReply, SessionStatus};
 use protocol::prompt::PromptFrom;
 
-use crate::queue::{id, queued};
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 pub(crate) fn ask(key: &str) -> EventBody {
@@ -17,6 +16,17 @@ pub(crate) fn ask(key: &str) -> EventBody {
         context: Some("Choose a base.".into()),
     };
     EventBody::QuestionAsked { question_id: key.into(), questions: vec![q], reply: None, withdrawn: None }
+}
+
+/// Those in the chat's log, in the order they were sent.
+fn answers(ui: &Ui) -> Vec<(ApprovalId, QuestionReply)> {
+    let reply = |event: protocol::event::SessionEvent| match event.body {
+        EventBody::UserPrompt { from: PromptFrom::QuestionReply { question_id, reply, .. }, .. } => {
+            Some((question_id, *reply))
+        }
+        _ => None,
+    };
+    ui.events().into_iter().filter_map(reply).collect()
 }
 
 #[gpui_kit::test]
@@ -33,7 +43,6 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
         withdrawn: None,
     };
     let (hub, chat) = one_chat(SessionStatus::Idle, vec![checks, ask("branch")]);
-    hub.update_session(&chat, |s| s.queue_held = true);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the question with a write button", |ui| ui.visible("write"));
     ui.input("Keep this draft.");
@@ -60,18 +69,15 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
     ui.input("After tests.");
     ui.press_at_once(&["secondary-enter", "secondary-enter"]);
 
-    ui.wait("one answer and the other card", |ui| queued(ui).len() == 1 && !ui.visible("write"));
-    let first = queued(&ui).pop().unwrap();
-    let PromptFrom::QuestionReply { question_id, reply, .. } = &first.from else { panic!("wrong prompt") };
+    ui.wait("one answer and the other card", |ui| answers(ui).len() == 1 && ui.labelled("Release").is_empty());
+    let (question_id, reply) = answers(&ui).pop().unwrap();
     assert_eq!(question_id.as_str(), "branch");
     assert_eq!(reply.answers[0].typed.as_deref(), Some("Main\nAfter tests."));
 
     ui.click(("choice", 0usize));
     ui.press("secondary-enter");
-    ui.wait("the choices to be sent", |ui| queued(ui).len() == 2 && !ui.visible("skip"));
-    let second = queued(&ui).pop().unwrap();
-    let PromptFrom::QuestionReply { question_id, reply, .. } = &second.from else { panic!("wrong prompt") };
-    assert_eq!(question_id.as_str(), "checks");
+    ui.wait("the choices to be sent", |ui| answers(ui).len() == 2 && !ui.visible("skip"));
+    let (_, reply) = answers(&ui).into_iter().find(|(question_id, _)| question_id.as_str() == "checks").unwrap();
     assert_eq!(reply.answers[0].picked, [0]);
     assert!(reply.answers[1].is_empty());
     assert_eq!(hub.asked().count("chat_question_answer"), 2);
@@ -82,9 +88,8 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
 }
 
 #[gpui_kit::test]
-fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mut TestAppContext) {
+fn an_answer_shows_on_its_question_and_leaves_the_composer_alone(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, vec![ask("branch")]);
-    hub.update_session(&chat, |s| s.queue_held = true);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the open card", |ui| ui.visible("skip"));
     ui.input("Keep this in the composer.");
@@ -93,9 +98,8 @@ fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mu
     ui.input("After tests.");
     ui.wait("a shared draft", |_| hub.asked().count("chat_question_draft") > 0);
     ui.click("answer");
-    ui.wait("one reply waiting to be sent", |ui| queued(ui).len() == 1 && !ui.visible("skip"));
-    let prompt = queued(&ui).pop().unwrap();
-    let PromptFrom::QuestionReply { question_id, reply, .. } = &prompt.from else { panic!("wrong prompt") };
+    ui.wait("the answer to be sent", |ui| answers(ui).len() == 1 && !ui.visible("skip"));
+    let (question_id, reply) = answers(&ui).pop().unwrap();
     assert_eq!(question_id.as_str(), "branch");
     assert_eq!(reply.by, None);
     assert_eq!(reply.answers[0].picked, [1]);
@@ -103,15 +107,12 @@ fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mu
     let row = "call/event/1/0";
     assert_eq!(ui.label(row).as_deref(), Some("Which branch? You chose “Release” · You wrote “After tests.”"));
     ui.click(row);
-    ui.wait("the queued answer opened", |ui| ui.visible("asked/event/1/0"));
+    ui.wait("the answer opened", |ui| ui.visible("asked/event/1/0"));
     assert_eq!(ui.label(row).as_deref(), Some("Question answered"));
     let copied = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.all_as_copied());
     assert_eq!(copied, "Which branch?\n\nChoose a base.\n\nRelease\n\nAfter tests.");
     ui.click(row);
     ui.wait("the question closed", |ui| !ui.has("asked/event/1/0"));
-    ui.hover(id("queued", &prompt));
-    ui.click(id("remove-queued", &prompt));
-    ui.wait("the original card with no draft", |ui| queued(ui).is_empty() && ui.visible("skip") && !ui.on("answer"));
     assert_eq!(ui.composer_text(), "Keep this in the composer.");
 }
 
@@ -211,7 +212,6 @@ fn a_dropped_answer_brings_back_review_and_the_original_choices_and_note(cx: &mu
     events.push(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Release"), from });
     events.push(EventBody::PromptDropped { prompt: Seq::new(652) });
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
-    hub.update_session(&chat, |s| s.queue_held = true);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the reminder at the bottom", |ui| ui.visible("questions") && !ui.visible("skip"));
     ui.click("questions");
@@ -219,9 +219,8 @@ fn a_dropped_answer_brings_back_review_and_the_original_choices_and_note(cx: &mu
         ui.visible("answer") && ui.on("answer") && ui.visible("answer-dropped/event/1/0")
     });
     ui.click("answer");
-    ui.wait("the replacement to enter the queue", |ui| queued(ui).len() == 1 && !ui.visible("skip"));
-    let sent = queued(&ui).pop().unwrap();
-    assert!(matches!(sent.from, PromptFrom::QuestionReply { reply: retry, .. } if *retry == reply));
+    ui.wait("the answer to be sent again", |ui| answers(ui).len() == 2 && !ui.visible("skip"));
+    assert_eq!(answers(&ui).pop().unwrap().1, reply);
     assert!(!ui.visible("questions"));
 }
 

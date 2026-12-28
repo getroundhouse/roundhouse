@@ -5,39 +5,35 @@ use std::sync::Arc;
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
-use protocol::model::{
-    AgentKind, FollowEnd, Linking, ModelName, RepoOrigin, Repository, Rev, Session, StartedBy, WorkspaceStatus,
-};
-use protocol::prompt::PromptFrom;
-use protocol::worker::{StartWorkspace, StopFollow};
+use protocol::model::{AgentKind, FollowEnd, Linking, ModelName, RepoOrigin, Repository, Rev, Session, StartedBy};
+use protocol::prompt::{ModelSelection, PromptFrom};
+use protocol::worker::StopFollow;
 
-use super::starting::{asking, given_a_prompt, prompts, start, started_one, takes, told, workspaces};
+use super::starting::{asking, given_a_prompt, prompts, sonnet, start, start_on, started_one, takes, told, workspaces};
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::hub::tests::described;
+use crate::hub::workspaces::StartWorkspace;
 
-/// The workspace is answered as it's being made, started by the asking chat's call, which the person did nothing in
-/// yet. Its chat runs what the agent asked for, and its agent is given the prompt as the asking chat wrote it. The
-/// asking chat is told once that agent has it.
 #[tokio::test]
 async fn an_agents_start_is_answered_at_once_and_its_chat_given_the_prompt_once_setup_has_ended() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
     let plainly = asking("Make the build faster", "toolu_1");
-    let planning = StartWorkspace { effort: Some(Effort::Low), mode: Some(ModeChoice::Plan), ..plainly };
+    let planning = StartWorkspace { mode: Some(ModeChoice::Plan), ..plainly };
 
-    let answer = start(&hub, &chat, planning).await.unwrap();
+    let answer = start_on(&hub, &chat, planning, sonnet(Effort::Low)).await.unwrap();
     let id = started_one(&answer);
     let (started, prompts_given) = given_a_prompt(&hub, &asked, &id).await;
     takes(&hub, &asked, &started.id, prompts_given[0]).await;
     let news = told(&hub, &asked, &chat.id).await;
 
     let by_the_call = StartedBy::Session { session_id: chat.id.clone(), call: Some("toolu_1".into()) };
-    let workspace = answer.workspace.clone().expect("the workspace as it's being made");
-    assert_eq!((workspace.status, &workspace.started_by), (WorkspaceStatus::Creating, &by_the_call));
+    let workspace = hub.workspace(&id).await.unwrap();
+    assert_eq!(workspace.started_by, by_the_call);
     assert_eq!(workspace.user_active_at_ms, None, "the person did nothing in it yet");
-    assert_eq!(answer.follow.ended, None);
+    assert_eq!(answer.ended, None);
     let plan = described().plan_mode().unwrap();
     assert_eq!(
         (started.agent, &started.model, &started.effort, started.mode),
@@ -48,10 +44,10 @@ async fn an_agents_start_is_answered_at_once_and_its_chat_given_the_prompt_once_
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
     let said = format!(
         "roundhouse://chat/{} in roundhouse://workspace/{id} has your prompt, which ended follow {}.",
-        started.id, answer.follow.id
+        started.id, answer.id
     );
     assert_eq!(news, [said]);
-    assert_eq!(hub.store.follow(&answer.follow.id).unwrap().ended.map(|ended| ended.how), Some(FollowEnd::PromptTaken));
+    assert_eq!(hub.store.follow(&answer.id).unwrap().ended.map(|ended| ended.how), Some(FollowEnd::PromptTaken));
 }
 
 /// Each in words the agent can act on, with no workspace or follow recorded for any.
@@ -65,16 +61,8 @@ async fn a_start_that_cant_go_is_refused_and_records_nothing() {
     let refusals = [
         (asked(|asked| StartWorkspace { prompt: " ".into(), ..asked }), "a prompt can't be empty"),
         (
-            asked(|asked| StartWorkspace { agent: Some(AgentKind::Codex), ..asked }),
-            "this hub doesn't run codex. It runs claude.",
-        ),
-        (
-            asked(|asked| StartWorkspace { model: Some(ModelName::named("gpt-9")), ..asked }),
-            "claude doesn't offer gpt-9 in this project. It offers sonnet. Leave model out for sonnet.",
-        ),
-        (
-            asked(|asked| StartWorkspace { effort: Some(Effort::Max), ..asked }),
-            "sonnet doesn't take the effort max. It takes low, medium and high. Leave effort out for high.",
+            asked(|asked| StartWorkspace { mode: Some(ModeChoice::Unknown), ..asked }),
+            "The selected agent doesn't offer this mode.",
         ),
         (
             asked(|asked| StartWorkspace { repository: Some("webb".into()), ..asked }),
@@ -88,6 +76,19 @@ async fn a_start_that_cant_go_is_refused_and_records_nothing() {
 
     for (asked, said) in refusals {
         assert_eq!(start(&hub, &chat, asked).await.unwrap_err(), said);
+    }
+    let not_here = "This selection isn't available here. Copy a selection_id from get_model_catalog.";
+    let selections = [
+        (
+            ModelSelection { agent: AgentKind::Codex, ..sonnet(Effort::High) },
+            "This agent's catalog is unavailable here. Check get_model_catalog.",
+        ),
+        (ModelSelection { model: ModelName::named("gpt-9"), ..sonnet(Effort::High) }, not_here),
+        (sonnet(Effort::Max), not_here),
+    ];
+    for (on, said) in selections {
+        let asked = asking("Make the build faster", "toolu_1");
+        assert_eq!(start_on(&hub, &chat, asked, on).await.unwrap_err(), said);
     }
 
     assert_eq!(workspaces(&hub), before);
@@ -139,10 +140,10 @@ async fn a_start_in_a_project_of_several_repositories_is_made_from_the_one_it_na
 
     assert_eq!(unnamed, "this project has 2 repositories, so name one as repository: web or api.");
     assert_eq!(workspaces(&hub), before + 1);
-    let workspace = answer.workspace.unwrap();
+    let workspace = hub.workspace(&started_one(&answer)).await.unwrap();
     assert_eq!(workspace.project_id.as_str(), "site");
     assert_eq!(workspace.repository_id, Some("api".into()));
-    assert_eq!(answer.follow.workspace_id, remote.workspace_id);
+    assert_eq!(answer.workspace_id, remote.workspace_id);
 }
 
 /// As a worker asks again whatever its hub didn't answer, before and after the start's follow has ended, and whatever
@@ -156,15 +157,15 @@ async fn a_start_asked_again_with_its_key_starts_one_workspace_and_answers_with_
 
     let first = start(&hub, &chat, asking("Make the build faster", "toolu_1")).await.unwrap();
     let again = start(&hub, &chat, asking("Make the build faster", "toolu_1")).await.unwrap();
-    let not_run = StartWorkspace { agent: Some(AgentKind::Codex), ..asking("Make the build faster", "toolu_1") };
-    let refused_now = start(&hub, &chat, not_run).await.unwrap();
-    hub.stop_follow(&chat.id, StopFollow { follow: first.follow.id.clone() }).await.unwrap();
+    let not_run = ModelSelection { agent: AgentKind::Codex, ..sonnet(Effort::High) };
+    let refused_now = start_on(&hub, &chat, asking("Make the build faster", "toolu_1"), not_run).await.unwrap();
+    hub.stop_follow(&chat.id, StopFollow { follow: first.id.clone() }).await.unwrap();
     let ended = start(&hub, &chat, asking("Make the build faster", "toolu_1")).await.unwrap();
 
     assert_eq!(workspaces(&hub), before + 1);
-    assert_eq!((&again.follow.id, again.follow.ended), (&first.follow.id, None));
+    assert_eq!((&again.id, again.ended), (&first.id, None));
     assert_eq!(started_one(&again), started_one(&first));
-    assert_eq!(refused_now.follow.id, first.follow.id, "answered before anything is checked");
-    assert_eq!(ended.follow.id, first.follow.id);
-    assert_eq!(ended.follow.ended.map(|ended| ended.how), Some(FollowEnd::Cancelled));
+    assert_eq!(refused_now.id, first.id, "answered before anything is checked");
+    assert_eq!(ended.id, first.id);
+    assert_eq!(ended.ended.map(|ended| ended.how), Some(FollowEnd::Cancelled));
 }

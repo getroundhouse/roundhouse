@@ -46,7 +46,6 @@ pub(super) fn receipt(mut schema: Value) -> Value {
     fields["follow_ended"] = json!({"type":"boolean"});
     fields["end_reason"] = text();
     fields["ended_at"] = timestamp();
-    fields["instruction"] = text();
     schema["if"] = json!({"properties":{"follow_ended":{"const":true}}});
     schema["then"] = json!({"required":["end_reason","ended_at"]});
     schema

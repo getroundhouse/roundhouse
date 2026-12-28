@@ -91,22 +91,17 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
     .await
     .unwrap();
 
-    let v7 = worker.dial_v7().await.expect("the shipped listener negotiates Worker 7");
-    v7.close(0u32.into(), b"done");
-    let connection = worker.dial().await.unwrap();
-    let (mut send, mut recv) = connection.open_bi().await.unwrap();
-    write_frame(&mut send, &Admission { secret: ticket.secret }).await.unwrap();
-    let admitted: Outcome<Admitted> = timeout(WITHIN, read_frame(&mut recv)).await.unwrap().unwrap();
-    assert!(matches!(admitted, Outcome::Response(_)));
-    let id = InstanceId::from("w");
-    let arrived = hub.incoming.workers().take(&id, WITHIN).await.unwrap();
-    assert_eq!(arrived.instance_id, id);
+    let admitting = tokio::spawn(endpoints.admit_workers_v7(hub.clone()).unwrap());
+    let (seven, _wire) = timeout(WITHIN, worker.dial_admitted_v7(&ticket.secret)).await.unwrap().unwrap();
+    let link = hub.take_worker_v7(&seven, WITHIN).await.expect("the shipped listener admits Worker 7");
+    assert_eq!(link.instance(), &InstanceId::from("w"));
     assert_eq!(hub.clients.load(Ordering::Relaxed), 0);
 
     let serving = endpoints.serve_clients(hub.clone()).unwrap();
     let answer: HubFrame = timeout(WITHIN, read_frame(&mut waiting.recv)).await.unwrap().unwrap();
     assert!(matches!(answer, HubFrame::Reply { id: 1, outcome: ReplyOutcome::Response(ClientResponse::Hello(_)) }));
     serving.abort();
+    admitting.abort();
     endpoints.close().await;
 }
 

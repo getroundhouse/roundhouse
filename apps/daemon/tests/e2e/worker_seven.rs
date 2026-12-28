@@ -17,7 +17,7 @@ use test_hub::TestHub;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-use worker::{ComputerHelper, HubLinkV7, TestToolsV7, Timers, WorkerToolsV7};
+use worker::{ComputerHelper, Config, HubLinkV7, TestToolsV7, Timers, WorkerToolsV7};
 use worker_endpoint::{DialError, WorkerEndpoint};
 
 pub(super) const WITHIN: Duration = waiting::LIMIT;
@@ -75,7 +75,9 @@ async fn start_with(
 ) -> Running {
     let endpoint = Arc::new(endpoint(&given).await);
     let worker = endpoint.clone();
-    let (owner, tools) = WorkerToolsV7::for_test(build, ComputerHelper(helper), machine, dir.join("helpers"));
+    let config = Config { build, computer_helper: ComputerHelper(helper), ..Config::for_test(dir, machine) };
+    let owner = WorkerToolsV7::new(config);
+    let tools = owner.tools_for_test();
     let connected = owner.subscribe();
     let claim = worker::claim_instance(&dir.join("state")).unwrap();
     let task = tokio::spawn(async move {
@@ -114,8 +116,8 @@ fn a_live_run_needs_fresh_permission_and_only_an_explicit_stop_ends_the_worker()
         let caller = timeout(WITHIN, next(&mut worker.connected)).await.unwrap();
         assert_eq!(first.instance(), &instance);
         assert_eq!(caller.computer_permission(chat.clone(), run).await, Ok(Permission::ChatUnavailable));
-        hub.seed_worker_v7_run(&chat, &first, run).await.unwrap();
-        hub.seed_worker_v7_run(&unrelated, &first, run).await.unwrap();
+        test.runs_over(&first, &chat, run).await;
+        test.runs_over(&first, &unrelated, run).await;
         (worker, listener, first, caller)
     });
     let client = test.connect("test").unwrap();
@@ -134,20 +136,18 @@ fn a_live_run_needs_fresh_permission_and_only_an_explicit_stop_ends_the_worker()
         // Keep the original run through a delay before the first poll sends this request.
         let delayed = caller.computer_permission(chat.clone(), run);
         let newer = RunId::new(42);
-        hub.seed_worker_v7_run(&chat, &first, newer).await.unwrap();
+        test.runs_over(&first, &chat, newer).await;
         assert_eq!(delayed.await, Ok(Permission::ChatUnavailable));
-        assert_eq!(caller.computer_permission(chat.clone(), newer).await, Ok(Permission::Allowed));
-
-        // The close has committed, but the live session has not heard yet.
-        hub.store().set_session_closed(&chat, Some(1)).unwrap();
-        assert_eq!(caller.computer_permission(chat.clone(), newer).await, Ok(Permission::ChatUnavailable));
-        hub.store().set_session_closed(&chat, None).unwrap();
         assert_eq!(caller.computer_permission(chat.clone(), newer).await, Ok(Permission::Allowed));
 
         drop(first);
         let again = timeout(WITHIN, accept(hub, &listener)).await.unwrap().unwrap();
         let current = timeout(WITHIN, next(&mut worker.connected)).await.unwrap();
         assert_eq!(caller.computer_permission(chat.clone(), newer).await, Err(rrpc::Error::Disconnected));
+        assert_eq!(current.computer_permission(chat.clone(), newer).await, Ok(Permission::ChatUnavailable));
+        let open = test.runs_over(&again, &chat, newer).await;
+        assert_eq!(current.computer_permission(chat.clone(), newer).await, Ok(Permission::Allowed));
+        open.close().await.unwrap();
         assert_eq!(current.computer_permission(chat, newer).await, Ok(Permission::ChatUnavailable));
         assert_eq!(again.build().await.unwrap(), BUILD.version());
         assert_eq!(again.shutdown().await, Ok(StopOutcome::Stopping));
@@ -324,4 +324,30 @@ fn a_disconnect_before_admission_recovers_only_the_same_key_and_a_new_worker_dis
         drop(replacing);
         listener.close().await;
     });
+}
+
+/// On a separate thread, which is left if the hub never returns, so that fails the test rather than hanging it.
+#[test]
+fn a_worker_that_dials_again_before_its_link_is_taken_doesnt_hold_up_the_hub() {
+    let (took, taken) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let dir = tempfile::tempdir().unwrap();
+        let test = TestHub::new();
+        let workspace = test.workspace(&test.project("project"), "birch");
+        let instance = test.workspace_record(&workspace).instance_id;
+        let hub = test.hub();
+        within(async {
+            let listener = listen(dir.path()).await;
+            let given = ticket(hub, &listener, &instance).await;
+            let worker = endpoint(&given).await;
+            for _ in 0..2 {
+                let (link, dialed) = tokio::join!(accept(hub, &listener), worker.dial_admitted_v7(&given.secret));
+                assert_eq!(dialed.unwrap().0, instance);
+                hub.accept_worker_v7(link.unwrap());
+            }
+            listener.close().await;
+        });
+        took.send(()).unwrap();
+    });
+    taken.recv_timeout(2 * WITHIN).expect("the hub to take the newer link");
 }

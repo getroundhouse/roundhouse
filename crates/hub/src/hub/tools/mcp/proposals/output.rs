@@ -22,6 +22,7 @@ pub(super) fn detail() -> Value {
     fields["note"] = text();
     fields["why"] = text();
     fields["answers"] = answers();
+    fields["undelivered_reply"] = previous();
     fields["replied_by"] = link("chat");
     schema["required"] = json!(["proposal", "revision", "newest_revision", "title", "context", "questions", "status"]);
     schema

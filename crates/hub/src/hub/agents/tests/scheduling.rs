@@ -279,7 +279,7 @@ impl providers::Provider for BlockingCreateProvider {
         &self,
         _instance_id: &protocol::model::InstanceId,
         _workers: &providers::WorkerBuilds,
-        _ticket: Option<&protocol::dialing::WorkerTicket>,
+        _ticket: &protocol::dialing::WorkerTicket,
     ) -> Result<(), providers::ProviderError> {
         self.events.lock().push("start");
         Ok(())

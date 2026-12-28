@@ -1,248 +1,146 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId, SetupStatus, Workspace};
-use protocol::prompt::Prompt;
-use protocol::worker::{SetupDone, WorkerRequest, WorkerResponse};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{SetupAttempt, SetupStatus, Workspace, WorkspaceId};
+use protocol::worker::setup::{SetupOutcome, SetupWorkspace};
+use protocol::worker::{RemoveWorkspace, RestoreWorkspace};
+use test_worker::WorkerAnswer;
 use tokio::sync::oneshot;
 
 use crate::hub::Hub;
-use crate::hub::setup::SetupGate;
-use crate::hub::stand_in_workers::{
-    Asked, a_chat, a_turn, answering_first, answering_first_in_time, hub_with_stand_in_workers,
-};
-use crate::worker_link::Answer;
+use crate::hub::stand_in_workers::{Asked, hub_with_stand_in_workers};
 
-/// Holds the next `SetupWorkspace` call until the caller resolves the returned sender, without blocking later calls
-/// (such as `TitleFor`) on the same stand-in worker.
-async fn setup_held(
-    hub: &Arc<Hub>,
-    asked: &Arc<Asked>,
-    workspace: &Workspace,
-) -> oneshot::Sender<Result<WorkerResponse, ApiError>> {
-    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+type Script = oneshot::Sender<Result<SetupOutcome, ApiError>>;
+
+/// Its next setup script runs until the sender says how it ended, or it's skipped.
+async fn setting_up(hub: &Arc<Hub>, asked: &Asked) -> (Script, WorkspaceId, SetupAttempt) {
+    let id = WorkspaceId::from("w");
     let (end, ended) = oneshot::channel();
     let ended = Mutex::new(Some(ended));
-    answering_first_in_time(hub, &workspace.id, asked, move |request| {
-        let WorkerRequest::SetupWorkspace(_) = request else { return None };
-        Some(Answer::Later(ended.lock().take()?))
-    });
-    hub.workspace_rerun_setup(workspace.id.clone()).await.unwrap();
-    let setups = || asked.requests(|request| matches!(request, WorkerRequest::SetupWorkspace(_)).then_some(())).len();
-    waiting::task::wait("the stand-in to take the setup", || setups() == 2).await;
-    answering_first(hub, &workspace.id, asked, |_| None);
-    end
+    asked.worker(&id).on(move |_: &SetupWorkspace| Some(WorkerAnswer::Later(ended.lock().take()?)));
+    let before = asked.requests::<SetupWorkspace>().len();
+    hub.workspace_rerun_setup(id.clone()).await.unwrap();
+    waiting::task::wait("the script to run", || asked.requests::<SetupWorkspace>().len() > before).await;
+    let attempt = hub.workspace_lifecycle(&id).await.unwrap().view().borrow().setup_attempt();
+    (end, id, attempt.expect("the attempt under way"))
 }
 
-fn log(hub: &Hub, chat: &SessionId) -> Vec<EventBody> {
-    let events = hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap();
-    events.into_iter().map(|event| event.body).collect()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has_finished() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
-    let end = setup_held(&hub, &asked, &workspace).await;
-
-    let prompting = hub.session_prompt(chat.id.clone(), None, Prompt::new("go"), None);
-    let (seq, _) = waiting::task::for_signal("the prompt waited for setup", prompting).await.unwrap();
-    let recorded = log(&hub, &chat.id);
-    waiting::task::wait("the prompt's delivery never reached setup", || {
-        hub.setup_gate_waiters(&workspace.id) == 1 || !asked.launches(&chat.id).is_empty()
-    })
-    .await;
-    let launched = !asked.launches(&chat.id).is_empty();
-    let setup_meanwhile = hub.store.get_workspace(&workspace.id).unwrap().setup;
-    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
-    let given = || asked.prompts_given(&chat.id).contains(&seq);
-    waiting::task::wait("the prompt to be given once setup had finished", given).await;
-
-    assert_eq!(seq, Seq::new(1));
-    assert!(matches!(recorded.as_slice(), [EventBody::UserPrompt { .. }]), "recorded at once: {recorded:?}");
-    assert_eq!(setup_meanwhile, SetupStatus::Running);
-    assert!(!launched, "an agent was launched before setup had finished");
-}
-
-/// The app won't replace a hub that says this, since restarting would cut the script off.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, _) = a_chat(&hub).await;
-    let end = setup_held(&hub, &asked, &workspace).await;
-
-    let running = hub.status().running_setups;
-    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
-
-    assert_eq!(running, 1, "reported while it runs");
-    waiting::task::wait("the hub to stop reporting it", || hub.status().running_setups == 0).await;
-}
-
-/// Nothing is asked of a worker for the prompt, but its title, which every first prompt asks for.
-#[tokio::test(flavor = "multi_thread")]
-async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() {
-    let mut failed = Vec::new();
-    for worker_went in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_with_stand_in_workers(dir.path());
-        let (workspace, chat) = a_chat(&hub).await;
-        let end = setup_held(&hub, &asked, &workspace).await;
-        let kept_for = crate::attachment_files::FileFor::Session(chat.id.clone());
-        let data = protocol::attachment::AttachmentBytes::new(b"error at line 42".to_vec());
-        let text = protocol::attachment::MediaType::Text;
-        let added = hub.file_add(kept_for, "a1".into(), "build.log".into(), text, data, crate::store::AddedBy::Client);
-        let file = added.await.unwrap();
-        let prompt = Prompt::carrying("go", vec![file.id]);
-        let (seq, _) = hub.session_prompt(chat.id.clone(), None, prompt, None).await.unwrap();
-        // A chat's first prompt has the hub ask the workspace's worker for a title, on another task, which starts
-        // a worker if the workspace has none, as it would for any title, so it's asked before the worker goes.
-        let titled =
-            || !asked.requests(|request| matches!(request, WorkerRequest::TitleFor(_)).then_some(())).is_empty();
-        waiting::task::wait("the title to be asked for", titled).await;
-
-        waiting::task::for_signal("closing waited", hub.session_close(chat.id.clone())).await.unwrap();
-        let starts_before = asked.workers_started();
-        if worker_went {
-            hub.workers.lock().remove(&workspace.id);
-        }
-        end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
-
-        let dropped = || log(&hub, &chat.id).contains(&EventBody::PromptDropped { prompt: seq });
-        let launched = || !asked.launches(&chat.id).is_empty();
-        waiting::task::wait("the prompt to be dropped, or given", || dropped() || launched()).await;
-        let written = asked.requests(|request| matches!(request, WorkerRequest::AttachmentWrite(_)).then_some(()));
-        let too_late = hub.session_prompt(chat.id.clone(), None, Prompt::new("too late"), None).await;
-        let case = if worker_went { "with its worker gone" } else { "with its worker there" };
-        let wrong = [
-            (launched(), "an agent was launched for a closed chat"),
-            (!dropped(), "the prompt wasn't dropped"),
-            (!written.is_empty(), "the file a closed chat's prompt carried was put in its worktree"),
-            (asked.workers_started() > starts_before, "a worker was started for a closed chat's prompt"),
-            (too_late.map_err(|e| e.code).err() != Some(ErrorCode::Conflict), "a later prompt was taken"),
-        ];
-        failed.extend(wrong.into_iter().filter(|(wrong, _)| *wrong).map(|(_, what)| format!("{case}: {what}")));
-    }
-    assert!(failed.is_empty(), "{failed:#?}");
-}
-
-/// Closing the chat withdrew the prompt, which is still waiting on setup as the chat is opened again.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_prompt_waiting_on_setup_as_its_chat_closes_stays_withdrawn_once_the_chat_is_opened_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
-    let end = setup_held(&hub, &asked, &workspace).await;
-    let (first, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("go"), None).await.unwrap();
-
-    waiting::task::for_signal("closing waited", hub.session_close(chat.id.clone())).await.unwrap();
-    hub.session_reopen(chat.id.clone()).await.unwrap();
-    let (later, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("and this"), None).await.unwrap();
-    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
-    let given = || asked.prompts_given(&chat.id).contains(&later);
-    waiting::task::wait("the prompt sent since to be given", given).await;
-
-    assert_eq!(asked.prompts_given(&chat.id), [later]);
-    let dropped = |body: &&EventBody| matches!(body, EventBody::PromptDropped { .. });
-    assert_eq!(
-        log(&hub, &chat.id).iter().filter(dropped).collect::<Vec<_>>(),
-        [&EventBody::PromptDropped { prompt: first }]
-    );
-    assert_eq!(asked.launches(&chat.id).len(), 1);
+async fn once_set_up(hub: &Arc<Hub>, id: &WorkspaceId) -> Workspace {
+    hub.setups_finished().await;
+    hub.workspace(id).await.unwrap()
 }
 
 #[tokio::test]
-async fn a_failed_setup_is_recorded_with_its_code_and_a_chat_is_warned_once() {
+async fn setup_is_refused_while_it_runs_and_can_run_again_once_it_has_failed() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
-    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
-    answering_first(&hub, &workspace.id, &asked, |request| {
-        let WorkerRequest::SetupWorkspace(_) = request else { return None };
-        Some(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(7) })))
-    });
+    let (end, id, _) = setting_up(&hub, &asked).await;
 
-    hub.workspace_rerun_setup(workspace.id.clone()).await.unwrap();
-    waiting::task::wait("setup to fail", || hub.setup_gates.lock().is_empty()).await;
-    a_turn(&hub, &asked, &chat.id, Prompt::new("one"), None).await;
-    a_turn(&hub, &asked, &chat.id, Prompt::new("two"), None).await;
+    let refused = hub.workspace_rerun_setup(id.clone()).await.map_err(|e| e.code);
+    end.send(Ok(SetupOutcome::Exited(7))).unwrap();
+    let failed = once_set_up(&hub, &id).await;
+    hub.workspace_rerun_setup(id.clone()).await.unwrap();
 
-    assert_eq!(hub.store.get_workspace(&workspace.id).unwrap().setup, SetupStatus::Failed { code: Some(7) });
-    let warned = |body: &&EventBody| matches!(body, EventBody::Notice { message, .. } if message.contains("setup"));
-    assert_eq!(log(&hub, &chat.id).iter().filter(warned).count(), 1);
-    assert_eq!(asked.prompts_given(&chat.id).len(), 2, "both prompts reached the agent");
+    assert_eq!(refused.err(), Some(ErrorCode::Conflict));
+    assert_eq!(failed.setup, SetupStatus::Failed { code: Some(7) });
+    assert_eq!(once_set_up(&hub, &id).await.setup, SetupStatus::Succeeded);
+}
+
+#[tokio::test]
+async fn skipping_setup_stops_its_script() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_script, id, shown) = setting_up(&hub, &asked).await;
+
+    hub.skip_setup(&id, shown).await.unwrap();
+
+    assert_eq!(once_set_up(&hub, &id).await.setup, SetupStatus::Failed { code: None });
+    assert_eq!(asked.requests::<SetupWorkspace>().len(), 1);
+}
+
+/// Its script may still be running, so nothing that waits for it can go ahead yet.
+#[tokio::test]
+async fn setup_skipped_while_its_worker_is_out_of_reach_ends_only_once_the_worker_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_script, id, shown) = setting_up(&hub, &asked).await;
+    let worker = asked.worker(&id);
+    worker.hang_up();
+    waiting::task::wait("the connection to end", || hub.running_worker(&id).is_none()).await;
+    tokio::time::pause();
+
+    hub.skip_setup(&id, shown).await.unwrap();
+    tokio::time::advance(Duration::from_mins(1)).await;
+    let meanwhile = hub.workspace(&id).await.unwrap().setup;
+    worker.dial_again().await;
+
+    assert_eq!(meanwhile, SetupStatus::Running);
+    assert_eq!(once_set_up(&hub, &id).await.setup, SetupStatus::Failed { code: None });
+    assert_eq!(asked.requests::<SetupWorkspace>().len(), 1);
+}
+
+#[tokio::test]
+async fn a_restart_goes_only_once_a_setup_script_has_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (end, id, _) = setting_up(&hub, &asked).await;
+
+    hub.request_restart();
+    tokio::select! {
+        biased;
+        () = hub.shutdown.notified() => panic!("it went while the script ran"),
+        () = waiting::task::wait("the restart to wait", || hub.restart_waits.load(Ordering::SeqCst) > 0) => {}
+    }
+    end.send(Ok(SetupOutcome::Exited(0))).unwrap();
+
+    waiting::task::for_signal("the hub to go", hub.shutdown.notified()).await;
+    assert!(hub.restarting());
+    assert_eq!(hub.workspace(&id).await.unwrap().setup, SetupStatus::Succeeded);
+}
+
+#[tokio::test]
+async fn a_restart_leaves_a_setup_whose_worker_is_out_of_reach_to_the_next_hub() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_script, id, _) = setting_up(&hub, &asked).await;
+    asked.worker(&id).hang_up();
+    waiting::task::wait("the worker to be out of reach", || hub.is_disconnected(&id)).await;
+
+    hub.request_restart();
+
+    waiting::task::for_signal("the hub to go", hub.shutdown.notified()).await;
+    assert_eq!(hub.workspace(&id).await.unwrap().setup, SetupStatus::Running);
+}
+
+#[tokio::test]
+async fn skipping_a_setup_that_has_ended_leaves_the_next_one_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (first, id, shown) = setting_up(&hub, &asked).await;
+    first.send(Ok(SetupOutcome::Exited(1))).unwrap();
+    hub.setups_finished().await;
+    let (next, ..) = setting_up(&hub, &asked).await;
+
+    hub.skip_setup(&id, shown).await.unwrap();
+    next.send(Ok(SetupOutcome::Exited(0))).unwrap();
+
+    assert_eq!(once_set_up(&hub, &id).await.setup, SetupStatus::Succeeded);
 }
 
 #[tokio::test]
 async fn restoring_runs_setup_again_once_the_worktree_is_back() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, _) = a_chat(&hub).await;
-    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    let made = hub.workspace_create("r".into(), None, None, None).await.unwrap();
+    hub.setups_finished().await;
 
-    hub.workspace_archive(workspace.id.clone(), false).await.unwrap();
-    // Archiving closed its worker, and a stand-in has no command to start another by, so one takes its place.
-    answering_first(&hub, &workspace.id, &asked, |_| None);
-    hub.workspace_restore(workspace.id.clone()).await.unwrap();
-    waiting::task::wait("setup to run again", || hub.setup_gates.lock().is_empty()).await;
+    hub.workspace_archive(made.id.clone(), false).await.unwrap();
+    assert_eq!((asked.requests::<RemoveWorkspace>().len(), asked.requests::<SetupWorkspace>().len()), (1, 1));
+    hub.workspace_restore(made.id.clone()).await.unwrap();
 
-    let moves = asked.requests(|request| {
-        let named = [
-            (matches!(request, WorkerRequest::SetupWorkspace(_)), "setup"),
-            (matches!(request, WorkerRequest::RemoveWorkspace(_)), "remove"),
-            (matches!(request, WorkerRequest::RestoreWorkspace(_)), "restore"),
-        ];
-        named.into_iter().find_map(|(asked, name)| asked.then_some(name))
-    });
-    assert_eq!(moves, ["setup", "remove", "restore", "setup"]);
-    assert_eq!(hub.store.get_workspace(&workspace.id).unwrap().setup, SetupStatus::Succeeded);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording_but_refuses_while_running() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, _) = a_chat(&hub).await;
-    let end = setup_held(&hub, &asked, &workspace).await;
-    let mut feed = hub.subscribe_feed();
-
-    let while_running = hub.workspace_rerun_setup(workspace.id.clone()).await;
-    assert_eq!(while_running.err().map(|e| e.code), Some(ErrorCode::Conflict), "refused while running");
-
-    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(7) }))).unwrap();
-    waiting::task::for_signal("setup failure notice", async {
-        loop {
-            if let Ok(notice) = feed.recv().await
-                && let HubNotice::Workspace(w) = notice.as_ref()
-                && w.id == workspace.id
-                && matches!(w.setup, SetupStatus::Failed { code: Some(7) })
-            {
-                break;
-            }
-        }
-    })
-    .await;
-    assert!(hub.setup_gates.lock().is_empty(), "gate released before announcing completion");
-    hub.workspace_rerun_setup(workspace.id.clone()).await.expect("rerun right after notice succeeds");
-    waiting::task::wait("the rerun to finish", || hub.setup_gates.lock().is_empty()).await;
-
-    let (finishing, done) = SetupGate::finishing();
-    hub.setup_gates.lock().insert(workspace.id.clone(), finishing);
-    let rerun = tokio::spawn({
-        let (hub, id) = (Arc::clone(&hub), workspace.id.clone());
-        async move { hub.workspace_rerun_setup(id).await }
-    });
-    waiting::task::wait("rerun to wait on the finishing gate", || {
-        hub.setup_gate_waiters(&workspace.id) == 1 || rerun.is_finished()
-    })
-    .await;
-    assert!(!rerun.is_finished(), "rerun didn't wait for recording");
-    hub.setup_gates.lock().remove(&workspace.id);
-    done.send_replace(true);
-    let restarted = waiting::task::for_signal("waited for recording", rerun).await.unwrap();
-    assert_eq!(restarted.unwrap().setup, SetupStatus::Running);
-    waiting::task::wait("setup after finishing gate", || hub.setup_gates.lock().is_empty()).await;
+    assert_eq!(once_set_up(&hub, &made.id).await.setup, SetupStatus::Succeeded);
+    assert_eq!((asked.requests::<RestoreWorkspace>().len(), asked.requests::<SetupWorkspace>().len()), (1, 2));
 }

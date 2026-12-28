@@ -10,6 +10,7 @@ use protocol::model::{NamedAnswer, PromptFrom, Response, Seq, SessionId};
 use rusqlite::{Connection, params};
 
 use crate::store::proposals::answered_revision;
+use crate::store::scheduling::ONLY_IF_TAKEN;
 use crate::store::{Columns, StoreError, columns, required_json_at, seq_column, seq_of};
 
 const HISTORY_BYTES: usize = 64 * 1024;
@@ -27,7 +28,7 @@ pub(super) struct Conversation {
 impl Conversation {
     pub(super) fn read(conn: &Connection, id: &SessionId, through: Seq) -> Result<Self, StoreError> {
         // A prompt can wait across a turn boundary. Use its delivery position even when the cutoff
-        // precedes delivery. Only older chats have prompts with neither a settlement nor a queue entry.
+        // precedes delivery.
         let mut query = conn.prepare_cached(&format!(
             "SELECT {} FROM (
                SELECT step.seq AS seq, p.body AS body FROM events step
@@ -41,7 +42,7 @@ impl Conversation {
                AND kind = 'user_prompt' AND seq NOT IN (
                  SELECT json_extract(body,'$.prompt') FROM events WHERE session_id = ?1
                  AND kind IN ('prompt_taken','prompt_dropped') AND json_extract(body,'$.prompt') IS NOT NULL
-                 UNION ALL SELECT value FROM chats, json_each(chats.untaken) WHERE chats.id = ?1)
+                 UNION ALL {ONLY_IF_TAKEN})
                UNION ALL
                SELECT seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
                AND kind = 'turn_ended'

@@ -1,6 +1,4 @@
-//! What a follow told through its chat's queue tells, as the prompt it's told in carries it, so a client draws it from
-//! what happened then rather than from the follow's record, which changes after. The words for each are here, as the
-//! hub tells the agent and the worker's tools answer it.
+//! The prompt carries the event so clients can show what happened even after the follow changes.
 
 use serde::{Deserialize, Serialize};
 
@@ -103,7 +101,7 @@ pub enum FollowNews {
         #[n(1)]
         pull_requests: Vec<PullRequestNumber>,
     },
-    /// The person ended it, with Stop on its line. `workspace` is the one a follow of a start followed.
+    /// The person stopped one follow. For a workspace start, `workspace` names the workspace.
     #[n(14)]
     StoppedByPerson {
         #[serde(default)]
@@ -251,35 +249,33 @@ impl FollowNews {
         }
     }
 
-    /// What `follow`'s end tells, so an end is told as it's kept. None while it's open, and for an end its agent asked
-    /// for, which it knows, or one only a follow told by its task comes to. None for a kind this build doesn't know. A
-    /// start's end tells only the person's Stop this way, since its other ends say more than the follow keeps, so
-    /// each is told where it happens.
+    /// The news the follow's record can supply. A workspace start supplies its own details unless the person
+    /// stopped following it. Cancelling the chat or an agent ending its own follow sends no news.
     pub fn of_end(follow: &Follow) -> Option<FollowNews> {
+        let how = follow.ended?.how;
         let followed = match &follow.of {
             FollowOf::PullRequests(followed) => followed,
-            FollowOf::Start { workspace } => {
-                let workspace = Some(workspace.clone());
-                return (follow.ended?.how == FollowEnd::CalledOffByPerson)
-                    .then(|| FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace });
-            }
             FollowOf::Chat { session } => {
-                let event = crate::model::ChatNews::of_end(follow.ended?.how)?;
+                let event = crate::model::ChatNews::of_end(how)?;
                 return Some(Self::Chat { session: session.clone(), event: Box::new(event) });
+            }
+            FollowOf::Start { workspace } => {
+                return (how == FollowEnd::CalledOffByPerson)
+                    .then(|| Self::StoppedByPerson { pull_requests: Vec::new(), workspace: Some(workspace.clone()) });
             }
             FollowOf::Unknown => return None,
         };
         let pull_requests = followed.followed();
         let affected =
             (followed.watch.as_ref()).and_then(|watch| watch.affected.first()).or(pull_requests.first()).copied();
-        match follow.ended?.how {
+        match how {
             FollowEnd::Merged | FollowEnd::ChecksPassed => {
                 Some(FollowNews::Reached { until: followed.until, pull_requests })
             }
             FollowEnd::Closed => affected.map(|pull_request| FollowNews::Closed { pull_request }),
             FollowEnd::NoPullRequest => affected.map(|pull_request| FollowNews::Gone { pull_request }),
             FollowEnd::TimedOut => Some(FollowNews::TimedOut { pull_requests }),
-            FollowEnd::CalledOffByPerson => Some(FollowNews::StoppedByPerson { pull_requests, workspace: None }),
+            FollowEnd::CalledOffByPerson => Some(Self::StoppedByPerson { pull_requests, workspace: None }),
             FollowEnd::Conflicts
             | FollowEnd::ChecksFailed
             | FollowEnd::ChangesRequested

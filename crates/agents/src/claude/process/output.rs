@@ -4,16 +4,17 @@ use std::sync::atomic::Ordering;
 use protocol::capability::Report;
 use protocol::capability::output::TodoList;
 use protocol::event::{ApprovalChange, EventBody};
-use protocol::model::CacheRequest;
+use protocol::model::ToolUseId;
 use serde_json::json;
 use tokio::sync::mpsc;
 use tracing::warn;
 
-use super::{Shared, context, plan, usage, write_line};
+use super::lifecycle::{self, Answering};
+use super::{Shared, context, execution, plan, usage, write_line};
 use crate::AgentOutput;
 use crate::claude::approvals::Waiting;
 use crate::claude::login_check::Output;
-use crate::claude::normalize::{Normalized, Normalizer, Parsed, PromptProgress};
+use crate::claude::normalize::{Normalized, Normalizer, Parsed};
 use crate::claude::tool_servers;
 
 pub(super) async fn read_stdout(
@@ -45,11 +46,8 @@ pub(super) async fn read_stdout(
                 continue;
             }
             Parsed::ControlReply { request_id, answer } => {
-                if !deliver_servers(&shared, &output, &request_id, &answer).await {
+                if !control_answered(&shared, &output, &request_id, answer).await {
                     return;
-                }
-                if let Some(waiting) = shared.pending_controls.lock().remove(&request_id) {
-                    let _ = waiting.send(answer);
                 }
                 continue;
             }
@@ -58,12 +56,16 @@ pub(super) async fn read_stdout(
             Parsed::EventWithImages { body, images, raw } => {
                 AgentOutput::event_with_attachments(body, Some(raw), images)
             }
-            Parsed::Prompt { uuid, progress } => answering.took(prompt_progress(&shared, &uuid, progress), line),
+            Parsed::Prompt { uuid, progress } => {
+                match lifecycle::said(&shared, &output, &mut answering, &uuid, progress).await {
+                    Some(body) => AgentOutput::event(body, Some(line)),
+                    None => continue,
+                }
+            }
             Parsed::Request(request) => AgentOutput::Report(Report::Cache { request: answering.name(request) }),
             Parsed::Limits(limits) => usage::said(&shared, limits),
             Parsed::QuestionCheck { request_id, main_call } => {
-                let checked = main_call.is_some_and(|id| shared.questions.checked_call(id));
-                answer_question_check(&shared, &request_id, checked).await;
+                answer_question_check(&shared, &request_id, main_call).await;
                 continue;
             }
             Parsed::UnsupportedControl { request_id, subtype } => {
@@ -109,17 +111,23 @@ async fn event_item(
     Some(AgentOutput::event(body, Some(line)))
 }
 
-async fn deliver_servers(
+/// False once nobody is reading.
+async fn control_answered(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
     request_id: &str,
-    answer: &Result<serde_json::Value, String>,
+    answer: Result<serde_json::Value, String>,
 ) -> bool {
-    let servers = shared.tool_servers.lock().answered(request_id, answer);
-    match servers {
-        Some(servers) => deliver(shared, output, AgentOutput::Report(servers)).await,
-        None => true,
+    let servers = shared.tool_servers.lock().answered(request_id, &answer);
+    if let Some(servers) = servers
+        && !deliver(shared, output, AgentOutput::Report(servers)).await
+    {
+        return false;
     }
+    if let Some(waiting) = shared.pending_controls.lock().remove(request_id) {
+        let _ = waiting.send(answer);
+    }
+    true
 }
 
 async fn deliver_said(
@@ -141,10 +149,24 @@ async fn deliver_said(
         | AgentOutput::Delta(_)
         | AgentOutput::Retrying(_)
         | AgentOutput::Report(_)
+        | AgentOutput::Execution(_)
+        | AgentOutput::Exited { .. } => None,
+    };
+    // One held back is of a launch that may be about to be replaced by another.
+    let change = match &item {
+        AgentOutput::Event { body, .. } if shared.confirmed.load(Ordering::SeqCst) => execution::Change::of(body),
+        AgentOutput::Event { .. }
+        | AgentOutput::Delta(_)
+        | AgentOutput::Retrying(_)
+        | AgentOutput::Report(_)
+        | AgentOutput::Execution(_)
         | AgentOutput::Exited { .. } => None,
     };
     if !deliver(shared, output, item).await || !deliver_shown(shared, output, after).await {
         return false;
+    }
+    if let Some(change) = change {
+        execution::changed(shared, change).await;
     }
     if let Some(servers) = servers
         && !deliver(shared, output, AgentOutput::Report(servers)).await
@@ -158,31 +180,6 @@ async fn deliver_todos(shared: &Shared, output: &mpsc::Sender<AgentOutput>, todo
     match todos {
         Some(list) => deliver(shared, output, AgentOutput::Report(Report::Todos(list))).await,
         None => true,
-    }
-}
-
-/// Whether the CLI has taken a prompt that no request has answered yet.
-#[derive(Default)]
-struct Answering(bool);
-
-impl Answering {
-    /// A turn's end forgets the prompt, since a turn the agent starts by itself answers none.
-    fn note(&mut self, body: &EventBody) {
-        if let EventBody::PromptTaken { .. } = body {
-            self.0 = true;
-        } else if let EventBody::TurnEnded { .. } = body {
-            self.0 = false;
-        }
-    }
-
-    fn took(&mut self, body: EventBody, line: String) -> AgentOutput {
-        self.note(&body);
-        AgentOutput::event(body, Some(line))
-    }
-
-    fn name(&mut self, mut request: CacheRequest) -> CacheRequest {
-        request.first_for_prompt = std::mem::take(&mut self.0);
-        request
     }
 }
 
@@ -201,11 +198,11 @@ async fn deliver_shown(
 
 /// The CLI reads a prompt only once it has opened the conversation. A prompt cancelled before the first turn gets no
 /// `init`, so by `init` alone a chat stopped as it started would stay at work on a prompt the CLI dropped.
-fn opens(body: &EventBody) -> bool {
+pub(super) fn opens(body: &EventBody) -> bool {
     matches!(body, EventBody::AgentInit { .. } | EventBody::PromptTaken { .. } | EventBody::PromptDropped { .. })
 }
 
-async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>) -> bool {
+pub(super) async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>) -> bool {
     if shared.confirmed.swap(true, Ordering::SeqCst) {
         return true;
     }
@@ -241,28 +238,8 @@ pub(super) async fn send_on(shared: &Shared, output: &mpsc::Sender<AgentOutput>,
     output.send(item).await.is_ok()
 }
 
-/// Only a prompt the CLI hasn't taken can be taken or dropped, so the cancel that ends a turn says nothing of the
-/// prompts it took.
-fn prompt_progress(shared: &Shared, uuid: &str, progress: PromptProgress) -> EventBody {
-    let unchanged = || EventBody::AgentOther { kind: "command_lifecycle".to_string(), subagent: None };
-    let moved = match progress {
-        PromptProgress::Started | PromptProgress::Cancelled => shared.untaken.lock().remove(uuid),
-        PromptProgress::Other => None,
-    };
-    match progress {
-        PromptProgress::Started => moved.iter().for_each(|prompt| shared.compacts.lock().taken(uuid, *prompt)),
-        PromptProgress::Cancelled => shared.compacts.lock().dropped(uuid),
-        PromptProgress::Other => {}
-    }
-    match (progress, moved) {
-        (PromptProgress::Started, Some(prompt)) => EventBody::PromptTaken { prompt },
-        (PromptProgress::Cancelled, Some(prompt)) => EventBody::PromptDropped { prompt },
-        (PromptProgress::Started | PromptProgress::Cancelled | PromptProgress::Other, _) => unchanged(),
-    }
-}
-
-async fn answer_question_check(shared: &Shared, request_id: &str, checked: bool) {
-    let response = if checked {
+async fn answer_question_check(shared: &Arc<Shared>, request_id: &str, main_call: Option<ToolUseId>) {
+    let response = if main_call.is_some_and(|id| shared.questions.checked_call(id)) {
         // Leave the CLI's permission checks in place.
         json!({})
     } else {
@@ -274,10 +251,10 @@ async fn answer_question_check(shared: &Shared, request_id: &str, checked: bool)
     let reply = json!({"type":"control_response","response":{
         "subtype":"success","request_id":request_id,"response":response,
     }});
-    send_control_reply(shared, &reply).await;
+    send_control_reply(shared, reply).await;
 }
 
-async fn refuse_control(shared: &Shared, request_id: &str, subtype: &str) {
+async fn refuse_control(shared: &Arc<Shared>, request_id: &str, subtype: &str) {
     warn!(
         name: "claude.control_request_unsupported",
         subtype,
@@ -286,10 +263,10 @@ async fn refuse_control(shared: &Shared, request_id: &str, subtype: &str) {
     let reply = json!({"type":"control_response","response":{
         "subtype":"error","request_id":request_id,"error":format!("{subtype} is not supported by this host"),
     }});
-    send_control_reply(shared, &reply).await;
+    send_control_reply(shared, reply).await;
 }
 
-async fn send_control_reply(shared: &Shared, reply: &serde_json::Value) {
+async fn send_control_reply(shared: &Arc<Shared>, reply: serde_json::Value) {
     if let Err(e) = write_line(shared, reply).await {
         warn!(name: "claude.control_request_unanswered", error = format!("{e:#}"), "Couldn't answer a control request");
     }
@@ -299,7 +276,7 @@ fn note(shared: &Shared, body: &mut EventBody, line: &str) {
     if matches!(body, EventBody::TurnEnded { .. }) {
         shared.questions.turn_ended();
     }
-    shared.compacts.lock().answer(body);
+    shared.state.lock().compacts.answer(body);
     track_approval(shared, body, line);
 }
 
@@ -310,9 +287,14 @@ fn track_approval(shared: &Shared, body: &EventBody, line: &str) {
             let asked = &asked["request"];
             let waiting = Waiting { input: asked["input"].clone(), asks: request.asks.clone() };
             shared.waiting.lock().insert(approval_id.clone(), waiting);
+            // Before it's passed on, so an answer can't come first. A subagent's leaves the agent free to work.
+            if matches!(body, EventBody::ApprovalRequested { asked_by: None, .. }) {
+                shared.state.lock().asked(approval_id);
+            }
         }
         Some(ApprovalChange::Closes(approval_id)) => {
             shared.waiting.lock().remove(approval_id);
+            shared.state.lock().answered(approval_id);
         }
         None => {}
     }
@@ -323,36 +305,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    fn event(body: serde_json::Value) -> EventBody {
-        serde_json::from_value(body).unwrap()
-    }
-
-    fn named(answering: &mut Answering) -> bool {
-        answering.name(serde_json::from_str("{}").unwrap()).first_for_prompt
-    }
-
-    #[test]
-    fn only_the_first_request_after_a_prompt_is_the_first_for_it() {
-        let mut answering = Answering::default();
-        assert!(!named(&mut answering), "a turn the agent started by itself");
-
-        answering.note(&event(json!({"type": "prompt_taken", "prompt": 7})));
-
-        assert!(named(&mut answering));
-        assert!(!named(&mut answering), "the next request of the same turn");
-    }
-
-    #[test]
-    fn a_turn_that_ends_before_any_request_forgets_its_prompt() {
-        let mut answering = Answering::default();
-        answering.note(&event(json!({"type": "prompt_taken", "prompt": 7})));
-
-        answering.note(&event(json!({"type": "turn_ended", "outcome": "cancelled", "result": null,
-            "duration_ms": null, "cost_usd": null, "num_turns": null})));
-
-        assert!(!named(&mut answering), "the next turn's first request is one the agent starts by itself");
-    }
 
     #[test]
     fn normalizer_emits_todos_for_task_tools_and_status_events_but_not_todo_write() {

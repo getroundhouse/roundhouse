@@ -72,7 +72,7 @@ fn discoverable_codex(managed_version: Option<&str>) -> AgentOffer {
 
 pub(super) fn memory_provider(name: &str, environment: WorkerEnvironment) -> Arc<dyn Provider> {
     let dial = in_memory_dial();
-    let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial.arrive(instance_id, stream));
+    let connect: ConnectWorker = Arc::new(move |ticket, transport| dial.dial(ticket, transport));
     Arc::new(
         InMemoryProvider::new(name, WorkerReach::Loopback, connect, WorkerRegistry::default())
             .with_environment(environment),

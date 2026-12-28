@@ -1,7 +1,5 @@
 #[cfg(test)]
-use protocol::model::{Branches, Head, Upstream, WorkspaceId};
-#[cfg(test)]
-use protocol::worker::WorkerFrame;
+use protocol::model::{Branches, Head, Upstream};
 
 #[cfg(test)]
 mod tests;

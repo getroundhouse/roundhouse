@@ -1,31 +1,21 @@
 use client_endpoint::{ClientKey, Route};
-use protocol::terminal::{
-    Numbering, PictureSending, RowJson, RowNumber, ScreenState, Shown, Span, TerminalPicture, TerminalRow,
-    TerminalRowsReply, TerminalSize, TerminalTextReply,
-};
-use protocol::worker::{WorkerRequest, WorkerResponse};
-use tokio::sync::mpsc;
+use protocol::terminal::{RowNumber, TerminalTextReply};
+use protocol::worker::terminals::TerminalText;
+use test_worker::WorkerAnswer;
 use tokio::time::timeout;
 
 use super::client_seven::{Listener, WITHIN};
-use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
-use crate::worker_link::WorkerLink;
+use crate::hub::TerminalWorker;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_application_connection_checks_the_selected_rows_before_returning_text() {
+async fn the_application_copies_a_selection_only_while_its_rows_and_its_shell_are_there() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let (sent, mut watched) = mpsc::unbounded_channel();
-    let link = WorkerLink::answering(move |request| {
-        if matches!(&request, WorkerRequest::TerminalWatch(watch) if watch.watching) {
-            sent.send(()).unwrap();
-        }
-        Some(Ok(after_eviction(&request)))
-    });
-    serving(&hub, &link);
-    let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    let running = TerminalWorker::with_terminal(dir.path()).await;
+    let TerminalWorker { hub, worker } = &running;
+    running.writes("first\r\nlast");
+    let shell = hub.records_list().await.unwrap().terminals.remove(0);
     let key = ClientKey::make();
-    let listener = Listener::start(dir.path(), &hub, &key).await;
+    let listener = Listener::start(dir.path(), hub, &key).await;
     let paired = listener.paired();
     let runtime = tokio::runtime::Handle::current();
     let window =
@@ -34,69 +24,25 @@ async fn the_application_connection_checks_the_selected_rows_before_returning_te
     let records = window.hub().records().unwrap().snapshot();
     assert_eq!(records.terminals(&shell.workspace_id), std::slice::from_ref(&shell));
     let open = window.hub().open_terminal(&shell.id);
-    timeout(WITHIN, watched.recv()).await.unwrap().unwrap();
+    let first = || open.take_frame().filter(|frame| frame.rows[0].text() == "first").ok_or("the terminal's picture");
+    waiting::task::until_ok(WITHIN, first).await;
+    let copied = async || timeout(WITHIN, open.selected_text().recv_async()).await.unwrap();
 
-    // The worker evicts "first" after Select All. The view learns of it in the second picture.
-    for (top, rows) in [(9, ["first", "last"]), (10, ["last", "new"])] {
-        hub.terminal_picture(&link, &shell.id, picture(top, rows));
-        let frame = waiting::task::until_ok(WITHIN, || {
-            open.take_frame().filter(|frame| frame.rows[0].text() == rows[0]).ok_or("terminal picture")
-        })
-        .await;
-        if top == 9 {
-            open.select_all();
-        } else {
-            assert!(frame.rows[0].selected.is_some());
-            assert!(frame.rows[1].selected.is_none());
-        }
-        let result = timeout(WITHIN, open.selected_text().recv_async()).await.unwrap();
-        if top == 9 {
-            assert!(result.is_err(), "a partial copy would replace the clipboard");
-        } else {
-            assert_eq!(result.unwrap(), "last");
-        }
-    }
-    hub.terminal_ended(&shell.id, link.id).await;
+    open.select_all();
+    worker.on(|_: &TerminalText| Some(WorkerAnswer::Now(Ok(None))));
+    assert!(copied().await.is_err(), "a partial copy would replace the clipboard");
+    worker.on(|asked: &TerminalText| {
+        assert_eq!(asked.range.from.row, RowNumber::new(0));
+        let (numbering, text) = (asked.numbering, "first\nlast".into());
+        Some(WorkerAnswer::Now(Ok(Some(TerminalTextReply { numbering, text, rest: None, joins: false }))))
+    });
+    assert_eq!(copied().await.unwrap(), "first\nlast");
+
+    running.exits(0);
     waiting::task::until(WITHIN, "terminal exit", || open.ended()).await;
-    let replacement = hub.terminal_open(terminal_in_w("t")).await.unwrap();
-    assert_ne!(replacement.rev, shell.rev);
-    assert!(timeout(WITHIN, open.selected_text().recv_async()).await.unwrap().is_err(), "copied from a new shell");
+    running.until_closed().await;
+    running.open().await;
+    assert!(copied().await.is_err(), "copied from a new shell");
     drop((open, window));
     listener.close().await;
-}
-
-fn picture(top: u64, rows: [&str; 2]) -> TerminalPicture {
-    let row = |text: &str| {
-        let spans = vec![Span { text: text.into(), ..Span::default() }];
-        RowJson::new(&TerminalRow { spans, ..TerminalRow::default() }).unwrap()
-    };
-    let shown = Shown {
-        numbering: Numbering::new(3),
-        size: TerminalSize { cols: 8, rows: 2 },
-        top: RowNumber::new(top),
-        first: RowNumber::new(top),
-        rows: rows.map(row).into(),
-        cursor: None,
-        state: ScreenState::default(),
-    };
-    PictureSending::default().next(shown, |_| None).unwrap()
-}
-
-fn after_eviction(request: &WorkerRequest) -> WorkerResponse {
-    if let WorkerRequest::TerminalRows(asked) = request {
-        let first = RowNumber::new(10);
-        let reply = TerminalRowsReply { numbering: asked.numbering, first, top: first, from: first, rows: Vec::new() };
-        return WorkerResponse::TerminalRows(reply);
-    }
-    if let WorkerRequest::TerminalText(asked) = request {
-        assert_eq!(asked.range.to.row, RowNumber::new(10));
-        let numbering = asked.numbering;
-        return WorkerResponse::TerminalText(TerminalTextReply {
-            numbering,
-            text: "last".into(),
-            rest: None,
-            joins: false,
-        });
-    }
-    crate::hub::tests::taken(request)
 }

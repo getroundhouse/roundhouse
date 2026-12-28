@@ -26,7 +26,7 @@ pub(super) fn spec(
         agent: AgentKind::Claude,
         cwd: cwd.to_string_lossy().into_owned(),
         start: if resume {
-            protocol::capability::conversation::Start::Resume { conversation: session.clone() }
+            protocol::capability::conversation::Start::Resume { conversation: session.clone(), history: Vec::new() }
         } else {
             protocol::capability::conversation::Start::New { conversation: Some(session.clone()) }
         },

@@ -3,7 +3,7 @@ use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _};
 use look::Space;
 use look::on_boards::Undecided;
 use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
-use protocol::model::{AgentDescription, AgentKind, ModelName, SwitchBlock};
+use protocol::model::{AgentDescription, AgentKind, ModelName};
 
 use crate::AgentPicker;
 
@@ -90,9 +90,9 @@ pub fn agent_picker(view: AgentMenu) -> Undecided {
             AgentMenu::Codex => (1, "gpt-6-luna", Effort::Low),
             AgentMenu::Antigravity => (2, "hydrogen", Effort::Xhigh),
         };
-        let block = match view {
-            AgentMenu::Working => Some(SwitchBlock::Turn),
-            AgentMenu::Queued => Some(SwitchBlock::Queue),
+        let blocked = match view {
+            AgentMenu::Working => Some("Wait for this turn to finish before switching agents."),
+            AgentMenu::Queued => Some("Send or remove queued prompts before switching agents."),
             AgentMenu::ClaudeCode | AgentMenu::Codex | AgentMenu::Antigravity | AgentMenu::NeedsLogin => None,
         };
         let login: &[AgentKind] = if view == AgentMenu::NeedsLogin { &[AgentKind::Codex] } else { &[] };
@@ -105,7 +105,7 @@ pub fn agent_picker(view: AgentMenu) -> Undecided {
             &effort,
             |_, _, _| {},
         )
-        .availability(block, login);
+        .availability(blocked.map(str::to_owned), login);
         v_flex()
             .w_full()
             .items_start()

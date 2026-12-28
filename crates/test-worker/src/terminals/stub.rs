@@ -1,70 +1,62 @@
-use std::collections::HashMap;
-
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::TerminalId;
-use protocol::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
-use protocol::worker::{
-    RunningTerminal, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalText, TerminalWatch,
+use protocol::terminal::{
+    TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalRowsReply, TerminalTextReply,
 };
+use protocol::worker::terminals::{TerminalBounds, TerminalFit, TerminalRows, TerminalText};
 
 use super::TerminalShows;
-use crate::sender::WorkerSender;
 
-#[derive(Default)]
-pub(crate) struct TerminalsState {
-    opened: HashMap<TerminalId, i64>,
+/// It runs, and shows nothing.
+pub(crate) struct Terminal;
+
+/// Never made.
+pub(crate) enum Screen {}
+
+fn unsupported<T>() -> Result<T, ApiError> {
+    Err(ApiError::new(ErrorCode::Unsupported, "test-worker was built without the `terminals` feature"))
 }
 
-fn unsupported() -> ApiError {
-    ApiError::new(ErrorCode::Unsupported, "test-worker was built without the `terminals` feature")
+#[expect(clippy::unused_self, reason = "it takes the calls that a drawn terminal does")]
+impl Terminal {
+    pub(super) fn new(_: &TerminalShows) -> Self {
+        Self
+    }
+
+    pub(super) fn write(&self, _: &[u8]) -> Result<(), ApiError> {
+        unsupported()
+    }
+
+    pub(super) fn show(&self, _: TerminalPicture) -> Result<(), ApiError> {
+        unsupported()
+    }
+
+    pub(crate) fn screen(&self) -> Result<(TerminalPicture, Screen), ApiError> {
+        unsupported()
+    }
+
+    pub(crate) fn fit(&self, _: &TerminalFit) -> Result<TerminalFitReply, ApiError> {
+        unsupported()
+    }
+
+    pub(crate) fn rows(&self, _: &TerminalRows) -> Result<TerminalRowsReply, ApiError> {
+        unsupported()
+    }
+
+    pub(crate) fn bounds(&self, _: &TerminalBounds) -> Result<TerminalBoundsReply, ApiError> {
+        unsupported()
+    }
+
+    pub(crate) fn text(&self, _: &TerminalText) -> Result<TerminalTextReply, ApiError> {
+        unsupported()
+    }
 }
 
-impl TerminalsState {
-    pub(crate) fn seed(&mut self, id: TerminalId, opened_at_ms: i64, _shows: &TerminalShows) {
-        self.opened.insert(id, opened_at_ms);
+impl Screen {
+    pub(crate) fn sent(&mut self) -> u64 {
+        match *self {}
     }
 
-    pub(crate) fn start(&mut self, start: &TerminalStart) {
-        self.opened.entry(start.terminal.clone()).or_insert(start.opened_at_ms);
-    }
-
-    pub(crate) fn stop(&mut self, id: &TerminalId) {
-        self.opened.remove(id);
-    }
-
-    pub(crate) fn running(&self) -> Vec<RunningTerminal> {
-        self.opened
-            .iter()
-            .map(|(id, opened_at_ms)| RunningTerminal { terminal: id.clone(), opened_at_ms: *opened_at_ms })
-            .collect()
-    }
-
-    pub(crate) fn watch(&mut self, _watch: &TerminalWatch, _sender: &WorkerSender) -> Result<(), ApiError> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn write_output(
-        &mut self,
-        _id: &TerminalId,
-        _bytes: &[u8],
-        _sender: &WorkerSender,
-    ) -> Result<(), ApiError> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn fit(&mut self, _fit: &TerminalFit, _sender: &WorkerSender) -> Result<TerminalFitReply, ApiError> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn rows(&mut self, _rows: &TerminalRows) -> Result<TerminalRowsReply, ApiError> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn bounds(&mut self, _bounds: &TerminalBounds) -> Result<TerminalBoundsReply, ApiError> {
-        Err(unsupported())
-    }
-
-    pub(crate) fn text(&mut self, _text: &TerminalText) -> Result<TerminalTextReply, ApiError> {
-        Err(unsupported())
+    pub(crate) async fn next(&mut self) -> Result<Option<TerminalPicture>, ApiError> {
+        match *self {}
     }
 }

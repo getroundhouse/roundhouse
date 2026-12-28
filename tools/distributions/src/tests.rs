@@ -85,7 +85,7 @@ fn linux_ships_the_same_worker_alone_and_with_the_hub_under_one_signed_record() 
         assert_eq!(program.package, "worker-app");
         assert_eq!(program.binary, "roundhouse-worker");
         assert_eq!(hub.contents.programs[1].binary, program.binary);
-        assert_eq!(worker.smoke, Smoke::WorkerStdioAndHelpers);
+        assert_eq!(worker.smoke, Smoke::WorkerTicketAndHelpers);
         assert_eq!(worker.signed_record, hub.signed_record);
         assert_eq!(worker.file, format!("Roundhouse-{VERSION}-{}-worker.tar.gz", target.name()));
         assert!(plan.desktop.contents.resources.contains(&"libonnxruntime.so"));

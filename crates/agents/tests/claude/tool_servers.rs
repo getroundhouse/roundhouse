@@ -23,7 +23,8 @@ async fn the_servers_init_lists_are_a_report_after_its_event() {
     let seen = until_exit(&mut rx).await;
 
     let opened = |item: &AgentOutput| matches!(item, AgentOutput::Event { body: EventBody::AgentInit { .. }, .. });
-    let after: Vec<_> = seen.iter().skip_while(|item| !opened(item)).collect();
+    let foreground = |item: &&AgentOutput| matches!(item, AgentOutput::Execution(_));
+    let after: Vec<_> = seen.iter().filter(|item| !foreground(item)).skip_while(|item| !opened(item)).collect();
     let [_, AgentOutput::Report(Report::ToolServers { servers }), ..] = after[..] else { panic!("{seen:?}") };
     assert_eq!(servers.iter().map(|one| (one.name.as_str(), one.tools)).collect::<Vec<_>>(), [("docs", Some(1))]);
 }

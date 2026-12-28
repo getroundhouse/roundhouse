@@ -1,9 +1,12 @@
 use protocol::client::ErrorCode;
-use protocol::worker::{WorkerRequest, WorkerResponse};
+use protocol::event::EventBody;
+use protocol::prompt::Prompt;
+use protocol::worker::{ImageScriptEnded, PrepareBaseImage, RunImageScript};
 
 use super::Ages;
-use super::tests::{add_api, built, current, prepared, remote_url};
-use crate::hub::stand_in_workers::{TIMEOUT, hub_keeping_base_images};
+use super::tests::{add_api, built, current, remote_url};
+use crate::hub::stand_in_workers::{a_chat, hub_keeping_base_images, sends, the_agent_says};
+use crate::scheduling::RunCaller;
 
 #[tokio::test]
 async fn a_project_cannot_prefer_a_provider_dedicated_to_another_project() {
@@ -30,7 +33,7 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
     use protocol::client::machines::{ChangeMachine, MachineChange};
     use protocol::model::{ImageState, MachineSettings};
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     add_api(&hub, true);
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
@@ -49,11 +52,8 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
     hub.change_machine(save.clone()).await.unwrap();
     built(&hub, name).await;
     assert_eq!(read().machines[name], settings);
-    assert_eq!(asked.requests(prepared).len(), 4);
-    assert_eq!(
-        asked.requests(|r| if let WorkerRequest::RunImageScript(s) = r { Some(s.script.clone()) } else { None }),
-        ["ls repo api"]
-    );
+    assert_eq!(asked.requests::<PrepareBaseImage>().len(), 4);
+    assert_eq!(asked.requests::<RunImageScript>(), [RunImageScript { script: "ls repo api".into() }]);
     assert_eq!(hub.change_machine(save).await.unwrap_err().code, ErrorCode::Conflict);
     assert_eq!(read().images[1].state, ImageState::Available);
     assert_ne!(current(&hub, name).unwrap(), original);
@@ -62,7 +62,7 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
     assert_eq!(read().images[1].state, ImageState::Current);
     assert_eq!(read().machines[name], settings);
     let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
-    assert!(asked.instances_made().contains(&(second.instance_id, Some(original.clone()))));
+    assert!(asked.provider.instances_made().contains(&(second.instance_id, Some(original.clone()))));
     hub.change_machine(change(MachineChange::Rebuild)).await.unwrap();
     built(&hub, name).await;
     assert_eq!(read().images[2].state, ImageState::Removed);
@@ -77,15 +77,10 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
 async fn failed_script_output_stays_after_cleanup_and_the_previous_image_is_still_current() {
     use protocol::client::machines::{ChangeMachine, MachineChange};
     use protocol::model::{ImageState, MachineSettings};
-    use protocol::worker::{SetupDone, SetupLogReply};
     let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |r| {
-        if let WorkerRequest::RunImageScript(_) = r {
-            return Some(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(1) })));
-        }
-        let WorkerRequest::SetupLog(_) = r else { return None };
-        Some(Ok(WorkerResponse::SetupLog(SetupLogReply { text: "missing tool".into() })))
-    });
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
+    asked.registry.update_all_files(|files| files.setup_log = "missing tool".into());
+    asked.on(|_: &RunImageScript| Some(Ok(ImageScriptEnded { code: Some(1) })));
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let read = || hub.store.get_project(&first.project_id).unwrap();
@@ -108,82 +103,53 @@ async fn failed_script_output_stays_after_cleanup_and_the_previous_image_is_stil
     assert!(hub.store.image_log(&"other".into(), &failed.id).is_err());
 }
 
-async fn pending_change(hub: &crate::hub::Hub) -> protocol::model::ApprovalId {
-    tokio::time::timeout(TIMEOUT, async {
-        loop {
-            let session = hub.session_get("s".into()).await.unwrap();
-            if let Some(open) = session.open_approvals.first() {
-                assert_eq!(session.open_approvals.len(), 1);
-                break open.approval_id.clone();
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap()
-}
-
+/// The chat's own tests cover who may ask, and each way an answer can come.
 #[tokio::test]
-async fn a_project_tool_change_waits_for_one_personal_approval_and_cannot_be_replayed() {
-    use protocol::capability::approvals::{Decision, Remember};
-    use protocol::event::{AgentRunState, EventBody};
+async fn both_tries_of_an_agents_script_change_share_one_approval_which_saves_it_once() {
     use protocol::fixtures::mcp;
-    use protocol::model::{ProviderName, RunId};
-    use protocol::worker::{AskReply, ForwardMcp, WorkerAsk};
-    use serde_json::json;
-
-    use crate::hub::tests::{carried_on, taking_worker};
-    use crate::session::Origin;
+    use protocol::worker::ForwardMcp;
+    use serde_json::{Value, json};
     let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
-    let (link, sent) = taking_worker(&hub);
-    let live = carried_on(&hub, &link, RunId::new(1));
-    live.record(Origin::Hub, EventBody::AgentState { state: AgentRunState::Running }, None).await.unwrap();
-    let project = || hub.store.get_project(&"r".into()).unwrap();
-    let forward = async |key: &str, name: &str, args, legacy| {
-        let params = json!({"name":name, "arguments":args});
-        let (headers, bytes) = if legacy {
-            (mcp::said(), mcp::body("tools/call", &params))
-        } else {
-            (mcp::headers("tools/call", Some(name)), mcp::request("tools/call", &params))
+    let (workspace, chat) = a_chat(&hub).await;
+    let prompt = sends(&hub, &chat.id, Prompt::new("Speed up new workspaces")).await;
+    the_agent_says(&hub, &asked, &chat.id, [EventBody::PromptTaken { prompt }]).await;
+    let run = asked.launches(&chat.id).pop().unwrap().run;
+    let from = RunCaller { link: hub.running_worker(&workspace.id).unwrap().id(), run };
+    let project = || hub.store.get_project(&workspace.project_id).unwrap();
+    let change = json!({
+        "provider": workspace.provider, "revision": project().rev, "script": "echo ready", "reason": "Prepare both.",
+    });
+    let request = || async {
+        let session = hub.session_get(chat.id.clone()).await.unwrap();
+        let body = mcp::request("tools/call", &json!({ "name": "update_project", "arguments": change }));
+        let ask = ForwardMcp {
+            question_run: None,
+            key: "save".into(),
+            headers: mcp::headers("tools/call", Some("update_project")),
+            body: String::from_utf8(body).unwrap(),
         };
-        let ask = ForwardMcp { question_run: None, key: key.into(), headers, body: String::from_utf8(bytes).unwrap() };
-        let answer = hub.answer_ask(&"w".into(), &link, "s".into(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
-        let AskReply::Mcp(reply) = answer else { panic!("expected MCP") };
-        reply.body.unwrap()["result"].clone()
+        let answer = crate::hub::tools::answer(&hub, &session, from, ask).await;
+        answer.body.unwrap()["result"].clone()
     };
-    let read = forward("read", "get_project", json!({}), false).await;
-    let image = &read["structuredContent"]["images"][0];
-    assert_eq!(image["provider"], "local");
-    let change =
-        json!({"provider":"local","revision":image["revision"],"script":"echo ready","reason":"Prepare both repos."});
-    let request = |key, legacy| forward(key, "update_project", change.clone(), legacy);
-    let deny = async {
-        let id = pending_change(&hub).await;
-        hub.session_decide("s".into(), id, protocol::fixtures::deny(None)).await.unwrap();
+    let open = || hub.store.open_approvals(&chat.id).unwrap();
+    let approve = async {
+        let both = || hub.project_writes.has_waiting_retry() && open().len() == 1;
+        waiting::task::wait("both tries to share the approval", both).await;
+        assert!(project().machines.is_empty(), "saved before it was approved");
+        let [approval] = &open()[..] else { panic!("one approval for both") };
+        hub.session_decide(chat.id.clone(), approval.clone(), protocol::fixtures::allow_once()).await.unwrap();
     };
-    let (denied, ()) = tokio::join!(request("first", true), deny);
-    assert_eq!(denied["isError"], true);
-    assert!(project().machines.is_empty());
-    let decide = async {
-        let approval = pending_change(&hub).await;
-        let always = Decision::Allow { remember: Remember::Conversation };
-        assert!(hub.session_decide("s".into(), approval.clone(), always).await.is_err());
-        waiting::task::until(TIMEOUT, "both saves to share the approval", || hub.worker_attempts.has_waiting_retry())
-            .await;
-        let allow = protocol::fixtures::allow_once();
-        hub.session_decide("s".into(), approval.clone(), allow.clone()).await.unwrap();
-        assert!(hub.session_decide("s".into(), approval, allow).await.is_err());
-    };
-    let (result, again, ()) = tokio::join!(request("save", false), request("save", false), decide);
+
+    let (result, again, ()): (Value, Value, ()) = tokio::join!(request(), request(), approve);
+
     assert_eq!(result["isError"], false, "{result}");
     assert_eq!(result, again);
-    let provider = ProviderName::from("local");
-    assert_eq!(project().machines[&provider].image, "echo ready");
-    assert!(!sent.lock().iter().any(|message| message.contains("decide")));
-    built(&hub, &provider).await;
-    assert_eq!(request("save", false).await["isError"], true);
+    assert_eq!(project().machines[&workspace.provider].image, "echo ready");
+    built(&hub, &workspace.provider).await;
+    assert_eq!(asked.requests::<RunImageScript>(), [RunImageScript { script: "echo ready".into() }]);
+    assert_eq!(request().await["isError"], true, "the project has changed since");
 }
 
 #[tokio::test]
@@ -191,7 +157,7 @@ async fn deleting_an_image_checks_ownership_preserves_history_and_leaves_the_wor
     use protocol::client::machines::{ChangeMachine, MachineChange};
     use protocol::model::ImageState;
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     let work = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let read = || hub.store.get_project(&work.project_id).unwrap();
@@ -209,7 +175,7 @@ async fn deleting_an_image_checks_ownership_preserves_history_and_leaves_the_wor
     hub.change_machine(request(MachineChange::Rebuild)).await.unwrap();
     built(&hub, &work.provider).await;
     assert_eq!(hub.change_machine(stale).await.unwrap_err().code, ErrorCode::Conflict);
-    assert_eq!(asked.instances_destroyed(), 0);
+    assert_eq!(asked.provider.instances_destroyed(), 0);
     let second = read().images[0].clone();
     hub.change_machine(delete(second.id.clone())).await.unwrap();
     assert_eq!(current(&hub, &work.provider), Some(first.id.clone()));
@@ -220,7 +186,7 @@ async fn deleting_an_image_checks_ownership_preserves_history_and_leaves_the_wor
     assert_eq!(hub.change_machine(delete(second.id)).await.unwrap_err().code, ErrorCode::Conflict);
     hub.change_machine(delete(first.id)).await.unwrap();
     assert_eq!(current(&hub, &work.provider), None);
-    assert_eq!(asked.instances_destroyed(), 2);
+    assert_eq!(asked.provider.instances_destroyed(), 2);
     assert!(hub.store.recorded_instance(&work.instance_id).unwrap().is_some());
 }
 
@@ -230,7 +196,7 @@ async fn changing_the_workspace_size_keeps_the_image_and_sizes_only_the_next_cop
     use protocol::model::MachineSettings;
     use protocol::provider::Size;
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let image = current(&hub, &first.provider).unwrap();
@@ -244,7 +210,7 @@ async fn changing_the_workspace_size_keeps_the_image_and_sizes_only_the_next_cop
     .await
     .unwrap();
     let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
-    assert_eq!(asked.base_images_made(), std::slice::from_ref(&image));
-    assert_eq!(asked.sizes(), [None, None, Some(size)]);
-    assert_eq!(asked.instances_made().last(), Some(&(second.instance_id, Some(image))));
+    assert_eq!(asked.provider.base_images_made(), std::slice::from_ref(&image));
+    assert_eq!(asked.provider.sizes(), [None, None, Some(size)]);
+    assert_eq!(asked.provider.instances_made().last(), Some(&(second.instance_id, Some(image))));
 }

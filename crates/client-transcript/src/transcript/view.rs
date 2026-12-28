@@ -47,6 +47,8 @@ pub struct Transcript {
     pub(super) selection: Selection,
     pub(super) list: TranscriptList,
     pub(super) goal: Option<super::GoalInChat>,
+    /// `None` for a subagent's work.
+    pub(super) following: Option<super::standing::Following>,
     pub(super) _changes: Task<()>,
     pub(super) ticking: Option<Task<()>>,
     pub(super) outline: outline::Outline,
@@ -106,9 +108,9 @@ impl Transcript {
         at_work: AtWork,
         cx: &mut Context<Self>,
     ) -> Self {
-        let list_id = match &view {
-            View::Subagent(call) => format!("{}-{call}", session.id),
-            View::Own => session.id.to_string(),
+        let (list_id, following) = match &view {
+            View::Subagent(call) => (format!("{}-{call}", session.id), None),
+            View::Own => (session.id.to_string(), Some(super::standing::Following::new(&hub, &session.id, cx))),
         };
         let open = hub.open_transcript(session, view);
         let log = open.version();
@@ -131,7 +133,7 @@ impl Transcript {
             records: records.snapshot(),
             ..Model::with(at_work)
         }));
-        let following = Self::listen(&open, cx);
+        let changes = Self::listen(&open, cx);
         Self {
             round: hub.round(),
             hub,
@@ -148,7 +150,8 @@ impl Transcript {
             selection,
             list,
             goal: None,
-            _changes: following,
+            following,
+            _changes: changes,
             ticking,
             outline: outline::Outline::default(),
             asking: None,

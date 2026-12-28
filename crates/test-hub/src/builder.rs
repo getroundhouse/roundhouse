@@ -149,7 +149,7 @@ impl TestHubBuilder {
         self
     }
 
-    /// Enables the in-process scripted agent on every workspace worker created by this hub.
+    /// Has this hub's scripted agents say each prompt back until a test says otherwise. Without it they never answer.
     #[must_use]
     pub fn scripted_agent(mut self) -> Self {
         self.scripted_agent = true;
@@ -180,10 +180,10 @@ impl TestHubBuilder {
             self.github.or_else(|| self.github_script.map(|s| runtime::block_on(GithubStandIn::with(s))));
         let github_config = github_stand_in.as_ref().map(|stand_in| GithubConfig::at(stand_in.api()));
 
-        let scripted = self.scripted_agent.then(ScriptedAgents::new);
+        let scripted = if self.scripted_agent { ScriptedAgents::new() } else { ScriptedAgents::silent() };
         let registry = WorkerRegistry::with_default(WorkerConfig {
             build: Some(self.build.version.to_string()),
-            scripted: scripted.clone(),
+            scripted: Some(scripted.clone()),
             ..WorkerConfig::default()
         });
         let stand_ins = StandIns::new();
@@ -226,7 +226,7 @@ impl TestHubBuilder {
             credential_notices,
             catalog_watcher: Mutex::new(None),
             connections: Connections::default(),
-            scripted: Mutex::new(scripted),
+            scripted,
             chosen: Chosen::default(),
             attachment_bytes: Mutex::new(HashMap::new()),
             _browser_dir: browser_dir,
@@ -267,7 +267,7 @@ fn build_hub_config(
     let build = Build::from(StampedBuild::new(hub_build.version, hub_build.number).unwrap());
     let dial = InMemoryDial::new(HubAddress { key: HUB_KEY.to_string(), relay: None, direct: Vec::new() });
     let dial_for_provider = dial.clone();
-    let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
+    let connect: ConnectWorker = Arc::new(move |ticket, transport| dial_for_provider.dial(ticket, transport));
     let local = Arc::new(InMemoryProvider::new(
         ProviderName::LOCAL,
         WorkerReach::Loopback,

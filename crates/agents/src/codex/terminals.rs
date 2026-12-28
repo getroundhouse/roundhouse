@@ -17,7 +17,7 @@ pub(super) async fn stop(shared: &Shared, thread: Option<&ThreadId>) -> Result<(
     let mut terminals = this_turn(shared, thread).await?;
     terminals.sort();
     for terminal in &terminals {
-        shared.rpc.ask("thread/backgroundTerminals/terminate", json!({"threadId":thread,"processId":terminal})).await?;
+        shared.ask("thread/backgroundTerminals/terminate", json!({"threadId":thread,"processId":terminal})).await?;
     }
     if terminals.is_empty() {
         return Ok(());
@@ -77,7 +77,7 @@ async fn listed(shared: &Shared, thread: Option<&ThreadId>) -> Result<Vec<Listed
         if let Some(cursor) = &cursor {
             params["cursor"] = json!(cursor);
         }
-        let response = shared.rpc.ask("thread/backgroundTerminals/list", params).await?;
+        let response = shared.ask("thread/backgroundTerminals/list", params).await?;
         let page: Page = serde_json::from_value(response)?;
         terminals.extend(page.data);
         cursor = page.next_cursor;

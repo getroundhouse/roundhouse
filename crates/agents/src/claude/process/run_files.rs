@@ -18,6 +18,11 @@ impl RunFiles {
             instructions: options.instructions.as_ref().map(|told| told.file.clone()),
         }
     }
+
+    /// Gives the run responsibility for removing the record once it sees the process exit.
+    pub(super) fn take_record(&mut self) -> Option<PathBuf> {
+        self.pid_file.take()
+    }
 }
 
 impl Drop for RunFiles {

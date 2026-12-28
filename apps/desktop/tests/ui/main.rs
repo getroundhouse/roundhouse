@@ -115,7 +115,6 @@ mod typed_waits;
 mod unread;
 mod updating;
 mod videos;
-mod waits;
 mod window_buttons;
 mod window_place;
 mod workspace_card;

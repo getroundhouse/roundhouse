@@ -277,6 +277,8 @@ fn a_file_in_a_workspace_that_isn_t_shown_is_read_once_it_shows(cx: &mut TestApp
     e.ui.click(workspace(&other));
     let followed = |ui: &mut Ui<'_>, id: &WorkspaceId| ui.view().records().workspace_changes(id).is_some();
     e.ui.wait("the other followed closely in its place", |ui| followed(ui, &other) && !followed(ui, &showing));
+    let worker = e.hub.worker(&showing);
+    e.ui.wait("the hub to stop watching the first", |_| !worker.changes_are_watched());
     let reads = e.reads();
 
     e.agent_writes(&numbered(4));

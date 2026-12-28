@@ -36,7 +36,7 @@ fn read_only_history_keeps_the_question_when_there_is_no_editor() {
 #[test]
 fn a_question_is_drawn_only_once_it_s_no_longer_waiting() {
     let question = asked_a_question("q");
-    let m = Model { open_requests: vec![Seq::FIRST], ..Model::default() };
+    let m = Model { open_requests: [Seq::FIRST].into(), ..Model::default() };
     let waiting = log([event(Seq::new(1), question.clone())]);
     assert!(Around::at(&waiting, &m, Seq::new(1)).asked.is_none(), "it's in the composer's place");
 
@@ -163,7 +163,7 @@ fn a_typed_result_answers_as_fully_as_any_other() {
 fn an_approvals_card_is_open_as_the_hub_says_whatever_is_loaded_after_it() {
     let request = asked_to_use("a");
     let with_a_gap = log([event(Seq::new(1), request), event(Seq::new(3), asked_to_use("b"))]);
-    let open = Model { open_requests: vec![Seq::new(1), Seq::new(3)], ..Model::default() };
+    let open = Model { open_requests: [Seq::new(1), Seq::new(3)].into(), ..Model::default() };
 
     assert!(!Around::at(&with_a_gap, &Model::default(), Seq::new(1)).approval_open(), "none open");
     assert!(Around::at(&with_a_gap, &open, Seq::new(1)).approval_open());

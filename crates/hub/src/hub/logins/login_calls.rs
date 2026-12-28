@@ -9,7 +9,8 @@ use tracing::error;
 use super::super::{Hub, off_thread};
 use crate::hub::observations::AccountLimits;
 use crate::logins::{AccountChange, Connect, Handed, Launching, Logins, Selected};
-use crate::store::SessionLogin;
+use crate::scheduling::{LetGo, Why};
+use crate::store::{InTheWay, SessionLogin};
 
 impl Hub {
     /// This account's lists of models are let go of, since a reconnected login can be another plan's.
@@ -99,13 +100,37 @@ impl Hub {
         }
     }
 
-    /// Puts the chat on an account, not through the session's queue, which a prompt waiting on setup holds.
+    /// A running agent can't change its login, so one under another account is ended first, and the chat's next launch
+    /// takes `account`. Saved only once it has ended, so a move that fails leaves the chat as it was.
     pub(crate) async fn session_assign_account(
         self: &Arc<Self>,
         asked: SessionAssignAccount,
     ) -> Result<Session, ApiError> {
         let SessionAssignAccount { id, account, force } = asked;
-        self.live_session(&id).await?.assign_account(account, force).await
+        let chat = self.scheduled_session(&id).await?;
+        let mut waiting = false;
+        loop {
+            let agent = self.session_get(id.clone()).await?.agent;
+            self.can_move_to(agent, account.clone()).await?;
+            match chat.move_to(agent, account.clone()).await? {
+                Ok(()) => break,
+                Err(InTheWay::AgentChanged) => {}
+                Err(InTheWay::Launch) => {
+                    let starting = "the chat's agent may be starting, so try again once its machine has answered";
+                    return Err(ApiError::new(ErrorCode::Conflict, starting));
+                }
+                // Another can have started by the time this one has ended.
+                Err(InTheWay::Run(run)) => {
+                    let gone = chat.let_go_of(run, force, Why::AnotherAccount).await?;
+                    waiting |= gone == (LetGo::Ended { waiting: true });
+                }
+            }
+        }
+        // One that only waited hears however that ends, as it would have.
+        if waiting {
+            chat.start_agent().await?;
+        }
+        self.session_get(id).await
     }
 
     pub(crate) async fn can_move_to(&self, agent: AgentKind, account: AccountId) -> Result<(), ApiError> {

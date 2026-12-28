@@ -90,11 +90,4 @@ impl<K: Kind> Table<K> {
     pub(super) fn kept_by_keeper(&self, keeper: Keeper) -> Vec<K::Of> {
         self.keepers.iter().filter(|(_, by)| **by == keeper).map(|(of, _)| of.clone()).collect()
     }
-
-    pub(super) fn unkept_of_a_kind_gone_once_unkept(&self) -> Vec<K::Of> {
-        if K::UNKEPT != Unkept::Gone || self.all_kept_current {
-            return Vec::new();
-        }
-        self.kept.keys().filter(|of| !self.keepers.contains_key(*of)).cloned().collect()
-    }
 }

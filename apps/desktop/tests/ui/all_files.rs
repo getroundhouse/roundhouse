@@ -233,7 +233,7 @@ fn the_file_shown_is_read_again_as_it_changes_and_one_git_ignores_as_a_turn_ends
     hub.agent();
     open_lib(&mut ui);
     let (showing, changed) = (ui.view().selected().cloned().unwrap(), "mod app;\nmod more;\n");
-    let (worker, path) = (hub.worker(&showing), hub.workspace_record(&showing).path.unwrap());
+    let worker = hub.worker(&showing);
     worker.set_file("src/lib.rs", text_file(changed));
     hub.advance_clock(1);
     let summary = ChangeSummary::new(
@@ -247,9 +247,10 @@ fn the_file_shown_is_read_again_as_it_changes_and_one_git_ignores_as_a_turn_ends
             name_not_utf8: false,
         }],
     );
-    assert!(worker.emit_changes(path, summary));
+    worker.set_changes(summary);
     ui.wait("the file written", |ui| shown_text(ui).as_deref() == Some(changed));
 
+    show_all_files(&mut ui);
     open_build_out(&mut ui);
     ui.click("all-file-build/out/app.txt");
     ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built\n"));

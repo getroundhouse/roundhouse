@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use protocol::capability::Report;
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{InteractionMode, Seq};
+use protocol::model::{ClientMessageId, InteractionMode};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use tokio::sync::mpsc;
 use tracing::Instrument as _;
@@ -13,7 +13,7 @@ use tracing::Instrument as _;
 use super::super::Shared;
 use super::lately::Lately;
 use super::stand_in::{StandIn, Starting};
-use crate::AgentOutput;
+use crate::{AgentOutput, HandoffOutcome};
 
 /// How long a busy agent, and one only thinking about what was said, has to answer before its line is said, as the
 /// spec's cover-line rule says.
@@ -22,7 +22,7 @@ pub(super) const THINKING: Duration = Duration::from_millis(2_500);
 
 struct Wait {
     number: CoverWait,
-    prompt: Seq,
+    prompt: ClientMessageId,
     /// Until the CLI takes it, a turn ending is the end of the turn before, since one sent mid-turn is taken only once
     /// that turn ends.
     taken: bool,
@@ -113,21 +113,35 @@ impl Covering {
         let answers = match output {
             AgentOutput::Event { body, .. } => {
                 state.lately.heard(body);
-                if let EventBody::PromptTaken { prompt } = body
-                    && let Some(wait) = &mut state.open
-                    && wait.prompt == *prompt
-                {
-                    wait.taken = true;
-                }
                 answers(body, state.open.as_ref())
             }
             AgentOutput::Delta(delta) => writes_words(delta) && state.open.as_ref().is_some_and(|wait| wait.taken),
-            AgentOutput::Retrying(_) | AgentOutput::Report(_) | AgentOutput::Exited { .. } => false,
+            AgentOutput::Retrying(_)
+            | AgentOutput::Report(_)
+            | AgentOutput::Execution(_)
+            | AgentOutput::Exited { .. } => false,
         };
         if answers { state.close() } else { None }
     }
 
-    pub(in super::super) fn sent(shared: &Arc<Shared>, prompt: Seq, text: &str, spoken: bool) {
+    /// Takes in what came of `prompt`, as [`Self::took_in`] does with the agent's output.
+    pub(in super::super) fn settled(&self, prompt: &ClientMessageId, outcome: &HandoffOutcome) -> Option<Report> {
+        let mut state = self.state.lock();
+        let same_prompt = state.open.as_ref().is_some_and(|wait| wait.prompt == *prompt);
+        match outcome {
+            HandoffOutcome::Accepted { .. } => {
+                state.lately.in_turn = true;
+                if let Some(wait) = state.open.as_mut().filter(|_| same_prompt) {
+                    wait.taken = true;
+                }
+                None
+            }
+            HandoffOutcome::Blocked | HandoffOutcome::Rejected { .. } if same_prompt => state.close(),
+            HandoffOutcome::Blocked | HandoffOutcome::Rejected { .. } | HandoffOutcome::Unknown { .. } => None,
+        }
+    }
+
+    pub(in super::super) fn sent(shared: &Arc<Shared>, prompt: &ClientMessageId, text: &str, spoken: bool) {
         let Some((number, asked, wait, closed)) = shared.covering.opening(prompt, text, spoken) else { return };
         let shared = shared.clone();
         let span = shared.run.span();
@@ -156,7 +170,7 @@ impl Covering {
     /// the wait it replaced.
     pub(super) fn opening(
         &self,
-        prompt: Seq,
+        prompt: &ClientMessageId,
         text: &str,
         spoken: bool,
     ) -> Option<(CoverWait, String, Duration, Option<Report>)> {
@@ -168,7 +182,7 @@ impl Covering {
         let closed = state.close();
         state.opened += 1;
         let number = CoverWait(state.opened);
-        state.open = Some(Wait { number, prompt, taken: false, said: false });
+        state.open = Some(Wait { number, prompt: prompt.clone(), taken: false, said: false });
         Some((number, asked, wait, closed))
     }
 
@@ -189,8 +203,7 @@ fn answers(body: &EventBody, open: Option<&Wait>) -> bool {
     let Some(open) = open else { return false };
     let wrote = matches!(body, EventBody::Assistant { subagent: None, blocks, .. }
         if blocks.iter().any(|block| matches!(block, ContentBlock::Text { .. })));
-    let dropped = matches!(body, EventBody::PromptDropped { prompt } if *prompt == open.prompt);
-    open.taken && (wrote || matches!(body, EventBody::TurnEnded { .. })) || dropped
+    open.taken && (wrote || matches!(body, EventBody::TurnEnded { .. }))
 }
 
 fn writes_words(delta: &StreamDelta) -> bool {

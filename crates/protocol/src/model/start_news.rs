@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{SessionId, SetupStatus, WorkspaceId};
 use crate::link::Link;
 
-/// Why the prompt a start's chat was to be sent never reached its agent.
+/// Why the prompt a start's chat was to be sent never reached its agent, as far as the hub knows.
 #[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -23,6 +23,9 @@ pub enum PromptDrop {
     /// The agent couldn't take it, as when it couldn't start, or the hub restarted while it launched.
     #[n(4)]
     NotTaken,
+    /// The agent may have it. Its attempt ended with no answer.
+    #[n(6)]
+    Unconfirmed,
     /// One a newer hub told.
     #[serde(other)]
     #[n(5)]
@@ -43,12 +46,13 @@ pub(super) fn taken(workspace: &WorkspaceId, session: &SessionId, setup: SetupSt
     }
 }
 
-/// The prompt never reached the agent of `session`, or of no chat yet, for `why`.
+/// The prompt didn't reach the agent of `session`, or of no chat yet, for `why`.
 pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop) -> String {
     let link = Link::Workspace(workspace.clone());
     let Some(session) = session else {
         return match why {
             PromptDrop::Archived => format!("The person archived {link} before its chat had your prompt"),
+            PromptDrop::Unconfirmed => format!("Roundhouse couldn't confirm whether a chat in {link} has your prompt"),
             PromptDrop::ChatClosed | PromptDrop::Removed | PromptDrop::NotTaken | PromptDrop::Unknown => {
                 format!("Your prompt never reached a chat in {link}, for a reason only a newer Roundhouse can name")
             }
@@ -62,6 +66,7 @@ pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why:
         PromptDrop::ChatClosed => format!("The person closed {chat} before its agent had your prompt"),
         PromptDrop::Removed => format!("The person took your prompt out of the queue of {chat}"),
         PromptDrop::NotTaken => format!("The agent of {chat} couldn't take your prompt"),
+        PromptDrop::Unconfirmed => format!("Roundhouse couldn't confirm whether the agent of {chat} has your prompt"),
         PromptDrop::Unknown => {
             format!("Your prompt never reached the agent of {chat}, for a reason only a newer Roundhouse can name")
         }

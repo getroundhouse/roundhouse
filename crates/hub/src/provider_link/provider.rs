@@ -47,10 +47,8 @@ impl Provider for ProgramProvider {
         &self,
         instance_id: &InstanceId,
         workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
-        // The hub gives every remote provider's start a ticket, and only the local provider's goes without.
-        let ticket = ticket.cloned().ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
         // Its targets come with its hello, which a start can be the first to need.
         self.say_hello().await?;
         let targets = self.capabilities().targets;
@@ -58,7 +56,7 @@ impl Provider for ProgramProvider {
             ProviderError::io(format!("finding the worker for provider {}'s machines", self.name), io::Error::other(e))
         })?;
         let workers = WorkerBuilds { files: workers.files.clone(), published };
-        self.call(Start { instance_id: instance_id.clone(), workers, ticket }).await
+        self.call(Start { instance_id: instance_id.clone(), workers, ticket: ticket.clone() }).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {

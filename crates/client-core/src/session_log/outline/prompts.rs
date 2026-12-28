@@ -62,14 +62,18 @@ impl Outline {
         }
     }
 
-    pub(in super::super) fn settled(&self, seq: Seq) -> Option<SettledAt> {
-        self.lines.get(&seq)?.settled()
+    pub(in super::super) fn line(&self, seq: Seq) -> Option<&PromptLine> {
+        self.lines.get(&seq)
+    }
+
+    fn settled(&self, seq: Seq) -> Option<SettledAt> {
+        self.line(seq)?.settled()
     }
 
     /// An answer stays on its question. Any other prompt waits at the tail until it's settled.
     pub(in super::super) fn row(&self, seq: Seq, tail: usize) -> Option<usize> {
-        let line = self.lines.get(&seq)?;
-        let place = self.question_place(seq).or_else(|| Some(line.settled()?.place));
+        let line = self.line(seq)?;
+        let place = self.question_place(seq).or_else(|| line.settled_place());
         Some(place.map_or(tail, |place| SessionLog::row_at(place).min(tail)))
     }
 

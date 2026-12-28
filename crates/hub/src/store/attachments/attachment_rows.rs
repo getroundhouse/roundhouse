@@ -100,7 +100,7 @@ impl Store {
     /// The attachments `ids` names, in the same order. Fails on the first the session doesn't have.
     pub fn attachments(&self, session_id: &SessionId, ids: &[AttachmentId]) -> Result<Vec<Attachment>, StoreError> {
         let conn = lock(&self.reader);
-        ids.iter().map(|id| read_attachment(&conn, session_id, id)?.ok_or_else(|| not_found(id))).collect()
+        ids.iter().map(|id| required_attachment(&conn, session_id, id)).collect()
     }
 
     pub(crate) fn file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
@@ -221,6 +221,14 @@ pub(in super::super) fn read_attachment(
         )
         .optional()?;
     Ok(attachment)
+}
+
+pub(in super::super) fn required_attachment(
+    conn: &Connection,
+    session: &SessionId,
+    id: &AttachmentId,
+) -> Result<Attachment, StoreError> {
+    read_attachment(conn, session, id)?.ok_or_else(|| not_found(id))
 }
 
 fn not_found(id: &AttachmentId) -> StoreError {

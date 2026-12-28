@@ -3,11 +3,9 @@ use protocol::client::window::Window;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{taken, text, user_prompt};
 use protocol::model::{Seq, SessionId};
-use rusqlite::params;
 
 use super::super::before::BEFORE_SETTLED_PROMPTS;
-use super::earlier::older_chat;
-use crate::store::events::backfill::rebuild;
+use super::earlier::{older_chat, record};
 use crate::store::{Store, StoreError};
 
 /// The oldest prompts were recorded with nothing to say when the agent took them.
@@ -30,13 +28,7 @@ fn an_upgrade_leaves_only_the_prompts_the_chats_record_lists_waiting() -> Result
         let mut db = older_chat(&path, BEFORE_SETTLED_PROMPTS, bodies.len())?;
         db.execute("UPDATE chats SET untaken='[7]' WHERE id='s'", [])?;
         let tx = db.transaction()?;
-        for (seq, body) in (1..).zip(&bodies) {
-            tx.execute(
-                "INSERT INTO events(session_id,seq,place,kind,body,ts_ms) VALUES ('s',?1,?1,?2,?3,?1)",
-                params![seq, body.kind(), serde_json::to_string(body)?],
-            )?;
-        }
-        rebuild(&tx, &chat)?;
+        record(&tx, &bodies, None)?;
         // As the build before this one left them.
         tx.execute_batch("UPDATE transcript_items SET position=seq WHERE seq IN (1,3)")?;
         tx.commit()?;

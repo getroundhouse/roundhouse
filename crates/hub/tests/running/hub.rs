@@ -62,7 +62,7 @@ fn launch(
     };
     let task = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.block_on(hub::run(config, std::future::pending())).unwrap();
+        runtime.block_on(hub::run(config, Box::pin(std::future::pending()))).unwrap();
         runtime.shutdown_timeout(Duration::from_secs(1));
     });
     keep_this_processs_client_key_apart();

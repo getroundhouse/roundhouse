@@ -1,93 +1,67 @@
-//! Worker 7 serves tool proxy, computer checks, and one-off preflight jobs on an admitted Iroh link.
+//! Worker 7 serves chats, tools, worktree reads and preflight jobs on an admitted Iroh link.
 
 use std::future::ready;
 use std::io;
 use std::num::NonZeroU16;
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use protocol::Build;
-use protocol::model::{InstanceId, RunId, SessionId};
+use protocol::model::InstanceId;
 use protocol::provider::machines::GithubCredentials;
-use protocol::worker::computer::{ComputerClient, Permission};
 use protocol::worker::connection::{StopOutcome, Worker as Control};
+use protocol::worker::metrics::MetricsClient;
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, Preflight};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxy};
 use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
+use protocol::worker::{ReadToolFiles, ToolFiles};
 use rrpc::{Admission, Context, Error, EventFeed, HandlerResult};
 use rrpc_iroh::Iroh;
 use rrpc_jobs::{Cancellation, Job, Jobs, Refusal, Run};
+use rrpc_runtime::{Limits, ServerDrain};
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 
-use super::super::{Config, DialFailed, dialing, worker};
+use super::super::{Config, DialFailed, State, dialing, usage};
+use super::link::HubLinkV7;
 use super::preflight::{PreflightJobs, StatusFeed};
+use super::preparing::Revisions;
+use super::stopping::Shutdown;
+use super::worktree_reads::{Read, read};
 use crate::InstanceClaim;
-use crate::tools::{Computers, ServeError, Tools};
+use crate::session::{ConnectedSessions, OpenSessions};
+use crate::tools::ServeError;
 
-/// Each clone stays on the connection that issued it, including across a redial.
-#[derive(Clone)]
-pub struct HubLinkV7 {
-    computer: ComputerClient,
-    stop: Arc<Shutdown>,
-}
+/// Room for the largest archived bundle, which the worker reads from the hub in pages.
+const SNAPSHOT_BYTES: usize = 160 << 20;
 
-impl HubLinkV7 {
-    /// Pass the run that originated the action. A session token alone can outlive that run.
-    pub async fn computer_permission(&self, chat: SessionId, run: RunId) -> rrpc::Result<Permission> {
-        if !self.is_current() {
-            return Err(Error::Disconnected);
-        }
-        self.computer.allowed(chat, run).await
-    }
-
-    pub(crate) fn is_current(&self) -> bool {
-        !self.stop.requested.load(Ordering::SeqCst) && self.stop.wire.close_reason().is_none()
-    }
-
-    /// Cut the connection after binding so the hub has no reply to persist.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn disconnect_before_listen_reply(&self) -> tokio::sync::oneshot::Receiver<u16> {
-        let (send, served) = tokio::sync::oneshot::channel();
-        *self.stop.close_at_listen.lock() = Some(send);
-        served
-    }
-
-    /// A caller dropping its future could race the request itself. Cut this wire at the latch instead.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn disconnect_before_shutdown_reply(&self) {
-        self.stop.close_at_stop.store(true, Ordering::SeqCst);
-    }
-}
-
-struct Shutdown {
-    requested: AtomicBool,
-    #[cfg(any(test, feature = "testing"))]
-    close_at_stop: AtomicBool,
-    #[cfg(any(test, feature = "testing"))]
-    close_at_listen: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<u16>>>,
-    wire: connection_iroh::Connection,
-}
-
-type Listener = Tools<watch::Receiver<Option<HubLinkV7>>>;
-
+/// What the worker keeps across its connections.
 pub struct WorkerToolsV7 {
     connected: watch::Sender<Option<HubLinkV7>>,
-    tools: Arc<Listener>,
-    preflight: Arc<PreflightJobs>,
+    pub(super) state: Arc<State>,
+    pub(super) preflight: Arc<PreflightJobs>,
+    pub(super) sessions: Arc<OpenSessions>,
+    #[cfg(test)]
+    pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl WorkerToolsV7 {
     pub fn new(config: Config) -> Self {
-        let build = config.build;
-        let computers = worker::computers(&config);
-        Self::with_computers(build, computers, PreflightJobs::from_config(config))
+        let (connected, links) = watch::channel(None);
+        let state = Arc::new(State::new(config, links));
+        Self {
+            connected,
+            preflight: Arc::new(PreflightJobs::new(state.clone())),
+            state,
+            sessions: Arc::default(),
+            #[cfg(test)]
+            hold_reply: None,
+        }
     }
 
-    fn with_computers(build: Build, computers: Computers, preflight: PreflightJobs) -> Self {
-        let (connected, links) = watch::channel(None);
-        Self { connected, tools: Arc::new(Tools::new(links, build, computers)), preflight: Arc::new(preflight) }
+    #[cfg(any(test, feature = "testing"))]
+    pub fn sessions(&self) -> Arc<OpenSessions> {
+        self.sessions.clone()
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -96,61 +70,54 @@ impl WorkerToolsV7 {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn for_test(
-        build: Build,
-        helper: crate::ComputerHelper,
-        machine: process::Environment,
-        records: std::path::PathBuf,
-    ) -> (Self, crate::TestToolsV7) {
-        let clis = agents_managed::AgentClis::new(None, None, None, None);
-        let scratch = records.join("scratch");
-        let preflight = PreflightJobs::for_test(clis, scratch, records.clone(), machine.clone());
-        let owner =
-            Self::with_computers(build, Computers::new(helper, machine, records, computer::Limits::PRODUCT), preflight);
-        let fixture = crate::TestToolsV7(owner.tools.clone());
-        (owner, fixture)
+    pub fn tools_for_test(&self) -> crate::TestToolsV7 {
+        crate::TestToolsV7(self.state.tools.clone())
     }
 }
 
 impl Drop for WorkerToolsV7 {
     fn drop(&mut self) {
         self.connected.send_replace(None);
-        drop(self.tools.stop_accepting());
+        drop(self.state.tools.stop_accepting());
     }
 }
 
-struct Service {
-    tools: Arc<Listener>,
+/// One connection's view of the worker.
+pub(super) struct Service {
+    pub(super) state: Arc<State>,
+    /// Calls back on the same connection.
+    pub(super) hub: rrpc::Client,
     preflight: Arc<PreflightJobs>,
+    pub(super) sessions: Arc<OpenSessions>,
+    pub(super) chats: ConnectedSessions,
+    pub(super) revisions: Revisions,
+    #[cfg(test)]
+    pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
     github: Arc<OnceLock<GithubCredentials>>,
     stop: Arc<Shutdown>,
 }
 
 impl Control for Service {
     fn build(&self, cx: Context) -> impl Future<Output = HandlerResult<String>> {
-        ready(cx.reply(self.tools.build.version().to_owned()))
+        ready(cx.reply(self.state.config.build.version().to_owned()))
     }
 
     fn bind_github(&self, cx: Context, source: GithubCredentials) -> impl Future<Output = HandlerResult<()>> {
         ready(if *self.github.get_or_init(|| source) == source { cx.reply(()) } else { Err(Error::Unauthorized) })
     }
 
-    async fn shutdown(&self, cx: Context) -> HandlerResult<StopOutcome> {
-        self.stop.requested.store(true, Ordering::SeqCst);
-        #[cfg(any(test, feature = "testing"))]
-        if self.stop.close_at_stop.load(Ordering::SeqCst) {
-            self.stop.wire.close(0u32.into(), b"disconnect before shutdown reply");
-        }
-        // The hub can keep this connection open after the reply. Stop accepting and reap jobs before acknowledging.
-        self.preflight.stop_all().await;
-        self.tools.stop().await;
-        cx.reply(StopOutcome::Stopping)
+    /// Refuses new work before it replies. [`serve`] then ends the rest, which can take longer than a call may.
+    fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<StopOutcome>> {
+        self.sessions.close();
+        self.preflight.refuse();
+        self.stop.ask();
+        ready(cx.reply(StopOutcome::Stopping))
     }
 }
 
 impl ToolProxy for Service {
     async fn listen(&self, cx: Context, preferred: Option<NonZeroU16>) -> HandlerResult<ListenOutcome> {
-        let answer = match self.tools.serve(preferred.map(NonZeroU16::get)).await {
+        let answer = match self.state.tools.serve(preferred.map(NonZeroU16::get)).await {
             Ok(port) => NonZeroU16::new(port).map_or(ListenOutcome::Unavailable, ListenOutcome::Listening),
             Err(ServeError::Stopping) => ListenOutcome::Stopping,
             Err(ServeError::Bind(error)) => {
@@ -164,6 +131,11 @@ impl ToolProxy for Service {
             let _ = send.send(port.get());
         }
         cx.reply(answer)
+    }
+
+    fn files(&self, _cx: Context, request: ReadToolFiles) -> impl Future<Output = rrpc::Result<Read<ToolFiles>>> {
+        let tools = self.state.tools.clone();
+        read(async move { tools.read_files(request).await })
     }
 }
 
@@ -220,11 +192,12 @@ where
             serve(owner, github, wire).await
         }
     })
-    .await
-    .map(drop);
-    owner.preflight.stop_all().await;
-    owner.tools.stop().await;
-    result
+    .await;
+    if !matches!(result, Ok(Some(()))) {
+        // Dialing ended without a shutdown request. No hub is left to record the last events.
+        owner.end(ready(())).await;
+    }
+    result.map(drop)
 }
 
 async fn serve(
@@ -232,25 +205,58 @@ async fn serve(
     github: Arc<OnceLock<GithubCredentials>>,
     wire: connection_iroh::Connection,
 ) -> io::Result<ControlFlow<()>> {
-    let stop = Arc::new(Shutdown {
-        requested: AtomicBool::new(false),
-        #[cfg(any(test, feature = "testing"))]
-        close_at_stop: AtomicBool::new(false),
-        #[cfg(any(test, feature = "testing"))]
-        close_at_listen: parking_lot::Mutex::default(),
-        wire: wire.clone(),
-    });
-    let service =
-        Service { tools: owner.tools.clone(), preflight: owner.preflight.clone(), github, stop: stop.clone() };
+    let stop = Arc::new(Shutdown::on(wire.clone()));
+    let mut session = rrpc_runtime::Session::new(WorkerToHub::spec());
+    let service = Service {
+        state: owner.state.clone(),
+        hub: session.client(),
+        preflight: owner.preflight.clone(),
+        sessions: owner.sessions.clone(),
+        chats: owner.sessions.connect(),
+        revisions: Revisions::default(),
+        #[cfg(test)]
+        hold_reply: owner.hold_reply.clone(),
+        github,
+        stop: stop.clone(),
+    };
+    let drain = ServerDrain::default();
     let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire))
         .serve(HubToWorker::server(service))
+        .with_server_drain(drain.clone())
+        .with_limits(Limits { snapshot_bytes: SNAPSHOT_BYTES, ..Limits::default() })
         .start()
         .map_err(io::Error::other)?;
-    let mut session = rrpc_runtime::Session::new(WorkerToHub::spec());
     session.authenticated(rpc.channel()).map_err(io::Error::other)?;
-    let computer = ComputerClient::new(session.client());
-    owner.connected.send_replace(Some(HubLinkV7 { computer, stop: stop.clone() }));
+    owner.connected.send_replace(Some(link_on(session.client(), &stop)));
+    let metrics = deliver_metrics(&owner.state, session.client());
+    tokio::select! {
+        _ = rpc.closed() => {}
+        () = stop.asked() => {}
+    }
+    let stopping = stop.requested();
+    if stopping {
+        owner.end_and_close(&rpc, &drain).await;
+    }
     session.end(rpc.closed().await);
+    drop(metrics);
     owner.connected.send_replace(None);
-    Ok(if stop.requested.load(Ordering::SeqCst) { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
+    Ok(if stopping { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
+}
+
+fn link_on(hub: rrpc::Client, stop: &Arc<Shutdown>) -> HubLinkV7 {
+    let shutdown = stop.clone();
+    let link = HubLinkV7::new(hub, move || !shutdown.requested() && shutdown.wire.close_reason().is_none());
+    #[cfg(any(test, feature = "testing"))]
+    let link = link.dialed_with(stop.clone());
+    link
+}
+
+/// Until it's dropped. What's still queued goes on the next connection.
+fn deliver_metrics(state: &Arc<State>, hub: rrpc::Client) -> JoinSet<()> {
+    let mut delivering = JoinSet::new();
+    if let Some(metrics) = &state.config.metrics {
+        metrics.start(|| usage::observe(state));
+        delivering.spawn(metrics.clone().deliver(MetricsClient::new(hub)));
+    }
+    delivering
 }

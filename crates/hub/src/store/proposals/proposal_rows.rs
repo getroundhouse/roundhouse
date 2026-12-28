@@ -1,42 +1,28 @@
-use protocol::attachment::Attachment;
 use protocol::client::listed::ProposalListing;
 use protocol::event::LinkedImage;
 use protocol::model::{
-    AnswerProblem, AskKey, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed, QueueIntent, QueuedPrompt,
-    Response, RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
+    AnswerProblem, AskKey, ChatNews, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed, Response,
+    RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
 };
 use protocol::prompt::{Prompt, PromptFrom};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use super::super::follows::chats::{inform_on, preview};
 use super::super::made::Made;
-use super::super::queue::{Queued, queue_on};
+use super::super::scheduling::{Schedule, submit_in};
 use super::super::{Columns, Judged, OneValue, Saved, Store, StoreError, lock};
 use super::proposal_reads::{PROPOSAL_WITH_NEWEST, proposal_columns, proposal_from_row, proposal_on, with_summaries};
-
-pub enum Answering {
-    /// It's answered now, and the prompt that tells its agent is queued.
-    Kept { proposal: Proposal, queued: Queued },
-    /// The same request answered it before, so nothing more is queued.
-    Again(Proposal),
-    /// Another request answered it.
-    Otherwise(Proposal),
-    /// The agent has revised it since the revision answered.
-    Revised(Proposal),
-    /// The agent has withdrawn it.
-    Withdrawn(Proposal),
-    /// It doesn't fit the revision, as [`Proposed::check_response`](protocol::model::Proposed::check_response) says.
-    Refused(AnswerProblem),
-}
+use crate::scheduling::{Submission, Timing};
 
 pub struct AnswerToKeep<'a> {
     pub revision: RevisionNumber,
     pub response: &'a Response,
     /// The request that gave it, which the same request sent again is known by.
     pub request: &'a ClientRequestId,
-    /// The prompt's ID, which keeps it from queued to recorded.
+    /// The prompt's ID.
     pub message: ClientMessageId,
     /// Written from the proposal as the commit that keeps the answer reads it.
-    pub told: &'a dyn Fn(&Proposal, &Response) -> Prompt<Attachment>,
+    pub told: fn(&Proposal, &Response) -> String,
 }
 
 pub enum Revising {
@@ -61,8 +47,8 @@ pub struct NewRevision {
     pub images: Vec<LinkedImage>,
 }
 
-/// Takes back the answer to a proposal's revision on `conn`, as the prompt that would tell its agent is taken out of
-/// the queue in the same commit, so it waits for the person again, and the request that answered it can answer it
+/// Takes back the answer to a proposal's revision on `conn`, as the prompt that would tell its agent ends undelivered
+/// in the same commit, so it waits for the person again, and the request that answered it can answer it
 /// afresh.
 pub(in super::super) fn take_back_answer_on(
     conn: &Connection,
@@ -70,23 +56,26 @@ pub(in super::super) fn take_back_answer_on(
     revision: RevisionNumber,
 ) -> Result<Proposal, StoreError> {
     conn.execute(
-        "UPDATE proposal_revisions SET response = NULL, response_request = NULL WHERE proposal_id = ? AND number = ?",
+        "UPDATE proposal_revisions SET undelivered_response = response, response = NULL, response_request = NULL
+             WHERE proposal_id = ? AND number = ? AND response IS NOT NULL",
         params![id.as_str(), revision.0],
     )?;
     proposal_on(conn, id)
 }
 
-fn tell_on(tx: &rusqlite::Connection, proposal: &Proposal) -> Result<Judged, StoreError> {
-    use super::super::follows::chats::{inform_on, preview};
-    inform_on(tx, &proposal.session_id, || {
+/// Tells the chat's followers of the revision its agent just wrote.
+fn written_on(tx: &Transaction<'_>, proposal: &Proposal, at_ms: i64) -> Result<Judged, StoreError> {
+    let mut told = inform_on(tx, &proposal.session_id, at_ms, || {
         let (title, omitted_chars) = preview(&proposal.current.proposed.title);
-        Ok(protocol::model::ChatNews::Proposed {
+        Ok(ChatNews::Proposed {
             proposal: proposal.id.clone(),
             revision: proposal.current.number,
             title,
             omitted_chars,
         })
-    })
+    })?;
+    told.proposals.push(proposal.clone());
+    Ok(told)
 }
 
 impl Store {
@@ -140,65 +129,70 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, &proposal.id)?;
-        let told = tell_on(&tx, &made)?;
+        let told = written_on(&tx, &made, self.clock.now_ms())?;
         self.commit_rpc(tx, || Saved::Proposal(proposal.id.clone()))?;
         Ok((Made::New(made), told))
     }
 
-    /// Puts the prompt that tells its agent in its chat's queue in the same commit, so no answer is kept without it.
-    /// The answer is checked against the revision in that commit too, so one checked against a copy read before isn't
-    /// kept once that copy's out of date, such as when an answer is taken back.
-    pub fn answer_proposal(&self, id: &ProposalId, answer: AnswerToKeep<'_>) -> Result<Answering, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        let earlier = proposal_on(&tx, id)?;
-        let by: Option<String> = tx
-            .query_row(
-                "SELECT response_request FROM proposal_revisions WHERE proposal_id = ? AND number = ?",
-                params![id.as_str(), answer.revision.0],
-                OneValue::read,
-            )
-            .optional()?
-            .ok_or_else(|| StoreError::NotFound {
-                kind: "proposal revision",
-                id: format!("{id} {}", answer.revision),
-            })?;
-        if by.as_deref() == Some(answer.request.as_str()) {
-            return Ok(Answering::Again(earlier));
-        }
-        if answer.revision != earlier.current.number {
-            return Ok(Answering::Revised(earlier));
-        }
-        if earlier.withdrawn.is_some() {
-            return Ok(Answering::Withdrawn(earlier));
-        }
-        if earlier.current.response.is_some() {
-            return Ok(Answering::Otherwise(earlier));
-        }
-        if let Err(problem) = earlier.current.proposed.check_response(answer.response) {
-            return Ok(Answering::Refused(problem));
-        }
-        let told = (answer.told)(&earlier, answer.response);
-        tx.execute(
-            "UPDATE proposal_revisions SET response = ?, response_request = ? WHERE proposal_id = ? AND number = ?",
-            params![serde_json::to_string(answer.response)?, answer.request.as_str(), id.as_str(), answer.revision.0],
-        )?;
-        let proposal = proposal_on(&tx, id)?;
-        let from = PromptFrom::ProposalResponse {
-            proposal: id.clone(),
-            revision: answer.revision,
-            by: answer.response.by().cloned(),
-        };
-        let prompt = QueuedPrompt {
-            intent: Some(QueueIntent::HUB),
-            client_msg_id: answer.message,
-            prompt: told,
-            from,
-            compaction: None,
-        };
-        let queued = queue_on(&tx, &proposal.session_id, &prompt, self.clock.now_ms())?;
-        self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
-        Ok(Answering::Kept { proposal, queued })
+    /// Sends the prompt that tells its agent in the same commit, so no answer is kept without it. The answer is checked
+    /// against the revision in that commit too, since an answer can be taken back after a copy was read. The request
+    /// that answered it already changes nothing.
+    pub(crate) fn answer_proposal(
+        &self,
+        chat: &mut Schedule,
+        id: &ProposalId,
+        answer: AnswerToKeep<'_>,
+    ) -> Result<Proposal, StoreError> {
+        chat.change(self, |tx, chat, now, saved| {
+            tx.receipt(Saved::Proposal(id.clone()));
+            let earlier = proposal_on(tx, id)?;
+            let by: Option<String> = tx
+                .query_row(
+                    "SELECT response_request FROM proposal_revisions WHERE proposal_id = ? AND number = ?",
+                    params![id.as_str(), answer.revision.0],
+                    OneValue::read,
+                )
+                .optional()?
+                .ok_or_else(|| StoreError::NotFound {
+                    kind: "proposal revision",
+                    id: format!("{id} {}", answer.revision),
+                })?;
+            if by.as_deref() == Some(answer.request.as_str()) {
+                return Ok(earlier);
+            }
+            let problem = if answer.revision != earlier.current.number {
+                Some(AnswerProblem::Revised { newest: earlier.current.number })
+            } else if earlier.withdrawn.is_some() {
+                Some(AnswerProblem::Withdrawn)
+            } else if earlier.current.response.is_some() {
+                Some(AnswerProblem::Answered)
+            } else {
+                earlier.current.proposed.check_response(answer.response).err()
+            };
+            if let Some(problem) = problem {
+                return Err(problem.into());
+            }
+            tx.execute(
+                "UPDATE proposal_revisions SET response = ?, response_request = ?, undelivered_response = NULL
+                 WHERE proposal_id = ? AND number = ?",
+                params![
+                    serde_json::to_string(answer.response)?,
+                    answer.request.as_str(),
+                    id.as_str(),
+                    answer.revision.0
+                ],
+            )?;
+            let from = PromptFrom::ProposalResponse {
+                proposal: id.clone(),
+                revision: answer.revision,
+                by: answer.response.by().cloned(),
+            };
+            let prompt = Prompt::new((answer.told)(&earlier, answer.response));
+            submit_in(tx, chat, now, saved, &Submission::new(answer.message, prompt, from, Timing::Now))?;
+            let answered = proposal_on(tx, id)?;
+            tx.told(Judged { proposals: vec![answered.clone()], ..Judged::default() });
+            Ok(answered)
+        })
     }
 
     /// Numbered one past the newest it has, unless its session's ask with `key` wrote one already, or the agent has
@@ -240,7 +234,7 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, id)?;
-        let told = tell_on(&tx, &made)?;
+        let told = written_on(&tx, &made, self.clock.now_ms())?;
         self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
         Ok((Revising::Wrote(Made::New(made)), told))
     }

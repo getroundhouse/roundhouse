@@ -4,7 +4,8 @@
 use rusqlite::params_from_iter;
 use rusqlite::types::Null;
 
-use super::super::recording::{REROUTES, newest_own_failure};
+use super::super::failing::newest_own_failure;
+use super::super::recording::REROUTES;
 use super::super::{Connection, lock};
 use crate::store::tests::store_with_session;
 use crate::store::{approvals, builds, lines};

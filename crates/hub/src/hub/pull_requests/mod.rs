@@ -9,9 +9,6 @@ use protocol::client::ErrorCode;
 #[cfg(test)]
 use protocol::model::{BranchName, WorkspaceId};
 
-#[cfg(test)]
-use crate::worker_link::WorkerLink;
-
 mod schedule;
 #[cfg(test)]
 pub(super) mod tests;

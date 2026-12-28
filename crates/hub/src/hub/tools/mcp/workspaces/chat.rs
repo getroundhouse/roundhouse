@@ -1,5 +1,4 @@
-//! A direct start commits the chat and its first queued prompt together. Once committed the ordinary queue
-//! takes over, including when a replacement hub starts before this one can wake the chat.
+//! A direct start saves the chat and its first prompt together. The next hub can deliver it if this one stops.
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::link::Link;
 use protocol::model::{Session, SessionId, ToolUseId, WorkspaceId};
@@ -16,7 +15,7 @@ use crate::store::operations::{Operation, Saved};
 pub(in crate::hub::tools::mcp) const NAME: &str = "start_chat";
 
 const DESCRIPTION: &str = "Starts a chat in an existing workspace on this hub. Chats in a workspace share its \
-    files and branch. Write a self-contained prompt. The answer confirms the prompt is queued. Set follow to true \
+    files and branch. Write a self-contained prompt. The answer confirms the hub saved it. Set follow to true \
     to hear about the new chat.";
 
 pub(in crate::hub::tools::mcp) fn definition() -> Value {
@@ -81,7 +80,10 @@ async fn start_once(
             let (chat, saved) = create(caller, workspace, brief, call, operation).await?;
             let id = chat.id.clone();
             caller.hub.notify(HubNotice::Session(chat));
-            caller.hub.send_the_hubs(&id).await;
+            // The chat and its prompt are saved. If its task can't open now, the prompt goes when it next does.
+            if let Err(e) = caller.hub.scheduled_session(&id).await {
+                tracing::warn!(name: "mcp.start_chat.unopened", session_id = %id, error = %e, "Couldn't open a new chat");
+            }
             Ok(saved)
         })
         .await?;
@@ -116,36 +118,30 @@ async fn create(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_stand_in_workers, hub_with_stand_in_workers_reading};
-    use crate::worker_link::WorkerLink;
+    use crate::hub::tests::{hub_in, hub_in_again};
+    use crate::scheduling::RunCaller;
 
     #[tokio::test]
     async fn a_hub_that_stops_after_the_write_leaves_the_first_prompt_for_its_replacement() {
         let dir = tempfile::tempdir().unwrap();
-        let (hub, _) = hub_with_stand_in_workers(dir.path());
-        let (workspace, session) = a_chat(&hub).await;
-        let link = WorkerLink::unconnected();
-        let caller = Caller { hub: &hub, session: &session, link: &link, key: "key".into() };
+        let hub = hub_in(dir.path());
+        hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+        let session = hub.session_get("s".into()).await.unwrap();
+        let caller = Caller { hub: &hub, session: &session, from: RunCaller::made_up(), key: "key".into() };
         let params = json!({"arguments":{"prompt":"Review the parser","model_scale_level":1,"follow":true}});
-        let (_, brief) = arguments(params.as_object().unwrap(), &workspace.id).unwrap();
+        let (_, brief) = arguments(params.as_object().unwrap(), &"w".into()).unwrap();
         let operation = Operation::new([1; 32], [2; 32]);
-        let (made, receipt) = create(&caller, workspace.id, brief, None, operation).await.unwrap();
-        let id = made.id;
+        let (made, receipt) = create(&caller, "w".into(), brief, None, operation).await.unwrap();
         drop(hub);
 
-        let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), crate::hub::tests::NO_GITHUB, true, |_| None);
-        let chat = hub.store.get_session(&id).unwrap();
-        assert_eq!(chat.session.queued[0].prompt.text, "Review the parser");
+        let hub = hub_in_again(dir.path());
         let follows = hub.store.get_session(&session.id).unwrap().session.follows;
         assert_eq!(follows.len(), 1);
-        assert_eq!(receipt, Saved::FollowedChat(id.clone(), follows[0].id.clone()));
+        assert_eq!(receipt, Saved::FollowedChat(made.id.clone(), follows[0].id.clone()));
         assert_eq!(hub.recorded(operation).await.unwrap(), Some(receipt));
-        hub.start_queues().await;
-        waiting::task::until(TIMEOUT, "the replacement hub to deliver the prompt", || {
-            !asked.prompts_given(&id).is_empty()
-        })
-        .await;
-        assert_eq!(asked.prompts_given(&id).len(), 1);
-        assert!(hub.store.queue(&id).unwrap().is_empty());
+        let chat = hub.scheduled_session(&made.id).await.unwrap();
+        assert_eq!(chat.view().borrow().prompts.len(), 1);
+        let saved = hub.store.saved_session(&made.id).unwrap().queue;
+        assert_eq!(saved.iter().map(|waiting| waiting.prompt.text.as_str()).collect::<Vec<_>>(), ["Review the parser"]);
     }
 }

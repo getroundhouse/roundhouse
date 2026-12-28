@@ -1,5 +1,6 @@
 mod call_groups;
 mod chat_execution;
+mod chat_scheduling;
 mod commands;
 mod earlier;
 mod floor;

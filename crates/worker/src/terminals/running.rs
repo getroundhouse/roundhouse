@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use process::Environment;
@@ -8,44 +9,71 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::TerminalId;
 use protocol::paths;
 use protocol::terminal::{
-    MOST_KEPT_POINTS, TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalSize, TerminalTextReply, Typed,
+    MOST_KEPT_POINTS, TerminalBoundsReply, TerminalExit, TerminalFitReply, TerminalRowsReply, TerminalSize,
+    TerminalTextReply, Typed,
 };
-use protocol::worker::{
-    RunningTerminal, RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalText,
-    TerminalTyped, TerminalWatch,
+use protocol::worker::terminals::{
+    RunningTerminal, TerminalBounds, TerminalChange, TerminalFit, TerminalRows, TerminalStart, TerminalText,
+    TerminalTyped,
 };
-use tokio::sync::{mpsc, oneshot, watch};
+use rrpc::{Change, Error, Feed};
+use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
+use tokio::time::Instant;
 
-use super::shell::{self, Asked};
+use super::shell::{self, Asked, Frame, Screen};
 use crate::Timers;
-use crate::serve::{HubConnection, Outbox};
 
+/// Enough for a burst of keys, pastes and reads while the terminal takes in what its program writes.
+pub(super) const QUEUED_FOR_A_SHELL: usize = 256;
+/// Enough for every terminal of a workspace to start or end at once. A reader further behind reads the list again.
+const QUEUED_CHANGES: usize = 256;
+/// After a stop's grace, by when what's left has been killed. Longer than any process that can be killed takes to go.
+const SEEN_TO_EXIT_WITHIN: Duration = Duration::from_secs(5);
+
+/// The shells that run, which outlast a hub's connection.
 pub(crate) struct Terminals {
     inner: Arc<Mutex<Inner>>,
     /// One start at a time, outside `inner`'s lock since it opens a PTY and starts a shell, and none while the worker
     /// decides what to stop.
     starting: tokio::sync::Mutex<()>,
-    outbox: Arc<Outbox>,
     process_records_dir: PathBuf,
     /// What starts a shell on its PTY, as `worker::Config` says.
     pty_starter: PathBuf,
     timers: Timers,
 }
 
-#[derive(Default)]
 struct Inner {
     running: HashMap<TerminalId, Running>,
+    /// Numbers each change to `running`, so what follows a list is what came after it.
+    changed: u64,
+    changes: broadcast::Sender<(u64, TerminalChange)>,
     /// Numbers each start, so one that ends can't let go of another started with its ID.
     started: u64,
     /// Set once the worker is stopping, so a start can't add a terminal after it has decided what to stop.
     closed: bool,
 }
 
+impl Inner {
+    fn started(&mut self, terminal: TerminalId, running: Running) {
+        let started = RunningTerminal { terminal: terminal.clone(), opened_at_ms: running.opened_at_ms };
+        self.running.insert(terminal, running);
+        self.tell(TerminalChange::Started(started));
+    }
+
+    fn tell(&mut self, change: TerminalChange) {
+        self.changed += 1;
+        // An error only means no hub reads the list.
+        let _ = self.changes.send((self.changed, change));
+    }
+}
+
 pub(super) struct Running {
     pub(super) number: u64,
     pub(super) opened_at_ms: i64,
-    pub(super) to_shell: mpsc::UnboundedSender<ToShell>,
-    /// True once its shell has ended and the hub has been sent that.
+    pub(super) to_shell: mpsc::Sender<ToShell>,
+    /// Apart from `to_shell`, so a terminal with too much still to take can be ended.
+    pub(super) stop: Arc<Notify>,
+    /// True once its shell and the job it ran in front were seen to have gone, and it's no longer listed.
     pub(super) ended: watch::Receiver<bool>,
 }
 
@@ -54,8 +82,8 @@ pub(super) enum ToShell {
     Fit(TerminalFit, oneshot::Sender<Result<TerminalFitReply, ApiError>>),
     Typed(Typed),
     Asked(Asked),
-    Watch(Option<HubConnection>),
-    Stop,
+    /// In place of whatever read its screen before.
+    Watch(mpsc::Sender<Frame>),
 }
 
 /// Lets go of a terminal however its thread ends, so nothing lists it or waits on it after.
@@ -67,26 +95,29 @@ pub(super) struct Ending {
 }
 
 impl Ending {
-    /// Takes the terminal out of what's running, so the worker no longer lists it before the hub hears it ended.
-    pub(super) fn forget(&self) {
+    /// Takes the terminal out of what's running and tells whoever reads the list how it ended.
+    pub(super) fn forget(&self, exit: TerminalExit) {
         let mut inner = self.inner.lock();
         if inner.running.get(&self.terminal).is_some_and(|running| running.number == self.number) {
             inner.running.remove(&self.terminal);
+            inner.tell(TerminalChange::Ended { terminal: self.terminal.clone(), exit });
         }
     }
 }
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        self.forget();
+        self.forget(TerminalExit { code: None });
         self.ended.send_replace(true);
     }
 }
 
 impl Terminals {
-    pub(crate) fn new(outbox: Arc<Outbox>, process_records_dir: PathBuf, pty_starter: PathBuf, timers: Timers) -> Self {
-        let inner = Arc::new(Mutex::new(Inner::default()));
-        Self { inner, starting: tokio::sync::Mutex::new(()), outbox, process_records_dir, pty_starter, timers }
+    pub(crate) fn new(process_records_dir: PathBuf, pty_starter: PathBuf, timers: Timers) -> Self {
+        let (changes, _) = broadcast::channel(QUEUED_CHANGES);
+        let inner = Inner { running: HashMap::new(), changed: 0, changes, started: 0, closed: false };
+        let inner = Arc::new(Mutex::new(inner));
+        Self { inner, starting: tokio::sync::Mutex::new(()), process_records_dir, pty_starter, timers }
     }
 
     /// Does nothing if the terminal runs already.
@@ -109,14 +140,14 @@ impl Terminals {
         let terminal = start.terminal.clone();
         let ended = watch::Sender::new(false);
         let ending = Ending { inner: self.inner.clone(), terminal: terminal.clone(), number, ended };
-        let (inner, outbox, timers) = (self.inner.clone(), self.outbox.clone(), self.timers);
+        let (inner, timers) = (self.inner.clone(), self.timers);
         let (records_dir, pty_starter) = (self.process_records_dir.clone(), self.pty_starter.clone());
         // Opening a PTY and starting a shell block, so not on one of the runtime's threads. Serving it is there too,
         // since a terminal's thread that can't start drops its runtime where it was started from, which mustn't be one
         // of them.
         let started = tokio::task::spawn_blocking(move || {
-            let (running, serving) = shell::start(start, &records_dir, &pty_starter, timers, &given, ending, outbox)?;
-            inner.lock().running.insert(terminal, running);
+            let (running, serving) = shell::start(start, &records_dir, &pty_starter, timers, &given, ending)?;
+            inner.lock().started(terminal, running);
             // Only once it's listed, so its end, however soon it comes, lets go of it.
             serving.serve()
         });
@@ -145,9 +176,21 @@ impl Terminals {
         Ok(async move { fitted.await.map_err(|_| not_running(&terminal))? })
     }
 
-    pub(crate) fn watch(&self, watch: TerminalWatch, hub: Option<HubConnection>) -> Result<(), ApiError> {
-        let TerminalWatch { terminal, watching } = watch;
-        self.tell(&terminal, ToShell::Watch(hub.filter(|_| watching)))
+    /// What the terminal shows from now on, a whole picture first. Whatever read it before is sent no more.
+    pub(crate) fn screen(&self, terminal: &TerminalId) -> Result<Screen, ApiError> {
+        let (frames, screen) = Screen::new();
+        self.tell(terminal, ToShell::Watch(frames))?;
+        Ok(screen)
+    }
+
+    /// The terminals that run, and each that starts or ends after.
+    pub(crate) fn list(&self) -> Feed<Vec<RunningTerminal>, TerminalChange> {
+        let inner = self.inner.lock();
+        let listed = inner.running.iter().map(|(terminal, running)| RunningTerminal {
+            terminal: terminal.clone(),
+            opened_at_ms: running.opened_at_ms,
+        });
+        Feed::new(listed.collect(), inner.changed).follow(Changes(inner.changes.subscribe()))
     }
 
     pub(crate) async fn rows(&self, asked: TerminalRows) -> Result<TerminalRowsReply, ApiError> {
@@ -160,7 +203,7 @@ impl Terminals {
         self.ask(&terminal, |reply| Asked::Bounds(asked, reply)).await
     }
 
-    pub(crate) async fn text(&self, asked: TerminalText) -> Result<TerminalTextReply, ApiError> {
+    pub(crate) async fn text(&self, asked: TerminalText) -> Result<Option<TerminalTextReply>, ApiError> {
         let terminal = asked.terminal.clone();
         self.ask(&terminal, |reply| Asked::Text(asked, reply)).await
     }
@@ -175,61 +218,57 @@ impl Terminals {
         answer.await.map_err(|_| not_running(terminal))?
     }
 
-    /// Ends the shell and the job it runs in front, and waits until the hub has been sent that it ended.
-    pub(crate) async fn stop(&self, terminal: &TerminalId) {
-        let ended = {
-            let inner = self.inner.lock();
-            let Some(running) = inner.running.get(terminal) else { return };
-            let _ = running.to_shell.send(ToShell::Stop);
-            running.ended.clone()
-        };
-        wait_for(ended).await;
+    /// Has the shell and the job it runs in front end, after what was typed before. [`Terminals::list`] says once it
+    /// has.
+    pub(crate) fn stop(&self, terminal: &TerminalId) {
+        if let Some(running) = self.inner.lock().running.get(terminal) {
+            running.stop.notify_one();
+        }
     }
 
-    /// Keep new shells out until the move finishes. A refused removal leaves the workspace open,
-    /// so unlike worker shutdown this must let terminals start again.
-    pub(crate) async fn pause_for_removal(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        let starting = self.starting.lock().await;
-        self.stop_running().await;
-        starting
-    }
-
-    /// Lets no more start.
-    pub(crate) async fn stop_all(&self) {
-        let _starting = self.starting.lock().await;
+    /// Lets no more start, for good. One already starting goes on.
+    pub(crate) fn close(&self) {
         self.inner.lock().closed = true;
-        self.stop_running().await;
+    }
+
+    /// Lets no more start and ends every shell with the job it runs in front. An error names those not seen to exit in
+    /// time, which asking again tries to end again.
+    pub(crate) async fn stop_all(&self) -> Result<(), String> {
+        self.close();
+        let _starting = self.starting.lock().await;
+        self.stop_running().await
     }
 
     /// Called with the start lock held, so a shell already starting is stopped with the rest.
-    async fn stop_running(&self) {
+    async fn stop_running(&self) -> Result<(), String> {
         let mut stopping = Vec::new();
         {
             let inner = self.inner.lock();
-            for running in inner.running.values() {
-                let _ = running.to_shell.send(ToShell::Stop);
-                stopping.push(running.ended.clone());
+            for (terminal, running) in &inner.running {
+                running.stop.notify_one();
+                stopping.push((terminal.clone(), running.ended.clone()));
             }
         }
-        // All at once, so this takes as long as the slowest.
-        for ended in stopping {
-            wait_for(ended).await;
+        // One deadline for all, since they end at once.
+        let by = Instant::now() + self.timers.terminal_stop_grace + SEEN_TO_EXIT_WITHIN;
+        let mut left = Vec::new();
+        for (terminal, mut ended) in stopping {
+            if tokio::time::timeout_at(by, ended.wait_for(|ended| *ended)).await.is_err() {
+                left.push(terminal.to_string());
+            }
         }
-    }
-
-    pub(crate) fn running(&self) -> RunningTerminalsReply {
-        let inner = self.inner.lock();
-        let listed = inner.running.iter().map(|(terminal, running)| RunningTerminal {
-            terminal: terminal.clone(),
-            opened_at_ms: running.opened_at_ms,
-        });
-        RunningTerminalsReply { terminals: listed.collect() }
+        if left.is_empty() { Ok(()) } else { Err(format!("terminals still running: {}", left.join(", "))) }
     }
 
     fn tell(&self, terminal: &TerminalId, told: ToShell) -> Result<(), ApiError> {
         let inner = self.inner.lock();
         let running = inner.running.get(terminal).ok_or_else(|| not_running(terminal))?;
-        running.to_shell.send(told).map_err(|_| not_running(terminal))
+        running.to_shell.try_send(told).map_err(|e| match e {
+            mpsc::error::TrySendError::Full(_) => {
+                ApiError::new(ErrorCode::Unavailable, format!("terminal {terminal} has too much still to take"))
+            }
+            mpsc::error::TrySendError::Closed(_) => not_running(terminal),
+        })
     }
 }
 
@@ -243,10 +282,52 @@ fn allowed(size: TerminalSize) -> Result<(), ApiError> {
     Err(ApiError::new(ErrorCode::InvalidRequest, why))
 }
 
-async fn wait_for(mut ended: watch::Receiver<bool>) {
-    let _ = ended.wait_for(|ended| *ended).await;
+pub(super) fn not_running(terminal: &TerminalId) -> ApiError {
+    ApiError::new(ErrorCode::NotFound, format!("terminal {terminal} isn't running"))
 }
 
-fn not_running(terminal: &TerminalId) -> ApiError {
-    ApiError::new(ErrorCode::NotFound, format!("terminal {terminal} isn't running"))
+struct Changes(broadcast::Receiver<(u64, TerminalChange)>);
+
+impl rrpc::FeedSource<TerminalChange> for Changes {
+    async fn next(&mut self) -> rrpc::Result<Change<TerminalChange>> {
+        match self.0.recv().await {
+            Ok((through, value)) => Ok(Change::Value { value, through }),
+            Err(broadcast::error::RecvError::Lagged(_)) => Err(Error::Lagged),
+            Err(broadcast::error::RecvError::Closed) => Err(Error::Unavailable),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use protocol::client::ErrorCode;
+    use protocol::terminal::Typed;
+    use protocol::worker::terminals::TerminalTyped;
+    use tokio::sync::{Notify, mpsc, watch};
+    use waiting::task::for_signal;
+
+    use super::{Running, Terminals};
+    use crate::Timers;
+
+    #[tokio::test]
+    async fn a_terminal_with_too_much_still_to_take_refuses_more_and_can_still_be_stopped() {
+        let terminals = Terminals::new("records".into(), "starter".into(), Timers::FOR_TESTS);
+        let (to_shell, mut told) = mpsc::channel(1);
+        let stop = Arc::new(Notify::new());
+        let ended = watch::Sender::new(false).subscribe();
+        let running = Running { number: 1, opened_at_ms: 5, to_shell, stop: stop.clone(), ended };
+        terminals.inner.lock().started("t".into(), running);
+        let typed = || terminals.typed(TerminalTyped { terminal: "t".into(), typed: Typed::Text { text: "x".into() } });
+
+        let (first, second) = (typed(), typed());
+        terminals.stop(&"t".into());
+        for_signal("the terminal to be told to stop", stop.notified()).await;
+        told.recv().await.unwrap();
+
+        assert_eq!(first, Ok(()));
+        assert_eq!(second.unwrap_err().code, ErrorCode::Unavailable);
+        assert_eq!(typed(), Ok(()), "it takes more once there's room");
+    }
 }

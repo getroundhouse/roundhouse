@@ -1,4 +1,6 @@
 // Goes at client protocol 8. Clients on 6 rely on the order of requests on the control stream.
+mod chat_views;
+mod chats;
 mod github_logins;
 mod in_order;
 mod lists;

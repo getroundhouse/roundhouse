@@ -247,7 +247,7 @@ impl Hub {
         }
         self.notify(HubNotice::Workspace(ready.workspace().clone()));
         // Once it's announced, so what the watch sees comes after.
-        self.watch_branches(&ready, &link).await;
+        self.watches_changed(ready.id());
         self.renew_base_image(ready.workspace(), image.as_ref(), default_tip.as_ref()).await;
         self.start_setup(ready).await
     }
@@ -261,10 +261,7 @@ impl Hub {
     ) {
         let id = &workspace.id;
         self.first_chats.lock().remove(id);
-        let link = self.workers.lock().get(id).cloned();
-        if let Some(link) = link {
-            self.close_worker(workspace, &link, provider).await;
-        }
+        self.close_worker(workspace, provider).await;
         if let Err(e) = self.destroy_instance(provider, &workspace.instance_id).await {
             warn!(
                 name: "workspace.failed_uncleaned",

@@ -43,6 +43,7 @@ pub(crate) struct Item {
 pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) session: protocol::model::SessionId,
+    pub(crate) read_only: bool,
     pub(crate) worktree: Option<SharedString>,
     pub(crate) linked: LinkedImages<Of>,
     pub(crate) references: References<Of>,
@@ -333,19 +334,20 @@ fn prompted(
     cx: &App,
 ) -> AnyElement {
     if let Some(answers) = &around.answers {
-        return tools::proposal::answered(seq, answers, around.prompt, find, shared, window, cx);
+        return tools::proposal::answered(seq, answers, &around.prompt, find, shared, window, cx);
     }
     let key = ItemKey::prompt(seq, client_msg_id);
     if let PromptFrom::FreshContext = from {
-        let missed = (key.element("fresh-retry-missed"), "The agent stopped before it could continue.");
+        let missed = (key.element("fresh-retry-missed"), "This never reached the agent.");
         let line = super::fresh_context(key.element("restarted-fresh"), window, cx);
-        return super::line::hubs_prompt(line, around.prompt, missed, window, cx).into_any_element();
+        return super::line::hubs_prompt(line, &around.prompt, missed, window, cx).into_any_element();
     }
     if let PromptFrom::Follow { news, .. } = from {
         return follow_news::line(seq, &key, (news, &prompt.text), around, shared, window, cx);
     }
     let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at, sent_by: around.prompt_chip.as_ref() };
-    prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
+    let resend = (*from == PromptFrom::Person && !shared.read_only).then_some(seq);
+    prompt_bubble(&key, text, &around.carried, Some((&around.prompt, resend)), shared, window, cx)
 }
 
 pub(super) fn colored_line(text: String, color: Hsla, window: &Window) -> AnyElement {

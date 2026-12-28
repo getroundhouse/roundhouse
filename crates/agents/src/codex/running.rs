@@ -2,19 +2,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use process::ProcessRecord;
 use protocol::worker::AgentSpec;
+use serde_json::Value;
+use tokio::io::AsyncWrite;
 use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 use tracing::Instrument as _;
 
 use super::rpc::Rpc;
 use super::state::Conversation;
 use super::{launch, supervise};
+use crate::jsonrpc::{REPLY_WAIT, RpcReply};
 use crate::run::Run;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, unattended};
 
 pub(super) struct Shared {
     pub(super) questions: crate::ChatQuestions,
-    pub(super) rpc: Rpc,
+    pub(super) rpc: Arc<Rpc>,
     pub(super) state: Mutex<Conversation>,
     /// Set once the thread is, and opened with again as it's given other servers.
     pub(super) opened: Mutex<Option<launch::Opened>>,
@@ -25,6 +30,40 @@ pub(super) struct Shared {
     pub(super) turn_done: watch::Sender<Option<super::state::TurnId>>,
     pub(super) tap: Option<crate::tap::Tap>,
     pub(super) drain_grace: crate::DrainGrace,
+    pub(super) execution: crate::execution::Reporter,
+}
+
+impl Shared {
+    pub(super) fn new(
+        stdin: impl AsyncWrite + Unpin + Send + 'static,
+        record: ProcessRecord,
+        settings: crate::registry::Launch,
+        output: mpsc::Sender<AgentOutput>,
+        options: &AgentOptions,
+        tap: Option<crate::tap::Tap>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            questions: options.questions.clone(),
+            rpc: Arc::new(Rpc::new(stdin, super::rpc::Dialect::Bare, "Codex", tap.clone())),
+            state: Mutex::new(Conversation::new(settings)),
+            opened: Mutex::new(None),
+            tool_servers: tokio::sync::Mutex::default(),
+            controls: tokio::sync::Mutex::new(()),
+            run: Run::new(record, options.pid_file.clone(), output, options.gone.clone()),
+            turn_started: watch::channel(None).0,
+            turn_done: watch::channel(None).0,
+            tap,
+            drain_grace: options.drain_grace,
+            execution: crate::execution::Reporter::default(),
+        })
+    }
+
+    /// Asks for something a Cancel needs. Sending it has to fit in the limit for its answer, so a Codex that stops
+    /// reading can't hold a Stop up. One not all sent by then goes on being sent, as a prompt does.
+    pub(super) async fn ask(&self, method: &'static str, params: Value) -> RpcReply {
+        let rpc = Arc::clone(&self.rpc);
+        unattended::within(Instant::now() + REPLY_WAIT, async move { rpc.ask(method, params).await }).await
+    }
 }
 
 pub(super) struct CodexProcess {
@@ -82,7 +121,7 @@ pub(super) async fn start_conversation(
     let allow_apps = launch::allow_apps(spec, options, purpose);
     if let Some(tap) = &tap {
         let conversation = match &spec.start {
-            protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
+            protocol::capability::conversation::Start::Resume { conversation, .. } => Some(conversation),
             protocol::capability::conversation::Start::New { .. }
             | protocol::capability::conversation::Start::Handoff { .. }
             | protocol::capability::conversation::Start::Fork { .. }
@@ -112,19 +151,7 @@ pub(super) async fn open_process(
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
     let (launched, credential) = super::credential::start(bin, cwd, env, options, allow_apps, &output).await?;
-    let shared = Arc::new(Shared {
-        questions: options.questions.clone(),
-        rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),
-        state: Mutex::new(Conversation::new(settings)),
-        opened: Mutex::new(None),
-        tool_servers: tokio::sync::Mutex::default(),
-        controls: tokio::sync::Mutex::new(()),
-        run: Run::new(launched.record, options.pid_file.clone(), output),
-        turn_started: watch::channel(None).0,
-        turn_done: watch::channel(None).0,
-        tap,
-        drain_grace: options.drain_grace,
-    });
+    let shared = Shared::new(launched.stdin, launched.record, settings, output, options, tap);
     tokio::spawn(
         supervise::supervise(launched.child, launched.stdout, launched.stderr, shared.clone()).in_current_span(),
     );

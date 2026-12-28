@@ -2,7 +2,7 @@ use protocol::model::RunId;
 
 use super::*;
 use crate::store::events::tests::prompt;
-use crate::store::tests::store_with_session;
+use crate::store::tests::{person_sends, store_with_session};
 
 mod used;
 

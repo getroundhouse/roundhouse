@@ -1,11 +1,11 @@
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::fixtures::{approval_request, asking, question};
+use protocol::fixtures::{asking, question};
 use protocol::model::{DecisionDraft, SessionStatus, SoFar};
 use test_hub::TestHub;
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
-use super::support::{attach_agent, hearing, hold_option_space, let_go, ready_with, say};
+use super::support::{hearing, hold_option_space, let_go, ready_with, say};
 use crate::support::Ui;
 
 #[gpui_kit::test]
@@ -18,7 +18,6 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
         SessionStatus::Idle,
         first_turn(user_prompt("Check runtime"), [text("msg-1", "Check `Tokio` runtime"), finished_turn(1, 0.01)]),
     );
-    let (worker, run) = attach_agent(&hub, &chat);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat's reply", |ui| ui.assistant_text().contains("Tokio"));
     let engine = ready_with(&mut ui, FakeEngine::new(&["use", "sqlite", "in", "tokio"]));
@@ -48,11 +47,7 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     assert!(composer_hints.words().iter().any(|h| h == "Tokio"));
 
     // 3. Question answer hints the question's options (`SQLite`, `Postgres`) alongside the chat and workspace.
-    assert!(worker.emit_agent_event(
-        chat.clone(),
-        run,
-        approval_request("ask-1", asking(vec![question("Database?", &["SQLite", "Postgres"], false)])).into(),
-    ));
+    crate::support::ask_in_chat(&hub, &chat, [asking(vec![question("Database?", &["SQLite", "Postgres"], false)])]);
     ui.wait("the question", |ui| ui.has("question-other"));
     ui.click("question-other");
     hold_option_space(&mut ui);

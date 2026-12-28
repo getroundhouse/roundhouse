@@ -20,7 +20,7 @@ use tokio::time::{Instant, timeout};
 use super::opening::{Opened, Protocol, in_memory};
 use super::tests::{linked, open_once};
 use super::{Open, PROGRAM_GRACE};
-use crate::child_process::{ChildProcess, Stderr, spawn_in};
+use crate::child_process::{ChildProcess, spawn_in};
 use crate::provider_set::tests::{RECORDING, recording_args};
 
 const WITHIN: Duration = waiting::LIMIT;
@@ -37,7 +37,7 @@ pub(super) fn recording(dir: &Path, pending: DuplexStream) -> Open {
         }
         let given = environment.clone();
         Box::pin(async move {
-            let mut child = spawn_in(RECORDING, &args, &given, Stderr::Hubs)?;
+            let mut child = spawn_in(RECORDING, &args, &given)?;
             if let Some(pending) = pending {
                 // Model a descendant holding stdout open. Only process exit can retire this declaration.
                 child.reader = Box::new(child.reader.chain(pending));

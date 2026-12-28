@@ -146,8 +146,8 @@ pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App
     };
     match follow.told_by {
         ToldBy::Task => wait_line(open, of, shared, cx),
-        // One a newer hub tells some other way is drawn as one it follows through the queue, since neither has a task.
-        ToldBy::Queue | ToldBy::Unknown => {
+        // An unknown delivery method has no task to show.
+        ToldBy::Prompt | ToldBy::Unknown => {
             let stands = client_core::follows::stands(of, read.as_ref());
             let followed = of.followed();
             let label = format!("Following {}, {stands}", PullRequestNumber::named(&followed));

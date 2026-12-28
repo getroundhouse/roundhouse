@@ -126,22 +126,11 @@ impl Desk {
         let Ok(job) = printer.jobs.lookup(run) else {
             return Ok(Admission::Refused(Refusal::UnknownOrExpired));
         };
-        let changes = Arc::new(tokio::sync::Mutex::new(printer.changes.subscribe()));
+        let changes = printer.changes.subscribe();
         let revision = printer.jobs.status(job, self.access)?.revision;
         let report = printer.jobs.report(run, self.access)?;
-        let desk = self.clone();
-        Ok(Admission::Accepted(Feed::new(report, revision).follow(move || {
-            let changes = changes.clone();
-            let desk = desk.clone();
-            async move {
-                changes.lock().await.changed().await.map_err(|_| Error::Disconnected)?;
-                let printer = desk.state.lock();
-                Ok(rrpc::Change::Value {
-                    value: printer.jobs.report(&job.run(), desk.access)?,
-                    through: printer.jobs.status(job, desk.access)?.revision,
-                })
-            }
-        })))
+        let reports = Reports { desk: self.clone(), job, changes };
+        Ok(Admission::Accepted(Feed::new(report, revision).follow(reports)))
     }
 
     fn output_feed(&self, cx: &Context, run: Run) -> Result<OutputFeed> {
@@ -304,4 +293,21 @@ async fn a_job_found_in_a_summary_can_follow_progress_and_output_independently()
     }
     assert!(matches!(status.next().await.unwrap().phase, Phase::Finished(_)));
     assert!(desk.files.lock().ranges.is_empty());
+}
+
+struct Reports {
+    desk: Desk,
+    job: Job<Print>,
+    changes: watch::Receiver<()>,
+}
+
+impl rrpc::FeedSource<Report> for Reports {
+    async fn next(&mut self) -> Result<rrpc::Change<Report>> {
+        self.changes.changed().await.map_err(|_| Error::Disconnected)?;
+        let printer = self.desk.state.lock();
+        Ok(rrpc::Change::Value {
+            value: printer.jobs.report(&self.job.run(), self.desk.access)?,
+            through: printer.jobs.status(self.job, self.desk.access)?.revision,
+        })
+    }
 }

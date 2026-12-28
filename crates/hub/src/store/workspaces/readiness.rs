@@ -26,14 +26,6 @@ pub(in crate::store) fn start_move_on(
 }
 
 impl Store {
-    pub fn start_move(&self, id: &WorkspaceId, moving: Move) -> Result<Option<Workspace>, StoreError> {
-        let mut writer = lock(&self.writer);
-        let tx = writer.transaction()?;
-        let started = start_move_on(&tx, id, moving)?;
-        tx.commit()?;
-        Ok(started)
-    }
-
     /// The initial row only reserves the name. Record a successful creation once the provider and
     /// worker have made the workspace. A restart discards any reservation still waiting on them.
     pub fn workspace_ready(

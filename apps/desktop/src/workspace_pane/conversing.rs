@@ -7,17 +7,17 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{
     AnyElement, App, Context, Focusable as _, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
-    SharedString, StatefulInteractiveElement as _, Styled, Window, div, relative,
+    SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, relative,
 };
 use look::{InRegion as _, Region, Shaped as _, Typeset as _};
 use protocol::client::conversation::SessionConversationStart;
 use protocol::model::SessionId;
-use protocol::prompt::Prompt;
 
 use super::composer::Slot;
 use super::setting_up::{self, CONVERSATION_RETRY, CONVERSATION_TURN_ON};
+use super::talking::{Talking, said_since};
 use super::{PaneEvent, WorkspacePane};
-use crate::{ConversationMode, StopAgent};
+use crate::ConversationMode;
 
 const BAR_CORNER: look::Corner = look::Corner::Card;
 
@@ -26,15 +26,6 @@ pub const CONVERSATION_TYPE: &str = "conversation-type";
 pub const CONVERSATION_STOP: &str = "conversation-stop";
 pub const TAKE_OVER: &str = "conversation-take-over";
 pub const CONVERSATION_BAR: &str = Region::ConversationBar.id();
-
-/// A chat being talked to, from the start of dictation until what was said has settled.
-pub(super) struct Talking {
-    chat: SessionId,
-    /// What the composer held as talking began, which isn't part of what they say, and is put back once it's sent.
-    before: String,
-    /// What was typed since, which waits to go in until what's said has, so it isn't said too.
-    typed: String,
-}
 
 impl WorkspacePane {
     fn conversation_here<'a>(&self, cx: &'a App) -> Option<&'a Conversation> {
@@ -85,52 +76,6 @@ impl WorkspacePane {
 
     pub fn conversation_is_here(&self, cx: &App) -> bool {
         self.conversation_here(cx).is_some()
-    }
-
-    /// What the composer held as dictation began isn't part of what they say.
-    pub(super) fn start_talking(&mut self, cx: &mut Context<Self>) {
-        if self.dictation_chat != self.active || self.conversation_here(cx).is_none() {
-            return;
-        }
-        let Some(chat) = self.active.clone() else { return };
-        self.conversations.update(cx, |conversations, _| conversations.talk(&chat));
-        self.talking = Some(Talking { chat, before: self.composer.text(cx), typed: String::new() });
-    }
-
-    /// Puts back what the composer held before, and then what was typed meanwhile. Returns whether it was said in
-    /// conversation mode, rather than dictated.
-    pub(super) fn send_said(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        // Another chat shows now, whose composer holds its own words: nothing of them was said.
-        if self.talking.as_ref().is_some_and(|talking| self.active.as_ref() != Some(&talking.chat)) {
-            self.let_go_unsaid(cx);
-            return false;
-        }
-        let Some(Talking { chat, before, typed }) = self.talking.take() else { return false };
-        let now = self.composer.text(cx);
-        let said = said_since(&before, &now).trim().to_string();
-        let transcript = self.transcript().filter(|_| !said.is_empty());
-        let sent = transcript.zip(self.session()).is_some_and(|(t, session)| {
-            let prompt = Prompt::new(said.clone()).said_out_loud().with_composer(session);
-            t.update(cx, |t, cx| t.send_prompt_with(prompt, cx))
-        });
-        // After it's sent, so an end asked for meanwhile comes after it.
-        self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, sent));
-        if sent {
-            self.sent_from_composer(said, true, cx);
-            self.composer.restore(before, 0, window, cx);
-            self.keep_typed(true, cx);
-        }
-        if !typed.is_empty() {
-            self.composer.input.update(cx, |composer, cx| composer.insert(typed, window, cx));
-        }
-        true
-    }
-
-    /// Lets go of the chat being talked to with nothing sent, so an end asked for meanwhile goes to the hub and the
-    /// voice reads again.
-    pub(super) fn let_go_unsaid(&mut self, cx: &mut App) {
-        let Some(Talking { chat, .. }) = self.talking.take() else { return };
-        self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, false));
     }
 
     pub(super) fn conversation_button(&self, window: &Window, cx: &mut Context<Self>) -> Slot {
@@ -185,33 +130,27 @@ impl WorkspacePane {
             .tooltip("Leave conversation mode to type")
             .on_click(cx.listener(|t, _, window, cx| t.leave_to_type(None, window, cx)))
             .into_any_element();
-        // How to talk on a Mac, where the bar says nothing more.
-        let says = words.unwrap_or_else(|| {
-            h_flex()
-                .gap(look::Space::Small)
-                .child("Hold")
-                .child(look::key(look::KeyKind::Capped, "space"))
-                .child("to talk")
-                .into_any_element()
-        });
+        let blocked = self.stop_offer(cx).blocks_send();
+        let says = self.bar_words(words, blocked, cx);
         let (icon, says, actions) = match stage {
             Stage::Hearing => self.hearing(window, cx),
             Stage::Speaking => {
-                let says = h_flex()
-                    .gap(look::Space::Small)
-                    .child(says)
-                    .child(div().text_color(colors.text_faint).child("· hold Space to talk over it"));
-                let stop = super::composer::stop_button(CONVERSATION_STOP, cx)
+                let hint =
+                    (!blocked).then(|| div().text_color(colors.text_faint).child("· hold Space to talk over it"));
+                let says = h_flex().gap(look::Space::Small).child(says).children(hint);
+                let stop = look::stop_button(CONVERSATION_STOP, Slot::SIZE, cx)
                     .accessibility_label("Stop speaking")
                     .tooltip("Stop speaking, or Esc")
                     .on_click(cx.listener(|t, _, _, cx| t.stop_voice(cx)))
                     .into_any_element();
                 (Lucide::AudioLines, says.into_any_element(), vec![type_, stop])
             }
-            Stage::Working { .. } => {
-                let stop = super::composer::stop_button(CONVERSATION_STOP, cx)
+            Stage::Working { .. } | Stage::Waiting
+                if needs.ready()
+                    && let Some(stop) = self.work_stop(CONVERSATION_STOP, cx) =>
+            {
+                let stop = stop
                     .accessibility_label("Stop the agent")
-                    .tooltip_with_action("Stop", &StopAgent, None)
                     .on_click(cx.listener(|t, _, _, cx| {
                         t.stop_voice(cx);
                         t.stop_agent(cx);
@@ -219,17 +158,43 @@ impl WorkspacePane {
                     .into_any_element();
                 (Lucide::AudioLines, says, vec![type_, stop])
             }
-            Stage::Waiting => Self::waiting(needs, says, type_),
+            Stage::Working { .. } | Stage::Waiting => Self::waiting(needs, says, type_),
         };
         let surface = bar(icon, says, actions, window, cx);
         // Space types nothing here, so it's held for less before it talks than where it types.
-        let surface =
-            if needs.ready() { dictation_ui::Field::keys_to_talk(surface, &self.composer.dictation) } else { surface };
+        let surface = if needs.ready() && (!blocked || matches!(stage, Stage::Hearing)) {
+            dictation_ui::Field::keys_to_talk(surface, &self.composer.dictation)
+        } else {
+            surface
+        };
         let surface = surface
             .track_focus(&self.composer.input.focus_handle(cx))
             .capture_key_down(cx.listener(Self::key_in_the_bar))
             .child(self.composer.dictation.read(cx).edge(BAR_CORNER));
         surface.into_any_element()
+    }
+
+    fn bar_words(&self, words: Option<AnyElement>, blocked: bool, cx: &App) -> AnyElement {
+        if blocked {
+            let Some(message) = self.chat_view(cx).and_then(client_core::chat_waits::of_stop) else {
+                return div().into_any_element();
+            };
+            return div()
+                .id("composer-warning")
+                .test_support()
+                .aria_label(message.clone())
+                .child(message)
+                .into_any_element();
+        }
+        // How to talk on a Mac, where the bar says nothing more.
+        words.unwrap_or_else(|| {
+            h_flex()
+                .gap(look::Space::Small)
+                .child("Hold")
+                .child(look::key(look::KeyKind::Capped, "space"))
+                .child("to talk")
+                .into_any_element()
+        })
     }
 
     fn hearing(&self, window: &Window, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
@@ -244,7 +209,9 @@ impl WorkspacePane {
             .gap(look::Space::Small)
             .child(from_the_end(div().flex_initial()).child(heard))
             .children(field.live_line(window, cx).map(|live| from_the_end(live.flex_none().max_w(relative(1.0)))));
-        let let_go = div().text_color(look::colors(cx).text_faint).child("Let go to send").into_any_element();
+        let keep = self.talking.as_ref().is_some_and(Talking::keeps_draft);
+        let let_go = if keep { "Let go to keep as a draft" } else { "Let go to send" };
+        let let_go = div().text_color(look::colors(cx).text_faint).child(let_go).into_any_element();
         let esc = look::button(CONVERSATION_STOP, look::ButtonKind::Borderless, look::ControlSize::Small, "Esc")
             .accessibility_label("Drop what was said")
             .on_click(cx.listener(|t, _, window, cx| t.drop_said(window, cx)))
@@ -323,16 +290,6 @@ impl WorkspacePane {
     }
 }
 
-/// Wherever the composer's cursor put it.
-fn said_since<'a>(before: &str, now: &'a str) -> &'a str {
-    let same =
-        |a: &mut dyn Iterator<Item = (char, char)>| a.take_while(|(x, y)| x == y).map(|(c, _)| c.len_utf8()).sum();
-    let start: usize = same(&mut before.chars().zip(now.chars()));
-    let room = before.len().min(now.len()) - start;
-    let end: usize = same(&mut before.chars().rev().zip(now.chars().rev())).min(room);
-    &now[start..now.len() - end]
-}
-
 fn says(words: String, cx: &Context<WorkspacePane>) -> AnyElement {
     div().text_color(look::colors(cx).text).truncate().child(words).into_any_element()
 }
@@ -366,19 +323,4 @@ fn bar(
         .child(Icon::new(icon).text_color(colors.text_muted))
         .child(div().flex_1().min_w_0().child(says))
         .child(h_flex().flex_none().gap(look::Space::Small).children(actions))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::said_since;
-
-    #[test]
-    fn what_was_said_is_only_what_went_in() {
-        assert_eq!(said_since("", "what's the status"), "what's the status");
-        assert_eq!(said_since("draft", "draft what's the status"), " what's the status");
-        assert_eq!(said_since("a draft", "a what's the status draft"), "what's the status ");
-        assert_eq!(said_since("aa", "aaa"), "a");
-        assert_eq!(said_since("café", "café olé"), " olé");
-        assert_eq!(said_since("draft", "draft"), "");
-    }
 }

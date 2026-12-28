@@ -55,7 +55,7 @@ impl Store {
         reason: &str,
     ) -> Result<(), StoreError> {
         let now = self.clock.now_ms();
-        self.lasting_checked(|tx| {
+        self.transaction(|tx| {
             super::super::repos::check_membership(tx, project, None)?;
             if !super::super::providers::accepts(tx, provider.as_str(), project.as_str(), None)? {
                 return Err(StoreError::ProviderUnavailable);
@@ -80,7 +80,7 @@ impl Store {
         let now = self.clock.now_ms();
         let commits = serde_json::to_string(commits)?;
         let (creating, ready) = (text_of(&InstanceStage::Creating), text_of(&InstanceStage::Ready));
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let release = "UPDATE base_images SET selected=0 WHERE selected=1
                 AND project_id=(SELECT project_id FROM image_builds WHERE id=?1)
                 AND instance_id IN (SELECT id FROM instances

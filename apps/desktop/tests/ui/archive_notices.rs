@@ -4,7 +4,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, px, size};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
-use protocol::worker::WorkerRequest;
+use protocol::worker::RemoveWorkspace;
 use test_hub::{TestHub, WorkerAnswer};
 
 use crate::support::{Ui, sidebar_row, with_a_chat};
@@ -17,10 +17,18 @@ fn toast(id: &WorkspaceId) -> ElementId {
     ElementId::Name(format!("archive-toast-{id}").into())
 }
 
+fn workspaces<'a, const N: usize>(cx: &'a mut TestAppContext, names: [&str; N]) -> (TestHub, Ui<'a>, [WorkspaceId; N]) {
+    let hub = TestHub::scripted();
+    let repo = hub.project("signals");
+    let ids = names.map(|name| with_a_chat(&hub, &repo, name));
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the chat", |ui| ui.view().selected() == ids.last() && ui.has("send"));
+    (hub, ui, ids)
+}
+
 fn refuse(hub: &TestHub) {
-    hub.on_worker_request(|request| {
-        matches!(request, WorkerRequest::RemoveWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "the folder is in use"))))
+    hub.on_worker_request(|_: &RemoveWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "the folder is in use"))))
     });
 }
 
@@ -34,11 +42,7 @@ fn fail(ui: &mut Ui, id: &WorkspaceId) {
 
 #[gpui_kit::test]
 fn closing_the_toast_keeps_the_warning_and_retry_checks_the_workspace_again(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let [going, showing] = ["alder", "aspen"].map(|name| with_a_chat(&hub, &repo, name));
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
+    let (hub, mut ui, [going, showing]) = workspaces(cx, ["alder", "aspen"]);
     ui.input("a draft");
     refuse(&hub);
     fail(&mut ui, &going);
@@ -50,7 +54,7 @@ fn closing_the_toast_keeps_the_warning_and_retry_checks_the_workspace_again(cx: 
     assert!(ui.has("retry"));
     assert!(ui.shows_label("archive-reason", "The folder is in use."));
     assert_eq!(ui.view().selected(), Some(&showing));
-    hub.on_worker_request(|_| None);
+    hub.on_worker_request(|_: &RemoveWorkspace| None);
     ui.click("retry");
     ui.wait("archive to finish", |ui| {
         ui.is_free() && ui.view().records().workspace(&going).unwrap().status == WorkspaceStatus::Archived
@@ -63,11 +67,7 @@ fn closing_the_toast_keeps_the_warning_and_retry_checks_the_workspace_again(cx: 
 
 #[gpui_kit::test]
 fn a_toast_leaves_send_clear_and_pauses_while_the_pointer_is_over_it(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let [first, second, showing] = ["alder", "birch", "aspen"].map(|name| with_a_chat(&hub, &repo, name));
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
+    let (hub, mut ui, [first, second, _]) = workspaces(cx, ["alder", "birch", "aspen"]);
     refuse(&hub);
     fail(&mut ui, &first);
     fail(&mut ui, &second);
@@ -108,11 +108,7 @@ fn tab_to(ui: &mut Ui<'_>, id: &ElementId) {
 
 #[gpui_kit::test]
 fn keyboard_focus_keeps_the_toast_and_opens_the_warning_without_switching_chats(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let [going, showing] = ["alder", "aspen"].map(|name| with_a_chat(&hub, &repo, name));
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
+    let (hub, mut ui, [going, showing]) = workspaces(cx, ["alder", "aspen"]);
     refuse(&hub);
     fail(&mut ui, &going);
     ui.hover("send");
@@ -132,12 +128,7 @@ fn keyboard_focus_keeps_the_toast_and_opens_the_warning_without_switching_chats(
 
 #[gpui_kit::test]
 fn a_burst_keeps_two_toasts_and_every_failure_until_the_workspace_recovers(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let [first, second, third, showing] =
-        ["alder", "birch", "cedar", "aspen"].map(|name| with_a_chat(&hub, &repo, name));
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
+    let (hub, mut ui, [first, second, third, _]) = workspaces(cx, ["alder", "birch", "cedar", "aspen"]);
     refuse(&hub);
     for id in [&first, &second, &third] {
         fail(&mut ui, id);
@@ -146,8 +137,8 @@ fn a_burst_keeps_two_toasts_and_every_failure_until_the_workspace_recovers(cx: &
     assert!(ui.has(warning(&first)));
     assert!(ui.has(toast(&second)));
     assert!(ui.has(toast(&third)));
-    hub.on_worker_request(|_| None);
-    hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&third, false).unwrap();
+    hub.on_worker_request(|_: &RemoveWorkspace| None);
+    hub.connect("elsewhere").unwrap().workspace_archive(&third, false).unwrap();
     ui.wait("the archived row to leave", |ui| !ui.has(sidebar_row(&third)));
     assert!(!ui.has(toast(&third)));
     assert!(ui.has(toast(&second)));
@@ -155,13 +146,8 @@ fn a_burst_keeps_two_toasts_and_every_failure_until_the_workspace_recovers(cx: &
 
 #[gpui_kit::test]
 fn retrying_a_forced_archive_asks_again_before_discarding_work(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let id = with_a_chat(&hub, &repo, "alder");
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&id) && ui.has("send"));
-    hub.on_worker_request(|request| {
-        let WorkerRequest::RemoveWorkspace(removal) = request else { return None };
+    let (hub, mut ui, [id]) = workspaces(cx, ["alder"]);
+    hub.on_worker_request(|removal: &RemoveWorkspace| {
         let error = if removal.force {
             ApiError::new(ErrorCode::Worker, "the folder is in use")
         } else {
@@ -185,16 +171,11 @@ fn retrying_a_forced_archive_asks_again_before_discarding_work(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn a_long_refusal_keeps_the_full_reason_and_both_actions_on_the_row(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let id = with_a_chat(&hub, &repo, "alder");
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == Some(&id) && ui.has("send"));
+    let (hub, mut ui, [id]) = workspaces(cx, ["alder"]);
     let reason = "The worktree is still open.\n".repeat(30) + "Close the editor.";
     let said = reason.clone();
-    hub.on_worker_request(move |request| {
-        matches!(request, WorkerRequest::RemoveWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, said.clone()))))
+    hub.on_worker_request(move |_: &RemoveWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, said.clone()))))
     });
     fail(&mut ui, &id);
     assert!(ui.bounds(toast(&id)).size.height < px(120.0));

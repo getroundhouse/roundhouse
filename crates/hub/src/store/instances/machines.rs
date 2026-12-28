@@ -24,7 +24,7 @@ impl Store {
     pub(crate) fn change_machine(&self, change: &ChangeMachine) -> Result<bool, StoreError> {
         let project = change.project.as_str();
         let provider = change.provider.as_str();
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let valid = "SELECT EXISTS(SELECT 1 FROM projects WHERE id=? AND rev=?)";
             let matches: bool = tx.query_row(valid, params![project, change.expected.get()], OneValue::read)?;
             let preset = if let MachineChange::Save {settings} = &change.change {settings.preset.as_deref()} else {None};

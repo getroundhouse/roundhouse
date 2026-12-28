@@ -149,12 +149,9 @@ async fn recovering_history_injects_only_into_a_new_thread_after_a_missing_rollo
             {"on":"thread/start","actions":[{"result":{"thread":{"id":"replacement"}}}]},
             {"on":"thread/inject_items","actions":[{"result":{}}]}
         ]);
-        let history = crate::HistoryRequest::new(async {
-            let items = vec![HistoryItem::User { text: "plan".into() }];
-            Ok(protocol::worker::RecentHistory { items })
-        });
-        let options = AgentOptions { history: Some(history), ..Default::default() };
-        let mut h = Harness::starting(&script, options, Start::Resume { conversation: "missing".into() });
+        let history = vec![HistoryItem::User { text: "plan".into() }];
+        let resume = Start::Resume { conversation: "missing".into(), history };
+        let mut h = Harness::starting(&script, AgentOptions::default(), resume);
         let agent = h.started().await;
         h.request(method).await;
         let notice = loop {
@@ -177,15 +174,15 @@ async fn recovering_history_injects_only_into_a_new_thread_after_a_missing_rollo
 }
 
 #[tokio::test]
-async fn a_successful_resume_never_requests_or_injects_history() {
-    use protocol::capability::conversation::Start;
+async fn a_successful_resume_never_injects_history() {
+    use protocol::capability::conversation::{HistoryItem, Start};
     let script = json!([
         {"on":"thread/goal/get","actions":[{"result":{"goal":null}}]},
         {"on":"thread/resume","actions":[{"result":{"thread":{"id":"native"}}}]}
     ]);
-    let history = crate::HistoryRequest::new(async { panic!("the conversation was found") });
-    let options = AgentOptions { history: Some(history), ..Default::default() };
-    let mut h = Harness::starting(&script, options, Start::Resume { conversation: "native".into() });
+    let history = vec![HistoryItem::User { text: "plan".into() }];
+    let resume = Start::Resume { conversation: "native".into(), history };
+    let mut h = Harness::starting(&script, AgentOptions::default(), resume);
     let agent = h.started().await;
     let requests = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
     let sent = requests.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap());
@@ -211,7 +208,7 @@ async fn only_machine_logins_can_use_subagents_and_they_need_to_opt_in_to_codex_
         let provider = if with_login { "roundhouse_chatgpt" } else { "openai" };
         for (method, start) in [
             ("thread/start", Start::New { conversation: None }),
-            ("thread/resume", Start::Resume { conversation: "thread".into() }),
+            ("thread/resume", Start::Resume { conversation: "thread".into(), history: Vec::new() }),
         ] {
             let rules = json!([
                 {"on":"thread/goal/get","actions":[{"result":{"goal":null}}]},

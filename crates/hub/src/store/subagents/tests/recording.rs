@@ -53,7 +53,7 @@ pub(super) fn exited() -> EventBody {
 }
 
 pub(super) fn record(store: &Store, body: &EventBody) -> (SessionEvent, Vec<String>) {
-    let appended = store.append(&"s".into(), None, body, None, None, None).unwrap();
+    let appended = store.append(&"s".into(), None, body).unwrap();
     (appended.event, appended.subagents.iter().map(|call| call.as_str().to_owned()).collect())
 }
 
@@ -352,7 +352,7 @@ fn a_sessions_subagents_are_listed_oldest_first_as_of_a_revision() {
     store.insert_session(&other, None).unwrap();
     record(&store, &started("b"));
     record(&store, &started("a"));
-    store.append(&"t".into(), None, &started("c"), None, None, None).unwrap();
+    store.append(&"t".into(), None, &started("c")).unwrap();
 
     let SessionRecords { subagents, rev, .. } = store.list_session_records(&"s".into()).unwrap();
 

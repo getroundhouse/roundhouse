@@ -1,6 +1,4 @@
-use protocol::client::ErrorCode;
 use protocol::model::WorkspaceStatus;
-use protocol::worker::{ForwardMcp, WorkerAsk};
 use serde_json::{Value, json};
 
 use super::*;
@@ -129,22 +127,13 @@ async fn wrong_links_and_invalid_windows_are_refused() {
 }
 
 #[tokio::test]
-async fn a_worker_can_read_another_project_but_cannot_forward_as_another_workspaces_chat() {
+async fn a_chat_can_read_another_projects_workspace() {
     let server = Server::new();
     let hub = &server.hub;
     hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
     let mut w = protocol::fixtures::workspace("foreign");
     w.project_id = "site".into();
     hub.store.insert_workspace(&w, &crate::store::WorkspacePlacement::local_checkout("/site"), None).unwrap();
-    let list = ForwardMcp {
-        question_run: None,
-        headers: said(),
-        key: "k".into(),
-        body: String::from_utf8(body("tools/list", &json!({}))).unwrap(),
-    };
-    let refused = hub.answer_ask(&w.id, &server.link, "s".into(), WorkerAsk::ForwardMcp(list)).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::NotFound);
-
     let call = |name| {
         body(
             "tools/call",

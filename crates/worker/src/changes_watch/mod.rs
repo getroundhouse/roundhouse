@@ -12,4 +12,4 @@ mod system;
 mod tests;
 mod watching;
 
-pub(crate) use watching::{Watched, watch};
+pub(crate) use watching::watch;

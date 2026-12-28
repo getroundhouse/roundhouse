@@ -157,13 +157,3 @@ pub enum InstanceState {
     #[n(5)]
     Unknown,
 }
-
-/// A program apart from its arguments, so a command can't be empty.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Command {
-    pub program: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: Vec<(String, String)>,
-}

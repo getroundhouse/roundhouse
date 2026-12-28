@@ -31,11 +31,6 @@ impl Gate {
         wait_until("the agent to have the prompt", || prompted.exists());
     }
 
-    pub(crate) fn open_once_the_agent_has_a_prompt(&self) {
-        self.wait_for_a_prompt();
-        self.open();
-    }
-
     pub(crate) fn said(&self) -> usize {
         std::fs::read_to_string(format!("{}.said", self.0.display())).map_or(0, |said| said.lines().count())
     }

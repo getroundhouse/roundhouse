@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::TestDaemon;
 
-pub(super) fn fake_agent() -> &'static Path {
+pub(crate) fn fake_agent() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude"))
 }
 
@@ -12,12 +12,6 @@ pub(crate) fn test_worker() -> &'static Path {
 
 pub(crate) fn daemon() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_daemon_for_tests"))
-}
-
-/// Only Unix had a worker that listened on a socket.
-#[cfg(unix)]
-pub(crate) fn earlier_worker() -> &'static Path {
-    Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_earlier_worker"))
 }
 
 fn recording_provider() -> &'static Path {

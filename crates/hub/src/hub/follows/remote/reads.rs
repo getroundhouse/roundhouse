@@ -2,9 +2,8 @@
 
 use std::collections::HashMap;
 
-use protocol::client::ApiError;
 use protocol::model::{
-    Follow, FollowId, FollowNews, FollowOf, IssueNumber, PullRequestFollow, PullRequestsSnapshot, ToldBy, WorkspaceId,
+    Follow, FollowId, FollowNews, FollowOf, IssueNumber, PullRequestFollow, PullRequestsSnapshot, WorkspaceId,
 };
 use tracing::warn;
 
@@ -41,21 +40,7 @@ impl Hub {
         judged
     }
 
-    /// Starts `follow`, or returns the one an earlier try of the same call already started.
-    pub(crate) async fn start_follow(&self, follow: Follow) -> Result<Follow, ApiError> {
-        let asked = follow.clone();
-        let recorded = self.blocking(move |store| store.start_follow(&asked)).await?;
-        if recorded.id == follow.id {
-            self.keep_wait_read(&follow).await;
-            // Work that goes on with no agent running, as long as it's open.
-            if recorded.told_by == ToldBy::Queue && recorded.ended.is_none() {
-                self.work_changed();
-            }
-        }
-        Ok(self.as_read(recorded))
-    }
-
-    pub(super) async fn keep_wait_read(&self, follow: &Follow) {
+    pub(in crate::hub) async fn keep_wait_read(&self, follow: &Follow) {
         let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return };
         let of = key_of(follow);
         if follow.ended.is_some() {

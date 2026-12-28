@@ -4,15 +4,13 @@ use std::time::{Duration, Instant};
 
 use connection_iroh::{Connection, RecvStream, SendStream, read_frame, remote_key, write_frame};
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::dialing::{Admission, Admitted, HubAddress, TicketSecret};
+use protocol::dialing::{Admission, Admitted, TicketSecret};
 use protocol::model::InstanceId;
 use tracing::{info, warn};
 
-use super::arrivals::Arrivals;
-use super::{Dialed, InMemoryDial};
+use super::older::Older;
 use crate::incoming::routing::{CLOSED_WITHIN, REFUSED};
 use crate::store::{Store, StoreError, WorkerAdmission};
-use crate::worker_link::Carrier;
 
 /// One budget for reading the ticket, waiting for the writer and answering the worker.
 const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
@@ -20,42 +18,27 @@ const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 /// The same worker can arrive at either endpoint. Its ticket and any previous admission belong to the hub.
 pub(crate) struct Workers {
     pub(super) store: Arc<Store>,
-    arrivals: Arc<Arrivals>,
+    older: Older,
 }
 
 impl Workers {
     pub(in crate::incoming) fn new(store: Arc<Store>) -> Self {
-        Self { store, arrivals: Arc::default() }
+        Self { store, older: Older::default() }
     }
 
-    pub(in crate::incoming) fn in_memory(store: Arc<Store>, dial: InMemoryDial) -> (HubAddress, Self) {
-        (dial.hub, Self { store, arrivals: dial.arrivals })
+    /// Waits for a worker from before Worker 7 to dial from the instance. It stays connected for as long as the
+    /// connection is kept.
+    pub(crate) async fn older_dialed(&self, instance_id: &InstanceId) -> Connection {
+        self.older.dialed(instance_id).await
     }
 
-    pub(in crate::incoming) fn stop_in_memory(&self) {
-        self.arrivals.refuse();
-    }
-
-    pub(crate) async fn take(&self, instance_id: &InstanceId, within: Duration) -> Option<Dialed> {
-        self.arrivals.take(instance_id, within).await
-    }
-
-    pub(crate) async fn dialed_again(&self, instance_id: &InstanceId) {
-        self.arrivals.dialed_again(instance_id).await;
-    }
-
-    pub(in crate::incoming) async fn admit(
+    pub(in crate::incoming) async fn admit_older(
         &self,
         connection: Connection,
         stopping: &AtomicBool,
     ) -> Result<(), ApiError> {
-        if let Some((instance_id, send, recv)) = self.authorize(&connection, stopping, Store::admit_worker).await? {
-            self.arrivals.arrive(Dialed {
-                instance_id,
-                carrier: Carrier::Dialed(connection),
-                reader: Box::new(recv),
-                writer: Box::new(send),
-            });
+        if let Some((instance_id, _, _)) = self.authorize(&connection, stopping, Store::admit_worker).await? {
+            self.older.arrive(instance_id, connection);
         }
         Ok(())
     }

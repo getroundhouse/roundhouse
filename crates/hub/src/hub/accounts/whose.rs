@@ -5,6 +5,7 @@ use protocol::client::{ApiError, HubNotice};
 use protocol::model::limits::Limit;
 use protocol::model::{AccountId, AgentAccount, AgentKind, SessionId, WorkspaceId};
 use protocol::worker::AccountFor;
+use protocol::worker::one_off::OneOffsClient;
 use tokio::sync::watch;
 use tracing::error;
 
@@ -12,6 +13,11 @@ use super::limits_heard::{LimitsTold, merged};
 use crate::hub::Hub;
 use crate::hub::observations::{AccountIdentity, AccountLimits};
 use crate::store::{Launched, Scan};
+use crate::worker_link::worker_calls;
+
+worker_calls!(OneOffsClient {
+    AccountFor => account -> AgentAccount,
+});
 
 impl Hub {
     /// Asks the workspace's worker for `agent`'s account, only for a workspace that's ready, so asking never starts a

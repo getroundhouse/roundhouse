@@ -14,6 +14,6 @@ mod writing;
 pub use body::Body;
 pub use command::{Command, CommandState, Ended};
 pub use identity::{Document, ItemId, Order};
-pub use items::{Approval, Background, Delivery, Invocation, Item, Reply, Request};
+pub use items::{Approval, Background, Delivery, Invocation, Item, Reply, Request, Unconfirmed};
 pub use parts::{Field, Hit, INLINE_COMMAND, Matches, Part, PartRead, Partial, Passage, Span};
 pub use writing::Writing;

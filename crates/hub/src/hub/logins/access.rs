@@ -3,10 +3,11 @@ use std::time::Duration;
 
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, LoginToken};
+use protocol::event::diagnostic::{LoginError, Renewal, Report, Stage};
+use protocol::model::{AccountId, LoginToken, RunId, SessionId};
 use protocol::worker::{RenewAgentLogin, RenewedLogin};
 use tool_sign_in::chatgpt::{Error, ModelError, Session};
-use tracing::{info, warn};
+use tracing::{Instrument as _, info, warn};
 
 use super::super::Hub;
 use super::sign_ins::failed;
@@ -20,6 +21,31 @@ const HEADROOM: Duration = RenewAgentLogin::CACHE_FOR.saturating_add(RenewAgentL
 enum Renewed {
     Access(PlanAccess),
     Expired(Box<AccountChange>),
+}
+
+fn reported(
+    asked: &RenewAgentLogin,
+    answer: &Result<(PlanAccess, Renewal), ApiError>,
+    supply: u64,
+    elapsed_ms: u64,
+) -> Report {
+    match (asked.attempt, answer) {
+        // Without the attempt the hub cannot correlate this decision with delivery.
+        (None, _) => Report::RecordingGap {},
+        (Some(attempt), Ok((access, resolution))) => Report::CredentialSupplied {
+            attempt,
+            supply,
+            expires_at_ms: Some(access.expires_at_ms),
+            changed: access.token != asked.previous,
+            resolution: *resolution,
+            elapsed_ms,
+        },
+        (Some(attempt), Err(error)) => {
+            let account = matches!(error.code, ErrorCode::Conflict | ErrorCode::Unauthorized | ErrorCode::NotFound);
+            let code = if account { LoginError::Account } else { LoginError::Renewal };
+            Report::CredentialFailed { attempt, stage: Stage::Renew, elapsed_ms, code }
+        }
+    }
 }
 
 impl Hub {
@@ -36,34 +62,24 @@ impl Hub {
         // Reserve 1 for launch. Keep the opaque ID exact in JSON, independent of the token and attempt.
         let supply = fastrand::u64(2..1 << 53);
         let answer = self.replacement(&session, &asked, supply).await;
-        if let Some(live) = self.sessions.lock().live.get(&session.id) {
-            use protocol::event::diagnostic::{LoginError, Report, Stage};
-            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let fact = match (asked.attempt, &answer) {
-                // Without the attempt the hub cannot correlate this decision with delivery.
-                (None, _) => Report::RecordingGap {},
-                (Some(attempt), Ok((access, resolution))) => Report::CredentialSupplied {
-                    attempt,
-                    supply,
-                    expires_at_ms: Some(access.expires_at_ms),
-                    changed: access.token != asked.previous,
-                    resolution: *resolution,
-                    elapsed_ms,
-                },
-                (Some(attempt), Err(error)) => Report::CredentialFailed {
-                    attempt,
-                    stage: Stage::Renew,
-                    elapsed_ms,
-                    code: if matches!(error.code, ErrorCode::Conflict | ErrorCode::Unauthorized | ErrorCode::NotFound) {
-                        LoginError::Account
-                    } else {
-                        LoginError::Renewal
-                    },
-                },
-            };
-            live.observe(asked.run, fact);
-        }
+        let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.record_renewal(&session.id, asked.run, reported(&asked, &answer, supply, elapsed_ms));
         answer.map(|(access, _)| RenewedLogin { token: access.token, supply: Some(supply) })
+    }
+
+    /// The agent waits for its login and not for this, which only says what happened.
+    fn record_renewal(self: &Arc<Self>, chat: &SessionId, run: RunId, fact: Report) {
+        let (hub, chat) = (self.clone(), chat.clone());
+        let recording = async move {
+            let recorded = match hub.scheduled_session(&chat).await {
+                Ok(owner) => owner.change(move |store, chat| store.log_diagnostic(chat, run, fact)).await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = recorded {
+                warn!(name: "session.diagnostic_dropped", session_id = %chat, run = run.get(), %error, "Couldn't record a diagnostic");
+            }
+        };
+        tokio::spawn(recording.in_current_span());
     }
 
     async fn replacement(
@@ -71,7 +87,7 @@ impl Hub {
         session: &protocol::model::Session,
         asked: &RenewAgentLogin,
         supply: u64,
-    ) -> Result<(PlanAccess, protocol::event::diagnostic::Renewal), ApiError> {
+    ) -> Result<(PlanAccess, Renewal), ApiError> {
         let run = asked.run;
         let refused = || ApiError::new(ErrorCode::Conflict, "that run has no renewable login");
         let id = session.id.clone();
@@ -151,8 +167,7 @@ impl Hub {
         self: &Arc<Self>,
         account: AccountId,
         refused: Option<LoginToken>,
-    ) -> Result<(PlanAccess, protocol::event::diagnostic::Renewal), ApiError> {
-        use protocol::event::diagnostic::Renewal;
+    ) -> Result<(PlanAccess, Renewal), ApiError> {
         let gate = self.plans.serial(&account).await;
         let id = account.clone();
         let kept = self.on_logins(move |logins| logins.plan(&id)).await?;

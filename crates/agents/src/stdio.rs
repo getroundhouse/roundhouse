@@ -54,6 +54,22 @@ pub(crate) async fn drain<T>(mut task: JoinHandle<T>, DrainGrace(grace): DrainGr
     }
 }
 
+/// Reads out what an exited CLI left in both its pipes within one `grace`, since something it started can hold both
+/// open. Once stdout closes or is given up on, `events` gets another `grace` to process the messages already read.
+/// Returns the end of stderr.
+pub(crate) async fn drain_with_events(
+    stdout: JoinHandle<()>,
+    events: JoinHandle<()>,
+    stderr: JoinHandle<Vec<String>>,
+    grace: DrainGrace,
+) -> Vec<String> {
+    let said = async {
+        drain(stdout, grace).await;
+        drain(events, grace).await;
+    };
+    tokio::join!(said, drain(stderr, grace)).1.unwrap_or_default()
+}
+
 pub(crate) async fn read_stderr(stderr: ChildStderr) -> Vec<String> {
     let mut reader = BufReader::new(stderr);
     let mut buffer = Vec::new();

@@ -110,11 +110,21 @@ impl Drop for Hub {
 }
 
 impl TestDaemon {
-    /// Read from the record the worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
+    /// Waits for one to be left, since a worker started only to read something may still be ending.
     pub(crate) fn worker_pid(&self) -> u32 {
+        let mut running = Vec::new();
+        super::wait_until("one worker to be running", || {
+            running = self.running_workers();
+            running.len() == 1
+        });
+        running[0]
+    }
+
+    /// Read from the record a worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
+    fn running_workers(&self) -> Vec<u32> {
         let providers = std::fs::read_dir(self.path("provider-instances")).into_iter().flatten();
         let local = std::fs::read_dir(self.paths().instances_dir).into_iter().flatten();
-        let running: Vec<u32> = local
+        local
             .chain(providers)
             .flatten()
             .filter_map(|instance| {
@@ -122,9 +132,7 @@ impl TestDaemon {
             })
             .filter(process::ProcessRecord::is_running)
             .map(|worker| worker.pid)
-            .collect();
-        assert_eq!(running.len(), 1, "one worker should be running: {running:?}");
-        running[0]
+            .collect()
     }
 
     /// Prints the workers' logs and the recording provider's, since a worker that couldn't answer its hub may only say

@@ -1,19 +1,22 @@
 use async_trait::async_trait;
 use protocol::attachment::AttachmentFile;
 use protocol::capability::Control;
-use protocol::capability::prompts::Extras;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::running::{CodexProcess, Shared};
-use super::state::{AskedCompaction, Ended, PendingPrompt};
+use super::state::{AskedCompaction, Ended};
 use super::{approvals, notifications};
 use crate::{AgentError, AgentProcess, attachments};
 
 #[async_trait]
 impl AgentProcess for CodexProcess {
+    fn abandon(&self) {
+        self.shared.run.kill_unless_gone();
+    }
+
     fn capabilities(&self) -> protocol::capability::Capabilities {
         let requests = self.credential.as_ref().and_then(|credential| credential.requests);
         let mut claims = self.shared.questions.claims(super::claims::for_run(requests));
@@ -36,8 +39,7 @@ impl AgentProcess for CodexProcess {
             return Err(AgentError::UnknownRequest("Codex does not support that control".into()));
         }
         let _ordered = self.shared.controls.lock().await;
-        match control {
-            Control::Prompt { seq, prompt, extras } => prompt_to(&self.shared, *seq, prompt, extras).await,
+        let answered = match control {
             Control::Cancel => cancel(&self.shared).await,
             Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
             Control::Change(settings) => change(&self.shared, settings).await,
@@ -73,15 +75,21 @@ impl AgentProcess for CodexProcess {
             | Control::Interaction { .. } => {
                 Err(AgentError::UnknownRequest("Codex does not support that control".into()))
             }
-        }
+        };
+        super::execution::report(&self.shared).await;
+        answered
+    }
+
+    async fn hand_off(&self, handoff: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
+        super::handoff::give(&self.shared, handoff).await
     }
 
     async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
         super::given::set(&self.shared, hubs).await
     }
 
-    async fn stop(&self) {
-        self.shared.run.stop().await;
+    async fn stop(&self) -> bool {
+        self.shared.run.stop().await
     }
 }
 
@@ -113,79 +121,6 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
     Ok(())
 }
 
-/// Whether Codex said it took nothing of a prompt: it refused it, or it takes it only once the turn ends, so the hub
-/// can send it again.
-fn took_nothing(error: &AgentError) -> bool {
-    super::rpc::refused(error) || matches!(error, AgentError::AfterTheTurn)
-}
-
-async fn prompt_to(
-    shared: &Shared,
-    seq: Seq,
-    prompt: &Prompt<AttachmentFile>,
-    extras: &Extras,
-) -> Result<(), AgentError> {
-    let may_inline_text = prompt.files.iter().any(attachments::may_inline_text);
-    let input = if may_inline_text {
-        let (prompt, context) = (prompt.clone(), extras.context.clone());
-        tokio::task::spawn_blocking(move || turn_input(&prompt, context.as_deref()))
-            .await
-            .map_err(|_| AgentError::Exited)?
-    } else {
-        turn_input(prompt, extras.context.as_deref())
-    };
-    {
-        let mut state = shared.state.lock();
-        if state.asking() {
-            return Err(AgentError::Refused("Answer Codex's open request before sending another prompt".into()));
-        }
-        state.untaken.push_back(PendingPrompt { seq, may_inline_text });
-        state.sending = Some(seq);
-    }
-    let result = super::turn::send(shared, input, prompt.separate_turn).await;
-    {
-        let mut state = shared.state.lock();
-        state.sending = None;
-        if result.as_ref().is_err_and(took_nothing) {
-            state.untaken.retain(|pending| pending.seq != seq);
-        }
-    }
-    match result {
-        Ok(()) => {
-            let dropped = {
-                let mut state = shared.state.lock();
-                let dropped = state.turn.is_none() && state.untaken.iter().any(|pending| pending.seq == seq);
-                if dropped {
-                    state.untaken.retain(|pending| pending.seq != seq);
-                }
-                dropped
-            };
-            if dropped {
-                shared.run.event(EventBody::PromptDropped { prompt: seq }, None).await;
-            }
-            Ok(())
-        }
-        Err(error) if took_nothing(&error) => Err(error),
-        Err(error) => {
-            // A failed write or a missing reply doesn't show Codex didn't take the prompt, so the process is stopped,
-            // and supervision settles the prompt rather than the hub sending it again.
-            shared
-                .run
-                .event(
-                    EventBody::Notice {
-                        level: protocol::event::NoticeLevel::Error,
-                        message: error.to_string(),
-                        subagent: None,
-                    },
-                    None,
-                )
-                .await;
-            shared.run.stop().await;
-            Ok(())
-        }
-    }
-}
-
 /// Codex compacts in a turn by itself after it answers, and that turn's start takes the request.
 async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
     let thread = {
@@ -215,23 +150,27 @@ async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
     }
 }
 
-pub(super) async fn turn(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
-    super::turn::send(shared, input, false).await
-}
-
 async fn cancel(shared: &Shared) -> Result<(), AgentError> {
+    super::goals::watch(shared);
     // Interrupt alone leaves an active goal free to start another turn.
     if let Err(error) = super::goals::pause_if_working(shared).await {
         shared.run.stop().await;
         return Err(error);
     }
-    interrupt(shared).await
+    interrupt(shared).await?;
+    // Codex can answer the pause before it says that it had started the goal's next turn, so only its exit shows that
+    // nothing is left. The goal stays paused for when the conversation is resumed.
+    if shared.state.lock().goal_was_active {
+        shared.run.stop().await;
+        return Err(AgentError::Exited);
+    }
+    Ok(())
 }
 
 async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
     let (thread, turn) = {
         let mut state = shared.state.lock();
-        if state.turn.is_none() && !state.asking() && state.untaken.is_empty() {
+        if state.turn.is_none() && !state.asking() {
             return Ok(());
         }
         state.cancelling = true;
@@ -264,26 +203,14 @@ async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
 }
 
 pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::SubagentId>) {
-    let (prompts, requests, calls, tasks_changed) = {
+    let (compaction, requests, calls, tasks_changed) = {
         let mut state = shared.state.lock();
         state.work(parent).writing.clear();
-        let untaken_compaction =
-            parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
+        let compaction = parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
         // A subagent can send late results after its turn ends.
         let (calls, tasks_changed) = if parent.is_none() { state.work(None).drop_calls() } else { (Vec::new(), false) };
         (
-            {
-                let sending = state.sending;
-                let mut prompts: Vec<_> = state
-                    .untaken
-                    .iter()
-                    .map(|pending| pending.seq)
-                    .filter(|seq| parent.is_none() && Some(*seq) != sending)
-                    .collect();
-                state.untaken.retain(|pending| parent.is_some() || Some(pending.seq) == sending);
-                prompts.extend(untaken_compaction.map(|asked| asked.asked));
-                prompts
-            },
+            compaction,
             state
                 .waiting
                 .extract_if(|_, waiting| waiting.parent.as_ref() == parent)
@@ -293,8 +220,8 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
             tasks_changed,
         )
     };
-    for prompt in prompts {
-        shared.run.event(EventBody::PromptDropped { prompt }, None).await;
+    if let Some(AskedCompaction { asked, .. }) = compaction {
+        shared.run.event(EventBody::PromptDropped { prompt: asked }, None).await;
     }
     for approval_id in requests {
         shared.run.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }, None).await;
@@ -319,6 +246,18 @@ pub(super) async fn report_state(shared: &Shared) {
         }
     };
     shared.run.event(EventBody::AgentState { state }, None).await;
+}
+
+/// Reads any file whose text goes in the prompt.
+pub(super) async fn read_input(
+    prompt: &Prompt<AttachmentFile>,
+    context: Option<&str>,
+) -> Result<Vec<Value>, AgentError> {
+    if !prompt.files.iter().any(attachments::may_inline_text) {
+        return Ok(turn_input(prompt, context));
+    }
+    let (prompt, context) = (prompt.clone(), context.map(str::to_owned));
+    tokio::task::spawn_blocking(move || turn_input(&prompt, context.as_deref())).await.map_err(|_| AgentError::Exited)
 }
 
 fn turn_input(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Vec<Value> {
@@ -354,17 +293,5 @@ mod tests {
         assert!(spoken[0].starts_with("(Roundhouse: the person said this out loud"), "{spoken:?}");
         assert_eq!(spoken[1..], ["is it done?"]);
         assert_eq!(texts(Prompt::new("is it done?")), ["is it done?"]);
-    }
-
-    #[test]
-    fn a_prompts_hidden_context_starts_its_turn_before_how_to_talk() {
-        let sender = protocol::prompt::PromptFrom::Session { session: "s-split".into() }.hidden_context();
-
-        let input = turn_input(&Prompt::new("is it done?").said_out_loud(), sender.as_deref());
-
-        let told: Vec<&str> = input.iter().map(|block| block["text"].as_str().unwrap()).collect();
-        assert_eq!(Some(told[0]), sender.as_deref());
-        assert!(told[1].starts_with("(Roundhouse: the person said this out loud"), "{told:?}");
-        assert_eq!(told[2..], ["is it done?"]);
     }
 }

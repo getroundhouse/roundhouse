@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::sessions::SessionRename;
 use protocol::client::titles::{ChatsClient, RenameOutcome};
@@ -8,14 +9,14 @@ use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AttachmentId, Session, SessionId, TitleSource, Workspace};
 use protocol::prompt::Prompt;
-use protocol::worker::{TitleFor, WorkerRequest};
+use protocol::worker::TitleFor;
 
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, titling};
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, sends, titling};
 use crate::store::AddedBy;
 
-pub(super) fn answering(title: &str) -> impl Fn(&TitleFor) -> Result<String, ApiError> + Send + 'static {
+pub(super) fn answering(title: &str) -> impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static {
     let title = title.to_string();
     move |_| Ok(title.clone())
 }
@@ -24,7 +25,7 @@ pub(super) fn no_title() -> ApiError {
     ApiError::new(ErrorCode::Worker, "the CLI gave no title")
 }
 
-/// Until a test says how its worker answers a call for a title, the answer can't be read as one.
+/// Until a test says how its worker answers a call for a title, the answer is empty, so it isn't taken for one.
 pub(super) struct Named {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
@@ -39,12 +40,12 @@ impl Named {
         Self { hub, asked, made, chat }
     }
 
-    pub(super) fn answers(&self, title: impl Fn(&TitleFor) -> Result<String, ApiError> + Send + 'static) {
-        titling(&self.hub, &self.made.id, &self.asked, title);
+    pub(super) fn answers(&self, title: impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static) {
+        titling(&self.asked, &self.made.id, title);
     }
 
     pub(super) async fn prompt(&self, chat: &SessionId, prompt: Prompt<AttachmentId>) {
-        self.hub.session_prompt(chat.clone(), None, prompt, None).await.unwrap();
+        sends(&self.hub, chat, prompt).await;
     }
 
     pub(super) async fn another_chat(&self) -> Session {
@@ -70,8 +71,13 @@ impl Named {
     }
 
     pub(super) fn calls(&self) -> Vec<TitleFor> {
-        self.asked
-            .requests(|request| if let WorkerRequest::TitleFor(call) = request { Some(call.clone()) } else { None })
+        self.asked.requests()
+    }
+
+    /// Those of each title asked for with any.
+    pub(super) fn images(&self) -> Vec<Vec<(Attachment, Vec<u8>)>> {
+        let read = self.asked.worker(&self.made.id).title_images().into_iter();
+        read.map(|images| images.into_iter().map(|image| (image.attachment, image.data.into_vec())).collect()).collect()
     }
 
     pub(super) async fn asked_for(&self, count: usize) {
@@ -83,10 +89,6 @@ impl Named {
         let titled = || self.session(id).title_source == TitleSource::Generated;
         waiting::task::until(TIMEOUT, "timed out waiting for the chat's generated title", titled).await;
     }
-}
-
-pub(super) fn images(call: &TitleFor) -> Vec<(Attachment, Vec<u8>)> {
-    call.images.iter().map(|image| (image.attachment.clone(), image.data.as_slice().to_vec())).collect()
 }
 
 pub(super) fn png() -> Vec<u8> {
@@ -106,11 +108,12 @@ impl LetGo {
 /// Answers only once the test lets it go, holding the stand-in's task, which only a test on more than one thread can
 /// do. One never let go answers that it waited too long, at twice what a test gives a rename, so a rename that waits
 /// fails first.
-pub(super) fn held(title: &str) -> (LetGo, impl Fn(&TitleFor) -> Result<String, ApiError> + Send + 'static) {
+pub(super) fn held(title: &str) -> (LetGo, impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static) {
     let (let_go, waiting) = std::sync::mpsc::channel();
+    let waiting = Mutex::new(waiting);
     let title = title.to_string();
     let answer = move |_: &TitleFor| {
-        tokio::task::block_in_place(|| waiting.recv_timeout(TIMEOUT * 2))
+        tokio::task::block_in_place(|| waiting.lock().recv_timeout(TIMEOUT * 2))
             .map_err(|_| ApiError::new(ErrorCode::Worker, "the test never let the call for a title go"))?;
         Ok(title.clone())
     };

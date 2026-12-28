@@ -1,8 +1,8 @@
+use protocol::client::HubFrame;
 use protocol::terminal::{
     CellAttributes, CellColor, CellStyle, CursorShape, Numbering, PaletteColor, RowJson, RowNumber, RowRun,
     ScreenState, Span, TerminalCursor, TerminalPicture, TerminalRow, TerminalSize, Underline, Wheel,
 };
-use protocol::worker::WorkerFrame;
 
 use crate::keeps_its_form;
 
@@ -29,7 +29,7 @@ fn a_row_keeps_its_form() {
         r#""w":true,"y":[{"a":17,"b":"12abff","f":1,"k":200,"u":"curly"}]}"#,
     );
     keeps_its_form(&row, form);
-    // As a hub reads it, through what serde holds of a frame, and writes it again.
+    // As a client reads it, through what serde holds of a frame, and writes it again.
     let json = RowJson::new(&row).unwrap();
     let read_back: RowJson = serde_json::from_value(serde_json::to_value(&json).unwrap()).unwrap();
     assert_eq!(serde_json::to_string(&read_back).unwrap(), form);
@@ -84,9 +84,9 @@ fn a_picture_keeps_its_form() {
     };
 
     keeps_its_form(
-        &WorkerFrame::TerminalPicture { terminal: "t".into(), picture },
+        &HubFrame::TerminalPicture { subscription_id: 4, picture },
         concat!(
-            r#"{"frame":"terminal_picture","terminal":"t","picture":{"numbering":3,"size":{"cols":80,"rows":24},"#,
+            r#"{"frame":"terminal_picture","subscription_id":4,"picture":{"numbering":3,"size":{"cols":80,"rows":24},"#,
             r#""top":900,"first":30,"rows":[{"from":901,"rows":[{"s":[{"t":"hi"}]},{}]}],"kept_from":800,"whole":true,"fresh":true,"#,
             r#""cursor":{"col":2,"row":1,"shape":"bar","blinking":true},"state":{"program":true,"wheel":"arrows","#,
             r#""title":"vim","palette":[{"i":1,"c":"ff0000"}],"foreground":"010203","reverse":true}}}"#,

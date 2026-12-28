@@ -1,9 +1,9 @@
 use protocol::capability::settings::Settings;
-use protocol::model::{ModelName, RunId, SessionId, Title};
+use protocol::model::{ModelName, SessionId, Title};
 use protocol::prompt::{ModelSelection, Prompt};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{Transaction, params};
 
-use super::super::{ByColumn, Columns, Saved, Store, StoreError, columns, lock, text_of};
+use super::super::{Columns, StoreError, columns, text_of};
 
 /// Read in the transaction that admits the prompt. A retry or a queue edit keeps the original choice.
 pub(in crate::store) fn capture<F>(
@@ -30,40 +30,6 @@ pub(super) fn selection_on(conn: &rusqlite::Connection, id: &SessionId) -> Resul
         })
     })?;
     Ok(selection)
-}
-
-impl Store {
-    /// The run that last recorded what its worker numbered, and its number.
-    pub fn recorded_from_worker(&self, id: &SessionId) -> Result<Option<(RunId, u64)>, StoreError> {
-        columns! {
-            struct Recorded { recorded_run, recorded_through }
-        }
-        let c = Recorded::at(0);
-        let found: Option<(Option<i64>, Option<i64>)> = lock(&self.reader)
-            .query_row(
-                &format!("SELECT {} FROM chat_execution WHERE chat_id = ?", Recorded::LIST),
-                [id.as_str()],
-                |row| Ok((row.at(c.recorded_run)?, row.at(c.recorded_through)?)),
-            )
-            .optional()?;
-        Ok(match found {
-            Some((Some(run), Some(through))) => Some((RunId::new(run.cast_unsigned()), through.cast_unsigned())),
-            _ => None,
-        })
-    }
-
-    /// Changes the session's settings as [`set_settings`] says, where no event says they changed.
-    pub fn set_session_settings(
-        &self,
-        id: &SessionId,
-        change: &Settings,
-        title: Option<&Title>,
-    ) -> Result<(), StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        set_settings(&tx, id, change, title, true)?;
-        self.commit_rpc(tx, || Saved::Session(id.clone()))
-    }
 }
 
 /// Save settings and an optional explicit rename together. Leave omitted fields alone.

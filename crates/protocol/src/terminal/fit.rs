@@ -11,8 +11,11 @@ pub const MOST_KEPT_POINTS: usize = 8;
 
 /// In the order they were named. `None` for a cell in another numbering than the one named, or one the terminal no
 /// longer keeps.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TerminalFitReply {
+    #[n(1)]
     pub numbering: Numbering,
+    #[n(2)]
     pub kept: Vec<Option<TerminalPoint>>,
 }

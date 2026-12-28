@@ -3,13 +3,15 @@ use protocol::capability::{Capabilities, Claimed};
 use protocol::event::EventBody;
 use protocol::fixtures::observed;
 use protocol::model::{AgentKind, ModelName, RunCapabilities, RunId, SessionStatus};
-use spec_screens::goal_chats;
+use spec_screens::{chats, goal_chats};
 use test_hub::TestHub;
 
-use super::worlds::{working, working_with_steps, workspaces};
+use super::worlds::{before_a_reply, workspaces};
 
 pub(super) fn working_on_one() -> TestHub {
-    with_goal(working_with_steps(), Some(goal_chats::goal()))
+    let (hub, chat) = before_a_reply();
+    hub.say_todos(&chat, chats::steps_active());
+    with_goal(hub, Some(goal_chats::goal()))
 }
 
 pub(super) fn blocked() -> TestHub {
@@ -19,7 +21,7 @@ pub(super) fn blocked() -> TestHub {
 pub(super) fn before_reply() -> TestHub {
     let (_, mut goal) = goal_chats::blocked_goal();
     goal.blocked_at = None;
-    with_goal(working(), Some(goal))
+    with_goal(before_a_reply().0, Some(goal))
 }
 
 pub(super) fn to_review() -> TestHub {

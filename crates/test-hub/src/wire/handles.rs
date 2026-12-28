@@ -5,13 +5,18 @@ use std::sync::{Arc, OnceLock};
 use hub::Hub;
 use parking_lot::Mutex;
 use protocol::client::ClientRequest;
+use protocol::client::chat_view::Timing;
 use protocol::client::subscriptions::Subscribe;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::Level;
+use protocol::model::{AttachmentId, ClientMessageId, Level, SessionId};
+use protocol::prompt::Prompt;
 use serde_json::Value;
 use tokio::sync::Notify;
 
 use crate::runtime;
+
+/// The call a prompt goes to the hub in, sent or queued.
+pub const SUBMIT: &str = "ChatViews.submit";
 
 /// Records control requests and unary Client 7 calls on a test hub. Every clone shares the same log.
 #[derive(Clone, Default)]
@@ -45,6 +50,12 @@ impl Asked {
 
     pub fn last_input<T: for<'a> rrpc::minicbor::Decode<'a, ()>>(&self, method: &str) -> Option<T> {
         rrpc::decode(self.0.lock().inputs.get(method)?).ok()
+    }
+
+    /// The last prompt a client asked the hub to take.
+    pub fn submitted(&self) -> Option<Prompt<AttachmentId>> {
+        let (_, _, prompt, _): (SessionId, ClientMessageId, Prompt<AttachmentId>, Timing) = self.last_input(SUBMIT)?;
+        Some(prompt)
     }
 
     pub(super) fn heard_seven(&self, request: &rrpc::Request) {

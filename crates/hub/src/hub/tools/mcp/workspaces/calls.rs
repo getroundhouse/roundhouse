@@ -1,13 +1,14 @@
 use protocol::client::ErrorCode;
 use protocol::link::Link;
 use protocol::model::AskKey;
-use protocol::worker::{StartWorkspace, ToolFileKind};
+use protocol::worker::ToolFileKind;
 use serde_json::{Map, Value, json};
 
 use super::brief::{self, text};
 use super::said::{refused, started};
 use crate::hub::agents::StartModel;
 use crate::hub::tools::mcp::{Called, Caller, call_of, key_of, schema};
+use crate::hub::workspaces::StartWorkspace;
 
 pub(in crate::hub::tools::mcp) const START: &str = "start_workspace";
 
@@ -62,7 +63,7 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
             Err(_) => return refused("refused", "the worker couldn't send the files"),
         };
     }
-    match caller.hub.start_workspace(&session.workspace_id, session.id.clone(), asked, Some(model)).await {
+    match caller.hub.start_workspace(&session.workspace_id, session.id.clone(), asked, model).await {
         Ok(answer) => started(&answer),
         Err(error) => refused("refused", &error.message),
     }
@@ -86,9 +87,6 @@ pub(super) fn arguments(
             },
         },
         repository: text(args, "repository")?,
-        agent: None,
-        model: None,
-        effort: None,
         mode: brief.mode,
         base_ref: text(args, "base")?,
         provider: text(args, "provider")?,

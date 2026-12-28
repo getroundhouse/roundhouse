@@ -5,12 +5,10 @@ use protocol::client::window::Window;
 use protocol::event::{CommandEnd, EventBody};
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{Seq, SessionId};
-use rusqlite::params;
 use serde_json::{Value, json};
 
 use super::super::before::BEFORE_RECORDED_COMMANDS;
-use super::super::{migrate_to, open_connection};
-use crate::store::events::backfill::rebuild;
+use super::earlier::{older_chat, record};
 use crate::store::{Store, StoreError};
 
 fn call(id: &str, tool: &str) -> EventBody {
@@ -45,25 +43,12 @@ fn an_upgrade_records_the_commands_that_agents_calls_told_of() -> Result<(), Sto
     let path = dir.path().join("hub.db");
     let chat = SessionId::from("s");
     {
-        let mut db = open_connection(&path)?;
-        migrate_to(&mut db, None, BEFORE_RECORDED_COMMANDS)?;
-        db.execute_batch(
-            "INSERT INTO projects (id,name,created_at_ms) VALUES ('p','site',0);
-             INSERT INTO repositories (id,project_id,position,name,path) VALUES ('r','p',0,'web','/web');
-             INSERT INTO workspaces (id,project_id,repository_id,name,branch,status,provider,instance_id,created_at_ms)
-                 VALUES ('w','p','r','ash','ash','ready','local','w',0);
-             INSERT INTO chats (id,workspace_id,status,created_at_ms,updated_at_ms,last_seq)
-                 VALUES ('s','w','idle',0,1800000000000,7);
-             INSERT INTO chat_execution (chat_id,agent) VALUES ('s','claude');",
-        )?;
+        let mut db = older_chat(&path, BEFORE_RECORDED_COMMANDS, bodies.len())?;
+        // After connected computers became available.
+        let at = 1_800_000_000_000;
+        db.execute("UPDATE chats SET updated_at_ms=? WHERE id='s'", [at])?;
         let tx = db.transaction()?;
-        for (seq, body) in (1..).zip(&bodies) {
-            tx.execute(
-                "INSERT INTO events(session_id,seq,place,kind,body,ts_ms) VALUES ('s',?1,?1,?2,?3,1800000000000)",
-                params![seq, body.kind(), serde_json::to_string(body)?],
-            )?;
-        }
-        rebuild(&tx, &chat)?;
+        record(&tx, &bodies, Some(at))?;
         tx.commit()?;
     }
 

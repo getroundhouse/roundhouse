@@ -97,7 +97,7 @@ impl Hub {
     }
 
     pub(in crate::hub::pull_requests) async fn uncommitted_in(&self, workspace: &Workspace) -> Option<u32> {
-        let running = self.workers.lock().get(&workspace.id).filter(|link| link.is_open()).cloned();
+        let running = self.running_worker(&workspace.id);
         let (link, path) = (running?, workspace.path.clone()?);
         jobs::step(format!("asking {link} how many files are uncommitted"));
         let status = tokio::time::timeout(STATUS_WITHIN, link.call(GitStatus { path, archive_checkout: None }))

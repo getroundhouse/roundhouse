@@ -2,7 +2,7 @@ use protocol::model::{
     BranchName, ClientRequestId, GithubRepositoryName, IssueNumber, PORTS_PER_WORKSPACE, ProjectId, PullRequestLinked,
     SetupStatus, Title, Workspace, WorkspaceId, WorkspaceStatus,
 };
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::Serialize;
 
 use super::super::follows::Judged;
@@ -234,11 +234,13 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// Archive and restore update the archive time only on success. Archiving ends follows of the
-    /// workspace start and its chats, returning any news the hub needs to deliver.
-    pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<(Workspace, Judged), StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
+    pub(in crate::store) fn end_move_on(
+        &self,
+        tx: &Transaction<'_>,
+        id: &WorkspaceId,
+        moving: Move,
+        ended: Ended,
+    ) -> Result<Judged, StoreError> {
         let mut told = Judged::default();
         match ended {
             Ended::Done => {
@@ -248,8 +250,8 @@ impl Store {
                     params![text_of(&moving.after()), archived_at, id.as_str()],
                 )?;
                 if let Some(at_ms) = archived_at {
-                    told = archived_on(&tx, id, at_ms)?;
-                    told.extend(super::super::follows::chats::archived_on(&tx, id, at_ms)?);
+                    told = archived_on(tx, id, at_ms)?;
+                    told.extend(super::super::follows::chats::archived_on(tx, id, at_ms)?);
                 }
             }
             // Only from where the move left it, so nothing else is undone.
@@ -260,24 +262,7 @@ impl Store {
                 )?;
             }
         }
-        let workspace = workspace_on(&tx, id)?;
-        tx.commit()?;
-        Ok((workspace, told))
-    }
-
-    /// Their records go on saying so until the next hub has settled each.
-    pub fn moves_left(&self) -> Result<Vec<(WorkspaceId, Move)>, StoreError> {
-        let conn = lock(&self.reader);
-        let mut left = Vec::new();
-        for moving in [Move::Archive, Move::Restore] {
-            let mut statement =
-                conn.prepare_cached("SELECT id FROM workspaces WHERE status = ? ORDER BY created_at_ms")?;
-            let ids = statement.query_map([text_of(&moving.during())], OneValue::read::<String>)?;
-            for id in ids {
-                left.push((WorkspaceId::from(id?), moving));
-            }
-        }
-        Ok(left)
+        Ok(told)
     }
 
     /// Records the pull request found, or with `None`, that it's no longer known. Returns the workspace only when that
@@ -300,15 +285,6 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// Sets the workspace's setup and returns its record, which is as it was if its setup had got there already.
-    pub fn set_workspace_setup(&self, id: &WorkspaceId, setup: SetupStatus) -> Result<Workspace, StoreError> {
-        lock(&self.writer).execute(
-            "UPDATE workspaces SET setup = ?1 WHERE id = ?2 AND setup IS NOT ?1",
-            params![serde_json::to_string(&setup)?, id.as_str()],
-        )?;
-        self.get_workspace(id)
-    }
-
     /// The start of ten ports nothing else has. Never reused, so a restored workspace keeps its ports.
     pub fn next_port_base(&self) -> Result<u16, StoreError> {
         let highest: u16 =
@@ -317,14 +293,6 @@ impl Store {
         // Past the top of the range, start again rather than fail. A clash is possible, but only
         // after thousands of workspaces, and it only matters if both are running a server.
         Ok(if next + PORTS_PER_WORKSPACE > 65_000 { FIRST_PORT_BASE } else { next })
-    }
-
-    /// A setup that was running when the hub stopped never finished, and its worker has gone.
-    pub fn fail_interrupted_setups(&self) -> Result<(), StoreError> {
-        let running = serde_json::to_string(&SetupStatus::Running)?;
-        let failed = serde_json::to_string(&SetupStatus::Failed { code: None })?;
-        lock(&self.writer).execute("UPDATE workspaces SET setup = ? WHERE setup = ?", params![failed, running])?;
-        Ok(())
     }
 
     /// Returns whether it was on another.

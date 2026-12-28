@@ -251,7 +251,7 @@ fn an_unreadable_event_doesnt_stop_what_is_recorded_after_it() {
 
     let after = [changed_to(full_access()), turn_ended(TurnOutcome::Success), again(4, 2)];
     for body in &after {
-        store.append(&"s".into(), None, body, None, None, None).unwrap();
+        store.append(&"s".into(), None, body).unwrap();
     }
     assert_eq!(started(&tries(&store, 7)), ["by itself"]);
 }

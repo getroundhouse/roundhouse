@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::dialing::{HubAddress, WorkerProtocol, WorkerTicket};
+use protocol::dialing::{HubAddress, WorkerTicket};
 use protocol::model::InstanceId;
 
 use super::workers::Workers;
@@ -15,9 +15,8 @@ pub(crate) enum Incoming {
 }
 
 impl Incoming {
-    pub(crate) fn in_memory(store: Arc<Store>, dial: InMemoryDial) -> Self {
-        let (address, workers) = Workers::in_memory(store, dial);
-        Self::InMemory { address, workers }
+    pub(crate) fn in_memory(store: Arc<Store>, dial: &InMemoryDial) -> Self {
+        Self::InMemory { address: dial.address().clone(), workers: Workers::new(store) }
     }
 
     pub(crate) async fn ensure_listening(&self, endpoint: Endpoint) -> Result<(), ApiError> {
@@ -39,12 +38,6 @@ impl Incoming {
         self.workers().ticket(id, address).await
     }
 
-    /// Goes at worker protocol 8. Issues a Worker 7 ticket on the same hub endpoint as Worker 6.
-    pub(crate) async fn worker_ticket_v7(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
-        let address = self.worker_address(endpoint).await?;
-        self.workers().ticket_with(id, address, WorkerProtocol::V7).await
-    }
-
     async fn worker_address(&self, endpoint: Endpoint) -> Result<HubAddress, ApiError> {
         Ok(match self {
             Self::Network(endpoints) => {
@@ -60,7 +53,8 @@ impl Incoming {
     pub(crate) fn refuse_more(&self) {
         match self {
             Self::Network(endpoints) => endpoints.routes.refuse_more(),
-            Self::InMemory { workers, .. } => workers.stop_in_memory(),
+            // It has no endpoint, and refuses workers itself.
+            Self::InMemory { .. } => {}
         }
     }
 }

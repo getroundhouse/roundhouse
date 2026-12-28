@@ -31,14 +31,13 @@ impl Store {
     }
 
     /// Records the installation on the account that already has a record of it, or else on `connecting.account`, a new
-    /// account, so an app installed again where it was removed is the same account again. On disk before this
-    /// returns, as connecting a token is.
+    /// account, so an app installed again where it was removed is the same account again.
     pub(crate) fn connect_github_installation(
         &self,
         connecting: &GithubConnecting<'_>,
         installation: &GithubInstallation,
     ) -> Result<GithubConnected, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let found = tx.query_row(
                 "SELECT id FROM github_accounts WHERE app_id = ? AND installed_on_id = ? ORDER BY rowid LIMIT 1",
                 params![installation.app.get(), installation.on.id.get()],
@@ -46,7 +45,7 @@ impl Store {
             );
             let account = found.optional()?.map_or_else(|| connecting.account.clone(), GithubAccountId::from);
             let connecting = GithubConnecting { account: &account, installation: Some(installation), ..*connecting };
-            connect_login(tx, &connecting)
+            Ok(connect_login(tx, &connecting)?)
         })
     }
 

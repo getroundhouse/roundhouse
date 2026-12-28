@@ -5,20 +5,18 @@ use client_core::records::InWorkspace;
 use client_core::tool_servers::ReloadRequest;
 use client_core::{Drafts, Hub, RecordsFeed, Round};
 use client_transcript::Transcript;
-use client_ui::CommandHandle;
-use client_ui::references::References;
+use client_ui::references::Links;
+use client_ui::{CommandHandle, SubscriptionHandle};
 use conversation::Conversations;
 use file_tab::FileTab;
 use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
 use protocol::attachment::Attachment;
 use protocol::client::account_limits::AccountLimitsClient;
+use protocol::client::workspaces::{SetupProgress, WorkspacesClient};
 use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
 use reading::Reading;
 
-use super::{
-    OfHub, attaching, closed, composer, conversing, dictating, file_tab, proposal_tab, queue, reading, subagent_tab,
-    terminals,
-};
+use super::{OfHub, attaching, closed, composer, file_tab, proposal_tab, queue, reading, subagent_tab, terminals};
 use crate::all_files::AllFiles;
 use crate::attached::Attachments;
 use crate::changes::Changes;
@@ -98,7 +96,7 @@ pub struct WorkspacePane {
     pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
     pub(super) model_lookup: client_ui::FollowedModels,
     /// Each account's limits, as the hub last said them.
-    pub(super) limits: client_ui::SubscriptionHandle<protocol::client::account_limits::Heard>,
+    pub(super) limits: SubscriptionHandle<protocol::client::account_limits::Heard>,
     /// Followed over every connection.
     pub(super) linked: Hub,
     pub(crate) hub_machine: String,
@@ -123,13 +121,13 @@ pub struct WorkspacePane {
     pub(super) queue_scroll: gpui_kit::ScrollHandle,
     pub(super) queue_edit: Option<queue::Editing>,
     /// Links drawn in the composer and the queue above it.
-    pub(super) composer_references: References<()>,
+    pub(super) composer_links: Links<()>,
     pub(super) closed_menu: closed::Menu,
     pub(super) workspace_change: CommandHandle,
     pub(super) retitling: CommandHandle,
     pub(super) reading: Reading,
     pub(super) dictation_chat: Option<SessionId>,
-    pub(super) talking: Option<conversing::Talking>,
+    pub(super) talking: Option<super::talking::Talking>,
     pub(super) conversations: Entity<Conversations>,
     /// The view draws the window again as it changes.
     pub(super) tool_sign_in: Entity<ToolSigningIn>,
@@ -137,12 +135,13 @@ pub struct WorkspacePane {
     /// Conversation mode being set up, while its card shows how dictation and speech stand. The mode starts once both
     /// are ready, unless the card has closed.
     pub(super) setting_up: Option<super::setting_up::SettingUp>,
-    pub(super) after_dictation: dictation_ui::Pending<dictating::Then>,
+    pub(super) after_dictation: dictation_ui::Pending<composer::Submission>,
     pub(super) composer: client_ui::MessageEditor,
     pub diff: Option<Diff>,
     pub(super) subagents: subagent_tab::Subagents,
     pub(super) terminals: terminals::Terminals,
     pub(super) proposals: proposal_tab::Proposals,
+    pub(super) running_setup: SubscriptionHandle<SetupProgress>,
     pub setup_log: Option<String>,
     pub(super) setup_log_refresh: Option<Task<()>>,
     pub(super) cache_clock: Option<Task<()>>,
@@ -163,32 +162,34 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) -> Self {
         let OfHub { linked, records, conversations, tool_sign_in, machine, workspace_change } = of_hub;
-        let (round, keeper) = (linked.round(), linked.drafts());
         let composer = composer::new_input(window, cx);
         let on_settings = Self::follow_settings(cx);
-        let on_dictation = crate::dictating::observe(cx, |_, cx| cx.notify());
+        let (on_dictation, on_release) =
+            (crate::dictating::observe(cx, |_, cx| cx.notify()), cx.on_release(Self::let_go_unsaid));
         let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
-        let composer_references = queue::references(shown.workspace().id.clone(), &records, cx);
+        let composer_links = Links::for_editor(cx);
+        composer_links.follow_records(records.clone());
         let model_lookup = client_ui::FollowedModels::new(&linked, cx);
-        let limits = client_ui::SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx);
+        let limits = SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx);
         let mut this = Self {
+            round: linked.round(),
+            keeper: linked.drafts(),
+            running_setup: Self::follow_setup(&linked, shown.workspace(), cx),
             linked,
             hub_machine: machine,
-            round,
             attachment_links_unsupported: None,
             records,
             shown,
             showing_next: None,
             active: None,
             chats: HashMap::new(),
-            keeper,
             attached: Attachments::default(),
             waiting: None,
             creating_chat: false,
             chats_asked_for: VecDeque::new(),
             queue_scroll: gpui_kit::ScrollHandle::new(),
             queue_edit: None,
-            composer_references,
+            composer_links,
             closed_menu: closed::Menu::Shut,
             workspace_change: workspace_change.shared(cx),
             retitling: retitling.shared(cx),
@@ -215,9 +216,8 @@ impl WorkspacePane {
             behind: false,
             hub: composer::Hub::Here,
             window: window.window_handle(),
-            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech],
+            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech, on_release],
         };
-        this.subscriptions.push(cx.on_release(Self::let_go_unsaid));
         this.take_kept_drafts(cx);
         this.show_initial_chat(requested, cx);
         this
@@ -243,6 +243,10 @@ impl WorkspacePane {
             Some(id) => self.activate(id, cx),
             None => self.ensure_chat(cx),
         }
+    }
+
+    fn follow_setup(hub: &Hub, workspace: &Workspace, cx: &mut Context<Self>) -> SubscriptionHandle<SetupProgress> {
+        SubscriptionHandle::new(hub.client::<WorkspacesClient>().running_setup(workspace.id.clone()), cx)
     }
 
     fn follow_settings(cx: &mut Context<Self>) -> Subscription {
@@ -320,7 +324,7 @@ impl WorkspacePane {
         if let Some(view) = self.proposals.view() {
             view.update(cx, |view, cx| view.records_changed(&now, cx));
         }
-        self.composer_references.links.records_changed(&now, cx);
+        self.composer_links.records_changed(&now, cx);
         if let Some(diff) = &self.diff {
             diff.comments.read(cx).links.clone().records_changed(&now, cx);
         }
@@ -345,7 +349,6 @@ impl WorkspacePane {
         }
         // Once the sessions and the terminals are both taken in, whichever the next tab is.
         self.show_next(cx);
-        self.pass_on_agents(cx);
         self.sync_composer_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);
@@ -375,7 +378,7 @@ impl WorkspacePane {
 
     pub fn stop_agent(&mut self, cx: &mut Context<Self>) {
         if let Some(transcript) = self.transcript() {
-            transcript.update(cx, Transcript::cancel);
+            transcript.update(cx, Transcript::stop);
         }
     }
 }

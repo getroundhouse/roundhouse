@@ -2,47 +2,37 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::capability::{Capabilities, Report};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::event::EventBody;
+use protocol::attachment::NewAttachment;
+use protocol::client::ApiError;
 use protocol::model::{
-    Branches, ChangeSummary, FileContents, GitDiff, LineCounts, RunId, SessionId, TerminalId, WorktreeFiles,
+    Branches, ChangeSummary, FileContents, GitDiff, LineCounts, SessionId, TerminalId, WorktreeFiles,
 };
-use protocol::tail::StreamDelta;
-use protocol::worker::{ArchivedGit, AskId, WorkerAsk, WorkerFrame, WorkerRequest, WorkerResponse};
-use tokio::sync::oneshot;
+use protocol::terminal::{TerminalExit, TerminalPicture};
+use protocol::worker::ArchivedGit;
+use protocol::worker::archiving::ArchiveProgress;
+use protocol::worker::preparation::ChatPreparation;
+use protocol::worker::setup::SetupState;
+use worker_session::OpenSessions;
 
 use crate::agent::ScriptedAgents;
+use crate::calls::{Asked, Call, Hooks, WorkerAnswer, waited};
+use crate::feeds::Published;
 use crate::files::WorktreeFilesState;
-use crate::sender::WorkerSender;
+use crate::provider::Dial;
+use crate::serve::Links;
+use crate::sessions::{ScriptedSessions, SessionCommand};
 use crate::terminals::{TerminalShows, TerminalsState};
 use crate::{WorkerReads, WorktreeTexts};
-
-/// How a [`RequestHook`] answers a [`WorkerRequest`]: immediately, once a oneshot resolves with a custom reply, or
-/// by holding the request until a gate resolves and then running built-in dispatch.
-pub enum WorkerAnswer {
-    Now(Result<WorkerResponse, ApiError>),
-    Later(oneshot::Receiver<Result<WorkerResponse, ApiError>>),
-    Hold(oneshot::Receiver<()>),
-}
-
-/// Optional override hook invoked before default dispatch for a [`WorkerRequest`]. Returning `Some` answers the call
-/// directly; returning `None` falls through to the worker's built-in state.
-pub type RequestHook = Arc<dyn Fn(&WorkerRequest) -> Option<WorkerAnswer> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct WorkerConfig {
     pub build: Option<String>,
     pub workspace_root: String,
-    pub default_capabilities: Capabilities,
     pub archive_bundle: Option<ArchivedGit>,
     pub files: WorktreeFilesState,
     pub seeded_terminals: Vec<(TerminalId, i64, TerminalShows)>,
-    pub initial_agents: HashMap<SessionId, RunId>,
     pub branches: Option<Branches>,
     pub watched_changes: Option<ChangeSummary>,
-    pub on_request: Option<RequestHook>,
-    pub shared_asked: Option<Arc<Mutex<Vec<WorkerRequest>>>>,
     pub scripted: Option<ScriptedAgents>,
 }
 
@@ -51,15 +41,11 @@ impl Default for WorkerConfig {
         Self {
             build: None,
             workspace_root: "/workspaces".into(),
-            default_capabilities: Capabilities::default(),
             archive_bundle: None,
             files: WorktreeFilesState::default(),
             seeded_terminals: Vec::new(),
-            initial_agents: HashMap::new(),
             branches: None,
             watched_changes: None,
-            on_request: None,
-            shared_asked: None,
             scripted: None,
         }
     }
@@ -69,27 +55,41 @@ impl Default for WorkerConfig {
 #[derive(Clone)]
 pub struct WorkerHandle {
     pub(crate) state: Arc<Mutex<WorkerState>>,
-    pub(crate) sender: Arc<Mutex<Option<WorkerSender>>>,
+    pub(crate) sessions: Arc<ScriptedSessions>,
+    /// Those its scripted agents run.
+    chats: Arc<Mutex<Arc<OpenSessions>>>,
+    pub(crate) links: Arc<Links>,
+    /// Its own requests, then those of every worker of its registry.
+    pub(crate) asked: [Asked; 2],
 }
 
-pub struct WorkerState {
+pub(crate) struct WorkerState {
     pub(crate) build: Option<String>,
     pub(crate) workspace_root: String,
-    pub(crate) default_capabilities: Capabilities,
     pub(crate) archive_bundle: Option<ArchivedGit>,
     pub(crate) files: WorktreeFilesState,
     pub(crate) terminals: TerminalsState,
-    pub(crate) agents: HashMap<SessionId, RunId>,
-    pub(crate) branches: Option<Branches>,
-    pub(crate) watched_changes: Option<ChangeSummary>,
-    pub(crate) on_request: Option<RequestHook>,
-    pub(crate) asked: Vec<WorkerRequest>,
-    pub(crate) shared_asked: Option<Arc<Mutex<Vec<WorkerRequest>>>>,
+    pub(crate) branches: Published<Option<Branches>>,
+    pub(crate) changes: Published<Option<ChangeSummary>>,
+    pub(crate) setup: Published<SetupState>,
+    pub(crate) archiving: Published<Option<ArchiveProgress>>,
+    /// Why it can't be drained, until its process goes.
+    pub(crate) undrained: Option<String>,
+    pub(crate) prepared: HashMap<SessionId, ChatPreparation>,
+    /// The text of each patch it was asked to make.
+    pub(crate) patches: Vec<String>,
+    pub(crate) unpacked: Vec<ArchivedGit>,
+    pub(crate) dial: Option<Dial>,
+    /// Those of each title it was asked for with any.
+    pub(crate) title_images: Vec<Vec<NewAttachment>>,
+    /// Every command for a chat, in the order they arrived.
+    pub(crate) commanded: Vec<(SessionId, SessionCommand)>,
+    pub(crate) hooks: Hooks,
     pub(crate) scripted: Option<ScriptedAgents>,
 }
 
 impl WorkerState {
-    pub(crate) fn from_config(config: WorkerConfig) -> Self {
+    fn from_config(config: WorkerConfig, hooks: Hooks) -> Self {
         let mut terminals = TerminalsState::default();
         for (id, opened_at_ms, shows) in &config.seeded_terminals {
             terminals.seed(id.clone(), *opened_at_ms, shows);
@@ -97,16 +97,21 @@ impl WorkerState {
         Self {
             build: config.build,
             workspace_root: config.workspace_root,
-            default_capabilities: config.default_capabilities,
             archive_bundle: config.archive_bundle,
             files: config.files,
             terminals,
-            agents: config.initial_agents,
-            branches: config.branches,
-            watched_changes: config.watched_changes,
-            on_request: config.on_request,
-            asked: Vec::new(),
-            shared_asked: config.shared_asked,
+            branches: Published::new(config.branches),
+            changes: Published::new(config.watched_changes),
+            setup: Published::new(SetupState::Idle),
+            archiving: Published::new(None),
+            undrained: None,
+            prepared: HashMap::new(),
+            patches: Vec::new(),
+            unpacked: Vec::new(),
+            dial: None,
+            title_images: Vec::new(),
+            commanded: Vec::new(),
+            hooks,
             scripted: config.scripted,
         }
     }
@@ -114,31 +119,152 @@ impl WorkerState {
 
 impl WorkerHandle {
     pub fn from_config(config: WorkerConfig) -> Self {
-        Self { state: Arc::new(Mutex::new(WorkerState::from_config(config))), sender: Arc::new(Mutex::new(None)) }
+        Self::with(config, Hooks::default(), Asked::default())
     }
 
-    pub fn sender(&self) -> Option<WorkerSender> {
-        self.sender.lock().clone()
+    pub(crate) fn with(config: WorkerConfig, hooks: Hooks, everyones: Asked) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(WorkerState::from_config(config, hooks))),
+            sessions: Arc::default(),
+            chats: Arc::default(),
+            links: Arc::default(),
+            asked: [Asked::default(), everyones],
+        }
     }
 
-    pub fn asked(&self) -> Vec<WorkerRequest> {
-        self.state.lock().asked.clone()
+    /// Speaks for the chats a test runs by hand. Publish for one before the hub first connects it, if scripted agents
+    /// run the rest.
+    pub fn sessions(&self) -> &Arc<ScriptedSessions> {
+        &self.sessions
+    }
+
+    /// Every command the hub has sent a chat, whoever runs it.
+    pub fn commanded(&self) -> Vec<(SessionId, SessionCommand)> {
+        self.state.lock().commanded.clone()
+    }
+
+    /// The text of each patch it was asked to make to a file.
+    pub fn patches(&self) -> Vec<String> {
+        self.state.lock().patches.clone()
+    }
+
+    /// The images it read for each title it was asked for, leaving out those that came with none.
+    pub fn title_images(&self) -> Vec<Vec<NewAttachment>> {
+        self.state.lock().title_images.clone()
+    }
+
+    /// What each restore gave it to unpack.
+    pub fn unpacked(&self) -> Vec<ArchivedGit> {
+        self.state.lock().unpacked.clone()
+    }
+
+    /// Once the hub has recorded everything its chats have said so far, whoever runs them.
+    ///
+    /// # Panics
+    ///
+    /// If the hub can't be told any more, such as after the worker ended.
+    pub async fn recorded(&self) {
+        self.agents_recorded().await;
+        self.sessions.recorded().await;
+    }
+
+    /// Once the hub has recorded everything a test's scripted agents have said so far.
+    ///
+    /// # Panics
+    ///
+    /// If the hub can't be told any more, such as after the worker ended.
+    pub async fn agents_recorded(&self) {
+        let scripted = self.state.lock().scripted.clone();
+        if let Some(agents) = scripted {
+            agents.published().await;
+            let flushed = self.chats().flushed().await;
+            flushed.unwrap_or_else(|error| panic!("the hub never recorded it all: {error}"));
+        }
+    }
+
+    pub(crate) fn chats(&self) -> Arc<OpenSessions> {
+        self.chats.lock().clone()
+    }
+
+    /// Those of one kind, in the order they arrived.
+    pub fn asked<R: Call>(&self) -> Vec<R> {
+        self.asked[0].of()
+    }
+
+    /// Answers each `R` first. `None` leaves one to the worker's own state.
+    pub fn on<R: Call>(&self, hook: impl Fn(&R) -> Option<WorkerAnswer<R::Reply>> + Send + Sync + 'static) {
+        self.state.lock().hooks.set(hook);
+    }
+
+    pub(crate) async fn answer<R: Call>(
+        &self,
+        request: R,
+        own: impl FnOnce(&mut WorkerState, R) -> Result<R::Reply, ApiError>,
+    ) -> Result<R::Reply, ApiError> {
+        let shared = Arc::new(request.clone());
+        for asked in &self.asked {
+            asked.push(shared.clone());
+        }
+        let hooks = self.state.lock().hooks.clone();
+        match waited(hooks.answer(&request)).await {
+            Some(answer) => answer,
+            None => own(&mut self.state.lock(), request),
+        }
+    }
+
+    /// The last thing the hub prepared the chat with.
+    pub fn prepared(&self, chat: &SessionId) -> Option<ChatPreparation> {
+        self.state.lock().prepared.get(chat).cloned()
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.links.current().is_some()
+    }
+
+    /// A client for the services the hub gives its workers, while it's connected.
+    pub fn hub(&self) -> Option<rrpc::Client> {
+        self.links.current()
+    }
+
+    /// Loses its connection, as a worker whose network goes does.
+    pub fn hang_up(&self) {
+        self.links.close();
+    }
+
+    /// Reaches the hub again after [`hang_up`](Self::hang_up), with everything it ran still there.
+    ///
+    /// # Panics
+    ///
+    /// If no provider started it.
+    #[expect(clippy::expect_used, reason = "a test calls it on a worker a provider started")]
+    pub async fn dial_again(&self) {
+        let dial = self.state.lock().dial.clone().expect("a provider started it");
+        dial.reach(self).await.expect("the hub takes the connection");
+    }
+
+    /// It can't say that all it ran has gone, however often it's asked. The next worker can.
+    pub fn cant_be_drained(&self, why: impl Into<String>) {
+        self.state.lock().undrained = Some(why.into());
+    }
+
+    /// Its process goes, with what its chats ran and its terminals. A test's settings for it stay.
+    pub(crate) fn end(&self) {
+        self.links.close();
+        self.sessions.restart();
+        std::mem::take(&mut *self.chats.lock()).close();
+        let mut state = self.state.lock();
+        state.prepared.clear();
+        state.setup = Published::new(SetupState::Idle);
+        state.archiving = Published::new(None);
+        state.undrained = None;
     }
 
     pub fn set_build(&self, build: Option<String>) {
         self.state.lock().build = build;
     }
 
-    pub fn on_request(&self, hook: RequestHook) {
-        self.state.lock().on_request = Some(hook);
-    }
-
     pub fn worktree_texts(&self) -> WorktreeTexts {
         self.state.lock().files.worktree_texts.clone()
-    }
-
-    pub fn set_files(&self, files: WorktreeFilesState) {
-        self.state.lock().files = files;
     }
 
     pub fn set_worktree(&self, worktree: WorktreeFiles) {
@@ -149,16 +275,32 @@ impl WorkerHandle {
         self.state.lock().files.worktree_folders.insert(path.into(), files);
     }
 
-    /// Sets what the worker reports as the hub watches the worktree: `lines` changed, no files, and its diff's base
-    /// commit as it is now.
+    /// Has the worktree's watch say `lines` changed, no files, and its diff's base commit as it is now.
     pub fn set_watched_lines(&self, lines: LineCounts) {
-        let mut state = self.state.lock();
+        let state = self.state.lock();
         let base_commit = state.files.summarize_changes().base_commit;
-        state.watched_changes = Some(ChangeSummary { base_commit, files: Vec::new(), lines, left_out: 0 });
+        state.changes.set(Some(ChangeSummary { base_commit, files: Vec::new(), lines, left_out: 0 }));
+    }
+
+    /// Has the worktree's watch say this, whatever its diff is. `None` says the changes couldn't be read.
+    pub fn set_changes(&self, summary: impl Into<Option<ChangeSummary>>) {
+        self.state.lock().changes.set(summary.into());
+    }
+
+    /// Whether the hub is watching what changed, and so hears [`Self::set_changes`] by itself.
+    pub fn changes_are_watched(&self) -> bool {
+        self.state.lock().changes.is_followed()
+    }
+
+    /// Ends every watch of a worktree, as a worker does before it removes one.
+    pub fn end_watches(&self) {
+        let mut state = self.state.lock();
+        state.branches = Published::new(state.branches.get());
+        state.changes = Published::new(state.changes.get());
     }
 
     pub fn set_branches(&self, branches: Branches) {
-        self.state.lock().branches = Some(branches);
+        self.state.lock().branches.set(Some(branches));
     }
 
     pub fn set_file(&self, path: impl Into<String>, contents: FileContents) {
@@ -167,10 +309,6 @@ impl WorkerHandle {
 
     pub fn set_base_file(&self, path: impl Into<String>, contents: FileContents) {
         self.state.lock().files.base_files.insert(path.into(), contents);
-    }
-
-    pub fn set_video(&self, path: impl Into<String>, bytes: Vec<u8>) {
-        self.state.lock().files.worktree_videos.insert(path.into(), bytes);
     }
 
     pub fn set_diff(&self, diff: GitDiff) {
@@ -189,57 +327,18 @@ impl WorkerHandle {
         self.state.lock().terminals.seed(id, opened_at_ms, shows);
     }
 
-    pub fn set_agent(&self, session_id: SessionId, run: RunId) {
-        self.state.lock().agents.insert(session_id, run);
-    }
-
-    /// Writes output bytes into a Ghostty terminal and streams the updated picture if watched and connected.
+    /// Writes output bytes into a Ghostty terminal, which whoever reads its screen sees.
     pub fn write_terminal_output(&self, id: &TerminalId, bytes: &[u8]) -> Result<(), ApiError> {
-        let sender =
-            self.sender().ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "stand-in worker is not connected"))?;
-        self.state.lock().terminals.write_output(id, bytes, &sender)
+        self.state.lock().terminals.write_output(id, bytes)
     }
 
-    /// Sends an unsolicited [`WorkerFrame::Changes`] frame through the hub's real `read_frames` pipeline.
-    pub fn emit_changes(&self, path: impl Into<String>, summary: ChangeSummary) -> bool {
-        self.state.lock().watched_changes = Some(summary.clone());
-        self.sender().is_some_and(|s| s.send(WorkerFrame::Changes { path: path.into(), summary: Some(summary) }))
+    /// Has whoever reads the terminal's screen get `picture` next, whatever its program wrote.
+    pub fn show_terminal_picture(&self, id: &TerminalId, picture: TerminalPicture) -> Result<(), ApiError> {
+        self.state.lock().terminals.show(id, picture)
     }
 
-    /// Sends an unsolicited [`WorkerFrame::Branches`] frame through the hub's real `read_frames` pipeline.
-    pub fn emit_branches(&self, branches: Branches) -> bool {
-        self.state.lock().branches = Some(branches.clone());
-        self.sender().is_some_and(|s| s.send(WorkerFrame::Branches { branches }))
-    }
-
-    /// Emits a live agent event into the hub's real ingest pipeline.
-    pub fn emit_agent_event(&self, session_id: SessionId, run: RunId, body: EventBody) -> bool {
-        self.sender().is_some_and(|s| {
-            s.send(WorkerFrame::AgentEvent {
-                session_id,
-                run,
-                body,
-                raw: None,
-                attachments: Vec::new(),
-                seq: None,
-                timing: None,
-            })
-        })
-    }
-
-    /// Emits a live streaming delta into the hub's real ingest pipeline.
-    pub fn emit_agent_delta(&self, session_id: SessionId, run: RunId, delta: StreamDelta) -> bool {
-        self.sender().is_some_and(|s| s.send(WorkerFrame::AgentDelta { session_id, run, delta }))
-    }
-
-    /// Emits a live capability report into the hub's real ingest pipeline.
-    pub fn emit_agent_report(&self, session_id: SessionId, run: RunId, report: Report) -> bool {
-        self.sender()
-            .is_some_and(|s| s.send(WorkerFrame::AgentReport { session_id, run, report, seq: None, timing: None }))
-    }
-
-    /// Sends a worker-originated MCP ask into the hub's real ask pipeline.
-    pub fn emit_ask(&self, id: AskId, session_id: SessionId, ask: WorkerAsk) -> bool {
-        self.sender().is_some_and(|s| s.send(WorkerFrame::Ask { operation_id: None, id, session_id, ask }))
+    /// Its shell exits by itself.
+    pub fn end_terminal(&self, id: &TerminalId, exit: TerminalExit) {
+        self.state.lock().terminals.end(id, exit);
     }
 }

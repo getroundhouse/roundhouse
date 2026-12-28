@@ -5,6 +5,7 @@ use protocol::worker::Revise;
 
 use super::answers::told;
 use super::tests::asking;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
 
 fn another_round(id: &ProposalId, request: &str, note: &str) -> ProposalAnotherRound {
@@ -31,7 +32,7 @@ fn revising(id: &ProposalId) -> Revise {
 #[tokio::test]
 async fn another_round_is_kept_once_with_its_note_and_the_next_revision_waits() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
     let note = "  Could the board own it? ";
 

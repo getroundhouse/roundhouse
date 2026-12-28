@@ -4,7 +4,8 @@ use std::sync::Arc;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CommitId, InstanceId, ProjectId, ProviderName, RepositoryId};
 use protocol::provider::Feature;
-use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RunImageScript, SetupLog};
+use protocol::worker::base_images::BaseImagesClient;
+use protocol::worker::{BaseImagePrepared, ImageScriptEnded, PrepareBaseImage, RunImageScript};
 use providers::Provider;
 use tracing::{info, warn};
 
@@ -12,7 +13,12 @@ use super::super::repo_source::resolve_placement;
 use super::super::{Hub, new_id};
 use crate::error::provider_failed;
 use crate::store::BaseImage;
-use crate::worker_link::{Opening, STOP_GRACE, Serves, WorkerLink};
+use crate::worker_link::{Serves, WorkerLink, worker_calls};
+
+worker_calls!(BaseImagesClient {
+    PrepareBaseImage => prepare -> BaseImagePrepared,
+    RunImageScript => run_script -> ImageScriptEnded,
+});
 
 impl Hub {
     /// The image to try copying. Workspaces wait for the first build and can use the last completed
@@ -119,22 +125,13 @@ impl Hub {
         let mut repositories = Vec::new();
         for repo in self.project_repositories(project).await? {
             let placement = resolve_placement(&repo, self.clone_url_of(&repo, &name), provider.name(), environment)?;
-            let prepare =
-                PrepareBaseImage { repo_name: repo.name, source: placement.source, script: None, env: Vec::new() };
+            let prepare = PrepareBaseImage { repo_name: repo.name, source: placement.source };
             repositories.push((repo.id, prepare));
         }
         let settings = self.machine_settings(project, &name).await?;
         provider.create(id, None, self.resolved_size(&name, &settings)).await.map_err(|e| provider_failed(&e))?;
-        let log = self.worker_log(id);
-        let link = WorkerLink::open(
-            Arc::clone(self),
-            Arc::clone(provider),
-            Serves::BaseImage { project: project.clone() },
-            id.clone(),
-            log.as_deref(),
-            Opening::Started,
-        )
-        .await?;
+        let serves = Serves::BaseImage { project: project.clone() };
+        let link = self.open_worker_on(id, provider.as_ref(), serves).await?;
         let prepared = async {
             let names = repositories.iter().map(|(_, repo)| repo.repo_name.as_str()).collect::<Vec<_>>().join(", ");
             let mut prepared = format!("Prepared {names}.\n");
@@ -149,7 +146,7 @@ impl Hub {
             Ok::<_, ApiError>(commits)
         }
         .await;
-        link.stop(STOP_GRACE).await;
+        self.stop_worker_on(&link, provider.as_ref()).await;
         let commits = prepared?;
         let allocated = provider.make_base_image(id).await.map_err(|e| provider_failed(&e))?;
         Ok((commits, allocated))
@@ -175,12 +172,12 @@ impl Hub {
                 status=&mut run=>Some(status?),
                 ()=tokio::time::sleep(std::time::Duration::from_secs(1))=>None,
             };
-            if let Ok(log) = link.call(SetupLog { path: String::new() }).await
-                && log.text != previous
+            if let Ok(log) = link.setup_log().await
+                && log != previous
             {
-                previous = log.text.clone();
                 let id = id.clone();
-                let output = format!("{prepared}{}", log.text);
+                let output = format!("{prepared}{log}");
+                previous = log;
                 self.blocking(move |store| store.record_image_output(&id, &output)).await?;
                 self.publish_project(project).await?;
             }
@@ -205,14 +202,10 @@ async fn prepare_repositories(
     let mut commits = BTreeMap::new();
     for (id, prepare) in repositories {
         let name = prepare.repo_name.clone();
-        let BaseImagePrepared { code, commit, warnings, .. } = link.call(prepare).await.map_err(|mut error| {
+        let BaseImagePrepared { commit, warnings } = link.call(prepare).await.map_err(|mut error| {
             error.message = format!("Couldn't prepare {name} for the base image. {}", error.message);
             error
         })?;
-        if code != Some(0) {
-            let ended = code.map_or_else(|| "was stopped".to_string(), |code| format!("exited with {code}"));
-            return Err(ApiError::new(ErrorCode::Worker, format!("the image script for {name} {ended}")));
-        }
         for warning in warnings {
             output.push_str("Warning: ");
             output.push_str(&warning);

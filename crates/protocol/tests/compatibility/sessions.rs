@@ -3,7 +3,7 @@
 use protocol::client::HubNotice;
 use protocol::event::TurnOutcome;
 use protocol::frame;
-use protocol::model::{AccountSource, AskingToCompact, OpenApproval, Seq, Session, SessionStatus};
+use protocol::model::{AccountSource, OpenApproval, Seq, Session, SessionStatus};
 
 fn session(more: &str) -> Session {
     waiting_on("[]", more)
@@ -33,7 +33,6 @@ fn what_a_sessions_agent_is_waiting_on_keeps_its_form() {
     assert_eq!(nothing_waits.agent_opened, Some(false));
 
     let unsaid = session("");
-    assert_eq!(unsaid.asking_to_compact(), AskingToCompact::Now, "the hub is asked, and has the last word");
     assert_eq!((unsaid.untaken, unsaid.agent_opened), (None, None));
     assert!(frame::decode::<HubNotice>(notice("").as_bytes()).is_err(), "a chat that says nothing of its approvals");
     assert_eq!(

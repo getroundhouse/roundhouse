@@ -1,7 +1,6 @@
 //! What a turn draws under a call's line: what went wrong, a denial, and what the call opens to.
 
 use ::transcript::calls::{Failure, said};
-use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -15,26 +14,33 @@ use protocol::event::Denied;
 use super::CallLine;
 use super::frame::{ICON, frame};
 use crate::find::{self, Part as Text};
-use crate::rows::around::{Answer, Outcome};
+use crate::rows::around::{Answer, Outcome, Standing};
 use crate::rows::tools::{Toggle, block};
 
 /// The row of a prompt the hub wrote, such as an answer to a proposal or a follow's news: faint until the agent has it,
-/// in `state`, and saying `why` under it, known by `id`, when it never got it. On its own row, spaced as a row of calls
-/// is, so it reads as one of them.
+/// with a note under it, known by `id`, that says `never_got` when it never did. On its own row, spaced as a row of
+/// calls is, so it reads as one of them.
 pub(in crate::rows) fn hubs_prompt(
     line: impl IntoElement,
-    state: PromptState,
-    (id, why): (ElementId, &'static str),
+    standing: &Standing,
+    (id, never_got): (ElementId, &'static str),
     window: &Window,
     cx: &App,
 ) -> Div {
-    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line);
-    let missed = (state == PromptState::Dropped).then(|| missed_prompt(id, why, window, cx));
-    crate::rows::row().pb(look::Space::Small).child(line).children(missed)
+    let line = div().when(standing.faint(), |d| d.opacity(0.6)).child(line);
+    let note = standing.note(never_got).map(|note| prompt_note(id, note, window, cx));
+    crate::rows::row().pb(look::Space::Small).child(line).children(note)
 }
 
-pub(in crate::rows) fn missed_prompt(id: ElementId, why: &'static str, window: &Window, cx: &App) -> impl IntoElement {
-    div().id(id).typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child(why).test_support()
+pub(in crate::rows) fn prompt_note(id: ElementId, note: SharedString, window: &Window, cx: &App) -> impl IntoElement {
+    div()
+        .id(id)
+        .role(Role::Label)
+        .aria_label(note.clone())
+        .typeset(look::Type::Detail, window)
+        .text_color(look::colors(cx).text_faint)
+        .child(note)
+        .test_support()
 }
 
 /// `opened` is asked only while the call's open, after what went wrong is made, since a call nested in another's row

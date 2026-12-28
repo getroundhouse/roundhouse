@@ -16,9 +16,8 @@ impl TestHub {
     /// Each law broken in a session a scripted agent ran in, from the first event one of its runs recorded there, so
     /// the history a test seeded before isn't taken for its script.
     pub(crate) fn broken_laws(&self) -> Vec<String> {
-        let Some(scripted) = self.scripted.lock().clone() else { return Vec::new() };
-        let claimed = scripted.claimed();
-        let sessions: BTreeSet<_> = scripted.started_specs().into_iter().map(|spec| spec.session_id).collect();
+        let claimed = self.scripted.claimed();
+        let sessions: BTreeSet<_> = self.scripted.started_specs().into_iter().map(|spec| spec.session_id).collect();
         let seeded = scripted_capabilities();
         let mut broken = Vec::new();
         for session in sessions {

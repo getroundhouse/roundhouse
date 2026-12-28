@@ -1,7 +1,3 @@
-//! What the hub keeps of an agent following something, of one of a few kinds. One told by the task of the wait tool
-//! that started it ends at the first problem. One told through its chat's queue tells each event once, and goes on past
-//! a problem until its condition. A chat can have several open.
-
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::model::{CheckState, FollowId, PrState, PullRequest, SessionId, ToolUseId, WorkspaceId};
@@ -99,8 +95,7 @@ pub struct PullRequestFollow {
     pub watch: Option<Box<crate::model::PullRequestWatch>>,
 }
 
-/// How what happens on a follow reaches its agent, which is one way only, since an agent told both ways would hear it
-/// twice.
+/// Each follow has one way to report news so the agent hears each event once.
 #[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -110,10 +105,10 @@ pub enum ToldBy {
     #[default]
     #[n(1)]
     Task,
-    /// A prompt the hub writes into the following chat's queue for each event. It keeps going past a problem until its
-    /// `until`.
+    /// The hub sends a prompt ahead of the queue for each event. The stored name is shared with older hubs.
+    #[serde(rename = "queue")]
     #[n(2)]
-    Queue,
+    Prompt,
     /// One a newer hub wrote.
     #[serde(other)]
     #[n(3)]
@@ -213,12 +208,12 @@ pub enum FollowEnd {
     TimedOut,
     #[n(13)]
     Unavailable,
-    /// Called off by its agent. One told by its task is also called off this way by closing its chat or archiving its
+    /// Called off by its agent, or along with the rest of its chat's work by Stop, closing the chat or archiving its
     /// workspace.
     #[n(14)]
     Cancelled,
-    /// Called off by the person, with Stop on its line. One told through its chat's queue is also called off this way
-    /// by closing its chat or archiving its workspace, which the person does too.
+    /// Called off by the person, with Stop on its line. Older hubs also used it for closing its chat or archiving its
+    /// workspace.
     #[n(15)]
     CalledOffByPerson,
     /// Called off by a subsequent wait on a hub that allows one active wait per chat.

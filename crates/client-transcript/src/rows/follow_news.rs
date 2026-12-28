@@ -12,9 +12,9 @@ use super::line::{Incoming, call_line, hubs_prompt, incoming};
 use crate::item_key::ItemKey;
 use crate::texts::Of;
 
-const NEVER_HEARD: &str = "The agent stopped before it read this, so it never heard it.";
+const NEVER_HEARD: &str = "This never reached the agent.";
 
-pub fn icon(news: &FollowNews) -> IconName {
+fn icon(news: &FollowNews) -> IconName {
     match news {
         FollowNews::Chat { event, .. } if event.ends_it() == Some(true) => IconName::BellOff,
         FollowNews::StoppedByPerson { .. } | FollowNews::TimedOut { .. } => IconName::BellOff,
@@ -58,7 +58,7 @@ pub(super) fn line(
         let chat = shared.chip(chat, key.element("news-subject"));
         let by = around.stopped_by.as_ref().map(|chip| shared.sender(chip, key.element("news-stopped-by")));
         let line = chat_news(event, chat, by, words.detail.as_ref()).identified(id);
-        return hubs_prompt(line, around.prompt, never_heard, window, cx).into_any_element();
+        return hubs_prompt(line, &around.prompt, never_heard, window, cx).into_any_element();
     }
     let line = match &around.news {
         Some((words, label)) => {
@@ -81,7 +81,7 @@ pub(super) fn line(
         None => call_line(id, icon(news), text.trim().to_string()),
     };
     let line = line.opens(false).placed_with(&shared.line_text);
-    hubs_prompt(line, around.prompt, never_heard, window, cx).into_any_element()
+    hubs_prompt(line, &around.prompt, never_heard, window, cx).into_any_element()
 }
 
 /// The chat that stopped a turn and the one whose turn ended can be different.

@@ -184,8 +184,8 @@ mod tests {
         // To the person, a wait on the pull request is work in the background like any other.
         assert_eq!(chat(&left_running(&[TaskKind::Wait])), Signal::Background);
         let follow = |told_by| Follow { told_by, ..protocol::fixtures::pull_request_wait("f") };
-        let following = Session { follows: vec![follow(ToldBy::Queue)], ..session(Idle) };
-        assert_eq!(chat(&following), Signal::Background, "a follow the hub tells through the queue");
+        let following = Session { follows: vec![follow(ToldBy::Prompt)], ..session(Idle) };
+        assert_eq!(chat(&following), Signal::Background, "a follow can send news even with the agent idle");
         let failed = Session { reply_outcome: Some(TurnOutcome::Error), ..following };
         assert_eq!(chat(&failed), Signal::Failed, "its turn failed, whatever it follows");
         let waiting = Session { follows: vec![follow(ToldBy::Task)], ..session(Idle) };

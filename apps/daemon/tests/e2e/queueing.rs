@@ -5,11 +5,11 @@
 
 use client_core::Connection;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ClientMessageId, QueuedPrompt, Seq, SessionId, SessionStatus};
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::model::{ClientMessageId, Seq, SessionId, SessionStatus};
+use protocol::prompt::PromptFrom;
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{TestDaemon, assistant_text, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, assistant_text, wait_for_turn_end};
 
 fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
     events.iter().find_map(|e| match &e.body {
@@ -18,42 +18,8 @@ fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
     })
 }
 
-fn queue(client: &Connection, session_id: &SessionId, id: &str, text: &str) -> Vec<QueuedPrompt> {
-    client.session_queue(session_id, ClientMessageId::from(id), text).unwrap().queued
-}
-
-/// A hub that was going to send the queue itself would have sent the first before this reached the session, since it
-/// decides as it takes the session on.
-fn send_the_second_and_see_the_first_was_held(client: &Connection, session_id: &SessionId, turns: usize) {
-    client.session_send_queued(session_id, "q2".into()).unwrap();
-    let events = wait_for_turn_end(client, session_id, turns);
-    assert!(sent_at(&events, "q2").unwrap() < sent_at(&events, "q1").unwrap(), "held until the person sent from it");
-    assert_eq!(assistant_text(&events), "sent from the queuefirst in line");
-    let sent = test_hub::listed_session(client, session_id);
-    assert!(!sent.queue_held && sent.queued.is_empty());
-}
-
-#[test]
-fn a_stopped_queue_stays_held_through_a_restart_until_the_person_sends_from_it() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_for_tool(&client, &session.id);
-    queue(&client, &session.id, "q1", "say:first in line");
-    queue(&client, &session.id, "q2", "say:sent from the queue");
-    client.session_cancel(&session.id).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Idle);
-    assert!(test_hub::listed_session(&client, &session.id).queue_held);
-
-    daemon.kill_hub();
-    daemon.start_hub();
-    let client = daemon.client();
-    let found = test_hub::listed_session(&client, &session.id);
-    assert!(found.queue_held && found.queued.len() == 2);
-
-    // The stopped turn, then the one the person sent, and the one sent after it.
-    send_the_second_and_see_the_first_was_held(&client, &session.id, 3);
+fn queue(client: &Connection, session_id: &SessionId, id: &str, text: &str) {
+    client.session_queue(session_id, ClientMessageId::from(id), text).unwrap();
 }
 
 #[test]
@@ -73,37 +39,15 @@ fn a_queue_whose_agent_went_away_mid_turn_is_held_and_sending_from_it_resumes_th
     assert_eq!(found.status, SessionStatus::Interrupted);
     assert!(found.queue_held);
 
+    // A hub that was going to send the queue itself would have sent the first before this reached the session, since it
+    // decides as it takes the session on.
+    client.session_send_queued(&session.id, "q2".into()).unwrap();
     // The turn that went away never ended.
-    send_the_second_and_see_the_first_was_held(&client, &session.id, 2);
-}
-
-#[test]
-fn a_new_hub_sends_a_queue_the_last_one_left_ready() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    daemon.kill_hub();
-    // As a hub that went away with the agent idle, and before the queue went, leaves it.
-    let store = hub::store::Store::open(&daemon.paths().database, &daemon.paths().backups_dir).unwrap();
-    for (id, text) in [("q1", "say:first"), ("q2", "say:second")] {
-        let prompt = QueuedPrompt {
-            intent: None,
-            client_msg_id: id.into(),
-            prompt: Prompt::new(text),
-            from: PromptFrom::Person,
-            compaction: None,
-        };
-        assert!(matches!(store.queue_prompt(&session.id, &prompt).unwrap(), hub::store::Queued::Done(_)));
-    }
-    drop(store);
-
-    daemon.start_hub();
-
-    let client = daemon.client();
     let events = wait_for_turn_end(&client, &session.id, 2);
-    assert!(sent_at(&events, "q1").unwrap() < sent_at(&events, "q2").unwrap(), "in order");
-    assert_eq!(assistant_text(&events), "firstsecond");
-    wait_until("the queue to empty", || test_hub::listed_session(&client, &session.id).queued.is_empty());
+    assert!(sent_at(&events, "q2").unwrap() < sent_at(&events, "q1").unwrap(), "held until the person sent from it");
+    assert_eq!(assistant_text(&events), "sent from the queuefirst in line");
+    let sent = test_hub::listed_session(&client, &session.id);
+    assert!(!sent.queue_held && sent.queued.is_empty());
 }
 
 #[test]

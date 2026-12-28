@@ -1,0 +1,248 @@
+use protocol::capability::settings::Settings;
+use protocol::event::EventBody;
+use protocol::event::diagnostic::Report;
+use protocol::model::{AgentKind, ClientMessageId, PromptDrop, RunId, SessionId, StoppedBy};
+use protocol::prompt::ModelSelection;
+use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+
+use super::super::database::bump;
+use super::super::events::{change_agent, insert_scheduled};
+use super::super::follows::stopped_on;
+use super::super::lifecycle::warn_if_setup_failed;
+use super::super::prompts::settled_on;
+use super::super::run_logins::record_run_login;
+use super::super::sessions::{change_closed_on, session_login_of, set_settings};
+use super::super::{LaunchLogin, Store, StoreError};
+use super::commit::Commit;
+use super::reporting::Recorder;
+use super::rows::{read_conversation, read_hold, settle_prompt};
+use super::said::cancel_approvals;
+use super::submitting::log_prompt;
+use super::{FromWorker, Schedule};
+use crate::scheduling::{
+    Agents, Attempt, Disposition, Ending, Failure, Hold, PromptRecord, SavedSession, SessionControl,
+};
+
+pub(super) struct Stop {
+    pub(super) by: StoppedBy,
+    /// What the starts and answers it withdraws are told.
+    pub(super) why: PromptDrop,
+    pub(super) may_be_running: bool,
+}
+
+impl Store {
+    /// Changes the chat to the prompt's agent, which only a chat with no agent running can do, and takes the prompt
+    /// out of the queue. It keeps its place and still asks for its own turn. The conversation before it is over, and
+    /// its goal with it. `None`, with nothing saved, if something has changed since the chat chose this prompt, or the
+    /// agent can't take over the chat as it is now.
+    pub(crate) fn release_prompt(
+        &self,
+        chat: &mut Schedule,
+        id: &ClientMessageId,
+        agents: &Agents,
+    ) -> Result<Option<PromptRecord>, StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            let Some(mut prompt) = still_next(saved, id) else { return Ok(None) };
+            if let Some(to) = saved.change_for(&prompt) {
+                let Some((changed, settings)) = agents.change(saved.conversation.agent, to, saved.mode) else {
+                    return Ok(None);
+                };
+                let conversation = agents.new_conversation_id(to.agent);
+                change_agent(tx, session, to.agent, conversation.as_ref())?;
+                set_settings(tx, session, &settings, None, false)?;
+                insert_scheduled(tx, session, now, None, &changed, None)?;
+                (saved.conversation, saved.mode) = read_conversation(tx, session)?;
+                saved.goal = None;
+            }
+            if prompt.disposition == Disposition::Queued {
+                log_prompt(tx, session, now, saved, &mut prompt)?;
+                super::rows::rewrite_prompt(tx, session, &prompt)?;
+                if let Some(waiting) = saved.queue.iter_mut().find(|waiting| waiting.id == *id) {
+                    waiting.clone_from(&prompt);
+                }
+            }
+            Ok(Some(prompt))
+        })
+    }
+
+    /// The run it would start, or `None` if something has changed since the chat chose this prompt. An archive that
+    /// follows this commit must account for the delivery even before the worker sees it.
+    pub(crate) fn hand_over(
+        &self,
+        chat: &mut Schedule,
+        id: &ClientMessageId,
+        login: Option<&LaunchLogin>,
+    ) -> Result<Option<RunId>, StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            let Some(prompt) = still_next(saved, id) else { return Ok(None) };
+            let Some(selection) = prompt.prompt.selection.as_deref() else { return Ok(None) };
+            let run = RunId::new(bump(tx, "run")?);
+            if let Some(login) = login
+                && !record_launch(tx, session, saved, run, selection.agent, login)?
+            {
+                return Ok(None);
+            }
+            let ModelSelection { agent: _, model, effort, speed } = selection.clone();
+            let settings =
+                Settings { model: Some(model), effort: Some(effort), speed: Some(speed), ..Settings::default() };
+            set_settings(tx, session, &settings, None, false)?;
+            warn_if_setup_failed(tx, session, now)?;
+            saved.handoff = Some(id.clone());
+            if let Some(prompt_seq) = prompt.logged {
+                let sent = EventBody::Diagnostic { fact: Box::new(Report::PromptDispatched { prompt_seq }) };
+                let to = saved.run().map_or(run, |running| running.id);
+                insert_scheduled(tx, session, now, Some(to), &sent, None)?;
+            }
+            Ok(Some(run))
+        })
+    }
+
+    /// Fails the prompt as a launch that failed does, since only the person can put right what keeps it from going. One
+    /// still queued stays there, and the queue waits for them.
+    pub(crate) fn prompt_unprepared(
+        &self,
+        chat: &mut Schedule,
+        id: &ClientMessageId,
+        cause: String,
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            let Some(prompt) = still_next(saved, id) else { return Ok(()) };
+            let mut recorder = Recorder::new(tx, session, now, saved, FromWorker::default());
+            if prompt.disposition == Disposition::Queued {
+                recorder.fail(Failure::Launch { cause });
+                return Ok(());
+            }
+            recorder.record(&WorkerEvent::PromptFailed { prompt: id.clone(), failure: PromptFailure::Launch(cause) })
+        })
+    }
+
+    /// For one the connection then refused.
+    pub(crate) fn never_handed_over(&self, chat: &mut Schedule) -> Result<(), StoreError> {
+        chat.change(self, |_, _, _, saved| {
+            saved.handoff = None;
+            Ok(())
+        })
+    }
+
+    /// For a used chat. Closing it is also a Stop. Reopening it leaves that in force.
+    pub(crate) fn change_closed(
+        &self,
+        chat: &mut Schedule,
+        close: bool,
+        may_be_running: bool,
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            let (files, mut told) = change_closed_on(tx, session, close.then_some(now))?;
+            if !files.is_empty() {
+                told.files.chats.push((session.clone(), files));
+            }
+            tx.told(told);
+            saved.hold = read_hold(tx, session)?;
+            if close {
+                let why = PromptDrop::ChatClosed;
+                stop(tx, session, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
+            }
+            Ok::<_, StoreError>(())
+        })?;
+        if close {
+            self.grant_changes.send_replace(());
+        }
+        Ok(())
+    }
+
+    /// A delayed wakeup can't stop a chat after the workspace has reopened.
+    pub(crate) fn stop_for_archive(&self, chat: &mut Schedule, may_be_running: bool) -> Result<(), StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            if saved.hold == Some(Hold::EndingForArchive)
+                && matches!(saved.control, SessionControl::Active | SessionControl::Failed { .. })
+            {
+                let why = PromptDrop::Archived;
+                stop(tx, session, now, saved, Stop { by: StoppedBy::Unknown, why, may_be_running })?;
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn stop_session(
+        &self,
+        chat: &mut Schedule,
+        by: StoppedBy,
+        may_be_running: bool,
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, session, now, saved| {
+            stop(tx, session, now, saved, Stop { by, why: PromptDrop::NotTaken, may_be_running })
+        })
+    }
+}
+
+/// Records whose login a launch has, in the transaction that gives its run a number. False, with nothing to keep, if
+/// the chat has moved to another login since this one was chosen. An agent that's running takes the prompt under its
+/// own login, so the chat isn't put on this one.
+pub(super) fn record_launch(
+    tx: &Commit<'_>,
+    chat: &SessionId,
+    saved: &SavedSession,
+    run: RunId,
+    agent: AgentKind,
+    login: &LaunchLogin,
+) -> Result<bool, StoreError> {
+    if session_login_of(tx, chat)?.as_ref() != Some(&login.on) {
+        return Ok(false);
+    }
+    if let Some((account, placed)) = &login.given {
+        let placed = (!saved.has_running(agent)).then_some(*placed);
+        if let Some(account) = record_run_login(tx, chat, run, account, placed)? {
+            tx.account_used(account);
+        }
+    }
+    Ok(true)
+}
+
+/// Another chat's commit, a hold or a Stop can have come between the decision and this.
+fn still_next(saved: &SavedSession, id: &ClientMessageId) -> Option<PromptRecord> {
+    let next = if saved.hold.is_none() { saved.next_in_line() } else { None };
+    next.filter(|prompt| prompt.id == *id).cloned()
+}
+
+/// Withdraws every pending prompt, and ends all that could start the chat again or that waits for an answer. The worker
+/// can already have a pending prompt, so whether its agent got it stays open until the stream settles it.
+pub(super) fn stop(
+    tx: &Commit<'_>,
+    chat: &SessionId,
+    now: i64,
+    saved: &mut SavedSession,
+    stop: Stop,
+) -> Result<(), StoreError> {
+    let Stop { by, why, may_be_running } = stop;
+    if let Some(control) = saved.control.stopped(by, may_be_running) {
+        saved.control = control;
+    }
+    // Whatever they let the agent do is what's being stopped.
+    saved.answered.clear();
+    for prompt in saved.queue.iter_mut().filter(|prompt| prompt.disposition == Disposition::Pending) {
+        let attempt = if saved.handoff.as_ref() == Some(&prompt.id) {
+            if let Some(prompt) = prompt.logged {
+                let unconfirmed = EventBody::PromptUnconfirmed { prompt, withdrawn: true };
+                insert_scheduled(tx, chat, now, None, &unconfirmed, None)?;
+            }
+            Attempt::Unknown
+        } else {
+            log_drop(tx, chat, now, prompt)?;
+            Attempt::NotDelivered
+        };
+        prompt.disposition = Disposition::Ended { how: Ending::Withdrawn(attempt) };
+        settle_prompt(tx, chat, prompt)?;
+        tx.told(settled_on(tx, chat, prompt, why, now)?);
+    }
+    saved.queue.retain(|prompt| prompt.disposition == Disposition::Queued);
+    tx.told(stopped_on(tx, chat, now)?);
+    cancel_approvals(tx, chat, now, None)
+}
+
+/// For a prompt that never reached the agent and won't.
+pub(super) fn log_drop(tx: &Commit<'_>, chat: &SessionId, now: i64, prompt: &PromptRecord) -> Result<(), StoreError> {
+    if let Some(prompt) = prompt.logged {
+        insert_scheduled(tx, chat, now, None, &EventBody::PromptDropped { prompt }, None)?;
+    }
+    Ok(())
+}

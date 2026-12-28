@@ -62,9 +62,6 @@ pub(in crate::hub::tools::mcp) fn receipt(mut body: Value, follow: &Follow) -> C
     if let Some(ended) = follow.ended {
         body["end_reason"] = json!(ended.how);
         body["ended_at"] = json!(time(ended.at_ms));
-        if ended.how == FollowEnd::CalledOffByPerson {
-            body["instruction"] = json!(protocol::worker::reads::STOPPED_BY_PERSON);
-        }
     }
     Called::record(body)
 }

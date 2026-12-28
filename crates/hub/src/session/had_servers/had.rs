@@ -4,12 +4,11 @@ use protocol::capability::setup::{ConnectsAgain, ServerState, Taken, ToolServerS
 use protocol::capability::{Capabilities, Control};
 use protocol::model::{RunId, ToolServerId};
 
-use super::super::commands::Stands;
 use crate::tool_servers::{ServerAsSent, ServersAsSent};
 
 /// The tool servers a run has, as its worker had them as it launched, and as each was since it was asked to connect
 /// again. What isn't here nothing says, as of every server of a run carried on with from an earlier hub.
-pub(in super::super) struct HadServers {
+pub(crate) struct HadServers {
     run: RunId,
     had: ServersAsSent,
     /// The hub's servers it was given, at launch or by the last set it took. `None` where nothing says, as of a run
@@ -19,9 +18,22 @@ pub(in super::super) struct HadServers {
     giving: Option<BTreeSet<ToolServerId>>,
 }
 
-pub(in super::super) struct Running {
-    pub(in super::super) claims: Capabilities,
-    pub(in super::super) stands: Stands,
+/// Whether the agent is on a turn, and whether anything of its runs in the background.
+#[derive(Clone, Copy)]
+pub(crate) struct Stands {
+    pub(crate) on_a_turn: bool,
+    pub(crate) in_the_background: bool,
+}
+
+impl Stands {
+    fn is_idle(self) -> bool {
+        !self.on_a_turn && !self.in_the_background
+    }
+}
+
+pub(crate) struct Running {
+    pub(crate) claims: Capabilities,
+    pub(crate) stands: Stands,
 }
 
 impl Running {
@@ -44,7 +56,7 @@ impl Running {
 }
 
 #[derive(Default)]
-pub(in super::super) struct Looked {
+pub(crate) struct Looked {
     /// Those it hasn't had as they are, and has, or is to connect to now.
     had: Vec<Had>,
     /// Those it's to connect to once its turn ends, which is what clients are told of each.
@@ -55,9 +67,9 @@ pub(in super::super) struct Looked {
 
 /// What's to be asked of the run now.
 #[derive(Default)]
-pub(in super::super) struct Asks {
-    pub(in super::super) reconnects: Vec<(ToolServerId, ToolServerState)>,
-    pub(in super::super) set: Option<BTreeSet<ToolServerId>>,
+pub(crate) struct Asks {
+    pub(crate) reconnects: Vec<(ToolServerId, ToolServerState)>,
+    pub(crate) set: Option<BTreeSet<ToolServerId>>,
 }
 
 struct Had {
@@ -67,11 +79,12 @@ struct Had {
 }
 
 impl Looked {
-    pub(in super::super) fn finds_anything(&self, said: &[ToolServerState]) -> bool {
-        !self.had.is_empty() || self.set.is_some() || said.iter().any(|said| said.connects_again != self.waits(said))
+    /// Whether [`Self::mark`] would change anything.
+    pub(crate) fn marks(&self, said: &[ToolServerState]) -> bool {
+        said.iter().any(|said| said.connects_again != self.waits(said))
     }
 
-    pub(in super::super) fn mark(&self, said: &mut [ToolServerState]) {
+    pub(crate) fn mark(&self, said: &mut [ToolServerState]) {
         for said in said {
             said.connects_again = self.waits(said);
         }
@@ -85,20 +98,20 @@ impl Looked {
 
 impl HadServers {
     /// Of a run launched with `had`.
-    pub(in super::super) fn launched(run: RunId, had: ServersAsSent) -> Self {
+    pub(crate) fn launched(run: RunId, had: ServersAsSent) -> Self {
         Self { run, given: Some(had.ids()), had, giving: None }
     }
 
     /// Of a run nothing says the servers of.
-    pub(in super::super) fn not_known(run: RunId) -> Self {
+    pub(crate) fn not_known(run: RunId) -> Self {
         Self { run, had: ServersAsSent::default(), given: None, giving: None }
     }
 
-    pub(in super::super) fn is_of(&self, run: RunId) -> bool {
+    pub(crate) fn is_of(&self, run: RunId) -> bool {
         self.run == run
     }
 
-    pub(in super::super) fn look(&self, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> Looked {
+    pub(crate) fn look(&self, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> Looked {
         let mut looked = Looked::default();
         for said in said {
             let Some(id) = &said.hubs else { continue };
@@ -130,7 +143,7 @@ impl HadServers {
 
     /// What it's to connect to counts as had only once the ask reaches the agent, whatever connecting comes to, so each
     /// is asked for until an ask does.
-    pub(in super::super) fn take(&mut self, looked: Looked) -> Asks {
+    pub(crate) fn take(&mut self, looked: Looked) -> Asks {
         let mut due = Asks::default();
         for Had { id, now, by_connecting } in looked.had {
             match by_connecting {
@@ -143,13 +156,13 @@ impl HadServers {
         due
     }
 
-    pub(in super::super) fn has_had(&mut self, id: &ToolServerId, now: ServerAsSent) {
+    pub(crate) fn has_had(&mut self, id: &ToolServerId, now: ServerAsSent) {
         self.had.set(id.clone(), now);
     }
 
     /// Once its worker answers a set. One the agent took is what it was given, and each server in it is had as it was
     /// when the set was sent, so one added isn't connected to again for being new.
-    pub(in super::super) fn given(&mut self, ids: &BTreeSet<ToolServerId>, now: Option<&ServersAsSent>) {
+    pub(crate) fn given(&mut self, ids: &BTreeSet<ToolServerId>, now: Option<&ServersAsSent>) {
         if self.giving.as_ref() == Some(ids) {
             self.giving = None;
         }

@@ -2,6 +2,7 @@
 
 use client_core::session_log::PromptState;
 use gpui_kit::{AppContext as _, Pixels, TestAppContext};
+use protocol::client::chat_view::ChatStatus;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
 use protocol::prompt::Prompt;
@@ -9,7 +10,7 @@ use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use test_hub::{AgentGate, TestHub};
 
 use crate::queue::queued;
-use crate::support::{Ui, scripted_workspace, top, wait_until};
+use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace, top, wait_until};
 
 pub(crate) fn working(hub: &TestHub, ui: &mut Ui) -> AgentGate {
     let done = hub.hold_turn();
@@ -20,7 +21,55 @@ pub(crate) fn working(hub: &TestHub, ui: &mut Ui) -> AgentGate {
 pub(crate) fn start_working(ui: &mut Ui) {
     ui.paste_text("work");
     ui.press("enter");
-    ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    ui.wait("the agent to start working", |ui| ui.agent_works());
+}
+
+#[gpui_kit::test]
+fn editing_an_unconfirmed_prompt_puts_it_before_the_draft_without_sending_it(cx: &mut TestAppContext) {
+    let events = vec![
+        test_hub::events::user_prompt("First"),
+        EventBody::PromptUnconfirmed { prompt: Seq::FIRST, withdrawn: false },
+    ];
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.paste_text("Next");
+    let notes = ui.shown("prompt-note/");
+    assert_eq!(notes.len(), 1);
+    assert_eq!(ui.label(notes[0].clone()).as_deref(), Some("Couldn’t confirm delivery. The agent may have read this."));
+
+    ui.click_labelled("Edit and resend", 0);
+    ui.wait("the prompt in the composer", |ui| ui.composer_text() == "First\n\nNext");
+    assert_eq!(hub.asked().count(test_hub::SUBMIT), 0);
+}
+
+#[gpui_kit::test]
+fn while_stopping_enter_keeps_the_draft_and_cmd_enter_queues_it(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let finish = hub.hold_stop();
+    start_working(&mut ui);
+    ui.paste_text("say:later");
+    ui.attach_a_file("notes.txt", "review");
+    ui.press("secondary-.");
+    let stopping = |ui: &Ui| ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopping(None));
+    ui.wait("Stop to begin", |ui| stopping(ui));
+
+    ui.press("enter");
+    ui.wait_for_commands();
+    assert_eq!(ui.composer_text(), "say:later");
+    assert_eq!(ui.attached(), ["notes.txt"]);
+    assert!(ui.view().error.is_none());
+    assert!(queued(&ui).is_empty());
+
+    ui.press("secondary-enter");
+    ui.wait("the draft to be queued with its file", |ui| {
+        queued(ui).first().is_some_and(|p| p.prompt.text == "say:later" && p.prompt.files.len() == 1)
+    });
+    assert!(stopping(&ui));
+    drop(finish);
+    ui.wait_for_stop();
+    ui.paste_text("say:now");
+    ui.press("enter");
+    ui.wait_idle_with("both answers", |text| text.contains("now") && text.contains("later"));
 }
 
 #[gpui_kit::test]

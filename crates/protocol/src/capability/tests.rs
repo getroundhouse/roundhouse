@@ -9,8 +9,7 @@ use super::calls::CallKind;
 use super::context::{Compaction, Keeping};
 use super::conversation::{AgentPoint, PromptPoint, Start};
 use super::output::ThinkingForm;
-use super::prompts::Extras;
-use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, PersonaName, Settings, Takes, Verbosity};
+use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, Settings, Takes, Verbosity};
 use super::*;
 use crate::model::{AgentSessionId, ApprovalId, Seq, TaskId};
 use crate::prompt::Prompt;
@@ -64,15 +63,9 @@ fn point(prompt: u64) -> PromptPoint {
 
 #[test]
 fn each_request_needs_the_capabilities_it_uses() {
-    let prompt = |extras| Control::Prompt { seq: Seq::new(1), prompt: Prompt::new("hi"), extras };
     let task = TaskId::from("t");
     let needs = |control: Control| control.needs();
 
-    assert_eq!(needs(prompt(Extras::default())), []);
-    assert_eq!(
-        needs(prompt(Extras { skill: Some("review".into()), context: Some("ws".into()), ..Extras::default() })),
-        [Capability::from(prompts::Capability::Skills), prompts::Capability::HiddenContext.into()]
-    );
     assert_eq!(needs(Control::Rewind { before: point(1) }), [conversation::Capability::Rewind.into()]);
     assert_eq!(needs(Control::RestoreFiles { since: point(1) }), [conversation::Capability::RestoreFiles.into()]);
     let preview = Control::PreviewRestoreFiles { since: point(1) };
@@ -166,7 +159,10 @@ fn a_launch_needs_what_it_starts_from() {
     let conversation = || AgentSessionId::from("c");
 
     assert_eq!(Start::New { conversation: None }.needs(), None);
-    assert_eq!(Start::Resume { conversation: conversation() }.needs(), Some(conversation::Capability::Resume.into()));
+    assert_eq!(
+        Start::Resume { conversation: conversation(), history: Vec::new() }.needs(),
+        Some(conversation::Capability::Resume.into())
+    );
     let fork = Start::Fork { from: conversation(), conversation: None, before: None };
     assert_eq!(fork.needs(), Some(conversation::Capability::Fork.into()));
     assert_eq!(Start::Import { conversation: conversation() }.needs(), Some(conversation::Capability::Import.into()));
@@ -194,12 +190,10 @@ fn each_other_request_needs_the_capability_it_uses() {
     let approval = || ApprovalId::from("a");
     let review = Control::Review { asked: Seq::new(1), target: turns::ReviewTarget::Uncommitted };
     let note = Control::Note { seq: Seq::new(1), prompt: Prompt::new("fyi") };
-    let subagent = Extras { subagent: Some(PersonaName::from("Explore")), ..Extras::default() };
 
     assert_eq!(note.needs(), [prompts::Capability::Notes.into()]);
     assert_eq!(Control::Overrule { approval: approval() }.needs(), [approvals::Capability::Overrule.into()]);
     assert_eq!(review.needs(), [turns::Capability::Reviews.into()]);
-    assert_eq!(subagent.needs(), [background::Capability::DirectSubagents.into()]);
     assert_eq!(
         Decision::Grant { access: vec![], lasts: Lasts::Turn }.needs(),
         [approvals::Capability::AccessRequests.into()]
@@ -356,14 +350,8 @@ fn each_setting_reaches_a_running_agent_only_where_the_agent_takes_a_change_of_i
         let mut claims = every_setting();
         assert!(settings.allowed(&claims), "{settings:?} at a launch");
         assert!(!settings.allowed_live(&claims), "{settings:?} isn't taken live");
-        assert!(!settings.allowed_now(&claims));
         *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::NextTurn);
         assert!(settings.allowed_live(&claims), "{settings:?} is taken live");
-        assert!(!settings.allowed_now(&claims));
-        *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::Unknown);
-        assert!(!settings.allowed_now(&claims));
-        *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::Now);
-        assert!(settings.allowed_now(&claims));
     }
 }
 

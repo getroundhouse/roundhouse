@@ -3,21 +3,19 @@ use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::fixtures::{approval_request, asking, question, to_run};
+use protocol::fixtures::{asking, question, to_run};
 use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
-use test_hub::events::{first_turn, user_prompt};
 use test_hub::{Asked, TestHub};
 
 use super::support::{
-    SCRIPT, attach_agent, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo,
-    press_space, ready, ready_with, say,
+    SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo, press_space, ready,
+    ready_with, say,
 };
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (TestHub, Ui<'_>, SessionId, Asked) {
-    let events = first_turn(user_prompt("go"), [approval_request("approval-1", asks).into()]);
-    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
-    attach_agent(&hub, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    crate::support::ask_in_chat(&hub, &chat, [asks]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("what it asks to show", |ui| ui.has("question"));

@@ -262,8 +262,7 @@ fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
         version: Some(FileVersion::of(&again)),
         name_not_utf8: false,
     };
-    let path = hub.workspace_record(&workspace).path.unwrap();
-    assert!(hub.connected_worker(&workspace).emit_changes(path, ChangeSummary::new(base_commit, vec![changed])));
+    hub.connected_worker(&workspace).set_changes(ChangeSummary::new(base_commit, vec![changed]));
 
     ui.open_changes();
 

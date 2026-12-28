@@ -27,7 +27,7 @@ impl Store {
                 "the hub didn't choose that account's ID for a login of that kind, so nothing says the token is its";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
         }
-        let settings = self.lasting_on(&mut writer, |tx| {
+        let settings = Self::transaction_on(&mut writer, |tx| {
             match choice {
                 Choice::Account(id) => tx.execute(
                     "INSERT INTO account_defaults (agent, account_id) VALUES (?1, ?2)

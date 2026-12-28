@@ -4,7 +4,7 @@ use request::ClientRequest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiError, admin, agent, attachments, feed, github_apps, hello, log, new_workspace, request, tool_server_checks,
+    ApiError, admin, attachments, feed, github_apps, hello, log, new_workspace, request, tool_server_checks,
     tool_server_saves, tool_sign_ins, workspaces,
 };
 use crate::attachment::Attachment;
@@ -89,11 +89,6 @@ crate::rpc::shared_responses! {
     References(super::references::References),
     OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
     Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
-    PromptRecorded(agent::PromptRecorded),
-    PromptSent(agent::PromptSent) => |value| match value {
-        agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],
-        agent::PromptSent::Recorded { .. } | agent::PromptSent::Unknown => Vec::new(),
-    },
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
     Account(Account) => |value| vec![Record::Account(value.clone())],

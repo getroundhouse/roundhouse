@@ -6,11 +6,12 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::oneshot;
+use tokio::time::{Instant, timeout_at};
 
 use crate::AgentError;
 
 /// Includes CLI initialization and loading project instructions; model turns have no RPC deadline.
-pub(crate) const REPLY_WAIT: Duration = Duration::from_secs(30);
+pub const REPLY_WAIT: Duration = Duration::from_secs(30);
 
 pub(crate) type RpcReply = Result<Value, AgentError>;
 
@@ -36,8 +37,10 @@ pub(crate) fn refused(error: &AgentError) -> bool {
     matches!(error, AgentError::Refused(_) | AgentError::UnknownRequest(_))
 }
 
+type Stdin = Box<dyn AsyncWrite + Unpin + Send>;
+
 pub(crate) struct Rpc {
-    stdin: tokio::sync::Mutex<Option<Box<dyn AsyncWrite + Unpin + Send>>>,
+    stdin: tokio::sync::Mutex<Option<Stdin>>,
     dialect: Dialect,
     peer: &'static str,
     next: AtomicU64,
@@ -99,6 +102,22 @@ impl Rpc {
         }
     }
 
+    /// Like [`Rpc::ask`], but `by` limits sending the request too, as [`Rpc::write_by`] does.
+    pub(crate) async fn ask_by(&self, by: Instant, method: &str, params: Value) -> RpcReply {
+        let id = self.next_id();
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().insert(id, tx);
+        let request = self.dialect.framed(json!({ "id": id, "method": method, "params": params }));
+        let answer = match self.write_by(by, &request).await {
+            Ok(()) => timeout_at(by, rx)
+                .await
+                .map_or(Err(AgentError::NoAnswer), |answer| answer.unwrap_or(Err(AgentError::Exited))),
+            Err(error) => Err(error),
+        };
+        self.pending.lock().remove(&id);
+        answer
+    }
+
     pub(crate) async fn notify(&self, method: &str, params: Value) -> Result<(), AgentError> {
         self.write(&self.dialect.framed(json!({ "method": method, "params": params }))).await
     }
@@ -114,7 +133,24 @@ impl Rpc {
 
     pub(crate) async fn write(&self, value: &Value) -> Result<(), AgentError> {
         let mut stdin = self.stdin.lock().await;
-        let stdin = stdin.as_mut().ok_or(AgentError::Exited)?;
+        self.send(stdin.as_mut().ok_or(AgentError::Exited)?, value).await
+    }
+
+    /// Like [`Rpc::write`], but gives up at `by`, including on a message ahead of it. Giving up partway through closes
+    /// the CLI's input, since it would take whatever came next as the rest of this message.
+    pub(crate) async fn write_by(&self, by: Instant, value: &Value) -> Result<(), AgentError> {
+        let written = timeout_at(by, async {
+            let mut open = self.stdin.lock().await;
+            // Put back only once it's all written, so dropping this at any point before then closes it.
+            let mut stdin = open.take().ok_or(AgentError::Exited)?;
+            self.send(&mut stdin, value).await?;
+            *open = Some(stdin);
+            Ok(())
+        });
+        written.await.unwrap_or(Err(AgentError::NoAnswer))
+    }
+
+    async fn send(&self, stdin: &mut Stdin, value: &Value) -> Result<(), AgentError> {
         let mut bytes = serde_json::to_vec(value)?;
         bytes.push(b'\n');
         if let Some(tap) = &self.tap {

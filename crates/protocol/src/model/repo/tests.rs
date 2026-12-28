@@ -50,8 +50,11 @@ fn a_credential_is_cut_out_of_an_address_read_and_refused_anywhere_else() {
 
 #[test]
 fn a_refusal_never_says_what_it_refused() {
-    let read = serde_json::from_str::<RepoUrl>(r#""https://ada:ghp_made_up@github.com/ada/roundhouse.git""#);
+    let given = "https://ada:ghp_made_up@github.com/ada/roundhouse.git";
+    let read = serde_json::from_str::<RepoUrl>(&format!("\"{given}\""));
+    let called = rrpc::decode::<RepoUrl>(&rrpc::encode(given).unwrap());
 
+    assert!(called.is_err(), "read from a call");
     let said = read.unwrap_err().to_string();
     assert!(said.contains(&RepoUrlError::HoldsCredential.to_string()), "{said}");
     assert!(!said.contains("ghp_made_up"), "{said}");

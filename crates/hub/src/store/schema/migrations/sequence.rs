@@ -122,4 +122,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::reports::find_repeated),
     Rust(super::call_groups::note),
     Sql(include_str!("settled.sql")),
+    Rust(super::chat_scheduling::install),
 ];

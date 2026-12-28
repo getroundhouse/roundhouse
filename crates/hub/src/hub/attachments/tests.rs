@@ -1,16 +1,16 @@
-use protocol::attachment::{Attachment, AttachmentBytes, AttachmentFile, MediaType, NewAttachment};
-use protocol::capability::Control;
+use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::event::EventBody;
 use protocol::model::{AgentKind, AttachmentId, ByteRange, Seq, SessionId};
-use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::prompt::{ModelSelection, Prompt};
+use protocol::worker::AttachmentWrite;
+use test_worker::SessionCommand;
 
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
 use crate::hub::tests::hub_in;
+use crate::scheduling::Timing;
 use crate::store::AddedBy;
 
 /// `len` bytes of which only the PNG signature is real, which is all the hub looks at.
@@ -35,19 +35,6 @@ async fn add(
 async fn read(hub: &Hub, chat: &SessionId, id: &AttachmentId) -> Result<Vec<u8>, ErrorCode> {
     let read = hub.file_read(FileFor::Session(chat.clone()), id.clone()).await;
     read.map(AttachmentBytes::into_vec).map_err(|e| e.code)
-}
-
-fn given_last(asked: &Asked, chat: &SessionId) -> Prompt<AttachmentFile> {
-    let given = asked.requests(|request| {
-        let WorkerRequest::AgentControl(given) = request else { return None };
-        let Control::Prompt { prompt, .. } = &given.control else { return None };
-        (given.session_id == *chat).then(|| prompt.clone())
-    });
-    given.last().expect("the agent was given a prompt").clone()
-}
-
-fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEvent> {
-    hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
 }
 
 fn s() -> SessionId {
@@ -112,56 +99,42 @@ async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
 
     let both = Prompt::carrying("attached", vec![shot.id.clone(), log.id.clone()]);
     a_turn(&hub, &asked, &chat.id, both, None).await;
-    let first = given_last(&asked, &chat.id);
     let (shot_after, log_after) = (read(&hub, &chat.id, &shot.id).await, read(&hub, &chat.id, &log.id).await);
     a_turn(&hub, &asked, &chat.id, Prompt::carrying("attached", vec![log.id.clone()]), None).await;
-    let again = given_last(&asked, &chat.id);
 
     assert_eq!(until_its_sent.unwrap(), b"error at line 42");
     assert_eq!(shot_after.unwrap(), png(64));
     assert_eq!(log_after, Err(ErrorCode::NotFound));
+    let given = asked.worker(&workspace.id).commanded().into_iter().filter_map(|(_, command)| {
+        let SessionCommand::Deliver(delivery) = command else { return None };
+        Some(delivery.prompt.files.into_iter().map(|file| file.id).collect::<Vec<_>>())
+    });
+    assert_eq!(given.collect::<Vec<_>>(), [vec![shot.id.clone(), log.id.clone()], vec![log.id.clone()]]);
     let worktree = workspace.path.unwrap();
-    let placed = |prompt: &Prompt<AttachmentFile>| -> Vec<(AttachmentId, String)> {
-        prompt.files.iter().map(|file| (file.attachment.id.clone(), file.path.clone())).collect()
-    };
-    let in_the_worktree = |name: &str| format!("{worktree}/.context/attachments/{name}");
-    let log_placed = (log.id.clone(), in_the_worktree("build.log"));
-    assert_eq!(placed(&first), [(shot.id.clone(), in_the_worktree("shot.png")), log_placed.clone()]);
-    assert_eq!(placed(&again), [log_placed], "from where it went");
-    let written = |request: &WorkerRequest| matches!(request, WorkerRequest::AttachmentWrite(_)).then_some(());
-    assert_eq!(asked.requests(written).len(), 2, "each was put in the worktree once");
+    for (id, name) in [(shot.id, "shot.png"), (log.id, "build.log")] {
+        let path = hub.attachment_path(chat.id.clone(), id).await.unwrap();
+        assert_eq!(path, Some(format!("{worktree}/.context/attachments/{name}")));
+    }
+    let written: Vec<_> = asked.requests::<AttachmentWrite>().into_iter().map(|write| write.name).collect();
+    assert_eq!(written, ["shot.png", "build.log"], "each was put in the worktree once");
 }
 
-/// A prompt carries no more than ten files, and nothing is recorded of one that's refused.
+/// Nothing is recorded of one that's refused.
 #[tokio::test]
-async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own_chat() {
+async fn a_prompt_can_only_carry_what_was_added_to_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
     let unchanged = Settings::default();
-    let other = hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap().id;
-    let shot = add(&hub, &other, "a1", "shot.png", MediaType::Png, &png(64)).await.unwrap();
-    let prompt = |chat: &SessionId, prompt: Prompt<AttachmentId>| hub.session_prompt(chat.clone(), None, prompt, None);
+    let other = hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap();
+    let shot = add(&hub, &other.id, "a1", "shot.png", MediaType::Png, &png(64)).await.unwrap();
+    let prompt = Prompt::carrying("attached", vec![shot.id.clone()]).with_selection(ModelSelection::execution(&chat));
 
-    let elsewhere = prompt(&chat.id, Prompt::carrying("attached", vec![shot.id.clone()])).await;
-    let too_many = prompt(&other, Prompt::carrying("attached", vec![shot.id.clone(); 11])).await;
-    let says_nothing = prompt(&other, Prompt::new(" ")).await;
-    a_turn(&hub, &asked, &other, Prompt::carrying("", vec![shot.id.clone()]), None).await;
+    let elsewhere = hub.submit_prompt(chat.id.clone(), "m1".into(), prompt, Timing::Now, None).await;
 
-    assert_eq!(elsewhere.map_err(|e| e.code).unwrap_err(), ErrorCode::NotFound);
-    assert_eq!(too_many.map_err(|e| e.code).unwrap_err(), ErrorCode::InvalidRequest);
-    assert_eq!(
-        says_nothing.map_err(|e| e.code).unwrap_err(),
-        ErrorCode::InvalidRequest,
-        "with no files, it needs text"
-    );
+    assert_eq!(elsewhere.map_err(|e| ApiError::from(e).code).unwrap_err(), ErrorCode::NotFound);
     assert_eq!(read(&hub, &chat.id, &shot.id).await, Err(ErrorCode::NotFound));
-    assert!(log(&hub, &chat.id).is_empty(), "nothing is recorded for a refused prompt");
-    let recorded = log(&hub, &other).into_iter().filter_map(|e| {
-        let EventBody::UserPrompt { prompt, .. } = e.body else { return None };
-        Some(prompt.files)
-    });
-    assert_eq!(recorded.collect::<Vec<_>>(), [vec![shot]], "only the prompt of only files");
+    assert!(hub.store.read_events(&chat.id, Seq::FIRST, 1000, u64::MAX, false).unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -105,7 +105,8 @@ mod tests {
         assert!(record.is_running());
     }
 
-    /// The lock is held shared for a moment, as the local provider's look does as a worker starts.
+    /// The lock is held shared for a moment, as the local provider's look does as a worker starts. A process another
+    /// thread is starting can hold it a little longer, so the claim may look more than once.
     #[test]
     fn a_look_at_the_claim_doesnt_stop_a_worker_taking_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -121,7 +122,7 @@ mod tests {
         });
 
         assert!(claimed.is_ok(), "{claimed:?}");
-        assert_eq!(retries, 1, "should retry after encountering the shared lock");
+        assert!(retries >= 1, "should retry after encountering the shared lock");
     }
 
     #[test]

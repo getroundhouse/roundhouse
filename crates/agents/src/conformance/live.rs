@@ -26,6 +26,11 @@ pub async fn scripted(
     play(agent, scenario, Against::ScriptedModel, &options).await
 }
 
+/// What one launch of a trial runs with, since two can't share a `gone`.
+pub(crate) fn launching(options: &AgentOptions) -> AgentOptions {
+    AgentOptions { gone: tokio::sync::watch::Sender::default(), ..options.clone() }
+}
+
 pub(crate) fn scratch_home(home: &Path) -> Vec<(String, String)> {
     vec![
         ("HOME".into(), home.display().to_string()),

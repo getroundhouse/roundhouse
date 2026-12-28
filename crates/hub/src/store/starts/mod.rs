@@ -1,11 +1,10 @@
-//! An agent's start of a workspace: what it makes and sends, kept on the workspace's row until its prompt is queued,
+//! An agent's start of a workspace: what it makes and sends, kept on the workspace's row until its prompt is sent,
 //! and the asking chat's follow of it, which tells the agent how it ended.
 
 mod ends;
-pub(super) use ends::{archived_on, chat_closed_on, cut_off_on, not_made_on, prompt_removed_on, prompt_settled_on};
+pub(super) use ends::{StartEnded, archived_on, chat_closed_on, cut_off_on, not_made_on, prompt_ended_on};
 mod files;
 pub use files::FilesLetGo;
-pub(super) use files::let_go_of_taken_out_on;
 mod pending;
 pub use pending::PendingStart;
 pub(super) use pending::pending_on;

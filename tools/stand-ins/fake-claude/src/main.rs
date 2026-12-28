@@ -274,7 +274,11 @@ fn control(out: &Out, value: &Value, conversation: &Path) -> Option<Input> {
         Some("initialize") => {
             answer_control(out, &value["request_id"], Ok(settings::initialize_reply(None)));
         }
-        Some("interrupt") => return Some(Input::Interrupt),
+        // The real CLI answers before it has ended the turn.
+        Some("interrupt") => {
+            answer_control(out, &value["request_id"], Ok(Value::Null));
+            return Some(Input::Interrupt);
+        }
         Some("set_permission_mode") => {
             let mode = value["request"]["mode"].as_str().unwrap_or_default();
             // The real CLI takes `manual` here too, and calls it `default`.

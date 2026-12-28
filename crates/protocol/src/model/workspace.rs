@@ -152,6 +152,11 @@ impl Workspace {
 }
 
 /// Copying local files counts, even with no script to run.
+/// The hub's number for one run of the setup script, unique within the workspace.
+#[rrpc::message(transparent)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetupAttempt(pub u64);
+
 #[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(tag = "state", rename_all = "snake_case")]

@@ -2,13 +2,11 @@
 //! stored rows hold it and every peer reads and writes it.
 
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::queue::SessionQueue;
-use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    AttachmentId, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, QueuedCompaction,
-    QueuedPrompt, RevisionNumber, SetupStatus,
+    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, QueuedCompaction, QueuedPrompt,
+    RevisionNumber, SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -26,51 +24,6 @@ pub(super) fn log() -> Attachment {
 
 fn log_form() -> Value {
     json!({"id": "a1", "name": "build.log", "media_type": "text/plain", "size_bytes": 3})
-}
-
-#[test]
-fn a_prompt_sent_keeps_its_form() {
-    let sent = json!({"id": 1, "request": {
-        "method": "session_prompt", "id": "s", "client_msg_id": "m", "text": "why?", "attachments": ["a1"],
-    }});
-    let prompt = Prompt::carrying("why?", vec![AttachmentId::from("a1")]);
-    let request =
-        ClientRequest::SessionPrompt(agent::SessionPrompt { id: "s".into(), client_msg_id: Some("m".into()), prompt });
-    keeps_its_json_form(&sent, &ClientFrame { id: 1, request });
-
-    // One said out loud says so, and one typed leaves it out, as above, so a prompt stored before `spoken` reads as
-    // typed.
-    let spoken = json!({"id": 1, "request": {
-        "method": "session_prompt", "id": "s", "client_msg_id": "m", "text": "is it done?", "spoken": true,
-    }});
-    let prompt = Prompt::new("is it done?").said_out_loud();
-    let request =
-        ClientRequest::SessionPrompt(agent::SessionPrompt { id: "s".into(), client_msg_id: Some("m".into()), prompt });
-    keeps_its_json_form(&spoken, &ClientFrame { id: 1, request });
-
-    // As a client writes a prompt that carries no file and has no ID.
-    let older = br#"{"id":2,"request":{"method":"session_prompt","id":"s","text":"hi","client_msg_id":null}}"#;
-    let request = ClientRequest::SessionPrompt(agent::SessionPrompt {
-        id: "s".into(),
-        client_msg_id: None,
-        prompt: Prompt::new("hi"),
-    });
-    assert_eq!(frame::decode::<ClientFrame>(older).unwrap(), ClientFrame { id: 2, request });
-}
-
-#[test]
-fn a_prompt_queued_keeps_its_form() {
-    let queued = json!({"id": 1, "request": {
-        "method": "session_queue", "id": "s", "client_msg_id": "m", "text": "", "attachments": ["a1"],
-    }});
-    let prompt = Prompt::carrying("", vec![AttachmentId::from("a1")]);
-    let request = ClientRequest::SessionQueue(SessionQueue { id: "s".into(), client_msg_id: "m".into(), prompt });
-    keeps_its_json_form(&queued, &ClientFrame { id: 1, request });
-
-    let bare = json!({"id": 1, "request": {"method": "session_queue", "id": "s", "client_msg_id": "m", "text": "go"}});
-    let prompt = Prompt::new("go");
-    let request = ClientRequest::SessionQueue(SessionQueue { id: "s".into(), client_msg_id: "m".into(), prompt });
-    keeps_its_json_form(&bare, &ClientFrame { id: 1, request });
 }
 
 /// A session's stored row holds its queue in this form.
@@ -297,6 +250,7 @@ fn why_a_start_dropped_its_prompt_keeps_its_form() {
         (PromptDrop::ChatClosed, "chat_closed"),
         (PromptDrop::Removed, "removed"),
         (PromptDrop::NotTaken, "not_taken"),
+        (PromptDrop::Unconfirmed, "unconfirmed"),
     ];
     for (why, name) in drops {
         let dropped = FollowNews::PromptDropped {

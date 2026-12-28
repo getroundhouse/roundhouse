@@ -6,13 +6,19 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AgentKind, PromptLine, Session, SessionId, Title, Workspace, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
-use protocol::worker::TitleFor;
+use protocol::worker::one_off::OneOffsClient;
+use protocol::worker::{TitleFor, TitleReply};
 use tracing::{Instrument as _, warn};
 
 use super::super::Hub;
 use super::super::ready::ReadyWorkspace;
 use crate::attachment_files::FileFor;
 use crate::store::{Retitle, SessionLogin};
+use crate::worker_link::worker_calls;
+
+worker_calls!(OneOffsClient {
+    TitleFor => title -> TitleReply,
+});
 
 /// Enough of a prompt to say what it's about. Past this it's usually a pasted log, which only costs more to send and
 /// to ask about.
@@ -214,6 +220,8 @@ impl Hub {
         let link = self.ensure_worker(workspace).await?;
         let login = self.login_for(agent, on).await?.map(|handed| handed.login);
         let cli_source = self.cli_source(workspace, agent).await?;
+        let held = if images.is_empty() { None } else { Some(link.hold(images)?) };
+        let (images, _offer) = held.unzip();
         let title = link.call(TitleFor { agent, cli_source, prompt, images, login }).await?.title;
         Title::from_first_line(&title).ok_or_else(|| ApiError::new(ErrorCode::Worker, "the worker gave an empty title"))
     }

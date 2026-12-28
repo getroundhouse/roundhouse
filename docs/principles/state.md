@@ -18,6 +18,22 @@ Unsaved file edits stay in app memory because leaving the file saves them to the
 
 **Read facts from the record or event that states them.** Use the session record for pending approvals. An apparently unanswered request may have an answer on another page of the log.
 
+## Make state transitions explicit
+
+**Model facts that can change independently as small state machines.** Combine their current states to decide what can happen next and what to show the user. Giving every combination a name makes it harder to see which fact changed.
+
+For each operation, answer five questions.
+
+1. What states are possible, and how can we tell which one applies when an outcome is unknown?
+2. Who owns that state?
+3. In each state, which inputs cause a transition, which leave it unchanged and which are refused? Include late and repeated events.
+4. For each allowed transition, what is the next state, what must change together and what work can start?
+5. What survives a restart, and what must the owner learn again before acting?
+
+A chat can be closed while its agent is still running. If the worker disconnects during Stop, the hub records the disconnect and leaves the outcome of Stop open. Reopening the chat lets the user see it again. The hub still needs evidence that the agent stopped.
+
+**Name the evidence for each transition.** A task ending, a lock becoming available or an RPC returning proves only what its contract guarantees. For example, a worker can acknowledge a request to shut down while its agents are still running.
+
 ## What an app keeps on its device
 
 Give each kind a type that hides storage from callers. Share the type across apps and supply the storage location. Use a trait only where platform storage differs, currently just for secrets.

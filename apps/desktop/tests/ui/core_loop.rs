@@ -9,7 +9,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, ProjectId, SessionStatus, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::worker::PrepareWorkspace;
 use test_hub::{TestHub, WorkerAnswer};
 
 use crate::support::{TestDaemon, Ui, git, home_row};
@@ -200,9 +200,8 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
     assert_eq!(ui.creating_in(), Some(repo.clone()));
     ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.is_free());
 
-    hub.on_worker_request(|req| {
-        matches!(req, WorkerRequest::PrepareWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Internal, "the checkout is gone"))))
+    hub.on_worker_request(|_: &PrepareWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Internal, "the checkout is gone"))))
     });
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
     assert_eq!(ui.creating_in(), Some(repo.clone()));

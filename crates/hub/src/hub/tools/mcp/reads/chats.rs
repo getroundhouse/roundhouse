@@ -98,14 +98,7 @@ fn fit(body: &mut Value) {
 }
 
 fn queued(q: &QueuedRead) -> Value {
-    if let Some(mut event) = protocol::worker::reads::follow_prompt(&q.from) {
-        event["queued_prompt_id"] = json!(q.id);
-        return event;
-    }
     let mut item = json!({"queued_prompt_id":q.id,"from":sender(&q.from)});
-    if let protocol::prompt::PromptFrom::QuestionReply { question_id, .. } = &q.from {
-        item["question_id"] = json!(question_id);
-    }
     if q.compaction {
         item["kind"] = json!("compaction");
     } else {

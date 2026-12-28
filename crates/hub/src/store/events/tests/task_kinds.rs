@@ -14,19 +14,17 @@ fn stored(store: &Store, sql: &str) -> String {
     lock(&store.reader).query_row(sql, [], OneValue::read).unwrap()
 }
 
-/// What isn't JSON, or holds what isn't a task, is left as it was.
+/// What isn't JSON is left as it was.
 #[test]
 fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
-    let chat = |id: &str, tasks: &str| {
+    let chat = |id: &str| {
         format!(
-            "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms,
-                 background_tasks)
-                 VALUES ('{id}', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, '{tasks}');"
+            "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
+                 VALUES ('{id}', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);"
         )
     };
-    let mixed = r#"[{"id":"t1","description":"Run the tests"},{"id":"t2","description":null,"kind":"monitor"}]"#;
     let listed = |seq: u64, tasks: &str| {
         let body = format!(r#"{{"type":"agent_tasks","tasks":{tasks},"stopped":[]}}"#);
         format!(
@@ -34,12 +32,9 @@ fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written(
                  VALUES ('s', {seq}, {seq}, 'agent_tasks', {seq}, '{body}');"
         )
     };
-    let not_tasks = r#"[{"id":"t4","description":null},["t5"],true]"#;
     let rows = [
-        chat("s", mixed),
-        chat("t", KINDS),
-        chat("u", "not json"),
-        chat("v", not_tasks),
+        chat("s"),
+        chat("u"),
         listed(1, NO_KINDS),
         listed(2, KINDS),
         "INSERT INTO events (session_id, seq, ts_ms, kind, place, body) VALUES ('u', 1, 1, 'agent_tasks', 1, 'not json');"
@@ -58,17 +53,10 @@ fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written(
             kinds(tasks)
         })
         .collect();
-    let running = |id: &str| kinds(&store.get_session(&id.into()).unwrap().session.background_tasks);
     assert_eq!(listed[0], [("t1".into(), TaskKind::Command), ("t2".into(), TaskKind::Command)]);
     assert_eq!(listed[1], [("t3".into(), TaskKind::Subagent)]);
-    assert_eq!(running("s"), [("t1".into(), TaskKind::Command), ("t2".into(), TaskKind::Monitor)]);
     let body = |seq: u64| stored(&store, &format!("SELECT body FROM events WHERE session_id = 's' AND seq = {seq}"));
     assert!(body(1).contains(r#"{"id":"t1","description":"Run the tests","kind":"command"}"#), "{}", body(1));
     assert_eq!(body(2), format!(r#"{{"type":"agent_tasks","tasks":{KINDS},"stopped":[]}}"#), "left as it was");
-    let column = |id: &str| stored(&store, &format!("SELECT background_tasks FROM chats WHERE id = '{id}'"));
-    assert_eq!((column("t"), column("u")), (KINDS.to_string(), "not json".to_string()));
-    assert_eq!(column("v"), not_tasks, "left as it was, since a list that holds what isn't a task didn't read");
     assert_eq!(stored(&store, "SELECT body FROM events WHERE session_id = 'u'"), "not json");
-    let rev = |id: &str| store.get_session(&id.into()).unwrap().session.rev;
-    assert!(rev("s") > rev("u") && rev("t") < rev("u"), "only the chat whose list was written moved");
 }

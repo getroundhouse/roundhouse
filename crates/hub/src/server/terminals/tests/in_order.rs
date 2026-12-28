@@ -4,17 +4,15 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, ClientResponse, HubFrame, ReplyOutcome, terminals as client};
-use protocol::terminal::{Numbering, TerminalFitReply, TerminalSize, Typed};
-use protocol::worker::{TerminalTyped, WorkerRequest, WorkerResponse};
+use protocol::terminal::{Numbering, TerminalSize, Typed};
+use protocol::worker::terminals::{TerminalFit, TerminalTyped};
 use tokio::time::timeout;
 
 use super::stand_in::{Connected, WAIT};
-use crate::hub::Hub;
-use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
+use crate::hub::{Hub, TerminalWorker};
 use crate::server::dispatch;
 use crate::server::hello::Greeting;
 use crate::server::tests::{unread_connection, unread_greeting};
-use crate::worker_link::WorkerLink;
 
 /// Each other request runs on its own task, so this runs on several threads, where those tasks run in any order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -61,23 +59,19 @@ async fn the_dispatch_sends_on_and_answers_whats_typed_and_a_new_size() {
 
 /// The worker writes down what's typed, and each new size as `{cols}x,`.
 async fn open_terminal_t(dir: &Path) -> (Arc<Hub>, Arc<Mutex<String>>) {
-    let hub = hub_with_worktree(dir);
+    let TerminalWorker { hub, worker } = TerminalWorker::with_terminal(dir).await;
     let reached = Arc::new(Mutex::new(String::new()));
-    let reaching = reached.clone();
-    let link = WorkerLink::answering(move |request| {
-        if let WorkerRequest::TerminalTyped(TerminalTyped { typed: Typed::Text { text }, .. }) = &request {
-            reaching.lock().push_str(text);
-        } else if let WorkerRequest::TerminalFit(fit) = &request {
-            write!(reaching.lock(), "{}x,", fit.size.cols).unwrap();
-            return Some(Ok(WorkerResponse::TerminalFit(TerminalFitReply {
-                numbering: fit.numbering,
-                kept: Vec::new(),
-            })));
+    let (typing, fitting) = (reached.clone(), reached.clone());
+    worker.on(move |typed: &TerminalTyped| {
+        if let Typed::Text { text } = &typed.typed {
+            typing.lock().push_str(text);
         }
-        Some(Ok(WorkerResponse::Ok))
+        None
     });
-    serving(&hub, &link);
-    hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    worker.on(move |fit: &TerminalFit| {
+        write!(fitting.lock(), "{}x,", fit.size.cols).unwrap();
+        None
+    });
     (hub, reached)
 }
 

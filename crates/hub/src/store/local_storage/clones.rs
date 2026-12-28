@@ -46,7 +46,7 @@ impl Store {
         url: &str,
         proposed: CloneLocation,
     ) -> Result<CloneLocation, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             if let Some(saved) = location(tx, project, url)? {
                 return Ok(saved);
             }
@@ -92,7 +92,7 @@ impl Store {
     }
 
     pub(crate) fn keep_clone(&self, id: &InstanceId) -> Result<(), StoreError> {
-        self.lasting(|tx| clone_ready(tx, id))
+        self.transaction(|tx| Ok(clone_ready(tx, id)?))
     }
 }
 

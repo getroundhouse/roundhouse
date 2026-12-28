@@ -22,7 +22,7 @@ pub(super) fn doc() -> Document {
 }
 
 pub(super) fn append(store: &Store, event: &EventBody) -> Seq {
-    store.append(&doc().chat, None, event, Some("raw"), None, None).unwrap().event.seq
+    store.append(&doc().chat, None, event).unwrap().event.seq
 }
 
 fn read(store: &Store, window: Window) -> Loaded {
@@ -151,39 +151,59 @@ fn every_prompt_waits_from_the_first_and_settling_one_refreshes_only_it() {
 #[test]
 fn an_answer_settling_outside_the_window_refreshes_its_question() {
     use protocol::capability::asking::QuestionAnswer;
+    use protocol::client::reader::{Body, Unconfirmed};
     use protocol::model::QuestionReply;
 
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let question = crate::store::tests::ask_question(&store, "branch");
-    let window = around(question.seq);
-    let answer = |text: &str| {
-        let mut event = user_prompt(text);
-        let EventBody::UserPrompt { from, .. } = &mut event else { unreachable!() };
-        let answers = vec![QuestionAnswer { picked: vec![], typed: Some(text.into()) }];
-        *from = PromptFrom::QuestionReply {
-            question_id: question.question_id.clone(),
-            asked: question.seq,
-            asked_at: question.place,
-            reply: Box::new(QuestionReply { by: None, answers }),
+    for (key, uncertain) in [("branch", false), ("project", true)] {
+        let question = crate::store::tests::ask_question(&store, key);
+        let window = around(question.seq);
+        let answer = |text: &str| {
+            let mut event = user_prompt(text);
+            let EventBody::UserPrompt { from, .. } = &mut event else { unreachable!() };
+            let answers = vec![QuestionAnswer { picked: vec![], typed: Some(text.into()) }];
+            *from = PromptFrom::QuestionReply {
+                question_id: question.question_id.clone(),
+                asked: question.seq,
+                asked_at: question.place,
+                reply: Box::new(QuestionReply { by: None, answers }),
+            };
+            append(&store, &event)
         };
-        append(&store, &event)
-    };
-    let mut page = read(&store, window);
-    let mut update = || {
-        page = store.subscription_batch(&doc(), window, page.through, Some(&page.visible)).unwrap();
-        assert!(!page.reset && page.complete);
-        assert_eq!(page.items, read(&store, window).items);
-        page.items[0].delivery
-    };
-    let first = answer("one");
-    assert_eq!(update(), Delivery::Waiting);
-    let dropped = append(&store, &EventBody::PromptDropped { prompt: first });
-    assert_eq!(update(), Delivery::Dropped(dropped));
-    let second = answer("two");
-    assert_eq!(update(), Delivery::Waiting);
-    let end = append(&store, &taken(second));
-    assert_eq!(update(), Delivery::Taken(end));
+        let mut page = read(&store, window);
+        let mut update = || {
+            page = store.subscription_batch(&doc(), window, page.through, Some(&page.visible)).unwrap();
+            assert!(!page.reset && page.complete);
+            assert_eq!(page.items, read(&store, window).items);
+            page.items[0].delivery
+        };
+        let first = answer("one");
+        assert_eq!(update(), Delivery::Waiting);
+        let dropped = append(&store, &EventBody::PromptDropped { prompt: first });
+        assert_eq!(update(), Delivery::Dropped(dropped));
+        let second = answer("two");
+        assert_eq!(update(), Delivery::Waiting);
+        if !uncertain {
+            let end = append(&store, &taken(second));
+            assert_eq!(update(), Delivery::Taken(end));
+            continue;
+        }
+        append(&store, &EventBody::PromptUnconfirmed { prompt: second, withdrawn: true });
+        assert_eq!(update(), Delivery::Unreported);
+        let question = &page.items[0];
+        let Body::QuestionAsked { reply: Some(reply), .. } = &question.body else { panic!() };
+        assert_eq!(reply.prompt, second);
+        assert_eq!(question.unconfirmed, Some(Unconfirmed { withdrawn: true }));
+        let prompt = read(&store, around(second));
+        assert_eq!(prompt.items[0].unconfirmed, question.unconfirmed);
+        assert_eq!(prompt.items[0].order.position, question.order.position);
+
+        let other = append(&store, &user_prompt("another"));
+        append(&store, &taken(other));
+        let unchanged = store.subscription_batch(&doc(), window, page.through, Some(&page.visible)).unwrap();
+        assert!(unchanged.items.is_empty());
+    }
 }
 
 #[test]

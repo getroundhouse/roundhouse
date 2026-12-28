@@ -13,7 +13,6 @@ use tracing::warn;
 use super::super::Hub;
 use super::super::observations::{self, AccountLimits};
 use super::model_lists::{Due, LookupState};
-use crate::incoming::Endpoint;
 use crate::jobs::NotStarted;
 use crate::store::Store;
 
@@ -174,7 +173,7 @@ impl Hub {
         records
             .iter()
             .filter(|row| row.status == ProviderStatus::Connected)
-            .filter(|row| configured.get(&row.name).is_some_and(|p| Endpoint::dialed_by(p.workers_reach()).is_some()))
+            .filter(|row| configured.get(&row.name).is_some())
             .map(|row| row.name.clone())
             .collect()
     }

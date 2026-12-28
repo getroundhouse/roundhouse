@@ -1,9 +1,9 @@
 use protocol::client::listed::SessionRecords;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{ClientDevice, Ending, Interaction, MessageId, ReplyPlace, SettledBy};
+use protocol::model::{ClientDevice, Ending, MessageId, ReplyPlace, SettledBy};
 
-use crate::store::SessionChange;
 use crate::store::tests::store_with_session;
+use crate::store::{Schedule, lock};
 
 /// The list's revision is the newest of its replies'.
 #[test]
@@ -44,12 +44,12 @@ fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
 fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let append = |body: EventBody, change| store.append(&"s".into(), None, &body, None, None, change).unwrap();
-    let conversation =
-        Interaction::Conversation { device: Box::new(ClientDevice { id: "d1".into(), name: "Mac".into() }) };
+    let append = |body: EventBody| store.append(&"s".into(), None, &body).unwrap();
+    let device = ClientDevice { id: "d1".into(), name: "Mac".into() };
 
-    append(reply("m0", true, None), None);
-    append(EventBody::Unknown, Some(SessionChange { interaction: Some(conversation), ..SessionChange::default() }));
+    append(reply("m0", true, None));
+    let mut chat = Schedule::new("s".into());
+    store.start_conversation(&mut chat, &device).unwrap();
     for body in [
         reply("m3", true, None),
         reply("m1", false, None),
@@ -58,11 +58,14 @@ fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
         reply("m4", true, Some("toolu_1")),
         reply("m5", true, None),
     ] {
-        append(body, None);
+        append(body);
     }
     store.keep_reply_heard(&"s".into(), &"m5".into(), Ending::ToTheEnd, SettledBy::Device).unwrap();
 
-    assert_eq!(store.replies_unheard(&"s".into()).unwrap(), [MessageId::from("m3"), MessageId::from("m1")]);
+    assert_eq!(
+        super::replies_unheard_on(&lock(&store.reader), &"s".into()).unwrap(),
+        [MessageId::from("m3"), MessageId::from("m1")]
+    );
 }
 
 #[test]

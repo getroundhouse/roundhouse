@@ -71,7 +71,7 @@ pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentSe
     match &spec.start {
         Start::New { conversation: Some(id) }
         | Start::Handoff { conversation: Some(id), .. }
-        | Start::Resume { conversation: id } => Ok(id),
+        | Start::Resume { conversation: id, .. } => Ok(id),
         Start::New { conversation: None }
         | Start::Handoff { conversation: None, .. }
         | Start::Fork { .. }

@@ -119,6 +119,7 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
         | EventBody::CompactionAsked { .. }
         | EventBody::PromptTaken { .. }
         | EventBody::PromptDropped { .. }
+        | EventBody::PromptUnconfirmed { .. }
         | EventBody::AgentStarted { .. }
         | EventBody::AgentInit { .. }
         | EventBody::AgentState { .. }

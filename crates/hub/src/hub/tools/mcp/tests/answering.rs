@@ -34,9 +34,7 @@ async fn another_chats_proposal_reply_reaches_the_asking_agent_once_and_keeps_it
     assert_eq!(first, again);
     assert_eq!(first["answer_count"], 2);
     assert_eq!(first["chat"], w.chat);
-    assert_eq!(w.given(2).await.len(), 2);
-    let prompts = w.prompts();
-    let (text, from) = &prompts[1];
+    let [_, (text, from)] = &w.prompts(&w.id)[..] else { panic!("it's told once") };
     assert_eq!(
         from,
         &PromptFrom::ProposalResponse {
@@ -109,15 +107,16 @@ async fn invalid_answers_leave_the_proposal_open_and_a_note_alone_uses_the_reply
 }
 
 #[tokio::test]
-async fn a_proposal_in_another_project_can_be_answered() {
+async fn part_of_a_proposal_in_another_project_can_be_answered() {
     let w = Working::new().await;
     let chat = w.server.foreign_chat();
     let made = propose(&w, &chat.id).await;
     let link = Link::Proposal(made.id).to_string();
-    let receipt = w.success("send", ANSWER, &json!({"proposal":link,"revision":1,"note":"Do it."})).await;
-    assert_eq!(receipt["chat"], Link::Session(chat.id).to_string());
+    let partial = json!({"proposal":link,"revision":1,"answers":[{"question":2,"text":"Tomorrow."}]});
+    let receipt = w.success("send", ANSWER, &partial).await;
+    assert_eq!((&receipt["chat"], &receipt["answer_count"]), (&json!(Link::Session(chat.id).to_string()), &json!(1)));
     let read = w.success("read", GET, &json!({"proposal":link})).await;
-    assert_eq!(read["replied_by"], "roundhouse://chat/s");
+    assert_eq!((&read["replied_by"], &read["answers"][0]["question"]), (&json!("roundhouse://chat/s"), &json!(2)));
 }
 
 #[tokio::test]
@@ -129,38 +128,5 @@ async fn a_proposal_in_a_closed_chat_cannot_be_answered() {
     let link = Link::Proposal(made.id.clone()).to_string();
     let input = json!({"proposal":link,"revision":1,"note":"Do it."});
     assert_eq!(w.call("closed", ANSWER, &input).await["isError"], true);
-    assert!(hub.store.get_proposal(&made.id).unwrap().current.response.is_none());
-}
-
-#[tokio::test]
-async fn removing_a_queued_partial_answer_takes_it_back_even_if_the_worker_retries() {
-    use protocol::capability::Capabilities;
-    use protocol::capability::approvals::Requests;
-    use protocol::fixtures::{approval_request, started_claiming, to_run};
-
-    let w = Working::new().await;
-    let hub = &w.server.hub;
-    let made = propose(&w, &w.id).await;
-    let mut claims = Capabilities::default();
-    claims.approvals.requests = Some(Requests { parts: vec![], kept: vec![] });
-    crate::hub::stand_in_workers::the_agent_says(
-        hub,
-        &w.asked,
-        &w.id,
-        [started_claiming(claims), approval_request("wait", to_run("ls")).into()],
-    )
-    .await;
-    let link = Link::Proposal(made.id.clone()).to_string();
-    let args = json!({"proposal":link,"revision":1,"answers":[{"question":2,"text":"Tomorrow."}]});
-    let sent = w.success("partial", ANSWER, &args).await;
-    assert_eq!(sent["answer_count"], 1);
-    let read = w.success("read", GET, &json!({"proposal":link})).await;
-    assert_eq!(read["answers"][0]["question"], 2);
-    let queued = hub.store.queue(&w.id).unwrap();
-    let [prompt] = queued.as_slice() else { panic!("one queued reply") };
-    assert!(matches!(&prompt.from,PromptFrom::ProposalResponse { by: Some(chat),.. } if chat.as_str()=="s"));
-    hub.session_unqueue(w.id.clone(), prompt.client_msg_id.clone()).await.unwrap();
-    assert_eq!(w.success("partial", ANSWER, &args).await, sent);
-    assert!(hub.store.queue(&w.id).unwrap().is_empty());
     assert!(hub.store.get_proposal(&made.id).unwrap().current.response.is_none());
 }
