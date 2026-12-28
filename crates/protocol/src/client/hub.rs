@@ -16,6 +16,12 @@ pub struct HubStatus {
     /// Includes the connected client. Reading or following this status adds no requests.
     #[n(2)]
     pub reading: crate::client::HubStatus,
+    /// Whether a workspace gets the ID its [`NewWorkspaceCreate`](super::new_workspace::NewWorkspaceCreate) names. Every
+    /// connection opens with this reading, so a client knows before it shows a workspace the hub hasn't recorded.
+    // Goes at client protocol 9. Apps on 7 choose an ID only if this says so.
+    #[n(3)]
+    #[cbor(default)]
+    pub takes_workspace_ids: bool,
 }
 
 impl rrpc::Apply<HubStatus> for HubStatus {
@@ -80,4 +86,30 @@ pub trait Hub {
     // Each new connection makes a fresh check.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn nearby(offer: NearbyOffer) -> Command<Nearby>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_status_from_a_hub_that_chooses_every_workspaces_id_says_it_takes_none() {
+        #[rrpc::message]
+        struct Before {
+            #[n(1)]
+            through: Rev,
+            #[n(2)]
+            reading: crate::client::HubStatus,
+        }
+        let reading = r#"{"pid":7,"hub_version":"a","protocol_version":6,"started_at_ms":1,"workers":0,"running_sessions":0,"clients":1}"#;
+        let older = Before { through: Rev::new(3), reading: serde_json::from_str(reading).unwrap() };
+
+        let mut status = rrpc::decode::<HubStatus>(&rrpc::encode(&older).unwrap()).unwrap();
+        assert!(!status.takes_workspace_ids);
+
+        status.takes_workspace_ids = true;
+        let bytes = rrpc::encode(&status).unwrap();
+        assert!(rrpc::decode::<HubStatus>(&bytes).unwrap().takes_workspace_ids);
+        assert_eq!(rrpc::decode::<Before>(&bytes).unwrap().reading, older.reading, "an older client reads the rest");
+    }
 }

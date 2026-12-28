@@ -2,6 +2,7 @@ mod account;
 mod agent_list;
 mod api;
 mod application;
+mod application_channel;
 mod at_level;
 mod chips;
 mod commands;
@@ -30,7 +31,8 @@ mod options;
 mod passages;
 #[cfg(any(test, feature = "testing"))]
 mod pipe;
-pub use application::{ApplicationChannel, Scheduled, Work};
+pub use application::{Scheduled, Work};
+pub use application_channel::ApplicationChannel;
 pub use lists::ListWatch;
 pub(crate) use lists::Lists;
 mod prompts;

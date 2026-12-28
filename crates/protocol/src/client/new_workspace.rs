@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ClientResponse, Reply};
-use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace};
+use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace, WorkspaceId};
 
 /// Makes a workspace and its chat from the dialog as the hub keeps it, so a client doesn't send its files again. A file
 /// `made_of` names that the hub doesn't keep is refused before anything is made. The hub keeps the dialog until the
@@ -17,6 +17,12 @@ pub struct NewWorkspaceCreate {
     /// Chosen by the section's plus. It belongs to this creation, not the shared draft.
     #[n(3)]
     pub section: Option<crate::model::SectionId>,
+    /// A new UUID the workspace has from its first record on. Refused as a conflict if a workspace has it, unless this
+    /// request made that one. `None` leaves it to the hub. A hub whose status doesn't say it
+    /// [`takes_workspace_ids`](super::hub::HubStatus::takes_workspace_ids) ignores this and chooses another.
+    // Goes at client protocol 9. Make this required once no app on 7 can leave the choice to the hub.
+    #[n(4)]
+    pub workspace_id: Option<WorkspaceId>,
 }
 
 #[rrpc::message]

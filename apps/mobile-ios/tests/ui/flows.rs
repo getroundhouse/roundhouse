@@ -185,6 +185,7 @@ fn starts_a_workspace_on_the_provider_chosen_and_opens_its_chat(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut TestAppContext) {
+    use protocol::client::new_workspace::NewWorkspaceCreate;
     use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
     let hub = TestHub::scripted();
     let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
@@ -213,6 +214,8 @@ fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut T
     let made = hub.workspaces().pop().unwrap();
     assert_eq!(made.project_id, project);
     assert_eq!(made.repository_id.as_ref(), Some(&web.id));
+    let (asked,) = hub.asked().last_input::<(NewWorkspaceCreate,)>("Workspaces.create").unwrap();
+    assert_eq!(asked.workspace_id.as_ref(), Some(&made.id), "the ID the phone chose");
 }
 
 /// Making a chat in the older one puts it on top.

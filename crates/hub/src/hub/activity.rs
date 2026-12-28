@@ -25,6 +25,7 @@ impl Activity {
         let mut current = HubStatus {
             through: self.latest.as_ref().map_or(Rev::default(), |last| last.through),
             reading: hub.status(),
+            takes_workspace_ids: true,
         };
         if self.latest.as_ref() != Some(&current) {
             current.through = Rev::new(current.through.get() + 1);

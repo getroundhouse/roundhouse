@@ -19,8 +19,23 @@ impl Hub {
         connection.send_workspace(call)
     }
 
+    /// A new ID for [`NewWorkspaceCreate::workspace_id`], which the hub gives the workspace, so a client can show it
+    /// before the hub answers. `None` if this hub would choose another or isn't connected: ask without one, and take
+    /// the ID from the reply.
+    pub fn new_workspace_id(&self) -> Option<WorkspaceId> {
+        self.ready().ok()?.new_workspace_id()
+    }
+
+    /// For a creation with nothing typed to save first. Fails with [`Error::Disconnected`] rather than send an ID from
+    /// [`Self::new_workspace_id`] to an older hub that has connected since.
+    pub fn create_workspace(&self, request: NewWorkspaceCreate) -> CommandReply<Outcome<NewWorkspaceMade>> {
+        let Ok(connection) = self.ready() else { return CommandReply::failed(Error::Disconnected) };
+        connection.create_workspace(request)
+    }
+
     /// Register before returning so Quit covers both saving the dialog and submitting its contents.
     /// Dropping the observer leaves both steps running. A reconnect never repeats the command.
+    /// Refuses an older hub as [`Self::create_workspace`] does.
     pub fn create_after_drafts(
         &self,
         tasks: &AppTasks,
@@ -35,13 +50,29 @@ impl Hub {
             if hub.has_left(round, false) {
                 return Err(Error::Disconnected);
             }
-            connection.send_workspace(|api| api.create(request)).await
+            connection.create_workspace(request).await
         });
         async move { creating.await.map_err(|_| Error::Disconnected)? }
     }
 }
 
 impl Connection {
+    // Goes at client protocol 8. Early Client 7 hubs choose every workspace's ID.
+    fn takes_workspace_ids(&self) -> bool {
+        self.ready_application().is_ok_and(|app| app.rpc.takes_workspace_ids)
+    }
+
+    fn new_workspace_id(&self) -> Option<WorkspaceId> {
+        self.takes_workspace_ids().then(|| uuid::Uuid::new_v4().to_string().into())
+    }
+
+    fn create_workspace(&self, request: NewWorkspaceCreate) -> CommandReply<Outcome<NewWorkspaceMade>> {
+        if request.workspace_id.is_some() && !self.takes_workspace_ids() {
+            return CommandReply::failed(Error::Disconnected);
+        }
+        self.send_workspace(|api| api.create(request))
+    }
+
     fn send_workspace<T: Message + Reply>(
         &self,
         call: impl FnOnce(WorkspacesClient) -> Command<Outcome<T>>,
@@ -60,8 +91,13 @@ impl Connection {
         made_of: &NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
     ) -> Result<NewWorkspaceMade> {
-        let request = NewWorkspaceCreate { section: None, made_of: made_of.clone(), client_request_id };
-        self.send_workspace(|api| api.create(request)).wait()?.into_result().map_err(Into::into)
+        let request = NewWorkspaceCreate {
+            section: None,
+            made_of: made_of.clone(),
+            client_request_id,
+            workspace_id: self.new_workspace_id(),
+        };
+        self.create_workspace(request).wait()?.into_result().map_err(Into::into)
     }
 
     pub fn workspace_archive(&self, id: &WorkspaceId, force: bool) -> Result<Workspace> {

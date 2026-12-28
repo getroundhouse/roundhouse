@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes};
-use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
+use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AttachmentId, ClientMessageId, ClientRequestId, DraftToKeep, NewWorkspaceDraftToKeep, SectionId, Session,
-    Workspace, WorkspaceId,
+    AttachmentId, ClientMessageId, ClientRequestId, DraftToKeep, NewWorkspaceDraftToKeep, Session, Workspace,
+    WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptProblem, says_or_carries};
 use tracing::warn;
@@ -26,11 +26,9 @@ impl Hub {
     /// meanwhile loses nothing.
     pub(crate) async fn new_workspace_create(
         self: &Arc<Self>,
-        made_of: NewWorkspaceDraftToKeep,
-        client_request_id: ClientRequestId,
-        section: Option<SectionId>,
+        request: NewWorkspaceCreate,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        self.new_workspace_on(made_of, client_request_id, Asked::FromTheDialog, section).await
+        self.new_workspace_on(request, Asked::FromTheDialog).await
     }
 
     pub(crate) async fn start_image_setup(
@@ -52,16 +50,24 @@ impl Hub {
             provider: Some(asked.provider),
             ..Default::default()
         };
-        self.new_workspace_on(draft, asked.client_request_id, Asked::ForImageSetup, None).await
+        let request = NewWorkspaceCreate {
+            made_of: draft,
+            client_request_id: asked.client_request_id,
+            section: None,
+            workspace_id: None,
+        };
+        self.new_workspace_on(request, Asked::ForImageSetup).await
     }
 
     async fn new_workspace_on(
         self: &Arc<Self>,
-        made_of: NewWorkspaceDraftToKeep,
-        client_request_id: ClientRequestId,
+        request: NewWorkspaceCreate,
         asked: Asked,
-        section: Option<SectionId>,
     ) -> Result<NewWorkspaceMade, ApiError> {
+        let NewWorkspaceCreate { made_of, client_request_id, section, workspace_id } = request;
+        if workspace_id.as_ref().is_some_and(|id| !is_a_uuid(id)) {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "a new workspace's ID must be a UUID"));
+        }
         let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
@@ -80,6 +86,7 @@ impl Hub {
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
         let request = crate::hub::workspaces::WorkspaceToMake {
+            workspace_id,
             project_id,
             section,
             repository_id: made_of.repository_id.clone(),
@@ -249,6 +256,11 @@ impl Hub {
             }
         }
     }
+}
+
+/// In the one form the hub writes, since the ID names files and is compared as text.
+fn is_a_uuid(id: &WorkspaceId) -> bool {
+    uuid::Uuid::try_parse(id.as_str()).is_ok_and(|uuid| uuid.to_string() == id.as_str())
 }
 
 fn first_prompt_of(made_of: &NewWorkspaceDraftToKeep) -> Prompt<AttachmentId> {

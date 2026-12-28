@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn creation_keeps_the_repository_provider_and_prompt_files_chosen() {
+    fn creation_keeps_the_workspace_id_repository_provider_and_prompt_files_chosen() {
         let request = NewWorkspaceCreate {
             section: Some("release".into()),
             made_of: NewWorkspaceDraftToKeep {
@@ -185,10 +185,35 @@ mod tests {
                 ..Default::default()
             },
             client_request_id: "q".into(),
+            workspace_id: Some("w".into()),
         };
         let bytes = rrpc::encode(&request).unwrap();
 
         assert_eq!(rrpc::decode::<NewWorkspaceCreate>(&bytes).unwrap(), request);
+    }
+
+    #[test]
+    fn an_older_hub_reads_a_creation_without_its_workspace_id_and_an_older_client_names_none() {
+        #[rrpc::message]
+        struct Before {
+            #[n(1)]
+            made_of: NewWorkspaceDraftToKeep,
+            #[n(2)]
+            client_request_id: crate::model::ClientRequestId,
+            #[n(3)]
+            section: Option<crate::model::SectionId>,
+        }
+        let request = NewWorkspaceCreate {
+            made_of: NewWorkspaceDraftToKeep::default(),
+            client_request_id: "q".into(),
+            section: None,
+            workspace_id: Some("w".into()),
+        };
+
+        let older = rrpc::decode::<Before>(&rrpc::encode(&request).unwrap()).unwrap();
+        let from_older = rrpc::decode::<NewWorkspaceCreate>(&rrpc::encode(&older).unwrap()).unwrap();
+
+        assert_eq!(from_older, NewWorkspaceCreate { workspace_id: None, ..request });
     }
 
     #[test]

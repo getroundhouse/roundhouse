@@ -125,6 +125,7 @@ impl AppView {
             section: request.section.clone(),
             made_of: request.made_of.clone(),
             client_request_id: client_core::new_request_id(),
+            workspace_id: None,
         };
         let this = cx.weak_entity();
         self.workspace_change.start_outcome(

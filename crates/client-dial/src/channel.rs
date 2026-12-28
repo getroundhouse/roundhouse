@@ -38,13 +38,15 @@ impl Channel {
         let serves = introduction.serves.as_ref().map(|serves| serves.on(self.endpoint.key().into()));
         let app = v7::Application::start(&self.runtime, wire.clone(), send, serves)?;
         let channel = app.channel();
-        let version = block_on(&self.runtime, v7::admit(channel.status(), deadline))?.map_err(|error| {
+        let status = block_on(&self.runtime, v7::admit(channel.status(), deadline))?.map_err(|error| {
             if error == rrpc::Error::Disconnected && refused_by_key(&self.runtime, &wire) {
                 not_paired()
             } else {
                 error.into()
             }
         })?;
+        let channel = channel.admitted(&status);
+        let version = status.reading.hub_version;
 
         if introduction.control == ControlConnection::Omit {
             let connection = app.standalone(channel, self.endpoint, self.hub_runs, Some(version))?;

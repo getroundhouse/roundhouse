@@ -6,6 +6,7 @@ use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRestore};
 use protocol::client::{ClientRequest, ErrorCode};
 use protocol::model::{NewWorkspaceDraftToKeep, ProjectId, WorkspaceStatus};
+use protocol::worker::PrepareWorkspace;
 use test_hub::{HeldList, TestHub, block_on};
 
 fn creation(project: ProjectId) -> NewWorkspaceCreate {
@@ -13,6 +14,7 @@ fn creation(project: ProjectId) -> NewWorkspaceCreate {
         section: None,
         made_of: NewWorkspaceDraftToKeep { project_id: Some(project), ..Default::default() },
         client_request_id: client_core::new_request_id(),
+        workspace_id: None,
     }
 }
 
@@ -26,7 +28,7 @@ fn replies_on_seven_update_the_original_feed_even_while_workspace_notices_are_he
     waiting::thread::wait("the first list", || feed.connected());
     hub.wire().held_workspaces.hold();
 
-    let made = app.send_workspace(|api| api.create(request)).wait().unwrap().into_result().unwrap();
+    let made = app.create_workspace(request).wait().unwrap().into_result().unwrap();
     let id = made.workspace.id;
     assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Ready);
     assert_eq!(feed.snapshot().session(&made.session.id).unwrap().workspace_id, id);
@@ -51,7 +53,7 @@ fn saving_draft() -> (TestHub, Hub, AppTasks, NewWorkspaceCreate, HeldList) {
     let held = hub.wire().hold(|request| matches!(request, ClientRequest::NewWorkspaceDraftKeep(_)));
     app.drafts().set(DraftChange::NewWorkspace(request.made_of.clone()));
     waiting::thread::wait("the draft to reach the hub", || held.held() == 1);
-    let tasks = block_on(async { AppTasks::new(tokio::runtime::Handle::current()) });
+    let tasks = new_tasks();
     (hub, app, tasks, request, held)
 }
 
@@ -114,7 +116,7 @@ fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
     let created = edit(Edit::Create { name: "Delivery".into(), icon: None });
     let EditOutcome::Created { id } = created else { panic!("expected a section") };
     request.section = Some(id);
-    let make = || app.send_workspace(|api| api.create(request.clone())).wait().unwrap().into_result().unwrap();
+    let make = || app.create_workspace(request.clone()).wait().unwrap().into_result().unwrap();
     let workspace = make().workspace.id;
     let members = || list.fresh().unwrap().and_then(|s| s.sections.first().map(|section| section.workspaces.clone()));
     waiting::thread::wait("created in Delivery", || members().as_deref() == Some(std::slice::from_ref(&workspace)));
@@ -122,4 +124,54 @@ fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
     waiting::thread::wait("moved out of Delivery", || members() == Some(vec![]));
     assert_eq!(make().workspace.id, workspace);
     assert_eq!(members(), Some(vec![]));
+}
+
+fn new_tasks() -> AppTasks {
+    block_on(async { AppTasks::new(tokio::runtime::Handle::current()) })
+}
+
+#[test]
+fn a_workspace_shows_under_the_id_its_client_chose_while_its_still_being_made() {
+    let hub = TestHub::scripted();
+    let mut request = creation(hub.project("maple"));
+    let app = Hub::caught_up_on(&hub.connector_with_seven()(&"desktop".into()).unwrap());
+    let feed = app.records().unwrap();
+    waiting::thread::wait("the first list", || feed.connected());
+    let id = app.new_workspace_id().expect("this hub takes one");
+    assert_ne!(app.new_workspace_id().as_ref(), Some(&id), "another each time");
+    request.workspace_id = Some(id.clone());
+    let making = hub.hold_worker().of::<PrepareWorkspace>();
+
+    let tasks = new_tasks();
+    let made = app.create_after_drafts(&tasks, request);
+    let status = || feed.snapshot().workspace(&id).map(|workspace| workspace.status);
+    waiting::thread::wait("its first record", || status() == Some(WorkspaceStatus::Creating));
+    making.release();
+    let made = block_on(waiting::task::for_signal("the creation", made)).unwrap().into_result().unwrap();
+
+    assert_eq!((&made.workspace.id, &made.session.workspace_id), (&id, &id));
+    assert_eq!(status(), Some(WorkspaceStatus::Ready));
+}
+
+#[test]
+fn an_older_hub_is_offered_no_workspace_id_and_goes_on_choosing_each() {
+    let hub = TestHub::scripted();
+    let request = creation(hub.project("maple"));
+    let connect = hub.connector_with_seven();
+    let app = Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
+    let chosen = NewWorkspaceCreate { workspace_id: app.new_workspace_id(), ..request.clone() };
+    assert!(chosen.workspace_id.is_some());
+
+    hub.wire().before_chosen_workspace_ids();
+    app.carry_on_to(&connect(&"desktop".into()).unwrap());
+    let tasks = new_tasks();
+    let ask = |request| block_on(waiting::task::for_signal("the answer", app.create_after_drafts(&tasks, request)));
+
+    assert_eq!(app.new_workspace_id(), None);
+    let refused = Err(rrpc::Error::Disconnected);
+    assert_eq!(app.create_workspace(chosen.clone()).wait(), refused, "chosen for the hub that was there before");
+    assert_eq!(ask(chosen), refused);
+    assert_eq!(hub.asked().count("Workspaces.create"), 0);
+    let made = ask(request).unwrap().into_result().unwrap();
+    assert_eq!(hub.workspace_record(&made.workspace.id).status, WorkspaceStatus::Ready);
 }

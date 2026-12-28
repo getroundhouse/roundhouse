@@ -4,11 +4,10 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::Mutex;
-use protocol::client::hub::{HubClient, HubStatus};
+use protocol::client::hub::HubStatus;
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::{DeviceId, HubKey};
 use rrpc::{Client, Error, Read, Result};
-use rrpc_runtime::Channel;
 pub use rrpc_views::{Scheduled, Work};
 use tokio::runtime::Handle;
 
@@ -16,12 +15,10 @@ use super::connection::Inner;
 use super::frames::end_connection;
 use super::lists::Watches;
 use super::transport::Closer;
-use super::{Connection, Ends};
+use super::{ApplicationChannel, Connection, Ends};
 
 #[cfg(any(test, feature = "testing"))]
 type Schedule = Arc<dyn Fn(Work) -> std::io::Result<Scheduled> + Send + Sync>;
-#[cfg(any(test, feature = "testing"))]
-type Drain = Box<dyn Fn(&[&str]) -> Work + Send + Sync>;
 
 enum Scheduler {
     Runtime(Handle),
@@ -37,43 +34,6 @@ pub(crate) const UNWAITED_ON_QUIT: &[&str] = &["Connection.set_activity", "Agent
 pub(super) struct Scope {
     hub: HubKey,
     device: DeviceId,
-}
-
-/// Startup and connection-specific calls stay on this wire even when the hub reconnects.
-pub struct ApplicationChannel {
-    pub(super) channel: Channel,
-    pub(super) client: Client,
-    #[cfg(any(test, feature = "testing"))]
-    drain: Option<Drain>,
-}
-
-impl ApplicationChannel {
-    pub fn new(channel: Channel) -> Self {
-        Self {
-            client: Client::new(protocol::client::v7::ClientToHub::spec(), channel.clone()),
-            channel,
-            #[cfg(any(test, feature = "testing"))]
-            drain: None,
-        }
-    }
-
-    pub fn status(&self) -> Read<HubStatus, HubStatus> {
-        HubClient::new(self.client.clone()).status()
-    }
-
-    /// An in-memory adapter admits commands on its own channel.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn with_drain(client: Client, drain: impl Fn(&[&str]) -> Work + Send + Sync + 'static) -> Self {
-        let mut rpc = Self::new(client.into());
-        rpc.drain = Some(Box::new(drain));
-        rpc
-    }
-}
-
-impl Drop for ApplicationChannel {
-    fn drop(&mut self) {
-        self.channel.end(Error::Disconnected);
-    }
 }
 
 pub(super) struct Application {
@@ -339,7 +299,8 @@ impl Connection {
 mod tests {
     use std::task::{Context, Waker};
 
-    use rrpc_runtime::{Limits, Pipe, Transport};
+    use protocol::client::hub::HubClient;
+    use rrpc_runtime::{Channel, Limits, Pipe, Transport};
     use tokio::sync::Notify;
 
     use super::*;
