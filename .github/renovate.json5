@@ -304,8 +304,8 @@
     },
     {
       description: [
-        "The owner publishes zlangbert/homelab-ci-action for the Studio's CI, so there's no stranger's release to wait",
-        'three days on. A new version gets a separate PR on the next run. The warning for a moved tag still applies.',
+        'The owner publishes zlangbert/homelab-ci-action, so the three-day wait for third-party actions does not apply.',
+        'A new version gets a separate PR on the next run. The warning for a moved tag still applies.',
       ],
       matchPackageNames: [
         'zlangbert/homelab-ci-action',
@@ -394,13 +394,6 @@
       ],
     },
     {
-      matchDepNames: ['netwide-assembler/nasm'],
-      matchUpdateTypes: ['digest'],
-      prBodyNotes: [
-        '> [!WARNING]\n> The Windows x64 ZIP checksum changed for the same NASM version. Verify the archive with NASM and investigate why it changed before merging.',
-      ],
-    },
-    {
       description: "The file icons are made from Catppuccin's release by a script, which checks it against a pinned checksum.",
       matchDepNames: [
         'catppuccin/vscode-icons',
@@ -476,17 +469,6 @@
     },
   ],
   customDatasources: {
-    nasm: {
-      defaultRegistryUrlTemplate: 'https://raw.githubusercontent.com/ScoopInstaller/Main/master/bucket/nasm.json',
-      format: 'json',
-      // Use Scoop's checksum only for the exact archive the Windows action downloads from NASM.
-      transformTemplates: [
-        '{"version": version, "zip": architecture.`64bit`}',
-        '$[$match(version, /^[0-9]+[.][0-9]+([.][0-9]+)?$/) and $match(zip.hash, /^[a-f0-9]{64}$/)]',
-        '$[zip.url = "https://www.nasm.us/pub/nasm/releasebuilds/" & version & "/win64/nasm-" & version & "-win64.zip"]',
-        '{"releases": [{"version": version, "digest": zip.hash}]}',
-      ],
-    },
     antigravity: {
       defaultRegistryUrlTemplate: 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json',
       format: 'json',
@@ -495,17 +477,6 @@
     },
   },
   customManagers: [
-    {
-      customType: 'regex',
-      description: "NASM's Windows x64 release and its SHA-256.",
-      managerFilePatterns: ['/^\\.github/actions/nasm/action\\.yml$/'],
-      matchStrings: [
-        'NASM_VERSION: "(?<currentValue>[0-9.]+)"\\s+NASM_SHA256: (?<currentDigest>[a-f0-9]{64})',
-      ],
-      depNameTemplate: 'netwide-assembler/nasm',
-      datasourceTemplate: 'custom.nasm',
-      versioningTemplate: 'loose',
-    },
     {
       customType: 'regex',
       description: 'The releases whose checksums Roundhouse Bot refreshes on Renovate branches.',

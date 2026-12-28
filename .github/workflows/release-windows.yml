@@ -10,9 +10,7 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: read
-
+# Inherit the caller's permissions. Only the AMD64 build needs an OIDC token for the shared cache.
 env:
   CARGO_TERM_COLOR: always
   CARGO_RESOLVER_FEATURE_UNIFICATION: selected
@@ -31,25 +29,37 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: &self-hosted inputs.arch == 'amd64'
+        uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+        with:
+          fetch-depth: 0
+      - name: Set up Rust and compiler caches
+        if: *self-hosted
+        uses: ./.github/actions/homelab-rust
+        with:
+          extra-caches: zig
+
+      - if: &github-hosted inputs.arch == 'arm64'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/zig
-      # ARM64's libvpx is all C.
-      - if: inputs.arch == 'amd64'
-        uses: ./.github/actions/nasm
+      - if: *github-hosted
+        uses: ./.github/actions/zig
       - id: cache
+        if: *github-hosted
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
+          path: &cargo-paths |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
           key: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-
-      - uses: ./.github/actions/release-cache
+      - if: *github-hosted
+        uses: ./.github/actions/release-cache
+
       - name: Build
         id: build
         run: |
@@ -58,12 +68,13 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
       # Packaging on Linux can't run these.
       - name: Run the built CLI, hub and worker
+        id: smoke
         timeout-minutes: 5
         env:
           BUILD: ${{ steps.build.outputs.build }}
         run: cargo rh smoke "$RUNNER_TEMP/binaries" --build "$BUILD" --work "$RUNNER_TEMP/smoke"
       - name: Show the hub's log
-        if: always()
+        if: always() && steps.smoke.outcome != 'skipped'
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -71,16 +82,12 @@ jobs:
           path: ${{ runner.temp }}/binaries
           if-no-files-found: error
           retention-days: 7
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      - if: &save-cache inputs.arch == 'arm64' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      - if: *save-cache
         uses: zlangbert/homelab-ci-action/prune@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      - if: *save-cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
+          path: *cargo-paths
           key: ${{ steps.cache.outputs.cache-primary-key }}

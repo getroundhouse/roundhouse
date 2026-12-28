@@ -30,6 +30,7 @@ on:
       - tools/ci/linux-toolchain.sh
       - tools/ci/pinned-mold.sh
       - tools/ci/pinned-zig.sh
+      - tools/ci/setup-rust.ps1
       - tools/ci/setup-rust.sh
       - tools/ci/rustup.json
       - tools/onnxruntime-fetch.sh
@@ -41,7 +42,6 @@ on:
       - .github/actions/release-*/**
       - .github/actions/homelab-rust/**
       - .github/actions/mac-signing-keys/**
-      - .github/actions/nasm/**
       - .github/actions/zig/**
       - .github/install-linux-packages.sh
       - .github/mac-tools/zig.sh
@@ -64,7 +64,7 @@ jobs:
   # GitHub supplies empty strings for environment secrets unless the caller passes them too.
   macos-arm64:
     name: App / macos-arm64
-    permissions:
+    permissions: &homelab
       contents: read
       id-token: write
     uses: ./.github/workflows/release-macos.yml
@@ -114,10 +114,11 @@ jobs:
 
   build-win-amd64:
     name: App / win-amd64
+    permissions: *homelab
     uses: ./.github/workflows/release-windows.yml
     with:
       arch: amd64
-      runner: windows-2025-vs2026
+      runner: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=release:80gb
 
   win-amd64:
     name: App / win-amd64
