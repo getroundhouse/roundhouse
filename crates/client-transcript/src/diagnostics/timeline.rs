@@ -134,7 +134,7 @@ mod tests {
             message: "Failed".into(),
             resets_at_ms: None,
         };
-        let mut failed = item(Seq::new(3), Body::RequestFailed { failure, again: None });
+        let mut failed = item(Seq::new(3), Body::RequestFailed { failure, again: None, tries: Vec::new() });
         failed.run = start.run;
         failed.recorded_at_ms = 20;
         let taken = item(Seq::new(4), Body::PromptTaken { prompt: Seq::new(2) });

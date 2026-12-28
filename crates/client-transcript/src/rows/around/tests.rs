@@ -8,20 +8,18 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::capability::conversation::HistoryFormat;
 use protocol::event::{About, ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
-use protocol::model::{AgentKind, Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
+use protocol::model::{Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
-use super::{Answer, Around, Asked, Closes, Reply, Settled, retry_at};
+use super::{Answer, Around, Asked, Closes, Reply, Settled};
 use crate::fixtures::{
-    advised, asked_a_question, asked_to_use, asking, calls, event, failed_request, from_the_agent, log, prompt, record,
-    result, subagents, turn_ended,
+    advised, asked_a_question, asked_to_use, asking, calls, event, from_the_agent, log, record, result, subagents,
 };
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::answered::Outcome;
-use crate::transcript::{AtWork, Model};
+use crate::transcript::Model;
 
 #[test]
 fn read_only_history_keeps_the_question_when_there_is_no_editor() {
@@ -299,19 +297,6 @@ fn a_call_the_log_says_was_dropped_has_no_result_unless_one_came_after_all() {
 }
 
 #[test]
-fn a_change_of_mode_knows_the_mode_it_changed_from() {
-    let changed_to = |mode| EventBody::AgentMode { mode };
-    let log = log([
-        event(Seq::new(1), changed_to(protocol::fixtures::plan_mode())),
-        event(Seq::new(2), changed_to(protocol::fixtures::full_access())),
-    ]);
-
-    let around = Around::at(&log, &Model::default(), Seq::new(2));
-
-    assert_eq!(around.mode_before, Some(protocol::fixtures::plan_mode()));
-}
-
-#[test]
 fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     let log = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), result("elsewhere"))]);
     let m = Model::default();
@@ -350,42 +335,4 @@ fn only_a_change_to_a_file_that_was_there_has_lines_to_count() {
 
     assert_eq!(made.result().and_then(Answer::hunks), None, "all of a new file is new");
     assert_eq!(over.result().and_then(Answer::hunks), Some(&[hunk][..]));
-}
-
-#[test]
-fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent() {
-    let taken = |prompt| EventBody::PromptTaken { prompt };
-    let turns = [
-        event(Seq::new(1), prompt("Fix it")),
-        event(Seq::new(2), taken(Seq::new(1))),
-        event(Seq::new(3), failed_request(None)),
-        event(Seq::new(4), turn_ended()),
-        event(Seq::new(5), prompt("Continue")),
-        event(Seq::new(6), taken(Seq::new(5))),
-        event(Seq::new(7), failed_request(None)),
-        event(Seq::new(8), turn_ended()),
-    ];
-    let twice = log(turns.clone());
-    let mut at_work = AtWork { reply_seq: Seq::new(8), ..AtWork::default() };
-    assert_eq!(retry_at(&twice, &at_work), None, "the record doesn't say the turn failed");
-    at_work.failed = true;
-    assert_eq!(retry_at(&twice, &at_work), Some(Seq::new(7)), "not the older turn's");
-    let reopened = event(Seq::new(9), protocol::fixtures::conversation_opened("thread".into()));
-    let restarted = log(turns.iter().cloned().chain([reopened]));
-    assert_eq!(retry_at(&restarted, &at_work), Some(Seq::new(7)), "restarting sent nothing");
-    let switched = EventBody::AgentChanged {
-        from: AgentKind::Claude,
-        to: AgentKind::Codex,
-        from_name: "Claude".into(),
-        to_name: "Codex".into(),
-        history: HistoryFormat::Messages,
-    };
-    let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
-    for next in [prompt("Try Sonnet"), switched, compact] {
-        let sent = log(turns.iter().cloned().chain([event(Seq::new(9), next)]));
-        assert_eq!(retry_at(&sent, &at_work), None, "the chat has moved on");
-    }
-    let taken_since = [event(Seq::new(9), prompt("Continue")), event(Seq::new(10), taken(Seq::new(9)))];
-    let ran = log(turns.into_iter().chain(taken_since));
-    assert_eq!(retry_at(&ran, &at_work), None, "its prompt taken and its turn begun, before the record says so");
 }

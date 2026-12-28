@@ -369,6 +369,6 @@ async fn on_mode(shared: &Shared, mode_id: &str, raw: String) {
         }
     };
     if changed {
-        shared.run.event(EventBody::AgentMode { mode }, Some(raw)).await;
+        shared.run.event(EventBody::AgentMode { mode, from: None }, Some(raw)).await;
     }
 }

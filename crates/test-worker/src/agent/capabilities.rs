@@ -105,6 +105,7 @@ pub(super) fn default_compact_handler() -> TurnHandler {
                 reroutes: Vec::new(),
                 only_compacted: true,
                 request_failed: false,
+                reply: None,
             });
         })
     })

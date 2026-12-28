@@ -1,5 +1,5 @@
 use protocol::event::{Again, EventBody, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
-use protocol::model::SessionStatus;
+use protocol::model::{Seq, SessionStatus};
 use protocol::tail::{Retrying, Tail};
 use spec_screens::chats::looked_around;
 use test_hub::events::{finished_turn, text};
@@ -39,8 +39,13 @@ fn failed_world() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 pub(super) fn stopped_short(hub: &TestHub) {
     let chat = hub.last_session_id().unwrap();
+    let events = hub.events_from(&chat, Seq::default());
+    let failed = events.iter().rfind(|event| matches!(event.body, EventBody::RequestFailed { .. })).unwrap().seq;
     hub.read_reply(&chat);
-    hub.update_session(&chat, |s| s.reply_outcome = Some(TurnOutcome::Error));
+    hub.update_session(&chat, |s| {
+        s.reply_outcome = Some(TurnOutcome::Error);
+        s.retry = Some(failed);
+    });
 }
 
 /// Saying it repeats the failure `again` says.
@@ -55,7 +60,7 @@ pub(super) fn refused(resets_at_ms: i64, again: Option<Again>) -> [EventBody; 2]
     if let EventBody::TurnEnded { outcome, result, request_failed, .. } = &mut ended {
         (*outcome, *result, *request_failed) = (TurnOutcome::Error, Some(LIMIT_REACHED.to_string()), true);
     }
-    [EventBody::RequestFailed { subagent: None, failure, again }, ended]
+    [EventBody::RequestFailed { subagent: None, failure, again, tries: Vec::new() }, ended]
 }
 
 fn failed() -> Vec<EventBody> {

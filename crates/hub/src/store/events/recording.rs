@@ -12,6 +12,7 @@ use super::super::{
     Appended, ByColumn, Columns, OneValue, Store, StoreError, lock, place_column, place_of, seq_column, seq_of, text_of,
 };
 use super::change::{SessionChange, TurnEdge, change_session};
+use super::earlier::At;
 use super::rows::{EventColumns, event_in};
 
 /// The agent's events, or those of the subagent `subagent`, from `from` on, and none recorded after `through`, if it's
@@ -57,8 +58,10 @@ pub(super) const REROUTES: &str = "SELECT body FROM events WHERE session_id = ?1
 impl Recording<'_> {
     /// Read before the new reply takes the previous one's place. The log keeps reports through a hub restart.
     /// Limiting the read to this run leaves out any from a run interrupted since the previous reply.
-    fn body_for_log(&self, tx: &Connection, session_id: &SessionId) -> Result<EventBody, StoreError> {
+    fn body_for_log(&self, at: &At<'_>) -> Result<EventBody, StoreError> {
+        let (tx, session_id) = (at.conn, at.session);
         let mut body = self.body.clone();
+        at.describe(&mut body)?;
         if let EventBody::UserPrompt { prompt, .. } = &mut body {
             super::super::sessions::capture(tx, session_id, prompt)?;
         }
@@ -93,13 +96,14 @@ fn insert_event(
     session_id: &SessionId,
     recording: Recording<'_>,
 ) -> Result<SessionEvent, StoreError> {
-    let recorded = recording.body_for_log(tx, session_id)?;
-    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let seq = next_seq(tx, session_id)?;
+    let subagent = recording.body.subagent();
+    let place = last_place(tx, session_id, subagent)?.next();
+    let at = At { conn: tx, session: session_id, seq, place, ts_ms: recording.ts_ms };
+    let recorded = recording.body_for_log(&at)?;
+    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let body = &recorded;
     let encoded = super::output::Encoded::new(body)?;
-    let subagent = body.subagent();
-    let place = last_place(tx, session_id, subagent)?.next();
     let timing = change.as_ref().and_then(|change| change.timing).unwrap_or_else(|| EventTiming::hub(ts_ms));
     // Before the event's row, so it's stamped with the mode it leaves the session in.
     change_session(tx, session_id, seq, ts_ms, change.unwrap_or_default(), body)?;

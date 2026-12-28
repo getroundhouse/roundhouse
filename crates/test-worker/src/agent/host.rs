@@ -276,7 +276,7 @@ impl ScriptedAgents {
                 let changed_mode = change.mode;
                 merge_settings(&mut session.settings.lock(), change);
                 if let Some(mode) = changed_mode {
-                    session.emit(EventBody::AgentMode { mode });
+                    session.emit(EventBody::AgentMode { mode, from: None });
                 }
             }
             _ => {}

@@ -168,7 +168,7 @@ fn mode_changes(events: Vec<SessionEvent>) -> Vec<(Seq, ApprovalMode)> {
     events
         .into_iter()
         .filter_map(|event| match event.body {
-            EventBody::AgentMode { mode } => Some((event.seq, mode)),
+            EventBody::AgentMode { mode, .. } => Some((event.seq, mode)),
             _ => None,
         })
         .collect()
@@ -230,7 +230,7 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
             Request { asks: protocol::fixtures::plan(&plan), suggested: Vec::new(), always: false, why: None };
         let id = ApprovalId::from(turn.next_id("req"));
         if matches!(turn.ask_approval(id, None, None, request).await, Some(Decision::ApprovePlan { .. })) {
-            turn.event(EventBody::AgentMode { mode: full_access() });
+            turn.event(EventBody::AgentMode { mode: full_access(), from: None });
         }
     });
     ui.press("shift-tab");

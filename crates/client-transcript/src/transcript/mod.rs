@@ -1,6 +1,7 @@
 pub use events::TranscriptEvent;
 
 mod answers;
+mod at_work;
 mod chat_questions;
 mod computer;
 mod connection;
@@ -26,7 +27,7 @@ pub(crate) use starts::{Directed, DirectedKind};
 #[cfg(any(test, feature = "testing"))]
 mod testing;
 
-pub(crate) use record::{AtWork, IdleCache, OpenFollow};
+pub(crate) use at_work::{AtWork, IdleCache, OpenFollow};
 
 mod view;
 mod window;

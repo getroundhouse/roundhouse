@@ -40,9 +40,9 @@ mod turn_times;
 mod update_rule;
 
 pub use agent_change::agent_change;
-pub(crate) use alone::rows_repeating_report;
+pub(crate) use alone::said_in_report;
 pub use alone::subagent_standing;
-pub(crate) use around::{Outputs, redrawn_with, retry_at};
+pub(crate) use around::Outputs;
 use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, COMPOSER_WIDTH, around_column, in_column};

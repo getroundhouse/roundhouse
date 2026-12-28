@@ -14,7 +14,7 @@ use protocol::model::{
     ToolUseId,
 };
 
-use super::record::AtWork;
+use super::at_work::AtWork;
 use crate::TranscriptList;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
@@ -34,7 +34,7 @@ pub(crate) struct Model {
     /// From the first time a row drew each.
     pub pictures: HashMap<AttachmentId, Loaded>,
     pub at_work: AtWork,
-    /// As [`crate::rows::retry_at`] says, as of the last look.
+    /// The failed request that Retry is on, as of the last look.
     pub retry_at: Option<Seq>,
     /// A fresh retry has no local outgoing prompt. Hide the pressed card's controls until the hub records it.
     pub retrying_fresh: Option<Seq>,

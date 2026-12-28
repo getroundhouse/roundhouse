@@ -1,4 +1,4 @@
-use protocol::event::SessionEvent;
+use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ModelName, SessionId, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
@@ -6,11 +6,12 @@ use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 use super::super::{
     ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
 };
+use super::last_words::repeated_by;
 
 columns! {
     struct SubagentColumns {
         session_id, call, kind, description, prompt, in_background, status, started_at_ms, ended_at_ms, calls, report,
-        rev, model, context_tokens, id, lately,
+        rev, model, context_tokens, id, lately, report_repeats,
     }
 }
 
@@ -76,8 +77,13 @@ pub(in super::super) fn note_subagents(tx: &Connection, event: &SessionEvent) ->
     let Some(touched) = Subagent::touched_by(event) else { return Ok(Vec::new()) };
     let mut held = touched_records(tx, &event.session_id, &touched)?;
     let read = held.clone();
-    let changed = Subagent::note(&mut held, event);
-    for now in &changed {
+    let mut changed = Subagent::note(&mut held, event);
+    for now in &mut changed {
+        if matches!(event.body, EventBody::SubagentEnded { .. })
+            && let Some(report) = &now.report
+        {
+            now.report_repeats = repeated_by(report, tx, &now.session_id, &now.id)?;
+        }
         match read.iter().find(|was| was.id == now.id) {
             Some(was) => update(tx, was, now)?,
             None => insert(tx, now)?,
@@ -112,8 +118,8 @@ fn touched_records(
 fn insert(tx: &Connection, subagent: &Subagent) -> Result<(), StoreError> {
     let sql = "INSERT INTO subagents
          (session_id, id, call, kind, description, prompt, in_background, status, started_at_ms, ended_at_ms, calls,
-             report, model, context_tokens, lately)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+             report, model, context_tokens, lately, report_repeats)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     tx.prepare_cached(sql)?.execute(params![
         subagent.session_id.as_str(),
         subagent.id.as_str(),
@@ -130,6 +136,7 @@ fn insert(tx: &Connection, subagent: &Subagent) -> Result<(), StoreError> {
         subagent.model.as_ref().map(ModelName::as_str),
         subagent.context_tokens.map(u64::cast_signed),
         lately_column(subagent)?,
+        serde_json::to_string(&subagent.report_repeats)?,
     ])?;
     Ok(())
 }
@@ -146,7 +153,8 @@ const UPDATE: &str = "UPDATE subagents SET
          report = iif(?13, ?14, report),
          model = iif(?15, ?16, model),
          context_tokens = iif(?17, ?18, context_tokens),
-         lately = iif(?19, ?20, lately)
+         lately = iif(?19, ?20, lately),
+         report_repeats = iif(?21, ?22, report_repeats)
      WHERE session_id = ?1 AND id = ?2";
 
 fn update(tx: &Connection, was: &Subagent, now: &Subagent) -> Result<(), StoreError> {
@@ -171,6 +179,8 @@ fn update(tx: &Connection, was: &Subagent, now: &Subagent) -> Result<(), StoreEr
         now.context_tokens.map(u64::cast_signed),
         was.lately != now.lately,
         lately_column(now)?,
+        was.report_repeats != now.report_repeats,
+        serde_json::to_string(&now.report_repeats)?,
     ])?;
     Ok(())
 }
@@ -200,6 +210,7 @@ fn subagent_from_row(row: &Row<'_>) -> rusqlite::Result<Subagent> {
         rev: rev_of(row, c.rev)?,
         // Written only by this hub, as JSON. What it can't read is nothing it knows of.
         lately: json_at(row, c.lately)?,
+        report_repeats: json_at(row, c.report_repeats)?.unwrap_or_default(),
     })
 }
 

@@ -5,7 +5,7 @@ use protocol::capability::turns::Goal;
 use protocol::capability::{Capabilities, Claimed};
 use protocol::fixtures::observed;
 use protocol::model::{RunCapabilities, RunId, SessionId, SessionStatus};
-use spec_screens::chats;
+use spec_screens::goal_chats;
 use test_hub::TestHub;
 
 use crate::support::{Phone, a_workspace};
@@ -20,8 +20,9 @@ fn with_history<'a>(
     mut events: Vec<protocol::event::EventBody>,
 ) -> (Phone<'a>, SessionId, Goal) {
     let workspace = a_workspace(hub);
-    let (more, goal) = chats::goal_to_review();
+    let (more, mut goal) = goal_chats::goal_to_review();
     events.extend(more);
+    goal.blocked_at = goal_chats::blocked_at(&events);
     let chat = hub.chat(&workspace.id, SessionStatus::Idle, events);
     let mut claims = Capabilities::default();
     claims.turns.goals = Some(Claimed {});
@@ -51,7 +52,7 @@ fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let (mut phone, chat, mut goal) = open_chat(cx, &hub);
     let asked = hub.asked();
-    let reply = goal.reply.take();
+    let blocked_at = goal.blocked_at.take();
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
     phone.wait("blocked without a known reply", |p| p.has("open-goal") && p.has("resume-goal") && p.has("clear-goal"));
     assert!(!phone.has("review-goal") && !phone.has("goal-card") && !phone.has("goal"));
@@ -59,7 +60,7 @@ fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
     phone.wait("read the goal here", |p| p.has("goal-card") && p.has("open-goal"));
     phone.tap("open-goal");
 
-    goal.reply = reply;
+    goal.blocked_at = blocked_at;
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
     phone.wait("jump and act above the composer", |p| {
         p.has("review-goal") && p.has("clear-goal") && p.has("resume-goal")
@@ -71,7 +72,7 @@ fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
     phone.tap("resume-goal");
     phone.wait("resume", |_| asked.count("session_goal") == 1);
     assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
-    hub.observe(observed::goal(chat.clone(), Some(chats::goal())));
+    hub.observe(observed::goal(chat.clone(), Some(goal_chats::goal())));
     phone.wait("running", |p| p.has("pause-goal") && !p.has("goal-card"));
 }
 
@@ -79,7 +80,7 @@ fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
 fn the_completed_goal_is_still_in_the_transcript_without_a_live_goal(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let (events, _) = chats::met_goal();
+    let (events, _) = goal_chats::met_goal();
     hub.chat(&workspace.id, SessionStatus::Idle, events);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
@@ -92,7 +93,7 @@ fn the_completed_goal_is_still_in_the_transcript_without_a_live_goal(cx: &mut Te
 fn a_past_block_opens_in_place_without_goal_controls(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, chats::resolved_goal());
+    hub.chat(&workspace.id, SessionStatus::Idle, goal_chats::resolved_goal());
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the recorded stop", |p| p.has("call/event/4/0"));

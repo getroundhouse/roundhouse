@@ -278,6 +278,7 @@ fn a_turn_offers_its_complete_reply_for_copy_and_read_aloud() {
             reroutes: Vec::new(),
             only_compacted: false,
             request_failed: false,
+            reply: None,
             result: Some("partial".into()),
         },
     );

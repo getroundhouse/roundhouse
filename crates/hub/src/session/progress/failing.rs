@@ -57,7 +57,7 @@ impl Failing {
 
 /// Only the hub says what one repeats, so a subagent's says nothing, whatever it came with.
 pub(super) fn after(failing: Option<&Failing>, body: &mut EventBody) -> FailingAfter {
-    if let EventBody::RequestFailed { subagent, failure, again } = body {
+    if let EventBody::RequestFailed { subagent, failure, again, .. } = body {
         if subagent.is_some() {
             *again = None;
             return FailingAfter::Keeps;

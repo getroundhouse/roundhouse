@@ -107,7 +107,7 @@ impl Transcript {
         for item in log.items() {
             if item.partials.is_empty()
                 || item.paired.is_some()
-                || item.repeated_by.is_some()
+                || item.said_in.is_some()
                 || !Position::of_place(item.order.position).row().is_some_and(|row| self.list.shows(row))
             {
                 continue;

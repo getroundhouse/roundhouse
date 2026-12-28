@@ -11,7 +11,7 @@ pub(super) struct Index<'a> {
     pub(super) source: Occurrence,
 }
 
-pub(in super::super) fn record(
+pub(in crate::store) fn record(
     db: &Connection,
     id: &SessionId,
     seq: Seq,
@@ -43,8 +43,12 @@ pub(in super::super) fn record(
                 Ok(())
             }
             Evidence::Goal(blocked) => index.settle(blocked, "goal_blocked", Role::Goal),
-            Evidence::Repeat(_) if document.is_some() => Ok(()),
-            Evidence::Repeat(previous) => index.settle(previous, "request_failed", Role::Repeat),
+            Evidence::Repeat(_) | Evidence::Tried(_) if document.is_some() => Ok(()),
+            Evidence::Repeat(previous) => {
+                index.settle(previous, "request_failed", Role::SaidIn)?;
+                index.came_to_nothing_since(previous)
+            }
+            Evidence::Tried(started) => index.settle(started, "own_turn", Role::SaidIn),
             Evidence::Answer(asked, question) => index.answer(asked, question),
             Evidence::Command(id) => index.command(id),
             Evidence::Resolution(approval) => index.resolution(approval),
@@ -117,7 +121,7 @@ pub(in super::super) fn name(role: Role) -> &'static str {
         Role::Request => "request",
         Role::Denial => "denial",
         Role::Goal => "goal",
-        Role::Repeat => "repeat",
+        Role::SaidIn => "said_in",
         Role::Answer => "answer",
         Role::Command => "command",
     }
@@ -137,7 +141,7 @@ pub(in super::super) fn role(value: &str) -> Option<Role> {
         Role::Request,
         Role::Denial,
         Role::Goal,
-        Role::Repeat,
+        Role::SaidIn,
         Role::Answer,
         Role::Command,
     ]

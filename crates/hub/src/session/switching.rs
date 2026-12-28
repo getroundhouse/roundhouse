@@ -146,14 +146,8 @@ impl LiveSession {
             if changed || asked.from == to {
                 return Err(ApiError::new(ErrorCode::Conflict, "the chat has changed since you chose the agent"));
             }
-        } else {
-            let id = self.id.clone();
-            if changed
-                || !chat.turn_failed()
-                || !hub.blocking(move |store| store.can_retry_fresh(&id, asked.reply_seq)).await?
-            {
-                return Err(ApiError::new(ErrorCode::Conflict, "this failed request can no longer be retried"));
-            }
+        } else if changed || chat.retry.is_none() {
+            return Err(ApiError::new(ErrorCode::Conflict, "this failed request can no longer be retried"));
         }
         self.check_boundary(hub, chat.switch_block())
     }

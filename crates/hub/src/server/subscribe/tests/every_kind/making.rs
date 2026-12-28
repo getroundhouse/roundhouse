@@ -145,6 +145,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
                 used_seconds: None,
                 turns: None,
                 reply: None,
+                blocked_at: None,
             };
             read::<hub::SessionGoal>(hub, session, Some(goal), at).await;
         }

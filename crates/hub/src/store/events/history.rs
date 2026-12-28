@@ -16,20 +16,6 @@ use crate::store::{ByColumn as _, Columns, OneValue, Store, StoreError, columns,
 const OUTPUT_BYTES: usize = 4 * 1024;
 
 impl Store {
-    /// Checked under the chat's recording lock. Even a dropped retry consumes the action on the old card.
-    /// The transcript mirrors these events in `moved_on_after` so it can hide Retry before the record arrives.
-    pub(crate) fn can_retry_fresh(&self, id: &SessionId, reply: Seq) -> Result<bool, StoreError> {
-        let allowed = lock(&self.reader).query_row(
-            "SELECT EXISTS(SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2 AND kind = 'turn_ended'
-             AND json_extract(body, '$.request_failed') = 1)
-             AND NOT EXISTS(SELECT 1 FROM events WHERE session_id = ?1 AND seq > ?2
-             AND kind IN ('user_prompt', 'agent_changed', 'compaction_asked'))",
-            params![id.as_str(), seq_column(reply)],
-            |row| row.at(OneValue),
-        )?;
-        Ok(allowed)
-    }
-
     /// The first prompt taken after a switch or a recovery ends the need to seed a new conversation.
     /// An opening alone can leave an empty conversation on disk.
     pub(crate) fn pending_history(&self, id: &SessionId) -> Result<Vec<HistoryItem>, StoreError> {

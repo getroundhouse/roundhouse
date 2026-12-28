@@ -65,6 +65,11 @@ impl SessionLog {
         }).collect()
     }
 
+    /// Across the whole chat, not only what's loaded.
+    pub fn prompted_after(&self, seq: Seq) -> bool {
+        self.outline.newest_prompt().is_some_and(|newest| newest > seq)
+    }
+
     pub fn has_prompts_waiting(&self) -> bool {
         !self.pending.is_empty()
             || self

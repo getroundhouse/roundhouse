@@ -14,7 +14,30 @@ const BY_CALL: &str = "SELECT seq FROM events INDEXED BY approval_by_call
     WHERE session_id=? AND kind='approval_requested'
     AND CASE WHEN json_valid(body) THEN json_extract(body,'$.tool_use_id') END=? AND seq<? LIMIT 2";
 
+/// Each turn the agent started by itself, and each end of one it said nothing in.
+const CAME_TO_NOTHING: &str = "SELECT seq FROM events INDEXED BY events_by_kind
+    WHERE session_id=?1 AND kind IN ('own_turn','turn_ended') AND seq>?2 AND seq<?3 AND subagent IS NULL
+    AND (kind='own_turn' OR json_extract(body,'$.outcome')='success' AND json_extract(body,'$.request_failed') IS NOT 1)
+    ORDER BY seq";
+
 impl Index<'_> {
+    /// Nothing else can come between two failures that are the same, so the card of the later one says these too.
+    pub(super) fn came_to_nothing_since(&self, previous: Seq) -> Result<(), StoreError> {
+        let mut query = self.db.prepare_cached(CAME_TO_NOTHING)?;
+        let mut rows = query.query(params![self.session, seq_column(previous), seq_column(self.source.seq)])?;
+        // A source links one row from each member. The failure before and what started this try have the first two.
+        let mut member = 2;
+        while let Some(row) = rows.next()? {
+            let owner = Occurrence { seq: seq_of(row, OneValue)?, member: 0 };
+            if !self.has(owner, Role::SaidIn)? {
+                let source = Occurrence { member, ..self.source };
+                Index { source, ..*self }.link(Some(owner), Role::SaidIn, None, None)?;
+                member += 1;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn settle(&self, seq: Seq, kind: &str, role: Role) -> Result<(), StoreError> {
         let owner = Occurrence { seq, member: 0 };
         if seq < self.source.seq

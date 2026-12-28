@@ -108,7 +108,7 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
     shared.rpc.ask("thread/settings/update", super::turn::settings_for(&thread, &next)).await?;
     shared.state.lock().settings = next;
     if let Some(mode) = settings.mode {
-        shared.run.event(EventBody::AgentMode { mode }, None).await;
+        shared.run.event(EventBody::AgentMode { mode, from: None }, None).await;
     }
     Ok(())
 }

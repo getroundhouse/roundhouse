@@ -73,3 +73,5 @@ pub(crate) const BEFORE_LOCAL_STORAGE: usize = 152;
 pub(crate) const BEFORE_TRANSCRIPT: usize = 154;
 
 pub(crate) const BEFORE_RECORDED_COMMANDS: usize = 160;
+
+pub(crate) const BEFORE_EARLIER_FACTS: usize = 161;

@@ -1,5 +1,5 @@
 use protocol::capability::settings::Settings;
-use protocol::event::{AgentTask, TurnOutcome};
+use protocol::event::{AgentTask, EventBody, TurnOutcome};
 use protocol::model::{AgentKind, AgentSessionId, Interaction, RunId, Seq, SessionId, SessionStatus};
 use rusqlite::{Transaction, params};
 
@@ -70,8 +70,8 @@ pub struct AgentChange {
 }
 
 impl AgentChange {
-    pub(crate) fn event(&self) -> protocol::event::EventBody {
-        protocol::event::EventBody::AgentChanged {
+    pub(crate) fn event(&self) -> EventBody {
+        EventBody::AgentChanged {
             from: self.from,
             to: self.to,
             from_name: self.from_name.clone(),
@@ -119,7 +119,7 @@ pub(super) fn change_session(
     seq: Seq,
     ts_ms: i64,
     change: SessionChange,
-    body: &protocol::event::EventBody,
+    body: &EventBody,
 ) -> Result<(), StoreError> {
     let id = session_id.as_str();
     tx.execute("UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?", params![seq_column(seq), ts_ms, id])?;
@@ -138,7 +138,7 @@ pub(super) fn change_session(
         Some(Interaction::Unknown) | None => {}
     }
     if let Some(settings) = change.settings {
-        let configuring = matches!(body, protocol::event::EventBody::AgentMode { .. });
+        let configuring = matches!(body, EventBody::AgentMode { .. });
         super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref(), configuring)?;
     }
     if let Some(held) = change.queue_held {
@@ -150,6 +150,11 @@ pub(super) fn change_session(
             params![run.get().cast_signed(), through.cast_signed(), id],
         )?;
     }
+    // Even one the agent drops, so pressing Retry uses it up.
+    if matches!(body, EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. })
+    {
+        tx.execute("UPDATE chats SET retry_seq = NULL WHERE id = ? AND retry_seq IS NOT NULL", [id])?;
+    }
     let Some(StatusChange { status, turn, background_tasks }) = change.status else { return Ok(()) };
     if let Some(tasks) = background_tasks {
         tx.execute("UPDATE chats SET background_tasks = ? WHERE id = ?", params![serde_json::to_string(&tasks)?, id])?;
@@ -157,12 +162,20 @@ pub(super) fn change_session(
     let status = text_of(&status);
     match turn {
         TurnEdge::Starts => {
-            tx.execute("UPDATE chats SET status = ?, turn_started_at_ms = ? WHERE id = ?", params![status, ts_ms, id])?
+            let start = "UPDATE chats SET status = ?, turn_started_at_ms = ?, retry_seq = NULL WHERE id = ?";
+            tx.execute(start, params![status, ts_ms, id])?
         }
-        TurnEdge::Ends(outcome) => tx.execute(
-            "UPDATE chats SET status = ?, reply_seq = ?, reply_outcome = ? WHERE id = ?",
-            params![status, seq_column(seq), outcome.as_ref().map(text_of), id],
-        )?,
+        TurnEdge::Ends(outcome) => {
+            let on_request =
+                matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Error, request_failed: true, .. });
+            tx.execute(
+                "UPDATE chats SET status = ?1, reply_seq = ?2, reply_outcome = ?3, retry_seq = CASE WHEN ?4 THEN
+                     (SELECT max(seq) FROM events WHERE session_id = ?5 AND kind = 'request_failed'
+                      AND subagent IS NULL AND seq > chats.reply_seq) END
+                 WHERE id = ?5",
+                params![status, seq_column(seq), outcome.as_ref().map(text_of), on_request, id],
+            )?
+        }
         TurnEdge::Neither => tx.execute("UPDATE chats SET status = ? WHERE id = ?", params![status, id])?,
     };
     Ok(())

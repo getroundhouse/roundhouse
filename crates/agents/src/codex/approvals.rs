@@ -148,12 +148,12 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
             };
             let text = format!("Implement the approved plan in {file}.");
             shared.state.lock().settings.mode = super::claims::full_access();
-            shared.run.event(EventBody::AgentMode { mode: super::claims::full_access() }, None).await;
+            shared.run.event(EventBody::AgentMode { mode: super::claims::full_access(), from: None }, None).await;
             control::turn(shared, vec![json!({"type":"text","text":text,"text_elements":[]})]).await
         }
         (NativeRequest::Plan, Decision::KeepPlanning { words }) => {
             shared.state.lock().settings.mode = super::claims::plan();
-            shared.run.event(EventBody::AgentMode { mode: super::claims::plan() }, None).await;
+            shared.run.event(EventBody::AgentMode { mode: super::claims::plan(), from: None }, None).await;
             control::turn(shared, vec![json!({"type":"text","text":words.as_deref().unwrap_or("Keep planning; the plan is not approved."),"text_elements":[]})]).await
         }
         (NativeRequest::Command { id, .. } | NativeRequest::File(id), Decision::Allow { remember }) => {

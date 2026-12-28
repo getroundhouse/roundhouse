@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 use look::{ButtonKind, ControlSize, IconSize, Reach, Space, Type, Typeset as _};
 use protocol::capability::turns::GoalStatus;
-use protocol::model::MessageId;
+use protocol::model;
 
 use super::heading::{Controls, detail};
 use super::{Action, Bar, Indicator, Usage};
@@ -26,16 +26,16 @@ enum Place {
 }
 
 impl Bar {
-    pub fn blocked_card(&self, placed: Option<&MessageId>) -> Option<(&MessageId, Blocked)> {
+    pub fn blocked_card(&self, placed: Option<model::Place>) -> Option<(model::Place, Blocked)> {
         if !self.offered || self.unsupported.is_some() || self.held.get() {
             return None;
         }
-        let reply = self.goal.as_ref()?.reply.as_ref()?;
+        let at = self.goal.as_ref()?.blocked_at?;
         // /goal reveals an existing card in the transcript. Otherwise keep the open card above the composer.
-        if self.open && placed != Some(reply) {
+        if self.open && placed != Some(at) {
             return None;
         }
-        Some((reply, self.blocked()?))
+        Some((at, self.blocked()?))
     }
 
     pub(super) fn blocked(&self) -> Option<Blocked> {

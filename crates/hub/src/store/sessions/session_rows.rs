@@ -1,7 +1,7 @@
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::{
-    AccountId, AccountSource, AgentKind, ClientRequestId, Draft, Follow, Interaction, QueuedPrompt, Session, SessionId,
-    SessionStatus, Title, WorkspaceId,
+    AccountId, AccountSource, AgentKind, ClientRequestId, Draft, Follow, Interaction, QueuedPrompt, Seq, Session,
+    SessionId, SessionStatus, Title, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
@@ -18,6 +18,7 @@ columns! {
         id, workspace_id, status, last_seq, created_at_ms, updated_at_ms, title, closed_at_ms, reply_seq, read_seq,
         background_tasks, title_source, queued, queue_held, turn_started_at_ms, user_active_at_ms, draft,
         decision_draft, untaken, open_approvals, reply_outcome, conversation, started_by, composer,
+        retry_seq,
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
@@ -75,6 +76,7 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
             title: row.at::<Option<String>>(c.title)?.map(Title::stored),
             closed_at_ms: row.at(c.closed_at_ms)?,
             reply_seq: seq_of(row, c.reply_seq)?,
+            retry: row.at::<Option<i64>>(c.retry_seq)?.map(|seq| Seq::new(seq.cast_unsigned())),
             // An outcome this build doesn't know is `Unknown`, as any is.
             reply_outcome: maybe_text_at(row, c.reply_outcome)?,
             read_seq: seq_of(row, c.read_seq)?,
@@ -130,6 +132,7 @@ fn with_session_values<R>(
         title: &session.title.as_deref(),
         closed_at_ms: &session.closed_at_ms,
         reply_seq: &seq_column(session.reply_seq),
+        retry_seq: &session.retry.map(seq_column),
         read_seq: &seq_column(session.read_seq),
         background_tasks: &serde_json::to_string(&session.background_tasks)?,
         title_source: &text_of(&session.title_source),

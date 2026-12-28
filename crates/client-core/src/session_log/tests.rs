@@ -163,6 +163,7 @@ fn changes_gather_into_one_range_until_a_view_looks() {
             reroutes: Vec::new(),
             only_compacted: false,
             request_failed: false,
+            reply: None,
         },
     ));
 

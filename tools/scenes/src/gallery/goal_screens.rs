@@ -2,7 +2,7 @@ use look::Region;
 use protocol::fixtures::observed;
 use protocol::model::SessionStatus;
 use protocol::prompt::Prompt;
-use spec_screens::chats;
+use spec_screens::{chats, goal_chats};
 use test_hub::TestHub;
 
 use super::frame::{Frame, Part};
@@ -55,33 +55,33 @@ fn draft() -> TestHub {
 }
 
 fn active() -> TestHub {
-    with_goal(streaming(), chats::goal())
+    with_goal(streaming(), goal_chats::goal())
 }
 
 fn blocked() -> TestHub {
-    let (events, goal) = chats::blocked_goal();
+    let (events, goal) = goal_chats::blocked_goal();
     with_goal(chat_world(SessionStatus::Idle, events), goal)
 }
 
 fn before_reply() -> TestHub {
-    let (_, mut goal) = chats::blocked_goal();
-    goal.reply = None;
+    let (_, mut goal) = goal_chats::blocked_goal();
+    goal.blocked_at = None;
     with_goal(streaming(), goal)
 }
 
 fn review() -> TestHub {
-    let (events, goal) = chats::goal_to_review();
+    let (events, goal) = goal_chats::goal_to_review();
     with_goal(chat_world(SessionStatus::Idle, events), goal)
 }
 
 fn history() -> TestHub {
-    let hub = chat_world(SessionStatus::Idle, chats::resolved_goal());
+    let hub = chat_world(SessionStatus::Idle, goal_chats::resolved_goal());
     chat_servers::on_codex(&hub);
     hub
 }
 
 fn met() -> TestHub {
-    let (events, goal) = chats::met_goal();
+    let (events, goal) = goal_chats::met_goal();
     with_goal(chat_world(SessionStatus::Idle, events), goal)
 }
 
@@ -95,7 +95,7 @@ fn with_goal(hub: TestHub, goal: protocol::capability::turns::Goal) -> TestHub {
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn with_queue() -> TestHub {
-    let hub = with_goal(queued(), chats::goal());
+    let hub = with_goal(queued(), goal_chats::goal());
     let chat = hub.last_session_id().unwrap();
     hub.update_session(&chat, |s| {
         s.queued.truncate(2);
@@ -124,7 +124,7 @@ fn both() -> TestHub {
 }
 
 fn long() -> TestHub {
-    let mut goal = chats::goal();
+    let mut goal = goal_chats::goal();
     goal.objective.push_str(
         "\nCheck with a branch name as long as the entire sidebar and with one short enough to fit beside the status.",
     );

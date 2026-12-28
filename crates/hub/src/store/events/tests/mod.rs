@@ -1,3 +1,4 @@
+pub(in crate::store) mod earlier;
 mod history;
 mod links;
 mod output;

@@ -5,10 +5,10 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{AnyElement, App, Div, ElementId, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div};
 use look::{IconSizing as _, Lined as _, Typeset as _};
-use protocol::event::{FailureKind, RequestFailure};
+use protocol::event::{FailureKind, RequestFailure, Started, Try};
 use protocol::model::Seq;
 
-use super::around::{Around, Started, Tries, Try};
+use super::around::{Around, Tries};
 use super::line::{self, CallLine, call_line};
 use super::{Shared, from_blocks, own_turn, row};
 use crate::find::{FindLook, Part};
@@ -27,7 +27,7 @@ pub(super) fn card(
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let tries = around.failures.card();
+    let tries = around.tries.as_ref();
     let resets = failure.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx));
     let head = look::card_heading(title(failure.kind)).mark(IconName::CircleX);
     let head = match tries.and_then(|tries| count(tries.times)) {
@@ -122,12 +122,13 @@ fn lines(
 fn lines_of(one: &Try, names: &ToolServerNames, next_id: &mut impl FnMut() -> ElementId, cx: &App) -> Vec<CallLine> {
     let at = look::day_and_time(one.at_ms, cx);
     let (icon, title) = match &one.started {
-        Started::Tasks(ended) => {
+        Started::Tasks { ended } => {
             return ended.iter().map(|ended| own_turn::line(ended, names, at.as_deref(), next_id())).collect();
         }
         Started::Prompt => (IconName::MessageSquare, "Your prompt"),
         Started::Partway => (IconName::Activity, "Partway through the turn"),
         Started::ByItself => (IconName::CornerDownRight, "Picked up by itself"),
+        Started::Unknown => return Vec::new(),
     };
     let line = call_line(next_id(), icon, title).opens(false);
     let Some(at) = at else { return vec![line.accessibility_label(title)] };

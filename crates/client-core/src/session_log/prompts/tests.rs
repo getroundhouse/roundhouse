@@ -56,6 +56,7 @@ fn only_what_the_log_says_about_the_prompt_settles_it() {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     };
     let exited =
         EventBody::AgentExited { reason: ExitReason::Unexpected, code: None, signal: None, stderr_tail: vec![] };
@@ -104,6 +105,7 @@ fn turn_ended() -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 

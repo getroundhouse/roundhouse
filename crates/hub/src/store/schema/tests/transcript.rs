@@ -112,7 +112,7 @@ fn an_upgrade_does_not_hide_a_main_chat_failure_for_a_subagents_retry() {
     let main = Document { chat: "s".into(), child: None };
     let page = store.subscription_batch(&main, Window::LATEST, Seq::default(), None).unwrap();
     assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].repeated_by, None);
+    assert_eq!(page.items[0].said_in, None);
 }
 
 #[test]
@@ -121,8 +121,8 @@ fn an_upgrade_filters_the_same_events_as_live_recording_before_taking_the_window
         events::user_prompt("still visible"),
         EventBody::PromptDropped { prompt: Seq::FIRST },
         events::taken(Seq::FIRST),
+        EventBody::AgentMode { mode: fixtures::plan_mode(), from: None },
         fixtures::turn_init(Some(fixtures::plan_mode())),
-        fixtures::turn_init(None),
         EventBody::AgentState { state: AgentRunState::Idle },
         EventBody::AgentLimits { limits: Vec::new() },
         EventBody::AgentOther { kind: "progress".into(), subagent: None },

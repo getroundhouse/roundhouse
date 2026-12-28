@@ -2,7 +2,7 @@ use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision};
 use crate::event::{
     Again, CompactionOutcome, ContentBlock, ExitReason, ModelReroute, NoticeLevel, RequestFailure, TaskChange,
-    TaskOutcome, TokenUsage, TurnOutcome,
+    TaskOutcome, TokenUsage, Try, TurnOutcome,
 };
 use crate::model::{ApprovalId, ClientMessageId, MessageId, ModelName, Seq, SubagentId, TaskId, ToolUseId};
 use crate::prompt::{Prompt, PromptFrom};
@@ -214,6 +214,8 @@ pub enum Body {
         request_failed: bool,
         #[n(12)]
         result: Option<String>,
+        #[n(13)]
+        reply: Option<MessageId>,
     },
     #[n(26)]
     RequestFailed {
@@ -221,6 +223,9 @@ pub enum Body {
         failure: RequestFailure,
         #[n(2)]
         again: Option<Again>,
+        #[n(3)]
+        #[cbor(default)]
+        tries: Vec<Try>,
     },
     #[n(27)]
     ApprovalRequested {
@@ -266,6 +271,8 @@ pub enum Body {
     AgentMode {
         #[n(1)]
         mode: ApprovalMode,
+        #[n(2)]
+        from: Option<ApprovalMode>,
     },
     #[n(33)]
     AgentCompacting {

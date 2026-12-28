@@ -6,7 +6,7 @@ pub use command::{CommandEnd, Printed};
 pub use compaction::{CompactedBy, CompactionOutcome};
 pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
-pub use failure::{Again, FailureKind, RequestFailure};
+pub use failure::{Again, FailureKind, RequestFailure, Started, Try};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
 pub use recorded::{AgentRunState, EventBody, NoticeLevel, SessionEvent};
 pub use reroute::ModelReroute;

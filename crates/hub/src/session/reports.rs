@@ -3,8 +3,9 @@ use std::sync::Arc;
 use protocol::capability::Report;
 use protocol::capability::output::Rerouted;
 use protocol::capability::setup::ToolServerState;
+use protocol::capability::turns::{Goal, GoalStatus};
 use protocol::event::{EventBody, ModelReroute};
-use protocol::model::RunId;
+use protocol::model::{Place, RunId};
 use tracing::{debug, error};
 
 use super::record::Admitted;
@@ -44,7 +45,7 @@ impl LiveSession {
                 self.agent_said::<SessionContext>(run, context).await;
                 self.tell_cache_worth_telling().await;
             }
-            Report::Goal { goal } => self.agent_said::<SessionGoal>(run, goal).await,
+            Report::Goal { goal } => self.take_goal(run, goal).await,
             Report::Todos(todos) => self.agent_said::<SessionTodos>(run, todos).await,
             Report::ToolServers { servers } => {
                 self.take_servers(run, servers).await;
@@ -92,6 +93,28 @@ impl LiveSession {
             | Report::Credits(_)
             | Report::Outside { .. }
             | Report::Unknown => self.kept_nowhere(&report),
+        }
+    }
+
+    async fn take_goal(&self, run: RunId, mut said: Option<Goal>) {
+        if let Some(goal) = &mut said {
+            goal.blocked_at = self.blocked_at(goal).await;
+        }
+        self.agent_said::<SessionGoal>(run, said).await;
+    }
+
+    /// The agent names the reply it stopped at once it has said it's blocked, so the chat has that already.
+    async fn blocked_at(&self, goal: &Goal) -> Option<Place> {
+        if goal.status != GoalStatus::Blocked || goal.reply.is_none() {
+            return None;
+        }
+        let (id, target) = (self.id.clone(), goal.target());
+        match self.hub().ok()?.blocking(move |store| store.blocked_goal(&id, &target)).await {
+            Ok(event) => event.map(|event| event.place),
+            Err(e) => {
+                error!(name: "session.goal_unplaced", session_id = %self.id, error = %e, "Couldn't find where a goal was blocked");
+                None
+            }
         }
     }
 

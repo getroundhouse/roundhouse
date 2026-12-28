@@ -283,7 +283,7 @@ mod tests {
         for _ in 0..taken {
             record(run, EventBody::PromptTaken { prompt: Seq::new(2) });
         }
-        record(run, EventBody::AgentMode { mode: protocol::fixtures::plan_mode() });
+        record(run, EventBody::AgentMode { mode: protocol::fixtures::plan_mode(), from: None });
         let claims = if claims_modes { crate::codex::description().capabilities } else { Capabilities::default() };
         Trial { log, claims: vec![(RunId::new(1), claims)], ..Trial::default() }
     }

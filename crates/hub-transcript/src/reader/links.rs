@@ -25,17 +25,7 @@ pub fn apply(item: &mut Item, links: &[Link<'_>]) {
         match link.role {
             Role::Answer => answer(item, link),
             Role::Command => command::apply(item, link),
-            Role::Repeat => {
-                if let (
-                    Body::RequestFailed { failure, .. },
-                    EventBody::RequestFailed { again: Some(again), failure: next, .. },
-                ) = (&item.body, link.event)
-                    && again.previous == item.order.id.seq
-                    && failure == next
-                {
-                    item.repeated_by = Some(link.source.seq);
-                }
-            }
+            Role::SaidIn => said_in(item, link),
             Role::Goal => {
                 if let (Body::GoalBlocked { resolution, .. }, EventBody::GoalResolved { blocked, resolution: resolved }) =
                     (&mut item.body, link.event)
@@ -72,6 +62,19 @@ pub fn apply(item: &mut Item, links: &[Link<'_>]) {
         && let EventBody::SubagentEnded { report, .. } = link.event
     {
         latest.report.clone_from(report);
+    }
+}
+
+fn said_in(item: &mut Item, link: &Link<'_>) {
+    let EventBody::RequestFailed { again, failure: next, .. } = link.event else { return };
+    let seq = item.order.id.seq;
+    let said = if let Body::RequestFailed { failure, .. } = &item.body {
+        again.is_some_and(|again| again.previous == seq) && failure == next
+    } else {
+        matches!(item.body, Body::OwnTurn(_) | Body::TurnEnded { .. })
+    };
+    if said {
+        item.said_in = Some(link.source.seq);
     }
 }
 

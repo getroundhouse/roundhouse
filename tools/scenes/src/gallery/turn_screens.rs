@@ -205,5 +205,6 @@ fn ended(outcome: TurnOutcome, errors: Vec<String>, took_ms: u64) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }

@@ -3,21 +3,20 @@ use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
-use protocol::capability::turns::{Goal, GoalAction, GoalResolution, GoalStatus};
 use protocol::event::{About, AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::fixtures::events::{
     command, first_turn, in_background, mcp, mcp_said, monitor, printed, read, read_back, replied, said, text, thought,
-    turn_ending_with, user_prompt,
+    user_prompt,
 };
 use protocol::fixtures::{self, ApprovalRequest, approval_request};
-use protocol::model::{MessageId, Seq};
+use protocol::model::MessageId;
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use serde_json::json;
 
-const ASK: &str = "The sidebar should show each workspace's PR state. Where would that come from?";
+pub(crate) const ASK: &str = "The sidebar should show each workspace's PR state. Where would that come from?";
 
-const REPLY: &str = "The sidebar only knows what's in `Workspace`, so the PR state has to reach it through the feed.\n\n\
+pub(crate) const REPLY: &str = "The sidebar only knows what's in `Workspace`, so the PR state has to reach it through the feed.\n\n\
      **Two ways to get it there:**\n\n\
      1. The hub asks GitHub for each workspace's branch, and puts the answer on `Workspace`. Every client gets it from \
      the feed, and GitHub is asked once.\n\
@@ -100,7 +99,7 @@ pub fn answered(prompt: &str, reply: &str) -> Vec<EventBody> {
     first_turn(user_prompt(prompt), [text("msg-1", reply), replied(reply, 9, 0.04)])
 }
 
-const ATTACHED_REPLY: &str = "The badge comes after the name in the row, but the name isn't allowed to shrink, so at \
+pub(crate) const ATTACHED_REPLY: &str = "The badge comes after the name in the row, but the name isn't allowed to shrink, so at \
      this width the badge is pushed over it rather than the name being cut short. Letting the name shrink and end in \
      an ellipsis, with the badge kept at its own width, fixes it.";
 
@@ -214,6 +213,7 @@ pub fn stopped() -> Vec<EventBody> {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     });
     events
 }
@@ -348,52 +348,4 @@ pub fn steps_done() -> TodoList {
         ],
         note: None,
     }
-}
-
-pub fn goal() -> Goal {
-    Goal {
-        created_at: Some(17),
-        objective: "Show PR status at both sidebar widths without covering the branch name.".into(),
-        status: GoalStatus::Active,
-        used_tokens: 8420,
-        budget_tokens: Some(20000),
-        used_seconds: Some(372),
-        turns: None,
-        reply: None,
-    }
-}
-
-pub fn blocked_goal() -> (Vec<EventBody>, Goal) {
-    let reply = "The badge fits in the wide sidebar. At the narrowest width, should I shorten the branch name or hide the badge?";
-    let goal = Goal { status: GoalStatus::Blocked, reply: Some("msg-1".into()), budget_tokens: None, ..goal() };
-    let block = EventBody::GoalBlocked { goal: Box::new(goal.clone()), resolution: None };
-    let events =
-        first_turn(user_prompt("Check both sidebar widths."), [text("msg-1", reply), block, replied(reply, 9, 0.04)]);
-    (events, goal)
-}
-
-pub fn met_goal() -> (Vec<EventBody>, Goal) {
-    let reply = "The PR badge stays visible at both widths. Long branch names now end in an ellipsis before the badge.";
-    let goal = Goal { status: GoalStatus::Met, budget_tokens: None, ..goal() };
-    let events = first_turn(
-        user_prompt("Check both sidebar widths."),
-        [text("msg-1", reply), EventBody::GoalMet((&goal).into()), replied(reply, 9, 0.04)],
-    );
-    (events, goal)
-}
-
-/// The reply that needs attention is above the latest exchange.
-pub fn goal_to_review() -> (Vec<EventBody>, Goal) {
-    let (mut events, goal) = blocked_goal();
-    for (id, prompt, reply) in [("why", "Why do they overlap?", ATTACHED_REPLY), ("feed", ASK, REPLY)] {
-        turn_ending_with(&mut events, user_prompt(prompt), [text(id, reply)], replied(reply, 21, 0.08));
-    }
-    (events, goal)
-}
-
-pub fn resolved_goal() -> Vec<EventBody> {
-    let (mut events, _) = blocked_goal();
-    let resolution = GoalResolution { action: GoalAction::Cleared, wait_ms: Some(120_000) };
-    events.push(EventBody::GoalResolved { blocked: Seq::new(4), resolution });
-    events
 }

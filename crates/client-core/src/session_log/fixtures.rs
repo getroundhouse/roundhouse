@@ -143,7 +143,7 @@ impl SessionLog {
         {
             (asked, Role::Answer)
         } else if let Body::RequestFailed { again: Some(again), .. } = item.body {
-            (again.previous, Role::Repeat)
+            (again.previous, Role::SaidIn)
         } else {
             return;
         };

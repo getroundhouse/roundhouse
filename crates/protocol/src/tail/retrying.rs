@@ -39,7 +39,7 @@ fn failed(call: Option<&str>) -> EventBody {
         kind: FailureKind::Unknown,
         resets_at_ms: None,
     };
-    EventBody::RequestFailed { subagent: call.map(Into::into), failure, again: None }
+    EventBody::RequestFailed { subagent: call.map(Into::into), failure, again: None, tries: Vec::new() }
 }
 
 fn exited() -> EventBody {

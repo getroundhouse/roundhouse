@@ -126,6 +126,7 @@ impl Hub {
                 updated_at_ms: now,
                 title: None,
                 title_source: TitleSource::FirstLine,
+                retry: None,
                 closed_at_ms: None,
                 reply_seq: Seq::default(),
                 read_seq: Seq::default(),

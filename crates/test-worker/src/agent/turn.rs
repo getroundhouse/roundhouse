@@ -315,6 +315,7 @@ impl AgentTurn {
             reroutes: Vec::new(),
             only_compacted: false,
             request_failed: false,
+            reply: None,
         });
     }
 

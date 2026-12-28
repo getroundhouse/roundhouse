@@ -52,6 +52,7 @@ pub fn session(id: &str) -> Session {
         agent_opened: None,
         rev: Rev::default(),
         title_source: TitleSource::default(),
+        retry: None,
     }
 }
 
@@ -203,6 +204,7 @@ pub fn turn_ended(outcome: TurnOutcome) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 
@@ -214,7 +216,7 @@ pub fn started_claiming(claims: Capabilities) -> EventBody {
 pub fn request_failed(message: &str, subagent: Option<&str>) -> EventBody {
     let failure =
         RequestFailure { http_status: None, message: message.into(), kind: FailureKind::Limit, resets_at_ms: None };
-    EventBody::RequestFailed { subagent: subagent.map(Into::into), failure, again: None }
+    EventBody::RequestFailed { subagent: subagent.map(Into::into), failure, again: None, tries: Vec::new() }
 }
 
 pub fn subagent_started(call: &str, in_background: bool) -> EventBody {
@@ -247,6 +249,7 @@ pub fn subagent(call: &str) -> Subagent {
         lately: None,
         report: None,
         rev: Rev::default(),
+        report_repeats: Vec::new(),
     }
 }
 

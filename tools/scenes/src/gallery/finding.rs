@@ -91,6 +91,7 @@ fn what_went_wrong() -> Vec<EventBody> {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     };
     let stopped = EventBody::AgentExited {
         reason: ExitReason::Unexpected,
@@ -109,5 +110,10 @@ fn what_went_wrong() -> Vec<EventBody> {
         kind: FailureKind::Limit,
         resets_at_ms: None,
     };
-    vec![notice, EventBody::RequestFailed { subagent: None, failure: limit, again: None }, failed, stopped]
+    vec![
+        notice,
+        EventBody::RequestFailed { subagent: None, failure: limit, again: None, tries: Vec::new() },
+        failed,
+        stopped,
+    ]
 }

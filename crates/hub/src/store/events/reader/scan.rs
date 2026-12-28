@@ -166,13 +166,13 @@ mod tests {
         append(&store, &repeat(first, 2, Some("child")));
         let window = around(first);
         let before = store.subscription_batch(&doc(), window, Seq::default(), None).unwrap();
-        assert_eq!(before.items[0].repeated_by, None);
+        assert_eq!(before.items[0].said_in, None);
 
         let second = append(&store, &repeat(first, 2, None));
         let patch = store.subscription_batch(&doc(), window, before.through, Some(&before.visible)).unwrap();
         assert!(!patch.reset && patch.complete);
         assert_eq!(patch.visible, before.visible);
-        assert_eq!(patch.items[0].repeated_by, Some(second));
+        assert_eq!(patch.items[0].said_in, Some(second));
 
         let third = append(&store, &repeat(second, 3, None));
         let check = || {
@@ -181,7 +181,7 @@ mod tests {
                 let page = store.reader_page(&doc(), after, PageLimit { items: NonZeroU32::MIN, ..ALL }).unwrap();
                 assert_eq!(page.items.len(), 1);
                 assert_eq!(page.items[0].order.id.seq, seq);
-                assert_eq!(page.items[0].repeated_by, next);
+                assert_eq!(page.items[0].said_in, next);
                 assert_eq!(page.complete, seq == third);
                 after = Some(page.items[0].order);
             }

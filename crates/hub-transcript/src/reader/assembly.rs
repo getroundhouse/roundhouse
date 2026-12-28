@@ -44,14 +44,13 @@ pub fn member_count(event: &EventBody) -> usize {
 }
 
 /// Skip events whose contributions arrive through links, prompt delivery or diagnostics.
-/// Mode changes need the initial mode, and Retry checks for compaction requests.
 pub fn context_only(body: &EventBody) -> bool {
     use EventBody as E;
     matches!(
         body,
         E::PromptTaken { .. }
             | E::PromptDropped { .. }
-            | E::AgentInit { mode: None, .. }
+            | E::AgentInit { .. }
             | E::AgentState { .. }
             | E::AgentTasks { .. }
             | E::AgentLimits { .. }

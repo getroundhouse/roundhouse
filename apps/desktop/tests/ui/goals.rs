@@ -5,7 +5,7 @@ use protocol::capability::turns::GoalStatus;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::fixtures::observed;
 use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
-use spec_screens::chats;
+use spec_screens::{chats, goal_chats};
 use test_hub::TestHub;
 
 use crate::support::{one_chat, open_on_the_chat};
@@ -61,7 +61,7 @@ fn the_goal_and_steps_open_independently_and_the_agent_reports_the_result(cx: &m
     let (hub, chat) = codex();
     let asked = hub.asked();
     let show = |status| {
-        let mut goal = chats::goal();
+        let mut goal = goal_chats::goal();
         goal.status = status;
         hub.observe(observed::goal(chat.clone(), Some(goal)));
     };
@@ -104,7 +104,7 @@ fn the_current_run_can_lack_goals_even_if_its_agent_usually_has_them(cx: &mut Te
 fn a_higher_budget_allows_resume_only_once_the_agent_has_reported_it(cx: &mut TestAppContext) {
     let (hub, chat) = codex();
     let asked = hub.asked();
-    let mut goal = chats::goal();
+    let mut goal = goal_chats::goal();
     goal.status = GoalStatus::OverBudget;
     goal.used_tokens = 20_125;
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
@@ -191,8 +191,9 @@ fn editing_a_prompt_into_a_goal_leaves_the_queue_editor_open(cx: &mut TestAppCon
 fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(cx: &mut TestAppContext) {
     use gpui_kit::{ScrollDelta, point, px};
     use protocol::fixtures::events::text;
-    let (mut events, mut goal) = chats::blocked_goal();
+    let (mut events, mut goal) = goal_chats::blocked_goal();
     events.insert(events.len() - 3, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
+    goal.blocked_at = goal_chats::blocked_at(&events);
     let (hub, chat) = codex_with(events);
     let asked = hub.asked();
     let show = |goal: &protocol::capability::turns::Goal| hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
@@ -221,7 +222,7 @@ fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(c
     let blocked = protocol::model::Seq::new(5);
     hub.following().send_after(&mut last, protocol::event::EventBody::GoalResolved { blocked, resolution });
     goal.status = GoalStatus::Active;
-    goal.reply = None;
+    goal.blocked_at = None;
     show(&goal);
     ui.wait("the running goal and the earlier stop", |ui| {
         ui.visible("pause-goal") && !ui.has("goal-card") && ui.visible("call/event/5/0")
@@ -237,7 +238,7 @@ fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(c
 fn a_completed_goal_stays_in_the_transcript_as_the_next_one_starts_and_finishes(cx: &mut TestAppContext) {
     use protocol::event::EventBody;
     use protocol::fixtures::events::{replied, text};
-    let (events, mut goal) = chats::met_goal();
+    let (events, mut goal) = goal_chats::met_goal();
     let (hub, chat) = codex_with(events);
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
     let asked = hub.asked();
@@ -273,12 +274,13 @@ fn a_completed_goal_stays_in_the_transcript_as_the_next_one_starts_and_finishes(
 }
 
 #[gpui_kit::test]
-fn slash_goal_opens_the_card_here_when_the_reply_is_unavailable(cx: &mut TestAppContext) {
-    let (_, goal) = chats::blocked_goal();
+fn slash_goal_opens_the_card_here_until_the_chat_has_a_place_for_it(cx: &mut TestAppContext) {
+    let (_, mut goal) = goal_chats::blocked_goal();
+    goal.blocked_at = None;
     let (hub, chat) = codex_with(Vec::new());
     hub.observe(observed::goal(chat.clone(), Some(goal)));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("the reply hasn't loaded", |ui| ui.on("open-goal"));
+    ui.wait("the goal is blocked", |ui| ui.on("open-goal"));
     ui.input("/goal");
     ui.press("enter");
     ui.wait("the card above the composer", |ui| ui.visible("goal-card") && ui.on("open-goal"));
@@ -287,7 +289,7 @@ fn slash_goal_opens_the_card_here_when_the_reply_is_unavailable(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn slash_goal_finds_a_blocked_goal_above_the_latest_exchange(cx: &mut TestAppContext) {
-    let (events, goal) = chats::goal_to_review();
+    let (events, goal) = goal_chats::goal_to_review();
     let (hub, chat) = codex_with(events);
     let asked = hub.asked();
     hub.observe(observed::goal(chat.clone(), Some(goal)));
@@ -306,7 +308,7 @@ fn slash_goal_finds_a_blocked_goal_above_the_latest_exchange(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn finding_the_old_goal_opens_its_line_after_the_chat_is_reopened(cx: &mut TestAppContext) {
-    let (hub, chat) = codex_with(chats::resolved_goal());
+    let (hub, chat) = codex_with(goal_chats::resolved_goal());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the earlier stop", |ui| ui.visible("call/event/4/0"));
     assert!(!ui.has("goal-blocked/event/4/0") && !ui.has("resume-goal") && !ui.has("clear-goal"));
@@ -319,7 +321,7 @@ fn finding_the_old_goal_opens_its_line_after_the_chat_is_reopened(cx: &mut TestA
 #[gpui_kit::test]
 fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut TestAppContext) {
     for action in ["resume", "clear"] {
-        let (events, goal) = chats::goal_to_review();
+        let (events, goal) = goal_chats::goal_to_review();
         let (hub, chat) = codex_with(events);
         let asked = hub.asked();
         hub.observe(observed::goal(chat.clone(), Some(goal)));
@@ -331,7 +333,7 @@ fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut T
         ui.wait("change the goal", |_| asked.count("session_goal") == 1);
         assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], action);
         assert!(ui.visible("review-goal") && !ui.visible("goal-card"));
-        let resumed = (action == "resume").then(chats::goal);
+        let resumed = (action == "resume").then(goal_chats::goal);
         hub.observe(observed::goal(chat, resumed));
         ui.wait("the compact row goes away", |ui| !ui.has("review-goal") && !ui.has("resume-goal"));
         assert_eq!(ui.has("pause-goal"), action == "resume");
@@ -344,9 +346,9 @@ fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut T
 #[gpui_kit::test]
 fn a_reply_cannot_move_the_controls_during_a_press_or_while_reading_the_goal(cx: &mut TestAppContext) {
     use gpui_kit::{MouseButton, MouseDownEvent, MouseUpEvent};
-    let (events, mut goal) = chats::goal_to_review();
+    let (events, mut goal) = goal_chats::goal_to_review();
     let (hub, chat) = codex_with(events);
-    let reply = goal.reply.take();
+    let blocked_at = goal.blocked_at.take();
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("compact controls before the reply", |ui| {
@@ -355,12 +357,12 @@ fn a_reply_cannot_move_the_controls_during_a_press_or_while_reading_the_goal(cx:
     assert!(!ui.has("review-goal") && !ui.has("goal-card") && !ui.has("goal"));
     let position = ui.bounds("open-goal").center();
     ui.send(MouseDownEvent { position, button: MouseButton::Left, click_count: 1, ..Default::default() });
-    goal.reply = reply;
+    goal.blocked_at = blocked_at;
     hub.observe(observed::goal(chat.clone(), Some(goal)));
     ui.wait("the reply is known", |ui| {
         let view = ui.view();
         let records = view.records();
-        records.session(&chat).and_then(|s| records.goal(s)).is_some_and(|goal| goal.reply.is_some())
+        records.session(&chat).and_then(|s| records.goal(s)).is_some_and(|goal| goal.blocked_at.is_some())
     });
     assert!(ui.visible("open-goal") && !ui.has("review-goal"));
     ui.send(MouseUpEvent { position, button: MouseButton::Left, click_count: 1, ..Default::default() });
@@ -375,8 +377,9 @@ fn a_reply_cannot_move_the_controls_during_a_press_or_while_reading_the_goal(cx:
 fn a_partly_visible_card_keeps_its_actions_in_reach(cx: &mut TestAppContext) {
     use gpui_kit::{ScrollDelta, point, px};
     use protocol::fixtures::events::text;
-    let (mut events, goal) = chats::blocked_goal();
+    let (mut events, mut goal) = goal_chats::blocked_goal();
     events.insert(events.len() - 3, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
+    goal.blocked_at = goal_chats::blocked_at(&events);
     let (hub, chat) = codex_with(events);
     hub.observe(observed::goal(chat.clone(), Some(goal)));
     let mut ui = open_on_the_chat(cx, &hub, &chat);

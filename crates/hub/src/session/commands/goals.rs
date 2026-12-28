@@ -36,7 +36,7 @@ impl LiveSession {
         self.warn_if_setup_failed(&hub).await;
         let block = if let Some((target, action)) = decision.filter(|(t, _)| t.status == GoalStatus::Blocked) {
             let id = self.id.clone();
-            hub.blocking(move |store| store.blocked_goal(&id, &target)).await?.map(|(seq, at)| (seq, at, action))
+            hub.blocking(move |store| store.blocked_goal(&id, &target)).await?.map(|event| (event, action))
         } else {
             None
         };
@@ -57,8 +57,9 @@ impl LiveSession {
                 Err(ApiError::new(ErrorCode::Conflict, "the agent exited before confirming the goal change"))
             }
             Delivery::Delivered => {
-                if let Some((blocked, at, action)) = block {
-                    let wait_ms = hub.now_ms().checked_sub(at).and_then(|ms| u64::try_from(ms).ok());
+                if let Some((event, action)) = block {
+                    let blocked = event.seq;
+                    let wait_ms = hub.now_ms().checked_sub(event.ts_ms).and_then(|ms| u64::try_from(ms).ok());
                     let resolution = GoalResolution { action, wait_ms };
                     self.record(Origin::Hub, EventBody::GoalResolved { blocked, resolution }, None).await?;
                 }

@@ -3,9 +3,10 @@ use std::fmt::Write as _;
 use protocol::model::{CommitId, FileContents, GitDiff};
 use test_hub::TestHub;
 
+use super::goal_worlds;
 use super::screens::Step::{OpenChat, Tap, Type, WaitFor};
 use super::screens::{Hub, Screen};
-use super::worlds::{self, FOCUS_ROW};
+use super::worlds::FOCUS_ROW;
 
 pub(super) const CHANGES: &[Screen] = &[
     Screen { name: "changes-chat", hub: Hub::Holds(example), steps: &[OpenChat(FOCUS_ROW), WaitFor("changes")] },
@@ -150,7 +151,7 @@ fn base() -> String {
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn example() -> TestHub {
-    let hub = worlds::met_goal();
+    let hub = goal_worlds::met();
     let workspace = hub.find_workspace("aspen").unwrap();
     hub.update_workspace(&workspace, |w| w.base_ref = Some("main".into()));
     let mut diff = PATCH.to_owned();

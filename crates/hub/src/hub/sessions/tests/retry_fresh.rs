@@ -142,7 +142,7 @@ async fn a_failed_codex_launch_leaves_the_history_pending_but_cannot_send_contin
     live.retry_fresh(reply).await.unwrap();
     live.delivered().await;
     assert!(!live.agent_running());
-    assert!(!hub.store.can_retry_fresh(id, reply).unwrap());
+    assert_eq!(hub.session_get(id.clone()).await.unwrap().retry, None);
     assert_eq!(live.retry_fresh(reply).await.unwrap_err().code, ErrorCode::Conflict);
     assert_eq!(asked.prompts_given(id).len(), 1);
 

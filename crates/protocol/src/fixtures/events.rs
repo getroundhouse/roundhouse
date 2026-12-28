@@ -236,6 +236,7 @@ pub fn finished_turn(seconds: u64, cost_usd: f64) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 

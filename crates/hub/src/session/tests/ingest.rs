@@ -225,7 +225,7 @@ async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
         END";
     store.holding_writes().execute_batch(watch).unwrap();
     let says = async |run, mode| {
-        let body = EventBody::AgentMode { mode };
+        let body = EventBody::AgentMode { mode, from: None };
         live.send_item(Item::Event {
             run,
             body: Box::new(body),

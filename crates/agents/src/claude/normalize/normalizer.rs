@@ -159,7 +159,8 @@ impl Normalizer {
     }
 
     fn asking(&mut self, parsed: &mut Parsed, value: &Value) {
-        if let Parsed::Event(EventBody::AgentInit { mode: Some(mode), .. } | EventBody::AgentMode { mode }) = parsed {
+        if let Parsed::Event(EventBody::AgentInit { mode: Some(mode), .. } | EventBody::AgentMode { mode, .. }) = parsed
+        {
             self.mode = Some(*mode);
         }
         if let Parsed::Event(EventBody::ApprovalRequested { asked_by, request, .. }) = parsed {
@@ -276,7 +277,7 @@ fn system(value: &Value, servers: &Servers) -> Parsed {
         }),
         "background_tasks_changed" => tasks::listed(value, servers),
         "status" => match (str_of(value, "permissionMode"), str_of(value, "status")) {
-            (Some(mode), _) => Parsed::Event(EventBody::AgentMode { mode: super::super::mode::mode(mode) }),
+            (Some(mode), _) => Parsed::Event(EventBody::AgentMode { mode: super::super::mode::mode(mode), from: None }),
             // Sent as each request to the model starts, which the run's state already says.
             (None, Some("requesting")) => Parsed::Drop,
             (None, _) => other("system/status"),

@@ -1,7 +1,7 @@
 //! Events a hub kept in its log in the form an earlier build wrote them, which every later hub and client has to read.
 
 use protocol::capability::turns::OwnTurn;
-use protocol::event::{Again, EventBody, FailureKind, RequestFailure, TaskChange, TaskKind, TaskOutcome};
+use protocol::event::{Again, EventBody, FailureKind, RequestFailure, Started, TaskChange, TaskKind, TaskOutcome};
 use protocol::model::{FollowEnd, Seq, Watching};
 
 #[test]
@@ -116,7 +116,10 @@ fn a_failed_request_keeps_the_form_and_the_kind_its_stored_under() {
         kind: FailureKind::Limit,
         resets_at_ms: Some(1_700_000_000_000),
     };
-    assert_eq!(failed, EventBody::RequestFailed { subagent: Some("toolu_1".into()), failure, again: None });
+    assert_eq!(
+        failed,
+        EventBody::RequestFailed { subagent: Some("toolu_1".into()), failure, again: None, tries: Vec::new() }
+    );
     assert_eq!(failed.kind(), "request_failed");
     assert_eq!(serde_json::to_string(&failed).unwrap(), stored);
     for line in [later, bare] {
@@ -141,8 +144,28 @@ fn a_failed_request_that_repeats_the_one_before_keeps_the_form_its_stored_in() {
         resets_at_ms: None,
     };
     let again = Some(Again { previous: Seq::new(12), times: 3 });
-    assert_eq!(failed, EventBody::RequestFailed { subagent: None, failure, again });
+    assert_eq!(failed, EventBody::RequestFailed { subagent: None, failure, again, tries: Vec::new() });
     assert_eq!(serde_json::to_string(&failed).unwrap(), stored);
+}
+
+/// How a later hub says a try started reads as one this build doesn't know, so the card still lists it.
+#[test]
+fn what_an_event_says_of_those_before_it_keeps_the_form_its_stored_in() {
+    let mode = r#"{"type":"agent_mode","mode":{"unasked":"everything","beyond":"asks"},"from":{"unasked":"reads","beyond":"asks","plan":true}}"#;
+    let failed = r#"{"type":"request_failed","failure":{"message":"Limited.","kind":"limit"},"tries":[{"from":3,"started":{"by":"prompt"},"at_ms":30},{"from":5,"started":{"by":"tasks","ended":[{"task":{"id":"b1","description":"Run the tests","kind":"command"},"outcome":"failed"}]},"at_ms":50},{"from":7,"started":{"by":"partway"},"at_ms":70},{"from":9,"started":{"by":"by_itself"},"at_ms":90}]}"#;
+    let ended = r#"{"type":"turn_ended","outcome":"success","result":null,"reply":"m1"}"#;
+
+    let read = |stored: &str| serde_json::from_str::<EventBody>(stored).unwrap();
+
+    let (before, after) = (protocol::fixtures::plan_mode(), protocol::fixtures::full_access());
+    assert_eq!(read(mode), EventBody::AgentMode { mode: after, from: Some(before) });
+    for stored in [mode, failed] {
+        assert_eq!(serde_json::to_string(&read(stored)).unwrap(), stored);
+    }
+    let EventBody::TurnEnded { reply, .. } = read(ended) else { panic!("{ended}") };
+    assert_eq!(reply, Some("m1".into()));
+    let EventBody::RequestFailed { tries, .. } = read(&failed.replace("by_itself", "timer")) else { panic!() };
+    assert_eq!((tries.len(), &tries[3].started), (4, &Started::Unknown));
 }
 
 #[test]

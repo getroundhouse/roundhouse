@@ -9,8 +9,9 @@ use super::rows::{EventColumns, event_in};
 use crate::store::{ByColumn, Columns, OneValue, Store, StoreError, lock, seq_column};
 
 impl Store {
-    /// Called before handing over a command. A resume can start another turn and block again on the same goal.
-    pub(crate) fn blocked_goal(&self, id: &SessionId, target: &GoalTarget) -> Result<Option<(Seq, i64)>, StoreError> {
+    /// The event that says so, unless the person has decided since. A resume can start another turn and block again on
+    /// the same goal.
+    pub(crate) fn blocked_goal(&self, id: &SessionId, target: &GoalTarget) -> Result<Option<SessionEvent>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
             "SELECT {}, NULL FROM events WHERE session_id = ? AND kind = 'goal_blocked' ORDER BY seq DESC LIMIT 1",
@@ -19,11 +20,11 @@ impl Store {
         let mut rows = statement.query([id.as_str()])?;
         let Some(row) = rows.next()? else { return Ok(None) };
         let event = event_in(&conn, id, row)?.0;
-        let EventBody::GoalBlocked { goal, .. } = event.body else { return Ok(None) };
+        let EventBody::GoalBlocked { goal, .. } = &event.body else { return Ok(None) };
         if goal.target() != *target || resolution(&conn, id, event.seq, None)?.is_some() {
             return Ok(None);
         }
-        Ok(Some((event.seq, event.ts_ms)))
+        Ok(Some(event))
     }
 }
 

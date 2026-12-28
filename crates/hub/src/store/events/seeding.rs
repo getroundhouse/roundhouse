@@ -83,6 +83,9 @@ fn insert_one(
 ) -> Result<SessionEvent, StoreError> {
     let subagent = body.subagent();
     let place = next_place(tx, places, session_id, subagent)?;
+    let mut recorded = body.clone();
+    super::earlier::At { conn: tx, session: session_id, seq, place, ts_ms }.describe(&mut recorded)?;
+    let body = &recorded;
     let encoded = super::output::Encoded::new(body)?;
     tx.prepare_cached(
         "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction,

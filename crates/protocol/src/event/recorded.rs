@@ -1,7 +1,7 @@
 use compaction::CompactionOutcome;
 use content::ContentBlock;
 use ending::{ExitReason, TaskOutcome, TurnOutcome};
-use failure::{Again, RequestFailure};
+use failure::{Again, RequestFailure, Try};
 use serde::{Deserialize, Serialize};
 use task::{AgentTask, TaskChange};
 use tokens::TokenUsage;
@@ -240,6 +240,9 @@ pub enum EventBody {
         /// The [`EventBody::RequestFailed`] before it says why the turn failed, so the turn's end has nothing to add.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         request_failed: bool,
+        /// The last reply the agent sent in it. Added by the hub.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply: Option<MessageId>,
     },
     /// The CLI said why in place of the model's reply. A subagent's failing leaves the agent going.
     RequestFailed {
@@ -249,6 +252,9 @@ pub enum EventBody {
         /// `None` for the first failure in a row, for a subagent's, from the agent, and in older failures.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         again: Option<Again>,
+        /// The newest in the row, oldest first, with this one last. Added by the hub, except for a subagent's.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tries: Vec<Try>,
     },
     /// The hub took a command from the agent to run on a connected computer. The hub records everything about it.
     CommandAsked {
@@ -304,6 +310,9 @@ pub enum EventBody {
     /// The hub records one when the mode is changed with no agent running, for the next agent to start in.
     AgentMode {
         mode: ApprovalMode,
+        /// What it changed from. Added by the hub, and `None` if the agent hadn't said.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<ApprovalMode>,
     },
     /// An agent event with no normalized form. The stored raw line has the details.
     AgentOther {

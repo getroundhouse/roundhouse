@@ -205,8 +205,17 @@ impl TestHub {
     }
 
     pub fn idle_before(&self, id: &SessionId, seq: Seq, idle_ms: i64) {
-        for mut event in self.events_from(id, Seq::default()).into_iter().filter(|e| e.seq < seq) {
-            event.ts_ms -= idle_ms;
+        for mut event in self.events_from(id, Seq::default()) {
+            if let EventBody::RequestFailed { tries, .. } = &mut event.body {
+                for one in tries.iter_mut().filter(|one| one.from < seq) {
+                    one.at_ms -= idle_ms;
+                }
+            } else if event.seq >= seq {
+                continue;
+            }
+            if event.seq < seq {
+                event.ts_ms -= idle_ms;
+            }
             if let EventBody::TurnEnded { started_at_ms, .. } = &mut event.body {
                 *started_at_ms = started_at_ms.map(|at| at - idle_ms);
             }

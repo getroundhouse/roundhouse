@@ -117,4 +117,7 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql("ALTER TABLE hub_settings ADD COLUMN public_address_on INTEGER NOT NULL DEFAULT 0;"),
     Sql("ALTER TABLE hub_settings ADD COLUMN usage_credit_models INTEGER NOT NULL DEFAULT 0;"),
     Rust(super::commands::record),
+    Rust(super::earlier::describe),
+    Sql(include_str!("retry.sql")),
+    Rust(super::reports::find_repeated),
 ];

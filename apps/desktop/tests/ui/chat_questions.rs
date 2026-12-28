@@ -176,9 +176,10 @@ fn review_stays_hidden_through_a_tall_question_until_either_end_moves_into_the_c
 
 #[gpui_kit::test]
 fn a_question_and_a_blocked_goal_can_both_be_reviewed(cx: &mut TestAppContext) {
-    let (mut events, goal) = spec_screens::chats::goal_to_review();
+    let (mut events, mut goal) = spec_screens::goal_chats::goal_to_review();
     events.insert(0, ask("branch"));
     events.insert(1, text("between", &"Looking at the sidebar.\n\n".repeat(40)));
+    goal.blocked_at = spec_screens::goal_chats::blocked_at(&events);
     let (hub, chat) = crate::goals::codex_with(events);
     hub.observe(protocol::fixtures::observed::goal(chat.clone(), Some(goal)));
     let mut ui = open_on_the_chat(cx, &hub, &chat);

@@ -242,7 +242,7 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
             changed
         };
         if changed {
-            shared.run.event(EventBody::AgentMode { mode: perm }, None).await;
+            shared.run.event(EventBody::AgentMode { mode: perm, from: None }, None).await;
         }
     }
     Ok(())
@@ -264,7 +264,7 @@ async fn swap_idle_settings(
     };
     ensure_mode_process(shared).await?;
     if changed {
-        shared.run.event(EventBody::AgentMode { mode: perm }, None).await;
+        shared.run.event(EventBody::AgentMode { mode: perm, from: None }, None).await;
     }
     Ok(())
 }

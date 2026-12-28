@@ -9,7 +9,6 @@ use protocol::client::reader::{Body, Item};
 use protocol::event::ContentBlock;
 use protocol::model::{Ending, MessageId, ReplyHeard, ReplyPlace, SpokenThrough};
 
-use super::{NEAR, nearby};
 use crate::item_key::in_message;
 use crate::transcript::Model;
 
@@ -85,14 +84,10 @@ pub(super) fn read(log: &SessionLog, m: &Model, item: &Item) -> Option<Heard> {
     if m.alone.is_some() {
         return None;
     }
-    let message = if matches!(item.body, Body::TurnEnded { .. }) {
-        ended_on(log, item)?
-    } else if let Body::Assistant { message_id, .. } = &item.body {
-        message_id.as_ref()?
-    } else {
+    let (Body::TurnEnded { reply: message, .. } | Body::Assistant { message_id: message, .. }) = &item.body else {
         return None;
     };
-    Heard::in_chat(log, m, message)
+    Heard::in_chat(log, m, message.as_ref()?)
 }
 
 pub(super) fn unheard_in(heard: Heard, body: &Body, position: usize, block: &ContentBlock) -> Option<usize> {
@@ -100,18 +95,6 @@ pub(super) fn unheard_in(heard: Heard, body: &Body, position: usize, block: &Con
         return None;
     };
     heard.unheard_from(in_message(position, *first_index)?, text)
-}
-
-fn ended_on<'a>(log: &'a SessionLog, ended: &Item) -> Option<&'a MessageId> {
-    for item in nearby::before(log, ended, NEAR) {
-        if matches!(item.body, Body::TurnEnded { .. }) {
-            return None;
-        }
-        if let Body::Assistant { message_id, .. } = &item.body {
-            return message_id.as_ref();
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -184,7 +167,7 @@ mod tests {
 
     #[test]
     fn a_turn_s_line_says_how_the_reply_it_ended_on_was_heard_and_each_reply_dims_what_wasn_t() {
-        let bodies = [
+        let mut bodies = [
             prompt("Can you sort out the sidebar?"),
             reply("m1", None, &["On it."]),
             prompt("Go ahead."),
@@ -193,6 +176,8 @@ mod tests {
             prompt("And narrow windows?"),
             turn_ended(TurnOutcome::Success),
         ];
+        let EventBody::TurnEnded { reply: ended_on, .. } = &mut bodies[4] else { unreachable!() };
+        *ended_on = Some("m2".into());
         let log = log(bodies.into_iter().zip(1..).map(|(body, seq)| event(Seq::new(seq), body)));
         let mut m = Model::default();
         for heard in [ended("m1", Ending::NotReadOut), ended("m2", Ending::TalkedOver { through: place(2, 5) })] {

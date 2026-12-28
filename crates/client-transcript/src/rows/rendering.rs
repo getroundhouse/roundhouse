@@ -142,11 +142,10 @@ fn render_row_inner(
 
     let mut messages = Recorded::in_row(log, ix).peekable();
     let Some(first) = messages.next() else { return log.covers(ix).then(empty) };
-    let repeats = alone::repeats_report(log, &model.borrow(), ix);
     let mut render = |message: Recorded| {
         let item = message.first;
         let seq = log.drawing_seq(item.order.id.seq);
-        if repeats || !drawn_in_row(item) {
+        if !drawn_in_row(item) || alone::said_in_report(&model.borrow()).contains(&item.order.id.seq) {
             return shared.texts.drawing(Of::Event(seq), empty);
         }
         let around = Around::read(log, &model.borrow(), message);
@@ -197,7 +196,7 @@ macro_rules! no_line {
 
 pub(super) fn drawn_in_row(item: &Entry) -> bool {
     let waiting = matches!(item.body, Body::UserPrompt { .. }) && item.delivery == Delivery::Waiting;
-    !waiting && !matches!(item.body, no_line!())
+    !waiting && item.said_in.is_none() && !matches!(item.body, no_line!())
 }
 
 pub(super) fn row() -> Div {
@@ -255,8 +254,6 @@ pub(super) fn render_item(
     let item = message.first;
     let (seq, body) = (item.order.id.seq, &item.body);
     match body {
-        // Said in a later failure's card, which hosts the failures in a row.
-        _ if around.failures.in_a_later_card() => empty(),
         no_line!() => empty(),
         Body::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
         Body::ApprovalRequested { .. } => approval(item, around, shared, window, cx),
@@ -290,7 +287,7 @@ pub(super) fn render_item(
             Some(_) if denied(body) => denied_line(&around.closes, window, cx),
             Some(_) => empty(),
         },
-        Body::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
+        Body::AgentMode { mode, from } => muted_line(mode::mode_change(*from, *mode), window, cx),
         Body::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
         Body::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
         Body::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(item, ended, around, shared, cx),

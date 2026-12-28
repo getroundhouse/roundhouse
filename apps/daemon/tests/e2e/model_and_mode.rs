@@ -21,7 +21,7 @@ fn mode_changes(client: &client_core::Connection, session: &protocol::model::Ses
     read_all(client, session)
         .into_iter()
         .filter_map(|e| match e.body {
-            EventBody::AgentMode { mode } => Some(mode),
+            EventBody::AgentMode { mode, .. } => Some(mode),
             _ => None,
         })
         .collect()

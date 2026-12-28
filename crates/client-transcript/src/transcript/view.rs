@@ -13,10 +13,10 @@ use gpui_kit::{
 };
 use look::MovingMarks;
 use protocol::model::{Seq, Session, SessionId, SubagentId, WorkspaceId};
-use record::{AtWork, tick};
 
+use super::at_work::{AtWork, tick};
 use super::drawing::row_of;
-use super::{Model, events, find, outline, record};
+use super::{Model, events, find, outline};
 use crate::DictationHints;
 use crate::attachments::Loaded;
 use crate::folds::Fold;
@@ -264,12 +264,7 @@ impl Transcript {
         self.texts.let_go(&self.log, self.selection.held().as_ref());
         self.model.borrow_mut().outputs.let_go(&self.log);
         if let Some(changed) = changes.rows {
-            // The agent's own failure, unlike a subagent's, changes how rows around it are drawn.
-            let redrawn = crate::rows::redrawn_with(&self.log, changed);
-            self.list.out_of_date(redrawn);
-        }
-        if events_changed {
-            self.locate_goal(cx);
+            self.list.out_of_date(changed);
         }
         if events_changed || changes.requests_fetched {
             self.follow_question(cx);

@@ -34,7 +34,7 @@ macro_rules! recorded {
             },
             E::AgentInit { launch_only, mode, .. } => Fact::AgentInit { launch_only: *launch_only, mode: *mode },
             E::AgentState { state } => Fact::AgentState { state: *state },
-            E::AgentMode { mode } => Fact::AgentMode { mode: *mode },
+            E::AgentMode { mode, .. } => Fact::AgentMode { mode: *mode },
             E::AgentExited { reason, code, signal, .. } => {
                 Fact::AgentExited { reason: *reason, code: *code, signal: *signal }
             }

@@ -55,7 +55,9 @@ impl LiveSession {
         // Confirm a live change in the same transaction that saves it. An idle edit needs just that transaction.
         Operation::resume(operation, async {
             match change.mode.filter(|mode| *mode != was.mode && !agent_took_it) {
-                Some(mode) => self.record_settings(EventBody::AgentMode { mode }, change.clone(), title).await,
+                Some(mode) => {
+                    self.record_settings(EventBody::AgentMode { mode, from: None }, change.clone(), title).await
+                }
                 None => self.keep_settings(&hub, change.clone(), title).await,
             }
         })

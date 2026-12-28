@@ -4,4 +4,5 @@ mod recording;
 mod settlements;
 mod tasks;
 
-pub(super) use recording::{name, record, role};
+pub(in crate::store) use recording::record;
+pub(super) use recording::{name, role};
