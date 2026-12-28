@@ -11,6 +11,5 @@ use super::{Store, lock};
 mod tests;
 
 mod launch_rows;
-pub(crate) use launch_rows::Placed;
-#[cfg(test)]
-pub(crate) use launch_rows::RunLogin;
+pub(crate) use launch_rows::{LaunchLogin, Placed};
+pub(in crate::store) use launch_rows::{file_run_login, needs_an_account, record_run_login};

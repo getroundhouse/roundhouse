@@ -1,132 +1,125 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::frame::{self, Call};
-use protocol::worker::{ToWorker, WorkerFrame, WorkerRequest, WorkerResponse};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, watch};
+use protocol::worker::archiving::ArchivingService;
+use protocol::worker::base_images::BaseImagesService;
+use protocol::worker::connection::WorkerService;
+use protocol::worker::link_settings::LinkSettingsService;
+use protocol::worker::one_off::OneOffsService;
+use protocol::worker::preflight::PreflightService;
+use protocol::worker::preparation::PreparationService;
+use protocol::worker::repo_url::RepositoriesService;
+use protocol::worker::sessions::SessionsService;
+use protocol::worker::setup::WorkspaceSetupService;
+use protocol::worker::terminals::TerminalsService;
+use protocol::worker::tool_proxy::ToolProxyService;
+use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
+use protocol::worker::workspaces::WorkspacesService;
+use protocol::worker::worktree_reads::WorktreeReadsService;
+use protocol::worker::worktree_watches::WorktreeWatchesService;
+use protocol::worker::worktree_writes::WorktreeWritesService;
+use rrpc::{Client, Error, Router};
+use rrpc_jobs::JobsService;
+use rrpc_runtime::{Connection, Duplex, ServerDrain, Session};
+use tokio::sync::Notify;
+use worker_session::ConnectedSessions;
 
-use crate::dispatch::{default_dispatch, handle_request};
-use crate::handle::{WorkerAnswer, WorkerState};
-use crate::sender::WorkerSender;
+use crate::agent::ServedChats;
+use crate::handle::WorkerHandle;
 
-/// Serves the JSON-lines worker protocol over `(reader, writer)` using `state` until the stream closes, a `Stop`
-/// request arrives, or `stop` signals shutdown.
-pub async fn serve_stream<R, W>(
-    reader: R,
-    writer: W,
-    state: Arc<Mutex<WorkerState>>,
-    sender_slot: Arc<Mutex<Option<WorkerSender>>>,
-    mut stop: watch::Receiver<bool>,
-) where
-    R: AsyncRead + Send + Unpin + 'static,
-    W: AsyncWrite + Send + Unpin + 'static,
-{
-    let (tx, rx) = mpsc::unbounded_channel::<WorkerFrame>();
-    let sender = WorkerSender::new(tx);
-    *sender_slot.lock() = Some(sender.clone());
+/// The worker's connections. A new one takes the place of the last.
+#[derive(Default)]
+pub(crate) struct Links(Mutex<Option<Link>>);
 
-    let writer_task = tokio::spawn(write_frames(writer, rx));
-
-    let mut lines = BufReader::new(reader).lines();
-    loop {
-        let next = tokio::select! {
-            biased;
-            changed = stop.changed() => {
-                if changed.is_err() || *stop.borrow() {
-                    break;
-                }
-                continue;
-            }
-            line = lines.next_line() => line,
-        };
-        let Ok(Some(line)) = next else { break };
-        let request = match ToWorker::decode(line.as_bytes()) {
-            Ok(ToWorker::Answer(answer)) => {
-                let scripted = state.lock().scripted.clone();
-                if let Some(scripted) = scripted {
-                    scripted.deliver_answer(answer);
-                }
-                continue;
-            }
-            Ok(ToWorker::Call(Call { id, request: Ok(request) })) => (id, request),
-            Ok(ToWorker::Call(Call { id, request: Err(err) })) => {
-                let _ = sender.reply(
-                    id,
-                    Err(protocol::client::ApiError::new(protocol::client::ErrorCode::InvalidRequest, err.to_string())),
-                );
-                continue;
-            }
-            Err(_) => continue,
-        };
-        let (id, request) = request;
-        if matches!(request, WorkerRequest::Stop) {
-            let _ = sender.reply(id, Ok(WorkerResponse::Ok));
-            break;
-        }
-        let answer =
-            handle_request(&state, &request).unwrap_or_else(|| default_dispatch(&state, &sender, request.clone()));
-        deliver_answer(id, request, answer, &state, &sender);
-    }
-
-    stop_agents(&state);
-    *sender_slot.lock() = None;
-    drop(sender);
-    let _ = writer_task.await;
+struct Link {
+    connection: Arc<Connection<WorkerV7>>,
+    hub: Session,
 }
 
-/// Writes each frame until the channel closes or the stream fails, then shuts the stream.
-async fn write_frames<W: AsyncWrite + Unpin>(mut writer: W, mut rx: mpsc::UnboundedReceiver<WorkerFrame>) {
-    while let Some(frame) = rx.recv().await {
-        let Ok(bytes) = frame::encode(&frame) else { continue };
-        if writer.write_all(&bytes).await.is_err() {
-            break;
-        }
-        if writer.flush().await.is_err() {
-            break;
-        }
+impl Links {
+    pub(crate) fn current(&self) -> Option<Client> {
+        self.0.lock().as_ref().filter(|link| !link.connection.is_stopped()).map(|link| link.hub.client())
     }
-    let _ = writer.shutdown().await;
-}
 
-/// As a worker that goes ends the agents it runs.
-fn stop_agents(state: &Mutex<WorkerState>) {
-    let (scripted, sessions) = {
-        let state = state.lock();
-        (state.scripted.clone(), state.agents.keys().cloned().collect::<Vec<_>>())
-    };
-    let Some(scripted) = scripted else { return };
-    for session in sessions {
-        scripted.stop(&session);
+    pub(crate) fn close(&self) {
+        if let Some(link) = self.0.lock().take() {
+            link.connection.close(Error::Disconnected);
+            link.hub.end(Error::Disconnected);
+        }
     }
 }
 
-fn deliver_answer(
-    id: u64,
-    request: WorkerRequest,
-    answer: WorkerAnswer,
-    state: &Arc<Mutex<WorkerState>>,
-    sender: &WorkerSender,
-) {
-    match answer {
-        WorkerAnswer::Now(outcome) => {
-            let _ = sender.reply(id, outcome);
-        }
-        WorkerAnswer::Later(later) => {
-            let sender = sender.clone();
-            tokio::spawn(async move {
-                if let Ok(outcome) = later.await {
-                    let _ = sender.reply(id, outcome);
-                }
-            });
-        }
-        WorkerAnswer::Hold(release) => {
-            let (state, sender) = (Arc::clone(state), sender.clone());
-            tokio::spawn(async move {
-                let _ = release.await;
-                let answer = default_dispatch(&state, &sender, request.clone());
-                deliver_answer(id, request, answer, &state, &sender);
-            });
-        }
+/// One connection's view of the worker.
+#[derive(Clone)]
+pub(crate) struct Serves {
+    pub(crate) worker: WorkerHandle,
+    pub(crate) chats: Arc<ConnectedSessions>,
+    pub(crate) stopping: Arc<Notify>,
+}
+
+impl WorkerHandle {
+    /// Serves the hub at the other end, until it closes the connection or asks the worker to stop.
+    pub fn serve(&self, transport: impl Duplex) -> rrpc::Result<()> {
+        let (stopping, drain) = (Arc::new(Notify::new()), ServerDrain::default());
+        let sessions = self.chats();
+        let chats = Arc::new(sessions.connect());
+        let router = self.router(Serves { worker: self.clone(), chats, stopping: stopping.clone() });
+        let connection = Connection::<WorkerV7>::builder(transport).serve(router).with_server_drain(drain.clone());
+        let connection = Arc::new(connection.start()?);
+        let mut hub = Session::new(WorkerToHub::spec());
+        hub.authenticated(connection.channel())?;
+        self.links.close();
+        *self.links.0.lock() = Some(Link { connection: connection.clone(), hub });
+        tokio::spawn(async move {
+            let ends = async {
+                stopping.notified().await;
+                sessions.close();
+                let _left_running = sessions.exited().await;
+                sessions.recorded().await;
+                // The hub has read the answer once this returns.
+                drain.begin_shutdown().await;
+                connection.close(Error::Disconnected);
+            };
+            tokio::select! {
+                () = ends => {}
+                _ = connection.closed() => {}
+            }
+        });
+        Ok(())
+    }
+
+    /// Registers every service but `Worker`, for a test of how one stops.
+    pub fn serve_on(&self, router: &mut Router) {
+        let chats = Arc::new(self.chats().connect());
+        self.register(router, Arc::new(Serves { worker: self.clone(), chats, stopping: Arc::default() }));
+    }
+
+    fn router(&self, serves: Serves) -> Router {
+        let mut router = Router::new(HubToWorker::spec());
+        let serves = Arc::new(serves);
+        WorkerService::register(&mut router, serves.clone());
+        self.register(&mut router, serves);
+        router
+    }
+
+    fn register(&self, router: &mut Router, serves: Arc<Serves>) {
+        LinkSettingsService::register(router, serves.clone());
+        ToolProxyService::register(router, serves.clone());
+        PreflightService::register(router, serves.clone());
+        JobsService::register(router, serves.clone());
+        PreparationService::register(router, serves.clone());
+        OneOffsService::register(router, serves.clone());
+        WorkspacesService::register(router, serves.clone());
+        WorkspaceSetupService::register(router, serves.clone());
+        ArchivingService::register(router, serves.clone());
+        RepositoriesService::register(router, serves.clone());
+        BaseImagesService::register(router, serves.clone());
+        WorktreeReadsService::register(router, serves.clone());
+        WorktreeWritesService::register(router, serves.clone());
+        WorktreeWatchesService::register(router, serves.clone());
+        let (by_hand, scripted) = (self.sessions.next_connection(), serves.chats.clone());
+        let chats = ServedChats { worker: self.clone(), by_hand, scripted };
+        SessionsService::register(router, Arc::new(chats));
+        TerminalsService::register(router, serves);
     }
 }

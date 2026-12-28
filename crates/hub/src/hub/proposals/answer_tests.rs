@@ -4,6 +4,7 @@ use protocol::model::{OptionPlace, Proposal, RevisionNumber};
 
 use super::answers::told;
 use super::tests::asking;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
 
 fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
@@ -19,7 +20,7 @@ fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
 #[tokio::test]
 async fn an_answer_is_kept_once_and_the_feed_is_told() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
     let answer = |request, chosen| answer(request, chosen, "  Keep it small ");
     let answer = |request, chosen| ProposalAnswer { id: made.id.clone(), ..answer(request, chosen) };
@@ -85,7 +86,7 @@ async fn one_note_uses_the_reply_for_the_revision_without_asking_for_another() {
     use protocol::model::ProposalPart;
 
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
     let reply = ProposalReply {
         id: made.id.clone(),

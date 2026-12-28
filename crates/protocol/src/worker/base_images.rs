@@ -1,39 +1,53 @@
-use serde::{Deserialize, Serialize};
-
 use super::RepoSource;
+use super::workspaces::UNTIL_DONE;
+use crate::client::ApiError;
 use crate::model::CommitId;
 
-/// Sets the worker's machine up to be kept as a base image, which each new workspace of the project then starts as a
-/// copy of. Makes the repository's clone, and a worktree of its default branch where the worktree of a workspace with
-/// its own machine goes, on no branch, and runs `script` there, with the setup script's log. Resolves when the script
-/// has finished, however long that is. The workspace made on a copy takes the worktree over as it's prepared, so what
-/// the script built there is the workspace's.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PrepareBaseImage {
-    pub repo_name: String,
-    pub source: RepoSource,
-    /// What the hub keeps for the project on this machine's provider, as shell. `None` where it keeps none, and the
-    /// clone and the worktree are made all the same.
-    pub script: Option<String>,
-    pub env: Vec<(String, String)>,
+/// Sets a machine up to be kept as a base image, which each new workspace of the project then starts as a copy of. A
+/// build that loses its worker is thrown away with its machine.
+#[rrpc::service]
+pub trait BaseImages {
+    /// Makes the repository's clone, and a worktree of its default branch where the worktree of a workspace with its
+    /// own machine goes, on no branch. The workspace made on a copy takes the worktree over as it's prepared, so what
+    /// the image script built there is the workspace's.
+    #[rpc(timeout = UNTIL_DONE)]
+    fn prepare(request: PrepareBaseImage) -> Command<Result<BaseImagePrepared, ApiError>>;
+
+    /// Sent once, after the last worktree is ready. Runs in the folder that holds them, with setup's log.
+    #[rpc(timeout = UNTIL_DONE)]
+    fn run_script(request: RunImageScript) -> Command<Result<ImageScriptEnded, ApiError>>;
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrepareBaseImage {
+    #[n(1)]
+    pub repo_name: String,
+    #[n(2)]
+    pub source: RepoSource,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BaseImagePrepared {
-    /// What the script exited with, 0 where the hub sent none, and `None` if a signal ended it.
-    pub code: Option<i32>,
-    /// What the worktree was made from, such as `origin/main`.
-    pub base_ref: String,
     /// The commit the worktree is at.
+    #[n(1)]
     pub commit: CommitId,
-    /// Kept in the image output after another repository or the image script replaces the worker's setup log.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(2)]
     pub warnings: Vec<String>,
 }
 
-/// Sent once after the last worktree is ready. An old worker must reject it instead of silently
-/// running a project script in the directory of a single repository.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunImageScript {
+    #[n(1)]
     pub script: String,
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImageScriptEnded {
+    /// `None` if a signal ended it.
+    #[n(1)]
+    pub code: Option<i32>,
 }

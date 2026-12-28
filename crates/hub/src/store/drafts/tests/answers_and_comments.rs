@@ -52,7 +52,7 @@ fn closing_a_chat_lets_go_of_the_decision_being_drafted_and_it_keeps_none_after(
     let store = store_with_session(dir.path());
     store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
 
-    store.set_session_closed(&id(), Some(1)).unwrap();
+    store.closes("s", true);
 
     assert_eq!(store.get_session(&id()).unwrap().session.decision_draft, None);
     let typed_late = store.set_decision_draft(&id(), Some(&answer("typed as it closed"))).unwrap();
@@ -64,11 +64,11 @@ fn deciding_a_request_takes_the_draft_of_it_and_none_is_kept_for_it_after() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
-    store.append(&id(), None, &cancelled_approval("another".into()), None, None, None).unwrap();
+    store.append(&id(), None, &cancelled_approval("another".into())).unwrap();
     let decision_draft = || store.get_session(&id()).unwrap().session.decision_draft;
     assert_eq!(decision_draft(), Some(answer("half")), "another question's answer isn't this one's");
 
-    store.append(&id(), None, &cancelled_approval("q".into()), None, None, None).unwrap();
+    store.append(&id(), None, &cancelled_approval("q".into())).unwrap();
 
     assert_eq!(decision_draft(), None);
     let typed_late = store.set_decision_draft(&id(), Some(&answer("typed elsewhere as it was answered"))).unwrap();
@@ -140,7 +140,7 @@ fn secret_answers_never_reach_the_shared_draft_or_recorded_decision() {
         ]}}
     }))
     .unwrap();
-    store.append(&id(), None, &request, None, None, None).unwrap();
+    store.append(&id(), None, &request).unwrap();
     let secret = AnswerSoFar { typed: "synthetic-secret".into(), other: true, picked: Vec::new() };
     let public = AnswerSoFar { typed: "public".into(), other: true, picked: Vec::new() };
     let draft =

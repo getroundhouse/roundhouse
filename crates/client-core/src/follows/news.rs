@@ -1,4 +1,4 @@
-//! A follow's news, as the chat, the outline and the queue say it.
+//! A follow's news, as the chat and the outline say it.
 
 use protocol::link::Link;
 use protocol::model::{
@@ -213,8 +213,9 @@ fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop
         Some(id) => Subject::Chat(id.clone()),
         None => Subject::Workspace(workspace.clone()),
     };
-    let line = NewsWords::new("Prompt not sent", target);
+    let line = NewsWords::new("Prompt not sent", target.clone());
     match why {
+        PromptDrop::Unconfirmed => NewsWords::new("Couldn’t confirm delivery", target),
         PromptDrop::Archived => line.reason("workspace archived"),
         PromptDrop::ChatClosed => line.reason("chat closed"),
         PromptDrop::Removed => line.reason("removed from queue"),

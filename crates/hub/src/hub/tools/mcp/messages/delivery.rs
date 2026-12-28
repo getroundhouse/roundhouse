@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{ClientMessageId, QueueDelivery, QueueIntent, QueuedPrompt, SessionId};
+use protocol::model::{ClientMessageId, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::ToolFileKind;
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,7 @@ use crate::attachment_files::FileFor;
 use crate::hub::attachments::checked_files;
 use crate::hub::tools::reads::status;
 use crate::hub::{Hub, new_id};
+use crate::scheduling::{Submission, Timing};
 use crate::store::operations::{Operation, Saved};
 
 #[derive(Default, Deserialize, Serialize)]
@@ -43,11 +44,11 @@ pub(super) async fn queue(
     let hub = caller.hub;
     let mut prompt = Prompt::carrying(message.text, message.files);
     prompt.check()?;
-    let delivery = match message.deliver {
-        Deliver::Steer => QueueDelivery::Steer,
-        Deliver::Queue => QueueDelivery::Queue,
+    let timing = match message.deliver {
+        Deliver::Steer => Timing::Now,
+        Deliver::Queue => Timing::Later,
     };
-    let session = hub.live_session(chat).await?;
+    let owner = hub.scheduled_session(chat).await?;
     let paths = std::mem::take(&mut prompt.files);
     let files = caller.files(ToolFileKind::Required, paths).await?;
     // Fresh IDs keep incoming files from overwriting attachments already in the receiving chat.
@@ -61,32 +62,20 @@ pub(super) async fn queue(
     checked_files(&files)?;
     let ids: Vec<_> = files.iter().map(|file| file.attachment.id.clone()).collect();
     let folder = FileFor::Session(chat.clone());
-    let client_msg_id: ClientMessageId = new_id().into();
     let follower = message.follow.then(|| caller.session.id.clone());
     let result = async {
         let files = hub.keep_prompt_files(&folder, files).await?;
-        let prompt = prompt.with_files(files);
+        let prompt = prompt.with_files(ids.clone());
         prompt.check()?;
         let from = PromptFrom::Session { session: caller.session.id.clone() };
-        let queued =
-            QueuedPrompt { intent: Some(QueueIntent::chat(delivery)), client_msg_id, prompt, from, compaction: None };
-        let id = chat.clone();
-        let (saved, queued) = operation
-            .run(session.queue_with(move |store| store.queue_message(&id, &queued, follower.as_ref())))
-            .await?;
-        queued.map(|_| saved).ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that chat is no longer available"))
+        let submission = Submission::new(new_id().into(), prompt, from, timing);
+        Ok(operation.run(owner.message(submission, files, follower)).await?)
     }
     .await;
-    let saved = match result {
-        Ok(saved) => saved,
-        Err(error) => {
-            hub.let_go_of_bytes(&folder, &ids).await;
-            return Err(error);
-        }
-    };
-    let between_turns = delivery == QueueDelivery::Queue;
-    session.deliver_message(between_turns).await;
-    Ok(saved)
+    if result.is_err() {
+        hub.let_go_of_bytes(&folder, &ids).await;
+    }
+    result
 }
 
 pub(super) async fn report(hub: &Hub, chat: SessionId, id: ClientMessageId) -> Result<Value, ApiError> {

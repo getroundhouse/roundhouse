@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, RunId};
 use protocol::worker::AgentSpec;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -12,7 +11,8 @@ use tokio::task::JoinHandle;
 
 use crate::codex::launch::Purpose;
 use crate::codex::running::{CodexProcess, start_conversation};
-use crate::{AgentOptions, AgentOutput, ToolServers};
+pub(super) use crate::testing::codex_spec as spec;
+use crate::{AgentError, AgentOptions, AgentOutput, ToolServers};
 
 pub(super) fn program() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"))
@@ -21,7 +21,7 @@ pub(super) fn program() -> PathBuf {
 pub(super) struct Harness {
     pub(super) room: tempfile::TempDir,
     pub(super) rx: mpsc::Receiver<AgentOutput>,
-    pub(super) launch: JoinHandle<Arc<CodexProcess>>,
+    pub(super) launch: JoinHandle<Result<Arc<CodexProcess>, AgentError>>,
 }
 
 impl Harness {
@@ -43,39 +43,25 @@ impl Harness {
     }
 
     pub(super) fn with_spec(rules: &Value, options: AgentOptions, edit: impl FnOnce(&mut AgentSpec)) -> Self {
+        Self::with_room_for(1024, rules, options, edit)
+    }
+
+    /// Its output holds `outputs` that nobody has read.
+    pub(super) fn with_room_for(
+        outputs: usize,
+        rules: &Value,
+        options: AgentOptions,
+        edit: impl FnOnce(&mut AgentSpec),
+    ) -> Self {
         let room = tempfile::tempdir().unwrap();
         let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
-        let settings = protocol::capability::settings::Settings {
-            model: Some(protocol::model::ModelName::named("gpt-6-luna")),
-            effort: Some(protocol::capability::settings::Effort::Low),
-            ..crate::codex::description().defaults(None)
-        };
-        let mut spec = AgentSpec {
-            cli_source: protocol::model::CliSource::Managed,
-            session_id: "test".into(),
-            run: RunId::new(1),
-            agent: AgentKind::Codex,
-            cwd: room.path().to_string_lossy().into_owned(),
-            start: Start::New { conversation: None },
-            settings,
-            env: Vec::new(),
-            tools_token: None,
-            chat_questions: false,
-            login: None,
-            repository: None,
-            interaction: protocol::model::InteractionMode::Typing,
-            browser: false,
-            computer: false,
-            codex_apps: false,
-        };
+        let mut spec = spec(room.path());
         edit(&mut spec);
         let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..options };
-        let (tx, rx) = mpsc::channel(1024);
+        let (tx, rx) = mpsc::channel(outputs);
         let launch =
-            tokio::spawn(
-                async move { start_conversation(&bin, &spec, tx, &options, Purpose::Agent, None).await.unwrap() },
-            );
+            tokio::spawn(async move { start_conversation(&bin, &spec, tx, &options, Purpose::Agent, None).await });
         Self { room, rx, launch }
     }
 
@@ -98,6 +84,6 @@ impl Harness {
     }
 
     pub(super) async fn started(&mut self) -> Arc<CodexProcess> {
-        waiting::task::for_signal("codex launch to start", &mut self.launch).await.unwrap()
+        waiting::task::for_signal("codex launch to start", &mut self.launch).await.unwrap().unwrap()
     }
 }

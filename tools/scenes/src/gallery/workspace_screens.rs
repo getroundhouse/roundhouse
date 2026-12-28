@@ -1,8 +1,10 @@
 use gpui_kit::px;
 use look::Region;
-use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, Title, WorkspaceStatus};
+use protocol::worker::SetupWorkspace;
 use spec_screens::chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, WorkerAnswer};
+use tokio::sync::oneshot;
 
 use super::frame::{COMPOSER, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;
@@ -276,10 +278,13 @@ fn renaming() -> TestHub {
     hub
 }
 
+/// The hub started its setup, which never ends, so there's one to skip.
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn setting_up() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    hub.update_workspace(&focus, |workspace| workspace.setup = SetupStatus::Running);
+    hub.worker(&focus).on(|_: &SetupWorkspace| Some(WorkerAnswer::Later(oneshot::channel().1)));
+    hub.connect("gallery").unwrap().workspace_rerun_setup(&focus).unwrap();
     hub.chat(&focus, SessionStatus::Idle, Vec::new());
     let log = "Copying .env\nCopying .env.local\n$ npm install\nadded 1,204 packages in 38s\n$ npm run build\n";
     hub.set_setup_log(&focus, log);

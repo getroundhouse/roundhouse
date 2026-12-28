@@ -67,8 +67,7 @@ pub(in crate::hub::tools::mcp) fn task(
             let standing = pull_request::standing(standing);
             ("working", format!("Waiting on pull request #{}. {standing}", followed.number))
         }
-        // The CLI says a task called off failed, and takes a turn to tell the agent what this says, but for one the
-        // agent stopped itself. So it says who called it off, which says whether to start another.
+        // The CLI shows the agent this message unless the agent cancelled the task itself.
         Some(ended) if ended.how.called_off() => {
             if followed.watch.is_some() {
                 task["result"] = super::watched::result(followed, ended);
@@ -96,9 +95,9 @@ pub(in crate::hub::tools::mcp) fn task(
     task
 }
 
-pub(super) fn called_off(how: FollowEnd) -> &'static str {
+fn called_off(how: FollowEnd) -> &'static str {
     match how {
-        FollowEnd::CalledOffByPerson => "The person stopped this wait. Don't start another unless they ask.",
+        FollowEnd::CalledOffByPerson => "The person stopped this wait.",
         FollowEnd::Replaced => "This wait was replaced by the one started after it, which goes on.",
         // By the agent, or by closing its chat or archiving its workspace, and only those are called off.
         FollowEnd::Cancelled

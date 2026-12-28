@@ -11,37 +11,42 @@ use tokio::sync::mpsc;
 
 use super::running::Shared;
 use super::state::OpenCall;
-use super::{approvals, calls, turn};
+use super::{approvals, calls, execution, handoff, turn};
 use crate::acp::{self, SessionUpdate, ToolCallWire, ToolStatusWire};
 use crate::{AgentError, AgentOutput};
 
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {
     while let Some((value, raw)) = input.recv().await {
-        if value.get("method").is_none() {
-            let rpc = shared.rpc();
-            if let Some((id, reply)) = rpc.decode_reply(&value)
-                && shared.state.lock().has_prompt_rpc(id)
-            {
-                turn::prompt_finished(&shared, id, reply, raw).await;
-            } else {
-                rpc.answered(&value);
-            }
-            continue;
+        line(&shared, &value, raw).await;
+        execution::report(&shared).await;
+    }
+}
+
+async fn line(shared: &Arc<Shared>, value: &Value, raw: String) {
+    if value.get("method").is_none() {
+        let rpc = shared.rpc();
+        if let Some((id, reply)) = rpc.decode_reply(value)
+            && shared.state.lock().has_prompt_rpc(id)
+        {
+            turn::prompt_finished(shared, id, reply, raw).await;
+        } else {
+            rpc.answered(value);
         }
-        let line = raw.clone();
-        if let Err(error) = incoming(&shared, &value, raw).await {
-            shared
-                .run
-                .event(
-                    EventBody::Notice {
-                        level: NoticeLevel::Error,
-                        message: format!("Could not read Antigravity's message: {error}"),
-                        subagent: None,
-                    },
-                    Some(line),
-                )
-                .await;
-        }
+        return;
+    }
+    let whole = raw.clone();
+    if let Err(error) = incoming(shared, value, raw).await {
+        shared
+            .run
+            .event(
+                EventBody::Notice {
+                    level: NoticeLevel::Error,
+                    message: format!("Could not read Antigravity's message: {error}"),
+                    subagent: None,
+                },
+                Some(whole),
+            )
+            .await;
     }
 }
 
@@ -64,15 +69,15 @@ async fn incoming(shared: &Arc<Shared>, value: &Value, raw: String) -> Result<()
 
 async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
     match update {
-        SessionUpdate::AgentThoughtChunk { text } => {
+        SessionUpdate::AgentThoughtChunk { step, text } => {
             if !text.is_empty() && !shared.state.lock().is_compacting() {
-                ensure_prompt_taken(shared).await;
-                ensure_own_turn_started(shared).await;
+                turn_going(shared).await;
+                at_step(shared, step).await;
                 flush_text(shared).await;
                 stream_chunk(shared, true, &text).await;
             }
         }
-        SessionUpdate::AgentMessageChunk { text } => on_agent_message_chunk(shared, &text).await,
+        SessionUpdate::AgentMessageChunk { step, text } => on_agent_message_chunk(shared, step, &text).await,
         SessionUpdate::ToolCall(wire) | SessionUpdate::ToolCallUpdate(wire) => {
             flush_streams(shared).await;
             on_tool(shared, wire, raw).await;
@@ -110,7 +115,7 @@ async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
     }
 }
 
-async fn on_agent_message_chunk(shared: &Shared, text: &str) {
+async fn on_agent_message_chunk(shared: &Shared, step: Option<u64>, text: &str) {
     if text.is_empty() {
         return;
     }
@@ -123,38 +128,44 @@ async fn on_agent_message_chunk(shared: &Shared, text: &str) {
         compacting
     };
     if !compacting {
-        ensure_prompt_taken(shared).await;
-        ensure_own_turn_started(shared).await;
+        turn_going(shared).await;
+        at_step(shared, step).await;
         flush_thought(shared).await;
         stream_chunk(shared, false, text).await;
     }
 }
 
-pub(super) async fn ensure_prompt_taken(shared: &Shared) {
-    let _intake = shared.intake.lock().await;
-    take_front_prompt_locked(shared).await;
-}
-
-/// The caller holds `shared.intake`.
-pub(super) async fn take_front_prompt_locked(shared: &Shared) {
-    let Some(taken) = shared.state.lock().take_front_prompt() else { return };
-    flush_streams(shared).await;
-    {
-        let mut state = shared.state.lock();
-        state.reply = None;
-        state.ended_tasks.clear();
+/// Goes before anything `agy` writes in a turn. The first of it can be of a turn `agy` began by itself, or of a
+/// prompt's.
+pub(super) async fn turn_going(shared: &Shared) {
+    let (unsettled, prompted) = {
+        let state = shared.state.lock();
+        (state.handoff.is_some(), !state.prompts.is_empty())
+    };
+    if unsettled {
+        handoff::look(shared).await;
     }
-    if let Some(prompt) = taken.0 {
-        shared.run.event(EventBody::PromptTaken { prompt }, None).await;
-        shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
+    if prompted {
+        handoff::show_turn(shared).await;
+        return;
     }
-}
-
-pub(super) async fn ensure_own_turn_started(shared: &Shared) {
     let started = shared.state.lock().begin_own_turn();
     if let Some(why) = started {
         shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
         shared.run.event(EventBody::OwnTurn(why), None).await;
+        execution::report(shared).await;
+    }
+}
+
+/// A steer goes between two answers, which `agy` writes with nothing else between them.
+async fn at_step(shared: &Shared, step: Option<u64>) {
+    let another = {
+        let state = shared.state.lock();
+        step.is_some() && state.streaming_step != step
+    };
+    if another {
+        flush_streams(shared).await;
+        shared.state.lock().streaming_step = step;
     }
 }
 
@@ -276,8 +287,7 @@ pub(super) async fn ensure_call_emitted(shared: &Shared, wire: &ToolCallWire, ra
         }
     };
     let Some((call, model)) = to_emit else { return };
-    ensure_prompt_taken(shared).await;
-    ensure_own_turn_started(shared).await;
+    turn_going(shared).await;
     let todos = if !id.as_str().contains(':')
         && let Call::Todos(list) = &call
     {

@@ -1,10 +1,13 @@
 use std::path::Path;
 
+use protocol::client::chat_view::{PromptRefusal, Saved};
 use protocol::client::machines::{BuildLog, ReadBuildLog};
+use protocol::client::v7::ClientToHub;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 use protocol::prompt::Prompt;
 
 use super::stand_ins::{doesnt_know, listing};
+use crate::client::queries::{Peer, Query, control_pipe};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, Hub, View, Written};
 
@@ -12,8 +15,7 @@ fn log() -> BuildLog {
     BuildLog { text: "done".into() }
 }
 
-/// Holds a build log read, a prompt and a prompt queued until `release` is sent something, then does what
-/// `then` says.
+/// Holds a build log read until `release` is sent something, then does what `then` says.
 fn hub_holding(
     socket: &Path,
     release: flume::Receiver<()>,
@@ -22,7 +24,7 @@ fn hub_holding(
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
-        } else if reading_log(&request) || prompt(&request) || queued(&request) {
+        } else if reading_log(&request) {
             Does::After(release.clone(), Box::new(then()))
         } else {
             doesnt_know()
@@ -31,7 +33,6 @@ fn hub_holding(
     (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
-/// What answers a build log read, and refuses a prompt, which answers it all the same.
 fn answers() -> Does {
     Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::BuildLog(log()))))
 }
@@ -65,14 +66,6 @@ fn reading_log(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::ReadBuildLog(_))
 }
 
-fn prompt(request: &ClientRequest) -> bool {
-    matches!(request, ClientRequest::SessionPrompt(_))
-}
-
-fn queued(request: &ClientRequest) -> bool {
-    matches!(request, ClientRequest::SessionQueue(_))
-}
-
 #[test]
 fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
     let on =
@@ -84,36 +77,6 @@ fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
     assert!(!before, "finished with the call on the connection before still under way");
     finished.recv_timeout(waiting::LIMIT).expect("never finished once it was answered");
     assert!(on.asked.wait().is_ok());
-}
-
-#[test]
-fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_it_s_answered() {
-    let session = protocol::fixtures::session("s");
-    let send = |hub: &Hub| {
-        let chat = hub.open_transcript(&session, View::Own);
-        (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
-    };
-    let on = carried_on_after(answers, send, prompt);
-    let before = on.hub.is_sending(&session.id);
-    on.release.send(()).unwrap();
-
-    assert!(before, "not on its way once the hub carried on");
-    let (sending, _chat) = on.asked;
-    let _ = sending.wait();
-    assert!(!on.hub.is_sending(&session.id), "still on its way once answered");
-}
-
-#[test]
-fn a_prompt_queued_on_the_connection_before_shows_until_it_s_answered() {
-    let session = protocol::fixtures::session("s");
-    let on =
-        carried_on_after(answers, |hub| hub.start_queueing(&session.id, Written::new(Prompt::new("later"))), queued);
-    let before = on.hub.queueing(&session).len();
-    on.release.send(()).unwrap();
-
-    assert_eq!(before, 1, "not shown once the hub carried on");
-    let _ = on.asked.wait();
-    assert!(on.hub.queueing(&session).is_empty(), "still shown once answered");
 }
 
 #[test]
@@ -130,28 +93,59 @@ fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
     assert!(matches!(on.asked.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
 }
 
-#[test]
-fn a_prompt_whose_connection_goes_unanswered_is_on_its_way_no_more() {
-    let session = protocol::fixtures::session("s");
-    let send = |hub: &Hub| {
-        let chat = hub.open_transcript(&session, View::Own);
-        (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
+/// A `Hub` carried on to another connection with the prompt `asks` submitted still unanswered on the first.
+fn submitted_on_the_connection_before<T>(asks: impl FnOnce(&Hub) -> T) -> (Hub, T, Query) {
+    let connect = || {
+        let (connection, _) = control_pipe("phone");
+        let (send, submitted) = flume::unbounded();
+        connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected read")).unwrap();
+        (connection, submitted)
     };
-    let on = carried_on_after(|| Does::HangsUp, send, prompt);
-    on.release.send(()).unwrap();
+    let ((first, submitted), (next, _never)) = (connect(), connect());
+    let hub = Hub::caught_up_on(&first);
+    let asked = asks(&hub);
+    let query = submitted.recv_timeout(waiting::LIMIT).unwrap();
+    hub.carry_on_to(&next);
+    (hub, asked, query)
+}
 
-    let (sending, _chat) = on.asked;
-    assert!(sending.wait().is_err(), "taken, with its connection gone");
-    assert!(!on.hub.is_sending(&session.id), "still on its way once its connection went");
+/// Whether it's answered or its connection goes first.
+fn ends_either_way(query: &Query, answered: bool) {
+    if answered {
+        query.answers(Ok::<_, PromptRefusal>(Saved::Queued));
+    } else {
+        query.respond.send(Err(rrpc::Error::Disconnected)).unwrap();
+    }
 }
 
 #[test]
-fn a_prompt_queued_whose_connection_goes_unanswered_shows_no_more() {
+fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_that_ends() {
     let session = protocol::fixtures::session("s");
-    let queue = |hub: &Hub| hub.start_queueing(&session.id, Written::new(Prompt::new("later")));
-    let on = carried_on_after(|| Does::HangsUp, queue, queued);
-    on.release.send(()).unwrap();
+    for answered in [true, false] {
+        let (hub, (sending, _chat), query) = submitted_on_the_connection_before(|hub| {
+            let chat = hub.open_transcript(&session, View::Own);
+            (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
+        });
+        assert!(hub.is_sending(&session.id), "not on its way once the hub carried on");
 
-    assert!(on.asked.wait().is_err(), "taken, with its connection gone");
-    assert!(on.hub.queueing(&session).is_empty(), "still shown once its connection went");
+        ends_either_way(&query, answered);
+
+        assert_eq!(sending.wait().is_ok(), answered);
+        assert!(!hub.is_sending(&session.id), "still on its way");
+    }
+}
+
+#[test]
+fn a_prompt_queued_on_the_connection_before_shows_until_that_ends() {
+    let id = protocol::fixtures::session("s").id;
+    for answered in [true, false] {
+        let (hub, queueing, query) =
+            submitted_on_the_connection_before(|hub| hub.start_queueing(&id, Written::new(Prompt::new("later"))));
+        assert_eq!(hub.queueing(&id, None).len(), 1, "not shown once the hub carried on");
+
+        ends_either_way(&query, answered);
+
+        assert_eq!(queueing.wait().is_ok(), answered);
+        assert!(hub.queueing(&id, None).is_empty(), "still shown");
+    }
 }

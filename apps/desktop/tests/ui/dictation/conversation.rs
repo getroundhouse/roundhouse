@@ -4,11 +4,10 @@ use desktop::workspace_pane::{
 };
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::client::ClientRequest;
 use protocol::event::EventBody;
 use protocol::model::{ClientDevice, Interaction, InteractionMode, SessionStatus};
 use test_hub::events::{first_turn, replied, text, user_prompt};
-use test_hub::{Asked, TestHub};
+use test_hub::{Asked, SUBMIT, TestHub};
 
 use super::holding_space::hold_for;
 use super::support::{
@@ -82,13 +81,12 @@ fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) 
     let_go(&mut ui);
 }
 
-fn spoken(asked: &Asked) -> Option<String> {
-    let prompt = asked.last("session_submit")?;
-    prompt.get("spoken")?.as_bool()?.then(|| prompt.get("text")?.as_str().map(str::to_string))?
+pub(super) fn spoken(asked: &Asked) -> Option<String> {
+    asked.submitted().filter(|prompt| prompt.spoken).map(|prompt| prompt.text)
 }
 
 /// Holds Space and says "fix the flaky test", still holding it.
-fn speak(ui: &mut Ui, engine: &FakeEngine) {
+pub(super) fn speak(ui: &mut Ui, engine: &FakeEngine) {
     on_the_keyboard(ui, true);
     press_space(ui);
     hold_for(ui, SPACE_TALKS_AFTER);
@@ -134,7 +132,7 @@ fn sent_as_said_then_ended(ui: &mut Ui, typed: &str) {
 #[gpui_kit::test]
 fn a_key_typed_straight_after_speaking_ends_the_mode_once_what_was_said_has_been_answered(cx: &mut TestAppContext) {
     let (hub, mut ui, engine, asked) = in_conversation_mode(cx);
-    let said = hub.wire().hold(|asked| matches!(asked, ClientRequest::SessionSubmit(send) if send.prompt.spoken));
+    let said = hub.wire().hold_seven_requests(SUBMIT);
     speak(&mut ui, &engine);
     let_go(&mut ui);
     ended(&mut ui);

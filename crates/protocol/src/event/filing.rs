@@ -8,6 +8,7 @@ impl EventBody {
             EventBody::UserPrompt { .. } => "user_prompt",
             EventBody::PromptTaken { .. } => "prompt_taken",
             EventBody::PromptDropped { .. } => "prompt_dropped",
+            EventBody::PromptUnconfirmed { .. } => "prompt_unconfirmed",
             EventBody::AgentStarted { .. } => "agent_started",
             EventBody::AgentInit { .. } => "agent_init",
             EventBody::AgentState { .. } => "agent_state",
@@ -68,6 +69,7 @@ impl EventBody {
             | EventBody::CompactionAsked { .. }
             | EventBody::PromptTaken { .. }
             | EventBody::PromptDropped { .. }
+            | EventBody::PromptUnconfirmed { .. }
             | EventBody::AgentStarted { .. }
             | EventBody::AgentInit { .. }
             | EventBody::AgentState { .. }

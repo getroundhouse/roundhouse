@@ -7,11 +7,12 @@ use protocol::model::{
     SessionId,
 };
 use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::provider::WorkerEnvironment;
+use protocol::worker::PrepareWorkspace;
 
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{TIMEOUT, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{TIMEOUT, hub_with_environment, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_in};
 use crate::store::AddedBy;
 
@@ -108,19 +109,9 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     );
     assert_eq!(dialogs_file(&hub, "notes").await, Err(ErrorCode::NotFound), "the dialog's copy is let go of");
     let worktree = workspace.path.clone().unwrap();
-    let launched = || asked.requests(started_in).pop().ok_or("its agent was never started");
-    assert_eq!(waiting::task::until_ok(TIMEOUT, launched).await, worktree);
-    assert_eq!(asked.requests(written_to), [(worktree, "notes.txt".to_string(), b"one\n".to_vec())]);
-}
-
-fn started_in(request: &WorkerRequest) -> Option<String> {
-    let WorkerRequest::AgentStart(spec) = request else { return None };
-    Some(spec.cwd.clone())
-}
-
-fn written_to(request: &WorkerRequest) -> Option<(String, String, Vec<u8>)> {
-    let WorkerRequest::AttachmentWrite(write) = request else { return None };
-    Some((write.path.clone(), write.name.clone(), write.data.as_slice().to_vec()))
+    let notes = format!("{worktree}/.context/attachments/notes.txt");
+    assert_eq!(asked.files_given(&session.id).await, [(notes, b"one\n".to_vec())]);
+    assert_eq!(asked.launches(&session.id)[0].cwd, worktree);
 }
 
 #[tokio::test]
@@ -152,8 +143,7 @@ async fn sent_again_it_makes_nothing_more() {
     assert_eq!(again.unsent, None);
     assert_eq!(prompts(&hub, &first.session.id).len(), 1);
     assert_eq!(hub.workspace_list(true).await.unwrap().len(), before + 1);
-    let worktrees = asked.requests(|request| matches!(request, WorkerRequest::PrepareWorkspace(_)).then_some(()));
-    assert_eq!(worktrees.len(), 1, "its worker was asked for one worktree");
+    assert_eq!(asked.requests::<PrepareWorkspace>().len(), 1, "its worker was asked for one worktree");
 }
 
 #[tokio::test]
@@ -256,7 +246,7 @@ async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them
 async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let dir = tempfile::tempdir().unwrap();
     let other = AgentDescription { kind: AgentKind::Codex, name: "Codex".to_string(), ..described() };
-    let (hub, _asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![described(), other], |_| None);
+    let (hub, _asked) = hub_with_environment(dir.path(), WorkerEnvironment::HUB_MACHINE, vec![described(), other]);
     let workspace = hub.make_workspace("r".into(), None, None, None, None, Some(AgentKind::Codex)).await.unwrap();
 
     let asked_for = hub.session_ensure(workspace.id.clone(), AgentKind::Claude).await.unwrap();

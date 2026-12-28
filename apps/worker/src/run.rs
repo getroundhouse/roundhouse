@@ -71,7 +71,6 @@ enum Role {
     #[command(hide = true, name = computer::HELPER_MODE)]
     ComputerHelper,
     /// Runs agents and git for a workspace. Started by a hub's provider.
-    #[command(group(clap::ArgGroup::new("transport").required(true)))]
     Worker {
         #[command(flatten)]
         reach: WorkerReach,
@@ -81,7 +80,7 @@ enum Role {
         /// Start the worker apart from whatever ran this, and return once it has started, so it outlives it, such as a
         /// hub that restarts, or a command run in a VM, whose session ends with it. It logs to `--log`, which takes
         /// its stderr too.
-        #[arg(long, requires_all = ["ticket", "log"])]
+        #[arg(long, requires = "log")]
         detach: bool,
         /// Where worktrees go.
         #[arg(long)]
@@ -118,7 +117,7 @@ fn forget(names: &[&str]) {
     }
 }
 
-/// Logs to stderr, whatever this runs as, because a worker's stdout is its protocol stream.
+/// Logs to stderr, whatever this runs as, because a command's stdout is its answer.
 fn start_log(role: &Role) -> anyhow::Result<Option<std::sync::Arc<worker::Metrics>>> {
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
     let piped = !std::io::stderr().is_terminal();
@@ -242,9 +241,9 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             tokio::io::BufReader::new(tokio::io::stdin()),
             tokio::io::stdout(),
         ))??),
-        Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
-            reach.transport(log.filter(|_| detach)),
+        Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::dial(
             worker_role::Given { workspaces_root, state_dir, clones_dir, clis, config, metrics },
+            reach.dial(log.filter(|_| detach)),
         ),
     };
     // Its stderr may not be kept, so it says why it stopped where it says the rest.

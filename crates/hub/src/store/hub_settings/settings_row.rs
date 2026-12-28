@@ -30,6 +30,10 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
     Ok(preferences(conn)?.settings)
 }
 
+pub(in super::super) fn allows_asked_in_full_access_on(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row("SELECT allow_asked_in_full_access FROM hub_settings", [], OneValue::read)
+}
+
 pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
     let c = SettingsColumns::at(0);
     conn.query_row(&format!("SELECT {} FROM hub_settings", SettingsColumns::LIST), [], |row| {
@@ -91,19 +95,18 @@ impl Store {
         account: Option<&GithubAccountId>,
         apply_to: &[protocol::model::WorkspaceId],
     ) -> Result<HubSettings, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute(
                 "UPDATE hub_settings SET github_account_id = ?1 WHERE github_account_id IS NOT ?1",
                 [account.map(GithubAccountId::as_str)],
             )?;
             super::super::worker_logins::apply_account(tx, None, account, apply_to)?;
-            hub_settings(tx)
+            Ok(hub_settings(tx)?)
         })
     }
 
     /// Returns the settings when that changed them, so a renewal that changes only the token changes nothing. Called
-    /// with the GitHub logins' lock held. Not synced, since the hub records it again as it starts, before any client
-    /// reads it.
+    /// with the GitHub logins' lock held.
     pub(crate) fn record_github_sent(&self, sent: &SentCredential) -> Result<Option<HubSettings>, StoreError> {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);

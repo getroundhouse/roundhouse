@@ -176,7 +176,7 @@ pub async fn title_for(
         let blocks = tokio::task::spawn_blocking(move || acp::prompt_blocks(&Prompt::carrying(ask_text, files), None))
             .await
             .map_err(|_| AgentError::Exited)?;
-        control::send_prompt_rpc(&process.shared, None, blocks).await?;
+        control::send_prompt_rpc(&process.shared, blocks).await?;
         read_title(&mut rx).await
     };
     let result = tokio::time::timeout_at(deadline, ask).await.unwrap_or_else(|_| Err(timed_out()));

@@ -6,7 +6,7 @@ pub mod driver;
 pub(crate) mod http;
 pub(crate) mod json_rpc;
 mod live;
-pub(crate) use live::scratch_home;
+pub(crate) use live::{launching, scratch_home};
 pub use live::{scripted, vendor};
 pub mod lines;
 #[cfg(unix)]

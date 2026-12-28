@@ -7,10 +7,11 @@ use std::path::Path;
 use hyper::StatusCode;
 use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Remember};
 use protocol::capability::asking::PlanContext;
+use protocol::capability::calls::CallOutput;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::capability::{Control, laws};
-use protocol::event::{AgentRunState, EventBody, ExitReason, SessionEvent, TurnOutcome};
+use protocol::capability::{Control, Report, laws};
+use protocol::event::{AgentRunState, ContentBlock, EventBody, ExitReason, SessionEvent, TurnOutcome};
 use protocol::fixtures;
 use protocol::model::{AgentKind, ApprovalId, ModelName, RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -192,10 +193,6 @@ async fn recv_output(rx: &mut mpsc::Receiver<AgentOutput>) -> AgentOutput {
 #[tokio::test]
 #[ignore = "runs against the installed agy binary"]
 async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() {
-    use protocol::capability::Report;
-    use protocol::capability::calls::CallOutput;
-    use protocol::event::ContentBlock;
-
     let room = tempfile::tempdir().unwrap();
     let readme_path = room.path().join("work").join("README.md").display().to_string();
     let server = scripted_gemini(move |req| parallel_bg_script(&readme_path, req)).await;
@@ -215,12 +212,9 @@ async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() 
             break;
         }
     }
-    let prompt = EventBody::UserPrompt {
-        prompt: Prompt::new("start parallel bg"),
-        client_msg_id: None,
-        from: PromptFrom::Person,
-    };
-    let p1 = record(None, prompt);
+    let prompt = Prompt::new("start parallel bg");
+    let from = PromptFrom::Person;
+    let p1 = record(None, EventBody::UserPrompt { prompt, client_msg_id: None, from });
     agent.prompt(p1, &Prompt::new("start parallel bg")).await.unwrap();
 
     let (mut saw_todos, mut saw_read_lines, mut final_reply) = (false, false, String::new());
@@ -243,7 +237,11 @@ async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() 
                     break;
                 }
             }
-            AgentOutput::Delta(_) | AgentOutput::Report(_) | AgentOutput::Retrying(_) | AgentOutput::Exited { .. } => {}
+            AgentOutput::Delta(_)
+            | AgentOutput::Report(_)
+            | AgentOutput::Execution(_)
+            | AgentOutput::Retrying(_)
+            | AgentOutput::Exited { .. } => {}
         }
     }
     agent.stop().await;

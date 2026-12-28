@@ -5,14 +5,13 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::client::HubNotice;
 use protocol::client::listed::Listed;
 use protocol::client::proposals::{History, PageLimit, ProposalRef, ProposalReply, RevisionsOutcome};
-use protocol::client::queue::SessionUnqueue;
 use protocol::event::LinkedImage;
 use protocol::model::{
     OptionLetter, OptionPlace, Proposal, ProposalPart, ProposalResponse, ProposalRevision, Response, RevisionNumber,
     Seq, SessionStatus,
 };
 use rrpc::Error;
-use test_hub::{TestHub, block_on};
+use test_hub::{BuildAsked, TestHub, block_on};
 
 const ONE: PageLimit = PageLimit { items: NonZeroU32::MIN, bytes: NonZeroU32::MAX };
 
@@ -27,7 +26,7 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
     assert_eq!(listed.proposals, std::slice::from_ref(&proposal));
     let original = &listed.proposals[0];
 
-    let legacy = Hub::caught_up_on(&observer);
+    let legacy = Hub::caught_up_on(&hub.connector()(&"legacy".into()).unwrap());
     assert!(matches!(legacy.proposal_revisions(original, RevisionNumber::FIRST, ONE), Err(Error::Unsupported)));
     let connect = || hub.connector_with_seven()(&"reader".into()).unwrap();
     let reader = Hub::caught_up_on(&connect());
@@ -40,7 +39,9 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
     assert_eq!(next, RevisionNumber(2));
     assert_eq!(hub.asked().count("attachment_read"), 0);
     check_image(&hub, &observer, &reader, original, &page);
-    let answered = reply(&hub, &observer, &feed, original);
+    // With no worker, no agent can have the reply before the person takes it back.
+    let _starting = hub.hold_worker().of::<BuildAsked>();
+    let answered = reply(&observer, &feed, original);
     assert_eq!(read(original, next), RevisionsOutcome::Changed(ProposalRef::from(&answered)));
     let replied = RevisionsOutcome::Found(History {
         proposal: ProposalRef::from(&answered),
@@ -60,9 +61,7 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
         read(&answered, RevisionNumber::FIRST),
         RevisionsOutcome::Found(History { proposal: ProposalRef::from(&answered), ..page })
     );
-    let session = hub.session(&answered.session_id).unwrap();
-    let queued = session.queued[0].client_msg_id.clone();
-    observer.call(SessionUnqueue { id: session.id, client_msg_id: queued }).unwrap();
+    observer.session_cancel(&answered.session_id).unwrap();
     let reopened = changed(&feed);
     assert_eq!(reopened.current, proposal.current);
     let now = ProposalRef::from(&reopened);
@@ -84,7 +83,6 @@ fn seed(hub: &TestHub) -> (Proposal, ProposalRevision) {
     let mut proposal = protocol::fixtures::proposal("index");
     proposal.workspace_id = hub.workspace(&hub.project("search"), "results");
     proposal.session_id = hub.chat(&proposal.workspace_id, SessionStatus::Idle, Vec::new());
-    hub.update_session(&proposal.session_id, |chat| chat.queue_held = true);
     let by = hub.chat(&proposal.workspace_id, SessionStatus::Idle, Vec::new());
     let mut first = proposal.current.clone();
     first.call = Some("first-call".into());
@@ -129,7 +127,7 @@ fn check_image(hub: &TestHub, observer: &Connection, reader: &Hub, original: &Pr
     assert_eq!(observer.attachment_read(other, id).unwrap(), b"<svg id='2'/>");
 }
 
-fn reply(hub: &TestHub, observer: &Connection, feed: &Subscription, at: &Proposal) -> Proposal {
+fn reply(observer: &Connection, feed: &Subscription, at: &Proposal) -> Proposal {
     let answered = observer
         .call(ProposalReply {
             id: at.id.clone(),
@@ -140,7 +138,6 @@ fn reply(hub: &TestHub, observer: &Connection, feed: &Subscription, at: &Proposa
         })
         .unwrap();
     assert_eq!(changed(feed), answered);
-    assert_eq!(hub.session(&at.session_id).unwrap().queued.len(), 1);
     answered
 }
 

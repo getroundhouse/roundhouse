@@ -1,22 +1,16 @@
 //! Only the person's own activity moves their chat, workspace and account in order of last use.
 
 use protocol::event::EventBody;
-use protocol::model::{Account, ClientMessageId, RunId, SessionId};
+use protocol::model::{Account, RunId, SessionId};
 use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, params};
 
 use super::StoreError;
 use super::accounts::used_by_session;
-use super::queue::take_out_on;
 
-/// Their own prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a
-/// run came from the agent, and a prompt taken out of the queue as it's recorded was counted when it was queued.
+/// A prompt counts as they submit it, which can be long before it's in the log.
 fn sent_by_the_person(body: &EventBody) -> bool {
-    matches!(
-        body,
-        EventBody::UserPrompt { from: PromptFrom::Person | PromptFrom::FreshContext, .. }
-            | EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. }
-    )
+    matches!(body, EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. })
 }
 
 /// Their prompt, or the hub telling the agent their answer to a proposal, which is their act too. News of a follow is
@@ -31,30 +25,21 @@ pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
 }
 
 pub(super) struct Sent {
-    pub(super) dequeued: bool,
     pub(super) by_the_person: bool,
     /// When sending it changed when the account was last used.
     pub(super) account: Option<Account>,
 }
 
-/// Both in the event's commit.
 pub(super) fn note_sent(
     tx: &Connection,
     session_id: &SessionId,
     ts_ms: i64,
     run: Option<RunId>,
     body: &EventBody,
-    client_msg_id: Option<&ClientMessageId>,
 ) -> Result<Sent, StoreError> {
-    let dequeued = match (body, client_msg_id) {
-        (EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }, Some(client_msg_id)) => {
-            take_out_on(tx, session_id, client_msg_id)?.is_some()
-        }
-        _ => false,
-    };
-    let by_the_person = run.is_none() && !dequeued && sent_by_the_person(body);
+    let by_the_person = run.is_none() && sent_by_the_person(body);
     let account = if by_the_person { note_active(tx, session_id, ts_ms)? } else { None };
-    Ok(Sent { dequeued, by_the_person, account })
+    Ok(Sent { by_the_person, account })
 }
 
 /// Notes the person as active at `at_ms` on the session's record, its workspace's, and its account's, as

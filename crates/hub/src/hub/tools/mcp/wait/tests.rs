@@ -58,7 +58,6 @@ fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_re
     assert_eq!(record["pull_request"]["state"], "merged");
 }
 
-/// The agent hears what the task says in a new turn, so it says who called it off, and whether to wait again.
 #[test]
 fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_off() {
     let said = |how| {
@@ -70,25 +69,25 @@ fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_
     };
 
     assert_eq!(said(FollowEnd::Cancelled), "The wait was called off.");
-    assert!(said(FollowEnd::CalledOffByPerson).contains("Don't start another unless they ask."));
+    assert_eq!(said(FollowEnd::CalledOffByPerson), "The person stopped this wait.");
     assert!(said(FollowEnd::Replaced).contains("replaced by the one started after it"));
 }
 
 #[test]
-fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instruction() {
+fn a_wait_the_person_stopped_reports_the_last_observation_and_who_stopped_it() {
     let wait =
         Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::CalledOffByPerson }), ..pull_request_wait("a") };
 
     let task = task(&wait, pull_requests_of(&wait), None, POLL);
 
     assert_eq!(task["status"], "cancelled");
-    assert!(task["statusMessage"].as_str().unwrap().contains("Don't start another"));
+    assert_eq!(task["statusMessage"], "The person stopped this wait.");
     assert_eq!(task["result"]["structuredContent"]["outcome"], "cancelled");
     let record = &task["result"]["structuredContent"];
     assert_eq!(task["result"]["content"][0]["text"], record.to_string());
     assert_eq!(record["observed_at"], "1970-01-01T00:00:00.001Z");
     assert_eq!(record["reason"], "called_off_by_person");
-    assert_eq!(record["instruction"], task["statusMessage"]);
+    assert!(record.get("instruction").is_none());
     assert!(record.get("watch").is_none());
 }
 

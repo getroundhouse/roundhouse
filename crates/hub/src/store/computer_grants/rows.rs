@@ -36,7 +36,7 @@ impl Store {
     /// Replaces any earlier grant for the chat and computer. A late answer can't give a closed chat access.
     pub(crate) fn allow_on_computer(&self, grant: &Grant, access: &AccessId) -> Result<bool, StoreError> {
         let Grant { id, chat, device, computer } = grant;
-        let kept = self.lasting(|tx| {
+        let kept = self.transaction(|tx| {
             if !tx
                 .prepare_cached("SELECT 1 FROM chats WHERE id = ? AND closed_at_ms IS NULL")?
                 .exists([chat.as_str()])?
@@ -75,7 +75,7 @@ impl Store {
         deadline: Instant,
         authorize: impl FnOnce() -> rrpc::Result<()>,
     ) -> Result<rrpc::Result<()>, StoreError> {
-        let revoked = self.lasting_until(deadline, authorize, |tx| {
+        let revoked = self.transaction_until(deadline, authorize, |tx| {
             tx.execute("DELETE FROM computer_grants WHERE id = ?", [id.as_str()])?;
             Ok(())
         })?;
@@ -85,11 +85,11 @@ impl Store {
 
     /// Forgets what was allowed on the client, except under the access it gives now.
     pub(crate) fn forget_other_access(&self, device: &DeviceId, current: Option<&AccessId>) -> Result<(), StoreError> {
-        let gone = self.lasting(|tx| {
-            tx.execute(
+        let gone = self.transaction(|tx| {
+            Ok(tx.execute(
                 "DELETE FROM computer_grants WHERE device = ?1 AND access IS NOT ?2",
                 params![device.as_str(), current.map(AccessId::as_str)],
-            )
+            )?)
         })?;
         if gone > 0 {
             self.grant_changes.send_replace(());

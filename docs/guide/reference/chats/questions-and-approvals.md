@@ -14,7 +14,7 @@ Choosing a numbered option takes you to the next unanswered question on the card
 
 An agent can [withdraw a question](../../guides/answer-its-questions.md#when-the-agent-withdraws-a-question) it no longer needs. The first question stays in the chat with **Withdrawn** and a count of any other questions on the card.
 
-Stopping the agent keeps the card and your draft. Your answer waits in the queue until you resume sending. Removing a queued answer reopens the card. Closing the chat clears your draft. Reopen the chat to answer.
+Stopping the agent keeps an unanswered card and your draft. Your answer doesn’t wait for the queue, even one that’s on hold. If it never reaches the agent, the card comes back with your answer as a draft. Closing the chat clears your draft. Reopen the chat to answer.
 
 ## Questions in the composer’s place
 

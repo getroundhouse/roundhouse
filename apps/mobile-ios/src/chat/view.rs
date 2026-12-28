@@ -1,5 +1,5 @@
 use client_core::records::Snapshot;
-use client_core::{Agents, Hub, RecordsFeed, Round};
+use client_core::{FileToSend, Hub, RecordsFeed, Round};
 use client_transcript::{Transcript, TranscriptEvent};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, MessageOptions};
@@ -13,6 +13,7 @@ use gpui_kit::{
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
+use protocol::prompt::Prompt;
 
 use super::changes::{Changes, ReturnToChat};
 use super::chats::chats_menu;
@@ -39,7 +40,6 @@ pub(crate) struct ChatView {
     pub(super) hub: Hub,
     round: Round,
     pub(super) feed: RecordsFeed,
-    pub(super) agents: Agents,
     pub(super) shown: Option<Shown>,
     pub(super) over: Over,
     pub(super) changes: Entity<Changes>,
@@ -98,7 +98,6 @@ impl ChatView {
         let links = Links::for_editor(cx);
         links.follow_records(feed.clone());
         let kept = Kept::new(hub.drafts());
-        let agents = feed.snapshot().agents().clone();
         let changes = cx.new(|cx| Changes::new(&workspace, hub.clone(), &feed, window, cx));
         let changes_events = cx.subscribe(&changes, |chat, _, _: &ReturnToChat, cx| {
             chat.over.put_behind();
@@ -113,7 +112,6 @@ impl ChatView {
             round: hub.round(),
             hub,
             feed,
-            agents,
             shown: None,
             over: Over::default(),
             pending_proposal: None,
@@ -168,22 +166,10 @@ impl ChatView {
         self.take_draft_from_elsewhere(reconnected, cx);
         self.showing_changed(cx);
         self.over_records_changed(records, cx);
-        self.set_agents(records.agents(), cx);
     }
 
     pub(crate) fn session(&self) -> Option<&SessionId> {
         self.shown.as_ref().map(|shown| &shown.session.id)
-    }
-
-    fn set_agents(&mut self, agents: &Agents, cx: &mut Context<Self>) {
-        if self.agents == *agents {
-            return;
-        }
-        self.agents = agents.clone();
-        if let Some(shown) = &self.shown {
-            let agent = self.agents.of(shown.session.agent);
-            shown.transcript.update(cx, |transcript, cx| transcript.set_agent(agent, cx));
-        }
     }
 
     pub(crate) fn workspace(&self) -> &WorkspaceId {
@@ -215,7 +201,7 @@ impl ChatView {
     }
 
     pub(super) fn default_agent(&self) -> protocol::model::AgentKind {
-        self.models.default_agent(&self.workspace.provider, &self.agents)
+        self.models.default_agent(&self.workspace.provider, self.feed.snapshot().agents())
     }
 
     /// Another client, or whoever made this workspace, may be about to give it a chat, so this joins that rather than
@@ -240,15 +226,10 @@ impl ChatView {
         self.end_dictation(cx);
         let opening = self.shown.is_none();
         let pasted = std::mem::take(&mut self.kept.files);
-        let (hub, records, feed) = (self.hub.clone(), self.feed.snapshot(), self.feed.clone());
-        let agent = self.agents.of(session.agent);
-        let transcript = cx.new(|cx| {
-            let mut transcript = Transcript::new(hub, &feed, &session, cx);
-            transcript.set_agent(agent, cx);
-            transcript.records_changed(&records, cx);
-            transcript
-        });
+        let records = self.feed.snapshot();
+        let transcript = cx.new(|cx| Transcript::new(self.hub.clone(), &self.feed, &session, cx));
         let events = cx.subscribe(&transcript, |chat, _, event: &TranscriptEvent, cx| chat.heard(event, cx));
+        transcript.update(cx, |transcript, cx| transcript.records_changed(&records, cx));
         let todos = records.todos(&session).filter(|list| !list.items.is_empty()).cloned();
         let mut steps = client_ui::StepsTrayState::default();
         steps.sync(todos.as_ref());
@@ -286,19 +267,28 @@ impl ChatView {
         cx.notify();
     }
 
+    fn give_back(&mut self, mut problems: Vec<String>, prompt: &Prompt<FileToSend>, cx: &mut Context<Self>) {
+        problems.extend(self.kept.files.put_back(prompt.files.clone()));
+        // The transcript may just have reported a file it couldn't read back.
+        if !problems.is_empty() {
+            self.error = Some(problems.join("\n").into());
+        }
+        if !prompt.text.is_empty() {
+            let since = self.put_back.take().unwrap_or_else(|| self.composer.text(cx));
+            self.put_back = Some(client_ui::attached::joined(prompt.text.clone(), &since));
+        }
+        self.keep_typed(true, cx);
+    }
+
     fn heard(&mut self, event: &TranscriptEvent, cx: &mut Context<Self>) {
         match event {
             TranscriptEvent::Error(message) => self.error = Some(message.clone().into()),
             TranscriptEvent::NotSent { message, prompt } => {
-                let mut problems = vec![message.clone()];
-                problems.extend(self.kept.files.put_back(prompt.files.clone()));
-                self.error = Some(problems.join("\n").into());
-                if !prompt.text.is_empty() {
-                    let since = self.put_back.take().unwrap_or_else(|| self.composer.text(cx));
-                    self.put_back = Some(client_ui::attached::joined(prompt.text.clone(), &since));
-                }
-                self.keep_typed(true, cx);
+                self.give_back(vec![message.clone()], prompt, cx);
             }
+            TranscriptEvent::Resend(prompt) => self.give_back(Vec::new(), prompt, cx),
+            // The buttons beside the composer follow it, and so does how a Stop is going.
+            TranscriptEvent::ViewChanged => {}
             // Drawn in the composer's place, or gone from it, which dictation follows.
             TranscriptEvent::Asking { .. } => self.showing_changed(cx),
             TranscriptEvent::GoTo(target) => {
@@ -346,6 +336,7 @@ impl Render for ChatView {
                     None => banner,
                 })
             })
+            .children(self.stop_banner(cx))
             .child(body)
             .children(self.goal_heading(window, cx))
             .children(self.steps_tray(window, cx))

@@ -6,14 +6,13 @@ use notify::{Event, PollWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use process::Environment;
 use protocol::model::Branches;
-use protocol::worker::WorkerFrame;
-use tokio::sync::{Notify, oneshot, watch};
+use tokio::sync::{Notify, watch};
 use tracing::{debug, warn};
 
 use crate::git::branches;
 use crate::git::branches::{Places, Read};
-use crate::serve::Outbox;
-use crate::settling::{Settling, Told, Woke};
+use crate::latest::Latest;
+use crate::settling::{Settling, Told};
 
 /// Quiet short enough that the hub hears of a push at once, with no `at_most`, since git writes a ref in a moment.
 const SETTLING: Settling =
@@ -22,21 +21,6 @@ const SETTLING: Settling =
 const LOOK_FOR_THE_REPOSITORY_EVERY: Duration = Duration::from_mins(1);
 
 const POLL_EVERY: Duration = Duration::from_secs(1);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Whose {
-    Own,
-    Child,
-}
-
-impl Whose {
-    pub(super) fn frame(self, worktree: &Path, branches: Branches) -> WorkerFrame {
-        match self {
-            Self::Own => WorkerFrame::Branches { branches },
-            Self::Child => WorkerFrame::ChildBranches { path: worktree.to_string_lossy().into_owned(), branches },
-        }
-    }
-}
 
 pub(super) struct Wakes {
     pub(super) places: Places,
@@ -77,35 +61,24 @@ impl Wakes {
     fn note_for_test(&self, _event: &notify::Result<Event>, _woke: bool) {}
 }
 
-/// Runs until the worker stops or another watch replaces this one. `first` is told once the first read is sent, or
-/// can't be. What's sent while no hub is connected is lost, since the next hub to connect watches them again.
+/// Tells `latest` of the branches each time they change. If they can't be read at first it says so with `None`, and a
+/// later read that fails leaves them as they were. Runs until it's dropped.
 pub(crate) async fn watch(
     given: watch::Receiver<Arc<Environment>>,
     worktree: PathBuf,
-    whose: Whose,
-    outbox: Arc<Outbox>,
-    mut stopping: watch::Receiver<bool>,
-    first: oneshot::Sender<()>,
+    mut latest: Latest<Option<Branches>>,
 ) {
-    let mut first = Some(first);
-    let Some(places) = repository(&given, &worktree, &mut stopping, &mut first).await else { return };
-    let wakes = Arc::new(Wakes::new(places, None));
+    let wakes = Arc::new(Wakes::new(repository(&given, &worktree, &mut latest).await, None));
     // Watching before the first read, so a change made while it reads is heard.
     let _watching = start(&wakes);
     loop {
         // Each read with what's given then, so a credential set since reaches it.
         let now = given.borrow().clone();
-        read_and_send(&now, &worktree, whose, &wakes, &outbox).await;
-        if let Some(first) = first.take() {
-            let _ = first.send(());
-        }
-        if SETTLING.wait(&wakes.wake, &mut stopping).await == Woke::Stopping {
-            return;
-        }
+        read(&now, &worktree, &wakes, &mut latest).await;
+        SETTLING.wait(&wakes.wake).await;
     }
 }
 
-/// `first` is told if the repository isn't found at once, since then there's nothing to send.
 #[expect(
     clippy::disallowed_methods,
     reason = "how often a worktree whose repository can't be found yet is looked at again"
@@ -113,13 +86,12 @@ pub(crate) async fn watch(
 async fn repository(
     given: &watch::Receiver<Arc<Environment>>,
     worktree: &Path,
-    stopping: &mut watch::Receiver<bool>,
-    first: &mut Option<oneshot::Sender<()>>,
-) -> Option<Places> {
+    latest: &mut Latest<Option<Branches>>,
+) -> Places {
     loop {
         let given = given.borrow().clone();
         match branches::places(&given, worktree).await {
-            Ok(places) => return Some(places),
+            Ok(places) => return places,
             Err(e) => {
                 debug!(
                     name: "branches.repository_unfound",
@@ -129,13 +101,8 @@ async fn repository(
                 );
             }
         }
-        if let Some(first) = first.take() {
-            let _ = first.send(());
-        }
-        tokio::select! {
-            () = tokio::time::sleep(LOOK_FOR_THE_REPOSITORY_EVERY) => {}
-            _ = stopping.wait_for(|stopping| *stopping) => return None,
-        }
+        latest.tell(None);
+        tokio::time::sleep(LOOK_FOR_THE_REPOSITORY_EVERY).await;
     }
 }
 
@@ -196,9 +163,12 @@ pub(super) fn mattered(wakes: &Wakes, event: &notify::Result<Event>) -> bool {
     }
 }
 
-async fn read_and_send(given: &Environment, worktree: &Path, whose: Whose, wakes: &Wakes, outbox: &Outbox) {
-    let read = match branches::read(given, worktree, &wakes.places).await {
-        Ok(read) => read,
+async fn read(given: &Environment, worktree: &Path, wakes: &Wakes, latest: &mut Latest<Option<Branches>>) {
+    match branches::read(given, worktree, &wakes.places).await {
+        Ok(read) => {
+            latest.tell(Some(read.branches.clone()));
+            *wakes.last.lock() = Some(read);
+        }
         Err(e) => {
             debug!(
                 name: "branches.unread",
@@ -206,16 +176,9 @@ async fn read_and_send(given: &Environment, worktree: &Path, whose: Whose, wakes
                 error = e.message,
                 "Couldn't read the branches"
             );
-            return;
+            if wakes.last.lock().is_none() {
+                latest.tell(None);
+            }
         }
-    };
-    let news = {
-        let mut last = wakes.last.lock();
-        let news = last.as_ref().is_none_or(|last| last.branches != read.branches).then(|| read.branches.clone());
-        *last = Some(read);
-        news
-    };
-    if let Some(branches) = news {
-        outbox.send(whose.frame(worktree, branches)).await;
     }
 }

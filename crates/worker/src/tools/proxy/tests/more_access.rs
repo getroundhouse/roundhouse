@@ -5,10 +5,11 @@ use hyper::header::HeaderValue;
 use hyper::{Response, StatusCode};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::ToolScopes;
-use protocol::worker::{AskForToolAccess, AskReply, ServerSignIn, TokenNumber, ToolAccess, WorkerAsk};
+use protocol::worker::{AskForToolAccess, ServerSignIn, TokenNumber, ToolAccess};
 
 use super::signed_in::{CALL, FIRST, answered_by, renewing, with};
 use super::{Heard, Reply, StandIn, as_set};
+use crate::tools::stand_in_hub::{Answered, Asked};
 
 const WANTS: &str =
     r#"Bearer error="insufficient_scope", scope="made-up:read made-up:write", error_description="made-up""#;
@@ -32,18 +33,18 @@ async fn refusing_calls(challenge: Option<&'static str>) -> StandIn {
     .await
 }
 
-const SIGNS_IN_AGAIN: AskReply = AskReply::ToolAccess(ToolAccess::SignInAgain);
+const SIGNS_IN_AGAIN: Answered = Answered::ToolAccess(ToolAccess::SignInAgain);
 
-fn asking(refused: TokenNumber) -> WorkerAsk {
+fn asking(refused: TokenNumber) -> Asked {
     let wants = ToolScopes::of(["made-up:read", "made-up:write"]);
-    WorkerAsk::AskForToolAccess(AskForToolAccess { server: "t-1".into(), refused, wants })
+    Asked::ToolAccess(AskForToolAccess { server: "t-1".into(), refused, wants })
 }
 
 #[tokio::test]
 async fn a_call_that_wants_more_access_is_told_to_the_hub_and_is_the_only_one_that_fails() {
     let server = refusing_calls(Some(WANTS)).await;
     let set = with(&server, "made-up-first", FIRST);
-    let (agent, asks) = answered_by(set, |_| Ok(SIGNS_IN_AGAIN)).await;
+    let (agent, asks) = answered_by(set, |_| SIGNS_IN_AGAIN).await;
 
     let (id, said) = agent.post(CALL).await.error();
     let listed = agent.post(LIST).await;
@@ -54,26 +55,26 @@ async fn a_call_that_wants_more_access_is_told_to_the_hub_and_is_the_only_one_th
     assert_eq!(server.heard().len(), 2, "what it refused isn't called again");
 }
 
-/// Each thing the hub can make of it, one a newer hub's that this worker doesn't know, and a hub that couldn't be told,
-/// or is older.
+/// Each thing the hub can make of it, one a newer hub's that this worker doesn't know, and a hub that couldn't be told.
 #[tokio::test]
 async fn the_agent_is_told_what_the_person_can_do_about_it() {
     let server = refusing_calls(Some(WANTS)).await;
-    let refused = |code| Err(ApiError::new(code, "made-up"));
+    let refused = |code| Answered::Refused(ApiError::new(code, "made-up"));
     let cases = [
-        (Ok(AskReply::ToolAccess(ToolAccess::NotAskedFor)), NO_MORE),
+        (Answered::ToolAccess(ToolAccess::NotAskedFor), NO_MORE),
         (
-            Ok(AskReply::ToolAccess(ToolAccess::OtherToken)),
+            Answered::ToolAccess(ToolAccess::OtherToken),
             "Its sign-in has changed since, so this may work if it's tried again.",
         ),
-        (Ok(AskReply::ToolAccess(ToolAccess::Unknown)), SIGN_IN_AGAIN),
+        (Answered::ToolAccess(ToolAccess::Unknown), SIGN_IN_AGAIN),
         (refused(ErrorCode::Unsupported), SIGN_IN_AGAIN),
         (refused(ErrorCode::Unavailable), SIGN_IN_AGAIN),
     ];
 
     for (answer, then) in cases {
         let set = with(&server, "made-up-first", FIRST);
-        let (agent, _asks) = answered_by(set, move |_| answer.clone()).await;
+        let mut answer = Some(answer);
+        let (agent, _asks) = answered_by(set, move |_| answer.take().expect("it asked twice")).await;
 
         let (_, said) = agent.post(CALL).await.error();
 
@@ -86,7 +87,7 @@ async fn a_challenge_that_names_no_scope_is_said_to_the_agent_and_the_hub_isnt_a
     for challenge in [r#"Bearer error="insufficient_scope""#, r#"Bearer error="insufficient_scope", scope="\" é""#] {
         let server = refusing_calls(Some(challenge)).await;
         let set = with(&server, "made-up-first", FIRST);
-        let (agent, asks) = answered_by(set, |_| Ok(SIGNS_IN_AGAIN)).await;
+        let (agent, asks) = answered_by(set, |_| SIGNS_IN_AGAIN).await;
 
         let (_, said) = agent.post(CALL).await.error();
 
@@ -104,7 +105,7 @@ async fn no_other_403_is_told_to_the_hub() {
     newer.sign_in = Some(ServerSignIn::Unknown);
 
     for set in [with(&plain, "made-up-first", FIRST), as_set(&server), newer] {
-        let (agent, asks) = answered_by(set, |_| Ok(SIGNS_IN_AGAIN)).await;
+        let (agent, asks) = answered_by(set, |_| SIGNS_IN_AGAIN).await;
 
         let (_, said) = agent.post(CALL).await.error();
 
@@ -124,8 +125,8 @@ async fn the_token_thats_said_to_lack_it_is_the_one_the_server_knew() {
     .await;
     let renewed = with(&server, "made-up-second", FIRST.next());
     let (agent, asks) = answered_by(with(&server, "made-up-first", FIRST), move |ask| {
-        let renews = matches!(ask, WorkerAsk::RenewToolServer(_));
-        Ok(if renews { AskReply::ToolServer(renewed.clone()) } else { SIGNS_IN_AGAIN })
+        let renews = matches!(ask, Asked::ToolServer(_));
+        if renews { Answered::ToolServer(renewed.clone()) } else { SIGNS_IN_AGAIN }
     })
     .await;
 

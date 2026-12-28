@@ -23,7 +23,7 @@ impl Store {
     /// Keep the exact worktree path from `ROUNDHOUSE_WORKSPACES`, including a nonstandard last component.
     pub(crate) fn local_defaults(&self, workspaces: &Path) -> Result<(), StoreError> {
         let folder = workspaces.parent().unwrap_or(workspaces);
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute(
                 "INSERT INTO local_storage(singleton, default_folder, default_workspaces) VALUES (1, ?1, ?2)
                  ON CONFLICT(singleton) DO UPDATE SET default_folder=?1, default_workspaces=?2
@@ -39,7 +39,7 @@ impl Store {
     }
 
     pub(crate) fn save_storage(&self, folder: &str, expected: u64) -> Result<StorageOutcome, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let changed = tx.execute(
                 "UPDATE local_storage SET folder=NULLIF(?1, default_folder), revision=revision+1 WHERE revision=?2",
                 params![folder, expected],

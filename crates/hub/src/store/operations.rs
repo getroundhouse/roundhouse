@@ -27,7 +27,6 @@ pub(crate) struct Operation {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Pending {
     Control,
-    StopAfterClose,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -77,14 +76,6 @@ impl Operation {
         CURRENT.try_with(|op| *op).ok()
     }
 
-    /// A chat consumes commands on its own task, after the original caller may have disconnected.
-    pub(crate) async fn resume<T>(operation: Option<Self>, work: impl Future<Output = T>) -> T {
-        match operation {
-            Some(operation) => operation.run(work).await,
-            None => work.await,
-        }
-    }
-
     pub(crate) fn run<T>(self, work: impl Future<Output = T>) -> impl Future<Output = T> {
         CURRENT.scope(self, work)
     }
@@ -93,7 +84,12 @@ impl Operation {
 /// The store runs on a blocking thread. Pass the operation only for the duration of this closure.
 pub(crate) fn on_writer<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
     let operation = Operation::current();
-    move || match operation {
+    move || for_operation(operation, work)
+}
+
+/// For work that a chat's own task does for a caller. The operation was the caller's as it asked.
+pub(crate) fn for_operation<T>(operation: Option<Operation>, work: impl FnOnce() -> T) -> T {
+    match operation {
         Some(op) => CURRENT.sync_scope(op, work),
         None => work(),
     }
@@ -219,7 +215,7 @@ mod tests {
         let begin = || CURRENT.sync_scope(op, || store.save_control(Saved::Unconfirmed(Pending::Control)));
         let change = |operation, effort| {
             let settings = Settings { effort: Some(effort), ..Settings::default() };
-            CURRENT.sync_scope(operation, || store.set_session_settings(&id, &settings, None))
+            CURRENT.sync_scope(operation, || store.configures(&id, &settings))
         };
         let read = || store.get_session(&id).unwrap().session.effort;
         let before = read();
@@ -227,7 +223,6 @@ mod tests {
         assert!(begin().is_err());
         let different = Operation::new([1; 32], [3; 32]);
         assert!(change(different.confirming(Pending::Control), Effort::Low).is_err());
-        assert!(change(op.confirming(Pending::StopAfterClose), Effort::Low).is_err());
         assert_eq!(read(), before);
         let confirming = op.confirming(Pending::Control);
         change(confirming, Effort::High).unwrap();

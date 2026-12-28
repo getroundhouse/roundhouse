@@ -7,10 +7,10 @@ use portable_pty::{MasterPty, PtyPair, PtySize, PtySystem, native_pty_system};
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::TerminalId;
-use protocol::terminal::{TerminalExit, TerminalSize, TerminalUpdate};
-use protocol::worker::{TerminalStart, WorkerFrame};
+use protocol::terminal::{TerminalExit, TerminalSize};
+use protocol::worker::terminals::TerminalStart;
 use terminal_state::Mirror;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio::time::Instant;
 use tracing::warn;
 
@@ -19,20 +19,20 @@ use super::starting;
 use super::threads::{read_output, wait, write_typed};
 use super::watching::Watching;
 use crate::Timers;
-use crate::serve::Outbox;
 use crate::terminals::process_records::ProcessRecords;
-use crate::terminals::running::{Ending, Running, ToShell};
+use crate::terminals::running::{Ending, QUEUED_FOR_A_SHELL, Running, ToShell};
 
 /// Few, so a program that writes faster than the hub reads waits in the PTY, as for a slow terminal, rather than here.
 const QUEUED_READS: usize = 4;
 /// Only for a program the shell left running, which can hold the PTY open past the shell's end, and would otherwise
 /// keep the terminal open as long as it ran.
 const LAST_OUTPUT: Duration = Duration::from_secs(1);
+
 pub(in crate::terminals) struct Serving {
     shell: Shell,
     runtime: tokio::runtime::Runtime,
     read: mpsc::Receiver<Vec<u8>>,
-    told: mpsc::UnboundedReceiver<ToShell>,
+    told: mpsc::Receiver<ToShell>,
     exit: oneshot::Receiver<TerminalExit>,
     ending: Ending,
 }
@@ -64,7 +64,6 @@ pub(in crate::terminals) fn start(
     timers: Timers,
     given: &Environment,
     ending: Ending,
-    outbox: Arc<Outbox>,
 ) -> Result<(Running, Serving), ApiError> {
     let TerminalStart { terminal, size, cwd, env, opened_at_ms } = start;
     // So a worktree that has gone is said to be, where on Windows the shell would start in the home folder, which
@@ -103,8 +102,8 @@ pub(in crate::terminals) fn start(
         return Err(failed("couldn't wait for the shell", &e));
     }
     let (master, stop_grace, look_every) = (pty.master, timers.terminal_stop_grace, timers.look_in_front_every);
-    let front = Front::Looked(None);
-    let watching = Watching::new(terminal.clone(), outbox.clone());
+    let (front, stop) = (Front::Looked(None), Arc::new(Notify::new()));
+    let watching = Watching::new(terminal.clone());
     let shell = Shell {
         terminal,
         size,
@@ -114,13 +113,13 @@ pub(in crate::terminals) fn start(
         process_records,
         look_every,
         stop_grace,
-        outbox,
+        stop: stop.clone(),
         watching,
         to_program,
         exit: None,
     };
-    let (to_shell, told) = mpsc::unbounded_channel();
-    let running = Running { number: ending.number, opened_at_ms, to_shell, ended: ending.ended.subscribe() };
+    let (to_shell, told) = mpsc::channel(QUEUED_FOR_A_SHELL);
+    let running = Running { number: ending.number, opened_at_ms, to_shell, stop, ended: ending.ended.subscribe() };
     Ok((running, Serving { shell, runtime, read, told, exit, ending }))
 }
 
@@ -147,7 +146,7 @@ pub(super) struct Shell {
     process_records: ProcessRecords,
     look_every: Duration,
     stop_grace: Duration,
-    outbox: Arc<Outbox>,
+    stop: Arc<Notify>,
     pub(super) watching: Watching,
     /// What's typed, and the copy's answers to what the program asks of its terminal.
     pub(super) to_program: std::sync::mpsc::Sender<Vec<u8>>,
@@ -158,7 +157,7 @@ impl Shell {
     async fn serve(
         mut self,
         mut read: mpsc::Receiver<Vec<u8>>,
-        mut told: mpsc::UnboundedReceiver<ToShell>,
+        mut told: mpsc::Receiver<ToShell>,
         mut exit: oneshot::Receiver<TerminalExit>,
         ending: Ending,
     ) {
@@ -177,19 +176,19 @@ impl Shell {
                     "Couldn't keep what a terminal shows, so its shell is ended"
                 );
                 self.kill();
+                self.exit = exit.await.ok();
             }
         }
         self.process_records.finished();
-        ending.forget();
-        let update = TerminalUpdate::Exited(self.exit.unwrap_or(TerminalExit { code: None }));
-        self.outbox.send(WorkerFrame::Terminal { terminal: self.terminal.clone(), update }).await;
+        self.watching.ended();
+        ending.forget(self.exit.unwrap_or(TerminalExit { code: None }));
     }
 
     async fn until_ended(
         &mut self,
         mirror: &mut Mirror,
         read: &mut mpsc::Receiver<Vec<u8>>,
-        told: &mut mpsc::UnboundedReceiver<ToShell>,
+        told: &mut mpsc::Receiver<ToShell>,
         exit: &mut oneshot::Receiver<TerminalExit>,
     ) {
         let (mut kill_at, mut done_at, mut read_all, mut untold) = (None, None, false, false);
@@ -199,7 +198,7 @@ impl Shell {
             // By the clock this waits on, so the two agree. Ghostty fails only when it can't allocate, which leaves the
             // copy as it is, uncompressed.
             let compress_at = mirror.compress_at(Instant::now().into_std()).ok().flatten().map(Instant::from_std);
-            let picture_at = self.watching.due();
+            let (picture_at, stop) = (self.watching.due(), self.stop.clone());
             // In this order, so neither a stop nor the end waits out a program that writes without a pause.
             tokio::select! {
                 biased;
@@ -209,14 +208,14 @@ impl Shell {
                     }
                     Some(ToShell::Typed(typed)) => self.typed(mirror, &typed),
                     Some(ToShell::Asked(asked)) => asked.answer(mirror),
-                    Some(ToShell::Watch(hub)) => self.watching.watch(hub),
-                    Some(ToShell::Stop) => self.hang_up(&mut kill_at),
+                    Some(ToShell::Watch(frames)) => self.watching.watch(frames),
                     // Nothing can tell it anything once the worker has let go of it.
                     None => {
                         untold = true;
                         self.hang_up(&mut kill_at);
                     }
                 },
+                () = stop.notified() => self.hang_up(&mut kill_at),
                 ended = &mut *exit, if self.exit.is_none() => {
                     self.exit = Some(ended.unwrap_or(TerminalExit { code: None }));
                     done_at = Some(Instant::now() + LAST_OUTPUT);
@@ -227,9 +226,9 @@ impl Shell {
                     kill_at = None;
                 }
                 // Before what's read, so a flood doesn't hold the hub's picture back.
-                written = room_at(picture_at, self.watching.room()), if picture_at.is_some() => {
-                    if let Some(written) = written {
-                        self.watching.send(mirror, written).await;
+                room = room_at(picture_at, self.watching.room()), if picture_at.is_some() => {
+                    if let Some(room) = room {
+                        self.watching.send(mirror, room);
                     }
                 }
                 _ = look.tick(), if cfg!(unix) && self.exit.is_none() => self.look_in_front(),
@@ -310,9 +309,9 @@ async fn until(deadline: Option<Instant>) {
     }
 }
 
-async fn room_at(due: Option<Instant>, room: Arc<Semaphore>) -> Option<OwnedSemaphorePermit> {
+async fn room_at(due: Option<Instant>, room: Option<Arc<Semaphore>>) -> Option<OwnedSemaphorePermit> {
     until(due).await;
-    room.acquire_owned().await.ok()
+    room?.acquire_owned().await.ok()
 }
 
 pub(super) fn pty_size(size: TerminalSize) -> PtySize {

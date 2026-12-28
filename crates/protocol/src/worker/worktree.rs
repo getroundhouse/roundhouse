@@ -1,147 +1,182 @@
-use serde::{Deserialize, Serialize};
-
+use super::held_files::Held;
 use crate::attachment::AttachmentBytes;
 use crate::model::{self, CommitId, TextHash};
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GitStatus {
+    #[n(1)]
     pub path: String,
-    /// Only for an archive of a worktree linked to a local checkout. An older worker still checks with Git.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Only for an archive of a worktree linked to a local checkout.
+    #[n(2)]
     pub archive_checkout: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct GitDiff {
-    pub path: String,
-    pub base_ref: Option<String>,
-}
-
 /// Taken against the same base as [`SummarizeChanges`].
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DiffFile {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub base_ref: Option<String>,
+    #[n(3)]
     pub file: String,
-    /// An older worker answers with the tracked entry, or the untracked one where git tracks nothing at `file`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(4)]
     pub untracked: bool,
+    #[n(5)]
     pub from: Option<String>,
+    #[n(6)]
     pub first_line: u32,
 }
 
 /// Summarizes a worktree's changes, with no patch.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SummarizeChanges {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub base_ref: Option<String>,
 }
 
-/// The worker sends a [`super::WorkerFrame::Changes`] at once, and again whenever the summary differs from the last:
-/// once the files have been still for 100 ms or changing for a second, and every few minutes regardless. The watch ends
-/// when the hub that asked disconnects, and a later watch of the same path replaces it. The first frame is read once
-/// the OS's watch has started, so it covers what changed before.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WatchChanges {
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListChangedFiles {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub base_ref: Option<String>,
-    pub watching: bool,
-    /// A worker can send a missing summary on a failed read only when this hub can take it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub report_failures: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ListChangedFilesAt {
-    pub page: ListChangedFiles,
-    /// One-based within equal names after replacement of invalid UTF-8 bytes.
+    #[n(3)]
+    pub after: model::ChangedFileAt,
+    /// The last one seen, from 1, of the files named as `after` is. Names that aren't UTF-8 can read the same once
+    /// their bad bytes are replaced.
+    #[n(4)]
     pub occurrence: usize,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ListChangedFiles {
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadBranches {
+    #[n(1)]
     pub path: String,
-    pub base_ref: Option<String>,
-    pub after: model::ChangedFileAt,
 }
 
-/// Sends a [`super::WorkerFrame::Branches`] at once, and again each time they change, until the worker stops. A later
-/// watch replaces it. Replies once it has sent that first frame, or found it can't read the branches.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WatchBranches {
+    #[n(1)]
     pub path: String,
 }
 
 /// Writes into `.context/attachments/`, which git ignores. The same bytes under the same name find the copy already
-/// there, and a different file with the same name gets a different name.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+/// there, and a different file with the same name gets a different name. Nothing has the name until it's whole.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AttachmentWrite {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub name: String,
-    pub data: AttachmentBytes,
+    #[n(3)]
+    pub data: Held<AttachmentBytes>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AttachmentWritten {
+    #[n(1)]
     pub path: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ListFiles {
+    #[n(1)]
     pub path: String,
 }
 
 /// Refused unless `folder` is a folder inside the worktree once every link is followed.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FolderRead {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub folder: String,
 }
 
 /// Reads a file as [`crate::client::files::WorkspaceFileRead`] says.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FileRead {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub file: model::FilePath,
 }
 
 /// Refused as [`FolderRead`] is, and when `length` is 0 or more than [`model::MAX_RANGE_BYTES`].
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FileReadRange {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub file: String,
+    #[n(3)]
     pub start: u64,
+    #[n(4)]
     pub length: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FileReadAt {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub commit: CommitId,
+    #[n(3)]
     pub file: String,
 }
 
 /// Applies a patch to `file`, as [`crate::client::files::WorkspaceFilePatch`] says, and is refused as it is.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FilePatch {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub file: model::FilePath,
-    pub patch: String,
+    #[n(3)]
+    pub patch: Held<String>,
+    #[n(4)]
     pub made_from: TextHash,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FileOpenAt {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub commit: CommitId,
+    #[n(3)]
     pub file: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FilePages {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub commit: CommitId,
+    #[n(3)]
     pub file: String,
+    #[n(4)]
     pub page_lines: u32,
+    #[n(5)]
     pub pages: Vec<u32>,
 }

@@ -1,10 +1,8 @@
 use protocol::client::HubNotice;
 use protocol::frame;
 use protocol::model::{AddressForm, GithubRepositoryName, Linking, Project, RepoLink, RepoOrigin, RepoUrl, Rev};
-use protocol::worker::{ReadRepoUrl, RepoUrlReply, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use super::keeps_its_form;
-use super::worker_calls::{answered, asked};
 
 fn roundhouse() -> RepoUrl {
     RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap()
@@ -107,58 +105,6 @@ fn a_repository_somewhere_this_build_does_not_know_still_reads() {
 }
 
 #[test]
-fn reading_a_checkouts_address_keeps_its_form() {
-    let reply = |url| WorkerResponse::RepoUrl(RepoUrlReply { url });
-
-    asked(
-        WorkerRequest::ReadRepoUrl(ReadRepoUrl { path: "/repo".into() }),
-        r#"{"method":"read_repo_url","path":"/repo"}"#,
-    );
-    answered(reply(Some(roundhouse())), r#"{"result":"repo_url","url":"https://github.com/ada/roundhouse.git"}"#);
-    answered(reply(None), r#"{"result":"repo_url","url":null}"#);
-}
-
-/// A worker of protocol 5 says where pushes from the checkout go, as `push`, or says none, as `null`, which the hub
-/// skips, as it skips any field it doesn't know.
-#[test]
-fn a_reply_that_says_where_pushes_go_reads_as_its_address() {
-    let line = |push: &str| {
-        format!(
-            r#"{{"frame":"reply","id":7,"response":{{"result":"repo_url","url":"https://github.com/ada/roundhouse.git","push":{push}}}}}"#
-        )
-    };
-    let read = |line: String| frame::decode::<WorkerFrame>(line.as_bytes()).unwrap();
-
-    for push in [r#""credential""#, r#""around""#, "null"] {
-        let reply = WorkerResponse::RepoUrl(RepoUrlReply { url: Some(roundhouse()) });
-        assert_eq!(read(line(push)), WorkerFrame::Reply { id: 7, outcome: WorkerOutcome::Response(reply) }, "{push}");
-    }
-}
-
-/// A hub keeps no address with a credential, so one in a worker's reply fails that call without saying it.
-#[test]
-fn a_reply_whose_address_holds_a_credential_is_refused_by_its_call() {
-    let line = br#"{"frame":"reply","id":7,"response":{"result":"repo_url","url":"https://ada:ghp_made_up@github.com/ada/roundhouse.git"}}"#;
-
-    let read = frame::decode::<WorkerFrame>(line);
-
-    let said = read.unwrap_err().to_string();
-    assert!(!said.contains("ghp_made_up"), "{said}");
-    assert_eq!(frame::reply_id(line), Some(7), "so the call it was for ends");
-}
-
-#[test]
-fn a_clone_in_a_chosen_folder_keeps_its_form() {
-    asked(
-        WorkerRequest::CloneRepository(protocol::worker::CloneRepository {
-            url: roundhouse(),
-            path: "/src/roundhouse".into(),
-        }),
-        r#"{"method":"clone_repository","url":"https://github.com/ada/roundhouse.git","path":"/src/roundhouse"}"#,
-    );
-}
-
-#[test]
 fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
     use protocol::model::{ConfiguredProvider, ProviderStatus, Records, Repository};
 
@@ -197,34 +143,5 @@ fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
             ),
             record, local
         ),
-    );
-}
-
-#[test]
-fn inspecting_and_initializing_folders_keep_their_forms() {
-    use protocol::worker::{InitRepository, InspectRepository, RepositoryDetails};
-
-    asked(
-        WorkerRequest::InspectRepository(InspectRepository { path: "/src/notes".into() }),
-        r#"{"method":"inspect_repository","path":"/src/notes"}"#,
-    );
-    answered(
-        WorkerResponse::RepositoryDetails(RepositoryDetails { url: None, empty: true }),
-        r#"{"result":"repository_details","url":null,"empty":true}"#,
-    );
-    asked(
-        WorkerRequest::InitRepository(InitRepository { path: "/src/notes".into(), existing: true }),
-        r#"{"method":"init_repository","path":"/src/notes","existing":true}"#,
-    );
-}
-
-#[test]
-fn linking_a_folder_keeps_its_form() {
-    asked(
-        WorkerRequest::LinkRepository(protocol::worker::LinkRepository {
-            path: "/src/notes".into(),
-            url: "https://github.com/ada/notes".to_owned().try_into().unwrap(),
-        }),
-        r#"{"method":"link_repository","path":"/src/notes","url":"https://github.com/ada/notes"}"#,
     );
 }

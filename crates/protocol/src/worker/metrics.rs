@@ -1,12 +1,20 @@
-//! After a hub offers metrics in Hello, the worker can open one bidirectional
-//! iroh stream per batch. The admitted connection identifies the producer.
+//! The admitted connection identifies the producer.
+
+use std::time::Duration;
 
 use rrpc::minicbor::bytes::ByteVec;
 
 pub use crate::telemetry::Receipt;
 
-/// Allow a small rRPC envelope around the 64 KiB OTLP payload.
-pub const MAX_FRAME: usize = crate::telemetry::MAX_BATCH_BYTES + 128;
+/// A slow store shouldn't hold a call for the life of the queue.
+pub const RECORDED_WITHIN: Duration = Duration::from_secs(10);
+
+#[rrpc::service]
+pub trait Metrics {
+    /// Sending a batch again is safe, since its sequence says whether the hub has it. Send one at a time.
+    #[rpc(timeout = RECORDED_WITHIN)]
+    fn record(batch: Batch) -> Command<Receipt>;
+}
 
 #[rrpc::message]
 #[derive(Clone)]

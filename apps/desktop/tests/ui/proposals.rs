@@ -1,65 +1,22 @@
 #![cfg(test)]
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
-use parking_lot::Mutex;
-use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::event::{EventBody, LinkedImage, TurnOutcome};
-use protocol::model::{AttachmentId, OptionPlace, Proposal, ProposalId, Seq, SessionId, SessionStatus};
-use protocol::worker::Propose;
+use protocol::attachment::MediaType;
+use protocol::event::EventBody;
+use protocol::model::{OptionPlace, Proposal, ProposalId, Seq, SessionId, SessionStatus};
 use serde_json::json;
 use test_hub::TestHub;
 use test_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 
 use crate::menus::items;
-use crate::queue::queued;
 use crate::subagents::showing;
-use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
+use crate::support::{Ui, a_proposal, one_chat, open_on_the_chat, proposing, scripted_workspace};
 
 fn id(prefix: &str, suffix: impl std::fmt::Display) -> SharedString {
     format!("{prefix}{suffix}").into()
-}
-
-/// The ID of its line's proposal chip, once that shows.
-pub(crate) fn a_proposal(hub: &TestHub, ui: &mut Ui<'_>) -> SharedString {
-    proposing(hub, ui, "Trains wait a minute.", None)
-}
-
-fn proposing(hub: &TestHub, ui: &mut Ui<'_>, context: &str, file: Option<(&str, MediaType, Vec<u8>)>) -> SharedString {
-    let mut proposed = spec_screens::proposal_chats::proposed();
-    proposed.context = context.into();
-    proposed.questions[0].details.clear();
-    proposed.questions[0].options.truncate(2);
-    let (images, attachments) = file.map_or_default(|(addr, media_type, bytes)| {
-        let size_bytes = u64::try_from(bytes.len()).unwrap();
-        let id = AttachmentId::from(format!("att-{}", addr.replace('.', "-")));
-        let attachment = Attachment { id, name: addr.into(), media_type, size_bytes };
-        let linked = LinkedImage { address: addr.into(), attachment: attachment.clone() };
-        (vec![linked], vec![NewAttachment { attachment, data: AttachmentBytes::new(bytes) }])
-    });
-    let chat = ui.active_chat();
-    hub.queue_turn(move |mut turn| {
-        let (proposed, images, attachments) = (proposed.clone(), images.clone(), attachments.clone());
-        async move {
-            let (call, title) = (turn.next_id("toolu"), proposed.title.clone());
-            turn.event(mcp(&turn.next_id("msg"), &call, "roundhouse", "propose", json!({ "title": title })));
-            let (key, call_id) = (turn.next_id("ask").into(), Some(call.clone().into()));
-            let asked = Propose { key, call: call_id, proposed, images, attachments };
-            let record = turn.ask_hub(asked).await.expect("hub accepts proposal");
-            turn.event(mcp_said(&call, &format!("Proposed \"{title}\" as {}.", record.proposal.id), false));
-            turn.say("done");
-        }
-    });
-    ui.paste_text("propose");
-    ui.press("enter");
-    ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
-    ui.wait("the proposal's record", |ui| !ui.view().records().proposals(&chat).is_empty());
-    let open = id("open-proposal/", &ui.view().records().proposals(&chat)[0].id);
-    ui.wait("the line's proposal chip", |ui| ui.has(open.clone()));
-    open
 }
 
 fn open_tab(ui: &mut Ui<'_>, open: impl Into<ElementId>) {
@@ -301,37 +258,26 @@ fn told(ui: &mut Ui<'_>) -> Option<Seq> {
     })
 }
 
-fn work_until(
-    hub: &TestHub,
-    ui: &mut Ui<'_>,
-    chat: &SessionId,
-    steer: bool,
-    dropped: Option<Arc<Mutex<Option<Seq>>>>,
-) -> test_hub::AgentGate {
+fn work_until(hub: &TestHub, ui: &mut Ui<'_>, chat: &SessionId, steer: bool) -> test_hub::AgentGate {
     let done = hub.gate();
     let turn_done = done.clone();
     hub.queue_turn(move |mut turn| {
-        let (done, dropped) = (turn_done.clone(), dropped.clone());
+        let done = turn_done.clone();
         async move {
-            if turn.wait(&done).await {
-                if steer {
-                    let _ = turn.next_steer().await;
-                }
-            } else if let Some(seq) = dropped.and_then(|d| *d.lock()) {
-                turn.event(EventBody::PromptDropped { prompt: seq });
-                turn.end(TurnOutcome::Cancelled, None);
+            if turn.wait(&done).await && steer {
+                let _ = turn.next_steer().await;
             }
         }
     });
     hub.connect("test").unwrap().session_prompt(chat, "work", None).unwrap();
-    ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    ui.wait("the agent to start working", |ui| ui.agent_works());
     done
 }
 
 #[gpui_kit::test]
 fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppContext) {
     let (hub, mut ui, open, chat) = with_a_proposal(cx);
-    let done = work_until(&hub, &mut ui, &chat, true, None);
+    let done = work_until(&hub, &mut ui, &chat, true);
 
     send_an_answer(&mut ui, open);
 
@@ -357,43 +303,33 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn an_answer_the_agent_never_got_says_so(cx: &mut TestAppContext) {
+fn an_answer_the_agent_never_got_says_so_and_can_be_given_again(cx: &mut TestAppContext) {
     let (hub, mut ui, open, chat) = with_a_proposal(cx);
-    let dropped = Arc::new(Mutex::new(None));
-    let done = work_until(&hub, &mut ui, &chat, false, Some(Arc::clone(&dropped)));
-    send_an_answer(&mut ui, open);
+    let done = work_until(&hub, &mut ui, &chat, false);
+    send_an_answer(&mut ui, open.clone());
     ui.wait("the prompt that told the agent", |ui| told(ui).is_some());
     let seq = told(&mut ui).unwrap();
-    *dropped.lock() = Some(seq);
 
     hub.connect("test").unwrap().session_cancel(&chat).unwrap();
-
-    ui.wait("its line to say the agent never got it", |ui| ui.has(id("answer-never-got/", seq)));
-    let kept = ui.view().records().proposals(&chat)[0].current.response.is_some();
-    assert!(kept, "the proposal keeps the answer, for the agent to read");
-    done.open();
-}
-
-#[gpui_kit::test]
-fn an_answer_given_while_the_queue_is_held_waits_there_and_can_be_taken_back(cx: &mut TestAppContext) {
-    let (hub, mut ui, open, chat) = with_a_proposal(cx);
-    let done = work_until(&hub, &mut ui, &chat, false, None);
-    hub.connect("test").unwrap().session_cancel(&chat).unwrap();
-    ui.wait("the queue held", |ui| crate::queue::held(ui));
+    // The Stop waits for the agent to say what came of the answer, which this one says as its turn ends.
     done.open();
 
-    send_an_answer(&mut ui, open.clone());
+    ui.wait("its line to say the agent never got it", |ui| {
+        ui.label(id("answer-never-got/", seq)).as_deref()
+            == Some("Your answer never reached the agent. You can reply again.")
+    });
+    ui.wait("the proposal to be open again", |ui| ui.view().records().proposals(&chat)[0].current.response.is_none());
 
-    ui.wait("the answer in the queue", |ui| queued(ui).len() == 1);
-    let message = queued(&ui)[0].client_msg_id.clone();
-    ui.wait("its row", |ui| ui.has(id("queued-", &message)));
-    assert!(!ui.has(id("edit-queued-", &message)), "not edited, since the hub wrote it");
-    ui.hover(id("queued-", &message));
-    ui.click(id("remove-queued-", &message));
-    let answered = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.is_some();
-    ui.wait("the answer taken back with it", |ui| queued(ui).is_empty() && !answered(ui));
+    ui.wait_for_stop();
+    hub.queue_turn(|_| async {});
     open_tab(&mut ui, open);
+    ui.click("choose-0-0");
+    ui.wait("to send a different answer", |ui| ui.on("send-proposal-answer"));
     ui.click("send-proposal-answer");
-    ui.wait("the same answer queued again", |ui| queued(ui).len() == 1 && answered(ui));
-    assert!(told(&mut ui).is_none(), "the agent's told nothing while the queue's held");
+    ui.click("proposal-band-chat");
+    ui.wait("the new answer", |ui| ui.view().records().proposals(&chat)[0].current.response.is_some());
+    ui.wait("the first reply to stop offering another try", |ui| {
+        ui.label(id("answer-never-got/", seq)).as_deref() == Some("Your answer never reached the agent.")
+    });
+    ui.wait("only the new reply to show the new choice", |ui| ui.texts_shown().matches("A · The signal").count() == 1);
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rrpc::{AtRevision, Change, Context, Error, Feed, HandlerResult, Result, Update};
-use tokio::sync::{Mutex, RwLock, watch};
+use tokio::sync::{RwLock, watch};
 
 use super::transport::local;
 
@@ -47,16 +47,7 @@ impl Proofs for Book {
     fn preview(&self, _: Context) -> impl Future<Output = Result<Feed<Page, Page>>> {
         let mut updates = self.preview.subscribe();
         let initial = updates.borrow_and_update().clone();
-        let updates = Arc::new(Mutex::new(updates));
-        ready(Ok(Feed::new(initial.value, initial.revision).follow(move || {
-            let updates = updates.clone();
-            async move {
-                let mut latest = updates.lock().await;
-                latest.changed().await.map_err(|_| Error::Disconnected)?;
-                let page = latest.borrow_and_update().clone();
-                Ok(Change::Value { value: page.value, through: page.revision })
-            }
-        })))
+        ready(Ok(Feed::new(initial.value, initial.revision).follow(Preview(updates))))
     }
 
     async fn history(&self, cx: Context, before: u32) -> HandlerResult<Vec<Page>> {
@@ -109,4 +100,14 @@ async fn the_live_page_keeps_updating_while_earlier_pages_load() {
     assert_eq!(client.history(2).await.unwrap(), [page(1, "Cover")]);
     let complete = client.manuscript().snapshot().await.unwrap();
     assert_eq!(complete, [page(1, "Cover"), page(2, "Contents"), page(3, "Revised")]);
+}
+
+struct Preview(watch::Receiver<AtRevision<Page>>);
+
+impl rrpc::FeedSource<Page> for Preview {
+    async fn next(&mut self) -> Result<Change<Page>> {
+        self.0.changed().await.map_err(|_| Error::Disconnected)?;
+        let page = self.0.borrow_and_update().clone();
+        Ok(Change::Value { value: page.value, through: page.revision })
+    }
 }

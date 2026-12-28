@@ -5,12 +5,14 @@ use std::path::Path;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::start_follow;
 use protocol::model::{
-    AgentKind, AskKey, FollowEnd, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, AskKey, FollowEnd, FollowEnded, RunId, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId,
+    WorkspaceStatus,
 };
+use protocol::worker::sessions::{PromptFailure, WorkerEvent};
 
 use super::super::{PendingStart, StartRecorded};
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Ended, Judged, Move, Store, WorkspacePlacement};
+use crate::store::{Judged, Store, WorkspacePlacement};
 
 pub(super) fn lisbon() -> Workspace {
     Workspace {
@@ -101,28 +103,46 @@ pub(super) fn with_a_chat(store: &Store) {
     store.insert_session(&chat, None).unwrap();
 }
 
-/// Made, with its chat `s-lisbon` kept as the start's, before the prompt is queued.
+/// Made, with its chat `s-lisbon` kept as the start's, before the prompt is sent.
 pub(super) fn with_its_chat(store: &Store) {
     with_a_chat(store);
     store.start_chat_made(&lisbon_id(), &"f".into(), &chat()).unwrap().expect("its start");
 }
 
-/// Its setup ended, so the prompt is queued in its chat, and nothing more is kept for the start to send.
-pub(super) fn with_its_prompt_queued(store: &Store) {
+/// Its prompt is sent to its chat, and nothing more is kept for the start to send.
+pub(super) fn with_its_prompt_sent(store: &Store) {
     with_its_chat(store);
-    store.queue_start_prompt(&lisbon_id(), &"f".into()).unwrap().expect("its start");
+    assert!(store.send_start_prompt(&lisbon_id(), &"f".into()).unwrap().0, "its start");
 }
 
-/// Archives it, or with [`Ended::PutBack`], puts it back as it was, with what that told.
-pub(super) fn archive(store: &Store, ended: Ended) -> Judged {
-    store.start_move(&lisbon_id(), Move::Archive).unwrap().expect("it was ready");
-    store.end_move(&lisbon_id(), Move::Archive, ended).unwrap().1
+/// As its worker has it, without saying whether its agent took it.
+pub(super) fn with_its_prompt_on_its_way(store: &Store) {
+    with_its_prompt_sent(store);
+    store.hands_over("s-lisbon", &start().prompt_id());
 }
 
-/// What the asking chat's queue has been told.
+pub(super) fn takes(store: &Store) -> Judged {
+    let taken = WorkerEvent::PromptAccepted { prompt: start().prompt_id(), run: RunId::new(1), turn: None };
+    store.hears("s-lisbon", taken).told
+}
+
+pub(super) fn fails(store: &Store, failure: PromptFailure) -> Judged {
+    store.hears("s-lisbon", WorkerEvent::PromptFailed { prompt: start().prompt_id(), failure }).told
+}
+
+pub(super) fn archive(store: &Store) -> Judged {
+    store.archives("w-lisbon")
+}
+
+/// What follows have told the asking chat.
 pub(super) fn told(store: &Store) -> Vec<String> {
-    let queue = store.queue(&"s".into()).unwrap();
-    queue.into_iter().filter(|queued| !queued.from.is_person()).map(|queued| queued.prompt.text).collect()
+    store.news_in("s").into_iter().map(|news| news.prompt.text).collect()
+}
+
+/// The person stops following the start.
+pub(super) fn unfollow(store: &Store) {
+    let ended = FollowEnded { at_ms: 5, how: FollowEnd::CalledOffByPerson };
+    assert_eq!(store.end_follow(&"s".into(), &"f".into(), ended).unwrap().changed.len(), 1);
 }
 
 pub(super) fn how_it_ended(store: &Store) -> Option<FollowEnd> {

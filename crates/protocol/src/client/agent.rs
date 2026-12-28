@@ -2,65 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::approvals::Decision;
 use crate::capability::setup::ServerName;
-use crate::model::{ApprovalId, AttachmentId, ClientMessageId, Seq, Session, SessionId};
-use crate::prompt::Prompt;
-
-/// A separate request so a hub that would ignore the selection refuses the whole submission.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionSubmit {
-    pub id: SessionId,
-    pub client_msg_id: ClientMessageId,
-    pub delivery: crate::model::QueueDelivery,
-    #[serde(flatten)]
-    pub prompt: Prompt<AttachmentId>,
-}
-
-/// Sends what the person typed. A `/compact` is recorded as a `CompactionAsked` between turns, queued while the agent
-/// is on a turn or has a prompt it hasn't taken, and refused with `Conflict` before the agent has had a turn. Sending
-/// the same `client_msg_id` twice records or queues it once. Each of the prompt's files has to have been added to this
-/// session first. A hub from before it refuses it with `Unsupported`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionSend {
-    pub id: SessionId,
-    pub client_msg_id: ClientMessageId,
-    #[serde(flatten)]
-    pub prompt: Prompt<AttachmentId>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PromptSent {
-    /// As a prompt or a `CompactionAsked`.
-    Recorded {
-        seq: Seq,
-        duplicate: bool,
-    },
-    Queued {
-        session: Box<Session>,
-    },
-    #[serde(other)]
-    Unknown,
-}
-
-/// Resolves once the prompt is recorded. Sending the same `client_msg_id` twice records it once. A retry only records:
-/// if the hub stopped before delivering the original, the session shows as interrupted, and the prompt needs sending
-/// again with a new ID. Each of the prompt's files has to have been added to this session first. A `/compact` is
-/// recorded as a `CompactionAsked` between turns, and as a prompt otherwise, since this reply can't say it was queued.
-///
-/// Goes at client protocol 8: clients of protocol 6 from before [`SessionSend`] send it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionPrompt {
-    pub id: SessionId,
-    pub client_msg_id: Option<ClientMessageId>,
-    #[serde(flatten)]
-    pub prompt: Prompt<AttachmentId>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PromptRecorded {
-    pub seq: Seq,
-    pub duplicate: bool,
-}
+use crate::model::{ApprovalId, ClientMessageId, SessionId};
 
 /// Refused when `decision` doesn't answer what the request asks, as [`Decision::answers`] says, or the run that asked
 /// doesn't take it, as [`Decision::allowed`] says. Answering again is refused, changing nothing.
@@ -69,12 +11,6 @@ pub struct SessionDecide {
     pub id: SessionId,
     pub approval_id: ApprovalId,
     pub decision: Decision,
-}
-
-/// Cancelling when nothing is running does nothing.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionCancel {
-    pub id: SessionId,
 }
 
 /// Queued while the agent is on a turn or has a prompt it hasn't taken, unless a compaction is queued already. Refused

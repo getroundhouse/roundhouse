@@ -96,3 +96,4 @@ mod transport;
 
 mod pairing;
 pub use pairing::Invitation;
+pub use prompts::ChatError;

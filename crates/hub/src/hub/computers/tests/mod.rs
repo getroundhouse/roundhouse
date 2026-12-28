@@ -7,4 +7,4 @@ mod desk;
 mod working;
 
 pub(in crate::hub) use desk::Desk;
-use working::{Settled, Working};
+use working::{Settled, Working, refused};

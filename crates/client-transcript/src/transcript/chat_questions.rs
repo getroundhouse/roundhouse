@@ -11,7 +11,7 @@ use client_ui::{CardLocation, CardVisibility, FrontReminder, QuestionReview};
 use gpui_kit::base::ScrollbarHandle as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Pixels, Window, px};
 use protocol::client::drafts::ChatQuestionAnswers;
-use protocol::model::{OpenQuestion, QuestionReply, Seq, Session};
+use protocol::model::{OpenQuestion, Seq, Session};
 
 use super::{Transcript, TranscriptEvent};
 use crate::{QuestionCard, QuestionEdit, QuestionPages};
@@ -27,7 +27,6 @@ pub(crate) struct ChatQuestions {
 
 pub(crate) struct Group {
     open: Arc<OpenQuestion>,
-    pub(crate) queued: Option<QuestionReply>,
     pub(crate) card: Option<Entity<QuestionCard>>,
     row: usize,
     drawn: Rc<Cell<Option<CardVisibility>>>,
@@ -74,14 +73,10 @@ impl ChatQuestions {
         self.groups.iter().find(|g| g.open.seq == seq)
     }
 
-    fn pending(&self) -> impl Iterator<Item = &Group> {
-        self.groups.iter().filter(|g| g.queued.is_none())
-    }
-
     pub(super) fn reminder(&self, composer: EntityId) -> Option<(QuestionReview, usize, String)> {
         self.composer.set(Some(composer));
-        let review = QuestionReview::next(self.pending().map(|g| (g.open.questions.len(), g.away.get())))?;
-        let group = self.pending().nth(review.target)?;
+        let review = QuestionReview::next(self.groups.iter().map(|g| (g.open.questions.len(), g.away.get())))?;
+        let group = self.groups.get(review.target)?;
         Some((review, group.row, group.open.questions.first()?.question.text.clone()))
     }
 
@@ -89,8 +84,8 @@ impl ChatQuestions {
         let height = list.viewport_bounds().size.height;
         let reserved = self.room.get().reserved(height);
         // With another question outside the chat the shortcut stays in place anyway.
-        let extra = if self.pending().nth(1).is_none() { reserved } else { px(0.0) };
-        for g in self.pending() {
+        let extra = if self.groups.len() < 2 { reserved } else { px(0.0) };
+        for g in &self.groups {
             g.away.set(match g.drawn.take() {
                 Some(shown) => location(shown, extra),
                 // The question can arrive before its row. There is nowhere to jump until the log catches up.
@@ -99,7 +94,7 @@ impl ChatQuestions {
                 None => Some(CardLocation::Above),
             });
         }
-        let now = QuestionReview::next(self.pending().map(|g| (g.open.questions.len(), g.away.get())));
+        let now = QuestionReview::next(self.groups.iter().map(|g| (g.open.questions.len(), g.away.get())));
         self.room.set(match (self.reported.get(), now) {
             (_, None) => ReviewRoom::Hidden,
             (None, Some(_)) => ReviewRoom::Adding(height),
@@ -122,16 +117,14 @@ impl ChatQuestions {
         if session.is_open() {
             for q in records.open_questions(&session.id) {
                 let Some(row) = Position::of_place(q.place).row() else { continue };
-                let queued = q.queued_reply(&session.queued);
                 let previous = old.iter().position(|g| g.open.seq == q.seq).map(|i| old.swap_remove(i));
                 if let Some(mut group) = previous {
                     let kept = KeptDraft::question(q);
-                    if group.queued.as_ref() != queued || drafts.from_elsewhere(&kept) {
+                    if drafts.from_elsewhere(&kept) {
                         changed.push(q.seq);
                         if let Some(card) = group.card.take() {
                             group.showing = card.read(cx).draft(cx).0;
                         }
-                        group.queued = queued.cloned();
                         drafts.took(kept);
                     }
                     group.open = q.clone();
@@ -141,7 +134,6 @@ impl ChatQuestions {
                     drafts.took(KeptDraft::question(q));
                     self.groups.push(Group {
                         open: q.clone(),
-                        queued: queued.cloned(),
                         card: None,
                         row,
                         // Measure first. Reserving space for Review can itself push the card out of view.
@@ -165,7 +157,7 @@ impl ChatQuestions {
 
 impl Transcript {
     pub fn for_each_drafted_question(&self, cx: &App, mut visit: impl FnMut(&protocol::model::ApprovalId)) {
-        for group in self.model.borrow().questions.pending() {
+        for group in &self.model.borrow().questions.groups {
             if group.card.as_ref().is_some_and(|card| card.read(cx).has_answer(cx)) {
                 visit(&group.open.question_id);
             }
@@ -186,7 +178,7 @@ impl Transcript {
         let this = cx.weak_entity();
         let mut m = self.model.borrow_mut();
         for group in &mut m.questions.groups {
-            if group.queued.is_some() || group.card.is_some() {
+            if group.card.is_some() {
                 continue;
             }
             let q = &group.open;

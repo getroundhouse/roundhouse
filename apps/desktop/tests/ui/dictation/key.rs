@@ -1,5 +1,6 @@
 use gpui_kit::TestAppContext;
 use protocol::model::SessionStatus;
+use test_hub::SUBMIT;
 
 use super::support::{ended, hearing, hold_option_space, let_go, live, open_on_a_chat, ready, say, type_keys};
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -24,7 +25,7 @@ fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_witho
         asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_owned)).as_deref()
             == Some("Please Fix the flaky test.")
     });
-    assert_eq!(asked.count("session_submit"), 0, "dictation never sends");
+    assert_eq!(asked.count(SUBMIT), 0, "dictation never sends");
 }
 
 #[gpui_kit::test]

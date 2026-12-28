@@ -6,7 +6,6 @@ use std::time::Instant;
 use async_trait::async_trait;
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
 use protocol::capability::asking::PlanContext;
-use protocol::capability::prompts::Extras;
 use protocol::capability::{Capabilities, Control};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{RunId, Seq};
@@ -15,7 +14,7 @@ use tokio::sync::mpsc;
 
 use super::scenario::Failed;
 use super::trial::Seen;
-use crate::{AgentOutput, AgentProcess};
+use crate::{Activity, AgentForeground, AgentOutput, AgentProcess, ExecutionReport, Handoff};
 
 pub const INTERRUPTED: &str = "interrupted";
 
@@ -108,8 +107,8 @@ impl Driver {
             None,
             EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person },
         );
-        let control = Control::Prompt { seq, prompt: Prompt::new(text), extras: Extras::default() };
-        self.agent()?.control(&control).await.map_err(|e| Failed(format!("prompting: {e}")))
+        let handoff = Handoff { id: super::trial::prompt_id(seq), prompt: Prompt::new(text), context: None };
+        self.agent()?.hand_off(&handoff).await.map_err(|e| Failed(format!("prompting: {e}")))
     }
 
     pub async fn interrupt(&mut self) -> Result<(), Failed> {
@@ -171,6 +170,17 @@ impl Driver {
     pub async fn turn_ended(&mut self) -> Result<(), Failed> {
         self.wait("the turn to end", |output| {
             matches!(output, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. })
+        })
+        .await?;
+        self.wait("the agent to be free", |output| {
+            matches!(
+                output,
+                AgentOutput::Execution(ExecutionReport::Foreground(AgentForeground {
+                    activity: Activity::Idle,
+                    takes_input: true,
+                    ..
+                }))
+            )
         })
         .await
     }

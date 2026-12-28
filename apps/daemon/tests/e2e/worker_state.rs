@@ -56,7 +56,6 @@ fn the_local_provider_says_a_worker_the_last_hub_left_is_running_until_it_is_kil
         clones_dir: paths.clones_dir,
         worker_logs_dir: paths.worker_logs_dir,
         environment: process::Environment::NONE,
-        dials: true,
         hub_address_file: None,
     });
     let runtime = tokio::runtime::Runtime::new().unwrap();

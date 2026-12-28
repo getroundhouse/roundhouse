@@ -53,6 +53,9 @@ mod replay_tests;
 #[cfg(test)]
 mod window_tests;
 
+#[cfg(test)]
+mod catch_up_tests;
+
 mod setup;
 pub use setup::{Optional, register};
 

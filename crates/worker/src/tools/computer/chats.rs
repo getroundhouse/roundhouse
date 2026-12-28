@@ -19,6 +19,14 @@ use crate::tools::Caller;
 #[derive(Clone, Debug)]
 pub struct ComputerHelper(pub Program);
 
+#[cfg(test)]
+impl ComputerHelper {
+    pub(crate) fn stand_in<const N: usize>(args: [&str; N]) -> Self {
+        let helper = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
+        Self(Program::new(helper, args))
+    }
+}
+
 /// The helpers of the chats whose agents are running, each started once its chat first uses an app.
 pub(crate) struct Computers {
     helper: ComputerHelper,
@@ -141,6 +149,7 @@ impl Computers {
         self.launch(caller).map(|launch| launch.run)
     }
 
+    #[cfg(test)]
     pub(in crate::tools) async fn act(&self, caller: &Caller, action: Action) -> Result<Answer, Unanswered> {
         let running = self.helper_of(caller, || true).await?;
         Ok(running.helper.act(action).await?)
@@ -211,8 +220,7 @@ impl Computers {
 impl Computers {
     /// Each chat's helper is `computer-helper-standin`, ready to answer, recording its PIDs in `records`.
     pub(crate) fn stand_in(records: PathBuf) -> Self {
-        let stand_in = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
-        Self::new(ComputerHelper(Program::new(stand_in, ["ready"])), crate::testing::given(), records, Limits::PRODUCT)
+        Self::new(ComputerHelper::stand_in(["ready"]), crate::testing::given(), records, Limits::PRODUCT)
     }
 }
 

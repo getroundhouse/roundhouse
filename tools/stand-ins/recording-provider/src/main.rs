@@ -112,15 +112,12 @@ impl Provider for Recording {
         &self,
         instance_id: &InstanceId,
         workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
         let mut started = std::fs::OpenOptions::new().create(true).append(true).open(self.started()).unwrap();
         started.write_all(&protocol::frame::encode(&workers).unwrap()).unwrap();
-        if let Some(ticket) = ticket {
-            let mut tickets = std::fs::OpenOptions::new().create(true).append(true).open(&self.tickets).unwrap();
-            let line = format!("{instance_id} {}\n", ticket.as_str());
-            tickets.write_all(line.as_bytes()).unwrap();
-        }
+        let mut tickets = std::fs::OpenOptions::new().create(true).append(true).open(&self.tickets).unwrap();
+        tickets.write_all(format!("{instance_id} {}\n", ticket.as_str()).as_bytes()).unwrap();
         self.local.start(instance_id, workers, ticket).await
     }
 
@@ -214,7 +211,6 @@ async fn main() {
         clones_dir: args.clones,
         worker_logs_dir: args.instances,
         environment: process::Environment::NONE,
-        dials: true,
         hub_address_file: None,
     });
     let environment = WorkerEnvironment {

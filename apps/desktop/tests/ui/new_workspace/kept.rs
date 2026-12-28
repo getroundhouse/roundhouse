@@ -7,7 +7,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::plan_mode;
 use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Seq};
 use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
 use test_hub::{TestHub, WorkerAnswer};
 
 use super::open_with_a_repo;
@@ -32,9 +32,8 @@ fn chosen(ui: &Ui<'_>) -> (ModelName, Effort) {
 }
 
 fn fail_workspace_creation(hub: &TestHub) {
-    hub.on_worker_request(|req| {
-        matches!(req, WorkerRequest::PrepareWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
+    hub.on_worker_request(|_: &PrepareWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
     });
 }
 
@@ -107,8 +106,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let picked = (ModelName::named("sonnet"), Effort::High);
     assert_eq!(chosen(&ui), picked, "the model and effort it kept");
     let before = ui.view().records().workspaces().len();
-    let making =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let making = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
     ui.press("enter");
     ui.wait("it to start making it", |_| making.runs() == 1);
     // The hub still has the first draft while the dialog is ready for the next one.

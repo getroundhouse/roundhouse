@@ -56,9 +56,9 @@ fn session_response_and_config_options_parse_models_and_efforts() {
 fn session_updates_and_prompt_response_translate_usage_and_chunks() {
     let thought = parse_session_update(&json!({
         "sessionId": "s",
-        "update": { "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "Thinking." } }
+        "update": { "sessionUpdate": "agent_thought_chunk", "messageId": "step-3", "content": { "type": "text", "text": "Thinking." } }
     }));
-    assert_eq!(thought, SessionUpdate::AgentThoughtChunk { text: "Thinking.".into() });
+    assert_eq!(thought, SessionUpdate::AgentThoughtChunk { step: Some(3), text: "Thinking.".into() });
 
     let usage = parse_session_update(&json!({
         "sessionId": "s",
@@ -213,16 +213,4 @@ fn a_spoken_prompt_has_how_to_talk_in_a_block_before_it_and_a_typed_one_doesnt()
     assert!(spoken[0].starts_with("(Roundhouse: the person said this out loud"), "{spoken:?}");
     assert_eq!(spoken[1..], ["is it done?"]);
     assert_eq!(texts(&protocol::prompt::Prompt::new("is it done?")), ["is it done?"]);
-}
-
-#[test]
-fn a_prompts_hidden_context_is_a_block_before_how_to_talk_and_the_prompt() {
-    let sender = protocol::prompt::PromptFrom::Session { session: "s-split".into() }.hidden_context();
-
-    let blocks = prompt_blocks(&protocol::prompt::Prompt::new("is it done?").said_out_loud(), sender.as_deref());
-
-    let told: Vec<&str> = blocks.iter().map(|block| block["text"].as_str().unwrap()).collect();
-    assert_eq!(Some(told[0]), sender.as_deref());
-    assert!(told[1].starts_with("(Roundhouse: the person said this out loud"), "{told:?}");
-    assert_eq!(told[2..], ["is it done?"]);
 }

@@ -1,5 +1,7 @@
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Proposal, ProposalId, ProposalRevision, RevisionNumber, SessionId, Withdrawal, WorkspaceId};
+use protocol::model::{
+    Proposal, ProposalId, ProposalRevision, Response, RevisionNumber, SessionId, Withdrawal, WorkspaceId,
+};
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 
 use super::super::{Hub, new_id};
@@ -41,15 +43,8 @@ impl Hub {
             created_at_ms: made_at_ms,
             rev: protocol::model::Rev::default(),
         };
-        let (written, told) = self.committing(move |store| store.insert_proposal(&proposal, &key)).await?;
-        let proposal = match written {
-            Made::New(made) => {
-                self.notify(HubNotice::Proposal(made.clone()));
-                made
-            }
-            Made::Earlier(made) => made,
-        };
-        self.after_judging(told).await;
+        let (Made::New(proposal) | Made::Earlier(proposal)) =
+            self.judging(move |store| store.insert_proposal(&proposal, &key)).await?;
         Ok(ProposalRecord { proposal, revision: None })
     }
 
@@ -69,20 +64,15 @@ impl Hub {
         self.keep_from_agent(session_id, attachments).await;
         let revision =
             NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: self.now_ms(), images };
-        let (written, told) = self.committing(move |store| store.revise_proposal(&id, &revision, &key)).await?;
-        let proposal = match written {
-            Revising::Wrote(Made::New(made)) => {
-                self.notify(HubNotice::Proposal(made.clone()));
-                made
+        match self.judging(move |store| store.revise_proposal(&id, &revision, &key)).await? {
+            Revising::Wrote(Made::New(proposal) | Made::Earlier(proposal)) => {
+                Ok(ProposalRecord { proposal, revision: None })
             }
-            Revising::Wrote(Made::Earlier(made)) => made,
             Revising::Withdrawn(_) => {
                 let withdrawn = "you withdrew that proposal, so it can't be revised: propose it again instead";
-                return Err(ApiError::new(ErrorCode::Conflict, withdrawn));
+                Err(ApiError::new(ErrorCode::Conflict, withdrawn))
             }
-        };
-        self.after_judging(told).await;
-        Ok(ProposalRecord { proposal, revision: None })
+        }
     }
 
     /// Another chat's proposal is refused as not found, one without why as an invalid request, and one the person has
@@ -119,17 +109,9 @@ impl Hub {
 
     pub(crate) async fn read_proposal_revision(
         &self,
-        ReadProposal { id, revision }: ReadProposal,
-    ) -> Result<ProposalRecord, ApiError> {
-        let target = id.clone();
-        let proposal = self.blocking(move |store| store.get_proposal(&target)).await?;
-        let Some(number) = revision.filter(|number| *number != proposal.current.number) else {
-            return Ok(ProposalRecord { proposal, revision: None });
-        };
-        let revision = self
-            .blocking(move |store| store.proposal_revision(&id, number))
-            .await?
-            .ok_or_else(|| ApiError::new(ErrorCode::NotFound, format!("the proposal has no revision {number}")))?;
-        Ok(ProposalRecord { proposal, revision: Some(Box::new(revision)) })
+        reader: SessionId,
+        read: ReadProposal,
+    ) -> Result<(ProposalRecord, Option<Response>), ApiError> {
+        self.blocking(move |store| store.proposal_for_agent(&reader, read)).await
     }
 }

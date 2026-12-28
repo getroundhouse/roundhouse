@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::Claimed;
 use super::area::area;
-use super::settings::PersonaName;
 use crate::model::ids;
 
 area! { "a prompt";
@@ -13,10 +11,7 @@ area! { "a prompt";
     /// A prompt's documents, such as a PDF, reach the model whole.
     Documents => 3 documents: Claimed,
     /// A prompt sent while a turn runs is taken into that turn at the agent's next chance, such as once a running tool
-    /// finishes. Its `PromptTaken` comes as it enters the conversation, and a cancel before then drops it. When the
-    /// agent won't take one, as Codex won't during a review, the worker answers
-    /// [`AfterTheTurn`](crate::worker::Delivery::AfterTheTurn), and the hub sends it again under the same `seq` once
-    /// the turn ends.
+    /// finishes.
     Steer => 4 steer: Claimed,
     /// A prompt can be added to the conversation without starting a turn, for the agent to read with the next prompt
     /// that does. It's taken at once.
@@ -40,35 +35,6 @@ ids!(
     CommandName,
     SkillName,
 );
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
-#[serde(default)]
-pub struct Extras {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skill: Option<SkillName>,
-    /// The persona of the subagent it goes to, rather than the agent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subagent: Option<PersonaName>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reply_schema: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<String>,
-}
-
-impl Extras {
-    pub fn needs(&self) -> Vec<super::Capability> {
-        let Extras { skill, subagent, reply_schema, context } = self;
-        [
-            skill.as_ref().map(|_| Capability::Skills.into()),
-            subagent.as_ref().map(|_| super::background::Capability::DirectSubagents.into()),
-            reply_schema.as_ref().map(|_| Capability::StructuredReply.into()),
-            context.as_ref().map(|_| Capability::HiddenContext.into()),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentCommand {

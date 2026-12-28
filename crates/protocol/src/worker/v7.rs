@@ -28,11 +28,35 @@ pub trait HubToWorker:
     + crate::worker::tool_proxy::ToolProxy
     + rrpc_jobs::Jobs
     + crate::worker::preflight::Preflight
+    + crate::worker::worktree_reads::WorktreeReads
+    + crate::worker::worktree_watches::WorktreeWatches
+    + crate::worker::worktree_writes::WorktreeWrites
+    + crate::worker::sessions::Sessions
+    + crate::worker::preparation::Preparation
+    + crate::worker::link_settings::LinkSettings
+    + crate::worker::setup::WorkspaceSetup
+    + crate::worker::workspaces::Workspaces
+    + crate::worker::archiving::Archiving
+    + crate::worker::base_images::BaseImages
+    + crate::worker::repo_url::Repositories
+    + crate::worker::one_off::OneOffs
+    + crate::worker::terminals::Terminals
 {
 }
 
-#[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Initiator)]
-pub trait WorkerToHub: crate::worker::computer::Computer {}
+#[rrpc::protocol(
+    profile = WorkerV7,
+    caller = rrpc::Side::Initiator,
+    subscription_open_timeout = RPC_TIMEOUT,
+    subscription_read_timeout = INITIAL_READ,
+)]
+pub trait WorkerToHub:
+    crate::worker::computer::Computer
+    + crate::worker::agent_calls::AgentCalls
+    + crate::worker::held_files::HeldFiles
+    + crate::worker::metrics::Metrics
+{
+}
 
 #[cfg(test)]
 mod tests {
@@ -64,10 +88,19 @@ mod tests {
         assert_eq!(worker.method("Jobs.status").unwrap().kind, Kind::State);
         assert_eq!(worker.method("Jobs.output").unwrap().kind, Kind::Events(Processing::BestEffort));
         assert_eq!(worker.method("Jobs.cancel").unwrap().kind, Kind::Command);
+        assert_eq!(worker.method("Sessions.events").unwrap().kind, Kind::Events(Processing::AtLeastOnce));
+        for name in ["Sessions.deliver", "Sessions.stop", "Sessions.control"] {
+            let command = worker.method(name).unwrap();
+            assert_eq!(command.kind, Kind::Command);
+            assert_eq!(command.timeout, Some(RPC_TIMEOUT));
+        }
+        let there = worker.method("WorktreeReads.there").unwrap();
+        assert_eq!(there.kind, Kind::Query);
+        assert_eq!(there.timeout, Some(crate::worker::worktree_reads::READ_WITHIN));
         assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query);
-        assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 6);
-        assert!(crate::worker::HUB_SPEAKS.speaks(5));
-        assert!(!crate::worker::HUB_SPEAKS.speaks(7));
+        assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 7);
+        assert!(crate::worker::HUB_SPEAKS.speaks(7));
+        assert!(!crate::worker::HUB_SPEAKS.speaks(6));
         assert_eq!(HubProtocol::selected(WorkerV7::ALPN), Some(HubProtocol::Worker(WorkerProtocol::V7)));
     }
 }

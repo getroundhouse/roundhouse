@@ -1,29 +1,6 @@
-use protocol::capability::conversation::Start;
 use protocol::capability::{Capabilities, Control};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::AgentKind;
-use protocol::worker::{AgentControl, AgentSpec, WorkerRequest};
 use serde_json::{Value, json};
-
-#[test]
-fn a_launch_says_what_it_starts_from_in_its_own_form() {
-    let wire = json!({"session_id":"s","run":4,"agent":"codex","cwd":"/w","start":"new",
-        "settings":{"model":"gpt-6-luna"},"env":[]});
-    let mut spec: AgentSpec = serde_json::from_value(wire).unwrap();
-
-    assert_eq!(spec.agent, AgentKind::Codex);
-    assert_eq!(spec.start, Start::New { conversation: None });
-    assert_eq!(serde_json::from_value::<AgentSpec>(serde_json::to_value(&spec).unwrap()).unwrap(), spec);
-
-    spec.start = Start::Resume { conversation: "chosen-by-cli".into() };
-    let sent = serde_json::to_value(&spec).unwrap();
-    assert_eq!((&sent["start"], &sent["conversation"]), (&json!("resume"), &json!("chosen-by-cli")));
-    assert!(
-        sent.get("agent_session_id").is_none(),
-        "only the form from before `Start` has its ID and whether to resume it"
-    );
-    assert_eq!(serde_json::from_value::<AgentSpec>(sent).unwrap(), spec);
-}
 
 /// A run of worker protocol 3 said its claims as it initialized, and the log keeps that event as it was.
 #[test]
@@ -70,12 +47,7 @@ fn the_mode_an_agent_reports_keeps_its_form() {
 }
 
 #[test]
-fn a_control_has_a_new_envelope_and_keeps_its_capability_requirements() {
-    let request = WorkerRequest::AgentControl(AgentControl { session_id: "s".into(), control: Control::Cancel });
-    let sent = serde_json::to_value(&request).unwrap();
-
-    assert_eq!(sent, json!({"method":"agent_control","session_id":"s","control":"cancel"}));
-    assert_eq!(serde_json::from_value::<WorkerRequest>(sent).unwrap(), request);
+fn cancellation_requires_the_capability() {
     assert!(!Control::Cancel.allowed(&Capabilities::default()));
 }
 
@@ -100,17 +72,11 @@ fn current_calls_keep_typed_input_once_and_old_calls_dont_fail_their_event() {
 fn every_control_a_run_of_this_build_claims_keeps_its_form() {
     use protocol::capability::approvals::{AfterDenial, Decision, Remember};
     use protocol::capability::asking::{PlanContext, QuestionAnswer};
-    use protocol::capability::prompts::Extras;
     use protocol::capability::settings::{Effort, Settings};
     use protocol::model::{ModelName, Seq};
-    use protocol::prompt::Prompt;
 
     let decide = |decision| Control::Decide { approval: "a".into(), decision };
     let controls = [
-        (
-            Control::Prompt { seq: Seq::new(3), prompt: Prompt::new("go"), extras: Extras::default() },
-            json!({"control":"prompt","seq":3,"prompt":{"text":"go"},"extras":{}}),
-        ),
         (Control::Cancel, json!({"control":"cancel"})),
         (
             Control::Compact { asked: Seq::new(9), keeping: Some("The API".into()) },
@@ -148,7 +114,7 @@ fn every_control_a_run_of_this_build_claims_keeps_its_form() {
         ),
     ];
     for (control, form) in controls {
-        keeps_its_form(control, &form);
+        keeps_its_form(&control, &form);
     }
 }
 
@@ -158,7 +124,7 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
     use protocol::capability::turns::{Goal, GoalStatus};
 
     keeps_its_form(
-        Control::SetGoal { objective: "Test".into(), budget_tokens: Some(500) },
+        &Control::SetGoal { objective: "Test".into(), budget_tokens: Some(500) },
         &json!({"control":"set_goal","objective":"Test","budget_tokens":500}),
     );
     let goal = Goal {
@@ -174,13 +140,16 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
     };
     let target = goal.target();
     let expected = json!({"created_at":17,"objective":"Test","status":"paused"});
-    keeps_its_form(Control::PauseGoal { target: target.clone() }, &json!({"control":"pause_goal","target":expected}));
-    keeps_its_form(Control::ResumeGoal { target: target.clone() }, &json!({"control":"resume_goal","target":expected}));
+    keeps_its_form(&Control::PauseGoal { target: target.clone() }, &json!({"control":"pause_goal","target":expected}));
     keeps_its_form(
-        Control::SetGoalBudget { target: target.clone(), budget_tokens: None },
+        &Control::ResumeGoal { target: target.clone() },
+        &json!({"control":"resume_goal","target":expected}),
+    );
+    keeps_its_form(
+        &Control::SetGoalBudget { target: target.clone(), budget_tokens: None },
         &json!({"control":"set_goal_budget","budget_tokens":null,"target":expected}),
     );
-    keeps_its_form(Control::ClearGoal { target }, &json!({"control":"clear_goal","target":expected}));
+    keeps_its_form(&Control::ClearGoal { target }, &json!({"control":"clear_goal","target":expected}));
     let blocked = Goal { reply: Some("final".into()), status: GoalStatus::Blocked, ..goal.clone() };
     let report = Report::Goal { goal: Some(goal) };
     let form = json!({"report":"goal","goal":{"created_at":17,"objective":"Test","status":"paused","used_tokens":20,"used_seconds":5}});
@@ -198,16 +167,12 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
 #[test]
 fn the_hubs_tool_servers_given_to_a_run_keep_their_form() {
     let control = Control::SetToolServers { servers: vec!["t-1".into()] };
-    keeps_its_form(control, &json!({"control":"set_tool_servers","servers":["t-1"]}));
+    keeps_its_form(&control, &json!({"control":"set_tool_servers","servers":["t-1"]}));
 }
 
-fn keeps_its_form(control: Control, form: &Value) {
-    let mut sent = form.clone();
-    sent.as_object_mut().unwrap().insert("method".into(), json!("agent_control"));
-    sent.as_object_mut().unwrap().insert("session_id".into(), json!("s"));
-    let request = WorkerRequest::AgentControl(AgentControl { session_id: "s".into(), control });
-    assert_eq!(serde_json::to_value(&request).unwrap(), sent);
-    assert_eq!(serde_json::from_value::<WorkerRequest>(sent).unwrap(), request, "{form}");
+fn keeps_its_form(control: &Control, form: &Value) {
+    assert_eq!(serde_json::to_value(control).unwrap(), *form);
+    assert_eq!(serde_json::from_value::<Control>(form.clone()).unwrap(), *control);
 }
 
 #[test]

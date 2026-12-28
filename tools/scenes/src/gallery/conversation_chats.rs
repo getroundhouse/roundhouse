@@ -176,6 +176,7 @@ fn talked_over_and_speaking() -> TestHub {
     let chat = hub.chat(&focus, SessionStatus::Idle, events);
     let talked_over = Ending::TalkedOver { through: through(TALKED_OVER, "then") };
     hub.keep_reply_heard(&chat, &MessageId::from("msg-1"), talked_over, SettledBy::Device);
+    on(&hub, &chat, mac_studio());
     let speaking = SpokenThrough { message: "msg-2".into(), through: through(SPEAKING, "show") };
     hub.set_tail(&chat, Tail { speaking: Some(speaking), ..Tail::default() });
     hub

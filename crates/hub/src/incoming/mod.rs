@@ -33,5 +33,4 @@ pub(crate) use clients::{AdmittedClient, ClientAccess};
 pub use endpoints::EndpointPorts;
 pub(crate) use endpoints::{Endpoint, Endpoints};
 pub(crate) use listening::Incoming;
-pub(crate) use workers::Dialed;
 pub use workers::InMemoryDial;

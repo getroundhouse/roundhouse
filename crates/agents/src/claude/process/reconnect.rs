@@ -16,7 +16,7 @@ impl ClaudeProcess {
         if let Some(starting) = starting {
             self.shared.run.emit(AgentOutput::Report(starting)).await;
         }
-        let written = write_line(&self.shared, &line).await;
+        let written = write_line(&self.shared, line).await;
         if written.is_err() {
             self.shared.tool_servers.lock().unasked(&request_id);
         }

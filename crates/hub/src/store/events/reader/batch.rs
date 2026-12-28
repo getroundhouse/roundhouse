@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use hub_transcript::Role;
 use hub_transcript::reader::{Input, Link, Preview, full_item, item};
-use hub_transcript::{Role, placement};
-use protocol::client::reader::{Delivery, Item, ItemId};
+use protocol::client::reader::{Item, ItemId};
 use protocol::event::{EventBody, EventClock, EventTiming};
-use protocol::model::{AgentKind, InteractionMode, Place, RunId, Seq, SubagentId, TaskId};
+use protocol::model::{AgentKind, InteractionMode, Place, RunId, Seq, Settlement, SubagentId, TaskId};
 use rusqlite::{Row, params};
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ pub(super) struct Batch {
 struct Source {
     id: ItemId,
     role: Role,
-    delivery: Delivery,
+    settled: Option<(Seq, Settlement)>,
     task: Option<TaskId>,
     child: Option<SubagentId>,
 }
@@ -138,13 +138,7 @@ impl Batch {
                 list.push(Source::read(row, c)?);
                 if let Some(seq) = row.at::<Option<u64>>(c.report)? {
                     let id = ItemId { seq: Seq::new(seq), member: row.at(c.report_member)? };
-                    list.push(Source {
-                        id,
-                        role: Role::Report,
-                        delivery: Delivery::Unreported,
-                        child: None,
-                        task: None,
-                    });
+                    list.push(Source { id, role: Role::Report, settled: None, child: None, task: None });
                 }
             }
             if list.is_empty() {
@@ -224,11 +218,7 @@ impl Batch {
             agent: event.agent,
             order: entry.order,
             place: event.place,
-            delivery: if matches!(event.body, EventBody::UserPrompt { .. }) {
-                placement::delivery(entry.settled)
-            } else {
-                Delivery::Unreported
-            },
+            settled: entry.settled,
             preview: event.previews.get(&id.member).cloned(),
             paired: self.paired.get(&id).copied(),
         };
@@ -236,7 +226,7 @@ impl Batch {
         for source in self.sources.get(&id).into_iter().flatten() {
             let saved = self.events.get(&source.id.seq).ok_or(ReaderError::Incomplete)?;
             links.push(Link {
-                delivery: source.delivery,
+                settled: source.settled,
                 role: source.role,
                 source: source.id,
                 event: &saved.body,
@@ -253,16 +243,10 @@ impl Source {
     fn read(row: &Row<'_>, c: Evidence) -> Result<Self, ReaderError> {
         let id = ItemId { seq: seq_of(row, c.source_seq)?, member: row.at(c.source_member)? };
         let role = links::role(&row.at::<String>(c.role)?).ok_or(ReaderError::Incomplete)?;
-        let delivery = if role == Role::Answer {
-            let settled = row.at::<Option<u64>>(c.settled)?.map(Seq::new).zip(row.at(c.taken)?);
-            placement::delivery(settled)
-        } else {
-            Delivery::Unreported
-        };
         Ok(Self {
             id,
             role,
-            delivery,
+            settled: super::super::positions::settled(row.at(c.settled)?, row.at(c.taken)?),
             task: row.at::<Option<String>>(c.task)?.map(Into::into),
             child: row.at::<Option<String>>(c.child)?.map(Into::into),
         })

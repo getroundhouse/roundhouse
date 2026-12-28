@@ -9,6 +9,7 @@ mod following;
 mod marks;
 mod outline;
 mod proposals;
+mod replies_heard;
 mod scripted_agent;
 mod terminal_reads;
 mod titles;

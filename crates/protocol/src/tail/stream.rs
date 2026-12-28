@@ -18,40 +18,61 @@ pub enum BlockKind {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StreamDelta {
     /// The hub sets it, and passes on only the current run's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
+    #[n(2)]
     pub message_id: MessageId,
     /// `None` for the agent itself.
     #[serde(default, rename = "parent_tool_use_id")]
+    #[n(3)]
     pub subagent: Option<SubagentId>,
+    #[n(4)]
     pub change: DeltaChange,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DeltaChange {
+    #[n(1)]
     BlockStart {
+        #[n(1)]
         index: u32,
+        #[n(2)]
         kind: BlockKind,
+        #[n(3)]
         tool_name: Option<String>,
     },
+    #[n(2)]
     Text {
+        #[n(1)]
         index: u32,
+        #[n(2)]
         text: String,
     },
+    #[n(3)]
     Thinking {
+        #[n(1)]
         index: u32,
+        #[n(2)]
         text: String,
     },
+    #[n(4)]
     ToolInput {
+        #[n(1)]
         index: u32,
+        #[n(2)]
         json: String,
     },
+    #[n(5)]
     MessageStop,
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 
@@ -220,10 +241,7 @@ impl Tail {
                     self.in_background(run, subagent);
                 }
             }
-            EventBody::SubagentEnded { subagent, .. } => {
-                self.messages.retain(|m| m.subagent.as_ref() != Some(subagent));
-                self.in_background.retain(|b| b.subagent != *subagent);
-            }
+            EventBody::SubagentEnded { subagent, .. } => self.subagent_ended(subagent),
             EventBody::CompactionAsked { .. } => {
                 self.compacting = Some(Compacting { run, asked: seq, written_chars: None });
             }
@@ -236,6 +254,7 @@ impl Tail {
             }
             EventBody::UserPrompt { .. }
             | EventBody::PromptTaken { .. }
+            | EventBody::PromptUnconfirmed { .. }
             | EventBody::AgentStarted { .. }
             | EventBody::AgentInit { .. }
             | EventBody::AgentState { .. }
@@ -280,7 +299,7 @@ impl Tail {
         }
     }
 
-    fn turn_ended(&mut self, run: Option<RunId>) {
+    pub fn turn_ended(&mut self, run: Option<RunId>) {
         let in_background = &self.in_background;
         let carries_on = |subagent: &SubagentId| in_background.iter().any(|b| b.subagent == *subagent);
         self.messages.retain(|m| later(run, m.run) || m.subagent.as_ref().is_some_and(carries_on));
@@ -288,7 +307,7 @@ impl Tail {
         self.retried(run);
     }
 
-    fn agent_exited(&mut self, run: Option<RunId>) {
+    pub fn agent_exited(&mut self, run: Option<RunId>) {
         self.messages.retain(|m| later(run, m.run));
         self.in_background.retain(|b| later(run, b.run));
         self.compacted(run);
@@ -300,6 +319,11 @@ impl Tail {
         if !self.in_background.iter().any(|b| b.subagent == subagent) {
             self.in_background.push(InBackground { run, subagent });
         }
+    }
+
+    fn subagent_ended(&mut self, subagent: &SubagentId) {
+        self.messages.retain(|m| m.subagent.as_ref() != Some(subagent));
+        self.in_background.retain(|b| b.subagent != *subagent);
     }
 
     pub(super) fn compacted(&mut self, run: Option<RunId>) {

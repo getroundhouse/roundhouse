@@ -1,9 +1,7 @@
 use protocol::client::comments::CommentAdd;
 use protocol::client::{ErrorCode, HubNotice};
-use protocol::model::{CommentDraft, DiffSide, RecordKey, SessionStatus, Workspace};
-use protocol::prompt::Prompt;
+use protocol::model::{CommentDraft, DiffSide, DraftToKeep, RecordKey, Workspace};
 
-use crate::hub::stand_in_workers::{TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers};
 use crate::hub::tests::hub_in;
 
 fn writing(side: DiffSide) -> CommentDraft {
@@ -55,7 +53,7 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     .await
     .unwrap();
 
-    let told = tokio::time::timeout(TIMEOUT, async {
+    let told = tokio::time::timeout(waiting::LIMIT, async {
         loop {
             if let Ok(HubNotice::Workspace(workspace)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
                 return workspace;
@@ -99,14 +97,13 @@ async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
 #[tokio::test]
 async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
+    let hub = hub_in(dir.path());
     let mut feed = hub.subscribe_feed();
     let before = hub.records_list().await.unwrap();
 
-    a_turn(&hub, &asked, &chat.id, Prompt::new("hello"), None).await;
+    let chat = hub.session_draft("s".into(), DraftToKeep::new("hello"), None).await.unwrap();
     let add = hub.comment_add(CommentAdd {
-        workspace_id: workspace.id.clone(),
+        workspace_id: chat.workspace_id.clone(),
         path: "a.txt".into(),
         side: DiffSide::New,
         line: 1,
@@ -124,8 +121,8 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
         (session.id == chat.id && session.rev > before.rev).then_some(session)
     });
     let listed = after.sessions.iter().find(|session| session.id == chat.id).unwrap();
-    assert!(listed.rev >= newest_session.expect("the feed told of the chat's turn").rev);
-    assert_eq!(listed.status, SessionStatus::Idle);
+    assert!(listed.rev >= newest_session.expect("the feed told of the chat's draft").rev);
+    assert_eq!(listed.rev, chat.rev);
     let added = notices.iter().find_map(|notice| {
         let HubNotice::Comment(told) = notice else { return None };
         (told.id == comment.id).then_some(told)

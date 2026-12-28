@@ -1,11 +1,22 @@
 use gpui_kit::AppContext as _;
 use mobile::MobileApp;
+use protocol::client::chat_view::ChatStatus;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::Seq;
 
 use super::Phone;
 
 impl Phone<'_> {
+    /// Stop also shows during preparation, before there's a turn to steer or interrupt.
+    pub(crate) fn start_working(&mut self, prompt: &str) {
+        self.send(prompt);
+        self.wait("the agent to start working", |phone| {
+            let Some(t) = phone.cx.read_entity(&phone.app, MobileApp::transcript) else { return false };
+            phone.cx.read_entity(&t, |t, _| t.chat_view().is_some_and(|v| v.status == ChatStatus::Working))
+        });
+        assert!(self.has("stop") && !self.has("send"));
+    }
+
     pub(crate) fn transcript_shown(&self) -> bool {
         self.cx.read_entity(&self.app, MobileApp::transcript).is_some()
     }

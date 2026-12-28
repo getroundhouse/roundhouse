@@ -2,14 +2,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::{AskReply, ProxiedServer, RenewToolServer, ServerSignIn, TokenNumber, WorkerAsk};
+use protocol::worker::{ProxiedServer, RenewToolServer, ServerSignIn, TokenNumber};
 use tool_sign_in::{Gate, Refreshing, Script, StandIn};
 
 use super::super::renewing::Joined;
 use super::support::{NEEDS_SIGN_IN, access, finished, servers, signed_in, start, told, until_asked_for_tokens};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
-use crate::worker_link::WorkerLink;
 
 const FIRST: TokenNumber = TokenNumber::FIRST;
 
@@ -20,10 +19,7 @@ async fn hub_signed_in(dir: &Path, script: Script) -> (Arc<Hub>, StandIn) {
 }
 
 async fn asked(hub: &Arc<Hub>, refused: TokenNumber) -> Result<ProxiedServer, ApiError> {
-    let ask = WorkerAsk::RenewToolServer(RenewToolServer { server: "t".into(), refused });
-    let answer = hub.answer_ask(&"w".into(), &WorkerLink::unconnected(), "s".into(), ask).await?;
-    let AskReply::ToolServer(server) = answer else { panic!("{answer:?}") };
-    Ok(server)
+    hub.tool_server_refused(RenewToolServer { server: "t".into(), refused }, &"r".into()).await
 }
 
 fn given(server: &ProxiedServer) -> (Option<ServerSignIn>, Option<String>) {

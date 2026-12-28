@@ -2,21 +2,20 @@
 
 use std::sync::Arc;
 
-use protocol::client::ApiError;
+use protocol::client::{ApiError, HubNotice};
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{
-    Ending, Follow, MessageId, RunId, Seq, Session, SessionId, SessionStatus, SettledBy, Subagent, WorkspaceId,
-};
+use protocol::model::{Ending, Follow, MessageId, Seq, Session, SessionId, SettledBy, Subagent, WorkspaceId};
 use protocol::tail::Tail;
+use protocol::worker::sessions::{LiveOutput, SessionsClient};
+use tokio::sync::watch;
 
-use super::super::Hub;
-use crate::session::{CarriedOver, LiveSession, Starting};
+use super::super::{Hub, WorkerLinkV7};
+use crate::scheduling::SessionHandle;
 use crate::store::{StoreError, StoredSession};
 
 impl Hub {
     /// Makes the chat with `events` in it at the times given, and its workspace last worked in at
-    /// `workspace_active_at_ms`. The chat's own activity is as its record says, whatever its events would note. One
-    /// that isn't idle is live, as a chat a hub carries on with is.
+    /// `workspace_active_at_ms`. The chat's own activity is as its record says, whatever its events would note.
     pub async fn seed_chat(
         self: &Arc<Self>,
         stored: &StoredSession,
@@ -24,7 +23,7 @@ impl Hub {
         workspace_active_at_ms: Option<i64>,
     ) -> Result<Vec<SessionEvent>, ApiError> {
         let (writing, events) = (stored.clone(), events.to_vec());
-        let (seeded, made) = self
+        let (seeded, session) = self
             .blocking(move |store| {
                 let session = &writing.session;
                 store.insert_session(&writing, None)?;
@@ -34,23 +33,50 @@ impl Hub {
                 Ok((seeded, store.get_session(&session.id)?.session))
             })
             .await?;
-        if made.status != SessionStatus::Idle {
-            self.seed_session_live(&made.id, None, None).await?;
-        }
+        let made = self.seed_session_update(&session).await?;
         self.told_of_chat_made(made).await;
         Ok(seeded)
     }
 
-    /// Writes every column of the chat's record as it's given. One made `live` carries on, before clients are told,
-    /// with the agent its record says runs.
-    pub async fn seed_session_update(self: &Arc<Self>, session: &Session, live: bool) -> Result<Session, ApiError> {
+    /// Writes every column of the chat's record as it's given, with the schedule that goes with it. The chat is up to
+    /// date once its worker has said the same and [`Self::connect_seeded_chat`] has returned.
+    pub async fn seed_session_update(self: &Arc<Self>, session: &Session) -> Result<Session, ApiError> {
         let writing = session.clone();
-        self.blocking(move |store| store.seed_update_session(&writing)).await?;
-        if live {
-            let run = session.agent_capabilities.as_ref().map(|capabilities| capabilities.run);
-            self.seed_session_live(&session.id, run, None).await?;
-        }
-        self.announce_session(session.id.clone()).await
+        let chat = self.scheduled_session(&session.id).await?;
+        Ok(chat
+            .change(move |store, chat| {
+                store.seed_session(chat, &writing)?;
+                Ok(store.get_session(&writing.id)?.session)
+            })
+            .await?)
+    }
+
+    /// Has the chat leave its worker, if it's open, so what speaks for it there can change before it's connected again.
+    pub async fn let_go_to_seed(&self, id: &SessionId) -> Result<(), ApiError> {
+        let Some(chat) = self.sessions.resident(id) else { return Ok(()) };
+        Ok(chat.let_go().await?)
+    }
+
+    /// Connects the chat to its workspace's worker. Returns once the hub has all the worker has said of it.
+    pub async fn connect_seeded_chat(self: &Arc<Self>, id: &SessionId) -> Result<(), ApiError> {
+        let workspace = self.store.get_session(id)?.session.workspace_id;
+        self.ensure_worker(&workspace).await?.attach(id).await;
+        let mut view = self.scheduled_session(id).await?.view();
+        let _caught_up = view.wait_for(|view| !view.stale).await;
+        Ok(())
+    }
+
+    /// Has `sessions` speak for the chat over `link`, whatever that worker's own sessions would say.
+    pub async fn speak_for_chat(
+        self: &Arc<Self>,
+        id: &SessionId,
+        link: &WorkerLinkV7,
+        sessions: SessionsClient,
+    ) -> Result<SessionHandle, ApiError> {
+        let chat = self.scheduled_session(id).await?;
+        chat.let_go().await?;
+        let _lost = chat.connect_on(link.id(), sessions).await?;
+        Ok(chat)
     }
 
     /// Writes the event at `seq` with the time and body given. It tells clients nothing, since no event changes once
@@ -75,8 +101,8 @@ impl Hub {
         Ok(())
     }
 
-    /// Keeps how a reply was heard as a device that has the conversation, or the hub, would, whether or not the chat is
-    /// live.
+    /// Keeps how a reply was heard as a device that has the conversation, or the hub, would, whether or not the mode is
+    /// on.
     pub async fn seed_reply_heard(
         &self,
         id: &SessionId,
@@ -84,12 +110,21 @@ impl Hub {
         ending: Ending,
         by: SettledBy,
     ) -> Result<(), ApiError> {
-        self.reply_heard_kept(id.clone(), message.clone(), ending, by).await
+        let (id, message) = (id.clone(), message.clone());
+        if let Some(heard) = self.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {
+            self.notify(HubNotice::ReplyHeard(heard));
+        }
+        Ok(())
     }
 
     /// Starts the wait as an agent's asking for it does, with what it was given as its first read.
     pub async fn seed_wait(&self, wait: Follow) -> Result<Follow, ApiError> {
-        self.start_follow_told(wait).await
+        let started = self.blocking(move |store| store.start_follow(&wait).map(|kept| (wait, kept))).await?;
+        let (wait, kept) = started;
+        self.keep_wait_read(&wait).await;
+        self.work_changed();
+        self.announce_chat_of(&wait).await;
+        Ok(self.as_read(kept))
     }
 
     pub async fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, ApiError> {
@@ -99,74 +134,41 @@ impl Hub {
         Ok(stored)
     }
 
-    /// Loads (or refreshes) `session_id` in the hub's live session table from `Store`, optionally carrying over an
-    /// active agent run on the workspace's worker and seeding an in-progress [`Tail`].
-    pub async fn seed_session_live(
+    /// Shows what `tail` says the chat's agent is writing. The device with the conversation reads out what it says is
+    /// being read, until `closed`.
+    pub async fn seed_tail(
         self: &Arc<Self>,
-        session_id: &SessionId,
-        run: Option<RunId>,
-        tail: Option<Tail>,
+        id: &SessionId,
+        mut tail: Tail,
+        closed: watch::Receiver<bool>,
     ) -> Result<(), ApiError> {
-        let owned = session_id.clone();
-        let starting = self.blocking(move |store| Starting::read(store, &owned)).await?;
-        let carried = match run {
-            Some(run) => {
-                let link = self.ensure_worker(&starting.stored.session.workspace_id).await?;
-                Some(CarriedOver { link: link.id, run, recorded: None, untaken: Vec::new() })
-            }
-            None => None,
-        };
-        self.seed_on_link(starting, carried, tail)
-    }
-
-    /// Whether the Worker 7 table still tracks a generation or waiting link for `instance`.
-    pub fn worker_v7_tracked(&self, instance: &protocol::model::InstanceId) -> bool {
-        self.worker_v7.generations.lock().contains_key(instance) || self.worker_v7.waiting.lock().contains_key(instance)
-    }
-
-    /// Supplies just the live run for a permission check. No inventory or input is delivered on this link.
-    pub async fn seed_worker_v7_run(
-        self: &Arc<Self>,
-        session_id: &SessionId,
-        link: &crate::WorkerLinkV7,
-        run: RunId,
-    ) -> Result<(), ApiError> {
-        let id = session_id.clone();
-        let starting = self.blocking(move |store| Starting::read(store, &id)).await?;
-        let carried = CarriedOver { link: link.id(), run, recorded: None, untaken: Vec::new() };
-        self.seed_on_link(starting, Some(carried), None)
-    }
-
-    fn seed_on_link(
-        self: &Arc<Self>,
-        starting: Starting,
-        carried: Option<CarriedOver>,
-        tail: Option<Tail>,
-    ) -> Result<(), ApiError> {
-        let id = starting.stored.session.id.clone();
-        let mut sessions = self.sessions.lock();
-        sessions.live.remove(&id);
-        sessions.keep(&id, || LiveSession::seed_started(self, starting, carried, tail))?;
+        let chat = self.scheduled_session(id).await?;
+        if let Some(through) = tail.speaking.take() {
+            let device = self.store.get_session(id)?.session.interaction.device().cloned();
+            self.session_speaking(id.clone(), device, closed, through).await?;
+        }
+        let run = self.store.recorded_execution(id)?.and_then(|execution| execution.run).map(|run| run.id);
+        let Tail { messages, retrying, covering, .. } = tail;
+        let covering = covering.map(|covering| *covering);
+        chat.transcript().replace(LiveOutput { run, messages, retrying, covering });
         Ok(())
     }
 
-    /// Appends a single event into `Store` and notifies live session subscribers so the pump sends it out.
+    /// Appends the event and shows it to whoever reads the chat.
     pub async fn seed_live_event(
         self: &Arc<Self>,
         session_id: &SessionId,
         ts_ms: i64,
         body: EventBody,
     ) -> Result<SessionEvent, ApiError> {
-        let owned = session_id.clone();
-        let event = self
-            .blocking(move |store| {
-                let mut recorded = store.seed_events(&owned, &[(ts_ms, body)])?;
-                recorded.pop().ok_or_else(|| StoreError::NotFound { kind: "event", id: owned.to_string() })
-            })
-            .await?;
-        if let Some(live) = self.sessions.lock().live.get(session_id).cloned() {
-            live.note_seeded_event(event.seq);
-        }
-        Ok(event)
+        let (id, chat) = (session_id.clone(), self.scheduled_session(session_id).await?);
+        let event = chat.change(move |store, chat| {
+            let seq = store.seed_event(chat, ts_ms, &body)?;
+            store
+                .read_events(&id, seq, 1, u64::MAX, false)?
+                .pop()
+                .ok_or_else(|| StoreError::NotFound { kind: "event", id: seq.to_string() })
+        });
+        Ok(event.await?)
     }
 }

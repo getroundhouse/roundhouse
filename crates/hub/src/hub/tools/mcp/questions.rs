@@ -44,7 +44,7 @@ pub(super) fn withdrawing() -> Value {
         "name":WITHDRAW_QUESTION,"title":"Withdraw a question",
         "description":"Withdraw an open question you asked in this chat when you no longer need an answer. \
             Use the question_id from ask_question. This closes the whole card and clears its unsent draft. \
-            Say why in a sentence the person can read in the chat. A queued or delivered answer prevents withdrawal. \
+            Say why in a sentence the person can read in the chat. Once it has an answer it can’t be withdrawn. \
             Withdrawal gives no consent.",
         "inputSchema":object(&["question_id","why"], json!({"question_id":text(),"why":text()})),
         "outputSchema":object(&["question_id","withdrawn"],json!({"question_id":text(),"withdrawn":flag()})),
@@ -130,9 +130,10 @@ pub(super) async fn ask(caller: &Caller<'_>, params: &Map<String, Value>) -> Res
             let questions = args.questions.into_iter().map(Item::checked).collect::<Result<Vec<_>, _>>()?;
             ChatQuestion::check_group(&questions).map_err(|e| invalid(e.to_string()))?;
             let run = question_run(caller)?;
-            let session = caller.hub.live_session(&caller.session.id).await?;
+            let chat = caller.hub.scheduled_session(&caller.session.id).await?;
             let id = ApprovalId::from(new_id());
-            op.run(session.ask_question(run, id.clone(), questions)).await?;
+            let asked = id.clone();
+            op.run(chat.change(move |store, chat| store.ask_question(chat, run, asked, questions))).await?;
             Ok(Saved::Question(id))
         })
         .await?;
@@ -156,8 +157,9 @@ pub(super) async fn withdraw(caller: &Caller<'_>, params: &Map<String, Value>) -
                 return Err(invalid("Say why you’re withdrawing the question."));
             }
             let run = question_run(caller)?;
-            let session = caller.hub.live_session(&caller.session.id).await?;
-            op.run(session.withdraw_question(run, args.question_id.clone(), why.to_owned())).await?;
+            let chat = caller.hub.scheduled_session(&caller.session.id).await?;
+            let (id, why) = (args.question_id.clone(), why.to_owned());
+            op.run(chat.change(move |store, chat| store.withdraw_question(chat, run, id, why))).await?;
             Ok(Saved::Question(args.question_id))
         })
         .await?;

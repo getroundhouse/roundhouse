@@ -3,13 +3,11 @@ use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, Request};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{RunId, Seq};
+use protocol::model::Seq;
 
 use super::given::{Given, ok, start};
 use crate::hub::Followed;
-use crate::hub::tests::flushed;
-use crate::server::tests::Connection;
-use crate::session::Item;
+use crate::server::tests::{Connection, logs};
 
 /// A start whose ID a stop in the same request lets go of is made.
 #[tokio::test]
@@ -141,24 +139,12 @@ async fn a_subscribe_whose_start_waits_holds_back_no_other_kind_of_request() {
 async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_there() {
     let dir = tempfile::tempdir().unwrap();
     let given = Given::new(dir.path()).await;
-    let run = RunId::new(1);
     for (text, subagent) in [("one", None), ("two", None), ("looked", Some("helper")), ("three", None)] {
         let blocks = vec![ContentBlock::text(text)];
         let subagent = subagent.map(Into::into);
         let body = EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None };
-        given
-            .session
-            .send_item(Item::Event {
-                run,
-                body: Box::new(body),
-                raw: None,
-                attachments: Vec::new(),
-                seq: None,
-                timing: None,
-            })
-            .await;
+        logs(&given.session, body).await;
     }
-    flushed(&given.session).await;
     let mut one = Connection::greeted(&given.hub, CLIENT_PROTOCOL_VERSION).await;
     let from = |subscription_id, from| start(subscription_id, Subject::Session { id: "s".into(), from: Some(from) });
     let starts = vec![from(1, LogFrom::Seq { seq: Seq::new(3) }), from(2, LogFrom::Seq { seq: Seq::new(4) })];

@@ -42,12 +42,11 @@ mod update_rule;
 pub use agent_change::agent_change;
 pub(crate) use alone::said_in_report;
 pub use alone::subagent_standing;
-pub(crate) use around::Outputs;
+pub(crate) use around::{Outputs, Standing};
 use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, COMPOSER_WIDTH, around_column, in_column};
 pub(crate) use expansion::expanded_rows;
-pub use follow_news::icon as follow_news_icon;
 pub use line::{CallLine, Incoming, call_line, incoming, open_button};
 pub(crate) use line::{denied_line, failed_line};
 pub(in crate::rows) use message::InRow;
@@ -64,7 +63,8 @@ pub(crate) use tail::{BackgroundLine, BackgroundRow, FollowChip, Preview, groupe
 pub use tail::{FollowLine, follow_line};
 use text::{from_blocks, reply, written};
 pub(crate) use tools::agent::Opens;
-pub use tools::proposal::{ResponseLine as ProposalResponseLine, response_line as proposal_response_line};
+#[cfg(test)]
+pub(crate) use tools::proposal::response_line as proposal_response_line;
 pub(crate) use tools::{ChangeAsked, block};
 pub use tools::{EditPreview, edit_preview};
 pub(crate) use turn_end::{Times, TurnCard};

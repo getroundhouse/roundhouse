@@ -1,12 +1,21 @@
-use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind, TurnOutcome};
-use protocol::fixtures::{allow_once, approval_request, asking, question, to_run, turn_ended};
-use protocol::model::{FollowId, RunId, Seq, SessionStatus, StoppedBy};
+use protocol::capability::approvals::Asks;
+use protocol::client::switches::Switch;
+use protocol::event::{AgentTask, EventBody, TaskKind, TurnOutcome};
+use protocol::fixtures::{approval_request, asking, question, to_run};
+use protocol::model::{ChatNews, FollowId, FollowNews, RunId, SessionId};
+use protocol::prompt::PromptFrom;
 use protocol::worker::reads::follow_prompt;
+use protocol::worker::sessions::{Execution, Foreground, PromptFailure, RunExit, Said, TurnEnd, WorkerEvent};
 use serde_json::{Value, json};
 
+use super::scripted::{plays, turn_ended};
 use super::tests::store_with_two_chats;
-use crate::store::tests::open_in;
-use crate::store::{Saved, SessionChange, StatusChange, Store, StoreError, TurnEdge};
+use crate::lifecycle::{Evidence, Input};
+use crate::scheduling::Timing;
+use crate::store::tests::{idle_session, open_in};
+use crate::store::{FromWorker, Saved, Schedule, Store, lock};
+
+const RUN: RunId = RunId::new(1);
 
 fn follow(store: &Store) -> FollowId {
     let Saved::Follow(id) = store.follow_chat(&"s".into(), &"t".into()).unwrap() else { panic!("missing receipt") };
@@ -14,11 +23,19 @@ fn follow(store: &Store) -> FollowId {
 }
 
 fn news(store: &Store) -> Vec<Value> {
-    store.queue(&"s".into()).unwrap().iter().filter_map(|q| follow_prompt(&q.from)).collect()
+    store.news_in("s").iter().filter_map(|news| follow_prompt(&news.from)).collect()
 }
 
-fn ended(outcome: TurnOutcome) -> SessionChange {
-    StatusChange { status: SessionStatus::Idle, turn: TurnEdge::Ends(Some(outcome)), background_tasks: None }.into()
+fn exits(requested: bool, exit: RunExit) -> WorkerEvent {
+    WorkerEvent::RunExited { run: RUN, requested, during_a_turn: true, exit }
+}
+
+fn says(body: EventBody) -> WorkerEvent {
+    WorkerEvent::Said { run: RUN, said: Box::new(Said { body, timing: None, raw: None, files: Vec::new() }) }
+}
+
+fn asks(id: &str, asks: Asks) -> WorkerEvent {
+    says(approval_request(id, asks).into())
 }
 
 #[test]
@@ -31,63 +48,52 @@ fn a_turn_and_its_news_commit_together_and_survive_a_restart() {
     let store = open_in(dir.path());
     assert_eq!(follow(&store), id);
     assert!(!store.follow_needs_work().unwrap());
-    assert!(news(&store).is_empty());
-    let target = "t".into();
-    let event = turn_ended(TurnOutcome::Success);
-    let change = StatusChange {
-        status: SessionStatus::Background,
-        turn: TurnEdge::Ends(Some(TurnOutcome::Success)),
-        background_tasks: Some(vec![AgentTask::new("c", TaskKind::Command), AgentTask::new("d", TaskKind::Command)]),
-    };
-    let append = |store: &Store| store.append(&target, None, &event, None, None, Some(change.clone().into()));
-    store
-        .holding_writes()
+    let tasks = vec![AgentTask::new("c", TaskKind::Command), AgentTask::new("d", TaskKind::Command)];
+    let running = Execution { tasks, ..hub_scheduling::testing::running() };
+    store.hears("t", WorkerEvent::ExecutionChanged(Box::new(running)));
+    let ended = store.worker_event("t", turn_ended(TurnOutcome::Success));
+    let record =
+        |store: &Store| store.record_worker_event(&mut Schedule::new("t".into()), &ended, FromWorker::default());
+    lock(&store.writer)
         .execute_batch(
-            "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON chats
-         WHEN OLD.id = 's' BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END",
+            "CREATE TEMP TRIGGER refuse_news BEFORE INSERT ON scheduled_prompts
+             WHEN NEW.session_id = 's' BEGIN SELECT RAISE(ABORT, 'no room'); END",
         )
         .unwrap();
-    assert!(matches!(append(&store), Err(StoreError::Database(_))));
+    assert!(record(&store).is_err());
     drop(store);
 
     let store = open_in(dir.path());
-    assert!(store.read_events(&target, Seq::FIRST, 1, u64::MAX, false).unwrap().is_empty());
+    let before = store.get_session(&"t".into()).unwrap().session.last_seq;
     assert!(news(&store).is_empty());
-    let recorded = append(&store).unwrap();
-    assert_eq!(recorded.told.chats.len(), 1);
+    assert_eq!(record(&store).unwrap(), crate::store::Report::Recorded);
     drop(store);
 
     let store = open_in(dir.path());
+    let ended = before.next();
+    assert_eq!(store.get_session(&"t".into()).unwrap().session.last_seq, ended);
     assert_eq!(
         news(&store),
         [json!({
             "from":"roundhouse","follow_id":id,"follow_ended":false,"chat":"roundhouse://chat/t",
-            "happened":"turn_ended","get_transcript_before":recorded.event.seq.next(),"background":{"command":2}
+            "happened":"turn_ended","get_transcript_before":ended.next(),"background":{"command":2}
         })]
     );
     assert_eq!(follow(&store), id);
 }
 
 #[test]
-fn only_an_open_request_wakes_the_follower_and_a_question_preview_is_bounded() {
+fn only_a_request_someone_has_to_answer_is_told_and_a_question_preview_is_bounded() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
     follow(&store);
-    let target = "t".into();
-    let request = approval_request("a", to_run("ls")).into();
-    let answer = EventBody::ApprovalResolved {
-        approval_id: "a".into(),
-        decision: Some(Box::new(allow_once())),
-        by_setting: true,
-    };
-    store.append_answered(&target, Some(RunId::new(1)), (&request, None), &answer, SessionChange::default()).unwrap();
-    assert!(news(&store).is_empty());
-    let asks = asking(vec![question(&"é".repeat(205), &["A", "B"], false), question("Next?", &["C", "D"], false)]);
-    let request = approval_request("b", asks).into();
-    store.append(&target, None, &request, None, None, None).unwrap();
-    let notices = news(&store);
-    assert_eq!(notices.len(), 1);
-    let asked = &notices[0];
+    store.seed_switch(Switch::AllowAskedInFullAccess, true).unwrap();
+    store.hears("t", asks("a", to_run("ls")));
+    assert!(news(&store).is_empty(), "the hub allowed it");
+
+    let questions = vec![question(&"é".repeat(205), &["A", "B"], false), question("Next?", &["C", "D"], false)];
+    store.hears("t", asks("b", asking(questions)));
+    let [asked] = news(&store).try_into().unwrap();
     assert_eq!(asked["happened"], "asked");
     assert_eq!(asked["question_id"], "b");
     assert_eq!(asked["question_count"], 2);
@@ -95,58 +101,95 @@ fn only_an_open_request_wakes_the_follower_and_a_question_preview_is_bounded() {
     assert_eq!(asked["omitted_chars"], 5);
 }
 
+/// However its agent ends the turn.
 #[test]
-fn stopping_a_turn_does_not_stop_the_follow_but_closing_the_target_does() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_two_chats(dir.path());
-    let id = follow(&store);
-    let target = "t".into();
-    let cancelled = turn_ended(TurnOutcome::Cancelled);
-    let change = SessionChange { stopped_by: Some(StoppedBy::Person), ..ended(TurnOutcome::Cancelled) };
-    store.append(&target, None, &cancelled, None, None, Some(change)).unwrap();
-    assert_eq!(follow(&store), id);
-    let (_, told) = store.set_session_closed(&target, Some(3)).unwrap();
-    assert_eq!(told.changed[0].id, id);
-    store.set_session_closed(&target, None).unwrap();
-    store.set_session_closed(&target, Some(4)).unwrap();
-    let notices = news(&store);
-    assert_eq!(notices.len(), 2);
-    assert_eq!(notices[0]["happened"], "turn_stopped");
-    assert_eq!(notices[0]["stopped_by"], "person");
-    assert_eq!(notices[0]["follow_ended"], false);
-    assert_eq!(notices[1]["happened"], "chat_closed");
-    assert_eq!(notices[1]["follow_ended"], true);
-}
+fn stopping_the_followed_chat_is_told_once_and_leaves_the_follow_until_the_chat_closes() {
+    let exits = exits(true, RunExit { code: None, signal: Some(15), stderr_tail: Vec::new(), stopped_work: false });
+    for ends in [turn_ended(TurnOutcome::Cancelled), exits] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_two_chats(dir.path());
+        let id = follow(&store);
+        store.meets_its_worker("t");
 
-#[test]
-fn an_archive_stopping_a_turn_tells_followers_it_was_stopped() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_two_chats(dir.path());
-    follow(&store);
-    let exit =
-        EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
-    store.append(&"t".into(), None, &exit, None, None, Some(ended(TurnOutcome::Cancelled))).unwrap();
-    let notices = news(&store);
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["happened"], "turn_stopped");
-}
+        store.stops("t");
+        assert!(news(&store).is_empty(), "it's still stopping");
+        store.hears("t", ends.clone());
+        store.hears("t", WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent())));
+        store.hears("t", WorkerEvent::Stopped);
+        assert_eq!(follow(&store), id);
+        let told = store.closes("t", true).told;
+        assert_eq!(told.changed.iter().map(|follow| &follow.id).collect::<Vec<_>>(), [&id]);
+        store.closes("t", false);
+        store.closes("t", true);
 
-#[test]
-fn the_launch_error_is_a_cause_but_the_last_line_before_an_unexpected_exit_isnt() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_two_chats(dir.path());
-    follow(&store);
-    for reason in [ExitReason::StartFailed, ExitReason::WorkerLost] {
-        let event = EventBody::AgentExited { reason, code: Some(1), signal: None, stderr_tail: vec!["x".repeat(507)] };
-        store.append(&"t".into(), None, &event, None, None, Some(SessionStatus::Interrupted.into())).unwrap();
+        let [stopped, closed] = news(&store).try_into().unwrap();
+        assert_eq!(stopped["happened"], "turn_stopped", "{ends:?}");
+        assert_eq!(stopped["stopped_by"], "person");
+        assert_eq!(stopped["follow_ended"], false);
+        assert_eq!(closed["happened"], "chat_closed");
+        assert_eq!(closed["follow_ended"], true);
     }
-    let notices = news(&store);
-    assert_eq!(notices.len(), 2);
-    assert_eq!(
-        notices[0]["failure"],
-        json!({"kind":"start_failed","message":"x".repeat(500),"omitted_chars":7,"exit_code":1})
-    );
-    assert_eq!(notices[1]["failure"], json!({"kind":"worker_lost","exit_code":1}));
+}
+
+#[test]
+fn a_chat_that_failed_says_why_but_not_what_an_agent_printed_before_it_exited() {
+    let printed = vec!["x".repeat(507)];
+    let crashed =
+        exits(false, RunExit { code: Some(1), signal: None, stderr_tail: printed.clone(), stopped_work: false });
+    let turn = |change: fn(&mut TurnEnd)| {
+        let WorkerEvent::TurnEnded { run, turn, mut end } = turn_ended(TurnOutcome::Error) else { unreachable!() };
+        change(&mut end);
+        WorkerEvent::TurnEnded { run, turn, end }
+    };
+    let failures = [
+        (crashed, json!({"kind":"agent_exited","exit_code":1})),
+        (
+            turn(|end| end.errors = vec![" ".into(), "y".repeat(507)]),
+            json!({"kind":"turn_error","message":"y".repeat(500),"omitted_chars":7}),
+        ),
+        (turn(|end| end.request_failed = true), json!({"kind":"request_failed"})),
+    ];
+    for (event, failure) in failures {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_two_chats(dir.path());
+        follow(&store);
+        store.hears("t", event);
+        let [told] = news(&store).try_into().unwrap();
+        assert_eq!((&told["happened"], &told["failure"]), (&json!("failed"), &failure));
+    }
+}
+
+#[test]
+fn losing_the_worker_is_told_only_if_it_cut_a_turn_short() {
+    for (foreground, told) in [(Foreground::Running { turn: None }, 1), (Foreground::Idle, 0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_two_chats(dir.path());
+        follow(&store);
+        let execution = Execution { foreground, ..hub_scheduling::testing::running() };
+        store.hears("t", WorkerEvent::ExecutionChanged(Box::new(execution)));
+        plays("t", |schedule| store.worker_lost(schedule));
+
+        let news = news(&store);
+        assert_eq!(news.len(), told);
+        assert!(news.iter().all(|news| news["failure"] == json!({"kind":"worker_lost"})), "{news:?}");
+    }
+}
+
+#[test]
+fn a_prompt_whose_agent_couldnt_start_says_why() {
+    for (needs_an_account, kind) in [(false, "start_failed"), (true, "no_account")] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_two_chats(dir.path());
+        follow(&store);
+        let set = "UPDATE chat_execution SET needs_an_account = ? WHERE chat_id = 't'";
+        assert_eq!(lock(&store.writer).execute(set, [needs_an_account]).unwrap(), 1);
+        store.sends("t", &hub_scheduling::testing::submission("a", Timing::Now));
+        let failure = PromptFailure::Launch("No account available".into());
+        store.hears("t", WorkerEvent::PromptFailed { prompt: "a".into(), failure });
+
+        let [told] = news(&store).try_into().unwrap();
+        assert_eq!(told["failure"], json!({"kind":kind,"message":"No account available"}));
+    }
 }
 
 #[test]
@@ -154,17 +197,12 @@ fn the_person_sees_the_plan_heading_but_the_following_agent_gets_only_a_notice()
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
     let id = follow(&store);
-    let asks = protocol::fixtures::plan("# Split parser errors\nDo the work");
-    let request = approval_request("plan", asks).into();
-    store.append(&"t".into(), None, &request, None, None, None).unwrap();
-    let queued = store.queue(&"s".into()).unwrap();
-    let [prompt] = queued.as_slice() else { panic!("expected one notice") };
-    let protocol::prompt::PromptFrom::Follow { news: protocol::model::FollowNews::Chat { event, .. }, .. } =
-        &prompt.from
-    else {
+    store.hears("t", asks("plan", protocol::fixtures::plan("# Split parser errors\nDo the work")));
+    let [prompt] = store.news_in("s").try_into().unwrap();
+    let PromptFrom::Follow { news: FollowNews::Chat { event, .. }, .. } = &prompt.from else {
         panic!("expected chat news")
     };
-    assert_eq!(**event, protocol::model::ChatNews::PlanWaiting { title: Some("Split parser errors".into()) });
+    assert_eq!(**event, ChatNews::PlanWaiting { title: Some("Split parser errors".into()) });
     assert_eq!(
         news(&store),
         [
@@ -178,15 +216,16 @@ fn every_follower_gets_the_permission_request_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
     follow(&store);
-    let mut other = crate::store::tests::idle_session(1);
+    let mut other = idle_session(1);
     other.session.id = "another".into();
     store.insert_session(&other, None).unwrap();
     store.follow_chat(&other.session.id, &"t".into()).unwrap();
-    let request = approval_request("check", to_run("cargo check")).into();
-    let appended = store.append(&"t".into(), None, &request, None, None, None).unwrap();
-    assert_eq!(appended.told.chats.len(), 2);
-    for session in appended.told.chats {
-        let [prompt] = session.queued.as_slice() else { panic!("expected one notice") };
+
+    let told = store.hears("t", asks("check", to_run("cargo check"))).told;
+
+    assert_eq!(told.chats, ["another", "s"].map(SessionId::from).into(), "their own tasks don't know yet");
+    for chat in ["another", "s"] {
+        let [prompt] = store.news_in(chat).try_into().unwrap();
         let item = follow_prompt(&prompt.from).unwrap();
         assert_eq!(item["happened"], "permission_requested");
         assert_eq!(item["what"], "to run cargo check");
@@ -194,19 +233,20 @@ fn every_follower_gets_the_permission_request_once() {
     }
 }
 
+/// Each chat of an archived workspace stops on its own, so one can end its turn before the chat following it stops.
 #[test]
-fn a_chat_that_needs_an_account_reports_why_it_could_not_start() {
+fn a_chat_that_cant_be_told_doesnt_keep_the_followed_chats_turn_from_being_recorded() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
-    follow(&store);
-    let target = "t".into();
-    store.holding_writes().execute("UPDATE chat_execution SET needs_an_account = 1 WHERE chat_id = 't'", []).unwrap();
-    let error = EventBody::AgentExited {
-        reason: ExitReason::StartFailed,
-        code: None,
-        signal: None,
-        stderr_tail: vec!["No account available".into()],
-    };
-    store.append(&target, None, &error, None, None, None).unwrap();
-    assert_eq!(news(&store)[0]["failure"], json!({"kind":"no_account","message":"No account available"}));
+    let id = follow(&store);
+    store.meets_its_worker("t");
+    store.advance_workspace(&"w".into(), Input::ArchiveAnyway, None).unwrap().expect("it was ready");
+    store.advances(&"w".into(), Evidence::AdmissionClosed);
+    let before = store.get_session(&"t".into()).unwrap().session.last_seq;
+
+    let told = store.hears("t", turn_ended(TurnOutcome::Cancelled)).told;
+
+    assert_eq!(store.get_session(&"t".into()).unwrap().session.last_seq, before.next());
+    assert!(told.chats.is_empty() && news(&store).is_empty());
+    assert_eq!(store.follow(&id).unwrap().ended, None);
 }

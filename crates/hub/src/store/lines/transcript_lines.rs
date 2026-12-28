@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use protocol::client::transcripts::{Outline, OutlineCursor, OutlineOutcome};
-use protocol::model::{CompactionLine, PromptFrom, PromptLine, Seq, SessionId, SettledAt, Settlement, WorkspaceId};
+use protocol::model::{CompactionLine, PromptFrom, PromptLine, Seq, SessionId, SettledAt, WorkspaceId};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
@@ -57,7 +57,7 @@ pub(in crate::store) static SETTLEMENTS: LazyLock<String> = LazyLock::new(|| {
         "SELECT {} FROM transcript_items i INDEXED BY prompts \
          CROSS JOIN events e ON e.session_id = ?1 AND e.seq = i.settled \
          WHERE i.doc = (SELECT doc FROM transcript_documents WHERE session_id = ?1 AND child IS NULL) \
-         AND i.prompt_place IS NOT NULL AND i.seq BETWEEN ?2 AND ?3 AND i.settled <= ?3 ORDER BY i.seq",
+         AND i.prompt_place IS NOT NULL AND i.seq BETWEEN ?2 AND ?3 AND i.settled <= ?4 ORDER BY i.seq",
         SettlementColumns::LIST
     )
 });
@@ -152,9 +152,7 @@ fn prompts(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Result
         statement.query(params![session_id.as_str(), seq_column(read.from), seq_column(read.through)])?,
         read,
     )?;
-    if !lines.is_empty() {
-        settle(conn, session_id, read, &mut lines)?;
-    }
+    settle(conn, session_id, read, &mut lines)?;
     Ok(lines)
 }
 
@@ -182,17 +180,24 @@ fn compactions(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Re
     Ok(lines)
 }
 
-/// Says where each prompt was taken or dropped. One settled again since the first page waits here, and the watch says
-/// how it went.
 fn settle(conn: &Connection, session_id: &SessionId, read: &Read, lines: &mut [PromptLine]) -> Result<(), StoreError> {
+    let Some(last) = lines.last().map(PromptLine::seq) else { return Ok(()) };
     let c = SettlementColumns::at(0);
     let mut statement = conn.prepare_cached(&SETTLEMENTS)?;
-    let mut rows = statement.query(params![session_id.as_str(), seq_column(read.from), seq_column(read.through)])?;
+    let mut rows = statement.query(params![
+        session_id.as_str(),
+        seq_column(read.from),
+        seq_column(last),
+        seq_column(read.through)
+    ])?;
     while let Some(row) = rows.next()? {
         read.check()?;
-        let (prompt, seq, place) = (seq_of(row, c.prompt)?, seq_of(row, c.seq)?, place_of(row, c.place)?);
+        let prompt = seq_of(row, c.prompt)?;
         let Ok(index) = lines.binary_search_by_key(&prompt, PromptLine::seq) else { continue };
-        let how = if row.at(c.taken)? { Settlement::Taken } else { Settlement::Dropped };
+        let Some((seq, how)) = super::super::events::positions::settled(row.at(c.seq)?, row.at(c.taken)?) else {
+            continue;
+        };
+        let place = place_of(row, c.place)?;
         lines[index].settle(SettledAt { seq, place, how: Some(how) });
     }
     Ok(())

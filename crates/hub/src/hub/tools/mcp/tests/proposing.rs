@@ -1,14 +1,9 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{OptionPlace, ToolUseId};
-use protocol::worker::{ReadToolFiles, ToolFileKind, ToolFiles, WorkerRequest, WorkerResponse};
+use protocol::worker::{ReadToolFiles, ToolFileKind, ToolFiles};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::hub::tests::hub_in_again;
-use crate::worker_link::WorkerLink;
 
 fn arguments() -> Value {
     json!({"title":"Search","context":"","questions":[{"header":"Index","question":"Where?",
@@ -52,21 +47,7 @@ async fn the_cli_call_names_the_proposal_and_its_revision_and_withdrawal() {
 
 #[tokio::test]
 async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_again() {
-    let mut server = Server::new();
-    let batches = Arc::new(AtomicUsize::new(0));
-    let sent = batches.clone();
-    server.link = WorkerLink::answering(move |request| {
-        let WorkerRequest::ReadToolFiles(ReadToolFiles { session_id, key, paths, kind: ToolFileKind::AvailableMedia }) =
-            request
-        else {
-            panic!("expected a request for the images")
-        };
-        assert_eq!(session_id.as_str(), "s");
-        assert_eq!(key.as_str(), "key");
-        assert_eq!(paths, ["docs/flow diagram.svg", "new/chart.svg"]);
-        sent.fetch_add(1, Ordering::Relaxed);
-        Some(Ok(WorkerResponse::ToolFiles(ToolFiles::default())))
-    });
+    let (server, asked) = Server::reading(|_| Ok(ToolFiles::default())).await;
     let mut input = arguments();
     input["context"] = "![Flow](docs/flow%20diagram.svg) ![a](https://example.org/logo.svg) `![code](no.png)`".into();
     input["questions"][0]["options"][0]["body"] =
@@ -74,10 +55,15 @@ async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_
     let call = |input| body("tools/call", &json!({"name":"propose","arguments":input}));
     let made = server.forward("key", said(), &call(input.clone())).await;
     assert_eq!(made["result"]["isError"], false, "{made}");
-    assert_eq!(batches.load(Ordering::Relaxed), 1);
-    drop(server.hub);
-    server.hub = hub_in_again(server.dir.path());
-    server.link = WorkerLink::unconnected();
+    let read = ReadToolFiles {
+        session_id: "s".into(),
+        key: "key".into(),
+        paths: vec!["docs/flow diagram.svg".into(), "new/chart.svg".into()],
+        kind: ToolFileKind::AvailableMedia,
+    };
+    assert_eq!(asked.requests::<ReadToolFiles>(), [read]);
+    // No worker has reached the next hub, so reading them again would fail.
+    let server = server.restarted();
 
     let replay = server.forward("key", said(), &call(input.clone())).await;
     assert_eq!(made, replay);
@@ -90,18 +76,15 @@ async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_
 
 #[tokio::test]
 async fn a_file_the_worker_refuses_prevents_the_start() {
-    let mut server = Server::new();
-    server.link = WorkerLink::answering(|request| {
-        let WorkerRequest::ReadToolFiles(ReadToolFiles { session_id, key, paths, kind: ToolFileKind::Required }) =
-            request
-        else {
-            panic!("expected a request for files")
-        };
-        assert_eq!(session_id.as_str(), "s");
-        assert_eq!(key.as_str(), "start");
-        assert_eq!(paths, ["parser.log", "missing.log"]);
-        Some(Err(ApiError::new(ErrorCode::InvalidRequest, "missing.log isn't there")))
-    });
+    let (server, _asked) = Server::reading(|request| {
+        assert_eq!((request.session_id.as_str(), request.key.as_str()), ("s", "start"));
+        assert_eq!(
+            (&request.paths[..], request.kind),
+            (&["parser.log".into(), "missing.log".into()][..], ToolFileKind::Required)
+        );
+        Err(ApiError::new(ErrorCode::InvalidRequest, "missing.log isn't there"))
+    })
+    .await;
     let call = body(
         "tools/call",
         &json!({"name":"start_workspace","arguments":{"prompt":"Fix it","files":["parser.log","missing.log"]}}),

@@ -6,8 +6,9 @@ use protocol::client::reader::Matches;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{command, taken, text, typed_result, user_prompt};
 use protocol::fixtures::{self, command_output};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{RunId, Seq, SessionId};
 
+use super::super::seeding::RAW;
 use crate::store::tests::{open_in, store_with_session};
 use crate::store::{OneValue, Places, StoreError};
 
@@ -25,8 +26,8 @@ fn a_fold_and_a_passage_across_chunks_need_only_the_short_body_and_the_requested
     let mut body = result(&output);
     let EventBody::AgentUser { blocks, .. } = &mut body else { unreachable!() };
     blocks.push(fixtures::typed_result("d", command_output(&"c".repeat(4097), None, Ended::Stopped), true));
-    let event = store.append(&id, None, &body, Some("raw🌱"), None, None).unwrap().event;
-    let next = store.append(&id, None, &text("m", "next"), None, None, None).unwrap().event;
+    let event = store.append(&id, Some(RunId::new(1)), &body).unwrap().event;
+    let next = store.append(&id, None, &text("m", "next")).unwrap().event;
 
     let conn = store.reader.lock();
     let short: String = conn.query_row("SELECT body FROM events WHERE seq=1", [], OneValue::read).unwrap();
@@ -59,7 +60,7 @@ fn a_fold_and_a_passage_across_chunks_need_only_the_short_body_and_the_requested
     for raw in [true, false] {
         let mut expected = event.clone();
         if raw {
-            expected.raw = Some("raw🌱".into());
+            expected.raw = Some(RAW.into());
         }
         let bytes = size + expected.raw.as_ref().map_or(0, |s| s.len() as u64);
         for (limit, want) in [(bytes, vec![expected.clone()]), (bytes + 1, vec![expected, next.clone()])] {
@@ -86,10 +87,10 @@ fn a_chunk_failure_rolls_back_the_append_and_missing_output_fails_full_reads() {
              BEGIN SELECT raise(ABORT,'failed'); END;",
         )
         .unwrap();
-    assert!(matches!(store.append(&id, None, &body, None, None, None), Err(StoreError::Database(_))));
+    assert!(matches!(store.append(&id, None, &body), Err(StoreError::Database(_))));
     assert_eq!(count(), 0);
     store.writer.lock().execute_batch("DROP TRIGGER fail").unwrap();
-    let event = store.append(&id, None, &body, None, None, None).unwrap().event;
+    let event = store.append(&id, None, &body).unwrap().event;
     assert_eq!(event.seq, Seq::new(1));
     assert_eq!(count(), 3);
 
@@ -177,47 +178,4 @@ fn migration_preserves_mixed_blocks_and_the_original_json_budget() {
     let count =
         conn.query_row("SELECT count(*) FROM command_output WHERE member IN (2,3)", [], OneValue::read::<usize>);
     assert_eq!(count.unwrap(), 6);
-}
-
-#[tokio::test]
-async fn a_replayed_worker_result_keeps_one_copy_and_its_original_timing_after_reopening() {
-    use protocol::event::{EventClock, EventTiming};
-    use protocol::model::RunId;
-
-    use crate::hub::tests::{carried_on, flushed, hub_in, hub_in_again, stand_in_worker, store_of};
-    use crate::session::Item;
-
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let run = RunId::new(7);
-    let live = carried_on(&hub, &stand_in_worker(&hub), run);
-    let body = result(&"🌱".repeat(17000));
-    let send = |n, event, replayed| Item::Event {
-        run,
-        seq: Some(n),
-        timing: Some(EventTiming { occurred_at_ms: 91, clock: EventClock::Worker, replayed }),
-        body: Box::new(event),
-        raw: Some("raw line".into()),
-        attachments: Vec::new(),
-    };
-    live.send_item(send(1, command("m", "c", "pwd", None), false)).await;
-    live.send_item(send(2, body.clone(), false)).await;
-    live.send_item(send(2, body.clone(), true)).await;
-    flushed(&live).await;
-    drop(live);
-    drop(hub);
-
-    let hub = hub_in_again(dir.path());
-    let store = store_of(&hub);
-    let id = "s".into();
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((run, 2)));
-    let log = store.read_events(&id, Seq::FIRST, 100, u64::MAX, true).unwrap();
-    let returned = log.iter().filter(|e| e.body == body).collect::<Vec<_>>();
-    assert_eq!(returned.len(), 1);
-    assert_eq!(returned[0].raw.as_deref(), Some("raw line"));
-    assert!(!returned[0].timing.unwrap().replayed);
-    let db = store.reader.lock();
-    let count = |sql| db.query_row(sql, [], OneValue::read::<usize>).unwrap();
-    assert_eq!(count("SELECT count(*) FROM command_output"), 2);
-    assert_eq!(count("SELECT count(*) FROM transcript_sources WHERE role='result'"), 1);
 }

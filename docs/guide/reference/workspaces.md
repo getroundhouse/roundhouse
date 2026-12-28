@@ -54,8 +54,10 @@ Setup runs in the background once the worktree exists.
 2. It runs the repository's `setup` script.
 
 - **A prompt sent meanwhile is recorded at once,** and delivered when setup finishes.
-- **A failure warns, and never blocks.**
-- **Setup fails if the hub loses its connection to the workspace's machine while it runs, or the hub crashes.** The line above the composer says `Setup didn't finish`, with **Run again**. The script is stopped once the hub reaches the machine again.
+- **Skip setup**, above the composer, stops the script. Once it has stopped, prompts waiting for setup are delivered. The agent may find things missing.
+- **A failure warns, and never blocks.** Waiting prompts are delivered, and each chat says once that setup didn't finish.
+- **Stopping a chat leaves setup running.** It withdraws only that chat's prompts.
+- **Setup carries on if the hub restarts or loses its connection to the workspace's machine.** If the worker running the script goes too, the line above the composer says `Setup didn't finish`, with **Run again**.
 - **Restoring a workspace runs it again.**
 
 [Repository settings](repository-settings.md) says where the script and the patterns go.
@@ -111,7 +113,8 @@ With the checkout in place, archiving removes the worktree and keeps the branch,
 - **It refuses if there are uncommitted changes, or commits on no branch,** unless you say to go on, and so it does if git can't read what's in the worktree.
 - **On temporary machines,** [push any commits you want to keep](../guides/archive-and-restore.md#what-it-keeps-and-what-goes) before you agree to discard work.
 - **Ignored files go with the worktree,** such as `.env` and `node_modules`.
-- **The repository's `archive` script runs** unless the checkout is missing or the worktree is empty or gone. Then its agents stop.
+- **Its agents stop, then the repository's `archive` script runs,** unless the checkout is missing or the worktree is empty or gone. If the script fails, the workspace stays open unless you choose **Archive anyway**.
+- **It carries on if the hub restarts,** once the script has ended if it was running.
 - **It's done as soon as the worktree is out of the way,** and the files are deleted after, so it doesn't wait for a build's output to be deleted.
 
 Archive is on a workspace's row in the sidebar and on Home, in the row's right-click menu, on `Cmd-Shift-A` and File > Archive Workspace, and on the pull request's bar once the pull request is merged or closed.

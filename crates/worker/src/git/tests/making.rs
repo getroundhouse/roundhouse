@@ -6,7 +6,8 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::BranchName;
 use protocol::worker::WorktreeFolder;
 
-use super::super::{made_there, make_on_branch, make_on_new_branch, names_git_has};
+use super::super::making::{made_there, make_on_new_branch};
+use super::super::names_git_has;
 use super::support::{cloned, new_repo, post_checkout_hook, run};
 use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
@@ -44,12 +45,6 @@ impl Made {
         Ok(warnings)
     }
 
-    async fn on_branch(&self, branch: &str, name: &str) -> Result<Vec<String>, ApiError> {
-        let mut warnings = Vec::new();
-        make_on_branch(&given(), &self.repo, &BranchName::from(branch), &self.at(name), &mut warnings).await?;
-        Ok(warnings)
-    }
-
     fn branches(&self) -> String {
         run(&self.repo, &["branch", "--format=%(refname:short)"])
     }
@@ -77,7 +72,7 @@ async fn reusing_a_path_keeps_the_index_of_a_worktree_on_an_unplugged_drive() {
 
     made.new_branch("alder/start", "main", "alder").await.unwrap();
     std::fs::remove_dir_all(made.at("alder")).unwrap();
-    made.on_branch("alder/start", "alder").await.unwrap();
+    made.new_branch("alder/again", "main", "alder").await.unwrap();
 
     std::fs::rename(unplugged, drive).unwrap();
     assert_eq!(run(&other, &["show", ":a.txt"]), "staged");
@@ -115,7 +110,7 @@ async fn a_base_of_origin_s_that_can_t_be_fetched_warns_and_starts_from_the_loca
 
 #[tokio::test]
 async fn what_git_can_t_make_is_refused_and_leaves_nothing_behind() {
-    use ErrorCode::{Conflict, InvalidRequest, NameTaken, NotFound};
+    use ErrorCode::{InvalidRequest, NameTaken};
     let made = Made::repo();
     run(&made.repo, &["branch", "Elm"]);
     run(&made.repo, &["branch", "alder/start"]);
@@ -136,8 +131,6 @@ async fn what_git_can_t_make_is_refused_and_leaves_nothing_behind() {
         ("a new branch that's there", made.new_branch("alder/start", "HEAD", "birch").await, NameTaken),
         // `Elm` is there, and git can't have `elm/start` beside it, whatever its case.
         ("a new branch in one that's there", made.new_branch("elm/start", "HEAD", "elm").await, NameTaken),
-        ("a branch that isn't there", made.on_branch("alder/missing", "missing").await, NotFound),
-        ("a branch checked out in another worktree", made.on_branch("main", "main").await, Conflict),
     ];
 
     let wrong = Vec::from_iter(refused.into_iter().filter_map(|(case, got, wanted)| {
@@ -215,18 +208,15 @@ async fn a_worktree_left_locked_as_part_made_is_neither_taken_for_made_nor_keeps
     assert_eq!(made.branches(), "main");
 }
 
-/// This checks a worktree on a new branch, from `origin`'s, where a failed fetch would only warn, and one on a branch
-/// that's there.
+/// This checks one from `origin`'s too, where a failed fetch would only warn.
 #[tokio::test]
 async fn a_worktree_waits_for_one_of_the_repository_s_being_made() {
     let (made, _origin) = Made::of_a_clone();
-    run(&made.repo, &["branch", "alder/there"]);
 
     let new = while_one_is_made(&made.repo, made.new_branch("alder/new", "HEAD", "new")).await;
     let fetched = while_one_is_made(&made.repo, made.new_branch("alder/fetched", "origin/main", "fetched")).await;
-    let there = while_one_is_made(&made.repo, made.on_branch("alder/there", "there")).await;
 
-    for (name, warnings) in [("new", new), ("fetched", fetched), ("there", there)] {
+    for (name, warnings) in [("new", new), ("fetched", fetched)] {
         assert_eq!(warnings.unwrap(), Vec::<String>::new(), "{name}");
         assert!(made.at(name).join("a.txt").exists(), "{name}");
     }

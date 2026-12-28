@@ -166,9 +166,9 @@ mod tests {
         use protocol::event::About;
         use protocol::fixtures::events::{text, within};
         use protocol::fixtures::{ApprovalRequest, approval_request, to_run};
-        use protocol::model::{ClientDevice, Interaction, RunId};
+        use protocol::model::{ClientDevice, RunId};
 
-        use crate::store::SessionChange;
+        use crate::store::Schedule;
 
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
@@ -179,11 +179,10 @@ mod tests {
             about: About::Call("call".into()),
             ..approval_request("a", to_run("git status")).because("Check the changes")
         };
-        let device = Box::new(ClientDevice { id: "d".into(), name: "Phone".into() });
-        let change =
-            SessionChange { interaction: Some(Interaction::Conversation { device }), ..SessionChange::default() };
+        let device = ClientDevice { id: "d".into(), name: "Phone".into() };
+        hub.store().start_conversation(&mut Schedule::new(doc.chat.clone()), &device).unwrap();
         let run = Some(RunId::new(9));
-        let asked = hub.store().append(&doc.chat, run, &request.into(), Some("raw"), None, Some(change)).unwrap().event;
+        let asked = hub.store().append(&doc.chat, run, &request.into()).unwrap().event;
         let connection = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub, &connection);
         let reader_session = application_session(service.clone(), None);
@@ -224,8 +223,12 @@ mod tests {
         let (mut service, revoke) = revocable_service(hub, &client);
         service.limits.snapshot_bytes = 1024;
         let registered = |feed: Feed<OutlineOutcome, Vec<OutlineChange>>| {
-            let rrpc::Response::Deferred { initial, next: None } = feed.response().unwrap() else { panic!() };
-            initial
+            let rrpc::Response::Deferred { initial } = feed.response().unwrap() else { panic!() };
+            Box::pin(async move {
+                let (bytes, through, next) = initial.await?;
+                assert!(next.is_none());
+                Ok::<_, Error>((bytes, through))
+            })
         };
         let until = Instant::now() + WAIT;
         let (bytes, end) = registered(read_outline(&service, until, None).await.unwrap()).await.unwrap();

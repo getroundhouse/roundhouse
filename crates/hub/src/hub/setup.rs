@@ -1,201 +1,166 @@
 use std::sync::Arc;
 
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{SetupStatus, Workspace, WorkspaceId};
-use protocol::worker::{CancelSetup, SetupDone, SetupLog, SetupWorkspace};
-use tokio::sync::watch;
-use tracing::{Instrument as _, warn};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{SetupAttempt, Workspace, WorkspaceId};
+use protocol::worker::SetupWorkspace;
+use protocol::worker::setup::SetupOutcome;
+use tracing::{Instrument as _, error, warn};
 
 use super::Hub;
 use super::ready::ReadyWorkspace;
+use crate::lifecycle::{Input, WorkspaceHandle};
 use crate::spans;
 use crate::worker_link::WorkerLink;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SetupPhase {
-    Running,
-    /// Setup has finished and the hub is recording the outcome; a rerun waits for that write instead of racing it.
-    Finishing,
-}
-
-pub(super) struct SetupGate {
-    /// Prompts, and a rerun that arrives while the outcome is being recorded, wait on this.
-    done: watch::Sender<bool>,
-    stop: watch::Sender<bool>,
-    phase: SetupPhase,
-}
-
-#[cfg(test)]
-impl SetupGate {
-    pub(super) fn running() -> Self {
-        Self { done: watch::channel(false).0, stop: watch::channel(false).0, phase: SetupPhase::Running }
-    }
-
-    /// With what turns true once it's told to stop, for a test to end it then, as the script would.
-    pub(super) fn stoppable() -> (Self, watch::Receiver<bool>) {
-        let (stop, stopped) = watch::channel(false);
-        (Self { done: watch::channel(false).0, stop, phase: SetupPhase::Running }, stopped)
-    }
-
-    pub(super) fn finishing() -> (Self, watch::Sender<bool>) {
-        let (done, _) = watch::channel(false);
-        let gate = Self { done: done.clone(), stop: watch::channel(false).0, phase: SetupPhase::Finishing };
-        (gate, done)
-    }
-}
-
 impl Hub {
-    /// Refuses with `Conflict` while another setup is running, and waits if the last one has only its outcome to
-    /// record.
-    async fn claim_setup_gate(
-        &self,
-        id: &WorkspaceId,
-    ) -> Result<(watch::Sender<bool>, watch::Receiver<bool>), ApiError> {
-        loop {
-            let finishing = {
-                let mut gates = self.setup_gates.lock();
-                match gates.get(id) {
-                    Some(gate) if gate.phase == SetupPhase::Running => {
-                        return Err(ApiError::new(ErrorCode::Conflict, "setup is already running"));
-                    }
-                    Some(gate) => Some(gate.done.subscribe()),
-                    None => {
-                        let (done, _) = watch::channel(false);
-                        let (stop, stopped) = watch::channel(false);
-                        let gate = SetupGate { done: done.clone(), stop, phase: SetupPhase::Running };
-                        gates.insert(id.clone(), gate);
-                        break Ok((done, stopped));
-                    }
-                }
-            };
-            if let Some(mut finishing) = finishing {
-                let _ = finishing.wait_for(|done| *done).await;
-            }
-        }
-    }
-
     /// Returns the workspace as stored, so a reply says only what the hub has recorded.
     pub(super) async fn start_setup(self: &Arc<Self>, ready: ReadyWorkspace) -> Result<Workspace, ApiError> {
-        let (done, stopped) = self.claim_setup_gate(ready.id()).await?;
-        self.work_changed();
-        let marked = ready.id().clone();
-        let running = self.blocking(move |store| store.set_workspace_setup(&marked, SetupStatus::Running)).await;
-        let running = match running {
-            Ok(running) => running,
-            Err(e) => {
-                self.setup_gates.lock().remove(ready.id());
-                self.work_changed();
-                done.send_replace(true);
-                return Err(e);
-            }
-        };
-        self.notify(HubNotice::Workspace(running.clone()));
-        let hub = self.clone();
         let id = ready.id().clone();
-        let span = spans::workspace(&id);
+        let owner = self.workspace_lifecycle(&id).await?;
+        let started = self.advance_workspace(&id, &owner, Input::StartSetup).await?;
+        let Some(attempt) = started.and_then(|change| change.view.setup_attempt()) else {
+            // It may have been archived since it was read.
+            self.ready_workspace(&id).await?;
+            return Err(ApiError::new(ErrorCode::Conflict, "setup is already running"));
+        };
+        self.set_up(ready, owner, attempt);
+        self.workspace(&id).await
+    }
+
+    /// Saved here, then told to the worker by whatever follows the attempt.
+    pub(crate) async fn skip_setup(self: &Arc<Self>, id: &WorkspaceId, attempt: SetupAttempt) -> Result<(), ApiError> {
+        let owner = self.workspace_lifecycle(id).await?;
+        self.advance_workspace(id, &owner, Input::SkipSetup(attempt)).await?;
+        Ok(())
+    }
+
+    /// For an attempt the workspace's record has already begun.
+    pub(super) fn set_up(self: &Arc<Self>, ready: ReadyWorkspace, owner: WorkspaceHandle, attempt: SetupAttempt) {
+        let (hub, span) = (self.clone(), spans::workspace(ready.id()));
         tokio::spawn(
             async move {
-                let outcome = hub.run_setup(&ready, stopped).await;
-                if let Some(gate) = hub.setup_gates.lock().get_mut(&id) {
-                    gate.phase = SetupPhase::Finishing;
+                let id = ready.id().clone();
+                let prepared = tokio::select! {
+                    biased;
+                    () = skipped(&owner, attempt) => return hub.setup_ended(&id, &owner, attempt, None).await,
+                    prepared = hub.prepare_setup(&ready) => prepared,
+                };
+                let (link, request) = match prepared {
+                    Ok(prepared) => prepared,
+                    Err(e) => {
+                        warn!(name: "setup.unstarted", workspace_id = %id, error = e.message, "Setup couldn't start");
+                        return hub.setup_ended(&id, &owner, attempt, None).await;
+                    }
+                };
+                // Asked once. With no answer the worker may be running it, so following it finds out.
+                if let Err(e) = link.start_setup(attempt, request).await {
+                    warn!(name: "setup.unconfirmed", workspace_id = %id, error = e.message, "A worker didn't confirm it started setup");
                 }
-                let marked = id.clone();
-                let recorded = hub.blocking(move |store| store.set_workspace_setup(&marked, outcome)).await;
-                // Release the gate before notifying so a rerun reacting to the notice never hits a stale gate.
-                hub.setup_gates.lock().remove(&id);
-                hub.work_changed();
-                done.send_replace(true);
-                match recorded {
-                    Ok(workspace) => hub.notify(HubNotice::Workspace(workspace)),
-                    Err(e) => warn!(name: "setup.unrecorded", workspace_id = %id, error = %e, "Couldn't record setup"),
-                }
+                hub.follow_setup(id, owner, attempt).await;
             }
             .instrument(span),
         );
-        Ok(running)
     }
 
-    /// The stop is sent only once the request to run the script is on its way, so the worker always knows which is
-    /// meant.
-    async fn run_setup(self: &Arc<Self>, ready: &ReadyWorkspace, mut stopped: watch::Receiver<bool>) -> SetupStatus {
+    async fn prepare_setup(
+        self: &Arc<Self>,
+        ready: &ReadyWorkspace,
+    ) -> Result<(Arc<WorkerLink>, SetupWorkspace), ApiError> {
         let workspace = ready.workspace();
-        let started = async {
-            let placement = self.workspace_placement(&workspace.id).await?;
-            let link = self.ensure_worker(&workspace.id).await?;
-            let (scripts, env) = self.workspace_scripts(workspace, &placement).await?;
-            Ok::<_, ApiError>((placement, link, scripts.setup, env))
+        let placement = self.workspace_placement(&workspace.id).await?;
+        let link = self.ensure_worker(&workspace.id).await?;
+        let (scripts, env) = self.workspace_scripts(workspace, &placement).await?;
+        let script = (!scripts.setup.is_empty()).then_some(scripts.setup);
+        Ok((link, SetupWorkspace { script, source: placement.source, path: ready.path().to_owned(), env }))
+    }
+
+    /// Waits for the worker to say how the attempt ended, on whichever connection it has. Archiving ends the attempt
+    /// itself, and leaves nothing to wait for.
+    pub(super) async fn follow_setup(self: &Arc<Self>, id: WorkspaceId, owner: WorkspaceHandle, attempt: SetupAttempt) {
+        let mut view = owner.view();
+        let outcome = tokio::select! {
+            _ = view.wait_for(|view| view.setup_attempt() != Some(attempt)) => return,
+            outcome = self.setup_outcome(&id, &owner, attempt) => outcome,
         };
-        let (placement, link, script, env) = match started.await {
-            Ok(started) => started,
-            Err(e) => {
-                warn!(name: "setup.unstarted", workspace_id = %workspace.id, error = e.message, "Setup couldn't start");
-                return SetupStatus::Failed { code: None };
+        let code = match outcome {
+            Some(SetupOutcome::Exited(code)) => Some(code),
+            Some(SetupOutcome::Stopped) => None,
+            Some(SetupOutcome::Failed(why)) => {
+                warn!(name: "setup.failed", workspace_id = %id, error = why, "Setup failed");
+                None
+            }
+            None => {
+                warn!(name: "setup.unknown", workspace_id = %id, "The worker running setup went before it said how setup ended");
+                None
             }
         };
-        let path = ready.path().to_owned();
-        let request =
-            SetupWorkspace { script: (!script.is_empty()).then_some(script), source: placement.source, path, env };
-        let finished = async {
-            let running = link.send(request).await?;
-            tokio::pin!(running);
-            tokio::select! {
-                reply = &mut running => reply,
-                Ok(()) = async { stopped.wait_for(|stop| *stop).await.map(drop) } => {
-                    let _ = link.call(CancelSetup).await;
-                    running.await
+        self.setup_ended(&id, &owner, attempt, code).await;
+    }
+
+    /// `None` once the workspace's worker is one that never had the attempt.
+    async fn setup_outcome(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        owner: &WorkspaceHandle,
+        attempt: SetupAttempt,
+    ) -> Option<SetupOutcome> {
+        loop {
+            match self.ensure_worker(id).await {
+                Ok(link) => {
+                    let skipping = async {
+                        skipped(owner, attempt).await;
+                        match link.cancel_setup(attempt).await {
+                            // Only the worker knows when the script has gone.
+                            Ok(()) => std::future::pending().await,
+                            Err(e) => e.message,
+                        }
+                    };
+                    let lost = tokio::select! {
+                        ended = link.setup_outcome(attempt) => match ended {
+                            Ok(outcome) => return outcome,
+                            Err(e) => e.to_string(),
+                        },
+                        unsent = skipping => unsent,
+                    };
+                    warn!(name: "setup.unwatched", workspace_id = %id, error = lost, "Lost sight of a setup script");
+                }
+                Err(e) => {
+                    warn!(name: "setup.worker_unreached", workspace_id = %id, error = e.message, "Couldn't reach the worker running setup");
                 }
             }
-        };
-        match finished.await {
-            Ok(SetupDone { code: Some(0) }) => SetupStatus::Succeeded,
-            Ok(SetupDone { code }) => SetupStatus::Failed { code },
-            Err(e) => {
-                warn!(name: "setup.failed", workspace_id = %workspace.id, error = e.message, "Setup failed");
-                SetupStatus::Failed { code: None }
-            }
+            self.before_trying_again(id).await;
         }
     }
 
-    /// Agents shouldn't start in a half-prepared worktree.
-    pub(crate) async fn wait_for_setup(&self, workspace_id: &WorkspaceId) {
-        let gate = self.setup_gates.lock().get(workspace_id).map(|gate| gate.done.subscribe());
-        if let Some(mut gate) = gate {
-            let _ = gate.wait_for(|done| *done).await;
+    async fn setup_ended(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        owner: &WorkspaceHandle,
+        attempt: SetupAttempt,
+        code: Option<i32>,
+    ) {
+        if let Err(e) = self.advance_workspace(id, owner, Input::SetupEnded(attempt, code)).await {
+            error!(name: "setup.unrecorded", workspace_id = %id, error = e.message, "Couldn't record how setup ended");
         }
     }
 
+    /// A setup is recorded as running before whatever starts it returns, so call this after that.
     #[cfg(test)]
-    pub(super) fn setup_gate_waiters(&self, workspace_id: &WorkspaceId) -> usize {
-        self.setup_gates.lock().get(workspace_id).map_or(0, |gate| gate.done.receiver_count())
+    pub(in crate::hub) async fn setups_finished(&self) {
+        waiting::task::wait("setup to finish", || self.sessions.running_setups() == 0).await;
     }
 
     pub(crate) async fn workspace_setup_log(self: &Arc<Self>, id: WorkspaceId) -> Result<String, ApiError> {
-        let worktree = self.ready_worktree(&id).await?;
-        let path = worktree.path().to_owned();
-        Ok(worktree.link().call(SetupLog { path }).await?.text)
+        self.ready_worktree(&id).await?.link().setup_log().await
     }
 
     pub(crate) async fn workspace_rerun_setup(self: &Arc<Self>, id: WorkspaceId) -> Result<Workspace, ApiError> {
-        let ready = self.ready_worktree(&id).await?.into_ready();
-        self.start_setup(ready).await
+        self.start_setup(self.ready_workspace(&id).await?).await
     }
+}
 
-    /// How a script asked for on a connection that has gone ends can't reach the hub. Before any agent is given
-    /// anything, so none works beside a script nothing watches, and running setup again starts no second script.
-    pub(super) async fn stop_setup_left_running(&self, workspace_id: &WorkspaceId, link: &WorkerLink) {
-        if let Err(e) = link.call(CancelSetup).await {
-            warn!(
-                name: "setup.left_running_unstopped",
-                %workspace_id,
-                error = e.message,
-                "Couldn't stop a setup script the worker may still run"
-            );
-        }
-    }
-
-    pub(crate) fn cancel_setup(&self, workspace_id: &WorkspaceId) {
-        if let Some(gate) = self.setup_gates.lock().get(workspace_id) {
-            gate.stop.send_replace(true);
-        }
-    }
+/// Waits until it is. Also returns once another attempt has replaced it, or none is under way.
+async fn skipped(owner: &WorkspaceHandle, attempt: SetupAttempt) {
+    // An owner that has closed ends its work too.
+    let _ = owner.view().wait_for(|view| view.setup_attempt() != Some(attempt) || view.skipping_setup()).await;
 }

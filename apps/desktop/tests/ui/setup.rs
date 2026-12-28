@@ -35,27 +35,8 @@ fn a_failed_setup_is_shown_with_its_log_and_can_be_run_again(cx: &mut TestAppCon
     assert!(gone);
 }
 
-/// A hub that stops cleanly says first that it stopped the setup, so only a crash leaves it for the next hub.
 #[gpui_kit::test]
-fn a_setup_cut_off_by_the_hub_crashing_shows_as_failed_after_it_comes_back(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::quick_to_find_hub_gone();
-    commit_settings(&daemon, "[scripts]\nsetup = \"sleep 60\"\n");
-    test_hub::add_checkout(&daemon.client(), &daemon.repo());
-    let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
-    ui.new_workspace();
-    let pane = ui.pane().unwrap();
-    ui.wait("setup to start", |ui| ui.cx.read_entity(&pane, |p, _| p.workspace().setup == SetupStatus::Running));
-
-    daemon.crash_hub();
-
-    ui.wait("the new hub to say setup didn't finish", |ui| {
-        ui.cx.read_entity(&pane, |p, _| matches!(p.workspace().setup, SetupStatus::Failed { code: None }))
-    });
-}
-
-#[gpui_kit::test]
-fn setup_can_be_stopped_from_the_app(cx: &mut TestAppContext) {
+fn setup_can_be_skipped_from_the_app(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     commit_settings(&daemon, "[scripts]\nsetup = \"sleep 300\"\n");
     test_hub::add_checkout(&daemon.client(), &daemon.repo());
@@ -64,8 +45,9 @@ fn setup_can_be_stopped_from_the_app(cx: &mut TestAppContext) {
     ui.new_workspace();
     let pane = ui.pane().unwrap();
     ui.wait("setup to start", |ui| ui.cx.read_entity(&pane, |p, _| p.workspace().setup == SetupStatus::Running));
-    ui.click("stop-setup");
-    ui.wait("setup to stop", |ui| {
+    ui.wait("Skip setup to be on", |ui| ui.has("skip-setup") && ui.on("skip-setup"));
+    ui.click("skip-setup");
+    ui.wait("setup to end", |ui| {
         ui.cx.read_entity(&pane, |p, _| matches!(p.workspace().setup, SetupStatus::Failed { code: None }))
     });
 }

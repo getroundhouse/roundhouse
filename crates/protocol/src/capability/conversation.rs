@@ -43,12 +43,31 @@ pub enum HistoryFormat {
 }
 
 /// Only complete calls travel, with the result directly after its call in the receiving conversation.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum HistoryItem {
-    User { text: String },
-    Assistant { text: String },
-    Tool { name: String, input: String, output: String, failed: bool },
+    #[n(1)]
+    User {
+        #[n(1)]
+        text: String,
+    },
+    #[n(2)]
+    Assistant {
+        #[n(1)]
+        text: String,
+    },
+    #[n(3)]
+    Tool {
+        #[n(1)]
+        name: String,
+        #[n(2)]
+        input: String,
+        #[n(3)]
+        output: String,
+        #[n(4)]
+        failed: bool,
+    },
 }
 
 #[rrpc::message]
@@ -99,6 +118,7 @@ ids!(
     /// Where a prompt starts in the agent's conversation, which a fork, a rewind and putting files back go by. The hub
     /// keeps it with the prompt, so a later launch, or a worker on another machine, can name it without having seen
     /// it.
+    #[rrpc::message(transparent)]
     AgentPoint,
 );
 
@@ -108,32 +128,53 @@ pub struct PromptPoint {
     pub point: AgentPoint,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "start", rename_all = "snake_case")]
 pub enum Start {
     /// A new conversation, under the ID the hub gives it where its kind's IDs are [`ConversationIds::Given`].
+    #[n(1)]
     New {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         conversation: Option<AgentSessionId>,
     },
     /// A new conversation seeded from the chat after a switch or a failed recovery.
+    #[n(2)]
     Handoff {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         conversation: Option<AgentSessionId>,
+        #[n(2)]
         history: Vec<HistoryItem>,
     },
-    /// See [`Capability::Resume`].
-    Resume { conversation: AgentSessionId },
+    /// See [`Capability::Resume`]. A new conversation starts with `history` if the agent can't find this one.
+    #[n(3)]
+    Resume {
+        #[n(1)]
+        conversation: AgentSessionId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[n(2)]
+        history: Vec<HistoryItem>,
+    },
     /// `before` is `None` for all of `from`. `conversation` is the copy's ID where it's [`ConversationIds::Given`].
+    #[n(4)]
     Fork {
+        #[n(1)]
         from: AgentSessionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(2)]
         conversation: Option<AgentSessionId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(3)]
         before: Option<AgentPoint>,
     },
     /// See [`Capability::Import`].
-    Import { conversation: AgentSessionId },
+    #[n(5)]
+    Import {
+        #[n(1)]
+        conversation: AgentSessionId,
+    },
 }
 
 impl Start {
@@ -168,4 +209,27 @@ pub struct Outside {
     /// By the worker's clock, which a client only sorts by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_at_ms: Option<i64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_way_to_open_a_conversation_reads_back_from_the_wire() {
+        let history = vec![
+            HistoryItem::User { text: "Fix the build".into() },
+            HistoryItem::Tool { name: "Bash".into(), input: "make".into(), output: "ok".into(), failed: false },
+            HistoryItem::Assistant { text: "Fixed".into() },
+        ];
+        for start in [
+            Start::New { conversation: None },
+            Start::Handoff { conversation: Some("given".into()), history: history.clone() },
+            Start::Resume { conversation: "chosen".into(), history },
+            Start::Fork { from: "chosen".into(), conversation: None, before: Some("point".into()) },
+            Start::Import { conversation: "outside".into() },
+        ] {
+            assert_eq!(rrpc::decode::<Start>(&rrpc::encode(start.clone()).unwrap()), Ok(start));
+        }
+    }
 }

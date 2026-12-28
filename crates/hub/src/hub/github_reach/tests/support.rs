@@ -4,29 +4,24 @@ use std::time::Duration;
 
 use protocol::client::HubNotice;
 use protocol::model::{GithubRepositoryName, GithubToken, Observation, Observed, Reach, RepoUrl, RepositoryId};
-use protocol::worker::{GitCredential, RepoUrlReply, WorkerRequest, WorkerResponse};
+use protocol::worker::GitCredential;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::super::Checks;
 use crate::github_logins::DefaultCredential;
 use crate::hub::Hub;
-use crate::worker_link::WorkerLink;
 
 pub(super) const CLI: GithubRepositoryName = GithubRepositoryName::named("cli/cli");
 
-/// Has a stand-in worker on the hub's machine read that `r` fetches from `url`, and links it.
-pub(super) async fn reads(hub: &Arc<Hub>, url: &str) {
-    let url_said = url;
+/// Records `url` for each repository whose address is still to be read, as once a worker has read it, and links it.
+pub(super) fn reads(hub: &Hub, url: &str) {
     let url = RepoUrl::try_from(url.to_owned()).unwrap();
-    let link = WorkerLink::answering(move |request| {
-        assert!(matches!(request, WorkerRequest::ReadRepoUrl(_)), "{request:?}");
-        Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(url.clone()) })))
-    });
-    Arc::clone(hub).read_repo_urls("w".into(), link).await;
-    let read = RepoUrl::try_from(url_said.to_owned()).unwrap();
-    if read.on_github().is_some() {
-        crate::hub::linked_on_github(hub, &read);
+    for repo in hub.store.repos_to_read().unwrap() {
+        hub.store.read_repo_url(&repo.id, &repo.checkout, Some(&url)).unwrap();
+    }
+    if url.on_github().is_some() {
+        crate::hub::linked_on_github(hub, &url);
     }
     // As the hub's links tell it, once they've looked for the link.
     hub.links.read.notify_one();

@@ -128,6 +128,14 @@ async fn a_summary_against_a_base_ref_that_s_gone_is_against_head() {
     assert_eq!(rows(&summary), [("a.txt", None, ChangeStatus::Modified, Some((1, 0)))]);
 }
 
+#[tokio::test]
+async fn a_worktree_with_no_commit_has_nothing_to_be_summed_up_against() {
+    let dir = tempfile::tempdir().unwrap();
+    run(dir.path(), &["init", "-q"]);
+
+    assert!(ChangeSummaries::default().summarize(&given(), dir.path(), None).await.is_err());
+}
+
 /// Only Linux lets a name have a byte that isn't UTF-8.
 #[cfg(target_os = "linux")]
 #[tokio::test]

@@ -39,6 +39,7 @@ pub(super) fn in_front(_master: &dyn MasterPty) -> Option<u32> {
     None
 }
 
+/// Returns once the job has gone, killing it from `kill_at` on.
 #[cfg(unix)]
 #[expect(
     clippy::disallowed_methods,
@@ -49,7 +50,6 @@ pub(super) async fn outlasted_by(front: Front, kill_at: Instant) {
     while process::group_running(group) {
         if Instant::now() >= kill_at {
             process::signal_group(group, process::Signal::Kill);
-            return;
         }
         tokio::time::sleep(STILL_RUNNING_EVERY).await;
     }

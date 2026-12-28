@@ -1,149 +1,114 @@
-use std::collections::HashMap;
+use std::sync::Arc;
 
+use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::TerminalId;
 use protocol::terminal::{
-    PictureSending, TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalSize, TerminalTextReply,
+    PictureSending, TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalRowsReply, TerminalTextReply,
 };
-use protocol::worker::{
-    RunningTerminal, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalText, TerminalWatch, WorkerFrame,
-};
+use protocol::worker::terminals::{TerminalBounds, TerminalFit, TerminalRows, TerminalText};
 use terminal_state::{Mirror, MirrorError};
+use tokio::sync::watch;
 
 use super::TerminalShows;
-use crate::sender::WorkerSender;
 
-struct LiveTerminal {
-    size: TerminalSize,
-    bytes: Vec<u8>,
-    opened_at_ms: i64,
-    watching: bool,
-    sending: PictureSending,
+pub(crate) struct Terminal {
+    drawn: Arc<Mutex<TerminalShows>>,
+    /// Goes with the terminal, which ends its readers. A picture is one a test has them shown.
+    changed: watch::Sender<Option<TerminalPicture>>,
 }
 
-impl LiveTerminal {
-    fn mirror(&self) -> Result<Mirror, ApiError> {
-        let mut mirror = Mirror::new(self.size).map_err(|e| failed(&e))?;
-        mirror.write(&self.bytes);
-        Ok(mirror)
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct TerminalsState {
-    terminals: HashMap<TerminalId, LiveTerminal>,
-}
-
-impl TerminalsState {
-    pub(crate) fn seed(&mut self, id: TerminalId, opened_at_ms: i64, shows: &TerminalShows) {
-        self.terminals.insert(
-            id,
-            LiveTerminal {
-                size: shows.size,
-                bytes: shows.bytes.clone(),
-                opened_at_ms,
-                watching: false,
-                sending: PictureSending::default(),
-            },
-        );
+impl Terminal {
+    pub(super) fn new(shows: &TerminalShows) -> Self {
+        Self { drawn: Arc::new(Mutex::new(shows.clone())), changed: watch::Sender::new(None) }
     }
 
-    pub(crate) fn start(&mut self, start: &TerminalStart) {
-        if self.terminals.contains_key(&start.terminal) {
-            return;
-        }
-        self.terminals.insert(
-            start.terminal.clone(),
-            LiveTerminal {
-                size: start.size,
-                bytes: Vec::new(),
-                opened_at_ms: start.opened_at_ms,
-                watching: false,
-                sending: PictureSending::default(),
-            },
-        );
-    }
-
-    pub(crate) fn stop(&mut self, id: &TerminalId) {
-        self.terminals.remove(id);
-    }
-
-    pub(crate) fn running(&self) -> Vec<RunningTerminal> {
-        self.terminals
-            .iter()
-            .map(|(id, term)| RunningTerminal { terminal: id.clone(), opened_at_ms: term.opened_at_ms })
-            .collect()
-    }
-
-    pub(crate) fn watch(&mut self, watch: &TerminalWatch, sender: &WorkerSender) -> Result<(), ApiError> {
-        let term = self.term_mut(&watch.terminal)?;
-        term.watching = watch.watching;
-        if watch.watching {
-            term.sending = PictureSending::default();
-            send_picture(&watch.terminal, term, sender)?;
-        }
+    #[expect(clippy::unnecessary_wraps, reason = "the stand-in without Ghostty refuses it")]
+    pub(super) fn write(&self, bytes: &[u8]) -> Result<(), ApiError> {
+        self.drawn.lock().bytes.extend_from_slice(bytes);
+        self.changed.send_replace(None);
         Ok(())
     }
 
-    pub(crate) fn write_output(
-        &mut self,
-        id: &TerminalId,
-        bytes: &[u8],
-        sender: &WorkerSender,
-    ) -> Result<(), ApiError> {
-        let term = self.term_mut(id)?;
-        term.bytes.extend_from_slice(bytes);
-        if term.watching {
-            send_picture(id, term, sender)?;
-        }
+    #[expect(clippy::unnecessary_wraps, reason = "the stand-in without Ghostty refuses it")]
+    pub(super) fn show(&self, picture: TerminalPicture) -> Result<(), ApiError> {
+        self.changed.send_replace(Some(picture));
         Ok(())
     }
 
-    pub(crate) fn fit(&mut self, fit: &TerminalFit, sender: &WorkerSender) -> Result<TerminalFitReply, ApiError> {
-        let term = self.term_mut(&fit.terminal)?;
-        let mut mirror = term.mirror()?;
+    pub(crate) fn screen(&self) -> Result<(TerminalPicture, Screen), ApiError> {
+        let changed = self.changed.subscribe();
+        let mut screen = Screen { drawn: self.drawn.clone(), changed, sending: PictureSending::default(), sent: 0 };
+        let first = screen.changes()?.ok_or_else(|| ApiError::new(ErrorCode::Internal, "a new reader has nothing"))?;
+        Ok((first, screen))
+    }
+
+    pub(crate) fn fit(&self, fit: &TerminalFit) -> Result<TerminalFitReply, ApiError> {
+        let mut drawn = self.drawn.lock();
+        let mut mirror = mirror(&drawn)?;
         let tracked = mirror.track(fit.numbering, &fit.keep).map_err(|e| failed(&e))?;
         mirror.resize(fit.size).map_err(|e| failed(&e))?;
-        let reply = mirror.tracked(&tracked).map_err(|e| failed(&e))?;
-        term.size = fit.size;
-        if term.watching {
-            term.sending = PictureSending::default();
-            send_picture(&fit.terminal, term, sender)?;
-        }
-        Ok(reply)
+        drawn.size = fit.size;
+        self.changed.send_replace(None);
+        mirror.tracked(&tracked).map_err(|e| failed(&e))
     }
 
-    pub(crate) fn rows(&mut self, rows: &TerminalRows) -> Result<TerminalRowsReply, ApiError> {
-        let term = self.term_mut(&rows.terminal)?;
-        term.mirror()?.history_rows(rows.numbering, rows.from, rows.count).map_err(|e| failed(&e))
+    pub(crate) fn rows(&self, rows: &TerminalRows) -> Result<TerminalRowsReply, ApiError> {
+        mirror(&self.drawn.lock())?.history_rows(rows.numbering, rows.from, rows.count).map_err(|e| failed(&e))
     }
 
-    pub(crate) fn bounds(&mut self, bounds: &TerminalBounds) -> Result<TerminalBoundsReply, ApiError> {
-        let term = self.term_mut(&bounds.terminal)?;
-        term.mirror()?.bounds(bounds.numbering, bounds.at, bounds.of).map_err(|e| failed(&e))
+    pub(crate) fn bounds(&self, bounds: &TerminalBounds) -> Result<TerminalBoundsReply, ApiError> {
+        mirror(&self.drawn.lock())?.bounds(bounds.numbering, bounds.at, bounds.of).map_err(|e| failed(&e))
     }
 
-    pub(crate) fn text(&mut self, text: &TerminalText) -> Result<TerminalTextReply, ApiError> {
-        let term = self.term_mut(&text.terminal)?;
-        term.mirror()?.text(text.numbering, text.range, text.rectangle).map_err(|e| failed(&e))
-    }
-
-    fn term_mut(&mut self, id: &TerminalId) -> Result<&mut LiveTerminal, ApiError> {
-        self.terminals
-            .get_mut(id)
-            .ok_or_else(|| ApiError::new(ErrorCode::NotFound, format!("stand-in worker has no terminal {id}")))
+    pub(crate) fn text(&self, text: &TerminalText) -> Result<TerminalTextReply, ApiError> {
+        mirror(&self.drawn.lock())?.text(text.numbering, text.range, text.rectangle).map_err(|e| failed(&e))
     }
 }
 
-fn send_picture(id: &TerminalId, term: &mut LiveTerminal, sender: &WorkerSender) -> Result<(), ApiError> {
-    let mut mirror = term.mirror()?;
-    let shown = mirror.shown().map_err(|e| failed(&e))?;
-    let mut next = term.sending.next(shown, |number| mirror.history_row(number));
-    while let Some(picture) = next {
-        let _ = sender.send(WorkerFrame::TerminalPicture { terminal: id.clone(), picture });
-        next = term.sending.rest();
+/// What one reader has been sent.
+pub(crate) struct Screen {
+    drawn: Arc<Mutex<TerminalShows>>,
+    changed: watch::Receiver<Option<TerminalPicture>>,
+    sending: PictureSending,
+    sent: u64,
+}
+
+impl Screen {
+    /// Counts one more.
+    pub(crate) fn sent(&mut self) -> u64 {
+        self.sent += 1;
+        self.sent
     }
-    Ok(())
+
+    /// `None` once the terminal has ended.
+    pub(crate) async fn next(&mut self) -> Result<Option<TerminalPicture>, ApiError> {
+        loop {
+            if let Some(picture) = self.changes()? {
+                return Ok(Some(picture));
+            }
+            if self.changed.changed().await.is_err() {
+                return Ok(None);
+            }
+            if let Some(picture) = self.changed.borrow_and_update().clone() {
+                return Ok(Some(picture));
+            }
+        }
+    }
+
+    fn changes(&mut self) -> Result<Option<TerminalPicture>, ApiError> {
+        if self.sending.sending() {
+            return Ok(self.sending.rest());
+        }
+        let mut mirror = mirror(&self.drawn.lock())?;
+        let shown = mirror.shown().map_err(|e| failed(&e))?;
+        Ok(self.sending.next(shown, |number| mirror.history_row(number)))
+    }
+}
+
+fn mirror(drawn: &TerminalShows) -> Result<Mirror, ApiError> {
+    let mut mirror = Mirror::new(drawn.size).map_err(|e| failed(&e))?;
+    mirror.write(&drawn.bytes);
+    Ok(mirror)
 }
 
 fn failed(e: &MirrorError) -> ApiError {

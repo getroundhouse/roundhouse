@@ -175,7 +175,7 @@ async fn answer(provider: &dyn Provider, request: ProviderRequest) -> Result<Pro
             provider.create(&instance_id, from.as_ref(), size).await.map(reply)
         }
         R::Start(Start { instance_id, workers, ticket }, reply) => {
-            provider.start(&instance_id, &workers, Some(&ticket)).await.map(reply)
+            provider.start(&instance_id, &workers, &ticket).await.map(reply)
         }
         R::EndWorker(EndWorker { instance_id }, reply) => provider.end_worker(&instance_id).await.map(reply),
         R::KillWorker(KillWorker { instance_id }, reply) => provider.kill_worker(&instance_id).await.map(reply),

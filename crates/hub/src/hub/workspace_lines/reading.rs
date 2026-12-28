@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::client::ErrorCode;
 use protocol::model::WorkspaceId;
 use protocol::worker::SummarizeChanges;
 use tracing::{debug, warn};
@@ -18,7 +17,7 @@ const READ: Limits = Limits { work: Duration::from_secs(30), after: Duration::fr
 impl Hub {
     /// Reads the workspace's lines after a turn, only from a worker it has, since a read nobody waits on starts none.
     pub(crate) fn read_lines_after_turn(self: &Arc<Self>, id: &WorkspaceId) {
-        if let Some(link) = self.existing_worker(id) {
+        if let Some(link) = self.running_worker(id) {
             self.read_lines(id, &link);
         }
     }
@@ -52,15 +51,6 @@ impl Hub {
         step(format!("asking {link} to sum up its changes"));
         let summary = match link.call(asked).await {
             Ok(summary) => summary,
-            // A worker from before the request, which the hub replaces once nothing in its workspace is at work.
-            Err(e) if e.code == ErrorCode::Unsupported => {
-                return debug!(
-                    name: "changes.unsupported",
-                    workspace_id = %id,
-                    error = e.message,
-                    "The worker can't sum up its changes"
-                );
-            }
             Err(e) => {
                 return warn!(
                     name: "changes.lines_unread",

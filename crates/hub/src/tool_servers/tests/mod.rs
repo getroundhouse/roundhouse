@@ -13,5 +13,5 @@ mod support;
 mod tidying;
 mod wanted;
 
-pub(crate) use sign_ins::{again, edited_by_signing_in, renewed, signed_in};
+pub(crate) use sign_ins::{again, signed_in};
 pub(crate) use support::{add_to_project, edit, named, with_key};

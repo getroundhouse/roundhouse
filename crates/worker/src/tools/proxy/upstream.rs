@@ -8,6 +8,7 @@ use hyper::{Request, Response, Uri};
 use hyper_util::client::legacy::connect::Connect;
 use hyper_util::client::legacy::{self, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
+use protocol::client::error_chain;
 use tokio::sync::OnceCell;
 use tool_server_http::{Http, Https, Names, Tls, http_connector, is_private};
 use tracing::warn;
@@ -77,20 +78,9 @@ fn pooled<C: Connect + Clone>(connector: C) -> Client<C, Full<Bytes>> {
     client.build(connector)
 }
 
+/// None of the causes has the URL's query or a header.
 fn unanswered(e: &(dyn Error + 'static)) -> Failure {
-    warn!(name: "tool_server.unanswered", error = with_causes(e), "A tool server didn't answer");
+    warn!(name: "tool_server.unanswered", error = error_chain(e), "A tool server didn't answer");
     let connecting = e.downcast_ref::<legacy::Error>().is_none_or(legacy::Error::is_connect);
     if connecting { Failure::Unreachable } else { Failure::Lost }
-}
-
-/// None of the causes has the URL's query or a header.
-fn with_causes(e: &dyn Error) -> String {
-    let mut said = e.to_string();
-    let mut source = e.source();
-    while let Some(cause) = source {
-        said.push_str(": ");
-        said.push_str(&cause.to_string());
-        source = cause.source();
-    }
-    said
 }

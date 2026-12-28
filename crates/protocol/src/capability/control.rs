@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use super::approvals::{self, Decision};
 use super::context::Keeping;
 use super::conversation::PromptPoint;
-use super::prompts::Extras;
 use super::settings::{self, Settings};
 use super::setup::ServerName;
 use super::turns::{self, ReviewTarget};
@@ -19,12 +18,6 @@ use crate::worker::TOOLS_SERVER;
 #[serde(tag = "control", rename_all = "snake_case")]
 pub enum Control {
     /// Each of its files has been written into the worktree first.
-    Prompt {
-        seq: Seq,
-        prompt: Prompt<AttachmentFile>,
-        #[serde(default)]
-        extras: Extras,
-    },
     Note {
         seq: Seq,
         prompt: Prompt<AttachmentFile>,
@@ -121,7 +114,6 @@ impl Control {
     pub fn needs(&self) -> Vec<Capability> {
         let one = |capability: Capability| vec![capability];
         match self {
-            Control::Prompt { extras, .. } => extras.needs(),
             Control::Note { .. } => one(prompts::Capability::Notes.into()),
             Control::Aside { .. } => one(prompts::Capability::Asides.into()),
             Control::Cancel => one(turns::Capability::Cancel.into()),
@@ -154,18 +146,6 @@ impl Control {
             Control::ListModels => one(settings::Capability::DiscoveredModels.into()),
             Control::ListOutside => one(conversation::Capability::Import.into()),
             Control::Interaction { .. } => one(super::output::Capability::CoverLines.into()),
-        }
-    }
-
-    /// What a worker keeps of an agent's line, since the log's untaken prompts and requests are those two.
-    #[must_use]
-    pub fn line_seq(&self) -> Option<Seq> {
-        if let Control::Prompt { seq, .. } = self {
-            Some(*seq)
-        } else if let Control::Compact { asked, .. } = self {
-            Some(*asked)
-        } else {
-            None
         }
     }
 

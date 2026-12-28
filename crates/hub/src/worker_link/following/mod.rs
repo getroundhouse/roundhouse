@@ -6,8 +6,9 @@ mod tests;
 
 mod credential;
 mod followed;
+mod settings;
 mod tool_servers;
-pub(super) use credential::Credential;
-use followed::Followed;
-pub(super) use followed::{Following, SET_WITHIN};
-pub(super) use tool_servers::Servers;
+use credential::Credential;
+use followed::{Followed, Following};
+pub(crate) use settings::Settings;
+use tool_servers::Servers;

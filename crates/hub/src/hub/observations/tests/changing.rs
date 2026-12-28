@@ -7,7 +7,7 @@ use super::super::kinds::WorkspaceLines;
 use super::seen::{as_of, lines, listed, of_w, told, told_copy};
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
-use crate::worker_link::WorkerLink;
+use crate::worker_link::WorkerLinkId;
 
 /// A read that began before the one kept, and lands after it, changes nothing.
 #[tokio::test]
@@ -53,7 +53,7 @@ async fn an_observation_is_current_while_something_keeps_it_and_as_its_kind_says
     let current = told_copy(&mut feed);
     assert_eq!(current, of_w(Observed::Current { value: lines(3, 1) }, current.rev()));
 
-    let another = Keeper::Worker(WorkerLink::unconnected().id);
+    let another = Keeper::Worker(WorkerLinkId::next());
     hub.observation_no_longer_kept_by::<WorkspaceLines>("w".into(), another, now_ms()).await.result().unwrap();
     assert_eq!(told(&mut feed), [], "what another doesn't keep is left as it was");
     let before = now_ms();

@@ -8,8 +8,8 @@ use super::reading::{Limits, read};
 impl Tools {
     pub(crate) async fn read_files(&self, request: ReadToolFiles) -> Result<ToolFiles, ApiError> {
         let worktree = self
-            .asks
-            .tool_worktree(&request)
+            .hub
+            .worktree_for(&request)
             .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "this worker has no such pending tool call"))?;
         let paths = request.paths;
         let files = match request.kind {

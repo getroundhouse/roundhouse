@@ -1,11 +1,15 @@
+use protocol::client::ApiError;
 use protocol::model::{AskKey, FollowId};
 use protocol::worker::{FollowAnswer, StartFollow, StopFollow};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::super::{Caller, call_of, key_of};
 use super::said::{started, stopped};
+use crate::error::internal;
 use crate::hub::tools::mcp::Called;
 use crate::hub::tools::mcp::pull_requests::{numbers_schema, selection};
+use crate::store::operations::Saved;
 
 pub(in crate::hub::tools::mcp) const FOLLOW: &str = "follow_pull_requests";
 pub(in crate::hub::tools::mcp) const STOP: &str = "stop_following";
@@ -64,15 +68,28 @@ pub(in crate::hub::tools::mcp) async fn follow(caller: &Caller<'_>, params: &Map
         Ok(asked) => asked,
         Err(problem) => return Called::error("invalid_input", problem),
     };
-    match caller
-        .commit(asked, async |asked| {
-            caller.hub.start_queue_follow(&caller.session.workspace_id, caller.session.id.clone(), asked).await
-        })
-        .await
-    {
+    match start(caller, asked).await {
         Ok(answer) => started(&answer),
         Err(error) => Called::error("refused", format!("Roundhouse couldn't start following: {}", error.message)),
     }
+}
+
+async fn start(caller: &Caller<'_>, asked: StartFollow) -> Result<FollowAnswer, ApiError> {
+    #[derive(Serialize)]
+    struct Compared<'a> {
+        method: &'static str,
+        #[serde(flatten)]
+        asked: &'a StartFollow,
+    }
+
+    let (hub, method) = (caller.hub, "start_follow");
+    let attempt = caller.attempt(&hub.follow_writes, method, &asked.key, &Compared { method, asked: &asked })?;
+    let write = Box::pin(hub.start_pull_request_follow(&caller.session.workspace_id, caller.session.id.clone(), asked));
+    let replay = async |saved| {
+        let Saved::Follow(id) = saved else { return Err(internal("another call's receipt")) };
+        hub.replay_follow(id).await
+    };
+    caller.commit(attempt, async |operation| operation.run(write).await, replay).await
 }
 
 pub(in crate::hub::tools::mcp) async fn stop(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::hub::{Hub, HubStatus, Nearby, NearbyOffer};
 use rrpc::{Change, Context, Error, Feed, HandlerResult, Result};
-use tokio::sync::Mutex;
+use tokio::sync::watch;
 
 use super::rpc::Service;
 use crate::hub::Counted;
@@ -52,17 +52,20 @@ impl Service {
         let mut readings = self.hub.watch_activity();
         let initial = readings.borrow_and_update().clone();
         let through = initial.through.get();
-        let readings = Arc::new(Mutex::new(readings));
-        let access = self.access.clone();
-        Ok(Feed::new(initial, through).follow(move || {
-            let (readings, access) = (readings.clone(), access.clone());
-            async move {
-                let mut readings = readings.lock().await;
-                readings.changed().await.map_err(|_| Error::Disconnected)?;
-                access.authorize()?;
-                let value = readings.borrow_and_update().clone();
-                Ok(Change::Value { through: value.through.get(), value })
-            }
-        }))
+        Ok(Feed::new(initial, through).follow(Readings { readings, access: self.access.clone() }))
+    }
+}
+
+struct Readings {
+    readings: watch::Receiver<HubStatus>,
+    access: crate::incoming::ClientAccess,
+}
+
+impl rrpc::FeedSource<HubStatus> for Readings {
+    async fn next(&mut self) -> Result<Change<HubStatus>> {
+        self.readings.changed().await.map_err(|_| Error::Disconnected)?;
+        self.access.authorize()?;
+        let value = self.readings.borrow_and_update().clone();
+        Ok(Change::Value { through: value.through.get(), value })
     }
 }

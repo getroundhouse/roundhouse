@@ -4,12 +4,10 @@ use protocol::frame;
 use protocol::model::{RecordKey, Records, Rev, Terminal};
 use protocol::terminal::{
     CellColor, CellStyle, Numbering, RowJson, RowNumber, RowRun, Span, TerminalExit, TerminalPicture, TerminalRow,
-    TerminalRowsReply, TerminalSize, TerminalUpdate,
+    TerminalSize, TerminalUpdate,
 };
-use protocol::worker::{self, RunningTerminal, RunningTerminalsReply, WorkerFrame, WorkerRequest, WorkerResponse};
 
 use crate::keeps_its_form;
-use crate::worker_calls::{answered, asked};
 
 const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
 
@@ -105,75 +103,6 @@ fn an_update_this_build_doesnt_know_still_reads() {
     let line = br#"{"frame":"terminal","subscription_id":3,"update":{"update":"title","title":"vim"}}"#;
     let frame: HubFrame = frame::decode(line).unwrap();
     assert_eq!(frame, HubFrame::Terminal { subscription_id: 3, update: TerminalUpdate::Unknown });
-}
-
-#[test]
-fn every_request_a_hub_makes_of_a_workers_terminal_keeps_its_form() {
-    let env = vec![("PORT".into(), "55000".into())];
-    let start =
-        worker::TerminalStart { terminal: "t".into(), size: SIZE, cwd: "/w/aspen".into(), env, opened_at_ms: 5 };
-    asked(
-        WorkerRequest::TerminalStart(start),
-        r#"{"method":"terminal_start","terminal":"t","size":{"cols":80,"rows":24},"cwd":"/w/aspen","env":[["PORT","55000"]],"opened_at_ms":5}"#,
-    );
-    let rows = worker::TerminalRows {
-        terminal: "t".into(),
-        numbering: Numbering::new(2),
-        from: RowNumber::new(40),
-        count: 100,
-    };
-    asked(
-        WorkerRequest::TerminalRows(rows),
-        r#"{"method":"terminal_rows","terminal":"t","numbering":2,"from":40,"count":100}"#,
-    );
-    let watch = worker::TerminalWatch { terminal: "t".into(), watching: true };
-    asked(WorkerRequest::TerminalWatch(watch), r#"{"method":"terminal_watch","terminal":"t","watching":true}"#);
-    let stop = worker::TerminalStop { terminal: "t".into() };
-    asked(WorkerRequest::TerminalStop(stop), r#"{"method":"terminal_stop","terminal":"t"}"#);
-    asked(WorkerRequest::RunningTerminals, r#"{"method":"running_terminals"}"#);
-}
-
-#[test]
-fn every_reply_and_update_a_worker_sends_of_its_terminals_keeps_its_form() {
-    let row = TerminalRow { spans: vec![Span { text: "hi".into(), ..Span::default() }], ..TerminalRow::default() };
-    let rows = TerminalRowsReply {
-        numbering: Numbering::new(2),
-        first: RowNumber::new(30),
-        top: RowNumber::new(900),
-        from: RowNumber::new(40),
-        rows: vec![row, TerminalRow::default()],
-    };
-    answered(
-        WorkerResponse::TerminalRows(rows),
-        r#"{"result":"terminal_rows","numbering":2,"first":30,"top":900,"from":40,"rows":[{"s":[{"t":"hi"}]},{}]}"#,
-    );
-    let running = RunningTerminal { terminal: "t".into(), opened_at_ms: 5 };
-    answered(
-        WorkerResponse::RunningTerminals(RunningTerminalsReply { terminals: vec![running] }),
-        r#"{"result":"running_terminals","terminals":[{"terminal":"t","opened_at_ms":5}]}"#,
-    );
-
-    let ended = TerminalUpdate::Exited(TerminalExit { code: Some(3) });
-    let update = WorkerFrame::Terminal { terminal: "t".into(), update: ended };
-    keeps_its_form(&update, r#"{"frame":"terminal","terminal":"t","update":{"update":"exited","code":3}}"#);
-}
-
-/// A worker from before rows goes on sending what its programs write, numbered, which a hub skips, and its shells'
-/// ends, which a hub still reads.
-#[test]
-fn what_a_worker_from_before_rows_sends_of_a_terminal_still_reads() {
-    let wrote = br#"{"frame":"terminal","terminal":"t","at":12,"update":{"update":"output","output":"G1szMW1oaQ=="}}"#;
-    let resized =
-        br#"{"frame":"terminal","terminal":"t","at":13,"update":{"update":"resized","size":{"cols":80,"rows":24}}}"#;
-    let ended = br#"{"frame":"terminal","terminal":"t","at":14,"update":{"update":"exited","code":0}}"#;
-
-    let read = |line: &[u8]| frame::decode::<WorkerFrame>(line).unwrap();
-
-    let skipped = WorkerFrame::Terminal { terminal: "t".into(), update: TerminalUpdate::Unknown };
-    assert_eq!(read(wrote), skipped);
-    assert_eq!(read(resized), skipped);
-    let exited = TerminalUpdate::Exited(TerminalExit { code: Some(0) });
-    assert_eq!(read(ended), WorkerFrame::Terminal { terminal: "t".into(), update: exited });
 }
 
 /// A hub from before terminals has none to count.

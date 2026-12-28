@@ -9,7 +9,7 @@ use protocol::model::{
 use protocol::worker::reads::{
     DiffPage, DiffRead, FileRead, Machine, PatchRead, ReadWorkspaceDiff, TARGET_ANSWER_BYTES, WorkspaceDiffRead,
 };
-use protocol::worker::{ListChangedFiles, ListChangedFilesAt, SummarizeChanges};
+use protocol::worker::{ListChangedFiles, SummarizeChanges};
 use tokio::time::{Instant, timeout_at};
 
 use crate::hub::Hub;
@@ -131,7 +131,7 @@ impl Hub {
         let mut page = page_info(&summary, observed);
         if ask.paths.is_empty() {
             let tail = if let Some((at, count)) = ask.listed_at() {
-                ChangedFilesPage::after_occurrence(summary.base_commit, summary.files, &at, count, usize::MAX).files
+                ChangedFilesPage::after(summary.base_commit, summary.files, &at, count, usize::MAX).files
             } else {
                 summary.files
             };
@@ -183,12 +183,8 @@ fn answer(
 }
 
 async fn more(ready: &ReadyWorktree, after: ChangedFileAt, occurrence: usize) -> Result<ChangedFilesPage, ApiError> {
-    let page = ListChangedFiles { path: ready.path().to_owned(), base_ref: ready.workspace().base_ref.clone(), after };
-    if page.after.path.contains(char::REPLACEMENT_CHARACTER) {
-        ready.link().call(ListChangedFilesAt { page, occurrence }).await
-    } else {
-        ready.link().call(page).await
-    }
+    let (path, base_ref) = (ready.path().to_owned(), ready.workspace().base_ref.clone());
+    ready.link().call(ListChangedFiles { path, base_ref, after, occurrence }).await
 }
 
 fn entry(file: ChangedFile, selected: Option<usize>, omitted: PatchRead) -> FileRead {

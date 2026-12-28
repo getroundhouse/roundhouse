@@ -1,5 +1,8 @@
 use protocol::client::proposals::{History, ProposalRef, RevisionsOutcome};
-use protocol::model::{Proposal, ProposalId, ProposalRevision, Proposed, Response, RevisionNumber, RevisionSummary};
+use protocol::model::{
+    Proposal, ProposalId, ProposalRevision, Proposed, Response, RevisionNumber, RevisionSummary, SessionId,
+};
+use protocol::worker::{ProposalRecord, ReadProposal};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
 
@@ -152,18 +155,45 @@ columns! {
 }
 
 impl Store {
-    pub(crate) fn proposal_revision(
+    /// Read the revision and its answer together. Only the proposing chat can look back at a missed reply.
+    /// It stays separate from the answer so the proposal still waits for a decision.
+    pub(crate) fn proposal_for_agent(
         &self,
-        id: &ProposalId,
-        number: RevisionNumber,
-    ) -> Result<Option<ProposalRevision>, StoreError> {
-        Ok(lock(&self.reader)
-            .prepare_cached(&format!(
-                "SELECT {} FROM proposal_revisions r WHERE proposal_id = ? AND number = ?",
-                RevisionColumns::LIST
-            ))?
-            .query_row(rusqlite::params![id.as_str(), number.0], |row| revision_from_row(row, RevisionColumns::at(0)))
-            .optional()?)
+        reader: &SessionId,
+        ReadProposal { id, revision }: ReadProposal,
+    ) -> Result<(ProposalRecord, Option<Response>), StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let proposal = proposal_on(&tx, &id)?;
+        let number = revision.unwrap_or(proposal.current.number);
+        let revision = if number == proposal.current.number {
+            None
+        } else {
+            let earlier = tx
+                .prepare_cached(&format!(
+                    "SELECT {} FROM proposal_revisions r WHERE proposal_id = ? AND number = ?",
+                    RevisionColumns::LIST
+                ))?
+                .query_row(rusqlite::params![id.as_str(), number.0], |row| {
+                    revision_from_row(row, RevisionColumns::at(0))
+                })
+                .optional()?
+                .ok_or_else(|| StoreError::NotFound { kind: "proposal revision", id: format!("{id} {number}") })?;
+            Some(Box::new(earlier))
+        };
+        let selected = revision.as_deref().unwrap_or(&proposal.current);
+        let missed = if reader == &proposal.session_id && selected.response.is_none() {
+            let json: Option<String> = tx.query_row(
+                "SELECT undelivered_response FROM proposal_revisions WHERE proposal_id = ? AND number = ?",
+                rusqlite::params![id.as_str(), number.0],
+                super::super::OneValue::read,
+            )?;
+            json.map(|value| serde_json::from_str(&value).unwrap_or(Response::Unknown))
+        } else {
+            None
+        };
+        tx.commit()?;
+        Ok((ProposalRecord { proposal, revision }, missed))
     }
 
     /// Keep the origin, newest number and record version in the same snapshot as the full answers.

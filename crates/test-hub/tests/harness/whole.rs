@@ -170,7 +170,7 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
         head: Head::Branch { name: BranchName::from("feat") },
         had: vec![Branch { name: BranchName::from("feat"), tip: CommitId::from("abc"), upstream: None }],
     };
-    assert!(worker.emit_branches(branches));
+    worker.set_branches(branches);
     waiting::thread::wait("live branch observation", || {
         let snap = records.snapshot();
         snap.workspace(&ws)

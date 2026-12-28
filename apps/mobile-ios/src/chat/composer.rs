@@ -1,3 +1,4 @@
+use client_core::chat_waits::StopOffer;
 use client_transcript::Transcript;
 use client_ui::plan_mode;
 use gpui_kit::assets::IconName;
@@ -8,6 +9,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, Corner, EDGE, Lined as _, Shaped as _, Space, Strength, Type, Typeset as _};
+use protocol::client::chat_view::ChatStatus;
 use protocol::prompt::{Prompt, says_or_carries};
 
 use super::view::{ChatView, Shown};
@@ -20,11 +22,15 @@ impl ChatView {
     }
 
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.waiting_to_send() || self.submit_goal(window, cx) || !self.can_send(cx) {
+        if self.waiting_to_send() {
+            return;
+        }
+        let text = self.composer.text(cx);
+        if self.submit_goal(&text, window, cx) || !says_or_carries(&text, self.kept.files.len()) {
             return;
         }
         let Some(Shown { transcript, session, .. }) = &self.shown else { return };
-        let text = self.composer.text(cx).trim().to_string();
+        let text = text.trim().to_string();
         let prompt = Prompt::carrying(text.clone(), self.kept.files.take()).with_composer(session);
         if transcript.update(cx, |transcript, cx| transcript.send_prompt_with(prompt, cx)) {
             self.error = None;
@@ -111,24 +117,37 @@ impl ChatView {
 
     /// Stop stays at the end so a second tap on Send can't land on it.
     fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {
-        let working = self.shown.as_ref().is_some_and(|shown| shown.session.status.in_turn());
+        let offer = self.shown.as_ref().map_or_default(|shown| {
+            StopOffer::of(&shown.session, shown.transcript.read(cx).chat_view().map(AsRef::as_ref))
+        });
         let send = || {
             look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
                 .accessibility_label("Send")
                 .off(self.waiting_to_send())
                 .on_click(cx.listener(|chat, _, window, cx| chat.send_tapped(window, cx)))
         };
-        if !working {
+        if offer == StopOffer::Hidden {
             return vec![send()];
         }
-        let ready = self.can_send(cx) || self.heard_unsent(cx);
-        let stop = look::stop_button("stop", TAPPED, cx).on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)));
+        let ready = !offer.blocks_send() && (self.can_send(cx) || self.heard_unsent(cx));
+        let stop = look::stop_button("stop", TAPPED, cx)
+            .off(offer == StopOffer::Pending)
+            .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)));
         if ready { vec![send(), stop] } else { vec![stop] }
+    }
+
+    pub(super) fn stop_banner(&self, cx: &gpui_kit::App) -> Option<look::Banner> {
+        let view = self.shown.as_ref()?.transcript.read(cx).chat_view()?;
+        let message = client_core::chat_waits::of_stop(view)?;
+        if matches!(view.status, ChatStatus::Stopping(Some(_))) {
+            return Some(crate::chrome::error(message.into()));
+        }
+        Some(look::banner(look::BannerKind::Warning).id("stop-offline").child(message))
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
         if let Some(shown) = &self.shown {
-            shown.transcript.update(cx, Transcript::cancel);
+            shown.transcript.update(cx, Transcript::stop);
         }
     }
 }

@@ -9,6 +9,7 @@ use crate::worker::{BROWSER_SERVER, COMPUTER_SERVER, TOOLS_SERVER};
 ///
 /// Only [`ToolServerName::typed`] checks one. One that's read is as the hub that kept it took it, by its own build's
 /// rule, so a change to the rule leaves every record readable.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ToolServerName(String);

@@ -33,18 +33,16 @@ mod tests {
 
     use serde::Serialize;
 
-    use crate::capability::conversation::Start;
-    use crate::capability::settings::Settings;
     use crate::client::{
         ClientRequest, ClientResponse, accounts, github_accounts, github_apps, tool_server_checks, tool_server_saves,
         tool_servers, tool_sign_ins,
     };
     use crate::model::{
-        AgentKind, AgentLogin, GithubToken, LoginToken, RunId, ToolServerAuthGiven, ToolServerHeader, ToolServerKey,
+        AgentKind, AgentLogin, GithubToken, LoginToken, ToolServerAuthGiven, ToolServerHeader, ToolServerKey,
         ToolServerName, ToolServerUrl,
     };
     use crate::pairing::{PairingCode, PairingLink};
-    use crate::worker::{self, GithubCredential, ToolsToken, WorkerRequest};
+    use crate::worker::{self, GithubCredential, ToolsToken};
 
     #[expect(
         unreachable_pub,
@@ -80,25 +78,23 @@ mod tests {
         Carrier { name, wire: serde_json::to_string(value).unwrap(), logged: format!("{value:?}") }
     }
 
+    fn message<T: rrpc::Message + Clone + Debug>(name: &'static str, value: &T) -> Carrier {
+        let wire = String::from_utf8_lossy_owned(rrpc::encode(value.clone()).unwrap());
+        Carrier { name, wire, logged: format!("{value:?}") }
+    }
+
     fn login() -> AgentLogin {
         AgentLogin { token: LoginToken::new(SECRET) }
     }
 
-    fn launch() -> worker::AgentSpec {
-        worker::AgentSpec {
-            cli_source: crate::model::CliSource::Managed,
-            session_id: "s".into(),
-            run: RunId::new(1),
-            agent: AgentKind::Claude,
+    fn launch() -> worker::preparation::LaunchInputs {
+        worker::preparation::LaunchInputs {
             cwd: "/w".into(),
-            start: Start::New { conversation: None },
-            settings: Settings::default(),
             env: vec![],
-            tools_token: Some(ToolsToken::new(SECRET)),
-            chat_questions: false,
+            cli_source: crate::model::CliSource::Managed,
             login: Some(login()),
+            tools_token: ToolsToken::new(SECRET),
             repository: None,
-            interaction: crate::model::InteractionMode::Typing,
             browser: false,
             computer: false,
             codex_apps: false,
@@ -158,7 +154,7 @@ mod tests {
             cli_source: crate::model::CliSource::Managed,
             agent: AgentKind::Claude,
             prompt: "fix".into(),
-            images: vec![],
+            images: None,
             login: Some(login()),
         };
         let credential = GithubCredential::Account(worker::GitCredential {
@@ -177,23 +173,22 @@ mod tests {
             }),
             sign_in: None,
         };
-        let renewed = worker::AskReply::ToolServer(server.clone());
         vec![
             carrier("AgentLogin", &login()),
-            carrier("AgentSpec", &WorkerRequest::AgentStart(launch())),
-            carrier("TitleFor", &WorkerRequest::TitleFor(title)),
-            carrier(
+            message("LaunchInputs", &launch()),
+            message("TitleFor", &title),
+            message(
                 "AccountFor",
-                &WorkerRequest::AccountFor(worker::AccountFor {
+                &worker::AccountFor {
                     cli_source: crate::model::CliSource::Managed,
                     agent: AgentKind::Claude,
                     login: Some(login()),
-                }),
+                },
             ),
             carrier("GitCredential", &credential),
-            carrier("GitCredentialSet", &WorkerRequest::GitCredentialSet(worker::GitCredentialSet { credential })),
-            carrier("ProxiedServer", &renewed),
-            carrier("ToolServersSet", &WorkerRequest::ToolServersSet(worker::ToolServersSet { servers: vec![server] })),
+            carrier("GitCredentialSet", &worker::GitCredentialSet { credential }),
+            message("ProxiedServer", &server),
+            message("ToolServersSet", &worker::ToolServersSet { servers: vec![server] }),
         ]
     }
 

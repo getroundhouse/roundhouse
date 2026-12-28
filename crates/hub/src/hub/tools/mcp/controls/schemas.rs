@@ -49,8 +49,8 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
         }),
     );
     change["minProperties"] = json!(2);
-    let mut archived = workspace.clone();
-    archived["properties"]["after_turn"] = text();
+    let nothing = object(&[], json!({}));
+    let after_turn = object(&["workspace", "after_turn"], json!({"workspace":link("workspace"), "after_turn":text()}));
     let archive = object(
         &["workspace"],
         json!({
@@ -78,7 +78,7 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
         control(
             "stop_chat",
             "Stop a chat",
-            "Stop the current turn in another chat on this hub and hold its queue. This can also cancel workspace setup.",
+            "Stop all work in another chat on this hub, including its background work and follows, and hold its queue. Queued prompts stay.",
             &chat,
             &chat,
             true,
@@ -86,7 +86,7 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
         control(
             "close_chat",
             "Close a chat",
-            "Close another chat on this hub. This stops its agent and clears its draft. Chats with history can be reopened. An unused chat is deleted.",
+            "Close another chat on this hub and clear its draft. Its agent stops soon after. Chats with history can be reopened. An unused chat is deleted.",
             &chat,
             &chat,
             true,
@@ -102,14 +102,29 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
         control(
             "archive_workspace",
             "Archive a workspace",
-            "Archive a workspace on this hub, keeping its branch and chats. Get this workspace's link from get_workspace \
-             with no arguments. If asked to archive this workspace, call once you're done, after confirming any requested \
-             merge. It archives when your turn succeeds. A new prompt cancels the request and pending work prevents it. \
-             Other workspaces archive immediately. Only use force for another workspace if the person explicitly agreed \
-             to lose that work.",
+            "Archive another workspace on this hub now, keeping its branch and chats. Only use force if the person \
+             explicitly agreed to lose that work. For your own workspace, use archive_self_after_turn.",
             &archive,
-            &archived,
+            &workspace,
             true,
+        ),
+        control(
+            "archive_self_after_turn",
+            "Archive this workspace after this turn",
+            "Archive this workspace when your turn succeeds, keeping its branch and chats. Call once you're done, after \
+             confirming any requested merge. New prompts leave the request in place. Use cancel_self_archive if plans \
+             change. Pending work at the end of the turn prevents archiving.",
+            &nothing,
+            &after_turn,
+            true,
+        ),
+        control(
+            "cancel_self_archive",
+            "Keep this workspace",
+            "Cancel this chat's request to archive this workspace after the turn.",
+            &nothing,
+            &workspace,
+            false,
         ),
         control(
             "restore_workspace",

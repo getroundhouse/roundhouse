@@ -4,7 +4,7 @@
 
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{LineCounts, Observation, Observed, ProjectId, Rev, WorkspaceId, WorkspaceStatus};
-use protocol::worker::WorkerRequest;
+use protocol::worker::{ArchiveScript, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace};
 use test_hub::TestHub;
 
 use crate::support::{Ui, archive_elsewhere, home_row, order, sidebar_row, with_a_chat};
@@ -110,8 +110,7 @@ fn the_workspaces_keys_do_nothing_while_home_hides_it(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext) {
     let (hub, mut ui, _, second) = open_home_on_a_hub(cx);
-    let held =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
+    let held = hub.hold_worker().of::<ArchiveScript>().of::<RemoveWorkspace>();
 
     // The one selected, so the selection moves to another under Home once it's archived.
     ui.click(SharedString::from(format!("home-archive-{second}")));
@@ -141,8 +140,7 @@ fn an_archived_row_opens_history_and_only_its_restore_button_brings_the_workspac
     assert_eq!(hub.asked().count("Workspaces.restore"), 0);
 
     to_home(&mut ui);
-    let held =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let held = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
     ui.click(SharedString::from(format!("home-restore-{first}")));
 
     ui.wait("it to start restoring", |_| held.runs() == 1);

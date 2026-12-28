@@ -74,38 +74,15 @@ pub fn answering(hub: &TestHub, focus: &WorkspaceId) -> (SessionId, SessionId) {
 }
 
 pub fn answered(hub: &TestHub, focus: &WorkspaceId) -> (SessionId, SessionId) {
-    reply_to_search(hub, focus, false)
-}
-
-pub fn queued_reply(hub: &TestHub, focus: &WorkspaceId) {
-    reply_to_search(hub, focus, true);
-}
-
-fn reply_to_search(hub: &TestHub, focus: &WorkspaceId, held: bool) -> (SessionId, SessionId) {
     let source = hub.chat(&other_workspace(hub, focus), SessionStatus::Idle, vec![user_prompt(START)]);
     let mut events = asked();
     let from =
         PromptFrom::ProposalResponse { proposal: ID.into(), revision: RevisionNumber::FIRST, by: Some(source.clone()) };
-    let prompt = Prompt::new("Another chat answered Search.");
-    let target = if held {
-        let target = hub.chat(focus, SessionStatus::Idle, events);
-        hub.update_session(&target, |chat| {
-            chat.queue_held = true;
-            chat.queued.push(protocol::model::QueuedPrompt {
-                client_msg_id: "search-reply".into(),
-                prompt,
-                from,
-                intent: None,
-                compaction: None,
-            });
-        });
-        target
-    } else {
-        let told = EventBody::UserPrompt { client_msg_id: None, from, prompt };
-        let said = "I’ll build the index on the hub so every device can use it.";
-        turn_ending_with(&mut events, told, [text("second", said)], replied(said, 9, 0.03));
-        hub.chat(focus, SessionStatus::Idle, events)
-    };
+    let told =
+        EventBody::UserPrompt { client_msg_id: None, from, prompt: Prompt::new("Another chat answered Search.") };
+    let said = "I’ll build the index on the hub so every device can use it.";
+    turn_ending_with(&mut events, told, [text("second", said)], replied(said, 9, 0.03));
+    let target = hub.chat(focus, SessionStatus::Idle, events);
     add_reply(hub, focus, &target, &source);
     (target, source)
 }

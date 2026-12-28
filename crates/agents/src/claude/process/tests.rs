@@ -196,7 +196,7 @@ async fn a_handoff_launches_with_a_readable_seed_then_resumes_only_by_id() {
     let bin = PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"));
     let history = vec![HistoryItem::User { text: "plan".into() }];
     let first = Start::Handoff { conversation: Some("abc".into()), history };
-    for start in [first, Start::Resume { conversation: "abc".into() }] {
+    for start in [first, Start::Resume { conversation: "abc".into(), history: Vec::new() }] {
         let mut launch = spec(None, crate::claude::claims::full_access());
         launch.cwd = room.path().to_string_lossy().into_owned();
         let resuming = matches!(start, Start::Resume { .. });

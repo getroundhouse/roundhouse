@@ -64,11 +64,10 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Its key is in `making.key` already. On disk before this returns, so a key the hub has said it holds isn't lost
-    /// to a power cut.
+    /// The app key must already be in `making.key`.
     pub(crate) fn make_github_app(&self, making: &GithubAppMaking<'_>) -> Result<GithubApp, StoreError> {
         let GithubAppMaking { id, key, made_from } = *making;
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute(
                 "INSERT INTO github_apps (id, key_file, made_from) VALUES (?, ?, ?)",
                 params![id.get(), key.as_str(), made_from.as_str()],

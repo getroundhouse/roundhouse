@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use rrpc_core::{
@@ -90,17 +90,28 @@ impl Publishers {
     }
 
     pub fn publish<E: Message, P: Message + From<u64>>(&self, topic: Topic<E, P>, value: E) -> Result<Cursor> {
+        self.publish_reserving(topic, value, 0)
+    }
+
+    /// Leave room in the same log for a final outcome even if the reader stops acknowledging events.
+    pub fn publish_reserving<E: Message, P: Message + From<u64>>(
+        &self,
+        topic: Topic<E, P>,
+        value: E,
+        reserve: usize,
+    ) -> Result<Cursor> {
         let method = topic.policy.method;
         let (key, stream) = self.stream(topic)?;
         let mut log = stream.log.lock();
         let position = log.end().checked_add(1).ok_or(Error::Overloaded)?;
         let event = Event { method: method.into(), source: stream.id, position: P::from(position), value };
         let bytes = encode(event)?;
-        if bytes.len() > self.max_bytes {
+        let budget = self.max_bytes.saturating_sub(reserve);
+        if bytes.len() > budget {
             return Err(Error::TooLarge);
         }
         crate::frame::bounded(crate::frame::Frame::Value(bytes.clone(), position), self.frame_bytes)?;
-        while bytes.len() > self.max_bytes - log.bytes {
+        while bytes.len() > budget.saturating_sub(log.bytes) {
             if stream.retained {
                 return Err(Error::Overloaded);
             }
@@ -130,6 +141,14 @@ impl Publishers {
             released.wait_for(|n| *n >= end).await.map_err(|_| Error::GenerationLost)?;
         }
         Ok(())
+    }
+
+    /// Whether this is still the last event and the reader will receive it from retained history.
+    pub fn replays_tail<E, P>(&self, topic: Topic<E, P>, cx: &Context, cursor: Cursor) -> Result<bool> {
+        let (_, stream) = self.stream(topic)?;
+        let log = stream.log.lock();
+        let after = cx.minimum().unwrap_or(log.first).max(log.first);
+        Ok(cursor.source == stream.id && after < cursor.through && cursor.through == log.end())
     }
 
     /// Authorize processing before opening. A processing watch can release this stream's history.
@@ -169,25 +188,30 @@ impl Publishers {
             feed =
                 feed.acknowledge(Box::new(move |cursor| owner.upgrade().ok_or(Error::GenerationLost)?.release(cursor)));
         }
-        let mut position = if cx.incremental() { through } else { tail };
-        Ok(feed.follow(move || {
-            let source = source.clone();
-            let mut changed = changed.clone();
-            let next = position.checked_add(1);
-            position = position.saturating_add(1);
-            async move {
-                let n = next.ok_or(Error::GenerationLost)?;
-                changed.wait_for(|tail| *tail >= n).await.map_err(|_| Error::GenerationLost)?;
-                let source = source.upgrade().ok_or(Error::GenerationLost)?;
-                let log = source.log.lock();
-                if n <= log.first {
-                    return Err(if source.retained { Error::GenerationLost } else { Error::Lagged });
-                }
-                let index = usize::try_from(n - log.first - 1).map_err(|_| Error::Lagged)?;
-                let value = decode(log.events.get(index).ok_or(Error::Lagged)?)?;
-                Ok(Change::Value { value, through: n })
-            }
-        }))
+        let position = if cx.incremental() { through } else { tail };
+        Ok(feed.follow(Events { source, changed, position }))
+    }
+}
+
+struct Events {
+    source: Weak<Stream>,
+    changed: watch::Receiver<u64>,
+    position: u64,
+}
+
+impl<E: Message, P: Message> rrpc_core::FeedSource<Event<E, P>> for Events {
+    async fn next(&mut self) -> Result<Change<Event<E, P>>> {
+        let n = self.position.checked_add(1).ok_or(Error::GenerationLost)?;
+        self.changed.wait_for(|tail| *tail >= n).await.map_err(|_| Error::GenerationLost)?;
+        let source = self.source.upgrade().ok_or(Error::GenerationLost)?;
+        let log = source.log.lock();
+        if n <= log.first {
+            return Err(if source.retained { Error::GenerationLost } else { Error::Lagged });
+        }
+        let index = usize::try_from(n - log.first - 1).map_err(|_| Error::Lagged)?;
+        let value = decode(log.events.get(index).ok_or(Error::Lagged)?)?;
+        self.position = n;
+        Ok(Change::Value { value, through: n })
     }
 }
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
-use protocol::worker::WorkerRequest;
+use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
 use test_hub::{NOW_MS, TestHub};
 
 use crate::support::{MORE_THAN_FIT, Ui, order, sidebar_row, three_workspaces_on_a_hub, top, with_a_chat, worked_in};
@@ -217,8 +217,7 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     cx: &mut TestAppContext,
 ) {
     let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
-    let making =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let making = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
     let (client, project) = (hub.connector_with_seven()(&"elsewhere".into()).unwrap(), ui.first_project_id());
     let known = [first.clone(), second.clone(), third.clone()];
     hub.advance_clock(1_000);

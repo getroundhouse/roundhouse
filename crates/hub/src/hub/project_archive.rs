@@ -67,10 +67,7 @@ impl Hub {
             self.notify(HubNotice::Removed { record, rev });
         }
         for session_id in gone.sessions {
-            let forgotten = self.sessions.lock().forget(&session_id);
-            if let Some(session) = forgotten {
-                session.end().await;
-            }
+            self.sessions.lock().forget(&session_id);
             self.remove_session_files(&session_id).await;
         }
         for workspace in gone.workspaces {

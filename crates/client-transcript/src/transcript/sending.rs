@@ -1,6 +1,7 @@
-use client_core::{FileToSend, NotTaken, Written};
+use client_core::{CameBack, FileToSend, FilesFor, NotTaken, ReadBack, Written};
 use gpui_kit::Context;
-use protocol::client::agent::{SessionCancel, SessionCompact};
+use protocol::client::agent::SessionCompact;
+use protocol::client::reader::Body;
 use protocol::client::sessions::SessionRetryFresh;
 use protocol::client::waits::SessionCallOffWait;
 use protocol::model::{FollowId, Seq, ToldBy};
@@ -67,12 +68,43 @@ impl Transcript {
             let Err(NotTaken { error, prompt }) = sending.recv().await else { return };
             let _ = this.update(cx, |t, cx| {
                 t.catch_up(cx);
-                cx.emit(refused(client_core::refusals::couldnt("send that", &error), prompt));
+                cx.emit(refused(error.couldnt("send that"), prompt));
                 cx.notify();
             });
         })
         .detach();
         true
+    }
+
+    /// Hands back a copy of a prompt the agent may not have, with its files, as [`TranscriptEvent::Resend`]. The copy
+    /// is sent as a new prompt, so this one keeps what's known of its delivery.
+    pub(crate) fn give_back(&mut self, prompt: Seq, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let Some(Body::UserPrompt { prompt, .. }) = self.log.item_of(prompt).map(|item| &item.body) else { return };
+        let (text, files) = (prompt.text.clone(), prompt.files.clone());
+        let of = FilesFor::Chat(self.session_id.clone());
+        let then = move |_: &mut Self, read: ReadBack, cx: &mut Context<Self>| {
+            let Some(CameBack { files, unread }) = read.came_back(&files) else {
+                cx.emit(TranscriptEvent::Error("Couldn’t bring back that prompt’s files. Try again.".into()));
+                return;
+            };
+            for file in unread {
+                cx.emit(TranscriptEvent::Error(file.to_string()));
+            }
+            let files = files
+                .into_iter()
+                .filter_map(|file| {
+                    let attachment = file.attachment;
+                    FileToSend::checked(&attachment.name, attachment.media_type, file.data)
+                        .inspect_err(|problem| cx.emit(TranscriptEvent::Error(problem.to_string())))
+                        .ok()
+                })
+                .collect();
+            cx.emit(TranscriptEvent::Resend(Prompt::carrying(text, files)));
+        };
+        client_ui::attached::read_back(self.hub.clone(), of, prompt.files.clone(), then, cx);
     }
 
     /// The agent already has the prompt it was working on, so sending that again would ask it twice. A refusal is an
@@ -154,28 +186,12 @@ impl Transcript {
         let calling_off = self.hub.ask(SessionCallOffWait { id, wait: follow });
         let doing = match told_by {
             ToldBy::Task => "stop the wait",
-            ToldBy::Queue | ToldBy::Unknown => "stop following",
+            ToldBy::Prompt | ToldBy::Unknown => "stop following",
         };
         cx.spawn(async move |this, cx| {
             if let Err(e) = calling_off.recv().await {
                 let message = client_core::refusals::couldnt(doing, &e);
                 let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message)));
-            }
-        })
-        .detach();
-    }
-
-    pub fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.read_only {
-            return;
-        }
-        let id = self.session_id.clone();
-        let stopping = self.hub.ask(SessionCancel { id });
-        cx.spawn(async move |this, cx| {
-            if let Err(e) = stopping.recv().await {
-                let _ = this.update(cx, |_, cx| {
-                    cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt("stop the agent", &e)));
-                });
             }
         })
         .detach();

@@ -1,9 +1,9 @@
-use protocol::client::reader::{Delivery, Field, Item, ItemId, Order, Partial};
+use protocol::client::reader::{Field, Item, ItemId, Order, Partial};
 use protocol::event::{EventBody, EventTiming};
-use protocol::model::{AgentKind, InteractionMode, Place, RunId, SubagentId, TaskId};
+use protocol::model::{AgentKind, InteractionMode, Place, RunId, Seq, Settlement, SubagentId, TaskId};
 
 use super::{body, links};
-use crate::Role;
+use crate::{Role, placement};
 
 pub struct Input<'a> {
     pub event: &'a EventBody,
@@ -14,7 +14,7 @@ pub struct Input<'a> {
     pub interaction: InteractionMode,
     pub agent: Option<AgentKind>,
     pub place: Place,
-    pub delivery: Delivery,
+    pub settled: Option<(Seq, Settlement)>,
     pub preview: Option<Preview>,
     pub paired: Option<ItemId>,
 }
@@ -26,7 +26,7 @@ pub struct Link<'a> {
     pub task: Option<&'a TaskId>,
     pub child: Option<&'a SubagentId>,
     pub preview: Option<Preview>,
-    pub delivery: Delivery,
+    pub settled: Option<(Seq, Settlement)>,
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +50,7 @@ pub fn context_only(body: &EventBody) -> bool {
         body,
         E::PromptTaken { .. }
             | E::PromptDropped { .. }
+            | E::PromptUnconfirmed { .. }
             | E::AgentInit { .. }
             | E::AgentState { .. }
             | E::AgentTasks { .. }
@@ -108,7 +109,10 @@ pub fn full_item(input: Input<'_>, links: &[Link<'_>]) -> Option<Item> {
     item.run = input.run;
     item.timing = input.timing;
     item.interaction = input.interaction;
-    item.delivery = input.delivery;
+    if matches!(input.event, EventBody::UserPrompt { .. }) {
+        item.delivery = placement::delivery(input.settled);
+        item.unconfirmed = placement::unconfirmed(input.settled);
+    }
     item.paired = input.paired;
     links::apply(&mut item, links);
     let preview = input.preview.or_else(|| {

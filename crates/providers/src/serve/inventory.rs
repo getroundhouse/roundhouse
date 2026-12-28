@@ -26,26 +26,14 @@ impl Scans {
     pub(super) fn register(self: &Arc<Self>, cx: &Context) -> Feed<Inventory, Inventory> {
         // A read stalled on its last page needs only the newest complete replacement.
         let deadline = Instant::from_std(cx.deadline());
-        let waiting = Arc::new(Mutex::new(self.latest.subscribe()));
-        let initial = waiting.clone();
-        let source = self.clone();
-        let feed = Feed::deferred(async move {
-            let mut receiver = initial.lock().await;
-            let mut next = source.next_scan.lock().await;
-            source.scan(&mut next, deadline).await?;
-            let reading = receiver.borrow_and_update().clone();
-            Ok(reading)
-        });
-        if !cx.watching() {
-            return feed;
-        }
+        let mut waiting = self.latest.subscribe();
         let scans = self.clone();
-        feed.follow(move || {
-            let (waiting, scans) = (waiting.clone(), scans.clone());
-            async move {
-                let mut receiver = waiting.lock().await;
-                scans.next(&mut receiver).await
-            }
+        Feed::deferred_with(async move {
+            let mut next = scans.next_scan.lock().await;
+            scans.scan(&mut next, deadline).await?;
+            let (value, through) = waiting.borrow_and_update().clone();
+            drop(next);
+            Ok((value, through, Following { scans, waiting }))
         })
     }
 
@@ -85,5 +73,16 @@ impl Scans {
             drop(self.latest.send_replace((value, through)));
         }
         Ok(())
+    }
+}
+
+struct Following {
+    scans: Arc<Scans>,
+    waiting: watch::Receiver<Reading>,
+}
+
+impl rrpc::FeedSource<Inventory> for Following {
+    async fn next(&mut self) -> Result<Change<Inventory>> {
+        self.scans.next(&mut self.waiting).await
     }
 }

@@ -238,7 +238,7 @@ impl Hub {
         channel: Channel,
         retry_after: Duration,
     ) -> Result<Selection, String> {
-        let (_, oldest) = self.workers_running();
+        let oldest = crate::versions::WORKERS.newest;
         // Ask each time. At the first check a provider may not yet have reported its machines.
         let targets = self.providers().machine_targets().await;
         let files = self.providers().workers().files.clone();

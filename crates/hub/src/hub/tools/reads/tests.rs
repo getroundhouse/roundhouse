@@ -111,7 +111,7 @@ async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_o
         events::within("sub", events::text("child", "private child text")),
         ended,
     ] {
-        hub.store.append(&caller.id, None, &event, None, None, None).unwrap();
+        hub.store.append(&caller.id, None, &event).unwrap();
     }
     let window = |before| TranscriptWindow { chat: caller.id.clone(), turns: 2, before };
     let query = |before, passages| ReadTranscript { window: window(before), passages };
@@ -164,7 +164,7 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
         events::user_prompt("latest"),
         events::text("ongoing", "working"),
     ] {
-        hub.store.append(&caller.id, None, &event, None, None, None).unwrap();
+        hub.store.append(&caller.id, None, &event).unwrap();
     }
     let query = |before| ReadPrompts(TranscriptWindow { chat: caller.id.clone(), turns: 2, before });
     let page = hub.agent_prompts(query(None)).await.unwrap();
@@ -216,7 +216,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     };
     for event in [events::user_prompt("go"), failure("the parent", None), failure("a child", Some("child".into())), end]
     {
-        hub.store.append(&failed.session.id, None, &event, None, None, None).unwrap();
+        hub.store.append(&failed.session.id, None, &event).unwrap();
     }
     let ask = ReadChat { chat: failed.session.id.clone() };
     let read = hub.agent_chat(ask.clone()).await.unwrap();
@@ -230,7 +230,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     for event in
         [failure("earlier", None), fixtures::turn_ended(TurnOutcome::Error), fixtures::turn_ended(TurnOutcome::Success)]
     {
-        hub.store.append(&recovered.session.id, None, &event, None, None, None).unwrap();
+        hub.store.append(&recovered.session.id, None, &event).unwrap();
     }
     let read = hub.agent_chat(ReadChat { chat: recovered.session.id }).await.unwrap();
     assert_eq!(read.standing.status, ChatStatus::Idle);

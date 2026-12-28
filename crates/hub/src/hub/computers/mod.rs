@@ -11,7 +11,6 @@ mod state;
 #[cfg(test)]
 pub(in crate::hub) mod tests;
 
-pub(in crate::hub) use asking::Asking;
 pub(in crate::hub) use commands::{CommandAsked, ComputerOffered};
 pub(in crate::hub) use kept::{CommandState, CommandView, Ran};
 pub(crate) use offers::{ClientLink, Joined};

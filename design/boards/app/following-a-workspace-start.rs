@@ -284,7 +284,7 @@ pub fn following_a_workspace_start() -> Board {
             ]),
             stack().of([
                 section("The agent has the prompt").id("arrived").of([
-                    says("The follow ends here. The new agent can still be working. If setup failed or stopped, the same line says so."),
+                    says("The follow ends here. The new agent can still be working. If setup failed or stopped, the same line says so. The outline uses the same words and the command line prints the name and link."),
                     both(delivered),
                 ]),
                 section("You stop following")
@@ -298,10 +298,6 @@ pub fn following_a_workspace_start() -> Board {
             section("Creation failed").id("gone").of([
                 says("Without a workspace, even Claude shows the ordinary tool call. The news keeps the last name with a broken link. Point at it to see why it won’t open."),
                 both(gone),
-            ]),
-            section("In the desktop queue").id("queue").of([
-                says("While the calling agent waits for approval, the news waits in its queue. You can send or remove it. The outline uses the same words and the command line prints the name and link."),
-                scene("queued-workspace-start"),
             ]),
             section("A newer hub").id("newer").of([
                 says("You can stop a follow this app doesn’t recognise. For unfamiliar news, the bell and the hub’s words take the place of a more specific line."),

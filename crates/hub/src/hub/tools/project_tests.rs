@@ -4,13 +4,12 @@ use std::collections::BTreeMap;
 
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
 use protocol::model::{GithubRepositoryName, Linking, RepoOrigin, RepoUrl, Repository, Rev, Workspace, WorkspaceId};
-use protocol::worker::{AskReply, ProjectRead, RepositoryRead, WorkerAsk};
+use protocol::worker::{ProjectRead, RepositoryRead};
 
 use super::super::Hub;
 use crate::hub::read_and_linked;
 use crate::hub::tests::hub_in;
 use crate::store::WorkspacePlacement;
-use crate::worker_link::WorkerLink;
 
 /// Adds `api` to the project `r` after its first repository, as a checkout with no address.
 fn add_api(hub: &Hub) {
@@ -44,16 +43,15 @@ async fn an_agent_reads_its_projects_repositories_in_order_with_the_one_its_work
     let hub = hub_in(dir.path());
     read_and_linked(&hub, &RepoUrl::try_from("https://github.com/getroundhouse/web".to_owned()).unwrap());
     add_api(&hub);
-    let (w, link) = (WorkspaceId::from("w"), WorkerLink::unconnected());
-    let ask = || hub.answer_ask(&w, &link, "s".into(), WorkerAsk::ReadProject);
+    let w = WorkspaceId::from("w");
+    let ask = || hub.project_for_agent(&w);
 
     let naming_none = ask().await.unwrap();
     let workspace = hub.store.get_workspace(&w).unwrap();
     hub.store.seed_update_workspace(&Workspace { repository_id: Some("api".into()), ..workspace }).unwrap();
     let in_api = ask().await.unwrap();
 
-    let project =
-        |repositories| AskReply::ProjectRead(ProjectRead { images: Vec::new(), name: "repo".into(), repositories });
+    let project = |repositories| ProjectRead { images: Vec::new(), name: "repo".into(), repositories };
     let web = Some("getroundhouse/web");
     assert_eq!(in_api, project(vec![repository("repo", web, false), repository("api", None, true)]));
     assert_eq!(

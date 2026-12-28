@@ -10,5 +10,4 @@ mod proposals;
 mod revisions;
 mod rules;
 mod terminals;
-mod worker_builds;
 mod workspace_github;

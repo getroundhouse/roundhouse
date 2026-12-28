@@ -31,7 +31,7 @@ fn a_written_answer_sends_the_link_and_last_words_separately_from_the_note(cx: &
     use protocol::model::{ProposalPart, Response};
 
     let (hub, mut ui) = crate::support::scripted_workspace(cx);
-    let open = crate::proposals::a_proposal(&hub, &mut ui);
+    let open = crate::support::a_proposal(&hub, &mut ui);
     let chat = ui.active_chat();
     ui.click(open);
     ui.wait("the answer field", |ui| ui.has("proposal-written-0"));

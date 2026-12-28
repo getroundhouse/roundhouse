@@ -50,6 +50,12 @@ config/local.yml
 
 Only files git ignores are copied, since the worktree already has everything git tracks.
 
+## Skip setup
+
+Prompts you send while setup runs wait for it. To go ahead without it, click **Skip setup** above the composer. Roundhouse stops the script, then delivers the waiting prompts. The agent may find things missing.
+
+The composer's Stop is separate. It withdraws the chat's waiting prompts and leaves setup running.
+
 ## When setup fails
 
 A failed setup warns, and never blocks. The workspace is still made, the agent still gets your prompt, and the chat shows the script's log.

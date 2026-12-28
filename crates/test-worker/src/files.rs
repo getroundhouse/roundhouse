@@ -28,14 +28,6 @@ pub struct WorktreeFilesState {
 }
 
 impl WorktreeFilesState {
-    pub(crate) fn whole_diff(&self) -> GitDiff {
-        self.diff.clone().unwrap_or_else(|| GitDiff {
-            base_commit: CommitId::from("0000000"),
-            patch: String::new(),
-            truncated: false,
-        })
-    }
-
     pub(crate) fn summarize_changes(&self) -> ChangeSummary {
         self.diff.as_ref().map_or_else(|| ChangeSummary::new(CommitId::from("0000000"), Vec::new()), summary_of_diff)
     }

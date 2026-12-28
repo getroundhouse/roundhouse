@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 
+use hub_scheduling::Refusal;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use rrpc::Error;
 use tracing::error;
@@ -37,8 +38,15 @@ pub enum StoreError {
     /// The hub's draft was typed later, and stays, as `SessionDraft` says.
     #[error("the chat's draft was changed after this was typed, and that change is kept")]
     TypedEarlier,
-    #[error("this question already has an answer in the queue")]
+    #[error("this question already has an answer")]
     QuestionAnswered,
+    #[error(transparent)]
+    Refused(#[from] Refusal),
+    /// The run that asked isn't the chat's any more, or can't hear an answer.
+    #[error("{}", protocol::worker::ASK_PARENT)]
+    NotAsking,
+    #[error("{0}")]
+    Answer(#[from] protocol::model::AnswerProblem),
     #[error("{0}")]
     Question(#[from] protocol::model::QuestionProblem),
     #[error("{0}")]
@@ -72,6 +80,9 @@ impl BackupError {
 
 impl From<StoreError> for ApiError {
     fn from(failure: StoreError) -> Self {
+        if let StoreError::Answer(problem) = failure {
+            return problem.into();
+        }
         let message = error_chain(&failure);
         let code = match failure.rpc_code() {
             None => ErrorCode::NotFound,
@@ -99,12 +110,26 @@ impl StoreError {
     /// A read can report a missing record in its application outcome.
     fn rpc_code(&self) -> Option<Error> {
         Some(match self {
-            Self::NotFound { .. } => return None,
+            Self::NotFound { .. } | Self::Refused(Refusal::Missing | Refusal::MissingFile) => return None,
+            Self::Refused(Refusal::Empty | Refusal::IdTooLong) | Self::Question(_) => Error::Malformed,
+            Self::Refused(
+                Refusal::Stopping
+                | Refusal::UnfinishedGoal
+                | Refusal::AgentBusy
+                | Refusal::AlreadySent
+                | Refusal::NothingToCompact
+                | Refusal::ChatClosed
+                | Refusal::WorkspaceNotOpen
+                | Refusal::ConversationOff
+                | Refusal::ConversationElsewhere,
+            )
+            | Self::Answer(_)
+            | Self::NotAsking
+            | Self::QuestionAnswered
+            | Self::TypedEarlier
+            | Self::ArchiveBlocked(_)
+            | Self::ProviderUnavailable => Error::Conflict,
             Self::SearchLimit | Self::OutlineLimit | Self::ListExpired => Error::Unavailable,
-            Self::Question(_) => Error::Malformed,
-            Self::QuestionAnswered | Self::TypedEarlier | Self::ArchiveBlocked(_) | Self::ProviderUnavailable => {
-                Error::Conflict
-            }
             Self::TooNew { .. } | Self::TooOld { .. } | Self::Backup { .. } | Self::Database(_) | Self::Encoding(_) => {
                 Error::Internal
             }

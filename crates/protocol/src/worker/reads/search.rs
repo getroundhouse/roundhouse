@@ -9,7 +9,6 @@ pub const MOST_HITS: usize = 20;
 /// A literal search across the hub or within one project, workspace or chat.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SearchTranscript {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<ProjectId>,
     pub query: String,
     pub workspace: Option<WorkspaceId>,
@@ -69,7 +68,6 @@ pub enum MessageKind {
     Prompt,
     ProposalResponse,
     Reply,
-    #[serde(other)]
     Unknown,
 }
 
@@ -78,7 +76,6 @@ pub enum MessageKind {
 pub enum Speaker {
     Person,
     Agent,
-    #[serde(other)]
     Unknown,
 }
 
@@ -90,9 +87,8 @@ pub struct SearchPosition {
     pub seq: Seq,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TranscriptHit {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectSummary>,
     pub position: SearchPosition,
     pub workspace: WorkspaceId,
@@ -103,7 +99,7 @@ pub struct TranscriptHit {
     pub context_before: Seq,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TranscriptMatches {
     pub hits: Vec<TranscriptHit>,
     pub earlier: bool,

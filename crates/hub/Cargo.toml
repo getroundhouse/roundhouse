@@ -19,6 +19,7 @@ testing = [
 ]
 
 [dependencies]
+hub-scheduling.workspace = true
 transcript = { workspace = true, features = ["find"] }
 hub-transcript.workspace = true
 diagnostics.workspace = true
@@ -64,6 +65,7 @@ url.workspace = true
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
+hub-scheduling = { workspace = true, features = ["testing"] }
 browser = { workspace = true, features = ["testing"] }
 chrome-standin = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
@@ -85,7 +87,7 @@ proptest.workspace = true
 recording-provider = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
-test-worker.workspace = true
+test-worker = { workspace = true, features = ["terminals"] }
 # For tests that pause time, so a timeout passes without being waited for.
 tokio = { workspace = true, features = ["test-util"] }
 waiting.workspace = true

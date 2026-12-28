@@ -1,39 +1,11 @@
 use diagnostics::Entry;
-use protocol::event::diagnostic::Report;
-use protocol::event::{EventBody, EventClock, EventTiming, SessionEvent};
-use protocol::model::RunId;
-use tracing::{debug, info, warn};
+use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
+use protocol::event::{EventBody, EventClock, SessionEvent};
+use protocol::model::{AgentKind, RunId, Session};
+use tracing::{debug, info};
 
-use super::{Item, LiveSession, Origin};
-
-impl LiveSession {
-    /// Queue in the same order as worker output. A saturated reader can't hold up a credential reply.
-    pub(crate) fn observe(&self, run: RunId, fact: Report) {
-        let timing = self.hub().ok().map(|hub| EventTiming::hub(hub.now_ms()));
-        if self.ingest.try_send(Item::Diagnostic { run, fact: Box::new(fact), timing }).is_err() {
-            self.gaps.lock().insert(run);
-            warn!(
-                name: "session.diagnostic_dropped",
-                session_id = %self.id,
-                run = run.get(),
-                "Couldn't queue a diagnostic"
-            );
-        }
-    }
-
-    pub(super) async fn record_diagnostic(&self, run: RunId, fact: Box<Report>, timing: Option<EventTiming>) {
-        // Delivery can still see the run while its exit is ahead of the dispatch in the ingest queue.
-        let dispatch = matches!(*fact, Report::PromptDispatched { .. });
-        let origin = Origin::Run { run, current: false, numbered: None, timing };
-        self.record_if(origin, EventBody::Diagnostic { fact }, |state| {
-            !dispatch || state.agent.is_some_and(|agent| agent.run == run)
-        })
-        .await;
-    }
-}
-
-/// Call after a new event commits. Recovery has no live session to supply the agent's name.
-pub(super) fn log_diagnostic(event: &SessionEvent, live: Option<&LiveSession>) {
+/// Call after a new event commits.
+pub(super) fn log_diagnostic(event: &SessionEvent, agent: AgentKind) {
     let occurred_at_ms = event.timing.map(|t| t.occurred_at_ms);
     let clock = event.timing.map(|t| match t.clock {
         EventClock::Hub => "hub",
@@ -41,13 +13,11 @@ pub(super) fn log_diagnostic(event: &SessionEvent, live: Option<&LiveSession>) {
         EventClock::Unknown => "unknown",
     });
     let replayed = event.timing.map(|t| t.replayed);
-    if let Some(live) = live
-        && let (Some(run), EventBody::RequestFailed { failure, subagent, .. }) = (event.run, &event.body)
-    {
+    if let (Some(run), EventBody::RequestFailed { failure, subagent, .. }) = (event.run, &event.body) {
         info!(
             name: "session.request_failed",
             session_id = %event.session_id,
-            agent = live.agent().as_str(),
+            agent = agent.as_str(),
             run = run.get(),
             seq = event.seq.get(),
             recorded_at_ms = event.ts_ms,
@@ -80,6 +50,22 @@ pub(super) fn log_diagnostic(event: &SessionEvent, live: Option<&LiveSession>) {
             blocks = count,
             fact = ?fields,
             "Recorded a chat diagnostic"
+        );
+    }
+}
+
+/// `chat` is as it was once the run started, so it's on the account whose login that was given.
+pub(super) fn log_plan_launch(chat: &Session, run: RunId, login: Option<&SuppliedLogin>) {
+    if let (Some(SuppliedLogin { source: LoginSource::HubChatgpt, expires_at_ms }), Some(account)) =
+        (login, chat.hub_account())
+    {
+        info!(
+            name: "login.plan_launch",
+            session_id = %chat.id,
+            run = run.get(),
+            account_id = %account,
+            expires_at_ms,
+            "Started the agent with access to a ChatGPT plan"
         );
     }
 }

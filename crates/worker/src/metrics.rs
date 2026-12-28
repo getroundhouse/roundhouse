@@ -4,17 +4,14 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Once};
 use std::time::Duration;
 
-use connection_iroh::Connection;
 use parking_lot::Mutex;
 use protocol::telemetry::{BatchRate, MAX_BATCH_BYTES};
-use protocol::worker::metrics::{Batch, Dropped, Receipt};
+use protocol::worker::metrics::{Batch, Dropped, MetricsClient, Receipt};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
 const KEEP: Duration = Duration::from_mins(5);
 const CAPACITY: usize = 5 * 1024 * 1024;
-/// A slow store shouldn't leave a stream open for the life of the queue.
-const REPLY_WITHIN: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub struct Metrics {
@@ -73,8 +70,8 @@ impl Metrics {
     }
 
     /// The connection owns this task. Cancellation leaves the front item available to the next connection.
-    #[expect(clippy::disallowed_methods, reason = "pace retries and replay on the telemetry stream")]
-    pub(crate) async fn deliver(self: Arc<Self>, connection: Connection) {
+    #[expect(clippy::disallowed_methods, reason = "pace retries and replay of telemetry")]
+    pub(crate) async fn deliver(self: Arc<Self>, hub: MetricsClient) {
         loop {
             let next = self.pending.lock().next(Instant::now());
             let batch = match next {
@@ -89,10 +86,10 @@ impl Metrics {
                 }
             };
             let sequence = batch.sequence;
-            match tokio::time::timeout(REPLY_WITHIN, send(&connection, batch)).await {
-                Ok(Some(Receipt::Committed)) => self.pending.lock().remove(sequence, None),
-                Ok(Some(Receipt::Rejected)) => self.pending.lock().remove(sequence, Some(Discard::Rejected)),
-                Ok(Some(Receipt::Retry) | None) | Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
+            match hub.record(batch).await {
+                Ok(Receipt::Committed) => self.pending.lock().remove(sequence, None),
+                Ok(Receipt::Rejected) => self.pending.lock().remove(sequence, Some(Discard::Rejected)),
+                Ok(Receipt::Retry) | Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
             }
         }
     }
@@ -144,17 +141,50 @@ impl Pending {
     }
 }
 
-async fn send(connection: &Connection, batch: Batch) -> Option<Receipt> {
-    let bytes = rrpc::encode(batch).ok()?;
-    let (mut send, mut recv) = connection.open_bi().await.ok()?;
-    send.write_all(&bytes).await.ok()?;
-    send.finish().ok()?;
-    rrpc::decode(&recv.read_to_end(32).await.ok()?).ok()
-}
-
 #[cfg(test)]
 mod tests {
+    use protocol::worker::metrics::{Metrics as Serves, MetricsService as ServesService};
+    use protocol::worker::v7::WorkerV7;
+    use rrpc::{Context, HandlerResult};
+    use tokio::sync::mpsc;
+
     use super::*;
+
+    #[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Initiator)]
+    trait Hub: Serves {}
+
+    /// Whether it answers too.
+    struct Recording(mpsc::UnboundedSender<(u64, Vec<u8>)>, bool);
+
+    impl Serves for Recording {
+        async fn record(&self, cx: Context, batch: Batch) -> HandlerResult<Receipt> {
+            self.0.send((batch.sequence, batch.otlp.into())).unwrap();
+            cx.reply(if self.1 { Receipt::Committed } else { std::future::pending().await })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_batch_whose_hub_goes_before_it_answers_is_sent_to_the_next_and_once_kept_never_again() {
+        let (queue, (heard, mut sent)) = (Arc::new(Metrics::default()), mpsc::unbounded_channel());
+        let hub = |answers| test_worker::Loopback::to(Hub::server(Recording(heard.clone(), answers)));
+        let deliver = |hub: &test_worker::Loopback| {
+            let mut connection = tokio::task::JoinSet::new();
+            connection.spawn(queue.clone().deliver(MetricsClient::new(hub.client())));
+            connection
+        };
+        queue.enqueue(vec![1]);
+
+        let going = hub(false);
+        let delivering = deliver(&going);
+        assert_eq!(waiting::task::for_signal("the batch", sent.recv()).await, Some((1, vec![1])));
+        drop((going, delivering));
+        let next = hub(true);
+        let _delivering = deliver(&next);
+        assert_eq!(waiting::task::for_signal("the batch again", sent.recv()).await, Some((1, vec![1])));
+        queue.enqueue(vec![2]);
+
+        assert_eq!(waiting::task::for_signal("only the next batch", sent.recv()).await, Some((2, vec![2])));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_batch_without_a_receipt_replays_the_same_sequence_and_expiry_cannot_remove_its_successor() {
@@ -220,6 +250,5 @@ mod tests {
         let batch = pending.next(now + Duration::from_secs(4)).unwrap().unwrap();
         let loss = batch.dropped.unwrap();
         assert_eq!((loss.evicted, loss.rejected, loss.bytes), (1, 1, 131_072));
-        assert!(rrpc::encode(batch).unwrap().len() <= protocol::worker::metrics::MAX_FRAME);
     }
 }

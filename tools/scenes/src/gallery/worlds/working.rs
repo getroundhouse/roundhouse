@@ -12,7 +12,7 @@ use spec_screens::{chats, directed_chats, follow_chats};
 use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
 
 use super::github::{ada, add_with_token};
-use super::{chat_world, sidebar};
+use super::sidebar;
 use crate::gallery::pull_requests;
 
 pub(in crate::gallery) fn chat_start() -> TestHub {
@@ -25,13 +25,6 @@ pub(in crate::gallery) fn workspace_start<T>(seed: impl FnOnce(&TestHub, &Worksp
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     seed(&hub, &focus);
-    hub
-}
-
-#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-pub(in crate::gallery) fn start_queued() -> TestHub {
-    let hub = chat_world(SessionStatus::WaitingApproval, chats::approval());
-    test_hub::starts::waiting(&hub, &hub.last_session_id().unwrap());
     hub
 }
 
@@ -330,20 +323,6 @@ pub(in crate::gallery) fn queued_compaction() -> TestHub {
     );
     let chat = hub.last_session_id().unwrap();
     hub.update_session(&chat, |session| session.queued = queued);
-    hub
-}
-
-/// The agent waits for the person to let it run the UI tests, while the news that #182's lint check failed waits in the
-/// queue for the agent's turn to end.
-#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-pub(in crate::gallery) fn news_queued_during_an_approval() -> TestHub {
-    let hub = chat_world(SessionStatus::WaitingApproval, chats::approval());
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.queued = vec![follow_chats::queued(1)]);
-    // So the chip has where #182 stands on GitHub.
-    let roundhouse = hub.projects().into_iter().find(|repo| repo.name == "roundhouse").unwrap();
-    let repository = hub.link_to_github(&roundhouse.id);
-    hub.add_reference(follow_chats::on_github(&repository, false));
     hub
 }
 

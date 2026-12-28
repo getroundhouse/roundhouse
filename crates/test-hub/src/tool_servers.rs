@@ -1,6 +1,6 @@
 use hub::{ToolServerScript, ToolServerStandIn};
 use protocol::client::tool_servers::ToolServerRemove;
-use protocol::model::{ProjectId, ToolServer, ToolServerId};
+use protocol::model::{ProjectId, SessionId, ToolServer, ToolServerId};
 
 use crate::harness::TestHub;
 use crate::runtime;
@@ -37,6 +37,12 @@ impl ToolServersHandle<'_> {
 
     pub fn set_for_project(&self, project: &ProjectId, servers: &[ToolServerId]) {
         self.0.hub.seed_project_tool_servers(project, servers).unwrap();
+    }
+
+    /// Waits for `chat`'s worker to have the servers, for a test that then says what its agent waits for.
+    pub fn reach(&self, chat: &SessionId) {
+        let reached = self.0.hub.seeded_tool_servers_reach(chat);
+        runtime::block_on(waiting::task::for_signal("a worker to have the tool servers", reached)).unwrap();
     }
 
     pub fn check_sign_ins(&self) {

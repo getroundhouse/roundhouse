@@ -1,16 +1,17 @@
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use agents::claude::spawn_at;
 use agents::testing::Asking;
-use agents::{AgentError, AgentOptions, AgentOutput};
+use agents::{AgentError, AgentOptions, AgentOutput, AgentProcess, ExecutionReport, Handoff, HandoffOutcome};
 use protocol::capability::Report;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::event::{AgentRunState, CompactedBy, CompactionOutcome, ContentBlock, EventBody, NoticeLevel};
+use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, NoticeLevel};
 use protocol::fixtures;
-use protocol::model::{AgentKind, RunId, Seq};
+use protocol::model::{AgentKind, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
@@ -22,24 +23,19 @@ pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
 }
 
 pub(crate) fn spec(dir: &Path) -> AgentSpec {
+    let settings = agents::claude::description().defaults(Some(&fixtures::claude_models()));
     AgentSpec {
-        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
-        run: RunId::new(1),
-        agent: AgentKind::Claude,
-        cwd: dir.to_string_lossy().into_owned(),
         start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
-        settings: agents::claude::description().defaults(Some(&protocol::fixtures::claude_models())),
-        env: vec![],
-        tools_token: None,
-        chat_questions: false,
-        login: None,
-        repository: None,
-        interaction: protocol::model::InteractionMode::Typing,
-        browser: false,
-        computer: false,
-        codex_apps: false,
+        ..agents::testing::agent_spec(dir, AgentKind::Claude, settings)
     }
+}
+
+/// Gives it a prompt without waiting to hear that it was read, since most scripts here never say.
+pub(crate) fn give(agent: &Arc<dyn AgentProcess>, prompt: &str) {
+    let agent = Arc::clone(agent);
+    let handoff = Handoff { id: "a".into(), prompt: Prompt::new(prompt), context: None };
+    tokio::spawn(async move { agent.hand_off(&handoff).await });
 }
 
 pub(crate) async fn until_exit(output: &mut mpsc::Receiver<AgentOutput>) -> Vec<AgentOutput> {
@@ -110,17 +106,20 @@ printf '{"type":"system","subtype":"session_state_changed","state":"idle"}\n'
 exec sleep 100"#;
     let agent = spawn_at(script(dir.path(), body), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
 
-    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+    give(&agent, "go");
 
     let mut said = Vec::new();
     while said.len() < 3 {
-        let item = waiting::task::for_signal("what the CLI said", rx.recv()).await.expect("output");
-        let AgentOutput::Event { body, .. } = item else { panic!("{item:?}") };
-        said.push(body);
+        match waiting::task::for_signal("what the CLI said", rx.recv()).await.expect("output") {
+            AgentOutput::Event { body: EventBody::AgentState { state }, .. } => said.push(format!("{state:?}")),
+            AgentOutput::Execution(ExecutionReport::Handoff { outcome: HandoffOutcome::Blocked, .. }) => {
+                said.push("blocked".into());
+            }
+            AgentOutput::Execution(ExecutionReport::Foreground(_)) => {}
+            other => panic!("{other:?}"),
+        }
     }
-    let state = |state| EventBody::AgentState { state };
-    let dropped = EventBody::PromptDropped { prompt: Seq::new(1) };
-    assert_eq!(said, [state(AgentRunState::Running), dropped, state(AgentRunState::Idle)]);
+    assert_eq!(said, ["Running", "blocked", "Idle"]);
     agent.stop().await;
 }
 
@@ -151,7 +150,7 @@ async fn an_agent_starting_in_plan_mode_is_asked_into_it_before_its_first_prompt
     let agent = spawn_at(script(dir.path(), READS_TWO_LINES), in_plan_mode(dir.path()), tx, AgentOptions::default())
         .await
         .unwrap();
-    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+    give(&agent, "go");
 
     asked_into_plan_mode_then_prompted(&lines_read(dir.path()).await);
     agent.stop().await;
@@ -170,15 +169,13 @@ cat "$2" > history
 {READS_TWO_LINES}"#
     );
     let mut resumed = in_plan_mode(dir.path());
-    resumed.start = protocol::capability::conversation::Start::Resume { conversation: "s".into() };
+    resumed.start = protocol::capability::conversation::Start::Resume {
+        conversation: "s".into(),
+        history: vec![protocol::capability::conversation::HistoryItem::User { text: "earlier".into() }],
+    };
 
-    let history = agents::HistoryRequest::new(async {
-        let items = vec![protocol::capability::conversation::HistoryItem::User { text: "earlier".into() }];
-        Ok(protocol::worker::RecentHistory { items })
-    });
-    let options = AgentOptions { history: Some(history), ..Default::default() };
-    let agent = spawn_at(script(dir.path(), &body), resumed, tx, options).await.unwrap();
-    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+    let agent = spawn_at(script(dir.path(), &body), resumed, tx, AgentOptions::default()).await.unwrap();
+    give(&agent, "go");
 
     let lines = lines_read(dir.path()).await;
     asked_into_plan_mode_then_prompted(&lines);
@@ -295,7 +292,7 @@ async fn an_effort_the_cli_says_it_took_and_doesnt_report_in_use_is_refused_as_n
         let agent = spawn_at(cli, spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
 
         let max = Settings { effort: Some(Effort::Max), ..Settings::default() };
-        assert!(max.allowed_now(&agent.capabilities()));
+        assert!(max.allowed_live(&agent.capabilities()));
         let changed = agent.control(&protocol::capability::Control::Change(max)).await;
 
         let not_applied = match changed {

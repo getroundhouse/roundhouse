@@ -4,7 +4,7 @@ The client, worker and provider protocols follow the same [version rules](versio
 
 ## Queries and commands
 
-**Use [Client 7](../../crates/protocol/src/client/v7.rs) for new client calls and data.** Keep storage-only fields in the hub. Client 6 is frozen, including optional fields on `HubSettings`. When migrating a call, [remove its JSON request and fallback](versions.md#removing-requests) and delete its [listed name](../../tools/policy/tests/policy/client_six.txt).
+**Use [Worker 7](../../crates/protocol/src/worker/v7.rs) for worker calls and [Client 7](../../crates/protocol/src/client/v7.rs) for new client calls and data.** Keep storage-only fields in the hub. Client 6 is frozen, including optional fields on `HubSettings`. When migrating a call, [remove its JSON request and fallback](versions.md#removing-requests) and delete its [listed name](../../tools/policy/tests/policy/client_six.txt).
 
 For a [single call](../decisions/rrpc-call-ownership.md), use `Query<T>` for a read and `Command<T>` for an action. Dropping an independent query cancels it locally. The connection owns one admitted command attempt even if the caller leaves.
 
@@ -45,7 +45,7 @@ For `Events`, [choose a processing policy](../../crates/rrpc/examples/print-shop
 
 ### Requests and replies
 
-**An additional worker or provider JSON request needs no version bump.** Peers return `ErrorCode::Unsupported` for an unknown or undecodable request and keep the connection open. Use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
+**An additional provider JSON request needs no version bump.** Peers return `ErrorCode::Unsupported` for an unknown or undecodable request and keep the connection open. Use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
 
 Fail an unreadable reply's request immediately. Otherwise the caller can wait until disconnection. *Unconfirmed.*
 

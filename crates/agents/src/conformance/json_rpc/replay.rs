@@ -30,7 +30,7 @@ impl<A: JsonRpcAgent> Binding for A {
         std::fs::create_dir_all(&cwd).map_err(|e| Failed(e.to_string()))?;
         let start = if launch.resume {
             let missing = || Failed(format!("{} resume capture has no conversation ID", self.name()));
-            Start::Resume { conversation: launch.session.ok_or_else(missing)? }
+            Start::Resume { conversation: launch.session.ok_or_else(missing)?, history: Vec::new() }
         } else {
             Start::New { conversation: None }
         };

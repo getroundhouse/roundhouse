@@ -4,8 +4,6 @@
 use protocol::model::{InstanceId, SessionId, WorkspaceId};
 use tracing::{Span, error_span};
 
-use crate::session::LiveSession;
-
 /// Its call's ID, which another connection's can have too, with the connection.
 pub(crate) fn request(connection: u64, call: u64) -> Span {
     error_span!(parent: None, "request", connection, call)
@@ -17,12 +15,6 @@ pub(crate) fn stream_request(connection: u64, stream: u64) -> Span {
 
 pub(crate) fn session(workspace_id: &WorkspaceId, session_id: &SessionId) -> Span {
     error_span!(parent: None, "session", %workspace_id, %session_id)
-}
-
-impl LiveSession {
-    pub(crate) fn span(&self) -> Span {
-        session(&self.workspace_id, &self.id)
-    }
 }
 
 pub(crate) fn workspace(workspace_id: &WorkspaceId) -> Span {

@@ -46,8 +46,7 @@ async fn permission_requested(
         let reject = perm.option_for(false, false).unwrap_or("reject");
         return shared.rpc().reply(native_id.clone(), acp::permission_selected(reject)).await;
     }
-    notifications::ensure_prompt_taken(shared).await;
-    notifications::ensure_own_turn_started(shared).await;
+    notifications::turn_going(shared).await;
     if mode == super::claims::full_access() {
         let allow = perm.option_for(false, true).unwrap_or("allow");
         return shared.rpc().reply(native_id.clone(), acp::permission_selected(allow)).await;
@@ -85,8 +84,7 @@ async fn elicitation_requested(
     if !can_handle {
         return shared.rpc().reply(native_id.clone(), acp::elicitation_cancel()).await;
     }
-    notifications::ensure_prompt_taken(shared).await;
-    notifications::ensure_own_turn_started(shared).await;
+    notifications::turn_going(shared).await;
     let Some(form) = acp::parse_elicitation(params) else {
         return unsupported(shared, native_id, "elicitation/create").await;
     };
@@ -227,17 +225,7 @@ async fn answer(shared: &Arc<Shared>, waiting: &Waiting, decision: &Decision) ->
             let reject = request.option_for(false, false).unwrap_or("reject");
             shared.rpc().reply(id.clone(), acp::permission_selected(reject)).await?;
             if *then == AfterDenial::Stop {
-                let session_id = {
-                    let mut state = shared.state.lock();
-                    let session_id = state.session_id.clone();
-                    if session_id.is_some() {
-                        state.cancelling = true;
-                    }
-                    session_id
-                };
-                if let Some(session_id) = session_id {
-                    shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await?;
-                }
+                control::cancel_turn(shared).await?;
             }
             Ok(())
         }
@@ -263,7 +251,7 @@ async fn switch_plan_mode(shared: &Arc<Shared>, mode: ApprovalMode, prompt_text:
     if changed {
         shared.run.event(EventBody::AgentMode { mode, from: None }, None).await;
     }
-    control::send_prompt_rpc(shared, None, vec![json!({ "type": "text", "text": prompt_text })]).await
+    control::send_prompt_rpc(shared, vec![json!({ "type": "text", "text": prompt_text })]).await
 }
 
 fn unsupported_decision() -> AgentError {

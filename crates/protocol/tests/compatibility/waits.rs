@@ -2,19 +2,17 @@ use protocol::fixtures::{pull_requests_of, pull_requests_of_mut};
 use protocol::model::{
     Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestSelection, PullRequestWatch, ToldBy,
 };
-use protocol::worker::WorkerAsk;
+use protocol::worker::PullRequestWaitUntil;
 use serde_json::json;
 
 use crate::keeps_its_form;
 
 #[test]
-fn explicit_wait_instructions_refuse_invalid_conditions_and_selections() {
+fn what_an_agent_asks_to_follow_refuses_invalid_conditions_and_selections() {
     for input in [json!([]), json!([0]), json!([1, 1]), json!([-1]), json!([2_147_483_648_u64])] {
         assert!(serde_json::from_value::<PullRequestSelection>(input).is_err());
     }
-    let input = json!({"method":"start_pull_request_wait","pull_requests":[7],"until":"future_condition"});
-    // Unknown instructions are rejected by the envelope, never reinterpreted as a legacy wait.
-    assert!(serde_json::from_value::<WorkerAsk>(input).is_err());
+    assert!(serde_json::from_value::<PullRequestWaitUntil>(json!("future_condition")).is_err());
 }
 
 #[test]
@@ -70,7 +68,7 @@ fn a_follow_of_pull_requests_keeps_the_form_a_wait_had_with_its_kind() {
         ),
     );
     let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"told_by":"queue","kind":"a_schedule","at_ms":5}"#;
-    let unknown = Follow { call: None, told_by: ToldBy::Queue, of: FollowOf::Unknown, ..open.clone() };
+    let unknown = Follow { call: None, told_by: ToldBy::Prompt, of: FollowOf::Unknown, ..open.clone() };
     assert_eq!(serde_json::from_str::<Follow>(newer).unwrap(), unknown);
     let before =
         r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1}"#;
@@ -141,11 +139,10 @@ fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
     }
 }
 
-/// One told through the queue says so, and one told by its task leaves it out, as every wait from before did, as above.
-/// The names are also how the store keeps them, in the `told_by` column of `follows`, and a newer hub's still reads.
+/// The store also keeps these names in `follows.told_by`. Older waits omit the field and use their task.
 #[test]
 fn how_a_follow_is_told_keeps_its_form() {
-    let mut told = Follow { call: None, told_by: ToldBy::Queue, ..protocol::fixtures::pull_request_wait("a") };
+    let mut told = Follow { call: None, told_by: ToldBy::Prompt, ..protocol::fixtures::pull_request_wait("a") };
     pull_requests_of_mut(&mut told).watch = None;
 
     keeps_its_form(
@@ -155,7 +152,7 @@ fn how_a_follow_is_told_keeps_its_form() {
             r#""kind":"pull_requests","number":7,"until":"required_checks"}"#,
         ),
     );
-    for (told_by, name) in [(ToldBy::Task, "task"), (ToldBy::Queue, "queue")] {
+    for (told_by, name) in [(ToldBy::Task, "task"), (ToldBy::Prompt, "queue")] {
         keeps_its_form(&told_by, &format!("\"{name}\""));
     }
     let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"done","started_at_ms":1,"told_by":"a_monitor"}"#;

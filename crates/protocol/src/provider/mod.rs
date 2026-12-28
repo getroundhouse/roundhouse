@@ -11,8 +11,8 @@ pub use hello::{
     WorkerFilesystem, WorkerMachines,
 };
 pub use instances::{
-    AllocationId, BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker,
-    List, MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
+    AllocationId, BaseImageMade, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List,
+    MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
 };
 
 mod worker_builds;

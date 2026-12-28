@@ -24,7 +24,8 @@ pub struct Floors {
 }
 
 pub const FLOORS: Floors = Floors {
-    workers: HUB_SPEAKS,
+    // For the first Worker 7 release only. Installed updaters need 6 to select the upgrade that ends old workers.
+    workers: Versions { oldest: 6, ..HUB_SPEAKS },
     release: match FLOOR {
         Some(floor) => Some(floor.release),
         None => None,

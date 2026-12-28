@@ -65,9 +65,9 @@ fn recording_the_port_and_token_needs_an_open_chat_a_current_link_and_time_left(
     let mut ready = store.get_workspace(&workspace).unwrap();
     ready.path = Some(dir.path().display().to_string());
     store.seed_update_workspace(&ready).unwrap();
-    store.set_session_closed(&chat, Some(1)).unwrap();
+    store.closes("s", true);
     assert_eq!(record(deadline, true), None);
-    store.set_session_closed(&chat, None).unwrap();
+    store.closes("s", false);
     assert_eq!(record(deadline, false), None);
     assert_eq!(record(Instant::now(), true), None);
     assert_eq!(store.tools_port(&workspace).unwrap(), None);

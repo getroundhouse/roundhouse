@@ -7,7 +7,7 @@ use protocol_macros::protocol;
 use super::messages::{ClientResponse, HubStatus, Reply, Request};
 use super::{
     Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, drafts, files,
-    github_accounts, github_apps, log, new_workspace, proposals, queue, records, references, sessions, subscriptions,
+    github_accounts, github_apps, log, new_workspace, proposals, records, references, sessions, subscriptions,
     terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
 };
 use crate::attachment::Attachment;
@@ -89,13 +89,6 @@ pub trait Client {
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_another_round(request: proposals::ProposalAnotherRound) -> Proposal;
 
-    #[call(stream = independent, retry = durable(client_msg_id, id))]
-    fn session_prompt(request: agent::SessionPrompt) -> agent::PromptRecorded;
-    #[call(stream = independent, retry = durable(client_msg_id, id))]
-    fn session_send(request: agent::SessionSend) -> agent::PromptSent;
-    #[call(stream = independent, retry = durable(client_msg_id, id))]
-    fn session_submit(request: agent::SessionSubmit) -> agent::PromptSent;
-
     #[call(stream = independent, retry = safe)]
     fn attachment_remove(request: attachments::AttachmentRemove) -> ();
 
@@ -163,19 +156,8 @@ pub trait Client {
     #[call(stream = independent, retry = safe)]
     fn workspace_file_open_at(request: files::WorkspaceFileOpenAt) -> FileOpened;
 
-    #[call(stream = independent, retry = durable(client_msg_id, id))]
-    fn session_queue(request: queue::SessionQueue) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_change_queued(request: queue::SessionChangeQueued) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_unqueue(request: queue::SessionUnqueue) -> Session;
-    #[call(stream = independent, retry = never)]
-    fn session_send_queued(request: queue::SessionSendQueued) -> Session;
-
     #[call(stream = independent, retry = never)]
     fn session_decide(request: agent::SessionDecide) -> ();
-    #[call(stream = independent, retry = never)]
-    fn session_cancel(request: agent::SessionCancel) -> ();
     #[call(stream = independent, retry = durable(client_msg_id, id))]
     fn session_compact(request: agent::SessionCompact) -> ();
     #[call(stream = independent, retry = never)]
@@ -183,8 +165,6 @@ pub trait Client {
     #[call(stream = independent, retry = never)]
     fn session_reload_tool_server(request: agent::SessionReloadToolServer) -> ();
 
-    #[call(stream = independent, retry = durable)]
-    fn session_switch_agent(request: sessions::SessionSwitchAgent) -> Session;
     #[call(stream = independent, retry = never)]
     fn session_retry_fresh(request: sessions::SessionRetryFresh) -> ();
     #[call(stream = independent, retry = durable)]

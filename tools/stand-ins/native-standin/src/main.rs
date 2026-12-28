@@ -2,15 +2,19 @@
 #![expect(clippy::unwrap_used, reason = "a test program whose failure must fail its caller")]
 
 use std::collections::HashMap;
-use std::io::{BufRead as _, Write as _};
+use std::io::{BufRead, Write as _};
 use std::path::Path;
 
 use serde_json::{Value, json};
 
+/// Each comes before the name of a file in the working folder.
+const HOLD_WHILE: &str = "hold-while ";
+const OUTLIVED_WHILE: &str = "outlived-while ";
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--descendant") {
-        hold();
+    if as_a_descendant(&args) {
+        return;
     }
     let file_login = std::env::var("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").as_deref() == Ok("1");
     if args == ["login", "--status"] {
@@ -52,7 +56,8 @@ fn main() {
     let mut calls = prior_calls(root);
     record_line(root, &json!({ "launch_args": args, "file_login": file_login }));
     let rules: Vec<Value> = serde_json::from_slice(&script_bytes).unwrap();
-    for line in std::io::stdin().lock().lines() {
+    let mut input = std::io::stdin().lock();
+    while let Some(line) = BufRead::lines(&mut input).next() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
         record_line(root, &request);
         say(&json!({"method":"test/request","params":request}));
@@ -61,12 +66,22 @@ fn main() {
         *count += 1;
         if let Some(rule) = rules.iter().find(|rule| matches(rule, method, *count, &request["params"])) {
             for action in rule["actions"].as_array().unwrap() {
-                act(action, &request);
+                act(action, &request, &mut input);
             }
         } else {
             default_reply(method, &request);
         }
     }
+}
+
+/// Whether this process is one that the stand-in started, once that has done all it does.
+fn as_a_descendant(args: &[String]) -> bool {
+    if args.iter().any(|arg| arg == "--descendant") {
+        hold();
+    }
+    let Some(name) = args.iter().find_map(|arg| arg.strip_prefix(OUTLIVED_WHILE)) else { return false };
+    hold_while_there(name);
+    true
 }
 
 /// What a test left for a one-off call to print, in the working folder or, for a call made from a folder the test
@@ -175,13 +190,14 @@ fn run_models() -> ! {
     std::process::exit(i32::try_from(spec["exit"].as_i64().unwrap_or(0)).unwrap());
 }
 
+/// In one write, since two that share a folder can record at once.
 fn record_line(root: &Path, value: &Value) {
     let mut file =
         std::fs::OpenOptions::new().create(true).append(true).open(root.join("native-requests.jsonl")).unwrap();
-    writeln!(file, "{value}").unwrap();
+    file.write_all(format!("{value}\n").as_bytes()).unwrap();
 }
 
-fn act(action: &Value, request: &Value) {
+fn act(action: &Value, request: &Value, input: &mut impl BufRead) {
     match action.as_str() {
         Some("descendant") => {
             #[expect(
@@ -196,11 +212,23 @@ fn act(action: &Value, request: &Value) {
             std::fs::write("descendant", child.id().to_string()).unwrap();
         }
         Some("account-ready") => std::fs::write("account-ready", "ready").unwrap(),
+        // Takes only the start of the next message, so a test knows that it's being sent.
+        Some("begin-next") => {
+            assert!(!input.fill_buf().unwrap().is_empty(), "no other message was sent");
+            std::fs::write("next-begun", "").unwrap();
+        }
         Some("close-input") => {
             close_input();
             say(&json!({"method":"test/ready","params":{}}));
             hold();
         }
+        // As a CLI that crashes, whatever it had still to say.
+        Some("exit") => std::process::exit(1),
+        Some("flood") => flood(),
+        // So a test can look at what comes of the actions before this one, then take the file away.
+        Some(action) if action.starts_with(HOLD_WHILE) => hold_while_there(&action[HOLD_WHILE.len()..]),
+        #[cfg(unix)]
+        Some(action) if action.starts_with(OUTLIVED_WHILE) => outlive(action),
         Some(other) => panic!("unknown script action {other}"),
         None => {
             let mut output = action.clone();
@@ -209,6 +237,29 @@ fn act(action: &Value, request: &Value) {
             }
             say(&output);
         }
+    }
+}
+
+/// As a command that left its CLI's process group and holds the CLI's output open, whatever happens to the CLI.
+#[cfg(unix)]
+fn outlive(action: &str) {
+    use std::os::unix::process::CommandExt as _;
+    #[expect(clippy::zombie_processes, reason = "it's there to outlive this process, and ends once its file has gone")]
+    let _outlives = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg(action)
+        .stdin(std::process::Stdio::null())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+}
+
+/// As a CLI that never pauses for breath, in the first turn of a scripted thread.
+fn flood() -> ! {
+    let mut n = 0_u64;
+    loop {
+        let message = json!({"type":"agentMessage","id":format!("flood-{n}"),"text":n.to_string()});
+        say(&json!({"method":"item/completed","params":{"threadId":"thread","turnId":"one","item":message}}));
+        n += 1;
     }
 }
 

@@ -46,36 +46,3 @@ fn every_known_agent_kind_round_trips_by_name_and_on_the_wire() {
     assert_eq!(AgentKind::parse("unknown"), None);
     assert_eq!(AgentKind::parse("future"), None);
 }
-
-#[test]
-fn a_refused_login_can_only_be_renewed_for_a_run_and_tokens_stay_out_of_logs() {
-    use protocol::model::{LoginToken, RunId};
-    use protocol::worker::{Ask as _, AskReply, RenewAgentLogin, RenewedLogin};
-
-    let renew = |can_reuse| {
-        RenewAgentLogin { attempt: None, run: RunId::new(8), previous: LoginToken::new("old-secret"), can_reuse }
-            .into_ask()
-    };
-    let ask = renew(false);
-    super::keeps_its_form(&ask, r#"{"method":"renew_agent_login","run":8,"refused":"old-secret"}"#);
-    super::keeps_its_form(
-        &renew(true),
-        r#"{"method":"renew_agent_login","run":8,"refused":"old-secret","can_reuse":true}"#,
-    );
-    let reply = AskReply::AgentLogin(RenewedLogin { token: LoginToken::new("new-secret"), supply: None });
-    super::keeps_its_form(&reply, r#"{"result":"agent_login","token":"new-secret"}"#);
-    let reply = AskReply::AgentLogin(RenewedLogin { token: LoginToken::new("new-secret"), supply: Some(703) });
-    super::keeps_its_form(&reply, r#"{"result":"agent_login","token":"new-secret","supply":703}"#);
-    assert!(!format!("{ask:?} {reply:?}").contains("secret"));
-}
-
-#[test]
-fn a_worker_can_ask_for_recent_history_for_a_run_whose_conversation_is_missing() {
-    use protocol::capability::conversation::HistoryItem;
-    use protocol::worker::{Ask as _, AskReply, RecentHistory, RecoverHistory};
-    let ask = RecoverHistory { run: protocol::model::RunId::new(7) }.into_ask();
-    super::keeps_its_form(&ask, r#"{"method":"recover_history","run":7}"#);
-    let items = vec![HistoryItem::User { text: "check".into() }];
-    let reply = AskReply::RecentHistory(RecentHistory { items });
-    super::keeps_its_form(&reply, r#"{"result":"recent_history","items":[{"kind":"user","text":"check"}]}"#);
-}

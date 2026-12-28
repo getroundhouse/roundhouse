@@ -1,22 +1,18 @@
 #![cfg(test)]
-use protocol::capability::Control;
-use protocol::capability::prompts::Extras;
-use protocol::model::Seq;
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
 
 use super::harness::Harness;
-use crate::AgentProcess;
+use crate::{AgentProcess, Handoff};
 
 #[tokio::test]
 async fn a_prompts_hidden_context_starts_its_turn_before_how_to_talk() {
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}]));
     let agent = h.started().await;
     let sender = PromptFrom::Session { session: "s-split".into() }.hidden_context().unwrap();
-    let (prompt, extras) =
-        (Prompt::new("Move the JSON parser"), Extras { context: Some(sender.clone()), ..Extras::default() });
+    let prompt = Prompt::new("Move the JSON parser").said_out_loud();
 
-    agent.control(&Control::Prompt { seq: Seq::FIRST, prompt: prompt.said_out_loud(), extras }).await.unwrap();
+    agent.hand_off(&Handoff { id: "a".into(), prompt, context: Some(sender.clone()) }).await.unwrap();
 
     let start = h.request("turn/start").await;
     let told: Vec<&str> =
@@ -31,15 +27,17 @@ async fn a_prompts_hidden_context_starts_its_turn_before_how_to_talk() {
 async fn codex_gets_short_files_with_the_prompt_and_a_steer_but_the_log_keeps_no_copy_of_their_text() {
     use protocol::attachment::MediaType;
     use protocol::event::EventBody;
+    use protocol::model::Seq;
 
     use crate::AgentOutput;
     use crate::testing::{Asking, attachment_file};
 
     let taken = json!({"method":"item/completed","params":{"item":{"type":"userMessage",
         "content":[{"type":"text","text":"error at line 42"}]}}});
+    let said = json!({"method":"test/said","params":{}});
     let mut h = Harness::new(&json!([
-        {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}},taken]},
-        {"on":"turn/steer","actions":[{"result":{"turnId":"turn"}},taken]}
+        {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}},taken,said]},
+        {"on":"turn/steer","actions":[{"result":{"turnId":"turn"}},taken,said]}
     ]));
     let agent = h.started().await;
     let note = attachment_file(&h.room, "build.log", MediaType::Text, b"error at line 42");
@@ -62,9 +60,9 @@ async fn codex_gets_short_files_with_the_prompt_and_a_steer_but_the_log_keeps_no
         }
         assert_eq!(request["params"]["input"], json!(expected), "{method}");
         loop {
-            if let AgentOutput::Event { body: EventBody::PromptTaken { prompt }, raw, .. } = h.next().await {
-                assert_eq!(prompt, seq);
-                assert!(!raw.as_deref().is_some_and(|line| line.contains("error at line 42")));
+            let AgentOutput::Event { body, raw, .. } = h.next().await else { continue };
+            assert!(!raw.is_some_and(|line| line.contains("error at line 42")), "{body:?}");
+            if matches!(body, EventBody::AgentOther { kind, .. } if kind == "test/said") {
                 break;
             }
         }

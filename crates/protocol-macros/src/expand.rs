@@ -6,52 +6,27 @@ use crate::declare::{Method, Protocol, Retry};
 
 struct Names {
     wire: Ident,
-    incoming: Ident,
-    respond: Ident,
     tagged: Ident,
-    request: Ident,
-    convert: Ident,
-    reply: Ident,
 }
 
 impl Names {
-    fn for_protocol(name: &Ident, asks: bool) -> Self {
-        if asks {
-            Self {
-                wire: format_ident!("{name}Ask"),
-                incoming: format_ident!("IncomingAsk"),
-                respond: format_ident!("AnswerWith"),
-                tagged: format_ident!("AskReply"),
-                request: format_ident!("Ask"),
-                convert: format_ident!("into_ask"),
-                reply: format_ident!("Answer"),
-            }
-        } else {
-            Self {
-                wire: format_ident!("{name}Request"),
-                incoming: format_ident!("Incoming"),
-                respond: format_ident!("Respond"),
-                tagged: format_ident!("{name}Response"),
-                request: format_ident!("Request"),
-                convert: format_ident!("into_request"),
-                reply: format_ident!("Reply"),
-            }
-        }
+    fn for_protocol(name: &Ident) -> Self {
+        Self { wire: format_ident!("{name}Request"), tagged: format_ident!("{name}Response") }
     }
 
     fn responder(&self, vis: &Visibility) -> TokenStream {
-        let Self { respond, tagged, reply, .. } = self;
+        let Self { tagged, .. } = self;
         quote! {
-            #vis trait #respond: Sized {
-                fn respond<R: #reply>(value: R) -> Self;
+            #vis trait Respond: Sized {
+                fn respond<R: Reply>(value: R) -> Self;
             }
-            impl #respond for #tagged {
-                fn respond<R: #reply>(value: R) -> Self {
+            impl Respond for #tagged {
+                fn respond<R: Reply>(value: R) -> Self {
                     value.tagged()
                 }
             }
-            impl #respond for crate::rpc::StreamReply {
-                fn respond<R: #reply>(value: R) -> Self {
+            impl Respond for crate::rpc::StreamReply {
+                fn respond<R: Reply>(value: R) -> Self {
                     Self::response(value)
                 }
             }
@@ -59,7 +34,7 @@ impl Names {
     }
 
     fn caller(&self, method: &Method) -> TokenStream {
-        let Self { request, convert, reply, wire, .. } = self;
+        let Self { wire, .. } = self;
         let Method { variant, input, reply: output, .. } = method;
         let request_body = if method.unit {
             // A request that has acquired fields must never silently discard them.
@@ -75,9 +50,9 @@ impl Names {
             }
         });
         quote! {
-            impl #request for #input {
-                type #reply = #output;
-                fn #convert(self) -> #wire {
+            impl Request for #input {
+                type Reply = #output;
+                fn into_request(self) -> #wire {
                     #request_body
                 }
             }
@@ -99,12 +74,11 @@ fn retry_arm(method: &Method) -> TokenStream {
                 Self::#variant(request) => crate::rpc::Retry::keyed(#tag, &request.#field, #scope),
             }
         }
-        Retry::ByRequest => quote!(Self::#variant(request) => request.retry(#tag),),
     }
 }
 
 fn retry_methods(names: &Names, methods: &[Method]) -> TokenStream {
-    let Names { respond, tagged, reply: reply_trait, .. } = names;
+    let Names { tagged, .. } = names;
     let retries = methods.iter().map(retry_arm);
     let policy = quote! {
         pub fn retry(&self) -> crate::rpc::Retry<'_> {
@@ -122,9 +96,9 @@ fn retry_methods(names: &Names, methods: &[Method]) -> TokenStream {
                 Self::#variant(request) => crate::rpc::OperationId::prepare(&mut request.#field, fresh),
             });
         }
-        if matches!(retry, Retry::Durable | Retry::Keyed { .. } | Retry::ByRequest) {
+        if matches!(retry, Retry::Durable | Retry::Keyed { .. }) {
             repliers.extend(quote! {
-                Self::#variant(_) => |response| <#reply as #reply_trait>::read(response).ok().map(T::respond),
+                Self::#variant(_) => |response| <#reply as Reply>::read(response).ok().map(T::respond),
             });
         }
     }
@@ -142,7 +116,7 @@ fn retry_methods(names: &Names, methods: &[Method]) -> TokenStream {
     let replier = (!repliers.is_empty()).then(|| {
         quote! {
             /// Two attempts can arrive on different streams. Give each its own encoding of the typed reply.
-            pub fn replier<T: #respond>(&self) -> fn(#tagged) -> Option<T> {
+            pub fn replier<T: Respond>(&self) -> fn(#tagged) -> Option<T> {
                 match self {
                     #repliers
                     _ => |_| None,
@@ -164,7 +138,7 @@ fn operation_methods(methods: &[Method]) -> TokenStream {
             Retry::Keyed { durable: true, field, .. } => durable.extend(quote! {
                 Self::#variant(request) => crate::rpc::OperationId::key(&request.#field).map(|_| #tag),
             }),
-            Retry::Safe | Retry::Never | Retry::Keyed { durable: false, .. } | Retry::ByRequest => {}
+            Retry::Safe | Retry::Never | Retry::Keyed { durable: false, .. } => {}
         }
     }
     if durable.is_empty() {
@@ -192,9 +166,9 @@ fn operation_methods(methods: &[Method]) -> TokenStream {
 }
 
 pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
-    let Protocol { name, visibility: vis, docs, asks, methods } = protocol;
-    let names = Names::for_protocol(&name, asks);
-    let Names { wire, incoming, respond, .. } = &names;
+    let Protocol { name, visibility: vis, docs, methods } = protocol;
+    let names = Names::for_protocol(&name);
+    let Names { wire, .. } = &names;
     let responder = names.responder(&vis);
     let retry = retry_methods(&names, &methods);
     let callers = methods.iter().map(|method| names.caller(method));
@@ -207,7 +181,6 @@ pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
         let tag = name.to_string();
         // Remove `unit` when the last JSON reader goes. These dates assume the next breaks replace JSON.
         // Goes at client protocol 8 for clients on 6.
-        // Goes at worker protocol 8 for workers on 6.
         // Goes at provider protocol 3 for providers on 1.
         // A unit variant accepts fields a newer build added. A variant wrapping a unit struct
         // rejects them, even though callers use the same named Rust request either way.
@@ -219,7 +192,7 @@ pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
         variants.extend(quote!(#(#docs)* #[serde(rename = #tag)] #variant #payload,));
         handlers.extend(quote!(#variant(#argument fn(#reply) -> T),));
         routes.extend(quote!(Self::#variant #ignored => crate::rpc::Route::#route,));
-        dispatch.extend(quote!(Self::#variant #binding => #incoming::#variant(#value T::respond),));
+        dispatch.extend(quote!(Self::#variant #binding => Incoming::#variant(#value T::respond),));
     }
     quote! {
         #(#docs)*
@@ -230,7 +203,7 @@ pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
             #[serde(other)]
             Unknown,
         }
-        #vis enum #incoming<T> {
+        #vis enum Incoming<T> {
             #handlers
             Unknown,
         }
@@ -243,10 +216,10 @@ pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
                 }
             }
             #retry
-            pub fn dispatch<T: #respond>(self) -> #incoming<T> {
+            pub fn dispatch<T: Respond>(self) -> Incoming<T> {
                 match self {
                     #dispatch
-                    Self::Unknown => #incoming::Unknown,
+                    Self::Unknown => Incoming::Unknown,
                 }
             }
         }

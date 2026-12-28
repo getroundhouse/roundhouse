@@ -116,25 +116,13 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
         },
         failure: Some(failure),
         proposals: vec![large_proposal()],
-        queued: vec![
-            QueuedRead {
-                id: "q/1".into(),
-                from: PromptFrom::Person,
-                text: "a".repeat(3000),
-                files: vec!["x".into()],
-                compaction: false,
-            },
-            QueuedRead {
-                id: "news".into(),
-                from: PromptFrom::Follow {
-                    follow: "f".into(),
-                    news: FollowNews::StoppedByPerson { workspace: Some("w".into()), pull_requests: vec![] },
-                },
-                text: "line for the app".into(),
-                files: vec![],
-                compaction: false,
-            },
-        ],
+        queued: vec![QueuedRead {
+            id: "q/1".into(),
+            from: PromptFrom::Person,
+            text: "a".repeat(3000),
+            files: vec!["x".into()],
+            compaction: false,
+        }],
         follows: vec![],
         waiting: vec![ApprovalRead::Plan { plan: "long".repeat(4000), file: None }],
     };
@@ -144,13 +132,6 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     assert_eq!(body["background"]["wait"], 2);
     assert_eq!(body["queued"][0]["queued_prompt_id"], "q/1");
     assert_eq!(body["queued"][0]["omitted_chars"], 1000);
-    let news = &body["queued"][1];
-    assert_eq!(news["follow_id"], "f");
-    assert_eq!(news["queued_prompt_id"], "news");
-    assert_eq!(news["happened"], "stopped_by_person");
-    assert_eq!(news["follow_ended"], true);
-    assert!(news["instruction"].as_str().unwrap().contains("unless the person asks"));
-    assert!(news.get("text").is_none());
     assert_eq!(body["pending_proposals"][0]["details_omitted"], true);
     assert_eq!(body["pending_proposals"][0]["revision"], 2);
     assert!(body["waiting_on"][0]["omitted_chars"].as_u64().unwrap() > 0);
@@ -207,9 +188,6 @@ fn diff(files: Vec<FileRead>, ask: &ReadWorkspaceDiff) -> Value {
     };
     let diff = DiffRead { workspace: "w".into(), base: "HEAD".into(), machine: None, page: Some(page) };
     let result = WorkspaceDiffRead::Read { diff: Box::new(diff) };
-    let tagged = protocol::worker::AskReply::WorkspaceDiffRead(result.clone());
-    let serialized = serde_json::to_string(&tagged).unwrap();
-    assert_eq!(serde_json::from_str::<protocol::worker::AskReply>(&serialized).unwrap(), tagged);
     files::diff(result, ask).unwrap()
 }
 

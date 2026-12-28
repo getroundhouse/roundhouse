@@ -72,7 +72,7 @@ fn deadlines_end_only_due_follows_and_leave_their_records() {
     let ended = store.expire_remote_follows(10).unwrap();
 
     assert_eq!(ended.changed.len(), 1);
-    assert!(ended.chats.is_empty(), "one told by its task tells nothing through the queue");
+    assert!(ended.chats.is_empty(), "the wait tool reports the timeout itself");
     assert_eq!(ended.changed[0].ended.unwrap().how, FollowEnd::TimedOut);
     // The hub keeps what it last read in the record once it has ended.
     assert_eq!(
@@ -85,47 +85,21 @@ fn deadlines_end_only_due_follows_and_leave_their_records() {
 
 /// Its end and the news of it are kept in one commit, and only by what ended it, so neither is told twice.
 #[test]
-fn a_follow_told_through_the_queue_tells_its_deadline_once_with_its_end() {
+fn a_follow_reports_its_timeout_once_in_the_commit_that_ends_it() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") };
+    let mut follow = Follow { told_by: ToldBy::Prompt, ..pull_request_wait("a") };
     pull_requests_of_mut(&mut follow).watch.as_mut().unwrap().deadline_at_ms = Some(10);
     store.start_follow(&follow).unwrap();
 
     let ended = store.expire_remote_follows(10).unwrap();
     let again = store.expire_remote_follows(11).unwrap();
 
-    let [chat] = &ended.chats[..] else { panic!("one chat told: {}", ended.chats.len()) };
-    let ids: Vec<_> = chat.queued.iter().map(|queued| queued.client_msg_id.as_str()).collect();
-    assert_eq!(ids, ["follow:a:1"]);
-    let PromptFrom::Follow { news, .. } = &chat.queued[0].from else { panic!("news of a follow") };
+    assert_eq!(ended.chats, ["s".into()].into());
+    let [told] = store.news_in("s").try_into().unwrap();
+    assert_eq!(told.id.as_str(), "follow:a:1");
+    let PromptFrom::Follow { news, .. } = &told.from else { panic!("news of a follow") };
     assert_eq!(news, &FollowNews::TimedOut { pull_requests: vec![PullRequestNumber::try_from(7).unwrap()] });
     assert_eq!(store.follow(&"a".into()).unwrap().ended.unwrap().how, FollowEnd::TimedOut);
     assert!(again.changed.is_empty() && again.chats.is_empty(), "told once");
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.queued.len(), 1);
-}
-
-#[test]
-fn concurrent_retries_insert_one_follow_and_reuse_it_after_it_ends() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let barrier = std::sync::Barrier::new(2);
-    let follows = std::thread::scope(|scope| {
-        let start = |id| {
-            let mut follow = pull_request_wait(id);
-            follow.call = Some("same".into());
-            barrier.wait();
-            store.start_follow(&follow).unwrap()
-        };
-        let a = scope.spawn(move || start("a"));
-        let b = scope.spawn(move || start("b"));
-        [a.join().unwrap(), b.join().unwrap()]
-    });
-
-    assert_eq!(follows[0], follows[1]);
-    assert_eq!(store.remote_follows().unwrap().len(), 1);
-    store.end_follow(&follows[0].id, FollowEnded { at_ms: 2, how: FollowEnd::Cancelled }).unwrap();
-    let retry = store.start_follow(&follows[1]).unwrap();
-    assert_eq!(retry.ended.unwrap().how, FollowEnd::Cancelled);
-    assert!(store.remote_follows().unwrap().is_empty());
 }

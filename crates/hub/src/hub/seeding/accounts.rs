@@ -80,10 +80,6 @@ impl Hub {
         *self.preflight_stand_in.lock() = hook;
     }
 
-    pub async fn reconcile_catalogs(self: &std::sync::Arc<Self>) {
-        self.reconcile_model_catalogs().await;
-    }
-
     pub fn start_catalog_watcher(self: &std::sync::Arc<Self>) -> tokio::task::JoinHandle<()> {
         tokio::spawn(std::sync::Arc::clone(self).watch_model_catalogs())
     }

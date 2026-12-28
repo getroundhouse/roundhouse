@@ -5,6 +5,6 @@ mod handles;
 mod proxy;
 mod rules;
 
-pub use handles::{Asked, Following, HangsUp, HeldList};
+pub use handles::{Asked, Following, HangsUp, HeldList, SUBMIT};
 pub(crate) use proxy::{CLIENT_KEY, CLIENT_NAME, serve};
 pub use rules::{WireAction, WireRule, WireRules};

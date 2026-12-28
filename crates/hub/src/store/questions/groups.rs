@@ -1,17 +1,21 @@
 use protocol::capability::asking::QuestionAnswer;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{
-    ApprovalId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, QueueIntent, QueuedPrompt, Rev,
-    SentQuestionReply, Seq, SessionId, SettledAt, Settlement,
+    ApprovalId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, Rev, RunId, SentQuestionReply, Seq,
+    SessionId, SettledAt, Settlement,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::super::queue::{check_prompt_target, queue_on, read_queue};
+use super::super::events::insert_scheduled;
+use super::super::follows::asked_on;
+use super::super::queue::check_prompt_target;
+use super::super::scheduling::{Commit, Schedule, submit_in};
 use super::super::{
-    Columns, OneValue, Queuing, Saved, Store, StoreError, columns, current_rev, json_at, lock, place_of,
-    required_json_at, rev_of, seq_column, seq_of, text_at,
+    Columns, OneValue, Saved, Store, StoreError, columns, current_rev, json_at, lock, place_of, required_json_at,
+    rev_of, seq_column, seq_of, text_at,
 };
+use crate::scheduling::{Ended, SavedSession, Submission, Timing};
 
 columns! {
     struct Pending { question_id, asked, place, questions, draft, rev }
@@ -139,11 +143,13 @@ pub(in super::super) fn show_replies(
 
 fn accepting(tx: &Connection, id: &SessionId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
     check_prompt_target(tx, id)?;
-    let open = group(tx, id, question)?;
-    if open.queued_reply(&read_queue(tx, id)?).is_some() {
+    let answered = "SELECT EXISTS (SELECT 1 FROM chat_questions q
+        JOIN events e ON e.session_id = q.session_id AND e.seq = q.replied
+        WHERE q.session_id = ? AND q.question_id = ? AND NOT q.dropped AND e.kind = 'user_prompt')";
+    if tx.prepare_cached(answered)?.query_row([id.as_str(), question.as_str()], OneValue::read)? {
         return Err(StoreError::QuestionAnswered);
     }
-    Ok(open)
+    group(tx, id, question)
 }
 
 impl Store {
@@ -181,39 +187,81 @@ impl Store {
         Ok(changed)
     }
 
+    /// Sends the answer to the agent, which closes the question, in one commit.
     pub(crate) fn reply_to_question(
         &self,
-        id: &SessionId,
+        chat: &mut Schedule,
         question: &ApprovalId,
         reply: QuestionReply,
         message: ClientMessageId,
         told: impl FnOnce(&OpenQuestion, &QuestionReply) -> String,
-    ) -> Result<(OpenQuestion, Option<Queuing>), StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        let open = accepting(&tx, id, question)?;
-        ChatQuestion::check_answers(&open.questions, &reply.answers)?;
-        let prompt = QueuedPrompt {
-            intent: Some(QueueIntent::HUB),
-            client_msg_id: message,
-            prompt: Prompt::new(told(&open, &reply)),
-            from: PromptFrom::QuestionReply {
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, id, now, saved| {
+            let open = accepting(tx, id, question)?;
+            ChatQuestion::check_answers(&open.questions, &reply.answers)?;
+            let prompt = Prompt::new(told(&open, &reply));
+            let from = PromptFrom::QuestionReply {
                 question_id: question.clone(),
                 asked: open.seq,
                 asked_at: open.place,
                 reply: Box::new(reply),
-            },
-            compaction: None,
-        };
-        let now = self.clock.now_ms();
-        let queued = queue_on(&tx, id, &prompt, now)?;
-        tx.execute(
-            "UPDATE chat_questions SET replied = NULL, dropped = 0, draft = NULL, draft_typed_at_ms = ?
-             WHERE session_id = ? AND question_id = ?",
-            params![now, id.as_str(), question.as_str()],
-        )?;
-        let changed = group(&tx, id, question)?;
-        self.commit_rpc(tx, || Saved::Question(question.clone()))?;
-        Ok((changed, queued.queuing()))
+            };
+            submit_in(tx, id, now, saved, &Submission::new(message, prompt, from, Timing::Now))?;
+            tx.receipt(Saved::Question(question.clone()));
+            Ok(())
+        })
     }
+
+    /// Asks the person `questions`, as the agent of `run` does.
+    pub(crate) fn ask_question(
+        &self,
+        chat: &mut Schedule,
+        run: RunId,
+        question_id: ApprovalId,
+        questions: Vec<ChatQuestion>,
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, id, now, saved| {
+            let body = EventBody::QuestionAsked { question_id, questions, reply: None, withdrawn: None };
+            log_from(tx, id, now, saved, run, &body)?;
+            tx.told(asked_on(tx, id, now, &body)?);
+            if let EventBody::QuestionAsked { question_id, .. } = body {
+                tx.receipt(Saved::Question(question_id));
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn withdraw_question(
+        &self,
+        chat: &mut Schedule,
+        run: RunId,
+        question_id: ApprovalId,
+        why: String,
+    ) -> Result<(), StoreError> {
+        chat.change(self, |tx, id, now, saved| {
+            let asked = accepting(tx, id, &question_id)?.seq;
+            tx.receipt(Saved::Question(question_id.clone()));
+            log_from(tx, id, now, saved, run, &EventBody::QuestionWithdrawn { question_id, asked, why })
+        })
+    }
+}
+
+/// Only the chat's own agent asks, while it's running and hears the answer as a prompt.
+fn log_from(
+    tx: &Commit<'_>,
+    id: &SessionId,
+    now: i64,
+    saved: &SavedSession,
+    run: RunId,
+    body: &EventBody,
+) -> Result<(), StoreError> {
+    let current = saved.execution.as_ref().and_then(|execution| execution.run.as_ref());
+    let asks = current.filter(|current| current.id == run && saved.ended != Some(Ended::Run)).is_some_and(|current| {
+        current.capabilities.as_ref().is_some_and(|capabilities| capabilities.asking.chat_questions.is_some())
+    });
+    if !asks {
+        return Err(StoreError::NotAsking);
+    }
+    insert_scheduled(tx, id, now, Some(run), body, None)?;
+    Ok(())
 }

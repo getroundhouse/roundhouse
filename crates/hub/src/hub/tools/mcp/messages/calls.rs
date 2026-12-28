@@ -127,17 +127,11 @@ async fn apply(
     operation: Operation,
 ) -> Result<(), ApiError> {
     let hub = caller.hub;
+    let (chat, by) = (chat.clone(), PromptFrom::Session { session: caller.session.id.clone() });
     match change {
-        Change::Edit { text, .. } => {
-            let editor = PromptFrom::Session { session: caller.session.id.clone() };
-            operation.run(hub.live_session(chat).await?.change_queued(client_msg_id, text, editor)).await?;
-        }
-        Change::Remove { .. } => {
-            operation.run(hub.live_session(chat).await?.unqueue(client_msg_id, true)).await?;
-        }
-        Change::SendNow { .. } => {
-            operation.run(hub.live_session(chat).await?.send_queued_now(client_msg_id, true)).await?;
-        }
+        Change::Edit { text, .. } => operation.run(hub.edit_queued(chat, client_msg_id, text, by)).await?,
+        Change::Remove { .. } => operation.run(hub.withdraw_queued(chat, client_msg_id, by)).await?,
+        Change::SendNow { .. } => operation.run(hub.send_queued_now(chat, client_msg_id)).await?,
     }
     Ok(())
 }

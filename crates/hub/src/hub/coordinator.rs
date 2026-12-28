@@ -14,14 +14,12 @@ use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
 use protocol::model::{
-    AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace, WorkspaceId,
+    AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, Workspace, WorkspaceId,
 };
 use providers::Provider;
-use sessions::Sessions;
-use setup::SetupGate;
+use sessions::SessionOwners;
 use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
-use tracing::warn;
 
 use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
@@ -31,7 +29,7 @@ use super::parts::HubParts;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
-use super::{HubDirs, awake, changes_watch, feed, github_observed, github_reads, pull_requests, sessions, setup};
+use super::{HubDirs, awake, feed, github_observed, github_reads, pull_requests, sessions};
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
@@ -46,13 +44,11 @@ use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
 use crate::remote::machine::{MachineName, PermissionCheck};
 use crate::remote::{AuthorizedClients, PairingHost, ThisMachine};
-use crate::session::{Item, LiveSession, Starting};
 use crate::ssh::{Ssh, SshProgram};
 use crate::store::{MadeByRequest, Store};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
 use crate::versions;
-use crate::worker_link::WorkerLink;
 
 pub struct Hub {
     pub(super) build: Build,
@@ -79,7 +75,9 @@ pub struct Hub {
     pub(super) permission_check: Option<PermissionCheck>,
     pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
     pub(super) chat_writes: crate::retries::Attempts<crate::store::operations::Saved>,
-    pub(super) worker_attempts: crate::retries::Attempts<protocol::worker::AskReply>,
+    pub(super) proposal_writes: crate::retries::Attempts<protocol::worker::ProposalRecord>,
+    pub(super) follow_writes: crate::retries::Attempts<protocol::worker::FollowAnswer>,
+    pub(super) project_writes: crate::retries::Attempts<()>,
     pub(super) additions: super::project_add::Additions,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
@@ -87,26 +85,18 @@ pub struct Hub {
     pub(super) provider_changes: watch::Sender<()>,
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentOffer>,
-    pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
-    pub(super) worker_v7: super::worker_v7::Links,
+    pub(super) worker_v7: super::worker_links_v7::Links,
     pub(crate) disconnected: super::Disconnected,
     /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
-    /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`]
+    /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker on the current link
     /// can be on the instance, so a start or stop dropped partway leaves the next start to clear it.
     pub(super) worker_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<bool>>>>,
     pub(super) base_image_gates: super::base_images::Gates,
     pub(super) base_image_ages: super::base_images::Ages,
-    /// Held to read while one of a workspace's other worktrees is made, and to write while one is removed, their
-    /// records are settled or the workspace is archived, so nothing is removed or forgotten as it's made, which would
-    /// leave it there unrecorded.
-    pub(super) child_gates: Mutex<HashMap<WorkspaceId, Arc<tokio::sync::RwLock<()>>>>,
-    pub(super) ensuring_session: AsyncMutex<()>,
     /// The agent whose chat each workspace being made is for, so a first chat asked for meanwhile, such as by a client
     /// showing the workspace once it's ready, is the one chosen.
     pub(super) first_chats: Mutex<HashMap<WorkspaceId, AgentKind>>,
-    pub(super) sessions: Mutex<Sessions>,
-    /// Workspaces whose setup is running. Removed as it finishes, which also wakes anyone waiting.
-    pub(super) setup_gates: Mutex<HashMap<WorkspaceId, SetupGate>>,
+    pub(super) sessions: SessionOwners,
     pub(super) terminals: Terminals,
     pub(super) model_lists: ModelLists,
     #[cfg(any(test, feature = "testing"))]
@@ -117,7 +107,6 @@ pub struct Hub {
     pub(super) github_cache: Arc<GithubCache>,
     pub(super) observations: Arc<Observations>,
     pub(super) line_reads: Jobs<WorkspaceId>,
-    pub(super) changes_watches: changes_watch::Watches,
     pub(super) followers: Followers,
     pub(super) github_reads_ended: github_observed::ReadsEnded,
     pub(super) github_forgotten: github_reads::Forgotten,
@@ -126,7 +115,6 @@ pub struct Hub {
     /// Set as the hub stops, so no check, and no renewal, starts after.
     pub(super) github_checks_stopped: watch::Sender<bool>,
     pub(super) awake: Arc<Awake>,
-    pub(super) allows_asked_in_full_access: AtomicBool,
     /// As the settings say, which a chat's worker asks before each use of an app.
     pub(super) computer_on: AtomicBool,
     pub(super) computers: super::computers::Computers,
@@ -145,7 +133,6 @@ pub struct Hub {
     pub(crate) palette_scan: Arc<AsyncMutex<()>>,
     pub(crate) client_commands: rrpc_runtime::ServerDrain,
     pub(super) shutting_down: AtomicBool,
-    pub(super) prompts_closed: tokio::sync::RwLock<bool>,
     /// Asked to restart, which leaves its workers running for the next hub, rather than to stop.
     pub(super) restarting: AtomicBool,
     /// Asked to stop, which stops its workers and their agents, even once it was asked to restart.
@@ -300,64 +287,28 @@ impl Hub {
         self.blocking(move |store| store.get_workspace(&id)).await
     }
 
-    pub(crate) async fn route(self: &Arc<Self>, session_id: &SessionId, item: Item) {
-        match self.live_session(session_id).await {
-            Ok(session) => session.send_item(item).await,
-            Err(e) => {
-                warn!(
-                    name: "session.unknown_output",
-                    %session_id,
-                    error = %e,
-                    "Dropping output for an unknown session"
-                );
-            }
-        }
-    }
-
-    pub(crate) async fn live_session(self: &Arc<Self>, id: &SessionId) -> Result<Arc<LiveSession>, ApiError> {
-        if let Some(session) = self.sessions.lock().live.get(id) {
-            return Ok(session.clone());
-        }
-        let owned = id.clone();
-        let starting = self.blocking(move |store| Starting::read(store, &owned)).await?;
-        self.sessions.lock().keep(id, || LiveSession::start(self, starting, None))
-    }
-
     pub(crate) fn status(&self) -> HubStatus {
-        let running_sessions = self.sessions.lock().live.values().filter(|session| session.counts_as_running()).count();
-        let (workers, oldest_running_worker_protocol) = self.workers_running();
+        let running_sessions = self.sessions.count_chats(crate::scheduling::SessionView::counts_as_running);
         HubStatus {
             pid: std::process::id(),
             hub_version: self.build.version().to_string(),
             protocol_version: versions::CLIENTS.newest,
             started_at_ms: self.started_at_ms,
-            workers,
+            workers: u32::try_from(self.running_workers().len()).unwrap_or(u32::MAX),
             running_sessions: u32::try_from(running_sessions).unwrap_or(u32::MAX),
             clients: self.clients.load(Ordering::Relaxed),
             on_demand: self.start == HubStart::OnDemand,
             started_by: Some(self.start),
             build_number: self.build.number(),
-            running_setups: u32::try_from(self.setup_gates.lock().len()).unwrap_or(u32::MAX),
+            running_setups: u32::try_from(self.sessions.running_setups()).unwrap_or(u32::MAX),
             requests: self.requests.load(Ordering::Relaxed),
             keeping_awake: self.awake.holding(),
             // Every worker dials its hub, and a restart leaves them running.
             keeps_workers: true,
             oldest_protocol_version: Some(versions::CLIENTS.oldest),
-            oldest_running_worker_protocol: Some(oldest_running_worker_protocol),
+            oldest_running_worker_protocol: Some(versions::WORKERS.newest),
             open_terminals: u32::try_from(self.terminals.count()).unwrap_or(u32::MAX),
         }
-    }
-
-    /// A worker joins them once its hello has chosen its version, and a closed one is still among them until whatever
-    /// ends it has given back its instance.
-    pub(super) fn workers_running(&self) -> (u32, u32) {
-        let workers = self.workers.lock();
-        let oldest = workers
-            .values()
-            .filter(|link| link.is_open())
-            .filter_map(|link| link.version())
-            .fold(versions::WORKERS.newest, u32::min);
-        (u32::try_from(workers.len()).unwrap_or(u32::MAX), oldest)
     }
 
     pub(crate) fn work_changed(&self) {

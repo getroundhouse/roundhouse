@@ -9,7 +9,7 @@ use tracing::warn;
 
 use super::{Hub, new_id};
 use crate::error::provider_failed;
-use crate::worker_link::{Opening, STOP_GRACE, Serves, WorkerLink};
+use crate::worker_link::{Serves, WorkerLink};
 
 impl Hub {
     /// The instance stays in Creating so a restart cleans it up even if the hub stops in the middle of a clone.
@@ -23,11 +23,11 @@ impl Hub {
         let id = InstanceId::from(new_id());
         let instance = id.clone();
         self.blocking(move |store| store.instance_creating(&instance, &name)).await?;
-        let link = self.open_project_worker(&id, Arc::clone(&provider)).await;
+        let link = self.open_project_worker(&id, provider.as_ref()).await;
         let result = match link {
             Ok(link) => {
                 let result = run(Arc::clone(&link)).await;
-                link.stop(STOP_GRACE).await;
+                self.stop_worker_on(&link, provider.as_ref()).await;
                 result
             }
             Err(e) => Err(e),
@@ -46,11 +46,9 @@ impl Hub {
     async fn open_project_worker(
         self: &Arc<Self>,
         id: &InstanceId,
-        provider: Arc<dyn Provider>,
+        provider: &dyn Provider,
     ) -> Result<Arc<WorkerLink>, ApiError> {
         provider.create(id, None, None).await.map_err(|e| provider_failed(&e))?;
-        let log = self.worker_log(id);
-        WorkerLink::open(Arc::clone(self), provider, Serves::ProjectGit, id.clone(), log.as_deref(), Opening::Started)
-            .await
+        self.open_worker_on(id, provider, Serves::ProjectGit).await
     }
 }

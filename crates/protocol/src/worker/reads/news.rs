@@ -5,8 +5,6 @@ use crate::link::Link;
 use crate::model::{ChatNews, FollowNews, SetupStatus, StoppedBy};
 use crate::prompt::PromptFrom;
 
-pub const STOPPED_BY_PERSON: &str = "Don't start another follow unless the person asks.";
-
 /// Keep the recorded text as a fallback for news from a newer build.
 pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     let PromptFrom::Follow { follow, news } = from else { return None };
@@ -26,9 +24,6 @@ pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     }
     if let FollowNews::PromptTaken { setup: status, .. } = news {
         item["setup"] = setup(*status);
-    }
-    if let FollowNews::StoppedByPerson { .. } = news {
-        item["instruction"] = json!(STOPPED_BY_PERSON);
     }
     Some(item)
 }
@@ -74,8 +69,8 @@ fn chat_notice(session: &crate::model::SessionId, event: &ChatNews) -> Value {
                 StoppedBy::Unknown => json!("unknown"),
             }
         }
-        ChatNews::StoppedByPerson => item["instruction"] = json!(STOPPED_BY_PERSON),
-        ChatNews::ChatClosed
+        ChatNews::StoppedByPerson
+        | ChatNews::ChatClosed
         | ChatNews::WorkspaceArchived
         | ChatNews::TurnEnded { .. }
         | ChatNews::Asked { .. }

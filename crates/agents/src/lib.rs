@@ -18,7 +18,11 @@ pub mod conformance;
 mod context_dir;
 mod credentials;
 mod error;
+mod execution;
 mod file_change;
+mod handoff;
+#[cfg(unix)]
+mod held_output;
 mod interface;
 mod jsonrpc;
 mod limits;
@@ -37,16 +41,18 @@ pub mod testing;
 mod title;
 mod told;
 mod tool_servers;
+mod unattended;
 
 pub use context_dir::ContextFolder;
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};
+pub use handoff::{Activity, AgentForeground, ExecutionReport, Handoff, HandoffOutcome, NotHandedOff, TurnId};
 pub use interface::{AgentProcess, CliProcess};
+pub use jsonrpc::REPLY_WAIT;
 pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};
 pub use output::AgentOutput;
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
-pub use recovery::HistoryRequest;
 pub use registry::{
     AgentPreflight, ModelSource, account, descriptions, model_source, package_manifest, preflight, preflight_until,
-    spawn, static_models, supports_model_discovery, title_for,
+    selection, spawn, static_models, supports_model_discovery, title_for,
 };
 pub use tool_servers::{ComputerServer, HubToolServer, ToolServers};

@@ -14,7 +14,8 @@ use tokio::time::MissedTickBehavior;
 
 use super::running::Shared;
 use super::state::Ending;
-use super::turn;
+use super::{execution, handoff, turn};
+use crate::unattended;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
 /// How long to wait for stdout streaming chunks to catch up with `PLANNER_RESPONSE DONE` in `transcript.jsonl`.
@@ -129,6 +130,9 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
     let mut tracker: Option<(std::path::PathBuf, TranscriptWatch)> = None;
     while !shared.run.is_gone() && !child_gone.load(Ordering::SeqCst) {
         interval.tick().await;
+        // Supervision aborts this task, then looks once more itself.
+        let looking = shared.clone();
+        unattended::whole(async move { handoff::look(&looking).await }).await;
         let (transcript, paused, active_idle) = {
             let state = shared.state.lock();
             (
@@ -163,6 +167,7 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
             && turn::settle_idle_wakeup(&shared, info.outcome, watch_state.offset).await
         {
             watch_state.mark_idle();
+            execution::report(&shared).await;
         }
     }
 }
@@ -187,7 +192,7 @@ fn text_ready(expected: Option<&str>, streaming: Option<&str>, reply: Option<&st
     streaming.is_some_and(matches) || reply.is_some_and(matches)
 }
 
-async fn read_since(path: &Path, offset: u64) -> Option<Vec<u8>> {
+pub(super) async fn read_since(path: &Path, offset: u64) -> Option<Vec<u8>> {
     let len = tokio::fs::metadata(path).await.ok()?.len();
     if len <= offset {
         return None;

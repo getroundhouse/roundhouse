@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::ClientError;
+use client_core::ChatError;
 use protocol::capability::settings::Settings;
-use protocol::client::ErrorCode;
+use protocol::client::chat_view::PromptRefusal;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::AgentKind;
 
@@ -58,7 +58,7 @@ fn closing_a_chat_stops_only_its_agent_and_reopening_continues_it() {
     assert!(is_alive(staying_pid), "the other chat's agent went too");
 
     let refused = client.session_prompt(&closing.id, "say:hello?", None).unwrap_err();
-    assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::Conflict));
+    assert!(matches!(refused, ChatError::Refused(PromptRefusal::Other(_))), "{refused}");
     let listed = test_hub::listed_sessions(&client, &workspace.id);
     assert_eq!(listed.iter().find(|s| s.id == closing.id).unwrap().closed_at_ms, closed.closed_at_ms);
 

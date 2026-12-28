@@ -60,7 +60,7 @@ Choose **Check for updates** in **App settings → Updates**. You can also check
 
 ## When the card says Finishing update
 
-The card says `Waiting on other work` while the local hub finishes a setup script, handles a request or delivers a prompt to an agent. The app reconnects when the hub restarts. Agents and terminals keep running.
+The card says `Waiting on other work` while the local hub finishes a setup script or handles a request. The app reconnects when the hub restarts. Agents and terminals keep running.
 
 ![The card while an update finishes](../../spec/screens/finishing-update.png)
 

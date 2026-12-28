@@ -8,7 +8,6 @@ pub(crate) struct Protocol {
     pub name: Ident,
     pub visibility: Visibility,
     pub docs: Vec<Attribute>,
-    pub asks: bool,
     pub methods: Vec<Method>,
 }
 
@@ -24,10 +23,9 @@ pub(crate) struct Method {
     pub item: Option<Type>,
 }
 
-pub(crate) fn protocol(args: TokenStream, input: TokenStream) -> Result<Protocol> {
-    let asks = !args.is_empty();
-    if asks && syn::parse2::<Ident>(args.clone())? != "asks" {
-        return Err(Error::new_spanned(args, "expected #[protocol] or #[protocol(asks)]"));
+pub(crate) fn protocol(args: &TokenStream, input: TokenStream) -> Result<Protocol> {
+    if !args.is_empty() {
+        return Err(Error::new_spanned(args, "protocol takes no arguments"));
     }
     let declaration: ItemTrait = syn::parse2(input)?;
     if !declaration.generics.params.is_empty()
@@ -44,7 +42,7 @@ pub(crate) fn protocol(args: TokenStream, input: TokenStream) -> Result<Protocol
         }
     }
     let methods = declaration.items.into_iter().map(method).collect::<Result<_>>()?;
-    Ok(Protocol { name: declaration.ident, visibility: declaration.vis, docs: declaration.attrs, asks, methods })
+    Ok(Protocol { name: declaration.ident, visibility: declaration.vis, docs: declaration.attrs, methods })
 }
 
 fn method(item: TraitItem) -> Result<Method> {
@@ -91,7 +89,6 @@ pub(crate) enum Retry {
     Never,
     Keyed { field: Ident, scope: Option<Ident>, durable: bool },
     Durable,
-    ByRequest,
 }
 
 struct Routing {
@@ -106,7 +103,6 @@ fn retry(input: syn::parse::ParseStream<'_>) -> Result<Retry> {
     match name.to_string().as_str() {
         "safe" => Ok(Retry::Safe),
         "never" => Ok(Retry::Never),
-        "by_request" => Ok(Retry::ByRequest),
         "durable" if !input.peek(syn::token::Paren) => Ok(Retry::Durable),
         "keyed" | "durable" => {
             let args;
@@ -123,7 +119,7 @@ fn retry(input: syn::parse::ParseStream<'_>) -> Result<Retry> {
             }
             Ok(Retry::Keyed { field, scope, durable: name == "durable" })
         }
-        _ => Err(Error::new_spanned(name, "expected safe, durable, never, keyed(field) or by_request")),
+        _ => Err(Error::new_spanned(name, "expected safe, durable, never or keyed(field)")),
     }
 }
 
@@ -159,7 +155,7 @@ fn routing(attr: &Attribute) -> Result<Routing> {
     })?;
     let route = route.ok_or_else(|| Error::new_spanned(attr, "choose a stream"))?;
     let retry = policy.ok_or_else(|| Error::new_spanned(attr, "choose a retry policy"))?;
-    if unit && matches!(retry, Retry::Durable | Retry::Keyed { .. } | Retry::ByRequest) {
+    if unit && matches!(retry, Retry::Durable | Retry::Keyed { .. }) {
         return Err(Error::new_spanned(attr, "a unit request can only be safe or never retried"));
     }
     if subscription && ack.is_none() {
@@ -187,7 +183,7 @@ mod tests {
             quote!(#[subscription(stream = independent, retry = safe)]),
         ] {
             let declaration = quote!(pub trait Client { #attr fn read(request: Read) -> Reply; });
-            assert!(protocol(quote!(), declaration).is_err(), "accepted {attr}");
+            assert!(protocol(&quote!(), declaration).is_err(), "accepted {attr}");
         }
     }
 
@@ -222,7 +218,7 @@ mod tests {
             ),
         ] {
             let declaration = quote!(pub trait Client { #method });
-            assert!(protocol(quote!(), declaration).is_err(), "accepted {method}");
+            assert!(protocol(&quote!(), declaration).is_err(), "accepted {method}");
         }
     }
 }

@@ -69,6 +69,14 @@ impl Ran {
 }
 
 impl CommandState {
+    pub(super) fn started(&self) -> bool {
+        match self {
+            Self::Starting | Self::WaitingForPerson => false,
+            Self::Running | Self::Reconnecting => true,
+            Self::Done(ran) => ran.started(),
+        }
+    }
+
     fn is_done(&self) -> bool {
         matches!(self, Self::Done(_))
     }
@@ -104,7 +112,7 @@ impl Command {
 
     /// Ends once its computer has said that it runs.
     pub(super) async fn runs(&self) {
-        let _ = self.state.subscribe().wait_for(|state| matches!(state, CommandState::Running)).await;
+        let _ = self.state.subscribe().wait_for(CommandState::started).await;
     }
 
     pub(super) async fn done(&self, until: Instant) {

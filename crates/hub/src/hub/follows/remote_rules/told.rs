@@ -1,6 +1,4 @@
-//! A follow told through its chat's queue tells each event once and goes on past a problem, until its `until`, one of
-//! its pull requests closing or going, or its deadline. What it has told is kept beside it, so a read after a restart
-//! tells nothing again, and a problem that clears and comes back is told again.
+//! A follow can keep reporting events after a problem until its condition or deadline ends it.
 
 use protocol::client::ErrorCode;
 use protocol::model::{
@@ -57,7 +55,7 @@ pub(in crate::hub::follows) fn already(follow: &Follow) -> Vec<FollowNews> {
     rows.flat_map(|row| newly_told(told.of_mut(row.number), row, *until)).collect()
 }
 
-/// Ends it if its deadline has come, with the news that tells, which one told by its task tells through its task.
+/// Ends it if its deadline has come, with the news that tells.
 pub(in crate::hub::follows) fn expired(follow: &mut Follow, at_ms: i64) -> Option<FollowNews> {
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return None };
     let deadline = watch.deadline_at_ms?;

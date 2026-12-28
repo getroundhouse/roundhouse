@@ -2,10 +2,10 @@
 
 #![cfg(test)]
 
-use gpui_kit::{
-    AppContext as _, ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px,
-};
+use client_core::chat_waits;
+use gpui_kit::{ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::capability::settings::Effort;
+use protocol::client::chat_view::ChatStatus;
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -15,18 +15,27 @@ use test_hub::{AgentGate, TestHub};
 use crate::steering::{start_working, working};
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
+/// As the rows are drawn from it, so a prompt found in it can be pointed at.
 pub(crate) fn queued(ui: &Ui) -> Vec<QueuedPrompt> {
-    let pane = ui.pane().unwrap();
-    ui.cx.read_entity(&pane, |p, _| p.session().map_or_default(|s| s.queued.clone()))
+    ui.chat_view().map_or_default(|view| chat_waits::queued(&view).cloned().collect())
 }
 
+/// Until someone sends a prompt.
 pub(crate) fn held(ui: &Ui) -> bool {
-    let pane = ui.pane().unwrap();
-    ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.queue_held))
+    ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopped || view.suspended.is_some())
 }
 
 pub(crate) fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
     ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)))
+}
+
+/// Points until the button shows, since what the hub says meanwhile can move the row out from under the pointer.
+fn send_now(ui: &mut Ui, prompt: &QueuedPrompt) {
+    ui.wait("the button that sends it", |ui| {
+        ui.hover(id("queued", prompt));
+        ui.visible(id("send-queued", prompt))
+    });
+    ui.click(id("send-queued", prompt));
 }
 
 pub(crate) fn at_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AgentGate) {
@@ -36,7 +45,7 @@ pub(crate) fn at_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AgentGate) {
 }
 
 #[gpui_kit::test]
-fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: &mut TestAppContext) {
+fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_choice(cx: &mut TestAppContext) {
     let (hub, mut ui, done) = at_work(cx);
     let chat = ui.active_chat();
     let model = || hub.session(&chat).unwrap().model;
@@ -49,11 +58,13 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     ui.wait_for_commands();
     let hint = ui.label("composer-warning").unwrap();
     assert!(hint.starts_with("This turn is using Opus"), "{hint}");
-    assert!(hint.contains("-Enter queues your prompt with Sonnet"), "{hint}");
-    ui.paste_text("review");
+    assert!(hint.contains("Your prompt waits for it to end, then uses Sonnet"), "{hint}");
+    ui.paste_text("say:checked");
     ui.press("enter");
-    ui.wait("the refused steer", |ui| ui.view().error.is_some() && ui.composer_text() == "review");
+    ui.wait("the prompt to say what it waits for", |ui| !ui.shown("prompt-note/").is_empty());
+    assert_eq!((ui.composer_text(), ui.view().error.clone()), (String::new(), None));
     assert_eq!(model(), original);
+    ui.paste_text("say:reviewed");
     ui.press("secondary-enter");
     ui.wait("the queued review", |ui| queued(ui).len() == 1);
     assert_eq!(queued(&ui)[0].prompt.selection.as_ref().unwrap().model.as_str(), "sonnet");
@@ -62,8 +73,6 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
         !ui.has(id("queued-model", &queued_review)),
         "the queue matches the composer, even during another model's turn"
     );
-    ui.hover(id("queued", &queued_review));
-    assert!(ui.off(id("send-queued", &queued_review)));
     ui.input("still writing");
     ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
     ui.wait("back to the running model", |ui| {
@@ -76,12 +85,15 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     assert_eq!(model(), original);
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
     done.open();
-    ui.wait("the review on Sonnet", |ui| model().as_str() == "sonnet" && queued(ui).is_empty());
+    ui.wait_idle_with("both on Sonnet, in order", |text| {
+        text.find("checked").zip(text.find("reviewed")).is_some_and(|(sent, queued)| sent < queued)
+    });
+    assert!(model().as_str() == "sonnet" && queued(&ui).is_empty());
     assert_eq!(hub.session(&chat).unwrap().composer_selection().model, original);
 }
 
 #[gpui_kit::test]
-fn enter_and_send_now_can_change_effort_after_the_agent_reads_the_previous_prompt(cx: &mut TestAppContext) {
+fn enter_and_send_now_can_each_change_effort_once_the_agent_has_read_the_prompt_before(cx: &mut TestAppContext) {
     let (hub, mut ui) = scripted_workspace(cx);
     let take = hub.gate();
     let gate = take.clone();
@@ -113,20 +125,17 @@ fn enter_and_send_now_can_change_effort_after_the_agent_reads_the_previous_promp
         ui.label(id("queued-model", &review)).unwrap().contains("Extra high"),
         "an effort change alone distinguishes the prompt"
     );
-    assert_eq!(effort(), Effort::Xhigh);
-    hub.agent().refuse_changes(Some(protocol::client::ApiError::new(protocol::client::ErrorCode::Worker, "refused")));
     ui.paste_text("check");
     ui.press("enter");
-    ui.wait("the refused steer", |ui| ui.view().error.is_some() && ui.composer_text() == "check");
-    assert_eq!(effort(), Effort::Xhigh);
-
-    hub.agent().refuse_changes(None);
-    ui.press("enter");
-    ui.wait("the steer awaiting pickup", |ui| effort() == Effort::Medium && ui.off(id("send-queued", &review)));
+    // Sending the queued one takes no place in the line the chat's prompts are saved in.
+    ui.wait("the check to be saved", |ui| {
+        ui.events()
+            .iter()
+            .any(|e| matches!(&e.body, EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } if text == "check"))
+    });
+    send_now(&mut ui, &review);
+    ui.wait("it to leave the queue, behind the prompt before it", |ui| queued(ui).is_empty());
     take.open();
-    ui.hover(id("queued", &review));
-    ui.wait("the earlier effort available again", |ui| ui.on(id("send-queued", &review)));
-    ui.click(id("send-queued", &review));
     ui.wait_idle_with("both steers in one turn", |text| text.contains("both received"));
     assert_eq!(effort(), Effort::Xhigh);
     assert!(queued(&ui).is_empty());
@@ -203,6 +212,7 @@ fn the_edit_stays_open_when_writing_in_chat_and_only_changes_its_row(cx: &mut Te
     ui.wait("only the new text in the row", |ui| queued(ui)[0].prompt.text == "Second");
     assert_eq!(ui.composer_text(), "Draft in chat");
     done.open();
+    ui.wait_idle_with("the edited prompt's reply", |text| text.contains("Second"));
 }
 
 #[gpui_kit::test]
@@ -227,8 +237,7 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     let prompt = queued(&ui)[0].clone();
     assert!(!ui.visible(id("send-queued", &prompt)), "only with the pointer over it");
 
-    ui.hover(id("queued", &prompt));
-    ui.click(id("send-queued", &prompt));
+    send_now(&mut ui, &prompt);
 
     ui.wait("it to leave the queue", |ui| queued(ui).is_empty());
     done.open();
@@ -248,12 +257,11 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     ui.paste_text("say:after the stop");
     ui.press("secondary-enter");
     ui.wait("the prompt after the stop to be queued", |ui| queued(ui).len() == 1);
-    ui.click("stop");
+    ui.press("secondary-.");
     let prompt = queued(&ui)[0].clone();
     ui.wait("the queue to wait", |ui| held(ui));
     assert!(!ui.visible(id("send-queued", &prompt)), "only with the pointer over it, even held");
-    ui.hover(id("queued", &prompt));
-    ui.click(id("send-queued", &prompt));
+    send_now(&mut ui, &prompt);
     ui.wait_idle_with("the held prompt's answer", |text| text.contains("after the stop"));
     ui.wait("the queue to go", |ui| queued(ui).is_empty() && !ui.has(id("send-queued", &prompt)));
 }
@@ -376,6 +384,8 @@ fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut 
     assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
     ui.press("enter");
     ui.wait("the saved edit", |ui| queued(ui)[0].prompt.text != prompt.prompt.text);
-    assert_eq!(queued(&ui)[0].prompt.text, format!("Check this workspace {link}"));
+    let edited = format!("Check this workspace {link}");
+    assert_eq!(queued(&ui)[0].prompt.text, edited);
     done.open();
+    ui.wait_idle_with("the agent to echo the edited link", |text| text.contains(&edited));
 }

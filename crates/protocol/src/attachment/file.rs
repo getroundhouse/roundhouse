@@ -303,16 +303,22 @@ impl AttachmentBytes {
 
 /// An image a tool sent the agent, which the worker sends beside the event that names it, under a new ID. Or an image
 /// a prompt carried, for a call that reads it beside the prompt's words, such as one for a title.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct NewAttachment {
+    #[n(1)]
     pub attachment: Attachment,
+    #[n(2)]
     pub data: AttachmentBytes,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AttachmentFile {
+    #[n(1)]
     pub attachment: Attachment,
     /// In full, so the agent can open it without knowing where it's running.
+    #[n(2)]
     pub path: String,
 }
 

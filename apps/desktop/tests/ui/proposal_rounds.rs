@@ -3,18 +3,13 @@
 use client_transcript::ProposalView;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
-use protocol::model::{
-    OptionLetter, OptionPlace, ProposalId, ProposalOption, ProposalQuestion, Proposed, Recommendation, Response,
-    RevisionNumber,
-};
-use protocol::worker::{Revise, Withdraw};
+use protocol::link::Link;
+use protocol::model::{OptionPlace, ProposalId, Response, RevisionNumber};
 use serde_json::json;
 use test_hub::TestHub;
-use test_hub::events::{mcp, mcp_said};
 
-use crate::proposals::a_proposal;
 use crate::subagents::showing;
-use crate::support::{Ui, scripted_workspace};
+use crate::support::{Ui, a_proposal, call_in_chat, scripted_workspace};
 
 #[gpui_kit::test]
 fn a_note_alone_is_a_reply_and_doesnt_request_a_revision(cx: &mut TestAppContext) {
@@ -80,44 +75,16 @@ fn queue_revise(hub: &TestHub, id: ProposalId) {
     hub.queue_turn(move |mut turn| {
         let id = id.clone();
         async move {
-            let call = turn.next_id("toolu");
-            turn.event(mcp(&turn.next_id("msg"), &call, "roundhouse", "revise_proposal", json!({ "proposal": id })));
-            let proposed = Proposed {
-                title: "Holding a train".into(),
-                context: "Trains wait a minute.".into(),
-                questions: vec![ProposalQuestion {
-                    header: "Holding".into(),
-                    text: "Where does the wait live?".into(),
-                    details: String::new(),
-                    options: vec![
-                        ProposalOption {
-                            label: "The signal".into(),
-                            description: String::new(),
-                            body: String::new(),
-                            letter: None,
-                        },
-                        ProposalOption {
-                            label: "The board".into(),
-                            description: String::new(),
-                            body: String::new(),
-                            letter: OptionLetter::read("C"),
-                        },
-                    ],
-                    recommended: Some(Recommendation { option: OptionPlace(1), why: String::new() }),
+            let written = json!({
+                "proposal": Link::Proposal(id).to_string(), "changed": "Dropped B.",
+                "title": "Holding a train", "context": "Trains wait a minute.",
+                "questions": [{
+                    "header": "Holding", "question": "Where does the wait live?",
+                    "options": [{ "label": "The signal" }, { "label": "The board", "letter": "C" }],
+                    "recommended": "C",
                 }],
-            };
-            let asked = Revise {
-                id,
-                proposed,
-                changed: "Dropped B.".into(),
-                call: Some(call.clone().into()),
-                key: turn.next_id("ask").into(),
-                images: Vec::new(),
-                attachments: Vec::new(),
-            };
-            let record = turn.ask_hub(asked).await.expect("hub revises proposal");
-            let msg = format!("Revised {} as revision {}.", record.proposal.id, record.proposal.current.number);
-            turn.event(mcp_said(&call, &msg, false));
+            });
+            call_in_chat(&turn, "revise_proposal", written).await.expect("the hub takes the revision");
             turn.say("revised");
         }
     });
@@ -128,12 +95,8 @@ fn queue_withdraw(hub: &TestHub, id: ProposalId, why: &str) {
     hub.queue_turn(move |mut turn| {
         let (id, why) = (id.clone(), why.clone());
         async move {
-            let call = turn.next_id("toolu");
-            let input = json!({ "proposal": id, "why": why });
-            turn.event(mcp(&turn.next_id("msg"), &call, "roundhouse", "withdraw_proposal", input));
-            let asked = Withdraw { id, why, call: Some(call.clone().into()) };
-            let record = turn.ask_hub(asked).await.expect("hub withdraws proposal");
-            turn.event(mcp_said(&call, &format!("Withdrew {}.", record.proposal.id), false));
+            let input = json!({ "proposal": Link::Proposal(id).to_string(), "why": why });
+            call_in_chat(&turn, "withdraw_proposal", input).await.expect("the hub withdraws it");
             turn.say("withdrawn");
         }
     });

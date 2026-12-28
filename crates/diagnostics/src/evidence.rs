@@ -120,6 +120,7 @@ impl History {
             Fact::UserPrompt { .. }
             | Fact::PromptTaken { .. }
             | Fact::PromptDropped { .. }
+            | Fact::PromptUnconfirmed { .. }
             | Fact::Report(Report::PromptDispatched { .. }) => &mut self.delivery,
             Fact::TurnEnded { .. } => &mut self.last_turn,
             Fact::AgentStarted { .. } => &mut self.started,

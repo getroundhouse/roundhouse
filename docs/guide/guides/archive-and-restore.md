@@ -31,7 +31,7 @@ Archive this workspace when the pull request merges.
 
 The agent can [follow the pull request](take-a-pull-request-to-merge.md#let-the-agent-wait-for-you) until it merges, then ask Roundhouse to archive the workspace. Roundhouse saves the agent's final reply first.
 
-Sending or queuing another prompt before the turn ends cancels the request. Roundhouse also cancels it if you stop the turn or the turn fails.
+If you change your mind, ask the agent to cancel the archive before its turn ends. Sending or queuing a prompt leaves the request in place. Stopping the turn, a failure or an interruption clears it.
 
 If another chat is working, a terminal is open, work is pending or archiving would lose changes, the workspace stays open. The chat tells you why. The agent can't force the archive.
 
@@ -45,7 +45,7 @@ If another chat is working, a terminal is open, work is pending or archiving wou
 | **Temporary files** | Left for the system to clear, since other programs share its temporary folder |
 | **Files attached to prompts, other than images** | Removed with the worktree |
 
-The repository's `archive` script runs, if it has one, and then its agents stop.
+Roundhouse stops the workspace's agents, then runs the repository's `archive` script, if it has one. If the script fails, the workspace stays open with its agents stopped, unless you choose **Archive anyway**.
 
 On a temporary machine, Roundhouse saves unpushed commits before giving up the machine. If the backup is too large and you choose to discard work, those commits can be lost. Push them first to keep them.
 

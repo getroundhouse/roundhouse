@@ -24,11 +24,6 @@ fn main() -> anyhow::Result<ExitCode> {
     };
     worker_app::run(Config {
         build,
-        worker_protocol: match var(protocol::testing::ENV_TEST_WORKER_PROTOCOL).as_deref() {
-            None => worker_app::WorkerProtocol::Current,
-            Some("7") => worker_app::WorkerProtocol::Seven,
-            Some(other) => anyhow::bail!("unknown worker protocol {other}"),
-        },
         worker_timers: worker::Timers::from_env(var),
         computer_helper: Some(computer_helper),
         stops_with: Box::pin(TestProcess::until_gone(TestProcess::from_env(var))),

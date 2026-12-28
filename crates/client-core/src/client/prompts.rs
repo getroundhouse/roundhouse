@@ -1,122 +1,113 @@
-use protocol::client::{agent, queue};
-use protocol::model::{AttachmentId, ClientMessageId, QueueDelivery, Seq, Session, SessionId};
+use protocol::client::chat_view::{ChatViewsClient, PromptRefusal, Saved, Timing};
+use protocol::model::{AttachmentId, ClientMessageId, SessionId};
 use protocol::prompt::Prompt;
 
-use super::{Connection, Result};
+use super::{ClientError, Connection};
+use crate::refusals;
+
+/// Why the hub didn't save what was asked of a chat, or why that isn't known.
+#[derive(Debug, thiserror::Error)]
+pub enum ChatError {
+    #[error(transparent)]
+    Refused(#[from] PromptRefusal),
+    #[error(transparent)]
+    Failed(#[from] ClientError),
+}
+
+impl ChatError {
+    /// `what` is what the person asked for, as [`refusals::couldnt`] takes it.
+    pub fn couldnt(&self, what: &str) -> String {
+        match self {
+            Self::Refused(why) => refusals::couldnt_because(what, &why.to_string()),
+            Self::Failed(error) => refusals::couldnt(what, error),
+        }
+    }
+}
 
 impl Connection {
-    /// Can send it under no ID. Returns its `seq`, and whether it had already been recorded.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn session_prompt(
+    /// Each of its files has to have been added to the session. The reply says the hub saved it, not that an agent has
+    /// it.
+    pub(crate) fn submit(
         &self,
-        id: &SessionId,
-        text: &str,
-        client_msg_id: Option<ClientMessageId>,
-    ) -> Result<(Seq, bool)> {
-        self.prompt_carried(id, client_msg_id, Prompt::new(text))
-    }
-
-    /// Each file is added first with [`Connection::attachment_add`].
-    #[cfg(any(test, feature = "testing"))]
-    pub fn session_prompt_with(
-        &self,
-        id: &SessionId,
-        client_msg_id: Option<ClientMessageId>,
+        session: &SessionId,
+        id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
-    ) -> Result<(Seq, bool)> {
-        self.prompt_carried(id, client_msg_id, prompt)
+        timing: Timing,
+    ) -> Result<Saved, ChatError> {
+        let asked = self.send(|api: ChatViewsClient| api.submit(session.clone(), id, prompt, timing));
+        Ok(asked.wait().map_err(ClientError::from)??)
     }
+}
 
-    /// Each of its files has to have been added to the session.
-    pub(crate) fn send_carried(
-        &self,
-        id: &SessionId,
-        client_msg_id: ClientMessageId,
-        prompt: Prompt<AttachmentId>,
-    ) -> Result<agent::PromptSent> {
-        if prompt.selection.is_some() {
-            return self.call(agent::SessionSubmit {
-                id: id.clone(),
-                client_msg_id,
-                prompt,
-                delivery: QueueDelivery::Steer,
-            });
+#[cfg(any(test, feature = "testing"))]
+mod testing {
+    use protocol::model::Seq;
+    use rrpc::Command;
+
+    use super::{
+        AttachmentId, ChatError, ChatViewsClient, ClientError, ClientMessageId, Connection, Prompt, PromptRefusal,
+        Saved, SessionId, Timing,
+    };
+
+    impl Connection {
+        /// For the model the chat has. Returns where the transcript has the prompt, which says nothing of whether an
+        /// agent does.
+        pub fn session_prompt(
+            &self,
+            session: &SessionId,
+            text: &str,
+            id: Option<ClientMessageId>,
+        ) -> Result<Seq, ChatError> {
+            self.session_prompt_with(session, id, Prompt::new(text))
         }
-        match self.call(agent::SessionSend {
-            id: id.clone(),
-            client_msg_id: client_msg_id.clone(),
-            prompt: prompt.clone(),
-        }) {
-            // Goes at client protocol 7: a hub from before `SessionSend` refuses it, and takes a `/compact` as a
-            // prompt.
-            Err(e) if e.is_unsupported() => {
-                let (seq, duplicate) = self.prompt_carried(id, Some(client_msg_id), prompt)?;
-                Ok(agent::PromptSent::Recorded { seq, duplicate })
+
+        /// Each file is added first with [`Connection::attachment_add`].
+        pub fn session_prompt_with(
+            &self,
+            session: &SessionId,
+            id: Option<ClientMessageId>,
+            prompt: Prompt<AttachmentId>,
+        ) -> Result<Seq, ChatError> {
+            let id = id.unwrap_or_else(crate::client::new_message_id);
+            match self.submit(session, id, self.choosing(session, prompt)?, Timing::Now)? {
+                Saved::Sent { logged } => Ok(logged),
+                Saved::Queued => Err(ClientError::Unexpected("queued a prompt to send now".into()).into()),
             }
-            sent => sent,
         }
-    }
 
-    /// Each of its files has to have been added to the session.
-    pub(crate) fn prompt_carried(
-        &self,
-        id: &SessionId,
-        client_msg_id: Option<ClientMessageId>,
-        prompt: Prompt<AttachmentId>,
-    ) -> Result<(Seq, bool)> {
-        let agent::PromptRecorded { seq, duplicate } =
-            self.call(agent::SessionPrompt { id: id.clone(), client_msg_id, prompt })?;
-        Ok((seq, duplicate))
-    }
-
-    #[cfg(any(test, feature = "testing"))]
-    pub fn session_queue(&self, id: &SessionId, client_msg_id: ClientMessageId, text: &str) -> Result<Session> {
-        self.queue_carried(id, client_msg_id, Prompt::new(text))
-    }
-
-    /// Each file is added first with [`Connection::attachment_add`].
-    #[cfg(any(test, feature = "testing"))]
-    pub fn session_queue_with(
-        &self,
-        id: &SessionId,
-        client_msg_id: ClientMessageId,
-        prompt: Prompt<AttachmentId>,
-    ) -> Result<Session> {
-        self.queue_carried(id, client_msg_id, prompt)
-    }
-
-    /// Each of its files has to have been added to the session.
-    pub(crate) fn queue_carried(
-        &self,
-        id: &SessionId,
-        client_msg_id: ClientMessageId,
-        prompt: Prompt<AttachmentId>,
-    ) -> Result<Session> {
-        if prompt.selection.is_some() {
-            return match self.call(agent::SessionSubmit {
-                id: id.clone(),
-                client_msg_id,
-                prompt,
-                delivery: QueueDelivery::Queue,
-            })? {
-                agent::PromptSent::Queued { session } => Ok(*session),
-                agent::PromptSent::Recorded { .. } | agent::PromptSent::Unknown => {
-                    Err(super::ClientError::Unexpected("the hub didn't confirm the queue entry".into()))
-                }
-            };
+        pub fn session_queue(&self, session: &SessionId, id: ClientMessageId, text: &str) -> Result<(), ChatError> {
+            match self.submit(session, id, self.choosing(session, Prompt::new(text))?, Timing::Later)? {
+                Saved::Queued => Ok(()),
+                sent @ Saved::Sent { .. } => Err(ClientError::Unexpected(format!("queued it as {sent:?}")).into()),
+            }
         }
-        self.call(queue::SessionQueue { id: id.clone(), client_msg_id, prompt })
-    }
 
-    pub fn session_change_queued(&self, id: &SessionId, client_msg_id: ClientMessageId, text: &str) -> Result<Session> {
-        self.call(queue::SessionChangeQueued { id: id.clone(), client_msg_id, text: text.to_string() })
-    }
+        fn choosing(
+            &self,
+            session: &SessionId,
+            prompt: Prompt<AttachmentId>,
+        ) -> Result<Prompt<AttachmentId>, ClientError> {
+            if prompt.selection.is_some() {
+                return Ok(prompt);
+            }
+            let chat = self.records()?.sessions.into_iter().find(|chat| chat.id == *session);
+            Ok(chat.map_or(prompt.clone(), |chat| prompt.with_selection(chat.composer_selection())))
+        }
 
-    pub fn session_unqueue(&self, id: &SessionId, client_msg_id: ClientMessageId) -> Result<Session> {
-        self.call(queue::SessionUnqueue { id: id.clone(), client_msg_id })
-    }
+        pub fn session_send_queued(&self, session: &SessionId, id: ClientMessageId) -> Result<(), ChatError> {
+            self.ask_chat(|api| api.send_now(session.clone(), id))
+        }
 
-    pub fn session_send_queued(&self, id: &SessionId, client_msg_id: ClientMessageId) -> Result<Session> {
-        self.call(queue::SessionSendQueued { id: id.clone(), client_msg_id })
+        /// Says the hub saved the Stop, not that the agent has ended.
+        pub fn session_cancel(&self, session: &SessionId) -> Result<(), ChatError> {
+            self.ask_chat(|api| api.stop(session.clone()))
+        }
+
+        fn ask_chat(
+            &self,
+            ask: impl FnOnce(ChatViewsClient) -> Command<Result<(), PromptRefusal>>,
+        ) -> Result<(), ChatError> {
+            Ok(self.send(ask).wait().map_err(ClientError::from)??)
+        }
     }
 }

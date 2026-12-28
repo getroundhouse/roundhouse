@@ -35,8 +35,8 @@ pub(super) async fn in_order(
     request: Result<ClientRequest, serde_json::Error>,
 ) -> Answering {
     let queued = match request {
-        Ok(ClientRequest::TerminalTyped(typed)) => hub.terminal_typed(typed).await.map(tagged),
-        Ok(ClientRequest::TerminalFit(fit)) => hub.terminal_fit(fit).await.map(tagged),
+        Ok(ClientRequest::TerminalTyped(typed)) => hub.terminal_typed(typed).map(tagged),
+        Ok(ClientRequest::TerminalFit(fit)) => hub.terminal_fit(fit).map(tagged),
         Ok(ClientRequest::ToolServerSave(save)) => {
             hub.tool_server_save(save, connection.closed.subscribe()).map(tagged)
         }

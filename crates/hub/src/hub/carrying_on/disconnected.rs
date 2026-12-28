@@ -1,23 +1,17 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::event::ExitReason;
-use protocol::model::{InstanceId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
-use tracing::{Instrument as _, warn};
+use protocol::model::{Workspace, WorkspaceId};
+use tracing::{info, warn};
 
-use super::super::Hub;
-use super::super::observations::Keeper;
-use super::LeftAtWork;
-use super::disconnected_workspaces::Cause;
-use super::recovery::{Carried, interrupt};
-use crate::spans;
-use crate::store::Judged;
-use crate::worker_link::WorkerLink;
+use crate::hub::Hub;
 
-pub(in super::super) fn not_connected() -> ApiError {
+/// A look can fail at once, as while the workspace's provider is out of the settings.
+const LOOKS_AT_LEAST_APART: Duration = Duration::from_secs(1);
+
+pub(in crate::hub) fn not_connected() -> ApiError {
     ApiError::new(
         ErrorCode::Unavailable,
         "the workspace's worker isn't connected to the hub, and is waited for rather than replaced",
@@ -25,114 +19,59 @@ pub(in super::super) fn not_connected() -> ApiError {
 }
 
 impl Hub {
-    /// Nothing here ends the worker because it's quiet, so it isn't replaced meanwhile. Each look waits
-    /// `before_serving` for the dial, which only paces how often the hub's stopping is noticed. A worker that dials and
-    /// drops again as it's taken up is waited for again.
-    pub(super) async fn wait_for_worker(self: Arc<Self>, workspace_id: WorkspaceId) {
-        // A stopping hub needs the disconnected entry to end the worker through its provider.
-        while !self.shutting_down.load(Ordering::SeqCst) {
-            let read = self.blocking(LeftAtWork::read).await;
-            let id = workspace_id.clone();
-            let Ok(LeftAtWork { mut sessions, workspaces, untaken }) = read else {
-                warn!(name: "recovery.unread", %workspace_id, "Couldn't read what is left at work to wait for a worker");
-                self.disconnected.clear(&workspace_id);
-                return;
+    /// Nothing here ends a worker because it's quiet, so it isn't replaced meanwhile. Each look waits `before_serving`
+    /// for the dial, which only paces how often the hub's stopping is noticed.
+    #[expect(clippy::disallowed_methods, reason = "paces the looks for a worker where one fails at once")]
+    pub(in crate::hub) async fn wait_for_worker(self: Arc<Self>, workspace: Workspace) {
+        let id = &workspace.id;
+        while self.disconnected.contains(id) {
+            let next_look = tokio::time::sleep(LOOKS_AT_LEAST_APART);
+            let look = tokio::select! {
+                look = self.worker_v7_left_running(id) => look,
+                _older = self.incoming.workers().older_dialed(&workspace.instance_id) => {
+                    info!(name: "worker.older_ended", workspace_id = %id, "Ending a worker from before this hub's protocol");
+                    return self.end_unusable_worker(&workspace).await;
+                }
             };
-            let being_moved = workspaces.iter().any(|workspace| {
-                workspace.id == id
-                    && matches!(workspace.status, WorkspaceStatus::Archiving | WorkspaceStatus::Restoring)
-            });
-            let at_work = sessions.remove(&id).unwrap_or_default();
-            let untaken = Arc::new(Mutex::new(untaken));
-            self.disconnected.begin_attempt(&id);
-            if let Carried::Done(told) = self.carry_on_workspace(&id, at_work, being_moved, untaken).await {
-                // The hub serves, so nothing else sends it.
-                self.after_judging(told).await;
-                if self.disconnected.clear_unless_dropped_again(&id) {
-                    return;
+            // A stopping hub needs the disconnected entry to end the worker through its provider.
+            if self.shutting_down.load(Ordering::SeqCst) {
+                return;
+            }
+            let Err(failed) = look else { return self.disconnected.clear(id) };
+            match failed.code {
+                ErrorCode::Unavailable | ErrorCode::Internal => next_look.await,
+                // It was deleted meanwhile.
+                ErrorCode::NotFound => return self.disconnected.clear(id),
+                ErrorCode::Worker
+                | ErrorCode::VersionMismatch
+                | ErrorCode::InvalidRequest
+                | ErrorCode::Conflict
+                | ErrorCode::NeedsForce
+                | ErrorCode::NameTaken
+                | ErrorCode::Unknown
+                | ErrorCode::Unauthorized
+                | ErrorCode::Unsupported => {
+                    warn!(name: "worker.unusable", workspace_id = %id, error = failed.message, "Ending a worker that dialed again and couldn't be used");
+                    return self.end_unusable_worker(&workspace).await;
                 }
             }
         }
     }
 
-    /// Marks the workspace disconnected before anything else sees the connection ended, and returns whether it newly
-    /// is, or `None` if the link has been replaced or the hub is shutting down. One that was disconnected already, as
-    /// its worker was being taken up, is told that it dropped again, so waiting for it doesn't end.
-    pub(crate) fn begin_disconnect(
-        &self,
-        workspace_id: &WorkspaceId,
-        link: &Arc<WorkerLink>,
-        instance_id: &InstanceId,
-    ) -> Option<bool> {
-        let workers = self.workers.lock();
-        if !link.is_current(&workers, workspace_id) || self.shutting_down.load(Ordering::SeqCst) {
-            return None;
-        }
-        // Before it leaves the map, so a worker wanted meanwhile isn't started on the instance.
-        let newly = self.disconnected.mark(workspace_id, instance_id, Cause::ConnectionDropped, false, Some(link.id));
-        if !newly {
-            self.disconnected.dropped_again(workspace_id, link.id);
-        }
-        self.disconnected.worker_reports(workspace_id, link.reports_what_it_holds());
-        Some(newly)
-    }
-
-    /// The worker may be running yet, with its agents, so it isn't ended, and its sessions aren't told their agents
-    /// are lost. Boxed, since waiting opens a link, whose reading may end in a worker disconnected again.
-    pub(crate) fn worker_disconnected<'a>(
-        self: &'a Arc<Self>,
-        workspace_id: &'a WorkspaceId,
-        link: &'a Arc<WorkerLink>,
-        instance_id: &'a InstanceId,
-        newly: bool,
-    ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-        Box::pin(self.disconnecting(workspace_id, link, instance_id, newly))
-    }
-
-    async fn disconnecting(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        link: &Arc<WorkerLink>,
-        instance_id: &InstanceId,
-        newly: bool,
-    ) {
-        // The connection may still be open, as when the worker dialed again before the hub's own timer ran out.
-        link.kill();
-        // Under the gate, so a worker taken up meanwhile, which holds it as it's opened, isn't taken for this one.
-        let gate = self.worker_gate(workspace_id);
-        let mut cleared = gate.lock().await;
-        let removed = {
-            let mut workers = self.workers.lock();
-            let current = link.is_current(&workers, workspace_id);
-            if current {
-                workers.remove(workspace_id);
+    async fn end_unusable_worker(self: &Arc<Self>, workspace: &Workspace) {
+        match self.provider(&workspace.provider) {
+            Ok(provider) => self.close_worker(workspace, provider.as_ref()).await,
+            Err(e) => {
+                warn!(name: "worker.unusable_unended", workspace_id = %workspace.id, error = e.message, "Couldn't end a worker that can't be used");
             }
-            current
-        };
-        if removed {
-            // What's on the instance is no longer known to be what the hub holds, so whatever clears it next, as for a
-            // worker found gone, ends the worker and its agents.
-            *cleared = false;
         }
-        drop(cleared);
-        warn!(
-            name: "worker.disconnected",
-            %workspace_id,
-            %instance_id,
-            "A worker's connection ended with no goodbye, so its workspace is disconnected until it dials again"
-        );
-        self.terminals_lost(link.id).await;
-        self.changes_watcher_gone(workspace_id, link).await;
-        self.keeper_went(Keeper::Worker(link.id)).await;
-        if newly {
-            let span = spans::workspace(workspace_id);
-            tokio::spawn(self.clone().wait_for_worker(workspace_id.clone()).instrument(span));
-        }
+        // Where that failed, the next start tries again before anything else.
+        self.disconnected.clear(&workspace.id);
     }
 
     /// Starting a worker would end the disconnected one, which may be at work. First waits for its provider to say
     /// whether it's gone, within what a starting hub gives one, so a request doesn't fail only because it wasn't asked.
-    pub(in super::super) async fn refuse_while_disconnected(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
+    pub(in crate::hub) async fn refuse_while_disconnected(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
         if !self.disconnected.contains(workspace_id) {
             return Ok(());
         }
@@ -144,57 +83,16 @@ impl Hub {
         self.disconnected.contains(workspace_id)
     }
 
-    pub(crate) async fn wait_until_connected(&self, workspace_id: &WorkspaceId) {
-        self.disconnected.until_connected(workspace_id).await;
-    }
-
-    /// Returns which sessions recorded it, so none is interrupted a second time.
-    pub(in super::super) async fn tell_agents_lost(&self, workspace_id: &WorkspaceId) -> HashSet<SessionId> {
-        let links = self.disconnected.dropped_links(workspace_id);
-        let sessions: Vec<_> = self
-            .sessions
-            .lock()
-            .live
-            .values()
-            .filter(|session| session.workspace_id == *workspace_id)
-            .cloned()
-            .collect();
-        let mut told = HashSet::new();
-        for session in sessions {
-            for link in &links {
-                if session.agent_lost(*link, ExitReason::WorkerLost).await {
-                    told.insert(session.id.clone());
-                }
-            }
-        }
-        told
-    }
-
-    /// Interrupts the session through the store as the hub starts, when no session is live, and through the session
-    /// once a client following it has made it live. Returns what interrupting it through the store told, as the follow
-    /// of a start tells of its prompt dropped, for the caller to send. The session tells what it records itself.
-    pub(super) async fn interrupt_session(&self, id: SessionId, untaken: Vec<Seq>) -> Judged {
-        let live = self.sessions.lock().live.get(&id).cloned();
-        let Some(live) = live else {
-            return self.write(move |store| interrupt(store, &id, untaken)).await;
-        };
-        let waiting = {
-            let id = id.clone();
-            self.blocking(move |store| Ok(store.sessions_following_by_task()?.contains(&id))).await.unwrap_or(false)
-        };
-        // A worker that was connected to this hub went with its agents, as one found gone does, where one an earlier
-        // hub left is only what that hub's restart cut off.
-        let reason =
-            if self.disconnected.dropped(&live.workspace_id) { ExitReason::WorkerLost } else { ExitReason::HubRestart };
-        live.interrupted_with_no_agent(waiting, reason).await;
-        Judged::default()
+    /// Returns once the workspace's worker is connected again or has gone, so asking for one can succeed. At once for a
+    /// workspace that isn't disconnected.
+    pub(crate) async fn until_worker_reachable(&self, workspace_id: &WorkspaceId) {
+        self.disconnected.until_cleared(workspace_id).await;
     }
 
     /// Ends the workers still disconnected as the hub stops for good, since nothing carries on with them. The hub has
     /// no connection to them, so their providers end them.
-    pub(in super::super) async fn end_disconnected_workers(&self) {
-        let waiting = self.disconnected.ids();
-        for workspace_id in waiting {
+    pub(in crate::hub) async fn end_disconnected_workers(&self) {
+        for workspace_id in self.disconnected.ids() {
             let provider = self.workspace(&workspace_id).await.and_then(|workspace| {
                 self.provider(&workspace.provider).map(|provider| (provider, workspace.instance_id))
             });
@@ -203,12 +101,7 @@ impl Hub {
                     self.clear_instance(provider.as_ref(), &instance_id).await;
                 }
                 Err(e) => {
-                    warn!(
-                        name: "worker.disconnected_unended",
-                        %workspace_id,
-                        error = e.message,
-                        "Couldn't end a worker the hub never reached"
-                    );
+                    warn!(name: "worker.disconnected_unended", %workspace_id, error = e.message, "Couldn't end a worker the hub never reached");
                 }
             }
         }

@@ -1,0 +1,297 @@
+//! Giving `agy` a prompt, and finding out what came of it.
+//!
+//! `agy` answers a prompt only at the end of its turn, and says nothing as it takes one. It does record a `USER_INPUT`
+//! step in the conversation's transcript, in the order the prompts were sent. For a steer, that's once the model gets
+//! it, such as after a running command. What `agy` writes meanwhile proves nothing, since it may be from a turn it
+//! began by itself.
+
+use std::sync::Arc;
+
+use protocol::attachment::AttachmentFile;
+use protocol::capability::settings::{Effort, Settings, Speed};
+use protocol::client::error_chain;
+use protocol::event::{AgentRunState, EventBody};
+use protocol::model::{AgentKind, AgentSessionId, ClientMessageId, ModelName, Seq};
+use protocol::prompt::{ModelSelection, Prompt};
+use serde_json::{Value, json};
+use tokio::time::Instant;
+
+use super::running::{Shared, effort_str};
+use super::state::{Conversation, InFlightPrompt, PromptOrigin};
+use super::{control, execution, notifications, prompting, swap, wakeup};
+use crate::jsonrpc::{REPLY_WAIT, Rpc, RpcReply, refused};
+use crate::{AgentError, Handoff, HandoffOutcome, NotHandedOff, unattended};
+
+/// Kept until `agy` shows what came of it or its process has gone, however long that takes.
+pub(super) struct InFlight {
+    pub(super) rpc_id: u64,
+    sent: Sent,
+    /// When to say that nothing is known. `None` once that's been said, which is once.
+    pub(super) unknown_at: Option<Instant>,
+}
+
+pub(super) enum Sent {
+    Prompt(ClientMessageId),
+    Compaction(Seq),
+}
+
+impl InFlight {
+    pub(super) fn new(rpc_id: u64, sent: Sent) -> Self {
+        Self { rpc_id, sent, unknown_at: Some(Instant::now() + REPLY_WAIT) }
+    }
+}
+
+/// Returns once the prompt is written, since a steer can wait on a command for as long as that runs. The caller mustn't
+/// be able to cut this short.
+pub(super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> Result<(), NotHandedOff> {
+    let blocks = prompting::read(shared, &handoff.prompt, handoff.context.as_deref()).await;
+    let blocks = blocks.map_err(|_| NotHandedOff::Unreadable)?;
+    let _ordered = shared.controls.lock().await;
+    if shared.run.is_gone() || shared.run.requested() {
+        return Err(NotHandedOff::Gone);
+    }
+    if let Err(outcome) = ready(shared, &handoff.prompt).await {
+        if shared.run.is_gone() {
+            return Err(NotHandedOff::Gone);
+        }
+        execution::settled(shared, handoff.id.clone(), outcome).await;
+        return Ok(());
+    }
+    let rpc = shared.rpc();
+    let begun = shared.state.lock().begin(handoff, &rpc);
+    let (id, session) = match begun {
+        Ok(begun) => begun,
+        Err(outcome) => {
+            execution::settled(shared, handoff.id.clone(), outcome).await;
+            return Ok(());
+        }
+    };
+    let params = json!({ "sessionId": session, "prompt": blocks });
+    let writing = async move { rpc.write_request(id, "session/prompt", params).await };
+    match unattended::within(Instant::now() + REPLY_WAIT, writing).await {
+        Ok(()) => {}
+        // Its input was closed before this, so none of it was written.
+        Err(AgentError::Exited) => {
+            shared.state.lock().forget(id);
+            return Err(NotHandedOff::Gone);
+        }
+        // Some of it may have been written, and the rest may yet be.
+        Err(error) => {
+            let _looking = shared.looking.lock().await;
+            unknown(shared, id, &error).await;
+        }
+    }
+    Ok(())
+}
+
+/// Changes what a turn would run with to what the prompt asks for. `agy` takes that only between turns.
+async fn ready(shared: &Arc<Shared>, prompt: &Prompt<AttachmentFile>) -> Result<(), HandoffOutcome> {
+    let rejected = |error: AgentError| HandoffOutcome::Rejected { why: error_chain(&error) };
+    let changes = {
+        let state = shared.state.lock();
+        let changes = state.fits(prompt)?;
+        if state.in_turn() {
+            return Ok(());
+        }
+        changes
+    };
+    swap::ensure_mode_process(shared).await.map_err(rejected)?;
+    match changes {
+        Some(changes) => control::change(shared, &changes).await.map_err(rejected),
+        None => Ok(()),
+    }
+}
+
+impl Conversation {
+    /// What has to change before the prompt can go, or why it can't go now.
+    fn fits(&self, prompt: &Prompt<AttachmentFile>) -> Result<Option<Settings>, HandoffOutcome> {
+        let changes = match prompt.selection.as_deref() {
+            Some(selection) => {
+                let (model, effort) = asked_for(selection)?;
+                (*model != self.model || *effort != self.effort).then(|| Settings {
+                    model: (*model != self.model).then(|| model.clone()),
+                    effort: Some(effort.clone()),
+                    ..Settings::default()
+                })
+            }
+            None => None,
+        };
+        let joins = !prompt.separate_turn && changes.is_none();
+        if !self.takes_input() || self.handoff.is_some() || (self.in_turn() && !joins) {
+            return Err(HandoffOutcome::Blocked);
+        }
+        Ok(changes)
+    }
+
+    /// Decided under the lock the reader changes the conversation under, so it's by the last thing `agy` said before
+    /// the prompt is written.
+    fn begin(&mut self, handoff: &Handoff, rpc: &Rpc) -> Result<(u64, AgentSessionId), HandoffOutcome> {
+        // `agy` began a turn by itself while its settings changed, with the ones before.
+        if self.fits(&handoff.prompt)?.is_some() {
+            return Err(HandoffOutcome::Blocked);
+        }
+        let session = self.session_id.clone().ok_or(HandoffOutcome::Blocked)?;
+        let id = rpc.next_id();
+        self.send(id, PromptOrigin::HandedOff);
+        self.handoff = Some(InFlight::new(id, Sent::Prompt(handoff.id.clone())));
+        Ok((id, session))
+    }
+
+    pub(super) fn send(&mut self, rpc_id: u64, origin: PromptOrigin) {
+        self.prompts.push_back(InFlightPrompt { rpc_id, origin });
+        if self.transcript.is_some() {
+            self.unrecorded.push_back(rpc_id);
+        }
+    }
+
+    /// `agy` took nothing of this one.
+    fn forget(&mut self, rpc_id: u64) {
+        self.prompts.retain(|prompt| prompt.rpc_id != rpc_id);
+        self.unrecorded.retain(|unrecorded| *unrecorded != rpc_id);
+        self.handoff.take_if(|handoff| handoff.rpc_id == rpc_id);
+    }
+}
+
+/// Refuses what this run could never be set to, rather than give the prompt to an agent set to something else.
+fn asked_for(selection: &ModelSelection) -> Result<(&ModelName, &Effort), HandoffOutcome> {
+    let ModelSelection { agent, model, effort, speed } = selection;
+    let rejected = |why: &str| HandoffOutcome::Rejected { why: why.to_owned() };
+    if *agent != AgentKind::Antigravity {
+        return Err(rejected("The prompt is for another agent, and Antigravity is still running"));
+    }
+    if *speed != Speed::Standard {
+        return Err(rejected("Antigravity has no speeds to choose from"));
+    }
+    effort_str(effort).map_err(|error| rejected(&error.to_string()))?;
+    Ok((model, effort))
+}
+
+/// Reads what `agy` has recorded since the last look, and says what that shows of the prompt in flight. The caller
+/// mustn't be able to cut this short.
+pub(super) async fn look(shared: &Shared) {
+    let _looking = shared.looking.lock().await;
+    let cursor = {
+        let state = shared.state.lock();
+        state.transcript.as_ref().filter(|_| !state.unrecorded.is_empty()).cloned()
+    };
+    if let Some(cursor) = cursor
+        && let Some(bytes) = wakeup::read_since(&cursor.path, cursor.inputs_from).await
+    {
+        let (read, inputs) = inputs_in(&bytes);
+        let taken = shared.state.lock().recorded(cursor.inputs_from + read, &inputs);
+        if let Some((sent, step)) = taken {
+            accepted(shared, sent, Some(step)).await;
+        }
+    }
+    let overdue = {
+        let state = shared.state.lock();
+        let overdue = |handoff: &&InFlight| handoff.unknown_at.is_some_and(|at| at <= Instant::now());
+        state.handoff.as_ref().filter(overdue).map(|handoff| handoff.rpc_id)
+    };
+    if let Some(id) = overdue {
+        unknown(shared, id, &AgentError::NoAnswer).await;
+    }
+}
+
+/// How much of `bytes` is whole lines, and the step of each prompt they record.
+fn inputs_in(bytes: &[u8]) -> (u64, Vec<u64>) {
+    let whole = bytes.iter().rposition(|&byte| byte == b'\n').map_or(0, |end| end + 1);
+    let steps = bytes[..whole].split(|&byte| byte == b'\n').filter_map(|line| serde_json::from_slice(line).ok());
+    let inputs = steps.filter(|step: &Value| step["type"] == "USER_INPUT" && step["source"] == "USER_EXPLICIT");
+    let read = u64::try_from(whole).unwrap_or(u64::MAX);
+    (read, inputs.map(|step| step["step_index"].as_u64().unwrap_or(u64::MAX)).collect())
+}
+
+impl Conversation {
+    /// Each step is of the prompt sent longest ago that had none. A cancelled steer's comes only once the next prompt
+    /// is sent, just before that one's.
+    fn recorded(&mut self, inputs_from: u64, steps: &[u64]) -> Option<(Sent, u64)> {
+        if let Some(cursor) = &mut self.transcript {
+            cursor.inputs_from = inputs_from;
+        }
+        let mut taken = None;
+        for step in steps {
+            let Some(id) = self.unrecorded.pop_front() else { break };
+            if let Some(handoff) = self.handoff.take_if(|handoff| handoff.rpc_id == id) {
+                taken = Some((handoff.sent, *step));
+            }
+        }
+        taken
+    }
+}
+
+/// `step` identifies the prompt in the transcript. What `agy` wrote before it goes before the prompt in the chat too.
+async fn accepted(shared: &Shared, sent: Sent, step: Option<u64>) {
+    let earlier = step.is_some_and(|input| shared.state.lock().streaming_step.is_none_or(|step| step < input));
+    if earlier {
+        notifications::flush_streams(shared).await;
+    }
+    match sent {
+        Sent::Prompt(id) => {
+            {
+                let mut state = shared.state.lock();
+                state.history = None;
+                state.ended_tasks.clear();
+            }
+            show_turn(shared).await;
+            execution::settled(shared, id, HandoffOutcome::Accepted { turn: None }).await;
+        }
+        Sent::Compaction(asked) => super::compact::taken(shared, asked).await,
+    }
+}
+
+/// Shows the turn a prompt opened, once something shows that one is running.
+pub(super) async fn show_turn(shared: &Shared) {
+    let opened = {
+        let mut state = shared.state.lock();
+        let opens = !state.turn_shown && state.idle_own_turn == wakeup::IdleOwnTurn::None;
+        state.turn_shown = true;
+        opens
+    };
+    if opened {
+        shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
+    }
+    execution::report(shared).await;
+}
+
+/// Says so if nothing has been said of the prompt. It stays in flight, since `agy` can still show that it took it. The
+/// caller holds `shared.looking`.
+async fn unknown(shared: &Shared, rpc_id: u64, why: &AgentError) {
+    let prompt = {
+        let mut state = shared.state.lock();
+        let handoff = state.handoff.as_mut().filter(|handoff| handoff.rpc_id == rpc_id);
+        handoff.and_then(|handoff| match (&handoff.sent, handoff.unknown_at.take()) {
+            (Sent::Prompt(id), Some(_)) => Some(id.clone()),
+            (Sent::Prompt(_), None) | (Sent::Compaction(_), _) => None,
+        })
+    };
+    if let Some(prompt) = prompt {
+        execution::settled(shared, prompt, HandoffOutcome::Unknown { why: error_chain(why) }).await;
+    }
+}
+
+/// `agy` answered `session/prompt`, once anything it had recorded has been looked at. `true` if it refused the prompt.
+/// It keeps a cancelled one, and gives it to the model with the next.
+pub(super) async fn answered(shared: &Shared, rpc_id: u64, reply: &RpcReply) -> bool {
+    let _looking = shared.looking.lock().await;
+    let refusal = reply.as_ref().err().filter(|error| refused(error));
+    let settled = {
+        let mut state = shared.state.lock();
+        let uncertain = reply.is_err() && refusal.is_none();
+        state.handoff.take_if(|handoff| {
+            // Any answer shows that it took the command to compact, and a failed one is said as the compaction's.
+            handoff.rpc_id == rpc_id && !(uncertain && matches!(handoff.sent, Sent::Prompt(_)))
+        })
+    };
+    match (settled.map(|handoff| handoff.sent), refusal, reply) {
+        (Some(Sent::Prompt(id)), Some(error), _) => {
+            shared.state.lock().forget(rpc_id);
+            execution::settled(shared, id, HandoffOutcome::Rejected { why: error_chain(error) }).await;
+            return true;
+        }
+        (Some(sent), _, _) => accepted(shared, sent, None).await,
+        (None, _, Err(error)) => unknown(shared, rpc_id, error).await,
+        (None, _, Ok(_)) => {}
+    }
+    false
+}

@@ -31,6 +31,7 @@ pub(crate) const OURS: &[&str] = &[
     "worker",
     "worker_app",
     "worker_endpoint",
+    "worker_session",
 ];
 
 pub(crate) struct Levels {

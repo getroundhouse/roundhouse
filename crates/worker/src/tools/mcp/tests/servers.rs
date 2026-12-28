@@ -1,23 +1,21 @@
 //! What the browser's and the computer's servers share: each is separate from Roundhouse's, with only its own tools,
 //! and each tool's hints follow from what it does by one rule.
 
-use std::sync::Arc;
-
 use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
-use super::support::{answered_at, asks, body, caller, headers, offering_tasks, said};
+use super::support::{answered_at, body, connected, headers, offering_tasks, said};
 use super::*;
-use crate::tools::{browser, computer};
+use crate::tools::{Tools, browser, computer};
 
-async fn at(served: Served, asks: &Arc<Asks>, headers: &Headers, body: &[u8]) -> Value {
-    answered_at(served, asks, &caller(), headers, body).await.to_json()
+async fn at(served: Served, tools: &Tools, headers: &Headers, body: &[u8]) -> Value {
+    answered_at(served, tools, headers, body).await.to_json()
 }
 
 /// Neither has tasks, so each says it has none, even to a client that offers them.
 #[tokio::test]
 async fn the_browser_and_the_computer_are_separate_servers_in_both_versions_with_only_their_tools_and_no_tasks() {
-    let (asks, _) = asks();
+    let (tools, _hub) = connected();
     let init = body("initialize", &json!({ "protocolVersion": protocol::mcp::LEGACY, "capabilities": {} }));
     let nothing = Headers { version: Said::Nothing, method: Said::Nothing, name: Said::Nothing };
     let (discover, list) = (offering_tasks("server/discover", &json!({})), offering_tasks("tools/list", &json!({})));
@@ -27,11 +25,11 @@ async fn the_browser_and_the_computer_are_separate_servers_in_both_versions_with
         (Served::Computer, "computer", computer::INSTRUCTIONS, computer::definitions()),
     ];
 
-    for (served, name, instructions, tools) in servers {
-        let discovered = at(served, &asks, &headers("server/discover", None), &discover).await;
-        let listed = at(served, &asks, &headers("tools/list", None), &list).await;
-        let initialized = at(served, &asks, &nothing, &init).await;
-        let listed_before = at(served, &asks, &said(), &list_before).await;
+    for (served, name, instructions, definitions) in servers {
+        let discovered = at(served, &tools, &headers("server/discover", None), &discover).await;
+        let listed = at(served, &tools, &headers("tools/list", None), &list).await;
+        let initialized = at(served, &tools, &nothing, &init).await;
+        let listed_before = at(served, &tools, &said(), &list_before).await;
 
         let discovered = &discovered["result"];
         assert_eq!(discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], name);
@@ -41,7 +39,7 @@ async fn the_browser_and_the_computer_are_separate_servers_in_both_versions_with
         assert_eq!(initialized["serverInfo"]["name"], name);
         assert_eq!(initialized["instructions"], instructions);
         for listed in [&listed["result"]["tools"], &listed_before["result"]["tools"]] {
-            assert_eq!(listed, &json!(tools), "{name}'s tools");
+            assert_eq!(listed, &json!(definitions), "{name}'s tools");
         }
     }
 }

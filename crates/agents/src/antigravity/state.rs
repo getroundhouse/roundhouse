@@ -10,19 +10,22 @@ use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TokenUsage};
 use protocol::model::{AgentSessionId, ApprovalId, ModelName, Seq, TaskId, ToolUseId};
 use serde_json::Value;
 
+use super::handoff::InFlight;
 use super::wakeup::IdleOwnTurn;
-use crate::acp::{ConfigOption, FieldSpec, PermissionRequest, ToolCallWire};
+use crate::acp::{ConfigOption, FieldSpec, PermissionRequest, StopReason, ToolCallWire};
 
 #[derive(Clone, Debug)]
 pub(super) struct TranscriptCursor {
     pub(super) path: PathBuf,
     /// Byte offset through which `wakeup::watch` ignores historical and in-turn steps.
     pub(super) wakeup_floor: u64,
+    /// Byte offset through which `handoff::look` has read the prompts `agy` recorded.
+    pub(super) inputs_from: u64,
 }
 
 impl TranscriptCursor {
     pub(super) fn new(path: PathBuf, offset: u64) -> Self {
-        Self { path, wakeup_floor: offset }
+        Self { path, wakeup_floor: offset, inputs_from: offset }
     }
 
     pub(super) fn advance(&mut self, offset: u64) {
@@ -53,14 +56,24 @@ pub(super) struct Conversation {
     /// entry; `agy` resolves the superseded RPC first with `stopReason: "end_turn"` and keeps the turn open under the
     /// newer ID.
     pub(super) prompts: VecDeque<InFlightPrompt>,
+    /// Those sent that `agy` hasn't recorded in its transcript, oldest first. One can outlast its RPC.
+    pub(super) unrecorded: VecDeque<u64>,
+    /// The one whose sender hasn't been told what came of it.
+    pub(super) handoff: Option<InFlight>,
+    /// Something has shown that `prompts` have a turn running, which has to be said to end.
+    pub(super) turn_shown: bool,
+    /// Why the last prompt that a steer replaced ended, for a turn whose steer is then refused.
+    pub(super) replaced: Option<StopReason>,
     pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,
     pub(super) cancelling: bool,
-    /// What the turn's earlier prompts took, since `agy` reports what each `session/prompt` took. A steer's superseded
-    /// prompt reports nothing, as `docs/reference/antigravity-cli.md` says.
+    /// What the turn's earlier prompts took. Each reply counts the model requests since the last reply that counted
+    /// any.
     pub(super) earlier_tokens: Option<TokenUsage>,
     pub(super) streaming_thought: Option<(String, String)>,
     pub(super) streaming_text: Option<(String, String)>,
+    /// The transcript step that what's streaming becomes.
+    pub(super) streaming_step: Option<u64>,
     pub(super) reply: Option<String>,
     pub(super) next_message: u64,
     pub(super) next_call_order: u64,
@@ -90,32 +103,25 @@ pub(super) enum Ending {
 pub(super) struct InFlightPrompt {
     pub(super) rpc_id: u64,
     pub(super) origin: PromptOrigin,
-    pub(super) taken: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PromptOrigin {
-    /// A user prompt (`Some(seq)`) or an internal continuation such as plan approval (`None`).
-    Prompt(Option<Seq>),
+    HandedOff,
+    /// One the adapter wrote itself, such as to go on with an approved plan.
+    Ours,
     /// A `/compact` prompt, answering the `CompactionAsked` at `asked`.
-    Compact { asked: Seq, started_at: Instant },
+    Compact {
+        asked: Seq,
+        started_at: Instant,
+    },
 }
 
 impl InFlightPrompt {
-    pub(super) fn seq(&self) -> Option<Seq> {
-        match self.origin {
-            PromptOrigin::Prompt(seq) => seq,
-            PromptOrigin::Compact { asked, .. } => Some(asked),
-        }
-    }
-
     pub(super) fn is_compact(&self) -> bool {
         matches!(self.origin, PromptOrigin::Compact { .. })
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct TakenPrompt(pub(super) Option<Seq>);
 
 pub(super) struct Waiting {
     pub(super) native: NativeRequest,
@@ -142,12 +148,17 @@ impl Conversation {
             hold_plans,
             config_options: Vec::new(),
             prompts: VecDeque::new(),
+            unrecorded: VecDeque::new(),
+            handoff: None,
+            turn_shown: false,
+            replaced: None,
             idle_own_turn: IdleOwnTurn::None,
             ending: Ending::Not,
             cancelling: false,
             earlier_tokens: None,
             streaming_thought: None,
             streaming_text: None,
+            streaming_step: None,
             reply: None,
             next_message: 1,
             next_call_order: 1,
@@ -170,7 +181,7 @@ impl Conversation {
 
     /// A fresh `agy acp` process is needed for `--dangerously-skip-permissions` to match `mode`.
     pub(super) fn needs_mode_swap(&self) -> bool {
-        !self.in_turn() && self.waiting.is_empty() && self.process_mode != self.mode
+        !self.in_turn() && self.handoff.is_none() && self.waiting.is_empty() && self.process_mode != self.mode
     }
 
     pub(super) fn awaiting_background_work(&self) -> bool {
@@ -181,6 +192,7 @@ impl Conversation {
         let dropped = self.calls.drain().map(|(id, _)| id).collect();
         self.denied_calls.clear();
         self.ended_tasks.clear();
+        self.unrecorded.clear();
         self.plan_artifact = None;
         let stopped: Vec<TaskId> = self.listed_tasks.drain(..).map(|task| task.id).collect();
         (dropped, (!stopped.is_empty()).then_some(stopped))
@@ -262,15 +274,6 @@ impl Conversation {
         let stopped = if outcome == TaskOutcome::Stopped { vec![task.id.clone()] } else { Vec::new() };
         self.ended_tasks.push(EndedTask { task, outcome, wait: None });
         Some((self.listed_tasks.clone(), stopped))
-    }
-
-    pub(super) fn take_front_prompt(&mut self) -> Option<TakenPrompt> {
-        let entry = self.prompts.front_mut()?;
-        let PromptOrigin::Prompt(seq) = entry.origin else { return None };
-        (!entry.taken).then(|| {
-            entry.taken = true;
-            TakenPrompt(seq)
-        })
     }
 
     pub(super) fn record_plan_artifact(&mut self, wire: &ToolCallWire) {

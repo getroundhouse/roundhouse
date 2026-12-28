@@ -4,14 +4,14 @@
 
 use std::path::PathBuf;
 
-use client_core::{ClientError, Connection};
+use client_core::{ClientError, ListWatch};
 use protocol::client::ErrorCode;
-use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, Workspace};
+use protocol::client::workspaces::WorkspacesClient;
+use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, WorkspaceId};
 
-use crate::cut_off::{cut_off, mended};
 use crate::support::{
     TestDaemon, a_sleep_unique_to_this_run, assistant_text, commit_settings, git, is_alive, parent_of,
-    patient_with_workers, read_all, signal, started_pid, wait_for_pid, wait_for_setup, wait_for_turn_end, wait_until,
+    patient_with_workers, signal, wait_for_pid, wait_for_setup, wait_for_turn_end, wait_until, workspace,
 };
 
 #[test]
@@ -43,89 +43,72 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
     assert!(log.contains("Copied .env.local") && log.contains("found-env"), "{log}");
 }
 
+/// Skips the setup the app shows.
+fn skip_setup(daemon: &TestDaemon, workspace: &WorkspaceId) {
+    let app = daemon.hub();
+    let shown = ListWatch::new(app.hub().client::<WorkspacesClient>().running_setup(workspace.clone()));
+    let running = || shown.fresh().unwrap().and_then(|progress| progress.running);
+    wait_until("the app to show setup running", || running().is_some());
+    let attempt = running().unwrap().attempt;
+    let skipping = app.hub().send(|api: WorkspacesClient| api.skip_setup(workspace.clone(), attempt));
+    assert_eq!(skipping.wait(), Ok(Ok(())));
+}
+
 #[test]
-fn stopping_interrupts_a_running_setup_and_it_can_be_run_again() {
+fn skipping_setup_ends_its_script_then_delivers_what_waited_and_it_can_be_run_again() {
     let daemon = TestDaemon::start();
-    commit_settings(&daemon, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
+    let needle = a_sleep_unique_to_this_run();
+    commit_settings(&daemon, &format!("[scripts]\nsetup = \"{needle}\"\n"));
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
-    let worktree = PathBuf::from(workspace.path.clone().unwrap());
-    wait_until("the script to start", || worktree.join("started.txt").exists());
-    let (waiting, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
+    let script = wait_for_pid("the script to start", &needle);
+    client.session_prompt(&session.id, "say:hello", None).unwrap();
 
-    client.session_cancel(&session.id).unwrap();
+    skip_setup(&daemon, &workspace.id);
+
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
-    // The prompt that waited for setup is taken back by the stop, so it never reaches the agent.
-    let events = read_all(&client, &session.id);
-    let dropped = |e: &protocol::event::SessionEvent| matches!(e.body, protocol::event::EventBody::PromptDropped { prompt } if prompt == waiting);
-    assert!(events.iter().any(dropped), "{events:#?}");
-    assert!(!assistant_text(&events).contains("hello"));
+    assert!(!is_alive(script), "setup ended before its script had gone");
+    assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "hello");
 
-    std::fs::remove_file(worktree.join("started.txt")).unwrap();
     client.workspace_rerun_setup(&workspace.id).unwrap();
-    wait_until("the script to start again", || worktree.join("started.txt").exists());
+    wait_for_pid("the script to start again", &needle);
     let err = client.workspace_rerun_setup(&workspace.id).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict), "already running");
 }
 
-/// Stopped as soon as the workspace exists, which is before the worker has started the script.
+/// Skipped as soon as the workspace exists, which is before the worker has started the script.
 #[test]
-fn stopping_setup_before_its_script_has_started_still_stops_it() {
+fn setup_skipped_before_its_script_has_started_still_ends() {
     let daemon = TestDaemon::start();
     commit_settings(&daemon, "[scripts]\nsetup = \"sleep 60\"\n");
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
 
-    client.session_cancel(&session.id).unwrap();
+    skip_setup(&daemon, &workspace.id);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
 }
 
-/// Returns the workspace and the PIDs of the agent and of the script. The script ends at once the first time, since a
-/// prompt waits for setup, and the hub keeps the worker only of a workspace that has an agent.
-fn an_idle_agent_beside_a_running_setup(daemon: &TestDaemon, client: &Connection) -> (Workspace, u32, u32) {
-    let (sleep, long) = (a_sleep_unique_to_this_run(), daemon.path("long-setup"));
-    commit_settings(daemon, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
-    let (workspace, session) = daemon.workspace(client);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    let agent = started_pid(&wait_for_turn_end(client, &session.id, 1)).unwrap();
-    std::fs::write(&long, "").unwrap();
-    client.workspace_rerun_setup(&workspace.id).unwrap();
-    (workspace, agent, wait_for_pid("the script to start", &sleep))
-}
-
-/// The hub can't hear how the script ends once the connection it asked on has dropped, and running setup again would
-/// start a second, so it stops the script as it takes the worker up again.
 #[test]
-fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_worker_is_back() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&daemon, &client);
-
-    let worker = cut_off(&daemon);
-    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
-    assert!(is_alive(script), "the drop left the script running");
-    mended(&daemon, worker);
-
-    wait_until("the hub to stop the script", || !is_alive(script));
-    assert!(is_alive(agent), "by asking the worker, which went on with its agent");
-}
-
-#[test]
-fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_hub() {
+fn setup_carries_on_through_a_hub_that_was_killed_and_the_next_hub_hears_how_it_ended() {
     let mut daemon = TestDaemon::start();
+    let done = daemon.path("setup-may-finish");
+    let ran = daemon.path("setup-ran");
+    let script = format!("echo ran >> {}; until test -f {}; do sleep 0.05; done", ran.display(), done.display());
+    commit_settings(&daemon, &format!("[scripts]\nsetup = \"{script}\"\n"));
     let client = daemon.client();
-    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&daemon, &client);
+    let (made, _) = daemon.workspace(&client);
+    wait_until("the script to start", || ran.exists());
     drop(client);
 
     daemon.kill_hub();
-    assert!(is_alive(script), "the crash left the script running");
     daemon.start_hub();
 
     let client = daemon.client();
-    wait_until("the next hub to stop the script", || !is_alive(script));
-    assert!(is_alive(agent), "by asking the worker, which it kept for its agent");
-    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None }, "it never finished");
+    assert_eq!(workspace(&client, &made.id).setup, SetupStatus::Running);
+    std::fs::write(&done, "").unwrap();
+    assert_eq!(wait_for_setup(&client, &made.id), SetupStatus::Succeeded);
+    assert_eq!(std::fs::read_to_string(&ran).unwrap(), "ran\n", "the script ran again");
 }
 
 #[test]

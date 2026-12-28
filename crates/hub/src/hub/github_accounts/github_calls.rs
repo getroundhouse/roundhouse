@@ -46,8 +46,8 @@ impl Hub {
 
     pub(crate) async fn github_login_preview(&self, asked: GithubLoginPreview) -> Result<GithubLoginTargets, ApiError> {
         let mut workspaces = self.blocking(move |store| store.login_changes(&asked)).await?;
-        let workers = self.workers.lock();
-        workspaces.retain(|id| workers.get(id).is_some_and(|link| link.is_open()));
+        let workers = self.running_workers();
+        workspaces.retain(|id| workers.iter().any(|link| link.serves_now(id)));
         Ok(GithubLoginTargets { workspaces })
     }
 

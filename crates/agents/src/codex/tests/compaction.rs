@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::harness::Harness;
 use super::script::{item, message, turn};
 use crate::testing::Asking;
-use crate::{AgentOutput, AgentProcess};
+use crate::{Activity, AgentOutput, AgentProcess, ExecutionReport};
 
 fn compaction(id: &str, done: bool) -> Value {
     let completed = done.then_some(1_400);
@@ -101,8 +101,33 @@ async fn a_compaction_codex_refuses_is_refused_and_the_next_turn_is_the_next_pro
     agent.stop().await;
 
     assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(said[0], EventBody::PromptTaken { prompt: Seq::new(4) });
-    assert_eq!(said[1..].iter().map(only_compacted).collect::<Vec<_>>(), [Some((TurnOutcome::Success, false))]);
+    assert_eq!(said.iter().map(only_compacted).collect::<Vec<_>>(), [Some((TurnOutcome::Success, false))]);
+}
+
+/// Its turn starts before Codex answers the request, so nothing said once that's answered can name the turn in time.
+#[tokio::test]
+async fn a_compactions_turn_is_named_before_the_compaction_is_taken() {
+    let compacting = json!([turn("thread", "compacting", "inProgress"), {"result":{}}]);
+    let mut h = Harness::new(&json!([{"on":"thread/compact/start","actions":compacting}]));
+    let agent = h.started().await;
+
+    agent.compact(Seq::new(3), None).await.unwrap();
+    let mut activity = Activity::Idle;
+    loop {
+        match h.next().await {
+            AgentOutput::Execution(ExecutionReport::Foreground(foreground)) => activity = foreground.activity,
+            AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. } => break,
+            AgentOutput::Event { .. }
+            | AgentOutput::Execution(_)
+            | AgentOutput::Delta(_)
+            | AgentOutput::Retrying(_)
+            | AgentOutput::Report(_) => {}
+            AgentOutput::Exited { .. } => panic!("it exited before the compaction was taken"),
+        }
+    }
+    agent.stop().await;
+
+    assert_eq!(activity, Activity::Running(Some("compacting".into())));
 }
 
 /// One asked to keep something is refused before it's sent.

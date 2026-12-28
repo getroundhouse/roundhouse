@@ -18,6 +18,8 @@ pub enum AgentOutput {
     /// Only the newest matters, and only until the agent writes again, so it's live, as a delta is.
     Retrying(Retrying),
     Report(Report),
+    /// Only from a run asked to report it.
+    Execution(crate::ExecutionReport),
     /// Always the last thing sent.
     Exited {
         code: Option<i32>,
@@ -57,7 +59,9 @@ impl AgentOutput {
             AgentOutput::Exited { code, signal, stderr_tail, requested } => {
                 Some(Self::exit_event(*code, *signal, stderr_tail.clone(), *requested))
             }
-            AgentOutput::Delta(_) | AgentOutput::Retrying(_) | AgentOutput::Report(_) => None,
+            AgentOutput::Delta(_) | AgentOutput::Retrying(_) | AgentOutput::Report(_) | AgentOutput::Execution(_) => {
+                None
+            }
         }
     }
 }

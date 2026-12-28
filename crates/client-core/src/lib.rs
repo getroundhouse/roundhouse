@@ -6,6 +6,7 @@
 
 pub mod add_project;
 pub mod calls;
+pub mod chat_waits;
 pub mod conversation;
 pub mod diagnostics;
 pub mod drawn;
@@ -53,10 +54,10 @@ pub use agents::Agents;
 pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claims_of_the_asker};
 pub use attachments::{FileToSend, NotAttached};
 pub use client::{
-    ApplicationChannel, ChipFeed, ChipKey, ChipView, ClientError, Commands, Connection, ControlConnection, Ended, Ends,
-    FollowError, FollowedWorkspace, Introduction, Invitation, ListWatch, LiveItem, LiveLog, OlderSide, OpenFile,
-    OpenSession, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled, SelectBy,
-    Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, Transport, View, Work, hub_is_missing,
+    ApplicationChannel, ChatError, ChipFeed, ChipKey, ChipView, ClientError, Commands, Connection, ControlConnection,
+    Ended, Ends, FollowError, FollowedWorkspace, Introduction, Invitation, ListWatch, LiveItem, LiveLog, OlderSide,
+    OpenFile, OpenSession, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled,
+    SelectBy, Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, Transport, View, Work, hub_is_missing,
     new_access_id, new_account_sign_in_id, new_attachment_id, new_device_id, new_github_sign_in_id, new_message_id,
     new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, transcripts,
 };

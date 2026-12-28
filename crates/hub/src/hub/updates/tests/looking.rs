@@ -9,7 +9,6 @@ use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use update_feed::UpdateFeedKey;
 
-use crate::hub::stand_in_workers::TIMEOUT;
 use crate::hub::tests::{hub_in, hub_in_again, hub_with_provider};
 use crate::hub::updates::UpdateFeed;
 use crate::hub::updates::looking::Source;
@@ -93,7 +92,7 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
 
     hub.look_for_update(&on(feed, "0.1.8", dir.path()), Duration::ZERO).await;
 
-    let rrpc::Update::Value(told) = tokio::time::timeout(TIMEOUT, watch.next()).await.unwrap().unwrap() else {
+    let rrpc::Update::Value(told) = tokio::time::timeout(waiting::LIMIT, watch.next()).await.unwrap().unwrap() else {
         panic!()
     };
     assert_eq!(api.current().snapshot().await.unwrap(), told, "a client connecting later");

@@ -7,8 +7,8 @@ use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, observed};
 use protocol::model::limits::{A_WEEK, Amount, Covers, FIVE_HOURS, Limit, Standing};
 use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, ModelName, Seq, SessionStatus};
-use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, user_prompt};
+use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
@@ -141,10 +141,12 @@ fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     })
 }
 
-/// What follows `/compact` is what to keep. While the agent is on a turn, the button and what's typed each wait in the
-/// queue for the turn to end, and the button is off once one does.
+/// What follows `/compact` is what to keep. While the agent is on a turn, one waits in the queue for the turn to end,
+/// the button is off once it does, and another typed adds none.
 #[gpui_kit::test]
-fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_each_queues_it(cx: &mut TestAppContext) {
+fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_only_one_is_queued(
+    cx: &mut TestAppContext,
+) {
     let (hub, mut ui) = after_a_turn(cx);
     ui.hover("context");
     ui.wait_out_a_tooltip();
@@ -167,10 +169,11 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_eac
     let typed = ui.events().iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. } if e.seq > Seq::new(2)));
     assert!(!typed, "it isn't a prompt");
 
+    ui.wait("the compaction to end", |ui| ui.session_status() == Some(SessionStatus::Idle) && !ui.agent_works());
     hub.hold_turn();
     ui.paste_text("hang");
     ui.press("enter");
-    ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    ui.wait("the agent to start working", |ui| ui.agent_works());
     let queued = |ui: &Ui<'_>| crate::queue::queued(ui).iter().filter(|queued| queued.compaction.is_some()).count();
     ui.hover("context");
     ui.wait_out_a_tooltip();
@@ -180,12 +183,16 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_eac
     ui.hover("context");
     assert!(ui.off("context-compact"), "one is queued");
 
+    let asked = hub.asked();
+    let before = asked.count(SUBMIT);
     ui.click("composer");
     ui.input("/compact");
     ui.press("enter");
 
-    ui.wait("what's typed to be queued too", |ui| queued(ui) == 2);
+    ui.wait("what's typed to be asked for", |_| asked.count(SUBMIT) == before + 1);
+    ui.wait_for_the_chat_to_settle();
     assert_eq!(ui.composer_text(), "");
+    assert_eq!(queued(&ui), 1, "a second would compact what the first just did");
 }
 
 /// A fifth of what its model holds, as the agent's settings make it.

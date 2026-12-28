@@ -130,23 +130,6 @@ pub(super) async fn fetched(
     Ok(NewBranch { base, commit, changing })
 }
 
-/// Takes a worktree git made anyway for made, with a warning.
-pub(super) async fn make_on_branch(
-    given: &Environment,
-    cwd: &Path,
-    branch: &BranchName,
-    path: &Path,
-    warnings: &mut Vec<String>,
-) -> Result<(), ApiError> {
-    if !ref_exists(given, cwd, &format!("refs/heads/{branch}")).await? {
-        return Err(ApiError::new(ErrorCode::NotFound, format!("there's no branch {branch}")));
-    }
-    let worktrees = Worktrees::of(given, cwd).await?;
-    let changing = worktrees.changing().await?;
-    let (was_there, added) = add_worktree(&changing, path, &[&path.to_string_lossy(), branch.as_str()]).await?;
-    finish_add(given, cwd, path, branch, was_there, added, warnings).await
-}
-
 /// Whether `path` is a finished worktree of the repository at `cwd`, with `branch` checked out.
 pub(super) async fn made_there(given: &Environment, cwd: &Path, path: &Path, branch: &BranchName) -> bool {
     if !exists(&path.join(".git")).await {

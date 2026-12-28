@@ -1,55 +1,44 @@
-use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use parking_lot::Mutex;
+use agents::{Activity, AgentOutput, Handoff, HandoffOutcome, TurnId};
 use protocol::attachment::{AttachmentFile, NewAttachment};
 use protocol::capability::Report;
 use protocol::capability::approvals::{Decision, Request};
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{About, AgentRunState, ContentBlock, EventBody, TurnOutcome};
-use protocol::model::{ApprovalId, FileContents, MessageId, RunId, Seq, SessionId, SubagentId, ToolUseId};
+use protocol::model::{ApprovalId, ClientMessageId, MessageId, RunId, Seq, SessionId, SubagentId, ToolUseId};
 use protocol::prompt::Prompt;
 use protocol::tail::{BlockKind, DeltaChange, Retrying, StreamDelta};
-use protocol::worker::{Answer, Ask, AskId, AskOutcome, WorkerFrame};
-use tokio::sync::{mpsc, oneshot, watch};
+use protocol::worker::agent_calls::AgentCallsClient;
+use tokio::sync::watch;
 
 use super::gate::AgentGate;
-use crate::handle::WorkerState;
-use crate::sender::WorkerSender;
+use super::process::{Asked, Run, next_name};
 
-pub(crate) struct TurnContext {
-    pub(crate) sender: WorkerSender,
-    pub(crate) spec: protocol::worker::AgentSpec,
-    pub(crate) settings: Arc<Mutex<Settings>>,
-    pub(crate) history: Arc<Mutex<Vec<String>>>,
-    pub(crate) attachments: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    pub(crate) asks: Arc<Mutex<HashMap<AskId, oneshot::Sender<AskOutcome>>>>,
-    pub(crate) next_ask: Arc<AtomicU64>,
-    pub(crate) next_id: Arc<AtomicU64>,
-    pub(crate) worker_state: Arc<Mutex<WorkerState>>,
-    pub(crate) cancel: watch::Receiver<bool>,
-    pub(crate) decisions: mpsc::UnboundedReceiver<(ApprovalId, Decision)>,
-    pub(crate) steers: mpsc::UnboundedReceiver<(Seq, Prompt<AttachmentFile>)>,
-}
-
-/// Live handle passed to a scripted agent turn closure, speaking real `protocol::worker` frames to the hub.
+/// A turn for a test's closure to play. It ends once dropped, unless the closure ended it.
 pub struct AgentTurn {
     pub session_id: SessionId,
     pub run: RunId,
-    pub seq: Seq,
     pub prompt: Prompt<AttachmentFile>,
-    ctx: TurnContext,
+    /// The request this turn answers, if it only compacts.
+    pub compaction: Option<Seq>,
+    pub(super) id: TurnId,
+    agent: Arc<Run>,
+    asked: Asked,
     last_text: Option<String>,
-    ended: bool,
 }
 
 impl AgentTurn {
-    pub(crate) fn new(seq: Seq, prompt: Prompt<AttachmentFile>, ctx: TurnContext) -> Self {
-        let session_id = ctx.spec.session_id.clone();
-        let run = ctx.spec.run;
-        Self { session_id, run, seq, prompt, ctx, last_text: None, ended: false }
+    pub(super) fn new(
+        agent: Arc<Run>,
+        id: TurnId,
+        compaction: Option<Seq>,
+        prompt: Prompt<AttachmentFile>,
+        asked: Asked,
+    ) -> Self {
+        let (session_id, run) = (agent.spec.session_id.clone(), agent.spec.run);
+        Self { session_id, run, prompt, compaction, id, agent, asked, last_text: None }
     }
 
     pub fn text(&self) -> &str {
@@ -57,32 +46,23 @@ impl AgentTurn {
     }
 
     pub fn spec(&self) -> &protocol::worker::AgentSpec {
-        &self.ctx.spec
+        &self.agent.spec
     }
 
     pub fn settings(&self) -> Settings {
-        self.ctx.settings.lock().clone()
+        self.agent.settings()
     }
 
     pub fn history(&self) -> Vec<String> {
-        self.ctx.history.lock().clone()
+        self.agent.history.lock().clone()
     }
 
     pub fn attachment_bytes(&self, path: &str) -> Option<Vec<u8>> {
-        self.ctx.attachments.lock().get(path).cloned()
-    }
-
-    pub fn read_worktree_text(&self, path: &str) -> Option<String> {
-        let state = self.ctx.worker_state.lock();
-        state.files.worktree_texts.text(path).or_else(|| {
-            let FileContents::Text { text, .. } = state.files.file_read(path).ok()?.contents else { return None };
-            Some(text)
-        })
+        self.agent.agents.file(path)
     }
 
     pub fn next_id(&self, prefix: &str) -> String {
-        let n = self.ctx.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        format!("{prefix}-{n}")
+        next_name(prefix)
     }
 
     pub fn event(&self, body: EventBody) {
@@ -90,65 +70,35 @@ impl AgentTurn {
     }
 
     pub fn event_with_attachments(&self, body: EventBody, attachments: Vec<NewAttachment>) {
-        let _ = self.ctx.sender.send(WorkerFrame::AgentEvent {
-            session_id: self.session_id.clone(),
-            run: self.run,
-            body,
-            raw: None,
-            attachments,
-            seq: None,
-            timing: None,
-        });
+        self.agent.event(body, attachments);
     }
 
     pub fn delta(&self, delta: StreamDelta) {
-        let _ =
-            self.ctx.sender.send(WorkerFrame::AgentDelta { session_id: self.session_id.clone(), run: self.run, delta });
+        self.agent.say(AgentOutput::Delta(delta));
     }
 
     pub fn stream_block_start(&self, message_id: &MessageId, index: u32, kind: BlockKind, tool_name: Option<String>) {
-        self.delta(StreamDelta {
-            run: Some(self.run),
-            message_id: message_id.clone(),
-            subagent: None,
-            change: DeltaChange::BlockStart { index, kind, tool_name },
-        });
+        self.stream(message_id, DeltaChange::BlockStart { index, kind, tool_name });
     }
 
     pub fn stream_text(&self, message_id: &MessageId, index: u32, text: impl Into<String>) {
-        self.delta(StreamDelta {
-            run: Some(self.run),
-            message_id: message_id.clone(),
-            subagent: None,
-            change: DeltaChange::Text { index, text: text.into() },
-        });
+        self.stream(message_id, DeltaChange::Text { index, text: text.into() });
     }
 
     pub fn stream_thinking(&self, message_id: &MessageId, index: u32, text: impl Into<String>) {
-        self.delta(StreamDelta {
-            run: Some(self.run),
-            message_id: message_id.clone(),
-            subagent: None,
-            change: DeltaChange::Thinking { index, text: text.into() },
-        });
+        self.stream(message_id, DeltaChange::Thinking { index, text: text.into() });
+    }
+
+    fn stream(&self, message_id: &MessageId, change: DeltaChange) {
+        self.delta(StreamDelta { run: Some(self.run), message_id: message_id.clone(), subagent: None, change });
     }
 
     pub fn retrying(&self, retrying: Retrying) {
-        let _ = self.ctx.sender.send(WorkerFrame::AgentRetrying {
-            session_id: self.session_id.clone(),
-            run: self.run,
-            retrying,
-        });
+        self.agent.say(AgentOutput::Retrying(retrying));
     }
 
     pub fn report(&self, report: Report) {
-        let _ = self.ctx.sender.send(WorkerFrame::AgentReport {
-            session_id: self.session_id.clone(),
-            run: self.run,
-            report,
-            seq: None,
-            timing: None,
-        });
+        self.agent.say(AgentOutput::Report(report));
     }
 
     /// Emits a text assistant block and records `text` as the turn's default result summary.
@@ -167,19 +117,31 @@ impl AgentTurn {
         message_id
     }
 
-    /// Calls the hub's built-in MCP server through the same forwarded request as a running worker.
+    /// Calls a hub tool, as a running agent does through its worker.
     pub async fn call_tool(&self, name: &str, arguments: serde_json::Value) -> Result<serde_json::Value, ApiError> {
+        self.call_tool_as(&self.next_id("toolu"), name, arguments).await
+    }
+
+    /// As [`Self::call_tool`], where the transcript has the call by the ID `call`.
+    pub async fn call_tool_as(
+        &self,
+        call: &str,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, ApiError> {
         use protocol::fixtures::mcp;
 
-        let params = serde_json::json!({"name":name, "arguments":arguments});
+        let mut body = mcp::current("tools/call", &serde_json::json!({"name":name, "arguments":arguments}));
+        body["params"]["_meta"]["claudecode/toolUseId"] = call.into();
         let request = protocol::worker::ForwardMcp {
             question_run: None,
             key: self.next_id("mcp").into(),
             headers: mcp::headers("tools/call", Some(name)),
-            body: String::from_utf8(mcp::request("tools/call", &params))
-                .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?,
+            body: body.to_string(),
         };
-        let response = self.ask_hub(request).await?;
+        let lost = |why: rrpc::Error| ApiError::new(ErrorCode::Unavailable, why.to_string());
+        let hub = AgentCallsClient::new(self.agent.links.current().ok_or_else(|| lost(rrpc::Error::Disconnected))?);
+        let response = hub.forward_mcp(self.session_id.clone(), self.run, request).await.map_err(lost)??;
         let body = response.body.ok_or_else(|| ApiError::new(ErrorCode::Internal, "no MCP response"))?;
         let result = &body["result"];
         if result["isError"] != false {
@@ -189,37 +151,8 @@ impl AgentTurn {
         Ok(result["structuredContent"].clone())
     }
 
-    /// Sends a typed [`Ask`] frame to the hub (`Propose`, `Revise`, `Withdraw`, `ReadPullRequests`, etc.) and awaits
-    /// the hub's real [`AskOutcome`] reply.
-    pub async fn ask_hub<A: Ask>(&self, ask: A) -> Result<A::Answer, ApiError> {
-        let id = AskId::new(self.ctx.next_ask.fetch_add(1, Ordering::Relaxed) + 1);
-        let (tx, rx) = oneshot::channel();
-        self.ctx.asks.lock().insert(id, tx);
-        let sent = self.ctx.sender.send(WorkerFrame::Ask {
-            operation_id: None,
-            id,
-            session_id: self.session_id.clone(),
-            ask: ask.into_ask(),
-        });
-        if !sent {
-            self.ctx.asks.lock().remove(&id);
-            return Err(ApiError::new(ErrorCode::Internal, "worker stream closed"));
-        }
-        let mut cancel = self.ctx.cancel.clone();
-        let outcome = tokio::select! {
-            outcome = rx => outcome.ok(),
-            () = wait_cancelled(&mut cancel) => None,
-        };
-        let Some(outcome) = outcome else {
-            self.ctx.asks.lock().remove(&id);
-            return Err(ApiError::new(ErrorCode::Internal, "ask cancelled"));
-        };
-        let reply = outcome.into_result()?;
-        A::Answer::read(reply)
-            .map_err(|other| ApiError::new(ErrorCode::Internal, format!("unexpected ask reply: {other:?}")))
-    }
-
-    /// Emits `ApprovalRequested` and waits for the matching `Control::Decide`, returning `None` if cancelled first.
+    /// Emits `ApprovalRequested` and waits for the matching `Control::Decide`, returning `None` if cancelled first,
+    /// when it withdraws what it asked.
     pub async fn ask_approval(
         &mut self,
         approval_id: ApprovalId,
@@ -227,76 +160,88 @@ impl AgentTurn {
         asked_by: Option<SubagentId>,
         request: Request,
     ) -> Option<Decision> {
-        self.event(EventBody::ApprovalRequested {
-            approval_id: approval_id.clone(),
-            request: Box::new(request),
-            about: About::call(tool_use_id),
-            asked_by,
-        });
-        self.event(EventBody::AgentState { state: AgentRunState::RequiresAction });
+        self.request_approval(approval_id.clone(), tool_use_id, asked_by, request);
         while let Some((answered, decision)) = self.next_decision().await {
             if answered == approval_id {
+                self.agent.now(Activity::Running(Some(self.id.clone())));
                 self.event(EventBody::AgentState { state: AgentRunState::Running });
                 return Some(decision);
             }
         }
+        self.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false });
         None
+    }
+
+    /// Asks without waiting for the answer, for a turn that asks for several at once.
+    pub fn request_approval(
+        &mut self,
+        approval_id: ApprovalId,
+        tool_use_id: Option<ToolUseId>,
+        asked_by: Option<SubagentId>,
+        request: Request,
+    ) {
+        self.event(EventBody::ApprovalRequested {
+            approval_id,
+            request: Box::new(request),
+            about: About::call(tool_use_id),
+            asked_by,
+        });
+        self.agent.now(Activity::WaitingApproval(Some(self.id.clone())));
+        self.event(EventBody::AgentState { state: AgentRunState::RequiresAction });
     }
 
     /// Waits for the next `Control::Decide`, returning `None` if the turn is cancelled first.
     pub async fn next_decision(&mut self) -> Option<(ApprovalId, Decision)> {
-        if self.is_cancelled() {
-            return None;
-        }
         tokio::select! {
             biased;
-            () = wait_cancelled(&mut self.ctx.cancel) => None,
-            decision = self.ctx.decisions.recv() => decision,
+            () = wait_cancelled(&mut self.asked.cancel) => None,
+            decision = self.asked.decisions.recv() => decision,
         }
     }
 
     /// Waits until `gate` opens (returning `true`) or the turn is cancelled (returning `false`).
     pub async fn wait(&mut self, gate: &AgentGate) -> bool {
-        if self.is_cancelled() {
-            return false;
-        }
         tokio::select! {
             biased;
-            () = wait_cancelled(&mut self.ctx.cancel) => false,
+            () = wait_cancelled(&mut self.asked.cancel) => false,
             () = gate.wait() => true,
         }
     }
 
-    /// Waits until `Control::Cancel` or `AgentStop` arrives.
+    /// Waits until the hub cancels the turn or ends the agent.
     pub async fn wait_cancel(&mut self) {
-        wait_cancelled(&mut self.ctx.cancel).await;
+        wait_cancelled(&mut self.asked.cancel).await;
     }
 
-    /// Waits for the next mid-turn steering prompt (emitting `PromptTaken`), returning `None` if cancelled first.
-    pub async fn next_steer(&mut self) -> Option<(Seq, Prompt<AttachmentFile>)> {
-        if self.is_cancelled() {
-            return None;
-        }
-        let received = tokio::select! {
+    /// Takes the next prompt that steers this turn. `None` if it's cancelled first.
+    pub async fn next_steer(&mut self) -> Option<(ClientMessageId, Prompt<AttachmentFile>)> {
+        let steer = tokio::select! {
             biased;
-            () = wait_cancelled(&mut self.ctx.cancel) => None,
-            steered = self.ctx.steers.recv() => steered,
+            () = wait_cancelled(&mut self.asked.cancel) => None,
+            steer = self.asked.steers.recv() => steer,
         }?;
-        self.ctx.history.lock().push(received.1.text.clone());
-        self.event(EventBody::PromptTaken { prompt: received.0 });
-        Some(received)
+        Some(self.take(steer))
     }
 
-    /// Non-blocking check for a mid-turn steering prompt (emitting `PromptTaken` if one arrived).
-    pub fn try_steer(&mut self) -> Option<(Seq, Prompt<AttachmentFile>)> {
-        let received = self.ctx.steers.try_recv().ok()?;
-        self.ctx.history.lock().push(received.1.text.clone());
-        self.event(EventBody::PromptTaken { prompt: received.0 });
-        Some(received)
+    /// Takes a prompt that steers this turn if one is already there.
+    pub fn try_steer(&mut self) -> Option<(ClientMessageId, Prompt<AttachmentFile>)> {
+        let steer = self.asked.steers.try_recv().ok()?;
+        Some(self.take(steer))
+    }
+
+    fn take(&self, steer: Handoff) -> (ClientMessageId, Prompt<AttachmentFile>) {
+        let Handoff { id, prompt, context: _ } = steer;
+        if let Some(selection) = prompt.selection.clone() {
+            self.agent.run_with(*selection);
+            self.agent.now(Activity::Running(Some(self.id.clone())));
+        }
+        self.agent.history.lock().push(prompt.text.clone());
+        self.agent.settle(id.clone(), HandoffOutcome::Accepted { turn: Some(self.id.clone()) });
+        (id, prompt)
     }
 
     pub fn is_cancelled(&self) -> bool {
-        *self.ctx.cancel.borrow()
+        *self.asked.cancel.borrow()
     }
 
     /// Explicitly ends the turn with `outcome` and `result`, preventing the automatic `TurnEnded` on return.
@@ -319,42 +264,21 @@ impl AgentTurn {
         });
     }
 
-    /// Explicitly emits a custom `EventBody::TurnEnded` (or terminal event) and `AgentState::Idle`.
+    /// Ends the turn as `body` says, a `TurnEnded`. Does nothing if it has ended.
     pub fn end_with(&mut self, body: EventBody) {
-        self.ended = true;
-        self.event(body);
-        self.event(EventBody::AgentState { state: AgentRunState::Idle });
-    }
-
-    pub(crate) fn finish_default(&mut self) {
-        if self.ended {
-            return;
-        }
-        let cancelled = self.is_cancelled();
-        if cancelled {
-            while let Ok((seq, _)) = self.ctx.steers.try_recv() {
-                self.event(EventBody::PromptDropped { prompt: seq });
-            }
-        }
-        let outcome = if cancelled { TurnOutcome::Cancelled } else { TurnOutcome::Success };
-        let result = if outcome == TurnOutcome::Success { self.last_text.clone() } else { None };
-        self.end(outcome, result);
+        self.agent.end(&self.id, body, &mut self.asked.steers);
     }
 }
 
 impl Drop for AgentTurn {
     fn drop(&mut self) {
-        self.finish_default();
+        let outcome = if self.is_cancelled() { TurnOutcome::Cancelled } else { TurnOutcome::Success };
+        let result = self.last_text.take().filter(|_| outcome == TurnOutcome::Success);
+        self.end(outcome, result);
     }
 }
 
 async fn wait_cancelled(cancel: &mut watch::Receiver<bool>) {
-    loop {
-        if *cancel.borrow() {
-            return;
-        }
-        if cancel.changed().await.is_err() {
-            return;
-        }
-    }
+    // An agent that has gone can't take any more either.
+    let _ = cancel.wait_for(|cancelled| *cancelled).await;
 }

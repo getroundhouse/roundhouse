@@ -136,6 +136,7 @@ impl AgentClis {
     }
 }
 
+#[derive(Clone)]
 pub struct AgentCli {
     path: PathBuf,
     managed: Option<AgentKind>,

@@ -4,7 +4,7 @@ use protocol::capability::Claimed;
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::fixtures::observed;
 use protocol::model::{
-    AgentDescription, AgentKind, CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title,
+    AgentDescription, AgentKind, CheckState, Local, OwnPullRequest, PrState, SessionId, SessionStatus, Summary, Title,
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::{chats, directed_chats, follow_chats, model_chats, proposal_chats, question_chats, subagent_chats};
@@ -134,11 +134,17 @@ pub(super) fn planning() -> TestHub {
 }
 
 pub(super) fn working() -> TestHub {
+    let (hub, chat) = before_a_reply();
+    hub.set_tail(&chat, chats::streaming_tail());
+    hub
+}
+
+/// The agent works, and has yet to begin its reply.
+pub(super) fn before_a_reply() -> (TestHub, SessionId) {
     let (hub, focus) = workspaces();
     let chat = hub.chat(&focus, SessionStatus::Running, chats::streaming());
     hub.working_for(&chat, 12_000);
-    hub.set_tail(&chat, chats::streaming_tail());
-    hub
+    (hub, chat)
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]

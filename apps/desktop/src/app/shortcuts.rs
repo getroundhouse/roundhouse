@@ -110,7 +110,7 @@ impl AppView {
 /// A terminal, a file tab or a subagent tab in front hides the chat, so nothing takes these then, rather than act on a
 /// chat out of sight.
 fn with_chat_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
-    root.on_action(cx.listener(|t, _: &StopAgent, _, cx| t.update_selected_pane(cx, WorkspacePane::stop_agent)))
+    root.on_action(cx.listener(|t, _: &StopAgent, _, cx| t.update_selected_pane(cx, WorkspacePane::stop_from_keyboard)))
         .on_action(cx.listener(|t, _: &crate::ToggleChatDiagnostics, _, cx| {
             if let Some(view) = t.selected_pane().and_then(|pane| pane.read(cx).transcript()) {
                 view.update(cx, client_transcript::Transcript::toggle_diagnostics);

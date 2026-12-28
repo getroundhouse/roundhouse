@@ -62,7 +62,7 @@ async fn post(port: u16, path: &str, token: &ToolsToken, host: &str, extra: &str
         body.len()
     );
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
-    // A refusal can close the socket before a second write. Withheld routes still get just the headers.
+    // A refusal can close the socket before a second write. Only the computer's route is ever sent a body here.
     let mut request = headers.into_bytes();
     if path == "/computer" {
         request.extend_from_slice(&body);
@@ -111,20 +111,20 @@ fn only_the_current_launch_can_use_the_computer_on_the_workers_port() {
         assert!(computer(port, &old).await.starts_with("HTTP/1.1 401"));
         assert!(computer(port, &session).await.starts_with("HTTP/1.1 401"));
         for path in ["/mcp", "/browser", "/tool-servers/test"] {
-            assert!(post(port, path, &session, "localhost", "").await.starts_with("HTTP/1.1 404"));
+            assert!(post(port, path, &token, "localhost", "").await.starts_with("HTTP/1.1 401"));
         }
         for (host, extra) in [("foreign.invalid", ""), ("localhost", "Origin: https://foreign.invalid\r\n")] {
             assert!(post(port, "/computer", &token, host, extra).await.starts_with("HTTP/1.1 403"));
         }
 
-        hub.seed_worker_v7_run(&e.chat, &link, run).await.unwrap();
+        e.test.runs_over(&link, &e.chat, run).await;
         assert!(computer(port, &token).await.contains("Opened Notes"));
 
         drop(link);
         let again = accept(hub, &listener).await.unwrap();
         next(&mut worker.connected).await;
         assert!(computer(port, &token).await.contains("couldn't confirm this chat's run"));
-        hub.seed_worker_v7_run(&e.chat, &again, run).await.unwrap();
+        e.test.runs_over(&again, &e.chat, run).await;
         assert!(computer(port, &token).await.contains("Opened Notes"));
         drop(current);
         assert_eq!(again.shutdown().await, Ok(StopOutcome::Stopping));
@@ -230,6 +230,7 @@ fn a_chat_closed_or_a_key_revoked_during_listen_gets_no_token_or_port() {
         let hub = e.test.hub();
         let listener = listen(e.dir.path()).await;
         let (worker, link) = e.dial(&listener).await;
+        let chat = hub.scheduled_session(&e.chat).await.unwrap();
         for close_chat in [true, false] {
             let (served, resume) = link.pause_listen_reply();
             let mut late = std::pin::pin!(link.tools_for(&e.workspace, &e.chat));
@@ -238,14 +239,16 @@ fn a_chat_closed_or_a_key_revoked_during_listen_gets_no_token_or_port() {
                 _ = &mut late => panic!("the reply was held"),
             }
             if close_chat {
-                hub.store().set_session_closed(&e.chat, Some(1)).unwrap();
+                chat.close().await.unwrap();
             } else {
                 hub.store().forget_dialing_worker(link.instance()).unwrap();
             }
             resume.send(()).unwrap();
             assert_eq!(late.await, Err(Error::Unauthorized));
             assert_eq!(e.recorded(), None);
-            hub.store().set_session_closed(&e.chat, None).unwrap();
+            if close_chat {
+                chat.reopen().await.unwrap();
+            }
         }
         let kept = ToolsToken::new("first");
         assert_eq!(hub.store().tools_token(&e.chat, &kept).unwrap(), kept);

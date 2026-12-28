@@ -1,6 +1,6 @@
 use protocol::client::reader::{Document, ItemId, Order};
 use protocol::client::window::Filter;
-use protocol::model::{Place, Seq, SubagentId};
+use protocol::model::{Place, Seq, Settlement, SubagentId};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::store::{ByColumn, Columns, columns, place_column, place_of, seq_of};
@@ -37,7 +37,7 @@ pub(super) struct View<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct Entry {
     pub order: Order,
-    pub settled: Option<(Seq, bool)>,
+    pub settled: Option<(Seq, Settlement)>,
     position: i64,
 }
 
@@ -91,7 +91,7 @@ impl<'a> View<'a> {
         let c = Key::at(0);
         let id = ItemId { seq: seq_of(row, c.seq)?, member: row.at(c.member)? };
         let position = place_of(row, c.position)?.min(self.last.next());
-        let settled = row.at::<Option<u64>>(c.settled)?.map(Seq::new).zip(row.at(c.taken)?);
+        let settled = super::super::positions::settled(row.at(c.settled)?, row.at(c.taken)?);
         Ok(Entry { order: Order { id, position }, position: row.at(c.position)?, settled })
     }
 

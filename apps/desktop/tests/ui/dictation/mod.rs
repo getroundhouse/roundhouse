@@ -22,6 +22,7 @@ mod queue;
 mod quieting;
 mod reading_aloud;
 mod sent;
+mod stopping;
 mod support;
 mod turning_on;
 mod what_goes_in;

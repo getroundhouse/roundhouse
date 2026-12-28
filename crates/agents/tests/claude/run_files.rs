@@ -87,7 +87,7 @@ async fn the_cli_reads_its_instructions_from_a_file_that_goes_away_with_it() {
         let cli = script(dir.path(), &keeps_the_file_given_with("--append-subagent-system-prompt-file"));
         let mut launched = spec(dir.path());
         if resume {
-            launched.start = Start::Resume { conversation: "s".into() };
+            launched.start = Start::Resume { conversation: "s".into(), history: Vec::new() };
         }
 
         let agent = spawn_at(cli, launched, tx, with_instructions(&file)).await.unwrap();
@@ -124,7 +124,7 @@ async fn a_launch_started_again_is_told_of_the_tools_too() {
         keeps_the_file_given_with("--mcp-config")
     );
     let mut resumed = spec(dir.path());
-    resumed.start = Start::Resume { conversation: "s".into() };
+    resumed.start = Start::Resume { conversation: "s".into(), history: Vec::new() };
 
     let agent = spawn_at(script(dir.path(), &body), resumed, tx, with_tools(&config)).await.unwrap();
 

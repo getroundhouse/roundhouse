@@ -22,7 +22,7 @@ pub struct PromptLine {
     from: PromptFrom,
 }
 
-/// The last `PromptTaken` or `PromptDropped` that names a prompt, where a chat draws the prompt.
+/// The last event that says what came of a prompt, at its place in the log.
 #[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettledAt {
@@ -44,6 +44,12 @@ pub enum Settlement {
     Dropped,
     #[n(3)]
     Unknown,
+    /// The agent may have it.
+    #[n(4)]
+    Unconfirmed {
+        #[n(1)]
+        withdrawn: bool,
+    },
 }
 
 impl SettledAt {
@@ -52,6 +58,8 @@ impl SettledAt {
             (prompt, Settlement::Taken)
         } else if let EventBody::PromptDropped { prompt } = event.body {
             (prompt, Settlement::Dropped)
+        } else if let EventBody::PromptUnconfirmed { prompt, withdrawn } = event.body {
+            (prompt, Settlement::Unconfirmed { withdrawn })
         } else {
             return None;
         };
@@ -127,7 +135,13 @@ impl PromptLine {
         &self.from
     }
 
-    /// `None` while the agent hasn't taken it, and for a line made from the prompt's event.
+    /// Where a settled prompt goes unless it answers a question. An unconfirmed prompt stays where it was recorded.
+    pub fn settled_place(&self) -> Option<Place> {
+        let at = self.settled?;
+        Some(if matches!(at.how, Some(Settlement::Unconfirmed { .. })) { self.place } else { at.place })
+    }
+
+    /// `None` until delivery has an outcome, and for a line made from the prompt's event.
     pub fn settled(&self) -> Option<SettledAt> {
         self.settled
     }
@@ -178,6 +192,19 @@ mod tests {
             Some(PromptLine::new(Seq::new(4), "Fix it", 0).placed(Place::new(3)))
         );
         assert_eq!(PromptLine::of(&event(Seq::new(2), 2, EventBody::PromptTaken { prompt: Seq::new(1) })), None);
+    }
+
+    #[test]
+    fn a_prompt_moves_to_where_it_was_taken_but_stays_put_when_nobody_answered_for_it() {
+        let sent = PromptLine::new(Seq::new(1), "Fix it", 0).placed(Place::new(1));
+        let place = |how| {
+            let settled = sent.clone().settled_at(SettledAt { seq: Seq::new(9), place: Place::new(8), how: Some(how) });
+            assert_eq!(settled.settled().unwrap().place, Place::new(8));
+            settled.settled_place().unwrap()
+        };
+
+        assert_eq!(place(Settlement::Taken), Place::new(8));
+        assert_eq!(place(Settlement::Unconfirmed { withdrawn: false }), Place::new(1));
     }
 
     #[test]

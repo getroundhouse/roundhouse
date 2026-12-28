@@ -7,10 +7,11 @@ use super::super::kinds::{Kind, SessionKey, SessionToolServers, WorkspaceLines};
 use super::super::{ProviderDeclared, WorkspaceWorkerBuild};
 use super::seen::{lines, told};
 use crate::hub::Hub;
-use crate::hub::tests::{hub_in, serving};
-use crate::store::now_ms;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
+use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::tests::another_workspace;
-use crate::worker_link::WorkerLink;
+use crate::store::{Schedule, now_ms};
+use crate::worker_link::WorkerLinkId;
 
 fn observed<K: Kind>(hub: &Hub, of: &K::Of) -> Option<Observed<K::Value>> {
     K::table(&mut hub.observations.tables.lock()).said(of).map(Said::observed)
@@ -22,8 +23,7 @@ async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_go
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     another_workspace(&hub.store, "v");
-    let (worker, another) =
-        (Keeper::Worker(WorkerLink::unconnected().id), Keeper::Worker(WorkerLink::unconnected().id));
+    let (worker, another) = (Keeper::Worker(WorkerLinkId::next()), Keeper::Worker(WorkerLinkId::next()));
     let build = OtherBuild { said: Some("0.9.0".into()) };
     let declaration = super::seen::declaration();
     hub.observation_said_by_while::<WorkspaceLines>("w".into(), worker, lines(3, 1), 1_000, || true)
@@ -103,24 +103,51 @@ async fn what_only_a_run_keeps_goes_as_another_keeps_it_and_its_late_word_change
 }
 
 #[tokio::test]
+async fn on_restart_only_a_run_still_on_record_keeps_its_tool_servers() {
+    for running in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let chat = SessionKey { workspace_id: "w".into(), session_id: "s".into() };
+        if running {
+            let mut session = hub.store.get_session(&chat.session_id).unwrap().session;
+            session.status = protocol::model::SessionStatus::Running;
+            hub.store.seed_session(&mut Schedule::new(chat.session_id.clone()), &session).unwrap();
+        }
+        hub.observation_read::<SessionToolServers>(chat.clone(), Vec::new(), 1_000).await.result().unwrap();
+        hub.observations_written().await;
+        drop(hub);
+
+        let again = hub_in_again(dir.path());
+        assert_eq!(again.observations.keeps::<SessionToolServers>(&chat), running);
+        again.keeper_went(Keeper::Run(RunId::new(1))).await;
+        assert!(!again.observations.keeps::<SessionToolServers>(&chat));
+    }
+}
+
+#[tokio::test]
 async fn a_workers_word_is_kept_only_while_it_is_the_workspaces_worker() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let (w, first, next) = (WorkspaceId::from("w"), WorkerLink::unconnected(), WorkerLink::unconnected());
-    serving(&hub, &first);
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    let w = WorkspaceId::from("w");
+    let workspace = hub.store.get_workspace(&w).unwrap();
+    let provider = hub.provider(&workspace.provider).unwrap();
+    let first = hub.ensure_worker(&w).await.unwrap();
     let word = hub.worker_word(&w, &first).unwrap();
 
-    serving(&hub, &next);
+    hub.close_worker(&workspace, provider.as_ref()).await;
+    let next = hub.ensure_worker(&w).await.unwrap();
+    let before = observed::<WorkspaceWorkerBuild>(&hub, &w);
     word.keeps::<WorkspaceLines>(w.clone()).await.result().unwrap();
     word.read::<WorkspaceLines>(w.clone(), lines(3, 1), 1_000).await.result().unwrap();
     word.said::<WorkspaceWorkerBuild>(w.clone(), OtherBuild { said: None }, 1_000).await.result().unwrap();
 
     assert!(hub.worker_word(&w, &first).is_none(), "had for a worker that's been replaced");
     assert_eq!(observed::<WorkspaceLines>(&hub, &w), None);
-    assert_eq!(observed::<WorkspaceWorkerBuild>(&hub, &w), None);
+    assert_eq!(observed::<WorkspaceWorkerBuild>(&hub, &w), before);
     assert!(!hub.observation_is_kept_current::<WorkspaceLines>(&w), "kept current by a worker that's been replaced");
     let next_word = hub.worker_word(&w, &next).unwrap();
     next_word.keeps::<WorkspaceLines>(w.clone()).await.result().unwrap();
     next_word.read::<WorkspaceLines>(w.clone(), lines(3, 1), 2_000).await.result().unwrap();
     assert_eq!(observed::<WorkspaceLines>(&hub, &w), Some(Observed::Current { value: lines(3, 1) }));
+    hub.stop().await;
 }

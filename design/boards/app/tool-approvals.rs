@@ -176,7 +176,6 @@ fn today() -> Part {
             scene("approval-patch").window(),
             scene("approval-mcp").window(),
             scene("approval-dictation").window(),
-            scene("queued-follow-news").window(),
             scene("approval-denied").window(),
             scene("plan-approval").window(),
         ]),

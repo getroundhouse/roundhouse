@@ -11,20 +11,28 @@ pub const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 
 pub const TASKS: &str = "io.modelcontextprotocol/tasks";
 
+#[rrpc::message(open = Self::Unreadable)]
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Said {
+    #[n(1)]
     Nothing,
-    Value(String),
+    #[n(2)]
+    Value(#[n(1)] String),
     /// Not text, or not text in the encoding its header allows.
     #[serde(other)]
+    #[n(3)]
     Unreadable,
 }
 
+#[rrpc::message]
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Headers {
+    #[n(1)]
     pub version: Said,
+    #[n(2)]
     pub method: Said,
+    #[n(3)]
     pub name: Said,
 }
 

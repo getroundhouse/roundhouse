@@ -19,7 +19,7 @@ pub struct TerminalPoint {
 
 /// Both ends included, in reading order.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerminalRange {
     #[n(1)]
     pub from: TerminalPoint,
@@ -28,15 +28,13 @@ pub struct TerminalRange {
 }
 
 #[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bounds {
     #[n(1)]
     Word,
     #[n(2)]
     Line,
     /// One a newer peer knows, which has no ends.
-    #[serde(other)]
     #[n(3)]
     Unknown,
 }
@@ -44,11 +42,10 @@ pub enum Bounds {
 /// The ends of a word or a line, in the numbering the terminal's rows are in now. None once they're in another
 /// numbering than the one asked about, or at a cell the terminal doesn't keep, or that has no word.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TerminalBoundsReply {
     #[n(1)]
     pub numbering: Numbering,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(2)]
     pub range: Option<TerminalRange>,
 }
@@ -57,18 +54,16 @@ pub struct TerminalBoundsReply {
 /// page ends where a line does, unless one line is longer, so pages joined with a newline, but after one that `joins`,
 /// make the same text as one would. Its text is kept out of `Debug`, since what a terminal shows can be a secret.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct TerminalTextReply {
     /// The numbering the terminal's rows are in now. The text is empty once that's another than the one asked about.
     #[n(1)]
     pub numbering: Numbering,
     #[n(2)]
     pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(3)]
     pub rest: Option<TerminalPoint>,
     /// Whether the rest goes on the same line, as it does only from a line that's more than a page.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[n(4)]
     pub joins: bool,
 }

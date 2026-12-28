@@ -1,7 +1,7 @@
-use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide, Rev, WorkspaceId};
+use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide, Rev, Workspace, WorkspaceId};
 
 use crate::store::tests::store_with_session;
-use crate::store::{Made, Store};
+use crate::store::{Made, Store, WorkspacePlacement};
 
 fn workspace() -> WorkspaceId {
     WorkspaceId::from("w")
@@ -139,4 +139,21 @@ fn deleting_another_comment_leaves_the_one_being_written_as_it_is() {
     assert_eq!(deleted.workspace, None);
     assert_eq!(being_written(&store), Some(other));
     assert_eq!(store.delete_comment(&"c1".into()).unwrap().workspace, None, "nothing left to delete");
+}
+
+#[test]
+fn a_workspaces_comments_are_listed_oldest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let w = store.get_workspace(&workspace()).unwrap();
+    let other = Workspace { id: "v".into(), name: "other".into(), instance_id: "v".into(), ..w };
+    store.insert_workspace(&other, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
+    for (id, workspace_id, created_at_ms) in [("c2", workspace(), 20), ("c3", other.id, 15), ("c1", workspace(), 10)] {
+        let comment = DiffComment { id: id.into(), workspace_id, created_at_ms, ..saved(&writing(id)) };
+        store.add_comment(&comment, None).unwrap();
+    }
+
+    let listed = store.list_comments(&workspace()).unwrap();
+
+    assert_eq!(listed.iter().map(|comment| comment.id.as_str()).collect::<Vec<_>>(), ["c1", "c2"]);
 }

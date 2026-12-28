@@ -1,11 +1,14 @@
 use protocol::client::listed::SessionRecords;
 use protocol::client::proposals::{ProposalRef, RevisionsOutcome};
 use protocol::fixtures;
-use protocol::model::{AnswerProblem, Choice, ClientRequestId, OptionPlace, Proposal, Response, RevisionNumber};
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::model::{AnswerProblem, Choice, OptionPlace, Proposal, Response, RevisionNumber, StoppedBy};
+use protocol::prompt::PromptFrom;
+use protocol::worker::ReadProposal;
+use protocol::worker::sessions::{PromptFailure, WorkerEvent};
 
-use super::super::{Made, Store, StoreError, lock};
-use super::{AnswerToKeep, Answering, NewRevision, Revising};
+use super::super::{Made, Schedule, Store, StoreError, lock};
+use super::{AnswerToKeep, NewRevision, Revising};
+use crate::scheduling::{Disposition, PromptRecord};
 use crate::store::tests::store_with_session;
 
 fn revise_to(store: &Store, newest: u32) {
@@ -25,6 +28,27 @@ fn made(made: Made<Proposal>) -> (Proposal, bool) {
         Made::New(proposal) => (proposal, true),
         Made::Earlier(proposal) => (proposal, false),
     }
+}
+
+fn chose(options: &[u8]) -> Response {
+    let chosen = options.iter().map(|option| OptionPlace(*option)).collect();
+    Response::Chose(Choice { chosen, note: String::new(), at_ms: 5 })
+}
+
+/// Answers `p`, which the prompt `message` tells its agent.
+fn answer(
+    store: &Store,
+    (request, message): (&str, &str),
+    revision: RevisionNumber,
+    response: &Response,
+) -> Result<Proposal, StoreError> {
+    let (request, message) = (&request.into(), message.into());
+    let keep = AnswerToKeep { revision, response, request, message, told: |_, _| "I chose B".into() };
+    store.answer_proposal(&mut Schedule::new("s".into()), &"p".into(), keep)
+}
+
+fn queue(store: &Store) -> Vec<PromptRecord> {
+    store.saved_session(&"s".into()).unwrap().queue
 }
 
 #[test]
@@ -50,82 +74,92 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
 
 /// The hub wrote the prompt, for the proposal, and gave it an ID apart from the request's.
 #[test]
-fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
+fn a_proposal_is_answered_once_and_its_agent_told_in_the_same_commit() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let (proposed, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
-    let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], note: "Keep it small".into(), at_ms: 5 });
-    let told = |_: &Proposal, _: &Response| Prompt::new("I chose B");
-    let queue = || -> Vec<(String, PromptFrom)> {
-        let session = store.get_session(&"s".into()).unwrap().session;
-        session.queued.iter().map(|queued| (queued.client_msg_id.to_string(), queued.from.clone())).collect()
-    };
-    let told_of_p = || {
-        vec![(
-            "m1".to_string(),
-            PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
-        )]
-    };
-    // The proposal it left, and whether it kept this answer: just now, from the same request before, or not at all.
-    let answering = |request: &str, message: &str| {
-        let request = ClientRequestId::from(request);
-        let (answered, request, message, told) = (&answered, &request, message.into(), &told);
-        let keep = AnswerToKeep { revision: RevisionNumber::FIRST, response: answered, request, message, told };
-        match store.answer_proposal(&"p".into(), keep).unwrap() {
-            Answering::Kept { proposal, .. } => (proposal, "new"),
-            Answering::Again(proposal) => (proposal, "again"),
-            Answering::Otherwise(proposal) => (proposal, "otherwise"),
-            Answering::Revised(proposal) => (proposal, "revised"),
-            Answering::Withdrawn(proposal) => (proposal, "withdrawn"),
-            Answering::Refused(problem) => panic!("refused: {problem}"),
-        }
-    };
+    let first = RevisionNumber::FIRST;
 
-    let (kept, new) = answering("r1", "m1");
-    let (again, same) = answering("r1", "m2");
-    let (otherwise, other) = answering("r2", "m3");
+    let kept = answer(&store, ("r1", "m1"), first, &chose(&[1])).unwrap();
+    let again = answer(&store, ("r1", "m2"), first, &chose(&[1])).unwrap();
+    let otherwise = answer(&store, ("r2", "m3"), first, &chose(&[0]));
 
-    assert_eq!((new, same, other), ("new", "again", "otherwise"), "it's answered once");
-    assert_eq!(kept.current.response.as_ref(), Some(&answered));
-    assert_eq!((again, otherwise), (kept.clone(), kept.clone()), "another answer leaves the first");
+    assert_eq!(kept.current.response, Some(chose(&[1])));
+    assert_eq!(again, kept, "the same request");
+    assert!(matches!(otherwise, Err(StoreError::Answer(AnswerProblem::Answered))), "{otherwise:?}");
+    assert_eq!(store.get_proposal(&"p".into()).unwrap(), kept);
     assert!(kept.rev > proposed.rev, "the feed tells clients of it");
-    assert_eq!(queue(), told_of_p(), "its prompt queued once, by the hub's ID for it, from the proposal's answer");
-    let request = ClientRequestId::from("r3");
-    let (answered, request, told) = (&answered, &request, &told);
-    let keep =
-        AnswerToKeep { revision: RevisionNumber::FIRST, response: answered, request, message: "m4".into(), told };
-    assert!(store.answer_proposal(&"nothing".into(), keep).is_err());
-    assert_eq!(queue(), told_of_p());
+    let [told] = queue(&store).try_into().unwrap();
+    assert_eq!((told.id.as_str(), told.prompt.text.as_str()), ("m1", "I chose B"));
+    assert_eq!(told.disposition, Disposition::Pending, "it goes at once");
+    assert_eq!(told.from, PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: first });
 }
 
+/// Nobody can say whether its agent has one the hub couldn't confirm.
 #[test]
-fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
-    revise_to(&store, 2);
-    let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], ..answered() });
-    let told = |_: &Proposal, _: &Response| Prompt::new("I chose B");
-    let request = ClientRequestId::from("r1");
-    let answer = |message: &str| AnswerToKeep {
-        revision: RevisionNumber(2),
-        response: &answered,
-        request: &request,
-        message: message.into(),
-        told: &told,
-    };
-    let Answering::Kept { proposal: kept, .. } = store.answer_proposal(&"p".into(), answer("m1")).unwrap() else {
-        panic!("answered")
-    };
+fn an_answer_is_taken_back_only_once_its_agent_cant_have_it() {
+    type Ends = fn(&Store);
+    let ends: [(&str, Ends, bool); 6] = [
+        (
+            "refused",
+            |store| {
+                let failure = PromptFailure::Rejected("too long".into());
+                store.hears("s", WorkerEvent::PromptFailed { prompt: "m1".into(), failure });
+            },
+            true,
+        ),
+        ("stopped", |store| drop(store.stops("s")), true),
+        ("closed", |store| drop(store.closes("s", true)), true),
+        (
+            "stopped on its way",
+            |store| {
+                store.hands_over("s", &"m1".into());
+                store.stops("s");
+            },
+            false,
+        ),
+        (
+            "stopped on its way, then blocked",
+            |store| {
+                store.hands_over("s", &"m1".into());
+                store.stops("s");
+                store.hears("s", WorkerEvent::PromptBlocked { prompt: "m1".into() });
+                store.hears("s", WorkerEvent::Stopped);
+            },
+            true,
+        ),
+        (
+            "unconfirmed",
+            |store| {
+                let failure = PromptFailure::Unconfirmed("the agent exited".into());
+                store.hears("s", WorkerEvent::PromptFailed { prompt: "m1".into(), failure });
+            },
+            false,
+        ),
+    ];
+    for (end, ends, taken_back) in ends {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_session(dir.path());
+        store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
+        revise_to(&store, 2);
+        let two = RevisionNumber(2);
+        let kept = answer(&store, ("r1", "m1"), two, &chose(&[1])).unwrap();
 
-    let taken = store.unqueue_prompt(&"s".into(), &"m1".into()).unwrap();
+        ends(&store);
 
-    let back = taken.taken_back.expect("its answer, taken back");
-    assert_eq!((back.current.number, back.current.response), (RevisionNumber(2), None));
-    assert!(back.rev > kept.rev, "the feed tells clients of it");
-    assert!(taken.reading.session.session.queued.is_empty());
-    let again = store.answer_proposal(&"p".into(), answer("m2")).unwrap();
-    assert!(matches!(again, Answering::Kept { .. }), "the same request answers it afresh");
+        let now = store.get_proposal(&"p".into()).unwrap();
+        assert_eq!(now.current.response.is_none(), taken_back, "{end}");
+        let read = ReadProposal { id: now.id.clone(), revision: Some(two) };
+        let read = |chat: &str| store.proposal_for_agent(&chat.into(), read.clone()).unwrap().1;
+        assert_eq!(read("s"), taken_back.then(|| chose(&[1])), "{end}");
+        assert_eq!(read("other"), None, "{end}");
+        if taken_back {
+            assert!(now.rev > kept.rev, "{end}: the feed tells clients of it");
+            store.closes("s", false);
+            answer(&store, ("r1", "m2"), two, &chose(&[1])).expect("the same request answers it afresh");
+            assert_eq!(read("s"), None, "{end}");
+        }
+    }
 }
 
 /// A chat's list stays as small however often its proposals are revised.
@@ -145,37 +179,26 @@ fn only_a_proposals_newest_revision_is_listed_in_full() {
     assert_eq!(newest.revisions.len(), 5);
 }
 
-/// An answer to the revision before is left unkept, and one to a revision there isn't is refused.
 #[test]
 fn only_the_newest_revision_can_be_answered() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
     revise_to(&store, 2);
-    let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], ..answered() });
-    let (request, told) = (ClientRequestId::from("r1"), |_: &Proposal, _: &Response| Prompt::new("I chose B"));
-    let answer = |revision| {
-        let keep = AnswerToKeep { revision, response: &answered, request: &request, message: "m1".into(), told: &told };
-        store.answer_proposal(&"p".into(), keep)
-    };
+    let answer = |revision| answer(&store, ("r1", "m1"), revision, &chose(&[1]));
 
-    let revised = answer(RevisionNumber::FIRST).unwrap();
+    let revised = answer(RevisionNumber::FIRST);
     let unwritten = answer(RevisionNumber(3));
     let kept = answer(RevisionNumber(2)).unwrap();
 
-    assert!(matches!(revised, Answering::Revised(_)), "the revision before isn't answered");
+    let newest = AnswerProblem::Revised { newest: RevisionNumber(2) };
+    assert!(matches!(revised, Err(StoreError::Answer(problem)) if problem == newest));
     assert!(matches!(unwritten, Err(StoreError::NotFound { .. })));
-    let Answering::Kept { proposal, .. } = kept else { panic!("the newest is answered") };
-    assert_eq!(proposal.current.response.as_ref(), Some(&answered));
-    let earlier = store.proposal_revision(&"p".into(), RevisionNumber::FIRST).unwrap().unwrap();
+    assert_eq!(kept.current.response, Some(chose(&[1])));
+    let read = ReadProposal { id: "p".into(), revision: Some(RevisionNumber::FIRST) };
+    let earlier = store.proposal_for_agent(&"s".into(), read).unwrap().0.revision.unwrap();
     assert_eq!(earlier.response, None, "the one before is left as it was");
-    let queued = store.get_session(&"s".into()).unwrap().session.queued;
-    let told_of = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber(2) };
-    assert_eq!(queued.iter().map(|queued| &queued.from).collect::<Vec<_>>(), [&told_of], "it names the revision");
-}
-
-fn answered() -> Choice {
-    Choice { chosen: Vec::new(), note: String::new(), at_ms: 5 }
+    assert_eq!(queue(&store).len(), 1);
 }
 
 /// Checked in the commit that would keep it, so an answer checked against an older copy isn't kept unchecked.
@@ -184,22 +207,13 @@ fn an_answer_that_doesnt_fit_the_revision_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
-    let unfit = Response::Chose(Choice { chosen: vec![OptionPlace(1), OptionPlace(0)], ..answered() });
-    let request = ClientRequestId::from("r1");
-    let told = |_: &Proposal, _: &Response| Prompt::new("I chose B, and A");
-    let keep = AnswerToKeep {
-        revision: RevisionNumber::FIRST,
-        response: &unfit,
-        request: &request,
-        message: "m1".into(),
-        told: &told,
-    };
 
-    let refused = store.answer_proposal(&"p".into(), keep).unwrap();
+    let refused = answer(&store, ("r1", "m1"), RevisionNumber::FIRST, &chose(&[1, 0]));
 
-    assert!(matches!(refused, Answering::Refused(AnswerProblem::Unchosen { questions: 1 })), "one question, two picks");
+    let two_picks = StoreError::Answer(AnswerProblem::Unchosen { questions: 1 });
+    assert_eq!(refused.unwrap_err().to_string(), two_picks.to_string());
     assert_eq!(store.get_proposal(&"p".into()).unwrap().current.response, None);
-    assert!(store.get_session(&"s".into()).unwrap().session.queued.is_empty());
+    assert!(queue(&store).is_empty());
 }
 
 /// A hub that opens what a newer one wrote doesn't take a response it can't read for none, and keep another.
@@ -214,22 +228,12 @@ fn a_response_this_build_cant_read_is_still_a_response() {
             [],
         )
         .unwrap();
-    let choice = Response::Chose(Choice { chosen: vec![OptionPlace(1)], ..answered() });
-    let request = ClientRequestId::from("r1");
-    let told = |_: &Proposal, _: &Response| Prompt::new("I chose B");
-    let keep = AnswerToKeep {
-        revision: RevisionNumber::FIRST,
-        response: &choice,
-        request: &request,
-        message: "m1".into(),
-        told: &told,
-    };
 
     let read = store.get_proposal(&"p".into()).unwrap();
-    let answered = store.answer_proposal(&"p".into(), keep).unwrap();
+    let answered = answer(&store, ("r1", "m1"), RevisionNumber::FIRST, &chose(&[1]));
 
     assert_eq!(read.current.response, Some(Response::Unknown));
-    assert!(matches!(answered, Answering::Otherwise(_)), "not answered again over it");
+    assert!(matches!(answered, Err(StoreError::Answer(AnswerProblem::Answered))), "not answered again over it");
 }
 
 #[test]
@@ -246,8 +250,8 @@ fn a_follower_hears_each_proposal_revision_once_even_if_the_call_is_retried() {
     let (_, retried) = store.insert_proposal(&proposal, &"first".into()).unwrap();
     assert!(retried.chats.is_empty());
     revise_to(&store, 2);
-    let queue = store.queue(&other.session.id).unwrap();
-    let notices: Vec<_> = queue.iter().filter_map(|q| protocol::worker::reads::follow_prompt(&q.from)).collect();
+    let news = store.news_in("observer");
+    let notices: Vec<_> = news.iter().filter_map(|q| protocol::worker::reads::follow_prompt(&q.from)).collect();
     assert_eq!(notices.len(), 2);
     assert_eq!(notices[0]["happened"], "proposed");
     assert_eq!(notices[0]["proposal"], "roundhouse://proposal/p");
@@ -261,26 +265,18 @@ fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_referen
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(store_with_session(dir.path()));
     let (proposal, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
-    let response = Response::Chose(Choice { chosen: vec![OptionPlace(0)], ..answered() });
-    let answer = AnswerToKeep {
-        revision: RevisionNumber::FIRST,
-        response: &response,
-        request: &"reply".into(),
-        message: "message".into(),
-        told: &|_, _| Prompt::new("I chose A"),
-    };
-    let Answering::Kept { proposal: kept, .. } = store.answer_proposal(&proposal.id, answer).unwrap() else { panic!() };
+    let kept = answer(&store, ("reply", "message"), RevisionNumber::FIRST, &chose(&[0])).unwrap();
     revise_to(&store, 2);
     let pinned = ProposalRef::from(&store.get_proposal(&proposal.id).unwrap());
 
-    // As the reader takes the version, commit a real unqueue on the other connection before it reads the answer.
+    // As the reader takes the version, a real Stop commits on the other connection before it reads the answer.
     let writer = std::sync::Arc::downgrade(&store);
-    let chat = proposal.session_id.clone();
     {
         let reader = lock(&store.reader);
         reader
             .create_scalar_function("take_back", 1, rusqlite::functions::FunctionFlags::SQLITE_UTF8, move |ctx| {
-                writer.upgrade().unwrap().unqueue_prompt(&chat, &"message".into()).unwrap();
+                let mut chat = Schedule::new("s".into());
+                writer.upgrade().unwrap().stop_session(&mut chat, StoppedBy::Person, false).unwrap();
                 ctx.get::<i64>(0)
             })
             .unwrap();
@@ -300,5 +296,6 @@ fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_referen
     assert_eq!(page.proposal.number, now.current.number);
     assert_ne!(page.proposal.rev, now.rev);
     assert_eq!(store.read_revisions(&pinned, page.next.unwrap(), 1).unwrap(), RevisionsOutcome::Changed((&now).into()));
-    assert!(store.proposal_revision(&proposal.id, RevisionNumber::FIRST).unwrap().unwrap().response.is_none());
+    let read = ReadProposal { id: proposal.id, revision: Some(RevisionNumber::FIRST) };
+    assert!(store.proposal_for_agent(&"s".into(), read).unwrap().0.revision.unwrap().response.is_none());
 }

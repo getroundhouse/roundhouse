@@ -15,6 +15,7 @@ use tracing::warn;
 
 use super::super::Hub;
 use super::timing;
+use crate::scheduling::SessionStatus;
 use crate::store::Store;
 
 const DELAYS: Delays = Delays {
@@ -98,11 +99,17 @@ impl Stimulant {
 }
 
 impl Hub {
-    /// Work goes on while a setup runs, an agent works unattended, or a chat follows pull requests through its queue,
-    /// whose news comes with no agent running.
+    /// A follow can bring a chat news even when its agent isn't running.
     pub(super) async fn at_work(&self) -> bool {
-        !self.setup_gates.lock().is_empty()
-            || self.sessions.lock().live.values().any(|session| session.works_unattended())
+        self.sessions.running_setups() > 0
+            || self.sessions.count_chats(|chat| {
+                !chat.stale
+                    && (!chat.tasks.is_empty()
+                        || matches!(
+                            chat.status,
+                            SessionStatus::Starting | SessionStatus::Working | SessionStatus::Stopping(None)
+                        ))
+            }) > 0
             || self.blocking(Store::follow_needs_work).await.unwrap_or(false)
     }
 

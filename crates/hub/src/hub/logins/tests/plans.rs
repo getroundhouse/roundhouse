@@ -206,9 +206,9 @@ async fn a_launch_renews_before_expiry_and_cannot_fall_back_after_a_terminal_ref
 }
 
 #[tokio::test]
-async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspace() {
+async fn only_the_login_of_the_recorded_run_is_renewed() {
     use protocol::model::RunId;
-    use protocol::worker::{AskReply, RenewAgentLogin, WorkerAsk};
+    use protocol::worker::RenewAgentLogin;
 
     use crate::hub::stand_in_workers::a_turn;
 
@@ -229,18 +229,16 @@ async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspac
         .unwrap();
     let spec = a_turn(&hub, &asked, &chat.id, protocol::prompt::Prompt::new("go"), None).await;
     assert_eq!(spec.login.unwrap().token.as_str(), "first");
-    let link = crate::hub::tests::stand_in_worker(&hub);
+    let chat = hub.session_get(chat.id).await.unwrap();
     let renew = |run| {
         let previous = LoginToken::new("first");
-        WorkerAsk::RenewAgentLogin(RenewAgentLogin { attempt: Some(1), run, previous, can_reuse: false })
+        hub.renew_agent_login(chat.clone(), RenewAgentLogin { attempt: Some(1), run, previous, can_reuse: false })
     };
-    assert!(hub.answer_ask(&"elsewhere".into(), &link, chat.id.clone(), renew(spec.run)).await.is_err());
-    assert!(hub.answer_ask(&workspace.id, &link, chat.id.clone(), renew(RunId::new(999))).await.is_err());
+    assert!(renew(RunId::new(999)).await.is_err());
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 0);
     let mut supplies = Vec::new();
     for _ in 0..2 {
-        let answer = hub.answer_ask(&workspace.id, &link, chat.id.clone(), renew(spec.run)).await.unwrap();
-        let AskReply::AgentLogin(login) = answer else { panic!("expected access") };
+        let login = renew(spec.run).await.unwrap();
         assert_eq!(login.token.as_str(), "second");
         supplies.push(login.supply.unwrap());
     }
@@ -364,6 +362,6 @@ async fn signing_in_alone_doesnt_say_the_service_can_answer_the_agents_model_que
         .agent_for(AgentKind::Codex, ModelContext::Project { project: "r".into(), provider: None })
         .await
         .unwrap_err();
-    assert!(failure.message.contains("cannot run preflight workers"), "{failure:?}");
+    assert!(failure.message.contains("starting the worker"), "{failure:?}");
     assert!(service.requests.lock().is_empty());
 }

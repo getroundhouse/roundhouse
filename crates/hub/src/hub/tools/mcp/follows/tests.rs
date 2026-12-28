@@ -16,7 +16,7 @@ fn params(arguments: &Value) -> serde_json::Map<String, Value> {
 
 /// #7, open, until its required checks pass.
 fn following() -> Follow {
-    Follow { told_by: ToldBy::Queue, ..pull_request_wait("f1") }
+    Follow { told_by: ToldBy::Prompt, ..pull_request_wait("f1") }
 }
 
 #[test]
@@ -137,9 +137,12 @@ fn stopping_says_it_stopped_or_how_it_had_already() {
     assert_eq!(cancelled["already_ended"], false);
     assert_eq!(cancelled["follow_id"], "f1");
     assert_eq!(cancelled["pull_requests"], json!([7]));
-    let expired = stop(ended(FollowEnd::TimedOut));
-    assert_eq!(expired["already_ended"], true);
-    assert_eq!(expired["end_reason"], "timed_out");
+    for how in [FollowEnd::CalledOffByPerson, FollowEnd::TimedOut] {
+        let receipt = stop(ended(how));
+        assert_eq!(receipt["already_ended"], true);
+        assert_eq!(receipt["end_reason"], json!(how));
+        assert!(receipt.get("instruction").is_none());
+    }
     assert!(stopped(&following()).is_error, "the hub left it going");
     let start = |how| Follow {
         ended: Some(FollowEnded { at_ms: 2, how }),

@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
-use protocol::capability::approvals::ModeChoice;
-use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    AccountId, AgentAccount, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey, ModelName,
-    ModelService, ProjectId, ProviderName, Refusal, SessionId, WorkspaceId,
+    AccountId, AgentAccount, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey,
+    ModelService, ProjectId, ProviderName, SessionId, WorkspaceId,
 };
 use protocol::provider::WorkerMachines;
 use protocol::worker::preflight::ModelDiscoveryRequest;
@@ -16,7 +15,6 @@ use super::super::observations::ProviderDeclared;
 use super::catalog::{ModelSource, leave_out_credit_models};
 use super::ephemeral::EphemeralSlot;
 use super::lookup;
-use crate::incoming::Endpoint;
 use crate::session::ChatSettings;
 use crate::store::{SessionLogin, Store};
 
@@ -82,11 +80,8 @@ impl Hub {
                 if !offer.discovers_models() {
                     return Ok(Err("that agent uses a static model list".into()));
                 }
-                let Some(configured) = self.providers().get(provider) else {
+                if self.providers().get(provider).is_none() {
                     return Ok(Err(format!("provider {provider} isn't set up")));
-                };
-                if Endpoint::dialed_by(configured.workers_reach()).is_none() {
-                    return Ok(Err(format!("provider {provider} cannot run preflight workers")));
                 }
                 if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
                     return Ok(Err(reason));
@@ -122,25 +117,6 @@ impl Hub {
                 .map(|held| held.sign_in))
         })
         .await
-    }
-
-    /// Goes at worker protocol 8. A worker on 6 sends separate model and effort inputs.
-    pub(in crate::hub) async fn settings_for_start(
-        self: &Arc<Self>,
-        agent: AgentKind,
-        context: ModelContext,
-        model: Option<ModelName>,
-        effort: Option<Effort>,
-        mode: Option<ModeChoice>,
-    ) -> Result<Settings, ApiError> {
-        self.agent_offer(agent)?;
-        let (description, catalog) = self.agent_for(agent, context).await.map_err(|why| {
-            let refusal = Refusal::ModelsUnread { agent, why: Some(why.message) };
-            ApiError::new(ErrorCode::Unavailable, refusal.to_string())
-        })?;
-        description
-            .settings_for(Some(&catalog), model, effort, mode)
-            .map_err(|why| ApiError::new(ErrorCode::InvalidRequest, why.to_string()))
     }
 
     pub(crate) async fn initial_settings(

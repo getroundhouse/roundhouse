@@ -95,7 +95,6 @@ pub fn child_worktree(id: &str) -> ChildWorktree {
         made_by: MadeBy::Agent,
         created_at_ms: 0,
         status: ChildStatus::Ready,
-        branches: None,
         rev: Rev::default(),
     }
 }

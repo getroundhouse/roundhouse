@@ -4,7 +4,7 @@ use protocol::event::{ContentBlock, EventBody, TaskChange, TaskOutcome};
 use protocol::model::{PromptFrom, SentQuestionReply, TaskId};
 
 use super::{Link, command};
-use crate::Role;
+use crate::{Role, placement};
 
 #[expect(clippy::wildcard_enum_match_arm, reason = "only these two events can report an outcome")]
 pub fn outcome(event: &EventBody, member: usize, task: &TaskId) -> Option<TaskOutcome> {
@@ -162,6 +162,7 @@ fn answer(item: &mut Item, link: &Link<'_>) {
         *withdrawn = Some(why.clone());
         *reply = None;
         item.delivery = Delivery::Unreported;
+        item.unconfirmed = None;
     }
     if let EventBody::UserPrompt { from: PromptFrom::QuestionReply { asked, question_id: id, reply: sent, .. }, .. } =
         link.event
@@ -169,8 +170,9 @@ fn answer(item: &mut Item, link: &Link<'_>) {
         && *asked == item.order.id.seq
     {
         *withdrawn = None;
-        item.delivery = link.delivery;
-        *reply = (!matches!(link.delivery, Delivery::Dropped(_)))
+        item.delivery = placement::delivery(link.settled);
+        item.unconfirmed = placement::unconfirmed(link.settled);
+        *reply = (!matches!(item.delivery, Delivery::Dropped(_)))
             .then(|| Box::new(SentQuestionReply { prompt: link.source.seq, reply: *sent.clone() }));
     }
 }

@@ -1,16 +1,17 @@
 use github::{Answer, Repositories, Script, StandIn};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Observation, Observed, Reach, RepoUrl};
-use protocol::worker::{RepoUrlReply, WorkerRequest, WorkerResponse};
+use protocol::worker::ReadRepoUrl;
 use rusqlite::Connection;
 use tokio::sync::watch;
 
 use super::support::{CLI, account, checking, told};
-use crate::hub::tests::{hub_calling_github, hub_calling_github_again, reading_as_ada, serving};
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
+use crate::hub::tests::{hub_calling_github, hub_calling_github_again};
 use crate::hub::{Hub, RepositoryReach, linked_on_github};
 use crate::store::BEFORE_REACH_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
-use crate::worker_link::WorkerLink;
 
 /// Refuses every push to `cli/cli`, which it has as `R_cli`.
 async fn refusing() -> StandIn {
@@ -106,26 +107,22 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
 
 /// The checks have a worker on the hub's machine read the address as they start, rather than once a worker next links.
 #[tokio::test]
-async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_has_its_address_read_and_is_checked() {
-    let github = refusing().await;
+async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_has_its_address_read() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_calling_github(dir.path(), github.api());
-    let address = RepoUrl::try_from("https://github.com/cli/cli.git".to_string()).unwrap();
-    let here = WorkerLink::answering(move |request| {
-        assert!(matches!(request, WorkerRequest::ReadRepoUrl(_)), "{request:?}");
-        Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(address.clone()) })))
-    });
-    serving(&hub, &here);
-    reading_as_ada(&hub);
-    let mut feed = hub.subscribe_feed();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.on(|_: &ReadRepoUrl| Some(Err(ApiError::new(ErrorCode::Worker, "git couldn't read it"))));
+    hub.ensure_worker(&"w".into()).await.unwrap();
+    let reads = |count| {
+        let asked = &asked;
+        waiting::task::wait("the address to be read", move || asked.requests::<ReadRepoUrl>().len() == count)
+    };
+    reads(1).await;
     let (_credential, following) =
         watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
-    let _linking = tokio::spawn(std::sync::Arc::clone(&hub).watch_repo_links(false));
 
     let _checking = checking(&hub, following);
-    let checked = told(&mut feed).await;
 
-    assert_eq!(checked.reach(), refused());
+    reads(2).await;
 }
 
 #[tokio::test]

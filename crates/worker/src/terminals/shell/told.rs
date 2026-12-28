@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::terminal::{TerminalFitReply, TerminalSize, Typed};
-use protocol::worker::TerminalFit;
+use protocol::worker::terminals::TerminalFit;
 use terminal_state::Mirror;
 use tracing::warn;
 

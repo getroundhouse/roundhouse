@@ -3,21 +3,26 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::calls::Call;
 use protocol::capability::{Control, settings};
 use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
-use protocol::model::{AgentSessionId, ModelName, Seq};
+use protocol::model::{AgentSessionId, ModelName};
 use serde_json::{Value, json};
 
 use super::running::{AntigravityProcess, Shared, effort_str, ensure_sign_in_offers_model};
-use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin};
+use super::state::{Conversation, Ending, PromptOrigin};
 use super::swap::ensure_mode_process;
 use super::{approvals, launch, notifications, turn};
-use crate::{AgentError, AgentProcess, acp};
+use crate::{AgentError, AgentProcess, acp, unattended};
 
 const END_WAIT: Duration = Duration::from_secs(10);
 
 #[async_trait]
 impl AgentProcess for AntigravityProcess {
+    fn abandon(&self) {
+        self.shared.run.kill_unless_gone();
+    }
+
     fn capabilities(&self) -> protocol::capability::Capabilities {
         self.shared.context.options.questions.claims(super::claims::claims())
     }
@@ -34,131 +39,104 @@ impl AgentProcess for AntigravityProcess {
         if !control.allowed(&self.capabilities()) {
             return Err(AgentError::UnknownRequest("Antigravity does not support that control".into()));
         }
-        let _ordered = self.shared.controls.lock().await;
-        match control {
-            Control::Prompt { seq, prompt, extras } => {
-                super::prompting::prompt_to(&self.shared, *seq, prompt, extras).await
-            }
-            Control::Cancel => cancel(&self.shared).await,
-            Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
-            Control::Change(settings) => change(&self.shared, settings).await,
-            // Antigravity reads nothing to keep, which its claims say, so none is sent.
-            Control::Compact { asked, .. } => super::compact::request(&self.shared, *asked).await,
-            Control::Note { .. }
-            | Control::Aside { .. }
-            | Control::Overrule { .. }
-            | Control::Rewind { .. }
-            | Control::UndoRewind
-            | Control::RestoreFiles { .. }
-            | Control::PreviewRestoreFiles { .. }
-            | Control::RunCommand { .. }
-            | Control::StopTask { .. }
-            | Control::ReadTaskOutput { .. }
-            | Control::Reconnect { .. }
-            | Control::Reload { .. }
-            | Control::SignInToServer { .. }
-            | Control::SetToolServers { .. }
-            | Control::SetGoal { .. }
-            | Control::PauseGoal { .. }
-            | Control::ResumeGoal { .. }
-            | Control::SetGoalBudget { .. }
-            | Control::ClearGoal { .. }
-            | Control::Review { .. }
-            | Control::ReadRules
-            | Control::ListModels
-            | Control::ListOutside
-            | Control::Interaction { .. } => {
-                Err(AgentError::UnknownRequest("Antigravity does not support that control".into()))
-            }
-        }
+        let (shared, control) = (self.shared.clone(), control.clone());
+        unattended::whole(async move {
+            let answered = asked(&shared, &control).await;
+            super::execution::report(&shared).await;
+            answered
+        })
+        .await
+    }
+
+    async fn hand_off(&self, handoff: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
+        let (shared, handoff) = (self.shared.clone(), handoff.clone());
+        unattended::whole(async move { super::handoff::give(&shared, &handoff).await }).await
     }
 
     async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
-        super::given::set(&self.shared, hubs).await
+        let shared = self.shared.clone();
+        unattended::whole(async move { super::given::set(&shared, hubs).await }).await
     }
 
-    async fn stop(&self) {
-        self.shared.run.stop().await;
+    async fn stop(&self) -> bool {
+        self.shared.run.stop().await
     }
 }
 
-fn ensure_prompt_ready(state: &Conversation, seq: Option<Seq>) -> Result<(), AgentError> {
-    if state.is_compacting() {
-        return Err(AgentError::Refused(
-            "Wait for Antigravity to finish compacting before sending another prompt".into(),
-        ));
+/// The caller mustn't be able to cut this short. It could leave part of a message in `agy`'s input, or a change of mode
+/// with its process stopped and no other started.
+async fn asked(shared: &Arc<Shared>, control: &Control) -> Result<(), AgentError> {
+    let _ordered = shared.controls.lock().await;
+    match control {
+        Control::Cancel => {
+            cancel_turn(shared).await?;
+            nothing_scheduled(shared)
+        }
+        Control::Decide { approval, decision } => approvals::decide(shared, approval, decision).await,
+        Control::Change(settings) => change(shared, settings).await,
+        // Antigravity reads nothing to keep, which its claims say, so none is sent.
+        Control::Compact { asked, .. } => super::compact::request(shared, *asked).await,
+        Control::Note { .. }
+        | Control::Aside { .. }
+        | Control::Overrule { .. }
+        | Control::Rewind { .. }
+        | Control::UndoRewind
+        | Control::RestoreFiles { .. }
+        | Control::PreviewRestoreFiles { .. }
+        | Control::RunCommand { .. }
+        | Control::StopTask { .. }
+        | Control::ReadTaskOutput { .. }
+        | Control::Reconnect { .. }
+        | Control::Reload { .. }
+        | Control::SignInToServer { .. }
+        | Control::SetToolServers { .. }
+        | Control::SetGoal { .. }
+        | Control::PauseGoal { .. }
+        | Control::ResumeGoal { .. }
+        | Control::SetGoalBudget { .. }
+        | Control::ClearGoal { .. }
+        | Control::Review { .. }
+        | Control::ReadRules
+        | Control::ListModels
+        | Control::ListOutside
+        | Control::Interaction { .. } => {
+            Err(AgentError::UnknownRequest("Antigravity does not support that control".into()))
+        }
     }
-    if seq.is_some() && !state.waiting.is_empty() {
-        return Err(AgentError::Refused("Answer Antigravity's open request before sending another prompt".into()));
-    }
-    Ok(())
 }
 
-pub(super) async fn send_prompt_rpc(
-    shared: &Arc<Shared>,
-    seq: Option<Seq>,
-    blocks: Vec<Value>,
-) -> Result<(), AgentError> {
-    between_endings(shared, |state| ensure_prompt_ready(state, seq)).await?;
+/// Sends a prompt from the adapter to continue the current turn.
+pub(super) async fn send_prompt_rpc(shared: &Arc<Shared>, blocks: Vec<Value>) -> Result<(), AgentError> {
+    between_endings(shared, |_| Ok(())).await?;
     ensure_mode_process(shared).await?;
     let rpc = shared.rpc();
-    let ((session_id, rpc_id, take_on_write), _) = between_endings(shared, |state| {
-        ensure_prompt_ready(state, seq)?;
+    let ((session_id, rpc_id), _) = between_endings(shared, |state| {
         let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
-        let idle = state.prompts.is_empty()
-            && state.idle_own_turn == super::wakeup::IdleOwnTurn::None
-            && state.ending == Ending::Not;
-        if state.prompts.is_empty() && state.ending != Ending::HeldForPlan {
-            state.reply = None;
-            state.cancelling = false;
-        }
         let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt { rpc_id, origin: PromptOrigin::Prompt(seq), taken: false });
-        Ok((session_id, rpc_id, idle && seq.is_some()))
+        state.turn_shown = true;
+        state.send(rpc_id, PromptOrigin::Ours);
+        Ok((session_id, rpc_id))
     })
     .await?;
-    // `agy` says nothing as it takes a prompt, and takes one at once when idle, so an idle prompt is taken once it's
-    // written. `intake` is released before a failed write stops `agy`, so supervision can drain `notifications::read`.
-    let wrote = if take_on_write {
-        let _intake = shared.intake.lock().await;
-        let wrote = write_prompt_line(&rpc, rpc_id, &session_id, blocks).await;
-        if wrote.is_ok() {
-            notifications::take_front_prompt_locked(shared).await;
-        }
-        wrote
-    } else {
-        write_prompt_line(&rpc, rpc_id, &session_id, blocks).await
-    };
-    if let Err(error) = wrote {
-        stop_on_write_error(shared, error).await;
-    }
+    write_prompt(shared, &rpc, rpc_id, &session_id, blocks).await;
     Ok(())
 }
 
-pub(super) async fn write_prompt_request(
+pub(super) async fn write_prompt(
     shared: &Shared,
     rpc: &crate::jsonrpc::Rpc,
     rpc_id: u64,
     session_id: &AgentSessionId,
     blocks: Vec<Value>,
 ) {
-    if let Err(error) = write_prompt_line(rpc, rpc_id, session_id, blocks).await {
+    let params = json!({ "sessionId": session_id, "prompt": blocks });
+    if let Err(error) = rpc.write_request(rpc_id, "session/prompt", params).await {
         stop_on_write_error(shared, error).await;
     }
 }
 
-async fn write_prompt_line(
-    rpc: &crate::jsonrpc::Rpc,
-    rpc_id: u64,
-    session_id: &AgentSessionId,
-    blocks: Vec<Value>,
-) -> Result<(), AgentError> {
-    let params = json!({ "sessionId": session_id, "prompt": blocks });
-    rpc.write_request(rpc_id, "session/prompt", params).await
-}
-
 async fn stop_on_write_error(shared: &Shared, error: AgentError) {
-    // A partial write can reach `agy`. Stopping it drops every prompt it hadn't taken.
+    // A partial write can reach `agy`.
     shared
         .run
         .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
@@ -190,7 +168,7 @@ pub(super) async fn between_endings<T>(
     }
 }
 
-async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<(), AgentError> {
+pub(super) async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<(), AgentError> {
     let (session_id, current_model, current_effort, idle_for_swap, process_mode) = {
         let state = shared.state.lock();
         let id = state.session_id.clone().ok_or(AgentError::Exited)?;
@@ -198,7 +176,7 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
         (id, state.model.clone(), state.effort.clone(), idle, state.process_mode)
     };
     let next_model = requested.model.as_ref().unwrap_or(&current_model);
-    let next_effort = requested.effort.clone().unwrap_or(current_effort);
+    let next_effort = requested.effort.clone().unwrap_or_else(|| current_effort.clone());
     let level = effort_str(&next_effort)?.map(str::to_owned);
     if let Some(model) = &requested.model {
         ensure_sign_in_offers_model(&shared.state.lock().config_options, model)?;
@@ -231,7 +209,9 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
         && let Err(error) =
             apply_effort(shared, &session_id, next_effort, level.as_deref(), requested.effort.is_some()).await
     {
-        rollback_config(shared, &session_id, switched_model.then_some(&current_model), None).await;
+        // Changing the model can change the effort with it.
+        let before = switched_model.then_some(current_effort);
+        rollback_config(shared, &session_id, switched_model.then_some(&current_model), before).await;
         return Err(error);
     }
     if let Some(perm) = next_perm {
@@ -333,7 +313,7 @@ async fn apply_effort(
     }
 }
 
-async fn cancel(shared: &Arc<Shared>) -> Result<(), AgentError> {
+pub(super) async fn cancel_turn(shared: &Arc<Shared>) -> Result<(), AgentError> {
     let (open, before) = between_endings(shared, |state| {
         let active_idle = state.idle_own_turn == super::wakeup::IdleOwnTurn::Active;
         if state.prompts.is_empty() && state.ending == Ending::Not && state.waiting.is_empty() && !active_idle {
@@ -374,6 +354,13 @@ async fn cancel(shared: &Arc<Shared>) -> Result<(), AgentError> {
         return Err(AgentError::NoAnswer);
     }
     Ok(())
+}
+
+/// A schedule goes on after a cancelled turn, and wakes `agy`. Unlike a command, it isn't one of the tasks that say so.
+fn nothing_scheduled(shared: &Shared) -> Result<(), AgentError> {
+    let state = shared.state.lock();
+    let scheduled = state.calls.values().any(|open| open.outlives_turn && matches!(open.call, Call::Schedule(_)));
+    if scheduled { Err(AgentError::Failed("a schedule can still wake Antigravity".into())) } else { Ok(()) }
 }
 
 async fn advance_transcript_floor(shared: &Shared) {

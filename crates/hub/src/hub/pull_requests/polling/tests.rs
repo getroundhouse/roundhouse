@@ -7,7 +7,7 @@ use std::time::Duration;
 use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
 use protocol::fixtures::{pull_request_wait, pull_requests_of, workspace};
-use protocol::model::{FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, WorkspaceId};
+use protocol::model::{Follow, FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, ToldBy, WorkspaceId};
 
 use crate::hub::tests::{hub_on_github, hub_reading_github, pushed};
 use crate::hub::{Followed, Hub};
@@ -15,6 +15,10 @@ use crate::store::tests::idle_session;
 
 async fn soon(what: &str, done: impl Fn() -> bool) {
     waiting::task::wait(format!("{what} never happened"), done).await;
+}
+
+fn follow(id: &str) -> Follow {
+    Follow { told_by: ToldBy::Prompt, ..pull_request_wait(id) }
 }
 
 fn v() -> WorkspaceId {
@@ -27,7 +31,7 @@ fn waiting_in_w(dir: &std::path::Path, api: String) -> (Arc<Hub>, FollowId) {
         .insert_workspace(&workspace("v"), &crate::store::WorkspacePlacement::local_checkout("/repo"), None)
         .unwrap();
     hub.store.workspace_ready(&v(), "/v", &"birch".into(), "main").unwrap();
-    let wait = hub.store.start_follow(&pull_request_wait("a")).unwrap().id;
+    let wait = hub.store.start_follow(&follow("a")).unwrap().id;
     (hub, wait)
 }
 
@@ -39,7 +43,7 @@ fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> FollowId {
     let mut session = idle_session(1);
     (session.session.id, session.session.workspace_id) = (chat.into(), workspace.clone());
     hub.store.insert_session(&session, None).unwrap();
-    let wait = protocol::model::Follow { workspace_id: workspace, session_id: chat.into(), ..pull_request_wait(chat) };
+    let wait = Follow { workspace_id: workspace, session_id: chat.into(), ..follow(chat) };
     hub.store.start_follow(&wait).unwrap().id
 }
 
@@ -77,7 +81,7 @@ async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
     assert!(queries[0].contains("r0: repository(") && queries[0].contains("r1: repository("), "{queries:?}");
     assert_eq!(queries.len(), 3, "which branches have which, then the pull request's two rounds: {queries:?}");
     assert!(queries.iter().all(|query| query.contains("authorization: bearer g-token")));
-    assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
+    assert!(hub.running_workers().is_empty(), "no worker was started to read them");
 }
 
 #[tokio::test]
@@ -102,7 +106,7 @@ async fn follows_due_as_one_token_are_read_together_and_end_as_the_read_finds() 
     let queries: Vec<_> = github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect();
     assert_eq!(queries.len(), 2, "{queries:?}");
     assert!(queries.iter().all(|query| query.contains("r0: repository(") && query.contains("r1: repository(")));
-    assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
+    assert!(hub.running_workers().is_empty(), "no worker was started to read them");
 }
 
 /// Uses as many groups as a hundred open workspaces would bring.

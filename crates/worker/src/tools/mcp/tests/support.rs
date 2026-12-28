@@ -1,53 +1,32 @@
 //! What each test of the servers the worker answers itself sends them, and how it reads what they answer.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use protocol::client::ApiError;
 pub(super) use protocol::fixtures::mcp::{body, code, headers, offering_tasks, request, said};
-use protocol::worker::{AskAnswer, AskReply, WorkerAsk, WorkerFrame};
-use tokio::sync::mpsc;
 
 use super::*;
-use crate::tools::hub::ToolHub;
+use crate::tools::stand_in_hub::{Answered, Asked, Hub};
 use crate::tools::{Caller, Tools};
 
-pub(super) fn asks() -> (Arc<Asks>, mpsc::Receiver<crate::asks::QueuedAsk>) {
-    let (frames, sent) = mpsc::channel(8);
-    (Arc::new(Asks::new(frames)), sent)
+pub(super) fn connected() -> (Tools, Hub) {
+    let (calls, hub) = Hub::connected();
+    (Tools::for_a_test(calls), hub)
 }
 
-pub(super) async fn hub_answers(
-    asks: &Asks,
-    sent: &mut mpsc::Receiver<crate::asks::QueuedAsk>,
-    reply: Result<AskReply, ApiError>,
-) -> WorkerAsk {
-    // Within a time, so a request answered without asking fails the test rather than holding it.
-    let asked = waiting::task::for_signal("the hub to be asked", sent.recv()).await;
-    let Some(WorkerFrame::Ask { id, session_id, ask, .. }) = asked.map(|queued| queued.frame) else {
-        panic!("the hub wasn't asked")
-    };
-    assert_eq!(session_id.as_str(), "s");
-    asks.answer(AskAnswer { answer: id, outcome: reply.into() });
-    ask
+pub(super) async fn hub_answers(hub: &mut Hub, answered: Answered) -> Asked {
+    let call = hub.next().await;
+    assert_eq!(call.chat.as_str(), "s");
+    let asked = call.asked.clone();
+    call.answer(answered);
+    asked
 }
 
 pub(super) fn caller_in(worktree: &Path) -> Caller {
     Caller { worktree: worktree.to_path_buf(), ..Caller::for_a_test("s") }
 }
 
-pub(super) fn caller() -> Caller {
-    caller_in(Path::new("/no/worktree"))
-}
-
-pub(super) async fn answered_at(
-    served: Served,
-    asks: &Arc<Asks>,
-    caller: &Caller,
-    headers: &Headers,
-    body: &[u8],
-) -> Answer {
-    answered_with(served, &Tools::for_a_test(asks.clone()), caller, headers, body).await
+pub(super) async fn answered_at(served: Served, tools: &Tools, headers: &Headers, body: &[u8]) -> Answer {
+    answered_with(served, tools, &caller_in(Path::new("/no/worktree")), headers, body).await
 }
 
 pub(super) async fn answered_with(
@@ -57,7 +36,7 @@ pub(super) async fn answered_with(
     headers: &Headers,
     body: &[u8],
 ) -> Answer {
-    match wire::local(served, tools, tools.asks.for_request(), caller, headers, body).await {
+    match wire::local(served, tools, tools.hub.link(), caller, headers, body).await {
         Reply::Answer(answer) => answer,
         Reply::Accepted => panic!("a request is answered"),
     }

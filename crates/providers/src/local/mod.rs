@@ -8,15 +8,18 @@ use process::ProcessRecord;
 #[cfg(test)]
 use protocol::model::InstanceId;
 #[cfg(test)]
-use protocol::paths::WORKER_RECORD_FILE;
+use protocol::paths::{LAUNCHED_RECORD_FILE, WORKER_RECORD_FILE};
 
 #[cfg(test)]
 use crate::{Feature, InstanceState, Provider, ProviderError};
 
 #[cfg(test)]
+mod ending_tests;
+#[cfg(test)]
 mod tests;
 
 mod claimed;
+mod launching;
 mod provider;
 mod starting;
 

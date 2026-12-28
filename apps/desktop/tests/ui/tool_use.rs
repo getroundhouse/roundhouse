@@ -99,15 +99,7 @@ async fn run_asking_subagents(turn: &mut AgentTurn, removed: &AtomicBool) {
             blocks: vec![typed_call(&call, Call::Command(cmd))],
             first_index: None,
         });
-        if n == 1 {
-            turn.event(EventBody::AgentState { state: AgentRunState::RequiresAction });
-        }
-        turn.event(EventBody::ApprovalRequested {
-            approval_id: approval.clone(),
-            request: Box::new(removal_request()),
-            about: About::Call(call.clone().into()),
-            asked_by: Some(sub.clone()),
-        });
+        turn.request_approval(approval.clone(), Some(call.clone().into()), Some(sub.clone()), removal_request());
         pending.push((approval, sub, call));
     }
     while !pending.is_empty() {

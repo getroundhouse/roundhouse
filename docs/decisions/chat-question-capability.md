@@ -1,6 +1,6 @@
 # Only the main agent can open a chat question
 
-**Status** Decided.
+**Status** Decided. [Prompt delivery](prompt-delivery.md) supersedes the rules for queuing and withdrawing answers.
 **First recorded** 2026-12-15.
 
 An adapter claims [`ChatQuestions`](../../crates/protocol/src/capability/asking.rs) for a run when ordinary questions go through Roundhouse and only the main agent can ask them. A subagent that tries gets a refusal directing it to its parent. The parent can answer the subagent itself or ask the person.

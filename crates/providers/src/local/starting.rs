@@ -3,8 +3,9 @@ use std::process::Stdio;
 
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
-use tokio::io::AsyncWriteExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+use super::launching::Dropped;
 use super::provider::LocalConfig;
 use crate::ProviderError;
 
@@ -12,6 +13,7 @@ use crate::ProviderError;
 /// which would reach everything the worker starts.
 pub(super) async fn start_dialing(
     config: &LocalConfig,
+    dropped: &Dropped,
     folders: Option<super::LocalFolders>,
     instance_id: &InstanceId,
     state_dir: &Path,
@@ -46,14 +48,22 @@ pub(super) async fn start_dialing(
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = command.spawn().map_err(failed)?;
-    if let Some(mut stdin) = child.stdin.take() {
+    let (stdin, stderr) = (child.stdin.take(), child.stderr.take());
+    let mut launcher = dropped.launcher(instance_id, child);
+    if let Some(mut stdin) = stdin {
         stdin.write_all(ticket.line_for_stdin().as_bytes()).await.map_err(failed)?;
     }
-    let output = child.wait_with_output().await.map_err(failed)?;
-    if output.status.success() {
+    let mut said = Vec::new();
+    let saying = async {
+        match stderr {
+            Some(mut stderr) => stderr.read_to_end(&mut said).await,
+            None => Ok(0),
+        }
+    };
+    let (exited, _) = tokio::try_join!(launcher.exited(), saying).map_err(failed)?;
+    if exited.success() {
         return Ok(());
     }
-    let said = String::from_utf8_lossy(&output.stderr);
-    let why = format!("the worker exited with {}: {}", output.status, said.trim());
+    let why = format!("the worker exited with {exited}: {}", String::from_utf8_lossy(&said).trim());
     Err(failed(std::io::Error::other(why)))
 }

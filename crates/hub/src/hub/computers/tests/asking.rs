@@ -4,21 +4,17 @@ use std::time::Instant;
 
 use protocol::capability::approvals::{Decision, Remember};
 use protocol::client::ErrorCode;
+use protocol::client::reader::CommandState as State;
 use protocol::computer::{Answer, Refusal};
 use protocol::event::{AgentRunState, EventBody, ExitReason, TurnOutcome};
 use protocol::fixtures::turn_ended;
 use tokio::runtime::Handle;
 
-use super::super::{CommandState, CommandView, Ran};
-use super::{Desk, Settled, Working};
+use super::super::{CommandState, Ran};
+use super::{Desk, Settled, Working, refused};
 use crate::hub::Edit;
 use crate::hub::stand_in_workers::the_agent_says;
 use crate::incoming::ClientAccess;
-
-fn refused(view: Result<CommandView, Refusal>) -> Refusal {
-    let CommandState::Done(Ran::Refused(refusal)) = view.unwrap().state else { panic!("not refused") };
-    refusal
-}
 
 fn allows() -> Decision {
     Decision::Allow { remember: Remember::Conversation }
@@ -66,6 +62,8 @@ async fn neither_an_agent_nor_an_earlier_client_can_allow_its_request() {
 
     let (ran, (from_client, open)) = tokio::join!(work.run("call-1", &desk, "touch ran"), async {
         let (id, _) = work.waiting().await;
+        let status = work.hub.session_get(work.chat.clone()).await.unwrap().status;
+        assert_eq!(status, protocol::model::SessionStatus::WaitingApproval);
         let resolved = EventBody::ApprovalResolved {
             approval_id: id.clone(),
             decision: Some(Box::new(allows())),
@@ -89,14 +87,21 @@ async fn a_request_takes_just_one_answer() {
     let work = Working::new().await;
     let desk = Desk::allowing(&work.hub, "studio").await;
 
-    let (ran, (first, second)) = tokio::join!(work.run("call-1", &desk, "true"), async {
+    let (ran, (command, (first, second))) = tokio::join!(work.run("call-1", &desk, "true"), async {
         let (id, _) = work.waiting().await;
-        tokio::join!(work.answer(&id, Answer::RunOnce), work.answer(&id, Answer::Deny))
+        let [item] = work.items().try_into().unwrap();
+        assert_eq!(item.state, State::Asked { approval: id.clone() });
+        (item.id, tokio::join!(work.answer(&id, Answer::RunOnce), work.answer(&id, Answer::Deny)))
     });
 
     let answered = [first, second];
     assert!(answered.contains(&Ok(())) && answered.contains(&Err(Refusal::AlreadyAnswered)), "{answered:?}");
-    assert_eq!(matches!(ran.unwrap().state, CommandState::Done(Ran::Finished(_))), first.is_ok());
+    let ran = ran.unwrap();
+    assert_eq!(matches!(ran.state, CommandState::Done(Ran::Finished(_))), first.is_ok());
+    assert_eq!(ran.id, command);
+    let [item] = work.items().try_into().unwrap();
+    assert_eq!(item.id, command);
+    assert!(matches!(item.state, State::Ended(_)));
 }
 
 #[tokio::test]
@@ -123,12 +128,12 @@ async fn a_request_lapses_with_the_turn_that_made_it() {
 async fn an_agent_that_has_been_replaced_can_use_nothing() {
     let work = Working::new().await;
     let desk = Desk::allowing(&work.hub, "studio").await;
-    let earlier = work.asking();
+    let earlier = work.run("call-1", &desk, "touch ran");
 
     let exited =
         EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: None, stderr_tail: Vec::new() };
     the_agent_says(&work.hub, &work.asked, &work.chat, [exited]).await;
-    let gone = work.run_from(earlier, "call-1", &desk, "touch ran").await.err();
+    let gone = earlier.await.err();
 
     assert_eq!(gone, Some(Refusal::ChatUnavailable));
     assert!(!desk.has("ran"));
@@ -138,9 +143,10 @@ async fn an_agent_that_has_been_replaced_can_use_nothing() {
 #[tokio::test]
 async fn a_connected_computer_is_listed_once_its_person_allows_the_hub_and_until_it_goes() {
     let work = Working::new().await;
-    let listed = || {
+    let listed = || async {
         work.hub
             .computers_offered(&work.chat)
+            .await
             .into_iter()
             .map(|found| (found.device.id, found.here))
             .collect::<Vec<_>>()
@@ -148,13 +154,13 @@ async fn a_connected_computer_is_listed_once_its_person_allows_the_hub_and_until
 
     let desk = Desk::connected(&work.hub, "studio");
     let _phone = work.hub.seven_for_test("phone", Handle::current());
-    let before = (listed(), work.run("call-1", &desk, "true").await.err());
+    let before = (listed().await, work.run("call-1", &desk, "true").await.err());
     desk.advertise().await;
     let still_off = work.run("call-1", &desk, "true").await.err();
     desk.allow(Some("first")).await;
-    let on = listed();
+    let on = listed().await;
     desk.disconnect(&work.hub).await;
-    let after = (listed(), work.run("call-1", &desk, "true").await.err());
+    let after = (listed().await, work.run("call-1", &desk, "true").await.err());
 
     assert_eq!(before, (vec![], Some(Refusal::AccessOff)));
     assert_eq!(still_off, Some(Refusal::AccessOff));

@@ -1,10 +1,10 @@
 use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, ChangedFilesPage, FileDiff, FileDiffBody};
 use protocol::worker::reads::{DiffPosition, FilePosition, PatchRead, ReadWorkspaceDiff, WorkspaceDiffRead};
-use protocol::worker::{WorkerRequest, WorkerResponse};
+use protocol::worker::{DiffFile, ListChangedFiles, SummarizeChanges};
+use test_worker::WorkerAnswer;
 
 use crate::hub::observations::WorkspaceChanges;
-use crate::hub::tests::{hub_with_worktree, serving};
-use crate::worker_link::WorkerLink;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 
 fn file(name: &str) -> ChangedFile {
     ChangedFile {
@@ -28,92 +28,60 @@ fn summary() -> ChangeSummary {
 #[tokio::test]
 async fn a_selected_path_past_the_summary_is_looked_up_before_reporting_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let worker = WorkerLink::answering(|request| {
-        #[expect(
-            clippy::wildcard_enum_match_arm,
-            reason = "the stand-in uses its normal answer for all unrelated calls"
-        )]
-        let answer = match request {
-            WorkerRequest::SummarizeChanges(_) => WorkerResponse::ChangeSummary(summary()),
-            WorkerRequest::ListChangedFiles(list) => {
-                assert_eq!(list.after.path, "a");
-                let mut renamed = file("b");
-                renamed.status = ChangeStatus::Renamed;
-                renamed.from = Some("old".into());
-                WorkerResponse::ChangedFilesPage(ChangedFilesPage {
-                    base_commit: "base".into(),
-                    files: vec![renamed],
-                    left_out: 0,
-                })
-            }
-            WorkerRequest::DiffFile(diff) => {
-                assert_eq!(diff.file, "b");
-                assert_eq!(diff.from.as_deref(), Some("old"));
-                WorkerResponse::FileDiff(FileDiff {
-                    base_commit: "base".into(),
-                    version: None,
-                    body: FileDiffBody::Binary,
-                })
-            }
-            other => crate::hub::tests::taken(&other),
-        };
-        Some(Ok(answer))
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.on(|_: &SummarizeChanges| Some(Ok(summary())));
+    asked.on(|_: &ListChangedFiles| {
+        let renamed = ChangedFile { status: ChangeStatus::Renamed, from: Some("old".into()), ..file("b") };
+        Some(Ok(ChangedFilesPage { base_commit: "base".into(), files: vec![renamed], left_out: 0 }))
     });
-    serving(&hub, &worker);
+    asked.on(|_: &DiffFile| {
+        Some(Ok(FileDiff { base_commit: "base".into(), version: None, body: FileDiffBody::Binary }))
+    });
+
     let ask = ReadWorkspaceDiff { paths: vec!["same".into(), "old".into()], ..read() };
     let result = hub.agent_diff(ask).await.unwrap();
+
     let WorkspaceDiffRead::Read { diff } = result else { panic!("{result:?}") };
     let page = diff.page.unwrap();
     assert_eq!(page.total_files, 2);
     assert_eq!(page.files[0].patch, PatchRead::Unchanged);
     assert_eq!(page.files[1].file.path, "b");
     assert_eq!(page.files[1].patch, PatchRead::Binary);
+    let listed: Vec<_> = asked.requests::<ListChangedFiles>().into_iter().map(|list| list.after.path).collect();
+    assert_eq!(listed, ["a"]);
+    let diffed: Vec<_> = asked.requests::<DiffFile>().into_iter().map(|diff| (diff.file, diff.from)).collect();
+    assert_eq!(diffed, [("b".into(), Some("old".into()))]);
 }
 
 #[tokio::test]
 async fn a_different_merge_base_on_a_patch_or_a_later_page_invalidates_the_whole_read() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let worker = WorkerLink::answering(|request| {
-        #[expect(
-            clippy::wildcard_enum_match_arm,
-            reason = "the stand-in uses its normal answer for all unrelated calls"
-        )]
-        let answer = match request {
-            WorkerRequest::SummarizeChanges(_) => {
-                WorkerResponse::ChangeSummary(ChangeSummary::new("base".into(), vec![file("a")]))
-            }
-            WorkerRequest::ListChangedFiles(_) => WorkerResponse::ChangedFilesPage(ChangedFilesPage {
-                base_commit: "moved".into(),
-                files: vec![],
-                left_out: 0,
-            }),
-            WorkerRequest::DiffFile(_) => WorkerResponse::FileDiff(FileDiff {
-                base_commit: "moved".into(),
-                version: None,
-                body: FileDiffBody::Unchanged,
-            }),
-            other => crate::hub::tests::taken(&other),
-        };
-        Some(Ok(answer))
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.on(|_: &SummarizeChanges| Some(Ok(ChangeSummary::new("base".into(), vec![file("a")]))));
+    asked.on(|_: &ListChangedFiles| {
+        Some(Ok(ChangedFilesPage { base_commit: "moved".into(), files: vec![], left_out: 0 }))
     });
-    serving(&hub, &worker);
+    asked.on(|_: &DiffFile| {
+        Some(Ok(FileDiff { base_commit: "moved".into(), version: None, body: FileDiffBody::Unchanged }))
+    });
     let position = FilePosition::Listed { path: "a".into(), untracked: false, occurrence: 1 };
     let next = DiffPosition { base_commit: "base".into(), position };
+
     for after in [None, Some(next)] {
         let asked = ReadWorkspaceDiff { after, ..read() };
         assert_eq!(hub.agent_diff(asked).await.unwrap(), WorkspaceDiffRead::BaseChanged);
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_worker_that_never_answers_gives_the_dated_cache_but_cannot_invent_a_page() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let worker = WorkerLink::answering(|_| None);
-    serving(&hub, &worker);
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    hub.ensure_worker(&"w".into()).await.unwrap();
+    asked.registry.on(|_: &SummarizeChanges| Some(WorkerAnswer::Later(tokio::sync::oneshot::channel().1)));
     hub.observations.keep_as_read::<WorkspaceChanges>("w".into(), summary(), 123);
+    tokio::time::pause();
+
     let result = hub.agent_diff(read()).await.unwrap();
     let WorkspaceDiffRead::Read { diff } = result else { panic!("{result:?}") };
     assert!(diff.machine.is_some());

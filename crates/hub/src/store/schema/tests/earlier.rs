@@ -25,9 +25,20 @@ pub(super) fn older_chat(path: &Path, before: usize, events: usize) -> Result<Co
              VALUES ('w','p','r','ash','ash','ready','local','w',0);
          INSERT INTO chats (id,workspace_id,status,created_at_ms,updated_at_ms,last_seq)
              VALUES ('s','w','idle',0,0,{events});
-         INSERT INTO chat_execution (chat_id,agent) VALUES ('s','claude');"
+         INSERT INTO chat_execution (chat_id,agent,model,mode,effort) VALUES ('s','claude','sonnet','{}','high');",
+        serde_json::to_string(&plan_mode())?
     ))?;
     Ok(db)
+}
+
+pub(super) fn record(tx: &rusqlite::Transaction<'_>, bodies: &[EventBody], at: Option<i64>) -> Result<(), StoreError> {
+    for (seq, body) in (1..).zip(bodies) {
+        tx.execute(
+            "INSERT INTO events(session_id,seq,place,kind,body,ts_ms) VALUES ('s',?1,?1,?2,?3,?4)",
+            params![seq, body.kind(), serde_json::to_string(body)?, at.unwrap_or(seq)],
+        )?;
+    }
+    rebuild(tx, &"s".into())
 }
 
 #[test]
@@ -57,13 +68,7 @@ fn an_upgrade_says_of_older_events_what_it_would_say_as_it_recorded_them() -> Re
         let mut db = older_chat(&path, BEFORE_EARLIER_FACTS, bodies.len())?;
         db.execute_batch("INSERT INTO replies_heard (session_id,message,ending) VALUES ('s','m1','{}');")?;
         let tx = db.transaction()?;
-        for (seq, body) in (1..).zip(&bodies) {
-            tx.execute(
-                "INSERT INTO events(session_id,seq,place,kind,body,ts_ms) VALUES ('s',?1,?1,?2,?3,?1)",
-                params![seq, body.kind(), serde_json::to_string(body)?],
-            )?;
-        }
-        rebuild(&tx, &chat)?;
+        record(&tx, &bodies, None)?;
         // As the build before this one left them.
         tx.execute_batch(
             "DELETE FROM transcript_sources WHERE role='said_in' AND source_member>0;

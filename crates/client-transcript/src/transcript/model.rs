@@ -1,10 +1,11 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
+use client_core::session_log::PromptState;
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
@@ -18,6 +19,7 @@ use super::at_work::AtWork;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
+use crate::rows::Standing;
 use crate::rows::repeated::CallGroups;
 
 pub(crate) struct Model {
@@ -34,6 +36,7 @@ pub(crate) struct Model {
     /// From the first time a row drew each.
     pub pictures: HashMap<AttachmentId, Loaded>,
     pub at_work: AtWork,
+    pub waits: HashMap<Seq, SharedString>,
     /// The failed request that Retry is on, as of the last look.
     pub retry_at: Option<Seq>,
     /// A fresh retry has no local outgoing prompt. Hide the pressed card's controls until the hub records it.
@@ -41,7 +44,7 @@ pub(crate) struct Model {
     /// This connection refused the fresh retry method as unsupported.
     pub fresh_unavailable: bool,
     /// As the log says, oldest first.
-    pub open_requests: Vec<Seq>,
+    pub open_requests: BTreeSet<Seq>,
     pub(crate) computers: super::computer::ComputerRequests,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
@@ -79,6 +82,10 @@ impl Model {
         client_core::claims_of_the_asker(self.claims.as_ref(), run, self.kind_claims.as_ref())
     }
 
+    pub(crate) fn standing(&self, prompt: Seq, state: PromptState) -> Standing {
+        Standing { state, waiting_for: self.waits.get(&prompt).cloned() }
+    }
+
     pub(crate) fn live_chip(&self, seq: Seq, subject: &Subject) -> Option<LiveChip> {
         let chip = LiveChip::of_subject(&self.records, subject);
         if subject.is_live() {
@@ -98,10 +105,11 @@ impl Model {
             call_groups: CallGroups::default(),
             pictures: HashMap::new(),
             at_work,
+            waits: HashMap::new(),
             retry_at: None,
             retrying_fresh: None,
             fresh_unavailable: false,
-            open_requests: Vec::new(),
+            open_requests: BTreeSet::new(),
             computers: super::computer::ComputerRequests::default(),
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),

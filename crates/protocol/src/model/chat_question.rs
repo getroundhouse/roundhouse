@@ -4,9 +4,8 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{ApprovalId, Place, QueuedPrompt, Rev, Seq, SessionId};
+use super::{ApprovalId, Place, Rev, Seq, SessionId};
 use crate::capability::asking::{Choose, Question, QuestionAnswer, TypedAnswer};
-use crate::prompt::PromptFrom;
 
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,7 +18,7 @@ pub struct ChatQuestion {
     pub context: Option<String>,
 }
 
-/// An answer in the queue hides its question. A dropped answer reopens it with the answer as a draft.
+/// A dropped answer reopens the question with the answer as a draft.
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenQuestion {
@@ -38,19 +37,6 @@ pub struct OpenQuestion {
     pub draft: Vec<QuestionAnswer>,
     #[n(7)]
     pub rev: Rev,
-}
-
-impl OpenQuestion {
-    pub fn queued_reply<'a>(&self, queue: &'a [QueuedPrompt]) -> Option<&'a QuestionReply> {
-        queue.iter().find_map(|item| {
-            if let PromptFrom::QuestionReply { question_id, reply, .. } = &item.from
-                && *question_id == self.question_id
-            {
-                return Some(reply.as_ref());
-            }
-            None
-        })
-    }
 }
 
 #[rrpc::message]

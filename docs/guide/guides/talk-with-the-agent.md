@@ -28,9 +28,17 @@ Nothing is read over you while you talk: a reply that comes while you're talking
 
 The conversation goes on while you look at another chat, another workspace or Settings, as long as its chat's tab is open. Holding Space talks only where the chat's bar shows. Closing the chat's tab leaves the mode.
 
+## Stop
+
+While a reply is playing, **Stop** or Escape silences the voice. The agent can keep working.
+
+While the agent works, **Stop** beside **Type** [stops the agent’s work](steer-or-queue.md#stop). The bar stays open and Stop is disabled until Roundhouse gets an answer. If the agent’s machine is offline, the bar says so. If Roundhouse can’t confirm the agent stopped, press **Stop** again to retry.
+
+Until the agent stops, you can’t use Space to talk. If you were already talking when someone pressed Stop, Roundhouse keeps your words in the draft when you let go. You can always choose **Type** and dictate into the composer.
+
 ## Leave it
 
-**Type**, or any key you type, leaves the mode with the composer back and the cursor in it, and anything you'd typed before is still there. A key typed as you let go of Space, or while you still hold it, waits for what you said: it's sent as said, and then the mode leaves, with the key in the composer. While the agent works, the composer's Stop shows beside Type, and stops the agent as it does in the composer. While the agent speaks, it stops the voice, as Escape does.
+**Type** or any key you type brings back the composer with your draft and the cursor in it. If you type while holding Space or as you let go, Roundhouse sends what you said first. It then leaves conversation mode and puts the key you typed in the composer.
 
 If the hub can't turn the mode off, the app says why along the top, and the conversation carries on as before. **Type** asks the hub again.
 

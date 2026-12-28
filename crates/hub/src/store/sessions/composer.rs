@@ -49,21 +49,18 @@ impl Store {
 
 #[test]
 fn an_unsent_choice_and_an_earlier_queue_entry_survive_reopening_independently() {
-    use protocol::model::{AgentKind, QueueIntent, QueuedPrompt};
+    use protocol::model::{AgentKind, SessionId};
     use protocol::prompt::{ModelSelection, Prompt, PromptFrom, SelectionOrigin};
+
+    use crate::scheduling::{Submission, Timing};
+    use crate::store::Schedule;
 
     let dir = tempfile::tempdir().unwrap();
     let store = crate::store::tests::store_with_session(dir.path());
-    let id = "s".into();
+    let id = SessionId::from("s");
     let current = store.get_session(&id).unwrap().session;
-    let earlier = QueuedPrompt {
-        intent: Some(QueueIntent::PERSON),
-        client_msg_id: "q".into(),
-        prompt: Prompt::new("first"),
-        from: PromptFrom::Person,
-        compaction: None,
-    };
-    store.queue_prompt(&id, &earlier).unwrap();
+    let earlier = Submission::new("q".into(), Prompt::new("first"), PromptFrom::Person, Timing::Later);
+    store.submit_prompt(&mut Schedule::new(id.clone()), &earlier).unwrap();
     let before = store.get_session(&id).unwrap().session;
     let pick = ComposerSelection {
         selection: ModelSelection { agent: AgentKind::Codex, ..ModelSelection::execution(&current) },

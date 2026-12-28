@@ -1,12 +1,17 @@
 use std::ffi::OsStr;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use portable_pty::{PtyPair, PtySize, PtySystem, native_pty_system};
 use protocol::terminal::TerminalSize;
+use terminal_state::Mirror;
+use tokio::sync::mpsc;
 
+use super::Frame;
 use super::command::environment;
 use super::serving::{OPENING_A_PTY, open_pty};
+use super::watching::Watching;
 use crate::testing::given;
 
 /// The system's PTYs, noting whether a thread held [`OPENING_A_PTY`] as each opened.
@@ -23,7 +28,7 @@ impl PtySystem for Watched {
 }
 
 /// Losing the race [`OPENING_A_PTY`] guards is too rare to show in a quick test, so this checks that an open holds the
-/// lock. Nothing else in these tests opens a PTY, so only this one can hold it.
+/// lock. Another test's shell can hold it as it starts, which would hide a missing lock on that run only.
 #[test]
 fn a_pty_opens_only_while_no_other_is_opening() {
     let watched = Watched::default();
@@ -60,36 +65,24 @@ fn names(command: &Command) -> Vec<String> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_unwatched_terminal_has_no_due_picture_until_watched_again() {
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    use terminal_state::Mirror;
-    use tokio::sync::mpsc;
-
-    use super::watching::Watching;
-    use crate::serve::Outbox;
-
-    let outbox = Arc::new(Outbox::default());
-    let (tx, mut rx) = mpsc::channel(8);
-    outbox.attach(tx, false).await;
-    let hub = outbox.connection().await.unwrap();
+async fn a_terminal_nobody_reads_makes_no_picture() {
     let mut mirror = Mirror::answering(TerminalSize { cols: 80, rows: 24 }, |_| {}).unwrap();
-    let mut watching = Watching::new("t".into(), outbox);
+    let mut watching = Watching::new("t".into());
 
     mirror.write(b"before");
     watching.changed(&mirror);
-    assert!(watching.due().is_none(), "unwatched terminal must not schedule pictures");
+    assert!(watching.due().is_none(), "it had no reader yet");
 
-    watching.watch(Some(hub));
+    let (frames, mut read) = mpsc::channel(1);
+    watching.watch(frames);
     assert!(watching.due().is_some());
-    let permit = watching.room().acquire_owned().await.unwrap();
-    watching.send(&mut mirror, permit).await;
-    assert!(rx.try_recv().is_ok());
+    let permit = watching.room().unwrap().acquire_owned().await.unwrap();
+    watching.send(&mut mirror, permit);
+    assert!(matches!(read.try_recv(), Ok(Frame::Picture(..))));
 
-    watching.watch(None);
+    drop(read);
     mirror.write(b"after");
     watching.changed(&mirror);
     tokio::time::advance(Duration::from_secs(5)).await;
-    assert!(watching.due().is_none(), "unwatched terminal must stay quiet after pacing elapses");
+    assert!(watching.due().is_none(), "its reader has gone");
 }

@@ -6,8 +6,9 @@ use gpui_kit::base::input::PasteItem;
 use gpui_kit::{BackGesturePhase, ClipboardItem, Image, ImageFormat, Task, TestAppContext};
 use mobile::PhotoSource;
 use protocol::attachment::{MAX_PER_PROMPT, MediaType};
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
-use test_hub::TestHub;
+use protocol::client::ClientRequest;
+use protocol::client::chat_view::{PromptRefusal, Saved};
+use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{Phone, a_workspace};
 
@@ -35,9 +36,7 @@ fn paste(phone: &mut Phone, item: impl Into<ClipboardItem>) {
 }
 
 fn sent_with_image(hub: &TestHub, text: &str) -> bool {
-    hub.asked().last("session_submit").is_some_and(|request| {
-        request["text"] == text && request["attachments"].as_array().is_some_and(|files| files.len() == 1)
-    })
+    hub.asked().submitted().is_some_and(|prompt| prompt.text == text && prompt.files.len() == 1)
 }
 
 #[gpui_kit::test]
@@ -244,10 +243,8 @@ fn pasting_more_photos_than_fit_keeps_the_first_ones_and_reports_the_limit(cx: &
 fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
-    hub.wire().refuse(
-        |request| matches!(request, ClientRequest::SessionSubmit(_)),
-        ApiError::new(ErrorCode::Unavailable, "couldn't send"),
-    );
+    let refused: Result<Saved, _> = Err(PromptRefusal::Other("The chat can't take this.".into()));
+    hub.wire().respond_seven(SUBMIT, refused);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
@@ -288,8 +285,7 @@ fn a_screenshot_can_steer_a_working_agent_even_without_text(cx: &mut TestAppCont
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let gate = hub.hold_turn_then_say("Done.");
-    phone.send("Check this.");
-    phone.wait("Stop alone", |phone| phone.has("stop") && !phone.has("send"));
+    phone.start_working("Check this.");
 
     paste(&mut phone, screenshot());
     assert!(phone.has("send") && phone.has("stop"));

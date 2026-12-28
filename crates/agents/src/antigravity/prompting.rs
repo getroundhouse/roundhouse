@@ -1,36 +1,29 @@
 use std::fmt::Write as _;
-use std::sync::Arc;
 
 use protocol::attachment::AttachmentFile;
-use protocol::capability::prompts::Extras;
-use protocol::model::Seq;
 use protocol::prompt::Prompt;
+use serde_json::Value;
 
-use super::control::send_prompt_rpc;
 use super::running::Shared;
 use crate::{AgentError, acp};
 
-pub(super) async fn prompt_to(
-    shared: &Arc<Shared>,
-    seq: Seq,
+/// With the history of a conversation `agy` never had, until it takes a prompt that carries it.
+pub(super) async fn read(
+    shared: &Shared,
     prompt: &Prompt<AttachmentFile>,
-    extras: &Extras,
-) -> Result<(), AgentError> {
+    context: Option<&str>,
+) -> Result<Vec<Value>, AgentError> {
     let history = shared.state.lock().history.clone();
     let context = match history {
-        Some(history) => Some(history + extras.context.as_deref().unwrap_or_default()),
-        None => extras.context.clone(),
+        Some(history) => Some(history + context.unwrap_or_default()),
+        None => context.map(str::to_owned),
     };
-    let blocks = if prompt.files.is_empty() {
-        acp::prompt_blocks(prompt, context.as_deref())
-    } else {
-        let owned = prompt.clone();
-        let blocks = move || acp::prompt_blocks(&owned, context.as_deref());
-        tokio::task::spawn_blocking(blocks).await.map_err(|_| AgentError::Exited)?
-    };
-    send_prompt_rpc(shared, Some(seq), blocks).await?;
-    shared.state.lock().history = None;
-    Ok(())
+    if prompt.files.is_empty() {
+        return Ok(acp::prompt_blocks(prompt, context.as_deref()));
+    }
+    let prompt = prompt.clone();
+    let blocks = move || acp::prompt_blocks(&prompt, context.as_deref());
+    tokio::task::spawn_blocking(blocks).await.map_err(|_| AgentError::Exited)
 }
 
 pub(super) fn history_text(history: &[protocol::capability::conversation::HistoryItem]) -> String {

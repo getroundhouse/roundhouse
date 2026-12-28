@@ -9,13 +9,12 @@ use tokio::task::JoinHandle;
 // A drive can take a few seconds to wake, but the chat's next event and even its exit wait behind this one.
 const KEEP_WITHIN: Duration = Duration::from_secs(10);
 
+pub(crate) fn may_link_images(body: &EventBody) -> bool {
+    let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = body else { return false };
+    blocks.iter().any(|block| matches!(block, ContentBlock::Text { text, .. } if LinkedImage::might_have(text)))
+}
+
 pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec<NewAttachment>) {
-    let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = &body else {
-        return (body, Vec::new());
-    };
-    if !blocks.iter().any(|block| matches!(block, ContentBlock::Text { text, .. } if LinkedImage::might_have(text))) {
-        return (body, Vec::new());
-    }
     let (worktree, mut copy) = (worktree.to_path_buf(), body.clone());
     let keeping = tokio::task::spawn_blocking(move || {
         let kept = keep(&worktree, &mut copy, MAX_BYTES_PER_FRAME);

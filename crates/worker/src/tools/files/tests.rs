@@ -4,10 +4,11 @@
 use std::path::Path;
 
 use protocol::attachment::{MediaType, NewAttachment};
-use protocol::worker::{AskAnswer, AskReply, ForwardMcp, ReadToolFiles, ToolFileKind, WorkerFrame};
+use protocol::worker::{ForwardMcp, ReadToolFiles, ToolFileKind};
 
 use super::reading::{Limits, read};
-use crate::tools::Tools;
+use crate::tools::stand_in_hub::{Answered, Hub};
+use crate::tools::{Caller, Tools};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
@@ -117,32 +118,32 @@ async fn a_batch_can_only_read_for_the_pending_call_and_media_that_cannot_be_sho
     let dir = worktree_with(&[("docs/error.png", PNG), ("error.png", PNG), ("note.png", b"plain text")]);
     let worktree = worktree(&dir);
     std::fs::write(dir.path().join("outside.png"), PNG).unwrap();
-    let (frames, mut sent) = tokio::sync::mpsc::channel(1);
-    let tools = Tools::for_a_test(std::sync::Arc::new(crate::asks::Asks::new(frames)));
+    let (calls, mut hub) = Hub::connected();
+    let tools = Tools::for_a_test(calls);
+    let caller = Caller { worktree, ..Caller::for_a_test("s") };
     let request = ForwardMcp {
         question_run: None,
         key: "key".into(),
         headers: protocol::fixtures::mcp::said(),
         body: "{}".into(),
     };
-    let pending = tools.asks.forward("s".into(), &worktree, request);
+    let pending = tools.hub.forward(&caller, request);
     let batch = |session: &str, key: &str| ReadToolFiles {
         session_id: session.into(),
         key: key.into(),
         kind: ToolFileKind::AvailableMedia,
         paths: ["docs/error.png", "missing.png", "note.png", "../outside.png", "error.png"].map(str::to_string).into(),
     };
-    let hub = async {
-        let WorkerFrame::Ask { id, .. } = sent.recv().await.unwrap().frame else { panic!("an ask") };
+    let answering = async {
+        let call = hub.next().await;
         assert!(tools.read_files(batch("elsewhere", "key")).await.is_err());
         assert!(tools.read_files(batch("s", "different")).await.is_err());
         let read = tools.read_files(batch("s", "key")).await.unwrap();
         let paths: Vec<_> = read.files.iter().map(|file| file.path.as_str()).collect();
         assert_eq!(paths, ["docs/error.png", "error.png"]);
-        let answer = AskReply::Mcp(protocol::mcp::Response { status: 202, body: None });
-        tools.asks.answer(AskAnswer { answer: id, outcome: Ok(answer).into() });
+        call.answer(Answered::Mcp(protocol::mcp::Response { status: 202, body: None }));
     };
-    let (result, ()) = tokio::join!(pending, hub);
+    let (result, ()) = tokio::join!(pending, answering);
     assert_eq!(result.unwrap().unwrap().status, 202);
     assert!(tools.read_files(batch("s", "key")).await.is_err());
 }

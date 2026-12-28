@@ -1,7 +1,8 @@
 //! Only the selected revision is expanded. Always say which is newest, since a response can cross a revision.
 use protocol::link::Link;
 use protocol::model::{
-    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, RevisionStanding, SessionId,
+    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary, RevisionStanding,
+    SessionId,
 };
 use protocol::worker::reads::PendingRead;
 use serde_json::{Value, json};
@@ -21,7 +22,7 @@ pub(super) fn receipt(p: &Proposal) -> Value {
     body
 }
 
-pub(super) fn describe(p: &Proposal, revision: Option<&ProposalRevision>) -> Value {
+pub(super) fn describe(p: &Proposal, revision: Option<&ProposalRevision>, missed: Option<&Response>) -> Value {
     let current = revision.unwrap_or(&p.current);
     let newest = current.number == p.current.number;
     let mut body = if newest {
@@ -31,33 +32,41 @@ pub(super) fn describe(p: &Proposal, revision: Option<&ProposalRevision>) -> Val
     };
     body["newest_revision"] = json!(p.current.number);
     details(&mut body, &current.proposed, &current.changed);
-    let standing = if newest { p.standing() } else { current.standing() };
-    body["status"] = json!(match standing {
-        RevisionStanding::Waiting if newest => "waiting",
-        RevisionStanding::Waiting => "superseded",
-        RevisionStanding::Responded => "responded",
-        RevisionStanding::AnotherRound(round) => {
-            body["note"] = json!(round.note);
-            "another_round"
-        }
-        RevisionStanding::Withdrawn(w) => {
+    body["status"] = json!(match (newest, p.standing(), &current.response) {
+        (true, RevisionStanding::Withdrawn(w), _) => {
             body["why"] = json!(w.why);
             "withdrawn"
         }
-        RevisionStanding::Replied(reply) => {
-            let answers = reply.named(&current.proposed);
-            reply_fields(&mut body, &answers, &reply.note, reply.by.as_ref())
+        (_, _, Some(response)) => response_fields(&mut body, &current.proposed, response),
+        (true, _, None) => "waiting",
+        (false, _, None) => "superseded",
+    });
+    if let Some(missed) = missed {
+        let mut reply = json!({"revision":current.number});
+        let kind = response_fields(&mut reply, &current.proposed, missed);
+        reply["kind"] = json!(if kind == "responded" { "unknown" } else { kind });
+        body["undelivered_reply"] = reply;
+    }
+    body
+}
+
+fn response_fields(body: &mut Value, proposed: &Proposed, response: &Response) -> &'static str {
+    match response {
+        Response::Unknown => "responded",
+        Response::AnotherRound(round) => {
+            body["note"] = json!(round.note);
+            "another_round"
         }
-        RevisionStanding::Chose(choice) => {
-            let answers = current.chosen().unwrap_or_default().into_iter().map(NamedAnswer::Chosen).collect::<Vec<_>>();
+        Response::Replied(reply) => reply_fields(body, &reply.named(proposed), &reply.note, reply.by.as_ref()),
+        Response::Chose(choice) => {
+            let answers = proposed.chosen(choice).into_iter().map(NamedAnswer::Chosen).collect::<Vec<_>>();
             body["answers"] = answers_json(&answers);
             if !choice.note.is_empty() {
                 body["note"] = json!(choice.note);
             }
             "answered"
         }
-    });
-    body
+    }
 }
 
 pub(in crate::hub::tools::mcp) fn pending(p: &PendingRead) -> Value {

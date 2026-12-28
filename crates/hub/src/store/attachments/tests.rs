@@ -99,7 +99,7 @@ fn a_workspaces_prompt_images_are_listed_oldest_first_across_its_chats() {
             prompt: Prompt::carrying("look", attachments),
             from: PromptFrom::Person,
         };
-        let seq = store.append(&chat.into(), None, &body, None, None, None).unwrap().event.seq;
+        let seq = store.append(&chat.into(), None, &body).unwrap().event.seq;
         let when = "UPDATE events SET ts_ms = ?1 WHERE session_id = ?2 AND seq = ?3";
         lock(&store.writer).execute(when, params![at_ms, chat, seq.get().cast_signed()]).unwrap();
     };

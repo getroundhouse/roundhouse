@@ -25,10 +25,11 @@ fn required<'a>(params: &'a Map<String, Value>, name: &str) -> Result<&'a str, S
     text(params, name)?.ok_or_else(|| format!("Give `{name}`."))
 }
 
-pub(in super::super) fn list(caller: &Caller<'_>) -> Called {
+pub(in super::super) async fn list(caller: &Caller<'_>) -> Called {
     let computers: Vec<Value> = caller
         .hub
         .computers_offered(&caller.session.id)
+        .await
         .into_iter()
         .map(|ComputerOffered { device, here }| json!({"id":device.id, "name":device.name, "prompt_sent_from":here}))
         .collect();
@@ -41,10 +42,7 @@ pub(in super::super) async fn run(caller: &Caller<'_>, params: &Map<String, Valu
         Err(why) => return invalid(why),
     };
     let key = key_of(call_of(params).as_ref(), &caller.key);
-    let ran = match caller.hub.asking_from(caller.link, &caller.session.id) {
-        Ok(asking) => caller.hub.run_on_computer(asking, &key, asked).await,
-        Err(refusal) => Err(refusal),
-    };
+    let ran = caller.hub.run_on_computer(&caller.session.id, caller.from, &key, asked).await;
     match ran {
         Ok(view) => shown(view),
         Err(refusal) => Called::error(&code(refusal), refusal.to_string()),

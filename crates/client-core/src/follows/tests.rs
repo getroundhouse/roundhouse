@@ -153,6 +153,8 @@ fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_de
         assert_eq!(says(missed(Some(s.clone()), why)), format!("Prompt not sent Fix JSON parsing ·\u{a0}{reason}"));
     }
     assert_eq!(says(missed(None, PromptDrop::Unknown)), "Prompt not sent lisbon");
+    let unconfirmed = says(missed(Some(s.clone()), PromptDrop::Unconfirmed));
+    assert_eq!(unconfirmed, "Couldn’t confirm delivery Fix JSON parsing");
     assert_eq!(says(missed(Some(s.clone()), PromptDrop::Unknown)), "Prompt not sent Fix JSON parsing");
     let refused = FollowNews::SettingsRefused {
         chat_follow_id: None,

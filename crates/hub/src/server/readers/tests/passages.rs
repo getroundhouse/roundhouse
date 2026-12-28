@@ -12,8 +12,7 @@ use rrpc::{Context, Error, Update};
 
 use super::watches::{anchor, document};
 use crate::hub::tests::hub_in;
-use crate::server::tests::{WAIT, application_session, revocable_service};
-use crate::session::Origin;
+use crate::server::tests::{WAIT, application_session, logs, revocable_service, the_chat};
 use crate::store::tests::hold_reader;
 
 #[tokio::test]
@@ -30,12 +29,12 @@ async fn a_late_result_refreshes_a_distant_command_and_the_rest_can_be_read_sepa
     let Update::Value(open) = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
     assert!(matches!(open.change, Change::Replace { newest, .. } if newest.len() == 1));
 
-    let session = hub.live_session(&document().chat).await.unwrap();
-    session.record(Origin::Hub, text("later", "unrelated"), None).await.unwrap();
+    let chat = the_chat(&hub).await;
+    logs(&chat, text("later", "unrelated")).await;
     let Update::Value(covered) = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
     assert_eq!(covered.change, Change::Covered);
     let output = format!("{}needle", "x".repeat(1_200_000));
-    let (event, _) = session.record(Origin::Hub, printed("c", &output), None).await.unwrap();
+    let event = logs(&chat, printed("c", &output)).await;
     let Update::Value(changed) = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
     assert_eq!(changed.through, event.seq);
     let item = match changed.change {

@@ -23,11 +23,10 @@ pinned! {
     "client_calls/projects.rs" => [BuildLog(_)],
     "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
-        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PromptRecorded(_), Attachment(_), AttachmentData(_),
+        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), Attachment(_), AttachmentData(_),
         Account(_), GithubAccount(_), GithubSignIn(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
         FileOpened(_), FilePages(_), FileRange(_),
     ],
-    "client_calls/sending.rs" => [PromptSent(_)],
     "client_calls/file_diffs.rs" => [FileDiff(_)],
     "client_calls/file_patches.rs" => [FilePatched(_)],
     "client_calls/github_apps.rs" => [GithubApp(_), GithubAppManifest(_)],

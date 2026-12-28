@@ -137,6 +137,7 @@ catalog! {
         UserPrompt { from: Sender } => "user_prompt", Delivery, Hub, "Prompt accepted";
         PromptTaken { prompt_seq: Seq } => "prompt_taken", Delivery, Worker, "Prompt taken";
         PromptDropped { prompt_seq: Seq } => "prompt_dropped", Delivery, Hub, "Prompt dropped";
+        PromptUnconfirmed { prompt_seq: Seq, withdrawn: bool } => "prompt_unconfirmed", Delivery, Hub, "Prompt delivery unconfirmed";
         OwnTurn {} => "own_turn", Delivery, Agent, "Agent started a turn";
         ApprovalRequested { asks: Approval, by_subagent: bool } => "approval_requested", Delivery, Agent, "Approval requested";
         ApprovalResolved { resolution: Resolution, by_setting: bool } => "approval_resolved", Delivery, Hub, "Approval resolved";

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
+use protocol::client::chat_view::ChatView;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 use rrpc::Client;
 
@@ -148,9 +149,9 @@ impl Hub {
         self.kept.lasting().line_up(session_id)
     }
 
-    /// What's being queued from here for `session` that isn't on its record yet, oldest first.
-    pub fn queueing(&self, session: &Session) -> Vec<QueuedPrompt> {
-        self.kept.lasting().queueing(session)
+    /// What's being queued from here for `session` that isn't in its `view` yet, oldest first.
+    pub fn queueing(&self, session: &SessionId, view: Option<&ChatView>) -> Vec<QueuedPrompt> {
+        self.kept.lasting().queueing(session, view)
     }
 
     pub fn comment_ranges(&self) -> bool {

@@ -1,14 +1,16 @@
 # Test levels
 
-Where each kind of test goes, and the hub a test of the hub or the window runs on. How a test is written, and what it runs in, is in `docs/standards/testing.md`.
+Use the narrowest level that proves the behavior. See [writing tests](testing.md).
 
 | Level | Tests | Where |
 |---|---|---|
-| A module | Its own rules, without a process or a socket. One that runs a program tests its rules without it, and starting, watching and stopping one against a stand-in | Unit tests |
-| The hub | What the hub decides by itself, with stand-ins for its workers | Unit tests in `crates/hub/` |
+| A module | Its rules without processes or sockets. Use a stand-in to test starting, watching and stopping a program | Unit tests |
+| Scheduling | Which prompt goes next and what the chat says it waits for | `crates/hub-scheduling/` |
+| The hub | Transactions, reconnects and decisions that need a worker's reports | `crates/hub/` with stand-in workers |
+| The worker and its agent | What reaches the agent and what comes back when calls race Stop | `crates/worker-session/` |
 | The agent adapter | Normalizing the CLI's captured output | `crates/agents/tests/` |
-| The whole backend | What spans processes: restarts, crashes, a real worker, with a fake agent | `apps/daemon/tests/` |
-| The window | Clicking and typing through to what's shown | `apps/desktop/tests/` |
+| The whole backend | Restarts, crashes and other interactions across processes, with a real worker and a fake agent | `apps/daemon/tests/` |
+| The window | Click and type through the real UI in headless windows and check what appears | `apps/desktop/tests/ui/` and `apps/mobile-ios/tests/ui/` |
 | App scenes, component sheets, icons and ready boards' frames | Each matches its approved picture | `apps/desktop/tests/ui/gallery/`, `apps/mobile-ios/tests/ui/gallery/` and `design/boards/gallery.rs` |
 | Extra scenes for boards | Each draws and settles | `tools/scenes/` |
 | The repo's rules | Dependencies, licenses, file length and lint inheritance, against the real dependency graph | `tools/policy/` |
@@ -23,8 +25,8 @@ Where each kind of test goes, and the hub a test of the hub or the window runs o
 | An agent | That it behaves as Roundhouse expects when driven through its adapter, as the [agent contract tests](../reference/agent-contract-tests.md) check | `crates/agents-managed/tests/contracts/`, `crates/agents/src/conformance/` |
 | The real CLI | That the fake agent is still honest. By hand, since it costs money | `tools/smoke/` |
 
-- **A rule the hub decides by itself is a unit test in the hub,** on a hub from `hub_with_stand_in_workers`, whose stand-in answers as a worker would and says what it was asked.
-- **The window is tested through its real UI,** by clicking and typing in the kit's headless windows, which keeps test code out of the product and catches what a picture can't, such as a click that does nothing.
-- **A window test opens on `test-hub`, with `Ui::open_on` or `scripted_workspace`, or `Phone::open_on` on the iPhone, unless it needs real OS processes, real worktrees, PTYs, or iroh.** `test-hub` runs the real `hub::Hub` in memory with a fixed clock, an in-memory SQLite store, live host seams, loopback `github::StandIn` and `tool_sign_in::StandIn` servers, and `test-worker` over `tokio::io::duplex`. Use `hub.asked()` to inspect outgoing requests, `hub.wire()` to hold or refuse RPCs, `hub.on_prompt()` / `hub.queue_turn()` for scripted agent turns, and `direct_source(&hub)` or `HubBuild` for client settings and menu-bar state. Reserve `TestDaemon::new` for real daemon restarts or crashes, real setup scripts, real PTYs, real filesystem writes, or real iroh pairing. `tools/policy` keeps a list, for each app, of the UI test files allowed to construct a `TestDaemon`.
+- **Hold the step that can race.** In a [Stop test](../../crates/worker-session/src/session/tests/unconfirmed.rs), hold the handoff open, request Stop and let the answer arrive late. A test that waits for the agent to finish first misses the race.
+- **Open window tests on [`test-hub`](../../crates/test-hub/src/lib.rs).** Use `Ui::open_on` or `scripted_workspace` on desktop and `Phone::open_on` on iPhone. Inspect requests with `hub.asked()`, hold or refuse calls with `hub.wire()` and script turns with `hub.on_prompt()` or `hub.queue_turn()`.
+- **Reserve `TestDaemon::new` for tests that need real processes, restarts, crashes, setup scripts, worktrees, filesystem writes, PTYs or iroh pairing.** `tools/policy` lists which UI test files may start a daemon.
 - **Both `test-hub` and `test-worker` build on Linux and Mac** so Linux CI catches breaks in the test harness.
 - **Scenes need repeatable pictures.** Where a scene needs a hub, use `test-hub` with its fixed clock and seeded data. See `docs/spec/README.md` for gallery comparisons.

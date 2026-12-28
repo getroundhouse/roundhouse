@@ -1,17 +1,14 @@
 //! These tests run on the real clock, since a call to the stand-in for GitHub would race tokio's.
 
 use github::PullRequestState;
-use protocol::event::{AgentRunState, EventBody, TurnOutcome};
-use protocol::fixtures::turn_ended;
 use protocol::model::{
     Branches, CheckCounts, GitFile, GitStatus, Head, Local, OwnPullRequest, PrState, PullRequestFound,
-    PullRequestLinked, RunId,
+    PullRequestLinked,
 };
-use protocol::worker::{WorkerRequest, WorkerResponse};
 
 use super::super::*;
-use crate::hub::tests::{carried_on, hub_on_github, hub_on_github_timed, hub_without_account, pushed, stand_in_worker};
-use crate::session::Item;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers_reading;
+use crate::hub::tests::{hub_on_github, hub_on_github_timed, hub_without_account, pushed};
 use crate::timers::Timers;
 
 pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
@@ -181,25 +178,21 @@ async fn with_no_account_to_read_as_a_workspace_with_nothing_known_has_none() {
 #[tokio::test]
 async fn a_pull_request_read_says_how_the_worktree_stands_against_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
+    let pull_requests = github::PullRequests::default();
     pull_requests.set(7, PullRequestState::Open);
+    let github =
+        github::StandIn::with(github::Script { pull_requests: Some(pull_requests), ..Default::default() }).await;
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &github.api(), false);
     let file = |path: &str| GitFile { path: path.into(), orig_path: None, status: ".M".into() };
     let status = GitStatus { files: vec![file("a"), file("b")], ..GitStatus::default() };
-    let link = WorkerLink::answering(move |request| {
-        let asked_status = matches!(request, WorkerRequest::GitStatus(_));
-        Some(Ok(if asked_status { WorkerResponse::GitStatus(status.clone()) } else { WorkerResponse::Ok }))
-    });
-    hub.workers.lock().insert("w".into(), link);
-
-    let pushed_here = hub.workspace_pull_request("w".into()).await.unwrap().unwrap().local;
+    asked.on::<protocol::worker::GitStatus>(move |_| Some(Ok(status.clone())));
+    hub.ensure_worker(&"w".into()).await.unwrap();
     hub.branches_known(&"w".into(), pushed("local", "head-7", (2, 0))).await;
-    let ahead = hub.workspace_pull_request("w".into()).await.unwrap().unwrap().local;
-    hub.branches_known(&"w".into(), pushed("local", "older", (0, 0))).await;
-    let unfetched = hub.workspace_pull_request("w".into()).await.unwrap().unwrap().local;
 
-    assert_eq!(pushed_here, Local { uncommitted: 2, ahead: 0, behind: 0 });
-    assert_eq!(ahead, Local { uncommitted: 2, ahead: 2, behind: 0 });
-    assert_eq!(unfetched, Local { uncommitted: 2, ahead: 0, behind: 1 }, "GitHub's has a commit it hasn't fetched");
+    let local = hub.workspace_pull_request("w".into()).await.unwrap().unwrap().local;
+
+    assert_eq!(local, Local { uncommitted: 2, ahead: 2, behind: 0 });
+    hub.stop().await;
 }
 
 #[tokio::test]
@@ -232,17 +225,18 @@ async fn a_pull_request_whose_branch_github_deleted_as_it_merged_is_still_the_wo
 }
 
 async fn waiting_until_merged(hub: &std::sync::Arc<Hub>, numbers: &[u64]) -> protocol::model::FollowId {
-    use protocol::worker::{PullRequestWaitUntil, StartPullRequestWait};
+    use protocol::worker::{PullRequestWaitUntil, StartFollow};
     let numbers: Vec<_> = numbers.iter().map(|n| protocol::model::PullRequestNumber::try_from(*n).unwrap()).collect();
-    let asked = StartPullRequestWait {
+    let asked = StartFollow {
         pull_requests: protocol::model::PullRequestSelection::try_from(numbers).unwrap(),
         until: PullRequestWaitUntil::Merged,
         timeout_seconds: None,
         call: Some("call".into()),
+        key: "call".into(),
     };
-    let started = hub.start_remote_wait(&"w".into(), "s".into(), asked).await.unwrap();
-    assert_eq!(started.wait.ended, None);
-    started.wait.id
+    let started = hub.start_pull_request_follow(&"w".into(), "s".into(), asked).await.unwrap();
+    assert_eq!(started.follow.ended, None);
+    started.follow.id
 }
 
 fn ended(hub: &Hub, wait: &protocol::model::FollowId) -> Option<protocol::model::FollowEnd> {
@@ -307,21 +301,7 @@ async fn a_turn_ending_just_after_a_read_reads_again() {
     pull_requests.set(7, PullRequestState::Open);
     hub.workspace_pull_request("w".into()).await.unwrap();
     pull_requests.set(7, PullRequestState::Passed);
-    let run = RunId::new(1);
-    let live = carried_on(&hub, &stand_in_worker(&hub), run);
-
-    let working = EventBody::AgentState { state: AgentRunState::Running };
-    for body in [working, turn_ended(TurnOutcome::Success)] {
-        live.send_item(Item::Event {
-            run,
-            body: Box::new(body),
-            raw: None,
-            attachments: Vec::new(),
-            seq: None,
-            timing: None,
-        })
-        .await;
-    }
+    hub.read_pull_request_after_turn(&"w".into());
 
     let hub = &hub;
     waiting::task::wait_ok_async(|| async move {

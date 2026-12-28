@@ -4,7 +4,7 @@ use protocol::capability::conversation::Start;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
-use crate::{AgentError, AgentOptions, AgentOutput};
+use crate::{AgentError, AgentOutput};
 
 #[derive(Default)]
 pub(super) struct Recovery {
@@ -16,7 +16,6 @@ impl Recovery {
     pub(super) async fn correct(
         &mut self,
         spec: &AgentSpec,
-        options: &AgentOptions,
         stderr: &[String],
         output: &mpsc::Sender<AgentOutput>,
     ) -> Result<Option<bool>, AgentError> {
@@ -27,16 +26,16 @@ impl Recovery {
         self.corrected = true;
         match failure {
             LaunchFailure::AlreadyExists => Ok(Some(true)),
-            LaunchFailure::NoConversation if matches!(spec.start, Start::Resume { .. }) => {
-                let (history, notice) = options.recover("Claude Code").await?;
+            LaunchFailure::NoConversation => {
+                // A missing seed file on a handoff can't be fixed by repeating the same launch.
+                let Start::Resume { history, .. } = &spec.start else { return Ok(None) };
                 if !history.is_empty() {
-                    self.seed = Some(super::history::seed(&history, &spec.cwd)?);
+                    self.seed = Some(super::history::seed(history, &spec.cwd)?);
                 }
+                let notice = crate::recovery::conversation_missing("Claude Code", history);
                 let _ = output.send(AgentOutput::event(notice, None)).await;
                 Ok(Some(false))
             }
-            // A missing seed file on a handoff can't be fixed by repeating the same launch.
-            LaunchFailure::NoConversation => Ok(None),
         }
     }
 }

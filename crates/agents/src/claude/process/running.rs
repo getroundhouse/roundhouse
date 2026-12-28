@@ -5,13 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use compact::{AskedToCompact, ToCompact};
+use compact::ToCompact;
 use context::ContextWatch;
 use parking_lot::Mutex;
 use prompt::user_message;
-use protocol::attachment::AttachmentFile;
 use protocol::capability::approvals::Decision;
-use protocol::capability::prompts::Extras;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{ApprovalId, Seq};
 use protocol::prompt::Prompt;
@@ -20,17 +18,20 @@ use serde_json::{Value, json};
 use tap::Tap;
 use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::{Instant, timeout_at};
 use tracing::debug;
 
 use super::super::approvals::Waiting;
 use super::super::tool_servers::ToolServers;
 use super::launch::resolve_binary;
 use super::startup::begin;
-use super::{compact, context, prompt, tap};
+use super::{compact, context, execution, handoff, prompt, tap};
+use crate::execution::Reporter;
+use crate::jsonrpc::REPLY_WAIT;
 use crate::limits::UsageWatch;
 use crate::run::Run;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, unattended};
 
 /// A CLI that's still starting runs the user's hooks first, which can take a while.
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -49,9 +50,12 @@ pub(super) struct Shared {
     pub(super) confirmed: AtomicBool,
     pub(super) held_output: Mutex<Vec<AgentOutput>>,
     pub(super) unconfirmed_prompts: Mutex<Vec<Value>>,
-    /// By the `uuid` each prompt was sent with.
-    pub(super) untaken: Mutex<HashMap<String, Seq>>,
-    pub(super) compacts: Mutex<AskedToCompact>,
+    pub(super) state: Mutex<execution::Conversation>,
+    /// Says that `state` may have changed, or that the run has gone.
+    pub(super) moved: watch::Sender<()>,
+    pub(super) execution: Reporter,
+    /// Held while the CLI is given a prompt, a compaction or a setting, so each goes by what the one before left.
+    pub(super) controls: tokio::sync::Mutex<()>,
     pub(super) waiting: Mutex<HashMap<ApprovalId, Waiting>>,
     /// Emptied when the process exits, which tells whoever's waiting.
     pub(super) pending_controls: Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
@@ -120,18 +124,6 @@ pub(super) fn ask(shared: &Shared, request: &Value) -> Asked {
     Asked { request_id, line, answer }
 }
 
-async fn answered(shared: &Shared, asked: Asked) -> Result<Value, AgentError> {
-    match tokio::time::timeout(CONTROL_REPLY_TIMEOUT, asked.answer).await {
-        Ok(Ok(Ok(answer))) => Ok(answer),
-        Ok(Ok(Err(refusal))) => Err(refused(refusal)),
-        Ok(Err(_)) => Err(AgentError::Exited),
-        Err(_) => {
-            shared.pending_controls.lock().remove(&asked.request_id);
-            Err(AgentError::NoAnswer)
-        }
-    }
-}
-
 /// How the CLI refuses a request it doesn't know, as `docs/reference/claude-cli.md` records and a contract test checks.
 const UNKNOWN_REQUEST: &str = "Unsupported control request subtype";
 
@@ -140,18 +132,27 @@ pub(super) fn refused(why: String) -> AgentError {
 }
 
 /// Returns what the CLI sent back, or `null` if nothing.
-pub(super) async fn control(shared: &Shared, request: Value) -> Result<Value, AgentError> {
-    let asked = ask(shared, &request);
-    if let Err(e) = write_line(shared, &asked.line).await {
-        shared.pending_controls.lock().remove(&asked.request_id);
-        return Err(e);
+pub(super) async fn control(shared: &Arc<Shared>, request: Value) -> Result<Value, AgentError> {
+    let by = Instant::now() + CONTROL_REPLY_TIMEOUT;
+    let Asked { request_id, line, answer } = ask(shared, &request);
+    let writing = Arc::clone(shared);
+    let answered = match unattended::within(by, async move { write(&writing, &line).await }).await {
+        Ok(()) => match timeout_at(by, answer).await {
+            Ok(Ok(answer)) => answer.map_err(refused),
+            Ok(Err(_)) => Err(AgentError::Exited),
+            Err(_) => Err(AgentError::NoAnswer),
+        },
+        Err(unwritten) => Err(unwritten),
+    };
+    if answered.is_err() {
+        shared.pending_controls.lock().remove(&request_id);
     }
-    answered(shared, asked).await
+    answered
 }
 
 /// Reads the effort back, since the CLI answers success to a level it doesn't know and changes nothing.
-async fn set_effort(shared: &Shared, effort: Effort) -> Result<(), AgentError> {
-    let Some(asked) = super::super::effort::level(&effort)? else {
+async fn set_effort(shared: &Arc<Shared>, effort: &Effort) -> Result<(), AgentError> {
+    let Some(asked) = super::super::effort::level(effort)? else {
         return Ok(());
     };
     let settings = json!({"effortLevel": asked});
@@ -163,32 +164,29 @@ async fn set_effort(shared: &Shared, effort: Effort) -> Result<(), AgentError> {
     }
 }
 
-pub(super) async fn write_line(shared: &Shared, value: &Value) -> Result<(), AgentError> {
+async fn write(shared: &Shared, value: &Value) -> Result<(), AgentError> {
     write_to(shared.tap.as_ref(), &mut *shared.stdin.lock().await, value).await
 }
 
-async fn send(
-    process: &ClaudeProcess,
-    prompt: Seq,
-    mut message: Value,
-    asked: Option<ToCompact>,
-) -> Result<(), AgentError> {
-    // With it, the CLI says when it takes the prompt, and when it drops one it never took.
-    let uuid = uuid::Uuid::new_v4().to_string();
-    message["uuid"] = json!(uuid);
-    let mut stdin = process.shared.stdin.lock().await;
-    let confirmed = process.shared.confirmed.load(Ordering::SeqCst);
+/// Written whole even if the caller stops waiting, since the CLI would read whatever came next as the rest of it.
+pub(super) async fn write_line(shared: &Arc<Shared>, value: Value) -> Result<(), AgentError> {
+    let writing = Arc::clone(shared);
+    match unattended::begin(async move { write(&writing, &value).await }).await {
+        Ok(written) => written,
+        Err(rest) => rest.await.unwrap_or_else(|failed| Err(AgentError::Write(failed.into()))),
+    }
+}
+
+/// Writes a message that has a `uuid`, with which the CLI says when it takes it, and when it drops one it never took.
+pub(super) async fn send(shared: &Shared, message: Value) -> Result<(), AgentError> {
+    let mut stdin = shared.stdin.lock().await;
+    let confirmed = shared.confirmed.load(Ordering::SeqCst);
     if !confirmed {
-        process.shared.unconfirmed_prompts.lock().push(message.clone());
+        shared.unconfirmed_prompts.lock().push(message.clone());
     }
-    // Before writing, since the CLI can say it took the prompt before the write returns.
-    process.shared.untaken.lock().insert(uuid.clone(), prompt);
-    if let Some(asked) = asked {
-        process.shared.compacts.lock().sent(&uuid, asked);
-    }
-    match write_to(process.shared.tap.as_ref(), &mut stdin, &message).await {
+    match write_to(shared.tap.as_ref(), &mut stdin, &message).await {
         // A failed launch closes stdin. The supervisor replays this prompt if it relaunches.
-        Err(e) if !confirmed => {
+        Err(e @ AgentError::Write(_)) if !confirmed => {
             debug!(
                 name: "claude.prompt_undelivered",
                 error = format!("{e:#}"),
@@ -196,17 +194,39 @@ async fn send(
             );
             Ok(())
         }
-        Err(e) => {
-            // If it's somehow still running, it mustn't work alongside the replacement that's coming. The prompt goes
-            // to that replacement, so this one mustn't say it dropped it.
-            process.shared.untaken.lock().remove(&uuid);
-            process.shared.compacts.lock().dropped(&uuid);
-            process.shared.run.mark_gone();
-            process.shared.run.terminate();
-            Err(e)
-        }
-        Ok(()) => Ok(()),
+        written => written,
     }
+}
+
+/// An error with [`AgentProcess::is_gone`] false is a refusal of the first setting refused, and the ones before it may
+/// already have been taken.
+pub(super) async fn change(shared: &Arc<Shared>, settings: &Settings) -> Result<(), AgentError> {
+    if let Some(model) = &settings.model {
+        shared.state.lock().settings.model_in_doubt = true;
+        let answer = control(shared, json!({"subtype": "set_model", "model": model.as_str()})).await;
+        let mut state = shared.state.lock();
+        state.settings.model_in_doubt = answer.as_ref().is_err_and(|error| !kept(error));
+        answer?;
+        state.settings.agreed.model.clone_from(model);
+    }
+    if let Some(mode) = settings.mode {
+        let mode = super::super::mode::name(mode).ok_or(AgentError::UnknownMode)?;
+        control(shared, json!({"subtype": "set_permission_mode", "mode": mode})).await?;
+    }
+    if let Some(effort) = &settings.effort {
+        shared.state.lock().settings.effort_in_doubt = true;
+        let answer = set_effort(shared, effort).await;
+        let mut state = shared.state.lock();
+        state.settings.effort_in_doubt = answer.as_ref().is_err_and(|error| !kept(error));
+        answer?;
+        state.settings.agreed.effort = effort.clone();
+    }
+    Ok(())
+}
+
+/// Whether the CLI said it kept the setting it had.
+fn kept(error: &AgentError) -> bool {
+    crate::jsonrpc::refused(error) || matches!(error, AgentError::NotApplied { .. } | AgentError::UnknownEffort)
 }
 
 impl ClaudeProcess {
@@ -223,84 +243,69 @@ impl ClaudeProcess {
             waiting.remove(approval_id);
             response
         };
-        write_line(
-            &self.shared,
-            &json!({"type":"control_response","response":{
-                "subtype":"success","request_id":approval_id,"response":response,
-            }}),
-        )
-        .await
-    }
-
-    /// An error means this process didn't take the prompt.
-    pub(in super::super) async fn send_prompt(
-        &self,
-        seq: Seq,
-        prompt: &Prompt<AttachmentFile>,
-        extras: &Extras,
-    ) -> Result<(), AgentError> {
-        let message = if prompt.files.is_empty() {
-            user_message(prompt, extras.context.as_deref())
-        } else {
-            let (prompt, context) = (prompt.clone(), extras.context.clone());
-            match tokio::task::spawn_blocking(move || user_message(&prompt, context.as_deref())).await {
-                Ok(message) => message,
-                Err(e) => std::panic::resume_unwind(e.into_panic()),
-            }
-        };
-        send(self, seq, message, None).await?;
-        super::covering::Covering::sent(&self.shared, seq, &prompt.text, prompt.spoken);
-        Ok(())
+        let line = json!({"type":"control_response","response":{
+            "subtype":"success","request_id":approval_id,"response":response,
+        }});
+        let written = write_line(&self.shared, line).await;
+        self.shared.state.lock().answered(approval_id);
+        execution::report(&self.shared).await;
+        written
     }
 
     pub(in super::super) async fn interaction(&self, mode: protocol::model::InteractionMode) {
         super::covering::Covering::mode(&self.shared, mode).await;
     }
 
+    /// An error means this process didn't take the request.
     pub(in super::super) async fn ask_to_compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError> {
         let text = keeping.map_or_else(|| "/compact".to_string(), |keeping| format!("/compact {keeping}"));
-        let asked_for = ToCompact { keeping: keeping.map(str::to_string) };
-        send(self, asked, user_message(&Prompt::new(text), None), Some(asked_for)).await
+        let _ordered = self.shared.controls.lock().await;
+        let uuid = uuid::Uuid::new_v4().to_string();
+        let mut message = user_message(&Prompt::new(text), None);
+        message["uuid"] = json!(uuid);
+        // Before writing, since the CLI can say it took it before the write returns.
+        self.shared.state.lock().compacts.sent(&uuid, ToCompact { asked, keeping: keeping.map(str::to_string) });
+        execution::report(&self.shared).await;
+        let sending = Arc::clone(&self.shared);
+        let sent = unattended::within(Instant::now() + REPLY_WAIT, async move { send(&sending, message).await }).await;
+        if sent.is_err() {
+            // If it's somehow still running, it mustn't work alongside the replacement that's coming. The request goes
+            // to that replacement, so this one mustn't say it dropped it.
+            self.shared.state.lock().compacts.dropped(&uuid);
+            self.shared.run.mark_gone();
+            self.shared.run.terminate();
+        }
+        sent
     }
 
-    /// Stops the turn, and drops the prompts queued for later turns.
     pub(in super::super) async fn interrupt(&self) -> Result<(), AgentError> {
-        write_line(
-            &self.shared,
-            &json!({
-                "type": "control_request",
-                "request_id": uuid::Uuid::new_v4().to_string(),
-                "request": {"subtype": "interrupt", "cancel_queued": true},
-            }),
-        )
-        .await
+        execution::cancel(&self.shared).await
     }
 
-    /// An error with [`AgentProcess::is_gone`] false is a refusal of the first setting refused, and the ones before it
-    /// may already have been taken.
     pub(crate) async fn change(&self, settings: &Settings) -> Result<(), AgentError> {
-        if let Some(model) = &settings.model {
-            control(&self.shared, json!({"subtype": "set_model", "model": model.as_str()})).await?;
-        }
-        if let Some(mode) = settings.mode {
-            let mode = super::super::mode::name(mode).ok_or(AgentError::UnknownMode)?;
-            control(&self.shared, json!({"subtype": "set_permission_mode", "mode": mode})).await?;
-        }
-        if let Some(effort) = settings.effort.clone() {
-            set_effort(&self.shared, effort).await?;
-        }
-        Ok(())
+        let _ordered = self.shared.controls.lock().await;
+        let changed = change(&self.shared, settings).await;
+        execution::report(&self.shared).await;
+        changed
     }
 }
 
 #[async_trait]
 impl AgentProcess for ClaudeProcess {
+    fn abandon(&self) {
+        self.shared.run.kill_unless_gone();
+    }
+
     fn capabilities(&self) -> protocol::capability::Capabilities {
         self.shared.questions.claims(super::super::claims::claims())
     }
 
     async fn control(&self, control: &protocol::capability::Control) -> Result<(), AgentError> {
         super::super::controls::apply(self, control).await
+    }
+
+    async fn hand_off(&self, handoff: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
+        handoff::give(&self.shared, handoff).await
     }
 
     async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
@@ -317,8 +322,8 @@ impl AgentProcess for ClaudeProcess {
 
     /// Sends SIGTERM rather than closing stdin, because on EOF the CLI finishes the whole turn first. On SIGTERM it
     /// stops its tools itself, which run in process groups apart from the CLI's.
-    async fn stop(&self) {
-        self.shared.run.stop().await;
+    async fn stop(&self) -> bool {
+        self.shared.run.stop().await
     }
 }
 

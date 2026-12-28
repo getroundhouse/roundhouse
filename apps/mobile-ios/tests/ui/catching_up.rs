@@ -6,8 +6,8 @@ use gpui_kit::TestAppContext;
 use mobile::MobileApp;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, text, user_prompt};
+use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{Phone, TIMEOUT};
 
@@ -33,7 +33,7 @@ fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx
 
     phone.wait("the prompt back in the composer", |phone| phone.typed() == "say:after");
     assert_eq!(phone.chat_says().as_deref(), Some("Tried to send that, but the hub didn't respond."));
-    assert_eq!(asked.count("session_submit"), 0, "nothing was sent");
+    assert_eq!(asked.count(SUBMIT), 0, "nothing was sent");
     held.let_go();
     phone.wait("the phone to be connected again", |phone| phone.is_connected());
 }

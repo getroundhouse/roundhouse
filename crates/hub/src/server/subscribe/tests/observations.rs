@@ -1,12 +1,12 @@
 use protocol::client::listed::{Listed, WorkspaceObservations};
 use protocol::client::subscriptions::{Subject, Subscribe, Subscribed};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientResponse, HubFrame, HubNotice};
-use protocol::model::{LineCounts, Observation, ObservationKey, Observed};
+use protocol::model::{ChangeSummary, LineCounts, Observation, ObservationKey, Observed};
 
 use super::given::{Given, ok, start};
 use crate::hub::tests::changes;
 use crate::hub::{WorkspaceChanges, WorkspaceLines};
-use crate::server::tests::{Connection, WAIT};
+use crate::server::tests::Connection;
 use crate::store::tests::another_workspace;
 
 /// The subscriptions' IDs: one that follows the hub, one that follows the session `s`, and one that follows the
@@ -79,21 +79,22 @@ async fn a_workspace_s_files_are_listed_before_the_reply_and_sent_only_to_whoeve
         hub.observation_read::<WorkspaceChanges>(workspace.into(), changes(3, 1), 1_000).await.result().unwrap();
     }
     hub.observation_read::<WorkspaceLines>("w".into(), lines(3, 1), 1_000).await.result().unwrap();
+    given.worker.set_changes(changes(3, 1));
     let mut one = Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await;
     let workspace = Subject::Workspace { id: "w".into() };
     let follows = Subscribe { stop: Vec::new(), start: vec![start(HUB, Subject::Hub), start(WORKSPACE, workspace)] };
 
     let subscribed = ok(&mut one, 1, follows).await;
     let listed_first = one.sent.iter().find_map(workspace_listed).cloned();
-    // Told on another task once `w` is followed, so a read before it would be as of its time, and one after it
-    // current.
-    waiting::task::until(WAIT, "w's worker to be told to watch", || {
-        hub.observation_is_kept_current::<WorkspaceChanges>(&"w".into())
-    })
-    .await;
+    let current = |sent: &[HubFrame], now: &ChangeSummary| {
+        let of_it = |(_, notice): (u64, &HubNotice)| matches!(notice, HubNotice::Observation(Observation::WorkspaceChanges { changes: Observed::Current { value }, .. }) if value == now);
+        sent.iter().filter_map(observation_notice).any(of_it)
+    };
+    one.until("w's worker to say what it watches", |sent| current(sent, &changes(3, 1))).await;
 
     hub.observation_read::<WorkspaceChanges>("v".into(), changes(5, 0), 2_000).await.result().unwrap();
-    hub.observation_read::<WorkspaceChanges>("w".into(), changes(4, 0), 2_000).await.result().unwrap();
+    given.worker.set_changes(changes(4, 0));
+    one.until("w's change", |sent| current(sent, &changes(4, 0))).await;
     hub.observation_gone::<WorkspaceChanges>("w".into()).await.result().unwrap();
     // At the hub's level, after the rest, so once it's sent there, whatever that was sent before it was too.
     hub.observation_read::<WorkspaceLines>("w".into(), lines(4, 0), 2_000).await.result().unwrap();
@@ -111,8 +112,11 @@ async fn a_workspace_s_files_are_listed_before_the_reply_and_sent_only_to_whoeve
     assert_eq!((&listed.workspace_id, kept), (&"w".into(), &of_w(as_of(changes(3, 1), 1_000), kept.rev())));
     assert!(listed.rev >= kept.rev());
     let told: Vec<_> = one.sent.iter().filter_map(observation_notice).filter(|told| !is_of_lines(*told)).collect();
-    let [(WORKSPACE, HubNotice::Observation(changed)), (WORKSPACE, HubNotice::ObservationRemoved { observation, .. })] =
-        told.as_slice()
+    let [
+        (WORKSPACE, HubNotice::Observation(_)),
+        (WORKSPACE, HubNotice::Observation(changed)),
+        (WORKSPACE, HubNotice::ObservationRemoved { observation, .. }),
+    ] = told.as_slice()
     else {
         panic!("{told:?}")
     };

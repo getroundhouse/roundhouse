@@ -1,8 +1,11 @@
 use serde::{Deserialize, Serialize};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct LineCounts {
+    #[n(1)]
     pub added: u64,
+    #[n(2)]
     pub removed: u64,
 }
 
@@ -13,46 +16,62 @@ impl LineCounts {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChangedFile {
     /// From the top of the worktree, with `/` between folders, as git names it. Bytes that aren't UTF-8 are replaced,
     /// and `name_not_utf8` says so.
+    #[n(1)]
     pub path: String,
     /// Where a renamed file was at the base commit. `None` for any other change.
+    #[n(2)]
     pub from: Option<String>,
+    #[n(3)]
     pub status: ChangeStatus,
     /// `None` where git counts no lines: for a file it takes as binary, and for one larger than it reads to compare.
     /// The worker counts an untracked file's the same way, and none of a folder or a file it couldn't read.
+    #[n(4)]
     pub lines: Option<LineCounts>,
     /// Changes when what the worktree holds at `path` does, but for a file larger than git reads to compare, whose
     /// version changes with its modified time. `None` for a deleted file, a folder, as a submodule is, and a file the
     /// worker couldn't read.
+    #[n(5)]
     pub version: Option<FileVersion>,
     /// `path` or `from` had bytes that aren't UTF-8, so a request that names the file finds nothing, and a client says
     /// its changes can't be shown rather than asking for them. A worker from before the field leaves it out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(6)]
     pub name_not_utf8: bool,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangeStatus {
+    #[n(1)]
     Added,
+    #[n(2)]
     Modified,
+    #[n(3)]
     Deleted,
     /// Moved from [`ChangedFile::from`], with content git found close enough to call it the same file.
+    #[n(4)]
     Renamed,
     /// Changed between a file, a symbolic link and a submodule.
+    #[n(5)]
     TypeChanged,
+    #[n(6)]
     Untracked,
     /// One a newer peer sends, which this build shows as a change of no kind it knows.
     #[serde(other)]
+    #[n(7)]
     Unknown,
 }
 
 /// Compared only with another version of the same file. A worker gives a file it reads whole [`FileVersion::of`] its
 /// bytes, and another build's worker can give the same content another version, which only costs a client one more
 /// read.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct FileVersion(String);
@@ -116,8 +135,11 @@ impl ChangedFile {
 
 /// The order a summary and its pages list files in: tracked ones by path, then untracked ones by path. The same path
 /// can be in both, as a file deleted from the index and left in the worktree is.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ChangedFileAt {
+    #[n(1)]
     pub untracked: bool,
+    #[n(2)]
     pub path: String,
 }

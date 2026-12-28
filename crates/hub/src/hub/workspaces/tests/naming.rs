@@ -1,20 +1,19 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
-use protocol::worker::{NamesGitHasReply, WorkerRequest, WorkerResponse};
+use protocol::worker::{NamesGitHas, NamesGitHasReply};
 
-use crate::hub::stand_in_workers::hub_whose_stand_ins_answer_first;
-use crate::hub::tests::described;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 
 /// Where git has every station, the next name the hub picks has a number, in the instance made for the first, since
 /// an instance is known only by its ID.
 #[tokio::test]
 async fn a_name_that_could_escape_or_that_a_workspace_or_git_has_is_refused_leaving_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![described()], |request| {
-        let WorkerRequest::NamesGitHas(_) = request else { return None };
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.on(|_: &NamesGitHas| {
         let stations = crate::workspace_names().iter().map(|name| (*name).to_string());
         let names = ["taken".to_string(), "folder".to_string()].into_iter().chain(stations).collect();
-        Some(Ok(WorkerResponse::NamesGitHas(NamesGitHasReply { names })))
+        Some(Ok(NamesGitHasReply { names }))
     });
     let named = |name: &str| hub.workspace_create("r".into(), Some(name.to_string()), None, None);
     let code = |refused: Result<_, ApiError>| refused.map_err(|e| e.code).err();
@@ -24,9 +23,9 @@ async fn a_name_that_could_escape_or_that_a_workspace_or_git_has_is_refused_leav
     let again = code(named("mine").await);
     let git_has = [code(named("taken").await), code(named("folder").await)];
     let made: Vec<WorkspaceId> = hub.workspace_list(true).await.unwrap().into_iter().map(|w| w.id).collect();
-    let before = (asked.instances_created(), asked.instances_destroyed());
+    let before = (asked.provider.instances_created(), asked.provider.instances_destroyed());
     let generated = hub.workspace_create("r".into(), None, None, None).await.unwrap();
-    let after = (asked.instances_created(), asked.instances_destroyed());
+    let after = (asked.provider.instances_created(), asked.provider.instances_destroyed());
 
     assert_eq!(escaping, Some(ErrorCode::InvalidRequest));
     assert_eq!(again, Some(ErrorCode::NameTaken), "another workspace has it");

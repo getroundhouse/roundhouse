@@ -7,8 +7,9 @@ use parking_lot::Mutex;
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, CommitId, LineCounts, MOST_FILES_LISTED,
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFilesPage, CommitId, LineCounts, MOST_FILES_LISTED,
 };
+use protocol::worker::ListChangedFiles;
 
 use super::listing::{Listed, listed};
 use super::seen::Seen;
@@ -47,27 +48,13 @@ impl ChangeSummaries {
 
     /// Lists the changed files after `after`, as [`ChangedFilesPage`] says. It reads every changed file, as a summary
     /// does, since the page's order puts untracked files last and git lists neither kind in it.
-    pub(crate) async fn page_after(
+    pub(crate) async fn page(
         &self,
         given: &Environment,
-        worktree: &Path,
-        base_ref: Option<&str>,
-        after: &ChangedFileAt,
+        ListChangedFiles { path, base_ref, after, occurrence }: &ListChangedFiles,
     ) -> Result<ChangedFilesPage, ApiError> {
-        let (base, files) = self.changed(given, worktree, base_ref).await?;
-        Ok(ChangedFilesPage::after(base, files, after, self.most_listed))
-    }
-
-    pub(crate) async fn page_at_occurrence(
-        &self,
-        given: &Environment,
-        worktree: &Path,
-        base_ref: Option<&str>,
-        after: &ChangedFileAt,
-        occurrence: usize,
-    ) -> Result<ChangedFilesPage, ApiError> {
-        let (base, files) = self.changed(given, worktree, base_ref).await?;
-        Ok(ChangedFilesPage::after_occurrence(base, files, after, occurrence, self.most_listed))
+        let (base, files) = self.changed(given, Path::new(path), base_ref.as_deref()).await?;
+        Ok(ChangedFilesPage::after(base, files, after, *occurrence, self.most_listed))
     }
 
     pub(crate) fn forget(&self, worktree: &Path) {
@@ -130,8 +117,7 @@ fn new_lines(added: u64) -> LineCounts {
     LineCounts { added, removed: 0 }
 }
 
-/// Spells a path that isn't UTF-8 as a [`protocol::model::GitDiff`]'s patch has it, which
-/// [`ChangedFile::name_not_utf8`] marks.
+/// [`ChangedFile::name_not_utf8`] marks a path this replaces bytes of.
 fn lossy(path: Vec<u8>) -> String {
     String::from_utf8_lossy_owned(path)
 }

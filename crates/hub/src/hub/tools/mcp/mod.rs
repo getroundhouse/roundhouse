@@ -27,4 +27,4 @@ mod wire;
 mod workspaces;
 
 use caller::{Caller, key_of};
-pub(super) use wire::answer;
+pub(in crate::hub) use wire::answer;

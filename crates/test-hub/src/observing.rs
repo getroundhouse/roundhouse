@@ -34,8 +34,25 @@ impl TestHub {
 
     /// Publishes `observation` on the hub's real observation cache and broadcasts it to matching subscribers.
     pub fn observe(&self, observation: Observation) {
-        if let Observation::WorkspaceLines { workspace_id, lines: Observed::Current { value }, .. } = &observation {
-            self.worker(workspace_id).set_watched_lines(*value);
+        let watched = match &observation {
+            Observation::WorkspaceLines { workspace_id, lines, .. } => {
+                let worker = self.worker(workspace_id);
+                // An older reading too, so opening the workspace finds the same.
+                if let Observed::Current { value } | Observed::AsOf { value, .. } = lines {
+                    worker.set_watched_lines(*value);
+                }
+                matches!(lines, Observed::Current { .. }) && worker.changes_are_watched()
+            }
+            Observation::WorkspaceChanges { workspace_id, changes: Observed::Current { value }, .. } => {
+                let worker = self.worker(workspace_id);
+                worker.set_changes(value.clone());
+                worker.changes_are_watched()
+            }
+            _ => false,
+        };
+        // Its watch tells the hub. Telling it here too would let a late reading bring back what came before.
+        if watched {
+            return;
         }
         runtime::block_on(self.hub.seed_observation(observation)).unwrap();
     }

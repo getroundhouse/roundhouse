@@ -1,18 +1,13 @@
-use protocol::model::{Rev, SessionStatus};
+use protocol::event::TurnOutcome;
+use protocol::model::Rev;
 
 use super::*;
-use crate::store::tests::{notice, store_with_session};
-use crate::store::{StatusChange, TurnEdge};
-
-const TURN_ENDS: StatusChange = StatusChange {
-    status: SessionStatus::Idle,
-    turn: TurnEdge::Ends(Some(protocol::event::TurnOutcome::Success)),
-    background_tasks: None,
-};
+use crate::store::follows::scripted::turn_ended;
+use crate::store::tests::store_with_session;
 
 fn turn(store: &Store) -> Seq {
-    store.append(&"s".into(), None, &notice("prompt"), None, None, Some(SessionStatus::Running.into())).unwrap();
-    store.append(&"s".into(), None, &notice("done"), None, None, Some(TURN_ENDS.into())).unwrap().event.seq
+    store.hears("s", turn_ended(TurnOutcome::Success));
+    session(store).last_seq
 }
 
 fn session(store: &Store) -> protocol::model::Session {
@@ -33,18 +28,6 @@ fn the_end_of_a_turn_is_an_unread_reply_until_its_marked_read() {
     assert!(read.changed);
     assert!(!read.session.session.unread());
     assert_eq!(read.session.session, session(&store), "it comes back as stored");
-}
-
-#[test]
-fn a_change_of_status_that_doesnt_end_a_turn_leaves_the_reply_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let reply = turn(&store);
-
-    store.append(&"s".into(), None, &notice("again"), None, None, Some(SessionStatus::Running.into())).unwrap();
-    store.append(&"s".into(), None, &notice("gone"), None, None, Some(SessionStatus::Interrupted.into())).unwrap();
-
-    assert_eq!(session(&store).reply_seq, reply);
 }
 
 #[test]

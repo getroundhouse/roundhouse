@@ -10,7 +10,7 @@ use protocol::capability::settings::Effort;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::AgentKind;
 use protocol::prompt::Prompt;
-use protocol::worker::WorkerRequest;
+use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
 use test_hub::{TestHub, WorkerAnswer};
 
 use super::prompts;
@@ -115,9 +115,8 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
             cx.notify();
         });
     });
-    hub.on_worker_request(|req| {
-        matches!(req, WorkerRequest::PrepareWorkspace(_))
-            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
+    hub.on_worker_request(|_: &PrepareWorkspace| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
     });
 
     create(&mut ui, Prompt::carrying("say:one more", vec![file("earlier.txt")]));
@@ -145,8 +144,7 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     let files = tempfile::tempdir().unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the second workspace", |ui| ui.view().selected() == Some(&second) && ui.pane().is_some());
-    let making =
-        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    let making = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();

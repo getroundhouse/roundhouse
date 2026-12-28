@@ -95,7 +95,7 @@ async fn retrying_a_legacy_call_after_its_follow_changed_and_stopped_returns_the
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = crate::hub::tests::hub_on_github(dir.path()).await;
     pull_requests.set(7, github::PullRequestState::Open);
-    let server = Server { hub, link: crate::worker_link::WorkerLink::unconnected(), dir };
+    let server = Server::on(hub, dir);
     let follow = |until: &str| {
         body("tools/call", &json!({"name":follows::FOLLOW,"arguments":{"pull_requests":[7],"until":until}}))
     };

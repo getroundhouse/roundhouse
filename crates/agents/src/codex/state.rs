@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use protocol::capability::approvals::{ApprovalMode, Request};
 use protocol::capability::calls::Call;
@@ -16,6 +16,12 @@ pub(super) struct ThreadId(pub(super) String);
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub(super) struct TurnId(pub(super) String);
+
+impl TurnId {
+    pub(super) fn public(&self) -> crate::TurnId {
+        self.0.as_str().into()
+    }
+}
 
 pub(super) struct Waiting {
     pub(super) request: Request,
@@ -108,14 +114,11 @@ pub(super) struct AskedCompaction {
     pub(super) answered: bool,
 }
 
-pub(super) struct PendingPrompt {
-    pub(super) seq: Seq,
-    pub(super) may_inline_text: bool,
-}
-
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
     pub(super) goal: Option<protocol::capability::turns::Goal>,
+    /// Whether the goal has been active since the last Cancel began, even if it isn't now.
+    pub(super) goal_was_active: bool,
     pub(super) pending_completion: Option<protocol::capability::turns::GoalMet>,
     pub(super) blocked_turn: Option<TurnId>,
     pub(super) reply_id: Option<MessageId>,
@@ -124,16 +127,19 @@ pub(super) struct Conversation {
     /// isn't taken back as the active one.
     pub(super) last_ended: Option<TurnId>,
     pub(super) held_end: Option<Ended>,
+    /// The turn that's over but whose `TurnEnded` hasn't been sent, so it isn't shown as over yet.
+    pub(super) unrecorded_end: Option<TurnId>,
+    /// The turn that refused a steer. It takes none for the rest of its life.
+    pub(super) refuses_steers: Option<TurnId>,
+    /// The prompt given through `hand_off` that Codex hasn't settled.
+    pub(super) handoff: Option<super::handoff::InFlight>,
     pub(super) retries: u32,
     pub(super) settings: Launch,
     pub(super) usage: super::usage::Usage,
     /// Settings accepted while working belong to the next turn, not the one finishing.
     pub(super) turn_mode: Option<ApprovalMode>,
-    pub(super) untaken: VecDeque<PendingPrompt>,
     /// The compaction asked for, from when it's sent until the turn Codex compacts in ends.
     pub(super) compaction: Option<AskedCompaction>,
-    /// A native intake call can cross a turn boundary; the old turn cannot settle this prompt.
-    pub(super) sending: Option<Seq>,
     pub(super) waiting: HashMap<ApprovalId, Waiting>,
     pub(super) work: HashMap<Option<SubagentId>, Work>,
     pub(super) subagents: super::subagents::Subagents,
@@ -147,19 +153,21 @@ impl Conversation {
         Self {
             thread: None,
             goal: None,
+            goal_was_active: false,
             pending_completion: None,
             blocked_turn: None,
             reply_id: None,
             turn: None,
             last_ended: None,
             held_end: None,
+            unrecorded_end: None,
+            refuses_steers: None,
+            handoff: None,
             retries: 0,
             settings,
             usage: super::usage::Usage::default(),
             turn_mode: None,
-            untaken: VecDeque::new(),
             compaction: None,
-            sending: None,
             waiting: HashMap::new(),
             work: HashMap::new(),
             subagents: super::subagents::Subagents::default(),
@@ -171,6 +179,7 @@ impl Conversation {
 
     pub(super) fn started(&mut self, id: TurnId) -> Option<Seq> {
         self.turn = Some(id.clone());
+        self.unrecorded_end = None;
         self.reply = None;
         self.reply_id = None;
         self.blocked_turn = None;

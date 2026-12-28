@@ -14,7 +14,7 @@ pub fn request(method: &str, params: &Value) -> Vec<u8> {
     current(method, params).to_string().into_bytes()
 }
 
-fn current(method: &str, params: &Value) -> Value {
+pub fn current(method: &str, params: &Value) -> Value {
     let mut params = params.clone();
     params["_meta"] = json!({ VERSION_KEY: VERSION, "io.modelcontextprotocol/clientCapabilities": {} });
     json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params })

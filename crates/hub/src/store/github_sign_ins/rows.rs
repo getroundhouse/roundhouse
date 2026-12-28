@@ -122,10 +122,10 @@ impl Store {
     }
 
     /// Keeps the signed-in login in place of the login that account held, or else has a new account hold it, and
-    /// records the sign-in as approved, in one transaction. On disk before this returns.
+    /// records the sign-in as approved, in one transaction.
     pub(crate) fn approve_github_sign_in(&self, approving: &GithubApproving<'_>) -> Result<GithubApproved, StoreError> {
         let GithubApproving { sign_in, user, file, new_account, signed_in_at_ms, ends_at_ms } = *approving;
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let account = signed_in_as(tx, user)?.unwrap_or_else(|| new_account.clone());
             let how = GithubLoginKind::SignIn;
             let connected_at_ms = signed_in_at_ms;

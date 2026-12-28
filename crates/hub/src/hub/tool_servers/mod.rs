@@ -5,7 +5,6 @@ mod check_calls;
 mod in_doubt;
 mod oauth;
 mod projects;
-mod reconnecting;
 mod renewals;
 mod renewing;
 mod save_calls;

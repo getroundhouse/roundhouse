@@ -92,7 +92,8 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let EventBody::AgentTasks { tasks, .. } = &events[3].body else { panic!("{:?}", events[3]) };
     let kinds = |tasks: &[AgentTask]| tasks.iter().map(|task| (task.id.to_string(), task.kind)).collect::<Vec<_>>();
     let given = vec![("t1".to_string(), TaskKind::Command)];
-    assert_eq!((kinds(tasks), kinds(&session.background_tasks)), (given.clone(), given), "each task's kind given");
+    assert_eq!(kinds(tasks), given, "each task's kind given");
+    assert!(session.background_tasks.is_empty(), "they ended with their worker");
     let subagents = store.list_session_records(&"s".into()).unwrap().subagents;
     let named: Vec<_> =
         subagents.iter().map(|subagent| (subagent.id.as_str(), subagent.call.as_str(), subagent.rev)).collect();

@@ -4,4 +4,4 @@
 mod tests;
 
 mod reply_rows;
-pub(super) use reply_rows::replies_heard_of;
+pub(super) use reply_rows::{keep_reply_heard_on, replies_heard_of, replies_unheard_on};

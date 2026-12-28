@@ -105,7 +105,7 @@ impl Store {
     }
 
     pub(crate) fn edit_oauth_client(&self, id: i64, name: &str, file: Option<&LoginFile>) -> Result<(), StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute(
                 "UPDATE oauth_clients SET name=?2,secret_file=?3 WHERE id=?1 AND (name IS NOT ?2 OR secret_file IS NOT ?3)",
                 params![id, name, file.map(LoginFile::as_str)],
@@ -115,7 +115,7 @@ impl Store {
     }
 
     pub(crate) fn remove_oauth_client(&self, id: i64) -> Result<(), StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute("DELETE FROM oauth_clients WHERE id=?", [id])?;
             Ok(())
         })

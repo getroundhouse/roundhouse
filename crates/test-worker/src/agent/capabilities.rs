@@ -6,6 +6,7 @@ use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::CacheTtl;
 
 use super::host::TurnHandler;
+use super::turn::AgentTurn;
 
 /// Capabilities claimed by the in-process scripted agent (mirroring Claude's full capability contract).
 pub fn scripted_capabilities() -> Capabilities {
@@ -76,37 +77,33 @@ pub(super) fn default_prompt_handler() -> TurnHandler {
     })
 }
 
-pub(super) fn default_compact_handler() -> TurnHandler {
-    Arc::new(|mut turn| {
-        Box::pin(async move {
-            let keeping = (!turn.text().is_empty()).then(|| turn.text().to_string());
-            turn.event(EventBody::AgentCompacting { written_chars: Some(40) });
-            turn.event(EventBody::AgentCompacted {
-                asked: Some(turn.seq),
-                keeping,
-                outcome: CompactionOutcome::Compacted {
-                    by: CompactedBy::Asked,
-                    before_tokens: Some(40_000),
-                    after_tokens: Some(8_000),
-                    took_ms: Some(15),
-                    summary: Some("Compacted conversation.".into()),
-                },
-            });
-            turn.end_with(EventBody::TurnEnded {
-                outcome: TurnOutcome::Success,
-                result: None,
-                errors: Vec::new(),
-                duration_ms: Some(15),
-                cost_usd: None,
-                num_turns: Some(1),
-                started_at_ms: None,
-                models: Vec::new(),
-                tokens: None,
-                reroutes: Vec::new(),
-                only_compacted: true,
-                request_failed: false,
-                reply: None,
-            });
-        })
-    })
+pub(super) async fn compact(mut turn: AgentTurn) {
+    let keeping = (!turn.text().is_empty()).then(|| turn.text().to_string());
+    turn.event(EventBody::AgentCompacting { written_chars: Some(40) });
+    turn.event(EventBody::AgentCompacted {
+        asked: turn.compaction,
+        keeping,
+        outcome: CompactionOutcome::Compacted {
+            by: CompactedBy::Asked,
+            before_tokens: Some(40_000),
+            after_tokens: Some(8_000),
+            took_ms: Some(15),
+            summary: Some("Compacted conversation.".into()),
+        },
+    });
+    turn.end_with(EventBody::TurnEnded {
+        outcome: TurnOutcome::Success,
+        result: None,
+        errors: Vec::new(),
+        duration_ms: Some(15),
+        cost_usd: None,
+        num_turns: Some(1),
+        started_at_ms: None,
+        models: Vec::new(),
+        tokens: None,
+        reroutes: Vec::new(),
+        only_compacted: true,
+        request_failed: false,
+        reply: None,
+    });
 }

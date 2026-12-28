@@ -6,9 +6,9 @@ use protocol::terminal::reads::SelectionPage;
 use protocol::terminal::{
     MOST_ROWS, MOST_TEXT_BYTES, TerminalBounds, TerminalBoundsReply, TerminalRows, TerminalRowsReply, TerminalText,
 };
-use protocol::worker;
+use protocol::worker::terminals as worker;
 
-use super::terminal_calls::not_open;
+use super::calls::not_open;
 use crate::hub::Hub;
 use crate::worker_link::WorkerLink;
 
@@ -20,7 +20,7 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "terminal row number out of range"));
         }
         self.read_terminal(&id, async |link, _| {
-            link.call_at_once(worker::TerminalRows { terminal: id.clone(), numbering, from, count }).await?
+            link.call(worker::TerminalRows { terminal: id.clone(), numbering, from, count }).await
         })
         .await
     }
@@ -28,7 +28,7 @@ impl Hub {
     pub(crate) async fn terminal_bounds(&self, asked: TerminalBounds) -> Result<TerminalBoundsReply, ApiError> {
         let TerminalBounds { id, numbering, at, of } = asked;
         self.read_terminal(&id, async |link, _| {
-            link.call_at_once(worker::TerminalBounds { terminal: id.clone(), numbering, at, of }).await?
+            link.call(worker::TerminalBounds { terminal: id.clone(), numbering, at, of }).await
         })
         .await
     }
@@ -45,19 +45,9 @@ impl Hub {
                 return Ok(None);
             }
             let request = worker::TerminalText { terminal: id.clone(), numbering, range, rectangle };
-            let page = link.call_at_once(request).await??;
-            if page.numbering != numbering {
-                return Ok(None);
-            }
+            let Some(page) = link.call(request).await? else { return Ok(None) };
             if page.text.len() > MOST_TEXT_BYTES {
                 return Err(ApiError::new(ErrorCode::Worker, "terminal text page too large"));
-            }
-            // Goes at worker protocol 8, once no worker needs the 6 adapter. On 6 the mirror silently clips the
-            // range. Check retention on the same shell and numbering until the mirror reports it with the text.
-            let check = worker::TerminalRows { terminal: id.clone(), numbering, from: range.from.row, count: 0 };
-            let kept = link.call_at_once(check).await??;
-            if kept.numbering != numbering || kept.first > range.from.row {
-                return Ok(None);
             }
             Ok(Some(SelectionPage { record, page }))
         })
@@ -71,8 +61,8 @@ impl Hub {
     ) -> Result<T, ApiError> {
         let (record, link) = self.open_terminal(id)?;
         let result = read(&link, record.rev).await?;
-        let (current, worker) = self.open_terminal(id)?;
-        if current != record || worker.id != link.id {
+        // Another shell can have taken its ID meanwhile.
+        if self.terminals.record(id) != Some(record) {
             return Err(not_open(id));
         }
         Ok(result)

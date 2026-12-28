@@ -112,12 +112,12 @@ impl Server {
             Response::Reply(data) => return within(deadline, pipe.write(Frame::Reply(data), limit)).await,
             Response::Refused(data) => return within(open, pipe.write(Frame::Refused(data), limit)).await,
             Response::Feed { initial, through, next, ack } => (initial, through, next, open, ack),
-            Response::Deferred { initial, next } => {
+            Response::Deferred { initial } => {
                 if is_call {
                     return Err(Error::Malformed);
                 }
                 within(open, pipe.write(Frame::Registered, limit)).await?;
-                let (initial, through) = tokio::select! {
+                let (initial, through, next) = tokio::select! {
                     biased;
                     _ = pipe.recv.read_u8() => return Ok(()),
                     result = within(deadline, initial) => result?,
@@ -128,7 +128,7 @@ impl Server {
         self.write_baseline(pipe, request.minimum, initial, through, accept_by, deadline).await?;
         drop(held);
         if let Some(_slot) = watch {
-            let next = next.unwrap_or_else(|| Box::new(|| Box::pin(std::future::pending())));
+            let next = next.unwrap_or_default();
             match ack {
                 Some(release) => self.retained(pipe, next, request.minimum, release).await,
                 None => self.follow(pipe, next, incremental, None).await,
@@ -250,7 +250,7 @@ impl Server {
     async fn follow(
         &self,
         pipe: &mut Pipe,
-        mut next: Source,
+        mut source: Source,
         incremental: bool,
         sent: Option<mpsc::Sender<u64>>,
     ) -> Result<()> {
@@ -258,7 +258,7 @@ impl Server {
             let item = tokio::select! {
                 biased;
                 _ = pipe.recv.read_u8(), if sent.is_none() => return Ok(()),
-                item = next() => item?,
+                item = source.next() => item?,
             };
             let (frame, through) = match item {
                 Delivery::Value(value, through) => (Frame::Value(value, through), through),

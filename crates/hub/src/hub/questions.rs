@@ -25,14 +25,11 @@ impl Hub {
         by: Option<SessionId>,
     ) -> Result<(), ApiError> {
         let ChatQuestionAnswers { id, question_id, answers } = change;
-        let session = self.live_session(&id).await?;
         let reply = QuestionReply { by, answers };
-        let (open, _) = session
-            .queue_with(move |store| store.reply_to_question(&id, &question_id, reply, new_id().into(), told))
-            .await?;
-        self.notify(HubNotice::OpenQuestion(open));
-        session.send_the_hubs_soon();
-        Ok(())
+        let chat = self.scheduled_session(&id).await?;
+        let sent =
+            chat.change(move |store, chat| store.reply_to_question(chat, &question_id, reply, new_id().into(), told));
+        Ok(sent.await?)
     }
 }
 

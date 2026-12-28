@@ -211,10 +211,23 @@ impl WorkspacePane {
                 this.give_back(Some(&chat), prompt.clone(), cx);
                 cx.emit(PaneEvent::Error(message.clone()));
             }
+            TranscriptEvent::Resend(prompt) => {
+                this.give_back(Some(&chat), prompt.clone(), cx);
+                this.with_window(cx, move |t, window, cx| {
+                    if t.transcript().as_ref() == Some(&transcript) && t.showing() == Showing::Chat {
+                        t.focus_composer(window, cx);
+                    }
+                });
+            }
             TranscriptEvent::OpenSubagent { subagent, title } => {
                 this.open_subagent_tab(chat.clone(), subagent.clone(), title.clone(), cx);
             }
             TranscriptEvent::OpenProposal { proposal } => this.open_proposal_tab(chat.clone(), proposal, true, cx),
+            TranscriptEvent::ViewChanged => {
+                this.keep_speech_on_stop(&chat, cx);
+                this.keep_edit_valid(cx);
+                cx.notify();
+            }
             TranscriptEvent::TurnEnded => this.turn_ended(cx),
             TranscriptEvent::Asking { left } => {
                 this.dictation_follows_its_composer(cx);
@@ -236,7 +249,6 @@ impl WorkspacePane {
         chat_entry.steps.sync(todos.as_ref());
         // Only once the pane follows the transcript, since GPUI starts a subscription after what was emitted before it.
         view.update(cx, |transcript, cx| transcript.records_changed(&records, cx));
-        self.pass_on_agents(cx);
     }
 
     pub fn close_chat(&mut self, id: SessionId, window: &mut Window, cx: &mut Context<Self>) {
@@ -324,7 +336,6 @@ impl WorkspacePane {
         self.keep_active_valid(&was_open, cx);
         self.keep_subagent_tab_valid(cx);
         self.keep_proposal_tab_valid(cx);
-        self.keep_edit_valid(cx);
         self.showing_changed(cx);
         self.wind_cache_clock(cx);
         cx.notify();

@@ -6,7 +6,7 @@ use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::fixtures::observed;
 use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
 use spec_screens::{chats, goal_chats};
-use test_hub::TestHub;
+use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{one_chat, open_on_the_chat};
 
@@ -37,7 +37,7 @@ fn sending_a_goal_leaves_the_budget_to_codex(cx: &mut TestAppContext) {
     let request = asked.last("session_goal").unwrap();
     assert_eq!(request["change"]["objective"], "Fix the build");
     assert!(request["change"]["budget_tokens"].is_null());
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
 }
 
 #[gpui_kit::test]
@@ -131,11 +131,11 @@ fn trying_to_queue_a_goal_keeps_it_in_the_composer_until_sent_directly(cx: &mut 
         ui.view().error.as_ref().is_some_and(|e| e.contains("Send the goal directly"))
     });
     assert_eq!(ui.composer_text(), "/goal Fix the build");
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
     assert_eq!(asked.count("session_goal"), 0);
     ui.press("enter");
     ui.wait("the goal was sent", |_| asked.count("session_goal") == 1);
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
 }
 
 #[gpui_kit::test]
@@ -150,7 +150,7 @@ fn an_unsupported_goal_is_neither_retried_nor_sent_as_text(cx: &mut TestAppConte
     ui.wait("unavailable", |ui| !ui.has("goal") && ui.view().error.is_some());
     ui.press("enter");
     assert_eq!(ui.composer_text(), "/goal Fix the build");
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
     assert_eq!(asked.count("session_goal"), 1);
 }
 
@@ -178,13 +178,12 @@ fn editing_a_prompt_into_a_goal_leaves_the_queue_editor_open(cx: &mut TestAppCon
     ui.wait("the queue refuses a goal", |ui| {
         ui.view().error.as_ref().is_some_and(|e| e.contains("Only prompts can be queued"))
     });
-    assert_eq!(asked.count("session_change_queued"), 0);
+    assert_eq!(asked.count("ChatViews.edit"), 0);
     assert_eq!(crate::queue::queued(&ui)[0].prompt.text, "Original");
     ui.press("secondary-a");
     ui.paste_text("Edited");
     ui.press("enter");
-    ui.wait("the same editor can save a prompt", |_| asked.last("session_change_queued").is_some());
-    assert_eq!(asked.last("session_change_queued").unwrap()["text"], "Edited");
+    ui.wait("the same editor can save a prompt", |ui| crate::queue::queued(ui)[0].prompt.text == "Edited");
 }
 
 #[gpui_kit::test]
@@ -339,7 +338,7 @@ fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut T
         assert_eq!(ui.has("pause-goal"), action == "resume");
         assert_eq!(ui.composer_text(), "Shorten the branch name.");
         assert_eq!(asked.count("session_goal"), 1);
-        assert_eq!(asked.count("session_submit"), 0);
+        assert_eq!(asked.count(SUBMIT), 0);
     }
 }
 

@@ -72,10 +72,6 @@ impl MachineEnvironment {
     pub(crate) fn given(&self) -> Environment {
         self.vars.iter().fold(Environment::NONE, |given, (name, value)| given.with(name, value))
     }
-
-    pub(crate) fn with(&self, own: &[(String, String)]) -> Environment {
-        own.iter().fold(self.given(), |given, (name, value)| given.with(name, value))
-    }
 }
 
 /// A profile can set `PATH` outright, as Debian's `/etc/profile` does, and the hub's can hold tools added for this

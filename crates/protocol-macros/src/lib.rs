@@ -9,11 +9,10 @@ mod expand;
 use proc_macro::TokenStream;
 use quote::quote;
 
-/// The trait's name gives the request and response enums their prefix. `#[protocol(asks)]` is the
-/// opposite direction on the worker link, where a worker asks and the hub answers.
+/// The trait's name gives the request and response enums their prefix.
 #[proc_macro_attribute]
 pub fn protocol(args: TokenStream, input: TokenStream) -> TokenStream {
-    declare::protocol(args.into(), input.into()).map_or_else(syn::Error::into_compile_error, expand::protocol).into()
+    declare::protocol(&args.into(), input.into()).map_or_else(syn::Error::into_compile_error, expand::protocol).into()
 }
 
 /// Encode each field by its explicit `#[n(...)]` number. A type used inside another message needs its

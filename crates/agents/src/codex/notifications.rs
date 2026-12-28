@@ -18,7 +18,9 @@ pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, 
             if let Some(goal) = value.pointer("/result/goal") {
                 super::goals::answer(&shared, goal).await;
             }
-            shared.rpc.answered(&value);
+            if !super::handoff::answered(&shared, &value).await {
+                shared.rpc.answered(&value);
+            }
             continue;
         }
         // Kept with the notice, so the line can be read again once a newer Codex's shape is known.
@@ -36,6 +38,7 @@ pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, 
                 )
                 .await;
         }
+        super::execution::report(&shared).await;
     }
 }
 
@@ -164,7 +167,6 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
         let mut state = shared.state.lock();
         let for_goal = state.goal.as_ref().is_some_and(|g| g.status == protocol::capability::turns::GoalStatus::Active)
             && state.compaction.is_none()
-            && state.untaken.is_empty()
             && state.turn_mode.is_none();
         if for_goal {
             state.turn_mode = Some(state.settings.mode);
@@ -179,6 +181,8 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
     shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, Some(raw)).await;
     tool_servers::turn_started(shared).await;
     if let Some(prompt) = compacting {
+        // Whoever reads that it's taken goes by the last foreground for its turn.
+        super::execution::report(shared).await;
         shared.run.event(EventBody::PromptTaken { prompt }, None).await;
     }
     Ok(())
@@ -215,6 +219,10 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         let error = TurnError::take(state.work(None), turn);
         state.turn = None;
         state.last_ended = Some(id.clone());
+        state.unrecorded_end = Some(id.clone());
+        if let Some(handoff) = &mut state.handoff {
+            handoff.ended.push(id.clone());
+        }
         if state.cancelling {
             // The cancel waiting for this turn records how it ended, since the turn can have finished before Codex
             // read the interrupt.
@@ -288,5 +296,7 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         reply: None,
     };
     shared.run.event(end, raw).await;
+    shared.state.lock().unrecorded_end = None;
+    super::execution::report(shared).await;
     control::report_state(shared).await;
 }

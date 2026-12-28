@@ -71,7 +71,7 @@ fn a_proposal_read_back_says_each_option_by_its_letter_and_what_was_recommended(
     let mut proposal = fixtures::proposal("p1");
     proposal.current.proposed = proposed(&arguments(&written(&json!("B")))).unwrap();
 
-    let text = describe(&proposal, None);
+    let text = describe(&proposal, None, None);
 
     assert_eq!(text["proposal"], "roundhouse://proposal/p1");
     assert_eq!(text["context"], "Chats get long.");
@@ -96,9 +96,9 @@ fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
         Some(protocol::model::Response::Chose(choice))
     };
     proposal.current.response = answered("");
-    let plain = describe(&proposal, None);
+    let plain = describe(&proposal, None, None);
     proposal.current.response = answered("Keep it small.");
-    let noted = describe(&proposal, None);
+    let noted = describe(&proposal, None, None);
 
     assert_eq!(plain["answers"][0]["letter"], "B");
     assert_eq!(plain["answers"][0]["label"], "In each client");
@@ -106,11 +106,11 @@ fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
     assert_eq!(noted["note"], "Keep it small.");
     let round = protocol::model::Round { note: "Could the board own it?".into(), at_ms: 0 };
     proposal.current.response = Some(protocol::model::Response::AnotherRound(round));
-    let again = describe(&proposal, None);
+    let again = describe(&proposal, None, None);
     assert_eq!(again["status"], "another_round");
     assert_eq!(again["note"], "Could the board own it?");
     proposal.current.response = Some(protocol::model::Response::Unknown);
-    let newer = describe(&proposal, None);
+    let newer = describe(&proposal, None, None);
     assert_eq!(newer["status"], "responded");
 }
 
@@ -120,7 +120,7 @@ fn a_withdrawn_proposal_read_back_says_so() {
     let why = "Dispatch decides where holds live now.";
     proposal.withdrawn = Some(protocol::model::Withdrawal { why: why.into(), call: None, at_ms: 0 });
 
-    let text = describe(&proposal, None);
+    let text = describe(&proposal, None, None);
 
     assert_eq!(text["status"], "withdrawn");
     assert_eq!(text["why"], why);
@@ -137,8 +137,8 @@ fn a_revision_read_back_says_which_it_is_and_what_changed() {
     };
     let proposal = protocol::model::Proposal { current: second, ..first.clone() };
 
-    let newest = describe(&proposal, None);
-    let earlier = describe(&proposal, Some(&first.current));
+    let newest = describe(&proposal, None, None);
+    let earlier = describe(&proposal, Some(&first.current), None);
 
     assert_eq!(newest["revision"], 2);
     assert_eq!(newest["changed"], "Dropped B.");
@@ -159,7 +159,7 @@ fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
     let revisions = vec![first.current.summary(), second.summary()];
     let proposal = Proposal { current: second, revisions, ..first };
 
-    let newest = describe(&proposal, None);
+    let newest = describe(&proposal, None, None);
 
     assert_eq!(newest["status"], "waiting");
     assert_eq!(newest["previous_response"]["revision"], 1);
@@ -189,13 +189,20 @@ fn replies_keep_the_original_question_numbers_and_only_preview_writing_after_rev
     proposal.current.number = RevisionNumber(2);
     proposal.revisions = vec![first.summary(), proposal.current.summary()];
 
-    let detail = describe(&proposal, Some(&first));
+    let detail = describe(&proposal, Some(&first), None);
     assert_eq!(detail["questions"][2]["number"], 3);
     assert_eq!(detail["status"], "answered");
     assert_eq!(detail["answers"][0]["letter"], "B");
     assert_eq!(detail["answers"][1], json!({"question":3,"header":"Recipients","text":text}));
     assert_eq!(detail["note"], text);
-    let newest = describe(&proposal, None);
+
+    let missed = first.response.take();
+    let reopened = describe(&proposal, Some(&first), missed.as_ref());
+    assert_eq!(reopened["status"], "superseded");
+    assert!(reopened.get("answers").is_none() && reopened.get("note").is_none());
+    assert_eq!(reopened["undelivered_reply"]["answers"], detail["answers"]);
+    assert_eq!(reopened["undelivered_reply"]["note"], text);
+    let newest = describe(&proposal, None, None);
     let previous = &newest["previous_response"];
     assert_eq!(previous["revision"], 1);
     assert_eq!(previous["answers"][1]["question"], 3);
@@ -213,12 +220,12 @@ fn the_same_words_in_a_note_leave_the_question_undecided() {
         Some(Response::Replied(ProposalResponse { by: None, answers: vec![answer], note: note.to_owned(), at_ms: 0 }))
     };
     proposal.current.response = reply(ProposalPart::Undecided, text);
-    let note = describe(&proposal, None);
+    let note = describe(&proposal, None, None);
     assert_eq!(note["status"], "replied");
     assert_eq!(note["note"], text);
     assert_eq!(note["answers"], json!([]));
     proposal.current.response = reply(ProposalPart::Written { text: text.to_owned() }, "");
-    let written = describe(&proposal, None);
+    let written = describe(&proposal, None, None);
     assert_eq!(written["status"], "answered");
     assert_eq!(written["answers"][0]["text"], text);
     assert!(written.get("note").is_none());

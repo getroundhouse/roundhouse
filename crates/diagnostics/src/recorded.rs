@@ -43,6 +43,9 @@ macro_rules! recorded {
             E::UserPrompt { from, .. } => Fact::UserPrompt { from: sender(from) },
             E::PromptTaken { prompt } => Fact::PromptTaken { prompt_seq: *prompt },
             E::PromptDropped { prompt } => Fact::PromptDropped { prompt_seq: *prompt },
+            E::PromptUnconfirmed { prompt, withdrawn } => {
+                Fact::PromptUnconfirmed { prompt_seq: *prompt, withdrawn: *withdrawn }
+            }
             E::OwnTurn(_) => Fact::OwnTurn {},
             E::ApprovalRequested { request, asked_by, .. } => {
                 Fact::ApprovalRequested { asks: approval(&request.asks), by_subagent: asked_by.is_some() }

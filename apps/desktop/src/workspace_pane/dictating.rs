@@ -4,15 +4,8 @@
 use client_core::hints::{Around, Field, Workspace};
 use gpui_kit::{App, Context, Window};
 use protocol::model::SessionId;
-use protocol::prompt::says_or_carries;
 
 use super::{PaneEvent, Showing, WorkspacePane};
-
-#[derive(Clone, Copy)]
-pub(super) enum Then {
-    Send,
-    Queue,
-}
 
 impl WorkspacePane {
     pub(super) fn dictation_event(&mut self, event: &dictation_ui::Event, window: &mut Window, cx: &mut Context<Self>) {
@@ -24,11 +17,8 @@ impl WorkspacePane {
                 if self.send_said(window, cx) {
                     return cx.notify();
                 }
-                let then = self.after_dictation.ended(*submit);
-                match then {
-                    Some(Then::Send) => self.submit(window, cx),
-                    Some(Then::Queue) => self.queue_typed(window, cx),
-                    None => {}
+                if let Some(submission) = self.after_dictation.ended(*submit) {
+                    self.submit(submission, window, cx);
                 }
             }
         }
@@ -66,11 +56,6 @@ impl WorkspacePane {
 
     pub(super) fn end_dictation(&mut self, cx: &mut Context<Self>) {
         self.composer.dictation.update(cx, dictation_ui::Field::end);
-    }
-
-    pub(super) fn once_dictated(&mut self, then: Then, cx: &mut Context<Self>) -> bool {
-        let content = says_or_carries(&self.composer.text(cx), self.attached.len());
-        self.after_dictation.wait(&self.composer.dictation, content, then, cx)
     }
 
     /// The words to favour: what's typed, its files, then the workspace's and the chat's.

@@ -56,9 +56,9 @@ impl Edit<'_> {
         if !id.is_for_computer() {
             return Ok(Err(Refusal::WrongScope));
         }
-        let Ok(session) = self.read(self.hub.live_session(chat)).await? else {
+        let Some(session) = self.hub.sessions.resident(chat) else {
             return Ok(Err(Refusal::Expired));
         };
-        session.answer_about_computer(id, self, answer).await
+        session.decide_computer(id.clone(), answer, Some(self)).await
     }
 }

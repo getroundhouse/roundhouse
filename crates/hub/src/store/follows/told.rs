@@ -1,6 +1,4 @@
-//! What a follow told through its chat's queue has told, so a hub that restarts tells nothing again, and a problem that
-//! clears and comes back is told again. The hub keeps it in the `told` column of `follows`, beside the follow, and
-//! sends it to nobody.
+//! The hub keeps `follows.told` across restarts so it reports a problem again only if it clears and returns.
 
 use protocol::model::{BranchName, CommitId, PullRequestNumber};
 use serde::{Deserialize, Serialize};
@@ -8,7 +6,6 @@ use serde::{Deserialize, Serialize};
 /// Empty for a follow told by its task, which tells nothing this way.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
-    /// How many news it has told, which names the next one's prompt, so the same news queued twice is one prompt.
     #[serde(default, skip_serializing_if = "none_yet")]
     pub count: u32,
     /// The chat follow to identify in a workspace start's news after its pending prompt is gone.

@@ -1,26 +1,21 @@
-use protocol::capability::Capabilities;
 use protocol::capability::asking::QuestionAnswer;
-use protocol::event::{ContentBlock, EventBody};
+use protocol::event::{ContentBlock, EventBody, TurnOutcome};
 use protocol::fixtures;
-use protocol::model::{DraftToKeep, Ending, QueuedPrompt, Rev, RunCapabilities, RunId, Seq, SessionStatus, SettledBy};
+use protocol::model::{DraftToKeep, Ending, Rev, Seq, SettledBy};
 use protocol::prompt::{Prompt, PromptFrom};
 
-use super::super::tests::{ask_question, notice};
-use super::super::{Queued, StatusChange, Store, TurnEdge};
+use super::super::follows::scripted::turn_ended;
+use super::super::tests::ask_question;
+use super::super::{Schedule, Store};
 use super::rule::Said;
+use crate::scheduling::{Disposition, Submission, Timing};
 
 pub(super) fn session(store: &Store) -> Rev {
     store.get_session(&"s".into()).unwrap().session.rev
 }
 
 pub(super) fn replied(store: &Store) {
-    let ends = StatusChange {
-        status: SessionStatus::Idle,
-        turn: TurnEdge::Ends(Some(protocol::event::TurnOutcome::Success)),
-        background_tasks: None,
-    };
-    store.append(&"s".into(), None, &notice("prompt"), None, None, Some(SessionStatus::Running.into())).unwrap();
-    store.append(&"s".into(), None, &notice("done"), None, None, Some(ends.into())).unwrap();
+    store.hears("s", turn_ended(TurnOutcome::Success));
 }
 
 pub(super) fn read(store: &Store) -> Said {
@@ -71,15 +66,8 @@ pub(super) fn no_answer_draft(store: &Store) -> Said {
 }
 
 pub(super) fn queue(store: &Store) -> Said {
-    let prompt = QueuedPrompt {
-        intent: None,
-        client_msg_id: "a".into(),
-        prompt: Prompt::new("first"),
-        from: PromptFrom::Person,
-        compaction: None,
-    };
-    let Queued::Done(queuing) = store.queue_prompt(&"s".into(), &prompt).unwrap() else { panic!("refused") };
-    Said::Changed(queuing.reading.changed)
+    let prompt = Submission::new("a".into(), Prompt::new("first"), PromptFrom::Person, Timing::Later);
+    Said::Changed(!store.submit_prompt(&mut Schedule::new("s".into()), &prompt).unwrap().again)
 }
 
 pub(super) fn queued(store: &Store) {
@@ -87,14 +75,9 @@ pub(super) fn queued(store: &Store) {
 }
 
 pub(super) fn unqueue(store: &Store) -> Said {
-    Said::Changed(store.unqueue_prompt(&"s".into(), &"a".into()).unwrap().reading.changed)
-}
-
-/// Sets the claims of `s`, as a hub carrying on with a run puts them back, and again as the run's next launch finds
-/// it running.
-pub(super) fn claims(store: &Store) -> Said {
-    let claims = RunCapabilities::new(RunId::new(1), Capabilities::default());
-    Said::Changed(store.set_claims(&"s".into(), &claims).unwrap())
+    let waits = store.scheduled_prompt(&"s".into(), &"a".into()).unwrap().disposition == Disposition::Queued;
+    store.withdraw_prompt(&mut Schedule::new("s".into()), &"a".into(), &PromptFrom::Person).unwrap();
+    Said::Changed(waits)
 }
 
 pub(super) fn subagent(store: &Store) -> Rev {
@@ -102,7 +85,7 @@ pub(super) fn subagent(store: &Store) -> Rev {
 }
 
 fn recorded(store: &Store, body: &EventBody) -> Said {
-    Said::Changed(!store.append(&"s".into(), None, body, None, None, None).unwrap().subagents.is_empty())
+    Said::Changed(!store.append(&"s".into(), None, body).unwrap().subagents.is_empty())
 }
 
 pub(super) fn started(store: &Store) {

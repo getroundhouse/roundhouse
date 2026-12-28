@@ -36,6 +36,9 @@ pub(crate) use kinds::{
     SessionKey, SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines,
     WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
+#[cfg(test)]
 pub(crate) use subjects::ChildWorktreeKey;
 pub(crate) use worker_word::WorkerWord;
-pub(crate) use workspace_kinds::{ChildWorktreeBranches, WorkspaceBranches, WorkspaceWorkerBuild};
+#[cfg(test)]
+pub(crate) use workspace_kinds::ChildWorktreeBranches;
+pub(crate) use workspace_kinds::{WorkspaceBranches, WorkspaceWorkerBuild};

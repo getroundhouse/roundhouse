@@ -41,7 +41,7 @@ impl View<'_> {
             .iter()
             .enumerate()
             .map(|(index, entry)| self.entry(entry, index == 1 && study != QueueStudy::Rest).into_any_element());
-        let queue = crate::queued_prompts(rows, false, &ScrollHandle::new(), self.window, self.cx);
+        let queue = crate::queued_prompts(rows, None, &ScrollHandle::new(), self.window, self.cx);
         crate::composer_tray(vec![queue], self.window, self.cx)
     }
 

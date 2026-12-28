@@ -6,7 +6,7 @@ use protocol::client::ErrorCode;
 use protocol::model::{Session, TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, held, images, no_title, png};
+use super::titling::{Named, held, no_title, png};
 
 /// Its first chat's prompt carried an image, and both chats are titled `Fix the login redirect`.
 async fn worked_in(named: &Named, title: &Arc<Mutex<String>>) -> Session {
@@ -41,7 +41,8 @@ async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_ima
     let asked = named.calls().pop().unwrap();
     let prompts = "\n\n1. fix the login it loops\n2. now add a test";
     assert!(asked.prompt.ends_with(prompts), "every chat's prompts, oldest first: {}", asked.prompt);
-    assert_eq!(images(&asked).into_iter().map(|(_, data)| data).collect::<Vec<_>>(), [png()], "and their images");
+    let images = named.images().pop().unwrap();
+    assert_eq!(images.into_iter().map(|(_, data)| data).collect::<Vec<_>>(), [png()], "and their images");
     let chat = named.session(&named.chat.id);
     assert_eq!(chat.title.as_deref(), Some("Fix the login redirect"), "not its chats");
 }
@@ -91,7 +92,7 @@ async fn asking_for_a_new_title_is_refused_with_nothing_to_go_on_and_says_when_n
     // Refused as it's archived, rather than as its worker couldn't be started, which this hub's provider refuses once
     // archiving has stopped the stand-in.
     assert_eq!(archived.err(), Some(ErrorCode::Conflict));
-    assert!(!named.hub.workers.lock().get(&made).is_some_and(|link| link.is_open()), "and starts no worker for it");
+    assert!(named.hub.running_worker(&made).is_none(), "and starts no worker for it");
     assert_eq!(named.calls().len(), before, "nor asks one");
     assert_eq!(unprompted.err(), Some(ErrorCode::Conflict));
     assert_eq!(missing.err(), Some(ErrorCode::NotFound));

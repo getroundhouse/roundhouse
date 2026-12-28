@@ -5,16 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::capability::Control;
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, AttachmentId, Follow, FollowEnd, Session, WorkspaceId};
 use protocol::prompt::PromptFrom;
-use protocol::worker::{StartWorkspace, WorkerRequest};
 
 use super::starting::{asking, followed, given_a_prompt, left_ready, log, start, started_one, told, workspaces};
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_chat, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
+use crate::hub::workspaces::StartWorkspace;
 use crate::store::PendingStart;
 
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
@@ -57,16 +56,6 @@ pub(super) async fn left_ready_carrying(hub: &Arc<Hub>, asking: &Session, files:
     follow
 }
 
-/// The name and the bytes of each file the stand-in worker was asked to write into a worktree.
-fn written(asked: &Asked) -> Vec<(String, Vec<u8>)> {
-    let mut written = asked.requests(|request| {
-        let WorkerRequest::AttachmentWrite(write) = request else { return None };
-        Some((write.name.clone(), write.data.as_slice().to_vec()))
-    });
-    written.sort();
-    written
-}
-
 /// The names of the files the prompt recorded in `chat` carries, with who it's from.
 fn carried(hub: &Hub, chat: &Session) -> Vec<(Vec<String>, PromptFrom)> {
     let prompts = log(hub, &chat.id).into_iter().filter_map(|event| {
@@ -76,15 +65,11 @@ fn carried(hub: &Hub, chat: &Session) -> Vec<(Vec<String>, PromptFrom)> {
     prompts.collect()
 }
 
-/// Where each file the agent was handed with a prompt was put.
-fn handed(asked: &Asked) -> Vec<String> {
-    asked
-        .requests(|request| {
-            let WorkerRequest::AgentControl(handed) = request else { return None };
-            let Control::Prompt { prompt, .. } = &handed.control else { return None };
-            Some(prompt.files.iter().map(|file| file.path.clone()).collect::<Vec<_>>())
-        })
-        .concat()
+/// What [`shot_and_log`] puts in the worktree of `chat`'s workspace.
+async fn both_in_the_worktree(hub: &Arc<Hub>, chat: &Session) -> [(String, Vec<u8>); 2] {
+    let worktree = hub.workspace(&chat.workspace_id).await.unwrap().path.unwrap();
+    let at = |name: &str| format!("{worktree}/.context/attachments/{name}");
+    [(at("error.png"), PNG.to_vec()), (at("parser.log"), b"panic\n".to_vec())]
 }
 
 /// The issue's "done when", inside the hub.
@@ -99,10 +84,7 @@ async fn a_starts_files_reach_its_chats_agent_with_its_prompt_and_the_hub_keeps_
 
     let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
     assert_eq!(carried(&hub, &started), [(vec!["error.png".to_string(), "parser.log".to_string()], from_the_chat)]);
-    assert_eq!(written(&asked), [("error.png".into(), PNG.to_vec()), ("parser.log".into(), b"panic\n".to_vec())]);
-    let worktree = hub.workspace(&started.workspace_id).await.unwrap().path.unwrap();
-    let attachments = format!("{worktree}/.context/attachments");
-    assert_eq!(handed(&asked), [format!("{attachments}/error.png"), format!("{attachments}/parser.log")]);
+    assert_eq!(asked.files_given(&started.id).await, both_in_the_worktree(&hub, &started).await);
     assert_eq!(start_folders(dir.path()), [] as [String; 0], "the start's folder goes once its prompt is queued");
     assert!(in_chats_folder(dir.path(), &started, "a-shot"), "the hub keeps the image to draw");
     assert!(!in_chats_folder(dir.path(), &started, "a-log"), "and lets go of the rest once it's sent");
@@ -167,9 +149,9 @@ async fn a_start_asked_twice_keeps_one_set_of_files() {
 }
 
 #[tokio::test]
-async fn a_forwarded_start_finds_the_older_workers_start_even_if_the_files_are_gone() {
+async fn a_start_asked_again_by_a_new_request_finds_the_first_even_if_the_files_are_gone() {
     use protocol::fixtures::mcp::{headers, offering_tasks};
-    use protocol::worker::{AskReply, ForwardMcp, WorkerAsk};
+    use protocol::worker::ForwardMcp;
     use serde_json::json;
 
     let dir = tempfile::tempdir().unwrap();
@@ -187,14 +169,12 @@ async fn a_forwarded_start_finds_the_older_workers_start_even_if_the_files_are_g
         body: String::from_utf8(offering_tasks("tools/call", &params)).unwrap(),
         key: "new-request".into(),
     };
-    let offline = crate::worker_link::WorkerLink::unconnected();
 
-    let reply = hub.answer_ask(&chat.workspace_id, &offline, chat.id, WorkerAsk::ForwardMcp(retry)).await.unwrap();
+    let answer = hub.answer_forwarded(&chat.id, retry).await;
 
-    let AskReply::Mcp(answer) = reply else { panic!("an MCP reply") };
     let record = &answer.body.unwrap()["result"]["structuredContent"];
     assert_eq!(record["workspace"], protocol::link::Link::Workspace(workspace).to_string());
-    assert_eq!(record["follow_id"], first.follow.id.as_str());
+    assert_eq!(record["follow_id"], first.id.as_str());
     assert_eq!(workspaces(&hub), before + 1);
     assert_eq!(carried(&hub, &given)[0].0.len(), 2);
 }
@@ -211,7 +191,7 @@ async fn a_hub_carries_on_a_start_with_its_files() {
     let (started, _) = given_a_prompt(&hub, &asked, &id).await;
 
     assert_eq!(carried(&hub, &started)[0].0, ["error.png", "parser.log"]);
-    assert_eq!(written(&asked), [("error.png".into(), PNG.to_vec()), ("parser.log".into(), b"panic\n".to_vec())]);
+    assert_eq!(asked.files_given(&started.id).await, both_in_the_worktree(&hub, &started).await);
     assert_eq!(start_folders(dir.path()), [] as [String; 0]);
 }
 
@@ -233,7 +213,7 @@ async fn a_hub_carries_on_a_start_whose_chat_it_gave_the_files_already() {
 
     assert_eq!(started.id, given.id);
     assert_eq!(carried(&hub, &started)[0].0, ["error.png", "parser.log"]);
-    assert_eq!(written(&asked), [("error.png".into(), PNG.to_vec()), ("parser.log".into(), b"panic\n".to_vec())]);
+    assert_eq!(asked.files_given(&started.id).await, both_in_the_worktree(&hub, &started).await);
     assert_eq!(start_folders(dir.path()), [] as [String; 0]);
 }
 

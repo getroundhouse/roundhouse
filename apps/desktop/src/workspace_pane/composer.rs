@@ -1,3 +1,4 @@
+use client_core::chat_waits::StopOffer;
 use client_ui::{MessageEditor, MessageOptions, PromptLayout, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
@@ -9,7 +10,6 @@ use protocol::client::sessions::{SessionConfigure, SessionSelect};
 use protocol::model::SessionId;
 use protocol::prompt::{Prompt, says_or_carries};
 
-use super::dictating::Then;
 use super::{PaneEvent, WorkspacePane};
 use crate::StopAgent;
 use crate::composing::{ModelHost as _, NewPrompt, Plan};
@@ -21,17 +21,20 @@ pub(super) enum Hub {
     Away,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Submission {
+    Send,
+    Queue,
+}
+
 /// While the agent works, Enter steers it, and Cmd-Enter queues what's typed for after it finishes.
 pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) -> MessageEditor {
     let changed =
         |this: &mut WorkspacePane, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<WorkspacePane>| {
             match event {
                 InputEvent::PressEnter { shift: false, secondary } => {
-                    if *secondary && this.session().is_some_and(|s| s.status.is_active()) {
-                        this.queue_typed(window, cx);
-                    } else {
-                        this.submit(window, cx);
-                    }
+                    let queue = *secondary && this.session().is_some_and(|s| s.status.is_active());
+                    this.submit(if queue { Submission::Queue } else { Submission::Send }, window, cx);
                 }
                 InputEvent::Change => {
                     this.keep_typed(false, cx);
@@ -56,24 +59,41 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Sends what's typed. While something's being dictated, it sends once the last of it has gone in.
-    pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hub == Hub::Away || self.selecting_model() {
-            return;
-        }
-        if self.once_dictated(Then::Send, cx) {
+    pub(super) fn submit(&mut self, how: Submission, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hub == Hub::Away
+            || self.selecting_model()
+            || (how == Submission::Send && self.stop_offer(cx).blocks_send())
+        {
             return;
         }
         let text = self.composer.text(cx);
-        if self.submit_goal(&text, window, cx) || !says_or_carries(&text, self.attached.len()) {
+        let content = says_or_carries(&text, self.attached.len());
+        if self.after_dictation.wait(&self.composer.dictation, content, how, cx) || !content {
             return;
         }
-        let Some((transcript, session)) = self.transcript().zip(self.session()) else { return };
+        let goal = match how {
+            Submission::Send => self.submit_goal(&text, window, cx),
+            Submission::Queue => self.cannot_queue_goal(&text, cx),
+        };
+        if goal {
+            return;
+        }
+        let Some(session) = self.session() else { return };
         let mut prompt = Prompt::new(text).with_composer(session);
-        prompt.files = self.attached.take();
-        // A prompt that fails comes back as a draft.
-        if transcript.update(cx, |t, cx| t.send_prompt_with(prompt, cx)) {
-            self.emptied_by_sending(window, cx);
+        match how {
+            Submission::Send => {
+                let Some(transcript) = self.transcript() else { return };
+                prompt.files = self.attached.take();
+                if transcript.update(cx, |t, cx| t.send_prompt_with(prompt, cx)) {
+                    self.emptied_by_sending(window, cx);
+                }
+            }
+            Submission::Queue => {
+                let id = session.id.clone();
+                prompt.files = self.attached.take();
+                self.emptied_by_sending(window, cx);
+                self.queue_prompt(id, prompt, cx);
+            }
         }
         cx.notify();
     }
@@ -196,7 +216,7 @@ impl WorkspacePane {
     /// While the agent waits on a question or a tool's use, that's asked here instead.
     pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settle the links shown this frame, even when the queue and composer no longer show any.
-        self.composer_references.links.drawing(cx);
+        self.composer_links.drawing(cx);
         let client_transcript::Headings { above, tray: goal } = self.goal_heading(window, cx).unwrap_or_default();
         let sections = [goal, self.steps_section(window, cx), self.queue_card(window, cx)];
         let tray = client_ui::composer_tray(sections.into_iter().flatten().collect(), window, cx);
@@ -217,7 +237,7 @@ impl WorkspacePane {
             layout: PromptLayout::Chat,
             field: &self.composer,
             files: &self.attached,
-            links: &self.composer_references.links,
+            links: &self.composer_links,
             plan: self.plan(),
             toggle: Self::toggle_plan_mode,
             attach: Self::attach,
@@ -225,7 +245,7 @@ impl WorkspacePane {
         };
         let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
         let root = composer.surface(root, planning, self, cx);
-        let hint = self.queue_hint(cx);
+        let hint = self.sending_hint(cx);
         let body = composer.body(root, hint, |bar, cx| self.bar(bar, window, cx), window, cx);
         around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(client_transcript::ABOVE_THE_COMPOSER)
     }
@@ -253,28 +273,41 @@ impl WorkspacePane {
         agents.chain(conversation).chain(microphone).collect()
     }
 
-    /// Work left in the background isn't a turn, since stopping a turn doesn't reach it.
+    pub(super) fn stop_offer(&self, cx: &App) -> StopOffer {
+        self.session().map_or_default(|chat| StopOffer::of(chat, self.chat_view(cx)))
+    }
+
+    pub(crate) fn stop_from_keyboard(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.stop_offer(cx), StopOffer::Available | StopOffer::Retry) {
+            self.stop_agent(cx);
+        }
+    }
+
+    pub(super) fn work_stop(&self, id: &'static str, cx: &App) -> Option<look::Button> {
+        let offer = self.stop_offer(cx);
+        if offer == StopOffer::Hidden {
+            return None;
+        }
+        let stopping = offer == StopOffer::Pending;
+        Some(look::stop_button(id, Slot::SIZE, cx).off(stopping).tooltip_with_action(
+            if stopping { "Stopping" } else { "Stop" },
+            &StopAgent,
+            None,
+        ))
+    }
+
     fn main_action(&self, cx: &mut Context<Self>) -> AnyElement {
-        let working = self.session().is_some_and(|s| s.status.in_turn());
-        if working {
-            stop_button("stop", cx)
-                .tooltip_with_action("Stop", &StopAgent, None)
-                .on_click(cx.listener(|t, _, _, cx| t.stop_agent(cx)))
-                .into_any_element()
+        if let Some(stop) = self.work_stop("stop", cx) {
+            stop.on_click(cx.listener(|t, _, _, cx| t.stop_agent(cx))).into_any_element()
         } else {
             look::icon_button("send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)
                 // What's typed waits for the hub, as `hub_went_away` says.
                 .off(self.hub == Hub::Away || self.selecting_model())
                 .tooltip_with_action("Send", &crate::keys::SEND, Some("Input"))
-                .on_click(cx.listener(|t, _, window, cx| t.submit(window, cx)))
+                .on_click(cx.listener(|t, _, window, cx| t.submit(Submission::Send, window, cx)))
                 .into_any_element()
         }
     }
-}
-
-/// A filled square rather than an icon, which would only be outlined.
-pub(super) fn stop_button(id: &'static str, cx: &App) -> look::Button {
-    look::stop_button(id, Slot::SIZE, cx)
 }
 
 /// A box of one size that holds a control, so things of different sizes line up with the main action, sit the same

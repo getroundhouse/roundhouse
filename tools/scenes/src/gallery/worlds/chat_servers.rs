@@ -161,7 +161,7 @@ fn needs_sign_in() -> TestHub {
         with_tools("Notion", Some("notion"), 14),
         said("Runbooks", Some("runbooks"), ServerState::Failed),
     ];
-    with_servers(linear, said_of)
+    with_servers(SessionStatus::Idle, linear, said_of)
 }
 
 pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {
@@ -171,10 +171,9 @@ pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {
         with_tools("Notion", Some("notion"), 14),
         with_tools("Runbooks", Some("runbooks"), 2),
     ];
-    with_servers(linear, said_of)
+    with_servers(SessionStatus::Idle, linear, said_of)
 }
 
-#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn chat_servers_edited() -> TestHub {
     let linear = named("Linear", tool_server("linear"));
     let waits = ToolServerState {
@@ -182,10 +181,7 @@ pub(in super::super) fn chat_servers_edited() -> TestHub {
         ..with_tools("Linear", Some("linear"), 23)
     };
     let said_of = vec![waits, with_tools("Notion", Some("notion"), 14), with_tools("Runbooks", Some("runbooks"), 2)];
-    let hub = with_servers(linear, said_of);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.status = SessionStatus::Running);
-    hub
+    with_servers(SessionStatus::Running, linear, said_of)
 }
 
 pub(in super::super) fn chat_with_a_server(status: SessionStatus, events: Vec<EventBody>) -> TestHub {
@@ -194,22 +190,22 @@ pub(in super::super) fn chat_with_a_server(status: SessionStatus, events: Vec<Ev
     hub
 }
 
-fn with_servers(linear: ToolServer, said_of: Vec<ToolServerState>) -> TestHub {
-    let hub = TestHub::new();
-    with_servers_in(&hub, linear, said_of);
-    hub
-}
-
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-fn with_servers_in(hub: &TestHub, linear: ToolServer, mut said_of: Vec<ToolServerState>) {
-    context_in(hub);
+fn with_servers(status: SessionStatus, linear: ToolServer, mut said_of: Vec<ToolServerState>) -> TestHub {
+    let hub = TestHub::new();
+    context_in(&hub);
     for server in [linear, named("Notion", tool_server("notion")), named("Runbooks", tool_server("runbooks"))] {
         hub.tool_servers().add_to(&server, &"repo-1".into());
     }
     said_of.extend([said("docs-search", None, ServerState::NeedsSignIn), with_tools("browser", None, 3)]);
     let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.agent_capabilities = running(AgentKind::Claude));
+    hub.update_session(&chat, |session| {
+        session.agent_capabilities = running(AgentKind::Claude);
+        session.status = status;
+    });
+    hub.tool_servers().reach(&chat);
     hub.observe(observed::tool_servers(chat, said_of));
+    hub
 }
 
 pub(super) fn running(agent: AgentKind) -> Option<RunCapabilities> {
@@ -266,19 +262,19 @@ pub(in super::super) fn reloaded(hub: &TestHub) {
 fn connections(agent: AgentKind) -> TestHub {
     let hub = codex_hub();
     context_in(&hub);
-    // on_codex connects the worker. If it acknowledges a server update after we report a failure,
-    // the hub can schedule a retry for the end of the turn.
     for name in ["Figma", "Linear", "Notion"] {
         hub.tool_servers().add(&named(name, tool_server(&name.to_lowercase())));
     }
     if agent == AgentKind::Codex {
         on_codex(&hub);
     }
-    hub.update_session(&hub.last_session_id().unwrap(), |session| {
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
         session.agent = agent;
         session.agent_capabilities = running(agent);
         session.status = SessionStatus::Running;
     });
+    hub.tool_servers().reach(&chat);
     hub
 }
 

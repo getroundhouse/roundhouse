@@ -24,7 +24,7 @@ fn json(value: &impl serde::Serialize) -> rusqlite::Result<String> {
 impl Store {
     /// Stand-in providers have no launch command to import.
     pub(crate) fn register_providers(&self, ids: &[&str]) -> Result<(), StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             for id in ids {
                 tx.execute("INSERT OR IGNORE INTO machine_providers(id) VALUES(?)", [id])?;
             }
@@ -66,7 +66,7 @@ impl Store {
     /// The singleton row is also the import marker. Even an empty configuration wins over
     /// a file left on disk, so removing the last provider cannot resurrect it on restart.
     pub(crate) fn import_providers(&self, config: &ProviderConfiguration) -> Result<(), StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let default = config.default.as_ref().map_or(ProviderName::LOCAL, ProviderName::as_str);
             tx.execute("INSERT OR IGNORE INTO machine_providers(id) VALUES (?)", [default])?;
             for entry in &config.providers {
@@ -94,7 +94,7 @@ impl Store {
         &self,
         change: &ChangeProvider,
     ) -> Result<Result<SavedProvider, &'static str>, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let id = change.name.as_str();
             let mut projects = Vec::new();
             match &change.change {

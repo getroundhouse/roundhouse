@@ -4,7 +4,36 @@ use protocol::model::{
 };
 
 use super::super::tests::{idle_session, store_with_session, workspace_w};
-use super::super::{Ended, Made, Move, Store, StoredSession, WorkspacePlacement, now_ms, older, schema};
+use super::super::{
+    Ended, Judged, Made, Move, Store, StoreError, StoredSession, WorkspacePlacement, lock, now_ms, older, schema,
+};
+use super::readiness::start_move_on;
+use super::workspace_on;
+
+/// Moves a workspace with none of what its owner checks first, for a test of what's kept of one.
+impl Store {
+    pub(crate) fn start_move(&self, id: &WorkspaceId, moving: Move) -> Result<Option<Workspace>, StoreError> {
+        let mut writer = lock(&self.writer);
+        let tx = writer.transaction()?;
+        let started = start_move_on(&tx, id, moving)?;
+        tx.commit()?;
+        Ok(started)
+    }
+
+    pub(crate) fn end_move(
+        &self,
+        id: &WorkspaceId,
+        moving: Move,
+        ended: Ended,
+    ) -> Result<(Workspace, Judged), StoreError> {
+        let mut writer = lock(&self.writer);
+        let tx = writer.transaction()?;
+        let told = self.end_move_on(&tx, id, moving, ended)?;
+        let workspace = workspace_on(&tx, id)?;
+        tx.commit()?;
+        Ok((workspace, told))
+    }
+}
 
 fn link() -> PullRequestLinked {
     let link = PullRequestLink {

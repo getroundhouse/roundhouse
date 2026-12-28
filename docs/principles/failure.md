@@ -4,33 +4,30 @@
 
 **Assume any process can die without cleanup. Start with no recovery.** What are the actual consequences of leaving the work unfinished? Are they significant enough to justify the complexity of recovery? If so, prefer the coarsest safe recovery. Failing an entire operation, workspace or connection and letting the user start over may be enough. Require a compelling reason to do more.
 
-**The hub records a prompt before doing anything else with it.** It logs subsequent failures.
-
 ### Losing the connection
 
-A worker and its agents survive a hub restart. The worker numbers outgoing events and keeps them until the hub acknowledges recording them. The hub discards duplicates, so each event is recorded once. *Not built:* a remote worker.
+**Silence leaves the worker disconnected.** Wait for it to dial back. The hub can replace a disconnected worker automatically once the provider confirms it has gone. Fail reads and one-off calls on disconnect. Keep prompts the hub has accepted.
 
-**Silence doesn't prove a worker died.** Mark the workspace disconnected until the worker dials back, its provider confirms it's gone, the user ends the workspace or someone runs `roundhouse hub stop`. Once the provider is certain no worker remains, the hub cleans up and starts a replacement automatically.
+A person can end the wait with `roundhouse hub stop`. *Not built:* worker goodbyes and stopping or archiving disconnected workspaces.
 
-- On every connection the worker reports prompts handed to each agent but still untaken, and approvals still pending. The hub supplies only what's missing. A dropped connection alone never means a prompt was dropped. *Not built:* this guarantee for prompts starting an agent or sent during worker replacement.
-- Fail reads and one-off requests on disconnect, including workspace creation and setup. Don't wait for reconnection.
-- A goodbye, a user stopping or archiving the workspace, or a connected worker missing a call deadline ends the worker immediately. *Not built:* worker goodbyes and stopping or archiving disconnected workspaces. Until the provider confirms an exit, `roundhouse hub stop` is the way out.
+A worker and its agents can survive a hub restart. See [the Worker 7 upgrade exception](versions.md#removing-requests). *Not built:* a remote worker.
+
+On reconnect, catch up with [recorded outcomes](events.md#recording-one) and what the worker still has before sending more work.
+
+**A [session command timeout](../../crates/hub/src/scheduling/tests/recovering.rs) can close the connection while the agent keeps working.** Check the outcome before repeating an action. A replacement worker can't say what its predecessor did. See [prompt delivery](../decisions/prompt-delivery.md).
 
 ### Ending work
 
-- **A dead worker takes its work with it.** Record agent exits, drop delivered but untaken prompts and cancel pending approvals. Never replay a turn. A prompt never handed over starts a new agent.
+- **On confirmed worker loss**, record exits, cancel pending approvals and preserve outcomes already recorded. A turn can finish before the worker reports idle. Never replay a turn.
 - **Bound work without a hub.** After ten minutes, stop agents and terminals. Keep dialing with unacknowledged events until an outer deadline, such as a day. *Not built:* the worker currently exits at ten minutes.
 - **Stop whole process groups.** Workers, agents and setup scripts each start in a separate group. A provider's `end_worker` cleans up survivors. Even if `end_worker` never ran, the local provider stops surviving processes before starting a replacement. It identifies them by the PIDs and start times the previous worker recorded.
-- **Replace a live worker only when the workspace is idle.** Record work before requesting a worker. A turn, approval, background task, setup script, open terminal, outstanding worker call or disconnected worker all prevent replacement.
+- **Wait for idle to replace a compatible worker.** Record work before requesting a worker. A turn, approval, background task, setup script, open terminal, outstanding worker call or disconnected worker all prevent replacement.
 
 ### Graceful shutdown
 
-**Never rely on graceful shutdown for crash recovery.** Give admitted [rRPC commands](../../crates/rrpc/README.md#draining-commands) a bounded chance to finish.
+**Recovery must also work after a crash.** Give admitted commands a bounded chance to finish. A disconnect can end the wait without confirming a change.
 
-- **Desktop Quit** automatically waits for outgoing commands already admitted on active connections, except activity reports. Later commands don't extend that wait. Track a larger operation in [`AppTasks`](../standards/concurrency.md#what-shutdown-waits-for) when the risk of losing work outside the drain justifies delaying Quit. The same deadline applies.
-- **The hub** closes admission across Client 7 connections and gives incoming command exchanges [one shared deadline](../decisions/rrpc-server-shutdown.md). It also waits for token renewals before releasing its lock because the old tokens may already be invalid.
-
-**A drain can finish without confirming a change.** A disconnect can end an attempt. Check the reply or the resulting state.
+[Desktop Quit](../standards/concurrency.md#what-shutdown-waits-for) covers admitted outgoing commands. The [hub](../decisions/rrpc-server-shutdown.md) closes admission and drains incoming commands. It waits for token renewals before releasing its lock because the old tokens may already be invalid.
 
 On an explicit `roundhouse hub stop`, the hub stops workers and their agents before exiting. A successful reply confirms acceptance. Check process exit separately.
 

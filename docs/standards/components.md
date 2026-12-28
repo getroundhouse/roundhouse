@@ -31,7 +31,7 @@ Each component follows the same pattern, so one that's learned reads like the ot
 - **Each of a component's tables in `docs/spec/components.md` is held to its names in `look`** by a test, through `written`, as the foundations' tables are.
 - **Each component has a sheet of every kind in every state,** drawn with the same calls the app makes. A state the pointer brings, such as under the pointer or pressed, is drawn by pointing at each one or pressing it, for real, one at a time, and the sheet takes its pixels from that picture, with `headless::draw_pointing`. The design system's page shows each kind beside its name, cut from the sheet.
 - **A test in `look` holds what's built in,** such as which buttons have the hand.
-- **`tools/policy`'s `design_system.rs` refuses each of the kit's parts that a component holds outside `look`,** with a test for each, such as `only_the_component_library_uses_the_kits_button`, but in the places its list names, each with why: what a later component will draw, such as the hub switcher, and the few buttons with a look no kind has.
+- **Use the component in `look` wherever it covers a kit part.** [One policy test](../../tools/policy/tests/policy/design_system.rs) checks all covered parts. It rejects both unlisted uses and exceptions nobody uses anymore. Give a reason for each exception.
 
 ## Adding a component, a kind or a size
 

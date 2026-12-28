@@ -22,8 +22,16 @@ type Outcome<T> = std::result::Result<T, ProcessingError>;
 #[derive(Clone)]
 pub struct Processor {
     pub cursor: Option<Cursor>,
+    /// The publisher's last position when it served the latest open.
+    pub tail: Option<u64>,
     pub begin: fn(&[u8]) -> Result<Cursor>,
     pub commit: Arc<dyn Fn(Vec<u8>, Cursor, u64) -> Task<'static, ()> + Send + Sync>,
+}
+
+impl Processor {
+    pub fn caught_up(&self) -> bool {
+        self.cursor.zip(self.tail).is_some_and(|(cursor, tail)| cursor.through >= tail)
+    }
 }
 
 pub struct ProcessingRead<E, P, R = ()> {
@@ -47,12 +55,23 @@ impl ProcessedWatch {
         self.incoming.ready()
     }
 
+    /// The watch is ready and has processed every event published before it opened on this connection. True at once
+    /// if none were waiting. Later events leave it true. Reopening clears it and waits for the events published by
+    /// then.
+    ///
+    /// `next()` returns each time an open watch catches up, but not when a disconnect clears this. Read it for each
+    /// decision that depends on it.
+    pub fn caught_up(&self) -> bool {
+        self.incoming.caught_up()
+    }
+
     /// The starting cursor or the last progress observed through `next()`.
     pub fn cursor(&self) -> Cursor {
         self.cursor
     }
 
-    /// Progress can coalesce. A handler error ends the watch, even on the first queued event.
+    /// Progress can coalesce. A handler error ends the watch, even on the first queued event. Dropping the future
+    /// loses no progress.
     pub async fn next(&mut self) -> Outcome<Cursor> {
         let n = match self.incoming.next().await.map_err(|e| self.failure.get().copied().unwrap_or(e.into()))? {
             Delivery::Replace(_, through) | Delivery::Progress(through) => through,
@@ -78,6 +97,7 @@ impl<E: Message, P: Message + Copy + Into<u64>, R: Message> EventRead<E, P, R> {
         let failed = failure.clone();
         let processor = Processor {
             cursor: self.cursor,
+            tail: None,
             begin: |bytes| {
                 let history: History<E, P> = decode(bytes)?;
                 if !history.events.is_empty() {

@@ -22,7 +22,8 @@ impl Store {
             "SELECT {}, NULL FROM events WHERE session_id=?1 AND subagent IS NULL AND seq IN (
                 SELECT seq FROM events INDEXED BY events_by_kind
                 WHERE session_id=?1 AND seq>?2 AND seq<=?3 AND kind IN
-                ('user_prompt','prompt_taken','prompt_dropped','agent_compacted','turn_ended','compaction_asked')
+                ('user_prompt','prompt_taken','prompt_dropped','prompt_unconfirmed','agent_compacted','turn_ended',
+                 'compaction_asked')
             ) ORDER BY seq",
             EventColumns::ROW
         );
@@ -82,20 +83,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());
         let session = "s".into();
-        let mut events = vec![(1, user_prompt("Start"))];
-        events.extend((2..=257).map(|n| (n, text("m", "Work"))));
-        events.push((258, taken(Seq::FIRST)));
+        let mut events = vec![(1, user_prompt("Start")), (2, user_prompt("Later"))];
+        events.extend((3..=258).map(|n| (n, text("m", "Work"))));
+        events.push((259, taken(Seq::FIRST)));
+        events.push((260, EventBody::PromptUnconfirmed { prompt: Seq::new(2), withdrawn: false }));
         let saved = store.seed_events(&session, &events).unwrap();
         let last = saved.last().unwrap();
         let until = Arc::new(Instant::now() + INITIAL_READ);
         let read = |after| store.outline_changes(&session, after, last.seq, &Scan::new(&until)).unwrap();
 
-        let (empty, through) = read(Seq::FIRST);
+        let (empty, through) = read(Seq::new(2));
         assert!(empty.is_empty());
-        assert_eq!(through, Seq::new(257));
+        assert_eq!(through, Seq::new(258));
         let (changes, through) = read(through);
         assert_eq!(through, last.seq);
-        let (prompt, at) = SettledAt::of(last).unwrap();
-        assert_eq!(changes, [OutlineChange::Settled { prompt, at }]);
+        let settled = saved.iter().filter_map(SettledAt::of).map(|(prompt, at)| OutlineChange::Settled { prompt, at });
+        assert!(changes.into_iter().eq(settled));
     }
 }

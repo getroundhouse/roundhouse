@@ -48,7 +48,9 @@ When the chat [groups work in the background](../reference/chats/what-a-chat-sho
 
 ![Nine follows on one line at the end of the chat](../../spec/screens/following-several.png)
 
-A follow for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A follow for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`. Stopping one leaves the others following. Closing the chat or archiving the workspace stops them all.
+A follow for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A follow for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`.
+
+Click **Stop** on one follow and Roundhouse tells the agent which follow you stopped. The others continue. Stopping the agent, closing the chat or archiving the workspace ends all its follows without sending it another prompt.
 
 ![Independent waits on a stack's required checks and another PR's merge, which is in the merge queue](../../spec/screens/waiting-on-stacks.png)
 

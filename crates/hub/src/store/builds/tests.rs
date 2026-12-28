@@ -19,7 +19,7 @@ fn a_chat_s_last_build_is_its_newest_agent_s() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let append = |body: &EventBody| store.append(&id, None, body, None, None, None).unwrap();
+    let append = |body: &EventBody| store.append(&id, None, body).unwrap();
     assert_eq!(store.last_agent_build(&id).unwrap(), None, "before any agent");
 
     append(&started(Some("0.9.0")));

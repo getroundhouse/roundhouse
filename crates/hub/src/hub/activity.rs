@@ -81,8 +81,8 @@ mod tests {
     use tokio::time::timeout;
 
     use super::EVERY;
-    use crate::hub::setup::SetupGate;
     use crate::hub::tests::hub_in;
+    use crate::lifecycle::Input;
 
     #[tokio::test(start_paused = true)]
     async fn readers_share_setup_changes_and_a_new_watch_starts_fresh() {
@@ -102,8 +102,9 @@ mod tests {
         assert_eq!(*phone.borrow_and_update(), before);
         assert!(!desktop.has_changed().unwrap());
 
-        let id = protocol::model::WorkspaceId::from("setup");
-        hub.setup_gates.lock().insert(id.clone(), SetupGate::running());
+        let workspace = hub.workspace_lifecycle(&"w".into()).await.unwrap();
+        let started = workspace.apply(Input::StartSetup).await.unwrap().unwrap();
+        let attempt = started.view.setup_attempt().unwrap();
         timeout(EVERY * 2, phone.changed()).await.unwrap().unwrap();
         let running = phone.borrow_and_update().clone();
         assert_eq!(running.reading.running_setups, 1);
@@ -115,12 +116,12 @@ mod tests {
         assert!(!desktop.has_changed().unwrap());
         drop(desktop);
         waiting::task::until(EVERY, "the sampler kept running", || hub.activity.lock().watching.is_none()).await;
-        hub.setup_gates.lock().remove(&id);
+        workspace.apply(Input::SetupEnded(attempt, Some(0))).await.unwrap().unwrap();
         let mut again = hub.watch_activity();
         let fresh = again.borrow_and_update().clone();
         assert_eq!(fresh.reading.running_setups, 0);
         assert!(fresh.through > running.through);
-        hub.setup_gates.lock().insert(id, SetupGate::running());
+        workspace.apply(Input::StartSetup).await.unwrap().unwrap();
         timeout(EVERY * 2, again.changed()).await.unwrap().unwrap();
         assert_eq!(again.borrow().reading.running_setups, 1);
     }

@@ -1,7 +1,7 @@
 // Agents working together: what an agent starts and sends, as the app would show it, in a chat giving direction and in
 // one receiving it, in one following, in a reply and in the queue, each at a desk and on a phone, as the guide's page of
 // that name describes it. What's decided and not yet in the app is built as the app would draw it, in the `on_boards` of
-// `look` and `client_transcript`, until the feature is. The queue is cut from a scene of a following chat.
+// `look` and `client_transcript`, until the feature is. The queue is cut from a scene of a stopped chat.
 
 use board::prelude::*;
 
@@ -661,13 +661,13 @@ pub fn agents_working_together() -> Board {
                 section("In the queue").id("queue").of([stack().of([
                     explained(
                         "An agent's prompt steers or queues, as yours does",
-                        "An agent sending a chat a prompt steers it or queues it, as you do with Enter or Cmd-Enter.",
-                    ),
-                    explained(
-                        "What the hub tells a chat is queued, then sent at once",
-                        "So a restart of the hub doesn't lose it, and it steers the agent at its next chance. It waits while the queue is held or an approval is open. It shows as its line there, and another chat's prompt with From and its chip. You and other agents can edit prompts either of you wrote. You can also remove a prompt or send it now, even one the hub wrote.",
+                        "An agent sending a chat a prompt steers it or queues it, as you do with Enter or Cmd-Enter. A queued one shows From and the sending chat's chip. You and other agents can edit prompts either of you wrote, remove them or send them now.",
                     )
-                    .of([scene("queued-follow-news").cut(0, 0, 928, 56)]),
+                    .of([scene("queue-held").cut(0, 0, 928, 88)]),
+                    explained(
+                        "What the hub tells a chat goes ahead of the queue",
+                        "News of a follow and answers to questions and proposals are prompts sent at once, so none of them waits in the queue. Each shows as its line in the chat.",
+                    ),
                 ])]),
             ]),
         ]),

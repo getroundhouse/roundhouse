@@ -6,7 +6,7 @@ use protocol::client::ErrorCode;
 use protocol::model::CommitId;
 use protocol::worker::WorktreeFolder;
 
-use super::super::{Place, command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
+use super::super::{Place, command, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
 use super::support::{cloned, named, new_repo, prepare, run};
 use crate::git::worktrees::tests::while_one_is_made;
 use crate::testing::given;
@@ -140,52 +140,6 @@ async fn status_reports_each_kind_of_change_including_renames_and_odd_names() {
     assert_eq!(find("with space.txt").status, "??");
     assert_eq!(find("renamed").orig_path.as_deref(), Some(".gitignore"));
     assert!(find("renamed").status.starts_with('R'));
-}
-
-#[tokio::test]
-async fn diff_covers_commits_uncommitted_and_untracked_work() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    let prepared = prepare(&dir.path().join("ws"), &repo, "alder", None).await.unwrap();
-    let path = Path::new(&prepared.path);
-    let merge_base = CommitId::from(run(path, &["rev-parse", "HEAD"]));
-    std::fs::write(path.join("committed.txt"), "from a commit\n").unwrap();
-    run(path, &["add", "."]);
-    run(path, &["commit", "-qm", "work"]);
-    std::fs::write(path.join("a.txt"), "uncommitted\n").unwrap();
-    std::fs::write(path.join("untracked.txt"), "brand new\n").unwrap();
-    // The base branch moving on must not show up as changes in this workspace.
-    std::fs::write(repo.join("moved.txt"), "elsewhere\n").unwrap();
-    run(&repo, &["add", "."]);
-    run(&repo, &["commit", "-qm", "main moved"]);
-
-    let diff = diff(&given(), &prepared.path, Some("main")).await.unwrap();
-    assert_eq!(diff.base_commit, merge_base);
-    assert!(diff.patch.contains("+from a commit"), "{}", diff.patch);
-    assert!(diff.patch.contains("+uncommitted"), "{}", diff.patch);
-    assert!(diff.patch.contains("+brand new"), "{}", diff.patch);
-    assert!(!diff.patch.contains("elsewhere"), "{}", diff.patch);
-    assert!(!diff.truncated);
-}
-
-#[tokio::test]
-async fn a_diff_with_no_base_names_head_s_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = new_repo(dir.path());
-    let worktree = repo.to_str().unwrap();
-    std::fs::write(repo.join("a.txt"), "uncommitted\n").unwrap();
-    let head = CommitId::from(run(&repo, &["rev-parse", "HEAD"]));
-    let empty = dir.path().join("empty");
-    std::fs::create_dir_all(&empty).unwrap();
-    run(&empty, &["init", "-q"]);
-
-    let no_base = diff(&given(), worktree, None).await.unwrap();
-    let gone = diff(&given(), worktree, Some("gone")).await.unwrap();
-
-    assert_eq!(no_base.base_commit, head);
-    assert!(no_base.patch.contains("+uncommitted"), "{}", no_base.patch);
-    assert_eq!(gone.base_commit, head, "a base ref git finds no merge base with");
-    assert!(diff(&given(), empty.to_str().unwrap(), None).await.is_err(), "no commit at HEAD, so nothing to diff from");
 }
 
 #[tokio::test]

@@ -1,8 +1,10 @@
 use client_core::SubscriptionItem;
+use protocol::capability::calls::CallOutput;
 use protocol::client::listed::Listed;
-use protocol::event::{ContentBlock, EventBody, ExitReason};
-use protocol::model::{OptionPlace, ProposalOption, ProposalQuestion, Proposed, Recommendation, Seq, SessionStatus};
-use protocol::worker::Propose;
+use protocol::event::{ContentBlock, EventBody};
+use protocol::fixtures::events::typed_result;
+use protocol::model::{Seq, SessionStatus};
+use serde_json::json;
 use test_hub::{TestHub, scripted_capabilities};
 
 #[test]
@@ -66,7 +68,7 @@ fn scripted_agent_holds_turn_on_gate_until_opened() {
 }
 
 #[test]
-fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
+fn a_scripted_agent_s_tool_call_reaches_the_hub() {
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let ws = hub.workspace(&project, "ledger");
@@ -74,38 +76,12 @@ fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
     let client = hub.connect("test").unwrap();
 
     hub.queue_turn(|mut turn| async move {
-        let asked = Propose {
-            key: turn.next_id("ask").into(),
-            call: Some(turn.next_id("call").into()),
-            proposed: Proposed {
-                title: "Holding a train".into(),
-                context: "Wait a minute.".into(),
-                questions: vec![ProposalQuestion {
-                    header: "Holding".into(),
-                    text: "Where?".into(),
-                    details: String::new(),
-                    options: vec![
-                        ProposalOption {
-                            label: "Signal".into(),
-                            description: String::new(),
-                            body: String::new(),
-                            letter: None,
-                        },
-                        ProposalOption {
-                            label: "Train".into(),
-                            description: String::new(),
-                            body: String::new(),
-                            letter: None,
-                        },
-                    ],
-                    recommended: Some(Recommendation { option: OptionPlace(0), why: "Survives.".into() }),
-                }],
-            },
-            images: Vec::new(),
-            attachments: Vec::new(),
-        };
-        let record = turn.ask_hub(asked).await.expect("hub accepts proposal");
-        turn.say(format!("Proposed {}", record.proposal.id));
+        let option = |label| json!({"label": label, "description": "", "body": ""});
+        let asked = json!({"title": "Holding a train", "context": "Wait a minute.", "questions": [
+            {"header": "Holding", "question": "Where?", "options": [option("Signal"), option("Train")]},
+        ]});
+        let made = turn.call_tool("propose", asked).await.expect("the hub takes the proposal");
+        turn.say(format!("Proposed {}", made["proposal"]));
     });
     client.session_prompt(&chat, "propose", None).unwrap();
     waiting::thread::wait("proposal turn completes", || {
@@ -125,28 +101,40 @@ fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
 }
 
 #[test]
-#[should_panic(expected = "NothingAfterExit in session")]
+#[should_panic(expected = "ResultFollowsCall in session")]
 fn a_scripted_turn_no_agent_could_give_fails_its_test_as_its_hub_goes() {
     let hub = TestHub::scripted();
-    let project = hub.project("signals");
-    let ws = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&ws, SessionStatus::Idle, Vec::new());
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
 
-    hub.queue_turn(|mut turn| async move {
-        turn.event(EventBody::AgentExited {
-            reason: ExitReason::Unexpected,
-            code: Some(1),
-            signal: None,
-            stderr_tail: Vec::new(),
-        });
-        turn.say("after it exited");
+    hub.queue_turn(|turn| async move {
+        turn.event(typed_result("never called", CallOutput::Words { text: "said".into() }, false));
     });
     client.session_prompt(&chat, "hello", None).unwrap();
-    waiting::thread::wait("what it said after it exited", || {
-        hub.events_from(&chat, Seq::default()).iter().any(|e| {
-            matches!(&e.body, EventBody::Assistant { blocks, .. }
-                if blocks.iter().any(|b| matches!(b, ContentBlock::Text { text, .. } if text == "after it exited")))
-        })
+    waiting::thread::wait("the turn to end", || {
+        let log = hub.events_from(&chat, Seq::default());
+        log.iter().any(|event| matches!(event.body, EventBody::TurnEnded { .. }))
     });
+}
+
+#[test]
+fn a_chat_seeded_at_work_stays_there_until_it_is_seeded_idle() {
+    let hub = TestHub::new();
+    let project = hub.project("aspen");
+    let workspace = hub.workspace(&project, "elm");
+    let seeded = hub.chat(&workspace, SessionStatus::Running, Vec::new());
+    let edited = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    // The hub has the chat's worker by now, which said it ran nothing.
+    hub.update_session(&edited, |session| session.status = SessionStatus::Running);
+    let client = hub.connect("test").unwrap();
+    for chat in [seeded, edited] {
+        client.session_queue(&chat, "next".into(), "Next").unwrap();
+        let session = hub.session(&chat).unwrap();
+        assert_eq!((session.status, session.queued.len()), (SessionStatus::Running, 1));
+        assert!(hub.events_from(&chat, Seq::default()).is_empty(), "nothing goes in while it works");
+
+        hub.update_session(&chat, |session| session.status = SessionStatus::Idle);
+        waiting::thread::wait("the prompt to go", || hub.session(&chat).unwrap().queued.is_empty());
+    }
 }

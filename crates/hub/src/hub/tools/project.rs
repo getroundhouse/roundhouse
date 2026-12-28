@@ -6,11 +6,12 @@ use protocol::capability::approvals::{Asks, Request};
 use protocol::capability::calls::Call;
 use protocol::client::machines::{ChangeMachine, MachineChange};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ApprovalId, SessionId, WorkspaceId};
+use protocol::model::{ApprovalId, Session, WorkspaceId};
 use protocol::provider::Feature;
 use protocol::worker::{ImageSetup, ProjectRead, RepositoryRead};
 
 use super::super::Hub;
+use crate::scheduling::RunCaller;
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -61,10 +62,11 @@ impl Hub {
 impl Hub {
     pub(super) async fn update_project(
         self: &Arc<Self>,
-        workspace: &WorkspaceId,
-        chat: &SessionId,
+        session: &Session,
+        caller: RunCaller,
         change: UpdateProject,
     ) -> Result<ProjectRead, ApiError> {
+        let workspace = &session.workspace_id;
         let project = self.project_for_agent(workspace).await?;
         let provider = change.provider;
         let setup = project
@@ -99,9 +101,8 @@ impl Hub {
         let call = Call::Mcp { server: "roundhouse".into(), tool: protocol::worker::UPDATE_PROJECT.into(), input };
         let request =
             Request { asks: Asks::Call { call }, suggested: Vec::new(), always: true, why: Some(change.reason) };
-        let session = self.live_session(chat).await?;
         let approval = ApprovalId::for_project_change(&super::super::new_id());
-        session.approve_project(approval, request).await?;
+        self.scheduled_session(&session.id).await?.approve_project(caller, approval, request).await?;
         settings.image = change.script;
         self.change_machine(ChangeMachine {
             project: id,

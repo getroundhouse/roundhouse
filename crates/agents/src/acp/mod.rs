@@ -15,6 +15,6 @@ pub(crate) use session::{
     parse_agent_version, parse_session_response, prompt_blocks,
 };
 pub(crate) use updates::{
-    DiffWire, SessionUpdate, StopReason, ToolCallWire, ToolKindWire, ToolStatusWire, parse_prompt_response,
-    parse_session_update,
+    DiffWire, PromptResponse, SessionUpdate, StopReason, ToolCallWire, ToolKindWire, ToolStatusWire,
+    parse_prompt_response, parse_session_update,
 };

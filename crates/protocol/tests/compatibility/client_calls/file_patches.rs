@@ -1,10 +1,8 @@
 use protocol::client::{ClientRequest, ClientResponse, files};
 use protocol::frame;
 use protocol::model::{FilePatched, FilePath, FileVersion, TextHash};
-use protocol::worker::{self, WorkerRequest, WorkerResponse};
 
 use super::{answered, asked};
-use crate::worker_calls::{answered as worker_answered, asked as worker_asked};
 
 const PATCH: &str = "@@ -1 +1 @@\n-one\n+1\n";
 
@@ -28,16 +26,10 @@ fn a_patch_to_a_file_and_what_became_of_it_keep_their_form() {
         (FilePath::Outside { absolute: "/notes.md".into() }, r#"{"absolute":"/notes.md"}"#),
     ] {
         let made_from = TextHash::of("one\n");
-        let patch = files::WorkspaceFilePatch { id: "w".into(), path: file.clone(), patch: PATCH.into(), made_from };
-        let to_worker =
-            worker::FilePatch { path: "/w".into(), file, patch: PATCH.into(), made_from: TextHash::of("one\n") };
+        let patch = files::WorkspaceFilePatch { id: "w".into(), path: file, patch: PATCH.into(), made_from };
         asked(
             ClientRequest::WorkspaceFilePatch(patch),
             &format!(r#"{{"method":"workspace_file_patch","id":"w","path":{form},{fields}}}"#),
-        );
-        worker_asked(
-            WorkerRequest::FilePatch(to_worker),
-            &format!(r#"{{"method":"file_patch","path":"/w","file":{form},{fields}}}"#),
         );
     }
     let version = Some(FileVersion::of(b"1\n"));
@@ -47,14 +39,7 @@ fn a_patch_to_a_file_and_what_became_of_it_keep_their_form() {
         (FilePatched::AppliedOverChanges, r#""applied_over_changes""#),
         (FilePatched::NotApplied, r#""not_applied""#),
     ] {
-        answered(
-            ClientResponse::FilePatched(patched.clone()),
-            &format!(r#"{{"result":"file_patched","outcome":{outcome}}}"#),
-        );
-        worker_answered(
-            WorkerResponse::FilePatched(patched),
-            &format!(r#"{{"result":"file_patched","outcome":{outcome}}}"#),
-        );
+        answered(ClientResponse::FilePatched(patched), &format!(r#"{{"result":"file_patched","outcome":{outcome}}}"#));
     }
 }
 
@@ -100,7 +85,7 @@ fn what_a_read_says_beside_its_text_is_read_past_by_a_peer_from_before_it() {
 }
 
 #[test]
-fn what_a_newer_worker_says_became_of_a_patch_reads_as_unknown() {
+fn what_a_newer_hub_says_became_of_a_patch_reads_as_unknown() {
     let reply: ClientResponse = frame::decode(br#"{"result":"file_patched","outcome":"merged_by_hand"}"#).unwrap();
 
     assert_eq!(reply, ClientResponse::FilePatched(FilePatched::Unknown));

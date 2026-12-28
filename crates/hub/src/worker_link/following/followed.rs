@@ -1,21 +1,9 @@
-use std::future::Future;
-use std::sync::Arc;
-use std::time::Duration;
+use protocol::client::ApiError;
 
-use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::Request;
-use tokio::time::Instant;
-use tokio::time::error::Elapsed;
-use tracing::warn;
-
-use super::super::WorkerLink;
-
-/// Covers applying it in memory or writing credential files and asking git's version, with room for a busy machine.
-/// The greeting starts it after hello, and later sets include time spent queueing.
-pub(in super::super) const SET_WITHIN: Duration = Duration::from_secs(10);
+use super::super::{WorkerCall, WorkerLink};
 
 pub(in super::super) trait Followed: Send + 'static {
-    type Set: Request<Reply = ()>;
+    type Set: WorkerCall<Reply = ()>;
 
     const CALLED: &'static str;
 
@@ -31,73 +19,39 @@ pub(in super::super) trait Followed: Send + 'static {
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError>;
 }
 
-/// Sends the newest each time, so one that changes twice while the worker applies a set is sent only the second. Each
-/// link follows on its own task, so a slow worker holds up only that link.
-pub(in super::super) struct Following<F> {
-    link: Arc<WorkerLink>,
-    followed: F,
-}
+/// Sends the newest each time, so one that changes twice while the worker applies a set is sent only the second.
+pub(in super::super) struct Following<F>(pub(super) F);
 
 impl<F: Followed> Following<F> {
-    pub(in super::super) fn new(link: Arc<WorkerLink>, followed: F) -> Self {
-        Self { link, followed }
-    }
-
-    pub(in super::super) async fn queue(
+    /// Its place among the link's other settings is kept from when this returns.
+    pub(in super::super) fn send(
         &mut self,
-    ) -> Result<impl Future<Output = Result<(), ApiError>> + use<F>, ApiError> {
-        let set = self.followed.set();
-        self.link.send(set).await
+        link: &WorkerLink,
+    ) -> Result<impl Future<Output = Result<(), ApiError>> + Send + use<F>, ApiError> {
+        link.send(self.0.set())
     }
 
-    /// One that doesn't answer by `deadline`, or whose connection ended first, has failed.
-    pub(in super::super) async fn answered(
-        &mut self,
-        answer: impl Future<Output = Result<(), ApiError>>,
-        deadline: Instant,
-    ) -> Result<(), ApiError> {
-        let answered = tokio::time::timeout_at(deadline, answer).await;
-        self.taken(answered)
-    }
-
-    /// A link whose worker fails a set is ended, so it can't go on with what the hub no longer has, such as pushing as
-    /// a default that's since been disconnected.
-    pub(in super::super) async fn follow(mut self) {
-        loop {
-            tokio::select! {
-                changed = self.followed.changed() => if !changed { return },
-                () = self.link.wait_closed() => return,
-            }
-            // Queueing waits too, while the link's lines aren't being written.
-            let answered = tokio::time::timeout(SET_WITHIN, async { self.queue().await?.await }).await;
-            let Err(e) = self.taken(answered) else { continue };
-            // One that's closing, as when the hub stops it or leaves it to the next hub, has had its last set.
-            let link = &self.link;
-            if link.is_open() {
-                warn!(
-                    name: "worker.set_failed",
-                    link = %link,
-                    what = F::CALLED,
-                    error = e.message,
-                    "Ending a worker's link, which failed what the hub set on it"
-                );
-                link.kill();
-            }
-            return;
-        }
-    }
-
-    fn taken(&mut self, answered: Result<Result<(), ApiError>, Elapsed>) -> Result<(), ApiError> {
-        match answered {
-            Ok(Ok(())) => {
-                self.followed.applied(&self.link);
+    pub(in super::super) fn taken(&mut self, link: &WorkerLink, answer: Result<(), ApiError>) -> Result<(), ApiError> {
+        match answer {
+            Ok(()) => {
+                self.0.applied(link);
                 Ok(())
             }
-            Ok(Err(refused)) => self.followed.refused(&self.link, refused),
-            Err(_) => {
-                let message = format!("the worker didn't answer its {} within {SET_WITHIN:?}", F::CALLED);
-                Err(ApiError::new(ErrorCode::Worker, message))
+            Err(refused) => self.0.refused(link, refused),
+        }
+    }
+
+    /// Returns only once the worker has failed a set.
+    pub(in super::super) async fn follow(mut self, link: &WorkerLink) -> ApiError {
+        while self.0.changed().await {
+            let answer = match self.send(link) {
+                Ok(answer) => answer.await,
+                Err(unsent) => Err(unsent),
+            };
+            if let Err(failed) = self.taken(link, answer) {
+                return ApiError::new(failed.code, format!("it didn't take its {}: {}", F::CALLED, failed.message));
             }
         }
+        std::future::pending().await
     }
 }

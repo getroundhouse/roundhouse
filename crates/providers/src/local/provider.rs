@@ -5,12 +5,13 @@ use async_trait::async_trait;
 use process::{Environment, ProcessRecord, Signal, signal_group};
 use protocol::dialing::WorkerTicket;
 use protocol::model::{InstanceId, ProviderName};
-use protocol::paths::{AGENTS_DIR, WORKER_RECORD_FILE};
+use protocol::paths::{AGENTS_DIR, LAUNCHED_RECORD_FILE, WORKER_RECORD_FILE};
 use tracing::{info, warn};
 
+use super::launching::Dropped;
 use crate::{
-    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerCommand,
-    WorkerLiveness, WorkerReach,
+    Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerLiveness,
+    WorkerReach,
 };
 
 /// Long enough for an agent to stop its own tools.
@@ -27,8 +28,6 @@ pub struct LocalConfig {
     pub worker_logs_dir: PathBuf,
     /// Given over what a worker inherits from the hub.
     pub environment: Environment,
-    /// Only the hub's own tests turn it off, to stand a script in for a worker, which couldn't dial.
-    pub dials: bool,
     /// Read by a worker once a dial has failed, to find a hub that came back on another port. `None` for a worker that
     /// dials another endpoint.
     pub hub_address_file: Option<PathBuf>,
@@ -43,12 +42,13 @@ type Storage = dyn Fn(&InstanceId) -> Result<Option<LocalFolders>, ProviderError
 
 pub struct LocalProvider {
     storage: Option<std::sync::Arc<Storage>>,
+    dropped: Dropped,
     pub(super) config: LocalConfig,
 }
 
 impl LocalProvider {
     pub fn new(config: LocalConfig) -> Self {
-        Self { config, storage: None }
+        Self { config, storage: None, dropped: Dropped::default() }
     }
 
     #[must_use]
@@ -61,8 +61,16 @@ impl LocalProvider {
         self.config.instances_dir.join(instance_id.as_str())
     }
 
-    pub(super) async fn end(&self, instance_id: &InstanceId, grace: Duration) {
+    /// Fails if the launcher of a dropped start could still launch a worker there, having ended what it found.
+    pub(super) async fn end(&self, instance_id: &InstanceId, grace: Duration) -> Result<(), ProviderError> {
+        let gone = self.launchers_gone(instance_id).await;
         end_in(&self.instance_dir(instance_id), grace).await;
+        gone
+    }
+
+    async fn launchers_gone(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        let gone = self.dropped.gone(instance_id, KILLED_GRACE).await;
+        gone.map_err(|e| ProviderError::io("ending what was starting the worker", e))
     }
 }
 
@@ -71,25 +79,47 @@ pub async fn end_worker_in(dir: &Path, now: bool) {
     end_in(dir, if now { Duration::ZERO } else { ORPHAN_GRACE }).await;
 }
 
+/// An idle agent exits once its worker has, and then nothing shows that what it left running is its group's. So agents
+/// are found while the worker still runs, and signalled along with it, since after a wait a PID can be another's. One
+/// the worker records meanwhile is stopped after.
 async fn end_in(dir: &Path, grace: Duration) {
-    if let Some(worker) = running_worker(dir).await {
+    let (agents, _) = recorded(dir).await;
+    let workers = workers_in(dir).await;
+    for worker in &workers {
         info!(name: "worker.left_running", pid = worker.pid, dir = %dir.display(), "Ending a worker still running in its instance");
-        stop_groups(&[worker], grace).await;
+    }
+    if !workers.is_empty() {
+        tokio::join!(stop_groups(&workers, grace), stop_groups(&agents, ORPHAN_GRACE));
     }
     stop_orphans(dir, ORPHAN_GRACE).await;
 }
 
+/// The one that has the instance, and the last one launched there, which may not have claimed it yet or may be about to
+/// find it taken. They're usually the same.
+async fn workers_in(dir: &Path) -> Vec<ProcessRecord> {
+    let launched = running(&dir.join(LAUNCHED_RECORD_FILE)).await;
+    let mut workers: Vec<_> = launched.into_iter().chain(running_worker(dir).await).collect();
+    workers.dedup();
+    workers
+}
+
 async fn running_worker(dir: &Path) -> Option<ProcessRecord> {
-    let worker = ProcessRecord::read(&dir.join(WORKER_RECORD_FILE)).filter(|worker| worker.pid > 1)?;
+    running(&dir.join(WORKER_RECORD_FILE)).await
+}
+
+async fn running(record: &Path) -> Option<ProcessRecord> {
+    let worker = ProcessRecord::read(record).filter(|worker| worker.pid > 1)?;
     still_running(&worker).await.then_some(worker)
 }
 
-/// Signals every group at once, so each gets the whole of `grace`. A group can outlast its leader, so it's gone once
-/// nothing is left of it, and set aside then, since its ID can be another's after.
+/// Signals every group before it first waits, so each gets the whole of `grace`. A group can outlast its leader, so
+/// it's gone once nothing is left of it, and set aside then, since its ID can be another's after.
 async fn stop_groups(leaders: &[ProcessRecord], grace: Duration) {
     let mut left: Vec<&ProcessRecord> = leaders.iter().collect();
     if !grace.is_zero() {
-        for leader in &left {
+        // Looked at again before each, since on Windows ending one takes a moment and can end others, freeing their
+        // PIDs.
+        for leader in left.iter().filter(|leader| leader.group_running()) {
             signal_group(leader.pid, Signal::Terminate);
         }
         if gone_within(&mut left, grace).await {
@@ -137,27 +167,31 @@ async fn still_running(agent: &ProcessRecord) -> bool {
     tokio::task::spawn_blocking(move || agent.is_running()).await.unwrap_or(false)
 }
 
-/// A record still here means the worker was killed without stopping that process. A group whose leader has gone is
-/// left, since only the leader's start time shows the record is still that group's. Every other file here goes too,
-/// such as the one holding an agent's token.
-pub(super) async fn stop_orphans(instance_dir: &Path, grace: Duration) {
+/// What the worker recorded that still runs, and every file beside those records. A group whose leader has gone is left
+/// out, since only the leader's start time shows the record is still that group's.
+async fn recorded(instance_dir: &Path) -> (Vec<ProcessRecord>, Vec<PathBuf>) {
+    let (mut running, mut files) = (Vec::new(), Vec::new());
     let Ok(records) = std::fs::read_dir(instance_dir.join(AGENTS_DIR)) else {
-        return;
+        return (running, files);
     };
-    let (mut orphans, mut files) = (Vec::new(), Vec::new());
     for record in records.flatten() {
         let path = record.path();
-        if let Some(orphan) = ProcessRecord::read(&path).filter(|orphan| orphan.pid > 1)
-            && still_running(&orphan).await
+        if let Some(leader) = ProcessRecord::read(&path).filter(|leader| leader.pid > 1)
+            && still_running(&leader).await
         {
-            warn!(
-                name: "process.orphan_found",
-                pid = orphan.pid,
-                "Stopping what a worker that was killed left running"
-            );
-            orphans.push(orphan);
+            running.push(leader);
         }
         files.push(path);
+    }
+    (running, files)
+}
+
+/// A record still here means the worker was killed without stopping that process. Every other file here goes too, such
+/// as the one holding an agent's token.
+pub(super) async fn stop_orphans(instance_dir: &Path, grace: Duration) {
+    let (orphans, files) = recorded(instance_dir).await;
+    for orphan in &orphans {
+        warn!(name: "process.orphan_found", pid = orphan.pid, "Stopping what a worker that was killed left running");
     }
     stop_groups(&orphans, grace).await;
     for file in files {
@@ -197,7 +231,7 @@ impl Provider for LocalProvider {
     }
 
     fn workers_reach(&self) -> WorkerReach {
-        if self.config.dials { WorkerReach::Loopback } else { WorkerReach::Command }
+        WorkerReach::Loopback
     }
 
     /// Its workers run the hub's own executable, so there's none to put in place. A running worker is left running,
@@ -206,19 +240,16 @@ impl Provider for LocalProvider {
         &self,
         instance_id: &InstanceId,
         _workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError> {
         let dir = self.instance_dir(instance_id);
         create_dir(&dir)?;
-        if running_worker(&dir).await.is_some() {
+        self.launchers_gone(instance_id).await?;
+        if !workers_in(&dir).await.is_empty() {
             return Ok(());
         }
         // For when the hub was killed along with its worker, so `end_worker` never ran.
         stop_orphans(&dir, ORPHAN_GRACE).await;
-        if !self.config.dials {
-            return Ok(());
-        }
-        let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
         let folders = if let Some(storage) = self.storage.clone() {
             let id = instance_id.clone();
             tokio::task::spawn_blocking(move || storage(&id))
@@ -227,17 +258,15 @@ impl Provider for LocalProvider {
         } else {
             None
         };
-        super::starting::start_dialing(&self.config, folders, instance_id, &dir, ticket).await
+        super::starting::start_dialing(&self.config, &self.dropped, folders, instance_id, &dir, ticket).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.end(instance_id, ORPHAN_GRACE).await;
-        Ok(())
+        self.end(instance_id, ORPHAN_GRACE).await
     }
 
     async fn kill_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.end(instance_id, Duration::ZERO).await;
-        Ok(())
+        self.end(instance_id, Duration::ZERO).await
     }
 
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
@@ -269,16 +298,6 @@ impl Provider for LocalProvider {
         Ok(instances.collect())
     }
 
-    async fn workers_running(&self) -> Result<Vec<InstanceId>, ProviderError> {
-        let mut running = Vec::new();
-        for instance in self.list().await? {
-            if running_worker(&self.instance_dir(&instance.instance_id)).await.is_some() {
-                running.push(instance.instance_id);
-            }
-        }
-        Ok(running)
-    }
-
     /// The worker's state, by the claim it holds, as [`claim_liveness`] says. A worker an earlier build left listening
     /// holds it too, since every worker takes it, so an instance that was never claimed is unknown.
     async fn worker_state(&self, instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
@@ -286,32 +305,6 @@ impl Provider for LocalProvider {
         Ok(tokio::task::spawn_blocking(move || super::claimed::claim_liveness(&dir))
             .await
             .unwrap_or(WorkerLiveness::Unknown))
-    }
-
-    /// `worker --attach` reaches a worker an earlier build left listening. Goes at worker protocol 7: every worker of a
-    /// build since dials its hub.
-    async fn connect(&self, instance_id: &InstanceId) -> Result<WorkerCommand, ProviderError> {
-        let dir = self.instance_dir(instance_id);
-        if !dir.is_dir() {
-            return Err(ProviderError::NotFound(instance_id.clone()));
-        }
-        let text = |path: &Path| path.to_string_lossy().into_owned();
-        let transport = if self.config.dials { "--attach" } else { "--stdio" };
-        Ok(WorkerCommand {
-            program: text(&self.config.worker_exe),
-            args: vec![
-                "worker".into(),
-                transport.into(),
-                "--workspaces-root".into(),
-                text(&self.config.workspaces_root),
-                "--state-dir".into(),
-                text(&dir),
-                "--clones-dir".into(),
-                text(&self.config.clones_dir),
-            ],
-            // The hub gives every command it runs the machine's environment.
-            env: Vec::new(),
-        })
     }
 
     async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {

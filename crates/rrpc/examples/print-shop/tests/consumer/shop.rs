@@ -57,17 +57,7 @@ impl Catalog for Shop {
             return ready(Ok(feed));
         }
         let changes = records.changes.get_or_insert_with(|| broadcast::channel(4).0).subscribe();
-        let receiver = Arc::new(tokio::sync::Mutex::new(changes));
-        ready(Ok(feed.follow(move || {
-            let receiver = receiver.clone();
-            async move {
-                let change = receiver.lock().await.recv().await.map_err(|error| match error {
-                    broadcast::error::RecvError::Lagged(_) => Error::Lagged,
-                    broadcast::error::RecvError::Closed => Error::Disconnected,
-                })?;
-                Ok(Change::Value { value: change.value, through: change.revision })
-            }
-        })))
+        ready(Ok(feed.follow(Titles(changes))))
     }
 }
 
@@ -87,5 +77,17 @@ impl Shop {
         let (tx, rx) = oneshot::channel();
         self.0.lock().pause = Some(tx);
         rx
+    }
+}
+
+struct Titles(broadcast::Receiver<AtRevision<Title>>);
+
+impl rrpc::FeedSource<Title> for Titles {
+    async fn next(&mut self) -> Result<Change<Title>> {
+        let change = self.0.recv().await.map_err(|error| match error {
+            broadcast::error::RecvError::Lagged(_) => Error::Lagged,
+            broadcast::error::RecvError::Closed => Error::Disconnected,
+        })?;
+        Ok(Change::Value { value: change.value, through: change.revision })
     }
 }

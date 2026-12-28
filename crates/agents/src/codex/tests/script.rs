@@ -40,13 +40,8 @@ pub(super) fn terminal(thread: &str, turn: &str, call: &str, process: &str) -> V
     start
 }
 
-/// Where `actions` don't take the prompt, it's taken just after the root turn starts, so no test sees it dropped.
 pub(super) async fn play(mut actions: Vec<Value>) -> Vec<AgentOutput> {
     assert_eq!(actions.first(), Some(&turn("thread", "root-turn", "inProgress")), "the root turn starts first");
-    let taken = item("thread", "root-turn", json!({"type":"userMessage"}), true);
-    if !actions.contains(&taken) {
-        actions.insert(1, taken);
-    }
     actions.insert(0, json!({"result":{"turn":{"id":"root-turn"}}}));
     actions.push(json!({"method":"test/finished","params":{}}));
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":actions}]));

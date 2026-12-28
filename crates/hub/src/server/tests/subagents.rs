@@ -5,13 +5,12 @@ use protocol::event::{ContentBlock, EventBody, TurnOutcome};
 use protocol::fixtures::events::{text, within};
 use protocol::fixtures::turn_ended;
 use protocol::model::{Place, RunId, Seq, SubagentId};
-use protocol::tail::{DeltaChange, StreamDelta};
+use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use rrpc::{Update, Watch};
 use tokio::time::timeout;
 
-use super::WAIT;
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
-use crate::session::{Item, LiveSession};
+use super::{WAIT, logs, the_chat, writes};
+use crate::hub::tests::hub_in;
 
 async fn follow(api: &TranscriptsClient, child: Option<&str>) -> Watch<Snapshot, Delta> {
     let document = Document { chat: "s".into(), child: child.map(Into::into) };
@@ -29,31 +28,16 @@ fn started(in_background: bool) -> EventBody {
     }
 }
 
-async fn record(session: &LiveSession, run: RunId, body: EventBody) {
-    session
-        .send_item(Item::Event {
-            run,
-            body: Box::new(body),
-            raw: None,
-            attachments: Vec::new(),
-            seq: None,
-            timing: None,
-        })
-        .await;
-    flushed(session).await;
-}
-
 #[tokio::test]
 async fn opening_a_child_by_its_call_follows_the_same_work_before_and_after_the_agent_names_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let run = RunId::new(1);
-    let session = carried_on(&hub, &stand_in_worker(&hub), run);
+    let chat = the_chat(&hub).await;
     let phone = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let mut early = follow(&phone, Some("toolu_1")).await;
 
-    record(&session, run, started(true)).await;
-    record(&session, run, within("task_1", text("child", "Found it."))).await;
+    logs(&chat, started(true)).await;
+    logs(&chat, within("task_1", text("child", "Found it."))).await;
     let mut late = follow(&phone, Some("toolu_1")).await;
 
     for child in [&mut early, &mut late] {
@@ -76,22 +60,19 @@ async fn opening_a_child_by_its_call_follows_the_same_work_before_and_after_the_
     }
 }
 
-async fn writes(session: &LiveSession, run: RunId, from: Option<&str>, text: &str) {
-    let change = DeltaChange::Thinking { index: 0, text: text.into() };
-    let delta = StreamDelta { run: Some(run), message_id: text.into(), subagent: from.map(Into::into), change };
-    session.send_item(Item::Delta { run, delta }).await;
-}
-
 #[tokio::test]
 async fn the_child_shows_only_its_own_writing_and_clears_it_when_the_parent_turn_ends() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let run = RunId::new(1);
-    let session = carried_on(&hub, &stand_in_worker(&hub), run);
-    record(&session, run, started(false)).await;
-    writes(&session, run, Some("task_1"), "There's").await;
-    writes(&session, run, None, "Waiting").await;
-    flushed(&session).await;
+    let chat = the_chat(&hub).await;
+    logs(&chat, started(false)).await;
+    let run = Some(RunId::new(1));
+    let mut tail = Tail::default();
+    for (from, text) in [(Some("task_1"), "There's"), (None, "Waiting")] {
+        let change = DeltaChange::Thinking { index: 0, text: text.into() };
+        tail.apply(&StreamDelta { run, message_id: text.into(), subagent: from.map(Into::into), change });
+    }
+    writes(&chat, tail);
 
     let phone = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let parent = follow(&phone, None).await;
@@ -102,7 +83,7 @@ async fn the_child_shows_only_its_own_writing_and_clears_it_when_the_parent_turn
         assert_eq!(message.subagent.as_ref().map(SubagentId::as_str), who);
     }
 
-    record(&session, run, turn_ended(TurnOutcome::Cancelled)).await;
+    logs(&chat, turn_ended(TurnOutcome::Cancelled)).await;
 
     timeout(WAIT, async {
         loop {

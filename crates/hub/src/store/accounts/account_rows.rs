@@ -85,15 +85,14 @@ impl Store {
     /// hub's login goes on naming its account whatever an agent under another login says, as `on_the_hubs` says.
     ///
     /// A session on none is put on the ambient login once the worker says whose it is. One whose login nobody can say
-    /// stays on none, so a launch once a login is added puts it on the default. On disk before this returns, since a
-    /// power cut that took it back would leave the session on none.
+    /// stays on none, so a launch once a login is added puts it on the default.
     pub(crate) fn reported_login(
         &self,
         session: &SessionId,
         under: &AgentAccount,
         at: i64,
     ) -> Result<Launched, StoreError> {
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let ambient_reported = super::super::machine_info::remember_login(tx, session, under, at)?;
             let mut launched = launched_under(tx, session, under)?;
             launched.ambient_reported = ambient_reported;
@@ -103,7 +102,7 @@ impl Store {
 
     #[cfg(test)]
     pub fn launched_under(&self, session: &SessionId, under: &AgentAccount) -> Result<Launched, StoreError> {
-        self.lasting(|tx| launched_under(tx, session, under))
+        self.transaction(|tx| Ok(launched_under(tx, session, under)?))
     }
 
     pub fn account(&self, id: &AccountId) -> Result<Option<Account>, StoreError> {
@@ -136,7 +135,6 @@ fn launched_under(tx: &Connection, session: &SessionId, under: &AgentAccount) ->
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Named {
-    pub(crate) before: Option<AccountId>,
     /// The session's record names another account than it did, or none.
     pub(crate) session: bool,
     /// The record of the account it names now, when naming it brought when the account was last used up to the
@@ -157,7 +155,7 @@ pub(in super::super) fn name_account(
         params![account.map(AccountId::as_str), session.as_str()],
     )? > 0;
     let account = if changed && before.is_none() && account.is_some() { used_by_session(conn, session)? } else { None };
-    Ok(Named { before, session: changed, account })
+    Ok(Named { session: changed, account })
 }
 
 fn named(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<AccountId>> {

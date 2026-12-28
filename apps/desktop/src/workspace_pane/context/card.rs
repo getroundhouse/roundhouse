@@ -44,7 +44,7 @@ pub(super) fn context_card(
 /// A chat whose agent compacts when asked.
 pub(super) struct Compacts {
     pub(super) pane: WeakEntity<WorkspacePane>,
-    /// `None` with no hub to ask.
+    /// `None` with no hub to ask, and until it has said.
     pub(super) asking: Option<AskingToCompact>,
 }
 

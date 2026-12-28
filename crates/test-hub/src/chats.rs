@@ -1,14 +1,19 @@
-use hub::store::StoredSession;
+use hub::WorkerLinkV7;
+use hub::scheduling::SessionHandle;
+use hub::store::{StoredSession, execution_of};
 use protocol::capability::output::TodoList;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::observed;
 use protocol::model::{
-    CacheTtl, ContextUsage, ConversationCache, Ending, Level, MessageId, ModelName, Observation, ObservationKey,
-    Observed, Place, PromptCache, Proposal, ProposalId, Seq, Session, SessionId, SessionStatus, SettledBy, SubagentId,
+    CacheTtl, ContextUsage, ConversationCache, Ending, MessageId, ModelName, Observation, ObservationKey, Observed,
+    Place, PromptCache, Proposal, ProposalId, RunId, Seq, Session, SessionId, SessionStatus, SettledBy, SubagentId,
     Title, WorkspaceId,
 };
-use protocol::prompt::Prompt;
+use protocol::prompt::{ModelSelection, Prompt};
 use protocol::tail::Tail;
+use protocol::worker::sessions::{AgentRun, Execution, WorkerEvent};
+use test_worker::{ScriptedSessions, scripted_capabilities};
+use tokio::sync::watch;
 
 use crate::builder::{EVENT_GAP_MS, MINUTE_MS, NOW_MS};
 use crate::harness::TestHub;
@@ -36,8 +41,14 @@ impl TestHub {
             agent_opened: Some(!events.is_empty()),
             ..protocol::fixtures::session(id.as_str())
         };
+        // As the events leave them, since the worker says so before the hub reads any.
+        let tasks = events.iter().rev().find_map(|body| {
+            let EventBody::AgentTasks { tasks, .. } = body else { return None };
+            Some(tasks.clone())
+        });
+        session.background_tasks = tasks.unwrap_or_default();
         session.composer = Some(Box::new(protocol::prompt::ComposerSelection {
-            selection: protocol::prompt::ModelSelection::execution(&session),
+            selection: ModelSelection::execution(&session),
             origin: protocol::prompt::SelectionOrigin::Unknown,
         }));
         let ws_before = self.hub.store().get_workspace(workspace).ok().and_then(|w| w.user_active_at_ms);
@@ -48,7 +59,14 @@ impl TestHub {
             .map(|(idx, body)| (created_at_ms + EVENT_GAP_MS * i64::try_from(idx + 1).unwrap(), body))
             .collect();
         let ws_active = ws_before.max(Some(created_at_ms));
+        let says = execution_of(&stored.session);
+        if let Some(runs) = &says {
+            self.worker_speaks_for(&stored.session, runs);
+        }
         let seeded = runtime::block_on(self.hub.seed_chat(&stored, &pairs, ws_active)).unwrap();
+        if says.is_some() {
+            self.once_the_hub_has_heard(&stored.session);
+        }
         // An attachment is kept only with a chat that's there, so its bytes follow the chat being told of.
         self.sync_event_attachments(&id, &seeded);
         id
@@ -72,33 +90,30 @@ impl TestHub {
         self.hub.store().get_proposal(id).ok()
     }
 
-    /// Writes `id`'s record as `edit` leaves it, syncing the worker and the live session when needed, and starts each
-    /// wait it adds.
+    /// Writes `id`'s record as `edit` leaves it, has its worker say the same, and starts each wait it adds.
     pub fn update_session(&self, id: &SessionId, edit: impl FnOnce(&mut Session)) -> Session {
         let before = self.hub.store().get_session(id).unwrap().session;
         let mut session = before.clone();
         edit(&mut session);
         // Fixture edits that describe an agent also supply its initial picker choice.
-        if session.composer == before.composer
-            && before.composer_selection() == protocol::prompt::ModelSelection::execution(&before)
-        {
-            let selection = protocol::prompt::ModelSelection::execution(&session);
+        if session.composer == before.composer && before.composer_selection() == ModelSelection::execution(&before) {
+            let selection = ModelSelection::execution(&session);
             if let Some(composer) = &mut session.composer {
                 composer.selection = selection;
             }
         }
-        let after_run = session.agent_capabilities.as_ref().map(|c| c.run);
         self.sync_session_attachments(&session);
-        if let Some(run) = after_run {
-            self.worker(&session.workspace_id).set_agent(id.clone(), run);
+        let (said, says) = (execution_of(&before), execution_of(&session));
+        let changed = (says != said).then(|| says.unwrap_or_else(Execution::without_an_agent));
+        if let Some(runs) = &changed {
+            self.worker_speaks_for(&session, runs);
         }
-        let session_followed = self.following().any(|level| matches!(level, Level::Session { id: s } if s == id));
-        let needs_live = after_run != before.agent_capabilities.as_ref().map(|c| c.run)
-            || (!session_followed
-                && (session.status != before.status
-                    || session.background_tasks != before.background_tasks
-                    || session.status != SessionStatus::Idle));
-        let updated = runtime::block_on(self.hub.seed_session_update(&session, needs_live)).unwrap();
+        let updated = runtime::block_on(self.hub.seed_session_update(&session)).unwrap();
+        if let Some(runs) = &changed {
+            // Hearing it before the seed, a chat that's connected would log what changed.
+            self.worker_says(&session, runs);
+            self.once_the_hub_has_heard(&session);
+        }
         let waits_added: Vec<_> =
             session.follows.iter().filter(|wait| !before.follows.iter().any(|w| w.id == wait.id)).collect();
         if waits_added.is_empty() {
@@ -110,11 +125,63 @@ impl TestHub {
         self.session(id).unwrap()
     }
 
-    /// Seeds an in-progress streaming [`Tail`] on `id` (making `id` live on the hub).
+    /// Has the chat's worker speak for it before the hub is seeded, since the chat would take anything else the worker
+    /// said for the truth. It agrees to whatever it's asked, and never answers a prompt.
+    fn worker_speaks_for(&self, session: &Session, runs: &Execution) {
+        // One that starts later would have lost this, and mean the chat's agent has gone.
+        let worker = self.connected_worker(&session.workspace_id);
+        if worker.sessions().speaks_for(&session.id) {
+            return;
+        }
+        worker.sessions().agree_to_all();
+        self.worker_says(session, runs);
+        runtime::block_on(async {
+            // The worker would wait as it stops for whatever the chat left unread there.
+            waiting::task::for_signal("the hub to hear the agents", worker.agents_recorded()).await;
+            self.hub.let_go_to_seed(&session.id).await.unwrap();
+        });
+    }
+
+    fn worker_says(&self, session: &Session, runs: &Execution) {
+        let runs = Box::new(runs.clone());
+        self.worker(&session.workspace_id).sessions().publish(&session.id, WorkerEvent::ExecutionChanged(runs));
+    }
+
+    fn once_the_hub_has_heard(&self, session: &Session) {
+        let worker = self.worker(&session.workspace_id);
+        runtime::block_on(async {
+            waiting::task::for_signal("a chat to connect", self.hub.connect_seeded_chat(&session.id)).await.unwrap();
+            waiting::task::for_signal("the hub to hear what a chat runs", worker.sessions().recorded()).await;
+        });
+    }
+
+    /// Has the hub hear over `link` that the chat's agent is on `run`, for a worker the test runs itself, which has
+    /// none.
+    pub async fn runs_over(&self, link: &WorkerLinkV7, id: &SessionId, run: RunId) -> SessionHandle {
+        let (sessions, chat) = (ScriptedSessions::default(), self.session(id).unwrap());
+        let run = AgentRun {
+            id: run,
+            selection: ModelSelection::execution(&chat),
+            capabilities: Some(scripted_capabilities()),
+            mode: chat.mode,
+            interaction: chat.interaction.mode(),
+            pid: None,
+        };
+        let idle = Execution { run: Some(run), ..Execution::without_an_agent() };
+        sessions.publish(id, WorkerEvent::ExecutionChanged(Box::new(idle)));
+        let connection = sessions.connect();
+        let chat = self.hub.speak_for_chat(id, link, connection.client()).await.unwrap();
+        waiting::task::for_signal("the hub to hear what a chat runs", sessions.recorded()).await;
+        waiting::task::for_signal("a chat to catch up", chat.view().wait_for(|view| !view.stale)).await.unwrap();
+        self.keep_alive((sessions, connection));
+        chat
+    }
+
+    /// Has the chat's agent be partway through writing `tail`.
     pub fn set_tail(&self, id: &SessionId, tail: Tail) {
-        let session = self.hub.store().get_session(id).unwrap().session;
-        let run = session.agent_capabilities.as_ref().map(|c| c.run);
-        runtime::block_on(self.hub.seed_session_live(id, run, Some(tail))).unwrap();
+        let (reading, closed) = watch::channel(false);
+        runtime::block_on(self.hub.seed_tail(id, tail, closed)).unwrap();
+        self.keep_alive(reading);
     }
 
     pub fn working_for(&self, id: &SessionId, so_far_ms: i64) {

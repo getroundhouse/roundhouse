@@ -139,13 +139,11 @@ impl Store {
         Ok(LoginRow { id_from, file: held.map(|(file, _)| file) })
     }
 
-    /// Makes the account's record if it has none, and returns the file of the login it replaced, for the hub to let go
-    /// of. On disk before this returns, so a login the hub has said it holds isn't lost to a power cut, and the hub
-    /// lets go of the replaced login's file only after.
+    /// Creates the account if needed. Release the previous file only after the new login commits.
     pub(crate) fn connect_login(&self, connecting: &Connecting<'_>) -> Result<Connected, StoreError> {
         let Connecting { account: id, agent, name, file, connected_at_ms, ends_at_ms, registration } = *connecting;
         let registration = registration.map(serde_json::to_string).transpose()?;
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             let replaced: Option<String> = tx
                 .query_row("SELECT login_file FROM accounts WHERE id = ?", [id.as_str()], OneValue::read)
                 .optional()?

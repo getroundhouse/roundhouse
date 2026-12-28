@@ -15,8 +15,8 @@ async fn a_chat_names_its_account_as_soon_as_its_agent_launches_and_one_login_in
     let ada = logged_in_as("ada@example.com", "Max");
     let (first_workspace, first) = a_chat(&hub).await;
     let (second_workspace, second) = a_chat(&hub).await;
-    on_a_machine(&hub, &first_workspace.id, &asked, ada.clone());
-    on_a_machine(&hub, &second_workspace.id, &asked, ada.clone());
+    on_a_machine(&asked, &first_workspace.id, ada.clone());
+    on_a_machine(&asked, &second_workspace.id, ada.clone());
 
     let mut accounts = Vec::new();
     for chat in [&first, &second] {
@@ -40,7 +40,7 @@ async fn a_chat_whose_agent_relaunches_under_another_login_names_that_account_an
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
     let ada = logged_in_as("ada@example.com", "Max");
-    let machine = on_a_machine(&hub, &workspace.id, &asked, ada.clone());
+    let machine = on_a_machine(&asked, &workspace.id, ada.clone());
     a_turn_hearing(&hub, &asked, &chat.id, vec![the_week()]).await;
     named(&hub, &chat.id, |account| without_when(&account.limits) == [the_week()]).await;
     let exited =
@@ -67,7 +67,7 @@ async fn a_launchs_account_is_asked_again_when_the_worker_couldnt_say_and_what_i
     let ada = logged_in_as("ada@example.com", "Max");
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = calls.clone();
-    logged_in(&hub, &workspace.id, &asked, move |_| match counted.fetch_add(1, Ordering::SeqCst) {
+    logged_in(&asked, &workspace.id, move |_| match counted.fetch_add(1, Ordering::SeqCst) {
         0 | 1 => Err(ApiError::new(ErrorCode::Worker, "the CLI didn't say who's logged in")),
         _ => Ok(logged_in_as("ada@example.com", "Max")),
     });
@@ -87,7 +87,7 @@ async fn limits_an_older_worker_says_in_the_log_are_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    on_a_machine(&hub, &workspace.id, &asked, logged_in_as("ada@example.com", "Max"));
+    on_a_machine(&asked, &workspace.id, logged_in_as("ada@example.com", "Max"));
     a_turn_hearing(&hub, &asked, &chat.id, Vec::new()).await;
 
     let week = serde_json::from_value(serde_json::json!({"window": "seven_days", "used_percent": 4})).unwrap();

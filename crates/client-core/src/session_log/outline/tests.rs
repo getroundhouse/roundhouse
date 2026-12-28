@@ -127,6 +127,11 @@ fn each_fresh_outline_replaces_old_lines_and_settlements_before_live_changes() {
     let drop = SettledAt { seq: Seq::new(6), place: Place::new(4), how: Some(Settlement::Dropped) };
     let earlier = line(first).placed(Place::new(2)).settled_at(drop);
     log.replace_outline(vec![earlier.clone()], Vec::new());
+    let uncertain =
+        SettledAt { seq: Seq::new(7), place: Place::new(5), how: Some(Settlement::Unconfirmed { withdrawn: false }) };
+    log.metadata(vec![OutlineChange::Settled { prompt: first, at: uncertain }]);
+    assert_eq!(log.outline_row(first), Some(1), "an unconfirmed prompt stays where it was sent");
+
     let taken = SettledAt { seq: Seq::new(8), place: Place::new(6), how: Some(Settlement::Taken) };
     log.metadata(vec![
         OutlineChange::Settled { prompt: first, at: taken },

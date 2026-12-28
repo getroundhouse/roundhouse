@@ -197,6 +197,10 @@ Set plan mode on `turn/start` with:
 
 The collaboration mode carries its own model and effort. The schema says they take precedence over the turn's separate fields, so set them explicitly too. `null` developer instructions selects the mode's built-in instructions.
 
+**A `turn/start`'s settings outlast its turn.** Read in 0.180.0 and not tried. Its [schema](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server-protocol/src/protocol/v2/turn.rs#L274) applies the model, effort and service tier to "this turn and subsequent turns". Codex [checks them before applying any](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/turn_input.rs#L117), so a refused start changes nothing. If the thread is already in a turn, `turn/start` steers it, and [that turn keeps its settings](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/turn_input.rs#L269) while later ones get the new ones. The reply doesn't say which happened.
+
+**Codex records a turn's prompt before it asks the model anything.** Read in 0.180.0 and not tried. It [records the prompt](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/turn.rs#L463), which sends it back as a `userMessage` item with its `clientId`, before the turn's [first request for an answer](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/turn.rs#L718). So a turn that answers or is rerouted before that item or the reply to `turn/start` isn't the prompt's. Only a compaction as the turn begins comes earlier. The adapter shows and counts a turn with the settings it last knew Codex had until one of the two comes.
+
 Both the scripted model's `<proposed_plan>…</proposed_plan>` answer and Luna's real plan produced a typed `plan` item: `item/started`, `item/plan/delta` fragments, then `item/completed` with the plan's text and without the tags. The turn completed successfully. There was no approval server request, and no plan or README file was made in the scratch repository.
 
 To implement the real plan, the client sent a new `turn/start` with `collaborationMode.mode: default`, the same Luna model and low effort, and a prompt approving the plan. Luna then created the requested README. Codex reported two completed turns, one for planning and one for implementation. Codex has no pending approval request to answer after the plan turn.
@@ -545,7 +549,7 @@ The command also ran twice **within one turn**. With a 500 ms interval, the serv
 
 Codex [defaults to five minutes](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/config.schema.json#L3416-L3422). It [runs the command on the next lookup](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/login/src/auth/external_bearer.rs#L35-L67) once its answer is that old. An idle chat makes no periodic calls. In another trial the command returned the same token on a routine check. A 401 made Codex call it again immediately and retry with the replacement.
 
-Codex gives the command no reason for the lookup. The [worker](../../crates/agents/src/codex/credential.rs) treats a repeat within the cache interval as a refusal. A 401 that arrives after that interval can look like a routine check.
+Codex gives the command no reason for the lookup. The [Codex adapter](../../crates/agents/src/codex/credential/listener.rs) treats a repeat within the cache interval as a refusal. A 401 that arrives after that interval can look like a routine check.
 
 In `hub.log`, match a `session.request_failed` event to the latest `login.plan_launch` or `login.plan_replacement` for the same `session_id` and `run`. Compare the failure's `recorded_at_ms` with that token's `expires_at_ms`. Both are Unix milliseconds. The hub records the failure after the request, possibly much later if the worker lost its connection.
 

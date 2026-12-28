@@ -1,26 +1,24 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use github::Github;
 use protocol::Build;
-use protocol::client::{ApiError, HubStart};
+use protocol::client::HubStart;
 use protocol::dialing::WorkerTicket;
 use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
 use providers::{Capabilities, Instance, ProviderError, Size, WorkerBuilds};
 use tokio::sync::Notify;
-use tokio::task::JoinHandle;
 
 use super::*;
-use crate::hub::HubDirs;
 use crate::hub::tests::NO_GITHUB;
+use crate::hub::{HubDirs, LeftAtWork};
 use crate::incoming::Endpoints;
 use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Store};
 use crate::timers::Timers;
-use crate::worker_link::WorkerLink;
 
 /// Says it made or destroyed what it's asked to, unless told to refuse. One that holds its first start says so on
 /// `started`, and waits for `go_on` before refusing it.
@@ -44,8 +42,8 @@ impl Provider for Fake {
         "fake"
     }
 
-    fn starts_or_stops_within(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(1)
+    fn starts_or_stops_within(&self) -> Duration {
+        Duration::from_secs(1)
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -60,7 +58,7 @@ impl Provider for Fake {
         if self.refuses_to_create { Err(refused("creating")) } else { Ok(()) }
     }
 
-    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: Option<&WorkerTicket>) -> Result<(), ProviderError> {
+    async fn start(&self, _: &InstanceId, _: &WorkerBuilds, _: &WorkerTicket) -> Result<(), ProviderError> {
         if !self.holds_start.swap(false, Ordering::Relaxed) {
             return Ok(());
         }
@@ -187,7 +185,7 @@ async fn an_instance_is_marked_made_once_its_made_and_to_be_destroyed_before_it_
         let hub = hub.clone();
         async move { hub.workspace_create("r".into(), Some("birch".into()), None, None).await }
     });
-    fake.started.notified().await;
+    waiting::task::for_signal("the provider to start the worker", fake.started.notified()).await;
     let as_its_worker_starts = birch(stages(&hub).await);
     fake.go_on.notify_one();
     let made = making.await.unwrap();
@@ -197,58 +195,12 @@ async fn an_instance_is_marked_made_once_its_made_and_to_be_destroyed_before_it_
     assert_eq!(birch(stages(&hub).await), Some(InstanceStage::Destroying), "its provider couldn't destroy it");
 }
 
-/// Its gate says nothing but its own worker can be on its instance, as once one has started.
-async fn starting_birch(hub: &Arc<Hub>) -> (WorkspaceId, JoinHandle<Result<Arc<WorkerLink>, ApiError>>) {
-    let mut birch: Workspace = hub.workspace(&"w".into()).await.unwrap();
-    (birch.id, birch.name, birch.instance_id, birch.provider) =
-        ("birch".into(), "birch".into(), "birch-vm".into(), "fake".into());
-    birch.created_at_ms += 1;
-    hub.blocking(move |store| {
-        store.insert_workspace(&birch, &crate::store::WorkspacePlacement::local_checkout("/repo"), None)
-    })
-    .await
-    .unwrap();
-    let id = WorkspaceId::from("birch");
-    *hub.worker_gate(&id).lock().await = true;
-    let starting = tokio::spawn({
-        let (hub, id) = (hub.clone(), id.clone());
-        async move { hub.ensure_worker(&id).await }
-    });
-    (id, starting)
-}
-
-#[tokio::test]
-async fn a_start_dropped_partway_leaves_the_next_to_clear_the_instance() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, fake) = hub_with(dir.path(), Fake { holds_start: AtomicBool::new(true), ..Fake::default() });
-    let (id, starting) = starting_birch(&hub).await;
-
-    fake.started.notified().await;
-    starting.abort();
-    let _ = starting.await;
-
-    assert!(!*hub.worker_gate(&id).lock().await, "its worker may be on the instance");
-}
-
-#[tokio::test]
-async fn a_start_that_fails_leaves_the_next_to_clear_the_instance() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, fake) = hub_with(dir.path(), Fake { holds_start: AtomicBool::new(true), ..Fake::default() });
-    let (id, starting) = starting_birch(&hub).await;
-
-    fake.started.notified().await;
-    fake.go_on.notify_one();
-    let started = starting.await.unwrap();
-
-    assert!(started.is_err(), "its provider refused to start it");
-    assert!(!*hub.worker_gate(&id).lock().await, "what it started may be on the instance");
-}
-
 /// An instance whose worker the hub has ended since isn't carried on with either.
 #[tokio::test]
 async fn a_starting_hub_carries_on_only_where_a_worker_dialed_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_with(dir.path(), Fake::default());
+    let (mut hub, _) = hub_with(dir.path(), Fake::default());
+    Arc::get_mut(&mut hub).unwrap().timers.before_serving = Duration::ZERO;
     let mut workspace: Workspace = hub.workspace(&"w".into()).await.unwrap();
     for (id, instance_id) in [("birch", "birch-vm"), ("cedar", "cedar-vm"), ("dogwood", "dogwood-vm")] {
         (workspace.id, workspace.name, workspace.instance_id, workspace.provider) =
@@ -266,8 +218,7 @@ async fn a_starting_hub_carries_on_only_where_a_worker_dialed_it() {
     }
     hub.store.forget_dialing_worker(&"dogwood-vm".into()).unwrap();
 
-    let workspaces = hub.blocking(|store| store.list_workspaces(false)).await.unwrap();
-    let running = hub.with_workers_running(&workspaces).await;
+    hub.carry_on(LeftAtWork::read(&hub.store).unwrap()).await;
 
-    assert_eq!(running, [WorkspaceId::from("birch")]);
+    assert_eq!(hub.disconnected.ids(), [WorkspaceId::from("birch")]);
 }

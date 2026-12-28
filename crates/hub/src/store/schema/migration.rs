@@ -20,13 +20,9 @@ pub(super) enum Migration {
 pub(crate) fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
-    // With WAL this can lose the last few commits in a power cut, but not corrupt the database.
-    // The agent's own session file holds the conversation regardless.
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
-    // A checkpoint copies the log into the database and starts the log again, and on a Mac only a full sync keeps
-    // those writes in order on the drive. Without one, a power cut can take back a commit that had reached the disk,
-    // such as one `Store::lasting` made, or corrupt the database. Every connection, since whichever closes last
-    // checkpoints. It costs one full sync for each checkpoint, not each commit.
+    conn.pragma_update(None, "synchronous", "FULL")?;
+    // Whichever connection closes last can checkpoint. On a Mac, flush the drive cache before SQLite reuses
+    // the log so the copied pages reach disk first.
     conn.pragma_update(None, "checkpoint_fullfsync", true)?;
     configure(conn)
 }

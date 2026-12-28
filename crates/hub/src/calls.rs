@@ -82,12 +82,6 @@ impl<O> Calls<O> {
         Ok(replied)
     }
 
-    pub(crate) async fn write(&self, line: &impl Serialize) -> Result<(), NotSent> {
-        let line = frame::encode(line)?;
-        let lines = self.lines.lock().clone().ok_or(NotSent::Closed)?;
-        lines.send(line).await.map_err(|_| NotSent::Closed)
-    }
-
     pub(crate) fn reply(&self, id: u64, outcome: O) {
         let reply = self.waiting.lock().as_mut().and_then(|waiting| waiting.remove(&id));
         if let Some(reply) = reply {
@@ -106,7 +100,8 @@ impl<O> Calls<O> {
         drop(self.waiting.lock().take());
     }
 
-    pub(crate) fn waiting(&self) -> usize {
+    #[cfg(test)]
+    fn waiting(&self) -> usize {
         self.waiting.lock().as_ref().map_or(0, HashMap::len)
     }
 
@@ -213,23 +208,6 @@ mod tests {
         assert!(waiting.await.is_err());
         assert!(matches!(calls.send(|id| json!({"id": id})).await, Err(NotSent::Closed)));
         assert!(!calls.is_open());
-    }
-
-    #[tokio::test]
-    async fn a_line_that_isnt_a_call_goes_after_whats_queued_and_none_goes_once_its_closed() {
-        let (ours, theirs) = tokio::io::duplex(1024);
-        let calls = Calls::<()>::new(Box::new(ours));
-        let _waiting = calls.send(|id| json!({"id": id})).await.unwrap();
-
-        calls.write(&json!({"answer": 9})).await.unwrap();
-        calls.close();
-
-        let mut sent = FrameReader::new(theirs);
-        let call: Value = frame::decode(sent.next().await.unwrap().unwrap()).unwrap();
-        let answer: Value = frame::decode(sent.next().await.unwrap().unwrap()).unwrap();
-        assert!(call["id"].is_u64(), "{call}");
-        assert_eq!(answer, json!({"answer": 9}));
-        assert!(matches!(calls.write(&json!({"answer": 10})).await, Err(NotSent::Closed)));
     }
 
     #[tokio::test]

@@ -1,5 +1,7 @@
 use std::os::unix::process::ExitStatusExt;
 
+use protocol::dialing::WorkerTicket;
+
 use super::*;
 use crate::WorkerBuilds;
 
@@ -11,7 +13,7 @@ fn orphan(dir: &Path) -> std::process::Child {
     std::process::Command::new("sleep").arg("100").process_group(0).current_dir(dir).spawn().unwrap()
 }
 
-fn record_agent(dir: &Path, name: &str, pid: u32, started: &str) -> PathBuf {
+pub(super) fn record_agent(dir: &Path, name: &str, pid: u32, started: &str) -> PathBuf {
     std::fs::create_dir_all(dir.join("agents")).unwrap();
     let path = dir.join("agents").join(name);
     std::fs::write(&path, format!("{pid}\n{started}\n")).unwrap();
@@ -40,12 +42,12 @@ fn recorded_group(dir: &Path, name: &str, script: &str) -> (u32, std::thread::Jo
     (pid, std::thread::spawn(move || leader.wait().unwrap()))
 }
 
-async fn until_there(path: &Path, what: &str) {
+pub(super) async fn until_there(path: &Path, what: &str) {
     waiting::task::wait(what, || path.exists()).await;
 }
 
 /// Kills what's left, so a test that fails doesn't leave it running.
-fn killed_if_left(leader: u32) -> bool {
+pub(super) fn killed_if_left(leader: u32) -> bool {
     let left = process::group_running(leader);
     if left {
         process::signal_group(leader, process::Signal::Kill);
@@ -124,11 +126,18 @@ async fn a_runs_other_files_go_too() {
     assert!(!tools.exists(), "it holds the agent's token");
 }
 
-fn provider(dir: &Path) -> LocalProvider {
-    provider_dialing(dir, "/bin/roundhoused".into(), false)
+/// Its workers exit once they've read their ticket.
+pub(super) fn provider(dir: &Path) -> LocalProvider {
+    let exe = dir.join("roundhoused");
+    process::testing::write_program(&exe, "#!/bin/sh\ncat > /dev/null\n").unwrap();
+    provider_running(dir, exe)
 }
 
-fn provider_dialing(dir: &Path, worker_exe: PathBuf, dials: bool) -> LocalProvider {
+fn a_ticket() -> WorkerTicket {
+    WorkerTicket::from("a-ticket".to_string())
+}
+
+fn provider_running(dir: &Path, worker_exe: PathBuf) -> LocalProvider {
     LocalProvider::new(LocalConfig {
         worker_exe,
         instances_dir: dir.join("instances"),
@@ -136,12 +145,11 @@ fn provider_dialing(dir: &Path, worker_exe: PathBuf, dials: bool) -> LocalProvid
         clones_dir: dir.join("clones"),
         worker_logs_dir: dir.join("worker-logs"),
         environment: process::Environment::NONE.with("GIVEN", "the machine's"),
-        dials,
         hub_address_file: Some(dir.join("loopback-worker-address.json")),
     })
 }
 
-fn record_worker(dir: &Path, child: &std::process::Child) {
+pub(super) fn record_worker(dir: &Path, child: &std::process::Child) {
     ProcessRecord::write(&dir.join(WORKER_RECORD_FILE), child.id()).unwrap();
 }
 
@@ -153,54 +161,22 @@ async fn every_request_is_safe_to_repeat() {
 
     for _ in 0..2 {
         provider.create(&id, None, None).await.unwrap();
-        provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
+        provider.start(&id, &WorkerBuilds::default(), &a_ticket()).await.unwrap();
     }
-    let first = provider.connect(&id).await.unwrap();
-    let second = provider.connect(&id).await.unwrap();
+    let listed = provider.list().await.unwrap();
     for _ in 0..2 {
         provider.end_worker(&id).await.unwrap();
         provider.kill_worker(&id).await.unwrap();
         provider.destroy(&id).await.unwrap();
     }
 
-    assert_eq!(first, second);
+    let states: Vec<_> = listed.iter().map(|i| (i.instance_id.as_str(), i.state)).collect();
+    assert_eq!(states, [("i", InstanceState::Running)]);
     assert!(provider.list().await.unwrap().is_empty());
-    assert!(matches!(provider.connect(&id).await, Err(ProviderError::NotFound(_))));
 }
 
 #[tokio::test]
-async fn connect_answers_with_the_hubs_own_worker_for_the_instance() {
-    let dir = tempfile::tempdir().unwrap();
-    let provider = provider(dir.path());
-    let id: InstanceId = "i".into();
-    provider.create(&id, None, None).await.unwrap();
-
-    let command = provider.connect(&id).await.unwrap();
-
-    let text = |path: PathBuf| path.to_string_lossy().into_owned();
-    assert_eq!(command.program, "/bin/roundhoused");
-    let state_dir = text(dir.path().join("instances/i"));
-    let (workspaces, clones) = (text(dir.path().join("workspaces")), text(dir.path().join("clones")));
-    let given = ["--workspaces-root", &workspaces, "--state-dir", &state_dir, "--clones-dir", &clones];
-    assert_eq!(command.args, [&["worker", "--stdio"][..], &given].concat());
-    assert_eq!(command.env, [], "the hub gives it the machine's environment");
-}
-
-#[tokio::test]
-async fn where_workers_dial_connect_reaches_one_an_earlier_build_left_listening() {
-    let dir = tempfile::tempdir().unwrap();
-    let provider = provider_dialing(dir.path(), "/bin/roundhoused".into(), true);
-    let id: InstanceId = "i".into();
-    provider.create(&id, None, None).await.unwrap();
-
-    let command = provider.connect(&id).await.unwrap();
-
-    assert_eq!(provider.workers_reach(), crate::WorkerReach::Loopback);
-    assert_eq!(command.args[..2], ["worker", "--attach"]);
-}
-
-#[tokio::test]
-async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
+async fn a_worker_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
     let dir = tempfile::tempdir().unwrap();
     let said = dir.path().join("said");
     let exe = dir.path().join("roundhoused");
@@ -209,12 +185,12 @@ async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_argumen
         said.display()
     );
     process::testing::write_program(&exe, script).unwrap();
-    let provider = provider_dialing(dir.path(), exe, true);
+    let provider = provider_running(dir.path(), exe);
     let id: InstanceId = "i".into();
     provider.create(&id, None, None).await.unwrap();
-    let ticket = protocol::dialing::WorkerTicket::from("the-secret-ticket".to_string());
+    let ticket = WorkerTicket::from("the-secret-ticket".to_string());
 
-    provider.start(&id, &WorkerBuilds::default(), Some(&ticket)).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), &ticket).await.unwrap();
 
     let args = std::fs::read_to_string(said.with_extension("args")).unwrap();
     let args: Vec<&str> = args.lines().collect();
@@ -231,73 +207,85 @@ async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_argumen
 }
 
 #[tokio::test]
-async fn a_worker_that_dials_isnt_started_without_a_ticket() {
-    let dir = tempfile::tempdir().unwrap();
-    let provider = provider_dialing(dir.path(), "/bin/roundhoused".into(), true);
-    let id: InstanceId = "i".into();
-    provider.create(&id, None, None).await.unwrap();
-
-    let started = provider.start(&id, &WorkerBuilds::default(), None).await;
-
-    assert!(matches!(started, Err(ProviderError::Unsupported(_))), "{started:?}");
-}
-
-#[tokio::test]
-async fn it_says_which_instances_have_a_worker_running() {
-    let dir = tempfile::tempdir().unwrap();
-    let provider = provider(dir.path());
-    for id in ["a", "b"] {
-        provider.create(&id.into(), None, None).await.unwrap();
-    }
-    let mut worker = orphan(dir.path());
-    record_worker(&dir.path().join("instances/a"), &worker);
-
-    let mut instances = provider.list().await.unwrap();
-    let running = provider.workers_running().await.unwrap();
-
-    instances.sort_by(|x, y| x.instance_id.cmp(&y.instance_id));
-    let states: Vec<_> = instances.iter().map(|i| (i.instance_id.as_str(), i.state)).collect();
-    assert_eq!(states, [("a", InstanceState::Running), ("b", InstanceState::Running)]);
-    assert_eq!(running, [InstanceId::from("a")]);
-    worker.kill().unwrap();
-    worker.wait().unwrap();
-}
-
-#[tokio::test]
 async fn ending_the_worker_ends_one_still_running_in_the_instance() {
     let dir = tempfile::tempdir().unwrap();
     let provider = provider(dir.path());
     let id: InstanceId = "a".into();
     provider.create(&id, None, None).await.unwrap();
-    let mut worker = orphan(dir.path());
-    record_worker(&dir.path().join("instances/a"), &worker);
-    let reaper = std::thread::spawn(move || worker.wait().unwrap());
+    let instance = dir.path().join("instances/a");
+    // The second was launched while the first had the instance.
+    let [mut worker, mut launched] = [(); 2].map(|()| orphan(dir.path()));
+    record_worker(&instance, &worker);
+    ProcessRecord::write(&instance.join(LAUNCHED_RECORD_FILE), launched.id()).unwrap();
+    let reaper = std::thread::spawn(move || [worker.wait().unwrap(), launched.wait().unwrap()]);
 
     provider.end_worker(&id).await.unwrap();
 
-    assert!(reaper.join().unwrap().signal().is_some(), "it should have been signalled");
+    let signals = reaper.join().unwrap().map(|ended| ended.signal());
+    assert!(signals.iter().all(Option::is_some), "each should have been signalled: {signals:?}");
+}
+
+/// Until it has gone, it could launch a worker that nothing would find.
+#[tokio::test]
+async fn a_dropped_starts_launcher_has_gone_by_the_time_its_worker_is_ended_or_another_started() {
+    for ends in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let (exe, ran) = (dir.path().join("roundhoused"), dir.path().join("ran"));
+        let script = format!(
+            "#!/bin/sh
+read -r ticket || exit 1
+[ -e '{ran}' ] && exit
+echo $$ > '{ran}.new'
+mv '{ran}.new' '{ran}'
+while [ -e '{ran}' ]; do sleep 0.05; done
+",
+            ran = ran.display()
+        );
+        process::testing::write_program(&exe, script).unwrap();
+        let provider = provider_running(dir.path(), exe);
+        let id: InstanceId = "i".into();
+        provider.create(&id, None, None).await.unwrap();
+        let ticket = a_ticket();
+        let builds = WorkerBuilds::default();
+        tokio::select! {
+            started = provider.start(&id, &builds, &ticket) => panic!("its launcher hasn't exited: {started:?}"),
+            () = until_there(&ran, "the launcher to run") => {}
+        }
+        let launcher = std::fs::read_to_string(&ran).unwrap().trim().parse().unwrap();
+
+        if ends {
+            provider.end_worker(&id).await.unwrap();
+        } else {
+            provider.start(&id, &builds, &ticket).await.unwrap();
+        }
+
+        assert_eq!(process::start_time(launcher), None, "it's still there, with ends: {ends}");
+    }
 }
 
 #[tokio::test]
 async fn starting_leaves_a_running_instance_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let provider = provider(dir.path());
-    let id: InstanceId = "a".into();
-    provider.create(&id, None, None).await.unwrap();
-    let instance = dir.path().join("instances/a");
-    let mut worker = orphan(dir.path());
-    record_worker(&instance, &worker);
-    let mut agent = orphan(dir.path());
-    let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
+    // It has claimed its instance, or has only been launched there.
+    for record in [WORKER_RECORD_FILE, LAUNCHED_RECORD_FILE] {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = provider(dir.path());
+        let id: InstanceId = "a".into();
+        provider.create(&id, None, None).await.unwrap();
+        let instance = dir.path().join("instances/a");
+        let mut worker = orphan(dir.path());
+        ProcessRecord::write(&instance.join(record), worker.id()).unwrap();
+        let mut agent = orphan(dir.path());
+        let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
 
-    provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
+        provider.start(&id, &WorkerBuilds::default(), &a_ticket()).await.unwrap();
 
-    assert!(worker.try_wait().unwrap().is_none(), "the worker serving it was ended");
-    assert!(agent.try_wait().unwrap().is_none(), "the worker's agent was ended");
-    assert!(agent_record.exists());
-    for mut child in [worker, agent] {
-        child.kill().unwrap();
-        child.wait().unwrap();
+        assert!(worker.try_wait().unwrap().is_none(), "the worker in {record} was ended");
+        assert!(agent.try_wait().unwrap().is_none(), "the agent of the worker in {record} was ended");
+        assert!(agent_record.exists());
+        for mut child in [worker, agent] {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
     }
 }
 
@@ -312,7 +300,7 @@ async fn starting_clears_what_a_killed_worker_left() {
     let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
     let reaper = std::thread::spawn(move || agent.wait().unwrap());
 
-    provider.start(&id, &WorkerBuilds::default(), None).await.unwrap();
+    provider.start(&id, &WorkerBuilds::default(), &a_ticket()).await.unwrap();
 
     assert!(reaper.join().unwrap().signal().is_some(), "the agent it left behind should have been stopped");
     assert!(!agent_record.exists());

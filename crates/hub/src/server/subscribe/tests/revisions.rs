@@ -70,7 +70,7 @@ async fn every_record_a_reply_or_a_frame_carries_has_a_revision() {
             Outcome::Error(error) => panic!("{request:?}: {error:?}"),
         }
     }
-    given.changes().await;
+    given.changes();
     let told = |sent: &[HubFrame]| {
         let kinds = ByKind::of(sent);
         kinds.notices.iter().any(|notice| matches!(notice, HubNotice::Subagent(_))) && !kinds.pictures.is_empty()

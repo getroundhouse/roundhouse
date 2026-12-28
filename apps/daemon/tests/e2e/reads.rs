@@ -54,9 +54,8 @@ fn an_agent_can_read_and_prompt_a_waiting_chat_in_another_project() {
     assert_eq!(list["workspaces"][0]["workspace"], workspace);
     assert_eq!(one["project"], Link::Project(other.project_id.clone()).to_string());
     assert_eq!(one["chats"][0]["chat"], chat);
-    assert_eq!(sent["delivery"], "queued");
-    assert_eq!(status["queued"][0]["from"], Link::Session(caller.id.clone()).to_string());
-    assert_eq!(status["queued"][0]["text"], "Try the new API");
+    assert_eq!(sent["delivery"], "sent");
+    assert_eq!(status.get("queued"), None, "a steer waits for the answer outside the queue: {status}");
     assert_eq!(status["status"], "waiting");
     let wait = &status["waiting_on"][0];
     assert_eq!(wait["question_id"], group.as_str(), "{status}");

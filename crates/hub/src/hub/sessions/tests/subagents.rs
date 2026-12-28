@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::client::{ErrorCode, HubNotice};
@@ -5,6 +7,7 @@ use protocol::event::{ContentBlock, EventBody, TaskOutcome};
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{ModelName, Rev, Subagent, SubagentId, SubagentStatus};
 use protocol::prompt::Prompt;
+use waiting::task::for_signal;
 
 use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 
@@ -54,9 +57,13 @@ async fn the_feed_tells_of_each_change_to_a_subagents_record_and_the_list_says_t
 
     the_agent_says(&hub, &asked, &chat.id, its_work()).await;
 
-    let notices: Vec<Subagent> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone))
-        .filter_map(|notice| if let HubNotice::Subagent(subagent) = notice { Some(subagent) } else { None })
-        .collect();
+    let mut notices: Vec<Subagent> = Vec::new();
+    while notices.last().is_none_or(|last| last.status == SubagentStatus::Working) {
+        let notice = for_signal("the feed to tell of its end", feed.recv()).await.unwrap();
+        if let HubNotice::Subagent(subagent) = Arc::unwrap_or_clone(notice) {
+            notices.push(subagent);
+        }
+    }
     // Each copy's calls, whether its newest call had heard back, whether it had said anything since, how many tokens
     // its conversation held, and its model.
     let heard: Vec<_> = notices

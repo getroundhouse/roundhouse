@@ -1,11 +1,13 @@
+use hub_scheduling::testing::submission;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::conversation::{HistoryFormat, HistoryItem};
 use protocol::event::EventBody;
 use protocol::fixtures::events::{command, replied, taken, text, typed_result, user_prompt};
-use protocol::model::{AgentKind, SessionId};
+use protocol::model::{AgentKind, RunId, SessionId};
 
-use crate::store::Places;
+use crate::scheduling::Timing;
 use crate::store::tests::store_with_session;
+use crate::store::{Places, Schedule};
 
 fn switched() -> EventBody {
     EventBody::AgentChanged {
@@ -22,7 +24,7 @@ fn a_handoff_keeps_whole_pairs_and_one_copy_of_the_reply_even_when_the_switch_is
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, Some("never share raw"), None, None).unwrap().event;
+    let add = |body| store.append(&id, Some(RunId::new(1)), &body).unwrap().event;
     let dropped = add(user_prompt("dropped"));
     add(EventBody::PromptDropped { prompt: dropped.seq });
     add(taken(dropped.seq));
@@ -45,7 +47,7 @@ fn a_handoff_keeps_whole_pairs_and_one_copy_of_the_reply_even_when_the_switch_is
     assert_eq!(text, "check");
     assert!(input.contains("ls") && output.contains("notes"));
     assert_eq!(answer, "found it");
-    assert!(!serde_json::to_string(&history).unwrap().contains("never share raw"));
+    assert!(!serde_json::to_string(&history).unwrap().contains("private raw"));
     let page = Places { subagent: None, from: end.place, through: None };
     let (events, _) = store.read_places(&id, page, 1, u64::MAX, false).unwrap();
     assert_eq!(events[0].answered_by, Some(AgentKind::Claude));
@@ -58,7 +60,7 @@ fn the_agents_proposed_plan_is_shared_without_approval_details_or_a_subagents_pl
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap();
+    let add = |body| store.append(&id, None, &body).unwrap();
     let prompt = add(user_prompt("plan")).event.seq;
     add(EventBody::PromptTaken { prompt });
     let mut other = approval_request("a", plan("other"));
@@ -84,7 +86,7 @@ fn tools_and_progress_cannot_displace_an_early_decision_or_shorten_a_reply_that_
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     add(taken(add(user_prompt("Keep the timeout."))));
     let answer = "a🌱".repeat(5000);
     add(replied(&answer, 1, 0.0));
@@ -126,19 +128,14 @@ fn the_cut_includes_the_chosen_reply_and_excludes_an_answer_typed_earlier_but_ta
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     add(taken(add(user_prompt("Plan it."))));
     let open = crate::store::tests::ask_question(&store, "a");
     let answer = QuestionAnswer { typed: Some("On main".into()), picked: vec![] };
     let reply = QuestionReply { by: None, answers: vec![answer] };
-    store.reply_to_question(&id, &open.question_id, reply, "m".into(), |_, _| "Which branch? On main".into()).unwrap();
-    let queued = store.first_queued(&id).unwrap().unwrap();
-    let body = EventBody::UserPrompt {
-        client_msg_id: Some(queued.client_msg_id.clone()),
-        prompt: queued.prompt,
-        from: queued.from,
-    };
-    let answer = store.append(&id, None, &body, None, Some(&queued.client_msg_id), None).unwrap().event.seq;
+    let told = |_: &_, _: &_| "Which branch? On main".into();
+    store.reply_to_question(&mut Schedule::new(id.clone()), &open.question_id, reply, "m".into(), told).unwrap();
+    let answer = store.submitted(&id, &"m".into()).unwrap().unwrap().at.unwrap();
     let end = add(replied("Ready.", 1, 0.0));
     add(taken(answer));
     let call = add(command("m", "read", "ls", None));
@@ -158,7 +155,6 @@ fn the_cut_includes_the_chosen_reply_and_excludes_an_answer_typed_earlier_but_ta
 fn a_proposal_reply_carries_the_written_answer_and_note_from_the_revision_delivered() {
     use protocol::fixtures::proposal;
     use protocol::model::{ProposalPart, ProposalResponse, Response, RevisionNumber};
-    use protocol::prompt::Prompt;
 
     use crate::store::{AnswerToKeep, NewRevision};
 
@@ -178,17 +174,11 @@ fn a_proposal_reply_carries_the_written_answer_and_note_from_the_revision_delive
         response: &answer,
         request: &"r".into(),
         message: "m".into(),
-        told: &|_, _| Prompt::new("I answered Search."),
+        told: |_, _| "I answered Search.".into(),
     };
-    store.answer_proposal(&original.id, keep).unwrap();
-    let queued = store.first_queued(id).unwrap().unwrap();
-    let body = EventBody::UserPrompt {
-        client_msg_id: Some(queued.client_msg_id.clone()),
-        prompt: queued.prompt,
-        from: queued.from,
-    };
-    let prompt = store.append(id, None, &body, None, Some(&queued.client_msg_id), None).unwrap().event.seq;
-    let at = store.append(id, None, &taken(prompt), None, None, None).unwrap().event.seq;
+    store.answer_proposal(&mut Schedule::new(id.clone()), &original.id, keep).unwrap();
+    let prompt = store.submitted(id, &"m".into()).unwrap().unwrap().at.unwrap();
+    let at = store.append(id, None, &taken(prompt)).unwrap().event.seq;
     let later = NewRevision {
         changed: "Revised".into(),
         call: None,
@@ -213,7 +203,7 @@ fn a_failed_request_and_background_notification_do_not_become_conversation() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     let from = PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: vec![] } };
     add(taken(add(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("news"), from })));
     add(taken(add(user_prompt("finish"))));
@@ -231,7 +221,7 @@ fn many_short_exchanges_fit_and_an_oversized_exchange_keeps_the_latest_prompt() 
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     for _ in 0..90 {
         add(taken(add(user_prompt("go"))));
         add(replied("done", 1, 0.0));
@@ -252,7 +242,7 @@ fn an_unfinished_turn_keeps_only_its_last_visible_words_and_never_pairs_a_call_a
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     add(taken(add(user_prompt("check"))));
     add(command("m", "read", "ls", None));
     add(replied("finished", 1, 0.0));
@@ -273,7 +263,7 @@ fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     let prompt = add(user_prompt("plan"));
     add(EventBody::PromptTaken { prompt });
     add(switched());
@@ -282,8 +272,7 @@ fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped
     add(replied("keep the timeout", 1, 0.0));
     let prompt = add(user_prompt("dropped"));
     add(EventBody::PromptDropped { prompt });
-    add(user_prompt("pending"));
-    add(user_prompt("also waiting"));
+    store.submit_prompt(&mut Schedule::new(id.clone()), &submission("pending", Timing::Now)).unwrap();
 
     assert!(store.pending_history(&id).unwrap().is_empty());
     assert_eq!(
@@ -297,11 +286,28 @@ fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped
 }
 
 #[test]
+fn an_older_chats_prompts_with_no_outcome_stay_in_its_history_beside_the_schedulers() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let id = SessionId::from("s");
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
+    add(user_prompt("from before"));
+    add(replied("Done.", 1, 0.0));
+    let older = [user("from before"), assistant("Done.")];
+    assert_eq!(store.history_through(&id, None).unwrap(), older);
+
+    for (prompt, timing) in [("sent", Timing::Now), ("queued", Timing::Later)] {
+        store.submit_prompt(&mut Schedule::new(id.clone()), &submission(prompt, timing)).unwrap();
+        assert_eq!(store.history_through(&id, None).unwrap(), older, "{prompt}");
+    }
+}
+
+#[test]
 fn handoff_uses_only_the_recorded_return_even_when_a_later_call_reuses_the_id() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     add(taken(add(user_prompt("check"))));
     add(command("m", "same", "pwd", None));
     let call = add(command("m", "linked", "ls", None));

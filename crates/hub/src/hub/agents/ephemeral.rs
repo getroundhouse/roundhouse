@@ -53,12 +53,7 @@ impl Hub {
         Fut: Future<Output = Result<T, ApiError>>,
     {
         let provider = self.provider(provider_name)?;
-        let Some(endpoint) = Endpoint::dialed_by(provider.workers_reach()) else {
-            return Err(ApiError::new(
-                ErrorCode::Unavailable,
-                format!("provider {provider_name} cannot run preflight workers"),
-            ));
-        };
+        let endpoint = Endpoint::dialed_by(provider.workers_reach());
         if self.model_lists.ephemeral.lock().is_none() {
             return Err(ApiError::new(ErrorCode::Unavailable, "the hub is stopping"));
         }
@@ -121,11 +116,11 @@ impl Hub {
             run_provider_call(slot, async move { provider.create(&id, None, None).await }).await?;
         }
         step("starting a preflight worker");
-        let ticket = self.incoming.worker_ticket_v7(id, endpoint).await?;
+        let ticket = self.incoming.worker_ticket(id, endpoint).await?;
         let workers = self.worker_builds();
         {
             let (provider, id) = (Arc::clone(provider), id.clone());
-            run_provider_call(slot, async move { provider.start(&id, &workers, Some(&ticket)).await }).await?;
+            run_provider_call(slot, async move { provider.start(&id, &workers, &ticket).await }).await?;
         }
 
         step("waiting for the preflight worker to connect");
@@ -173,7 +168,7 @@ impl Hub {
             if let Some(run) = active.job.take() {
                 let _ = tokio::time::timeout(CANCEL_WITHIN, link.cancel_job(run)).await;
             }
-            let _ = tokio::time::timeout(SHUTDOWN_WITHIN, link.request_shutdown()).await;
+            let _ = tokio::time::timeout(SHUTDOWN_WITHIN, link.end_preflight()).await;
             drop(link);
         }
         let instance = active.instance.clone();

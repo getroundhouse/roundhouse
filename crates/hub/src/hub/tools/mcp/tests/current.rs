@@ -198,7 +198,7 @@ async fn an_unverified_chat_question_is_refused_before_reading_the_arguments() {
         let mut claims = Capabilities::default();
         claims.asking.chat_questions = claimed.then_some(Claimed {});
         session.agent_capabilities = Some(RunCapabilities::new(run, claims));
-        let caller = Caller { hub: &server.hub, link: &server.link, session: &session, key: "call".into() };
+        let caller = server.caller(&session, "call");
         let Reply::Answer(result) = wire::serve(&caller, &head, &bytes, asserted).await else { panic!() };
         let error = super::support::problem(&result.outcome.unwrap());
         assert_eq!(error["message"], protocol::worker::ASK_PARENT);

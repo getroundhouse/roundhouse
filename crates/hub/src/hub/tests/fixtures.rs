@@ -5,18 +5,18 @@ use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::capability::Capabilities;
 use protocol::capability::settings::{Effort, ModelCatalog};
-use protocol::client::{ApiError, ErrorCode, HubStart};
-use protocol::model::{AgentDescription, AgentKind, LoginDescription, RunId, SessionId};
+use protocol::client::HubStart;
+use protocol::model::{AgentDescription, AgentKind, LoginDescription, RunId};
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
-use tokio::sync::oneshot;
+use test_worker::WorkerHandle;
 
+use super::super::stand_in_workers::hub_with_stand_in_workers;
 use super::super::{AgentOffer, Hub, HubDirs};
-use crate::incoming::Endpoints;
+use crate::incoming::{Endpoints, InMemoryDial, Incoming};
 use crate::provider_link::ProgramProvider;
 use crate::provider_set::ProviderSet;
-use crate::session::{CarriedOver, Item, LiveSession, Starting};
 use crate::store::Store;
 use crate::store::tests::{open_in, store_with_session};
 use crate::timers::Timers;
@@ -77,6 +77,14 @@ pub(crate) fn hub_in(dir: &Path) -> Arc<Hub> {
     hub_describing(dir, vec![described()])
 }
 
+/// Returns once `w` has a stand-in for its worker, with the hub's link to it.
+pub(crate) async fn hub_with_a_worker(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>, WorkerHandle) {
+    let (hub, asked) = hub_with_stand_in_workers(dir);
+    let w = "w".into();
+    let link = hub.ensure_worker(&w).await.expect("a stand-in starts");
+    (hub, link, asked.worker(&w))
+}
+
 /// A hub on a machine Chrome for Testing has no build for, which runs no browser.
 pub(crate) fn hub_running_no_browser(dir: &Path) -> Arc<Hub> {
     let (github, dirs) =
@@ -124,12 +132,6 @@ pub(crate) fn hub_calling_github_again(dir: &Path, api: String) -> Arc<Hub> {
 
 const CALLING_GITHUB: Timers = Timers { sign_in_pace: Timers::FOR_TESTS.sign_in_pace, ..Timers::DEFAULT };
 
-/// Looks at a worker of another build as often as a test's hub does, so a test sees it replaced within a few looks.
-pub(crate) fn hub_looking_often(dir: &Path) -> Arc<Hub> {
-    let timers = Timers { look_every: Timers::FOR_TESTS.look_every, ..Timers::DEFAULT };
-    hub_timed(dir, vec![described()], Github::new(GithubConfig::at(NO_GITHUB.to_string())), &timers)
-}
-
 /// Where a test's hub that isn't about GitHub has GitHub's API, which nothing serves, so a call that reaches it fails
 /// at once.
 pub(crate) const NO_GITHUB: &str = "http://127.0.0.1:9";
@@ -147,7 +149,6 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
         clones_dir: dir.join("clones"),
         worker_logs_dir: dir.join("worker-logs"),
         environment: process::Environment::NONE,
-        dials: false,
         hub_address_file: None,
     };
     Arc::new(LocalProvider::new(config))
@@ -176,10 +177,16 @@ pub(crate) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: V
     hub_on(store_with_session(dir), HubDirs::in_dir(dir), provider, offers, github, &Timers::DEFAULT, &[])
 }
 
+/// On the store `dir` has, as a restart opens it.
+pub(crate) fn hub_provided_again_by(dir: &Path, provider: Arc<dyn Provider>) -> Hub {
+    let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
+    hub_on(open_in(dir), HubDirs::in_dir(dir), provider, default_offers(), github, &Timers::DEFAULT, &[])
+}
+
 pub(crate) fn hub_provided_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
-    dial: crate::incoming::InMemoryDial,
+    dial: &InMemoryDial,
     agents: Vec<AgentDescription>,
 ) -> Hub {
     dialing_in_memory(hub_provided_by(dir, provider, agents), dial)
@@ -190,7 +197,7 @@ pub(crate) fn hub_provided_in_memory(
 pub(crate) fn hub_reading_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
-    dial: crate::incoming::InMemoryDial,
+    dial: &InMemoryDial,
     api: String,
     again: bool,
 ) -> Hub {
@@ -200,8 +207,8 @@ pub(crate) fn hub_reading_in_memory(
     dialing_in_memory(hub, dial)
 }
 
-fn dialing_in_memory(mut hub: Hub, dial: crate::incoming::InMemoryDial) -> Hub {
-    hub.incoming = crate::incoming::Incoming::in_memory(Arc::clone(&hub.store), dial);
+fn dialing_in_memory(mut hub: Hub, dial: &InMemoryDial) -> Hub {
+    hub.incoming = Incoming::in_memory(Arc::clone(&hub.store), dial);
     hub
 }
 
@@ -212,13 +219,6 @@ pub(crate) fn hub_with_provider(dir: &Path, provider: Arc<ProgramProvider>) -> H
     hub
 }
 
-/// A stand-in for `w`'s worker, which fails every call, as `hub`'s worker.
-pub(crate) fn stand_in_worker(hub: &Hub) -> Arc<WorkerLink> {
-    let link = WorkerLink::answering(|_| Some(Err(ApiError::new(ErrorCode::Worker, "a stand-in does nothing"))));
-    serving(hub, &link);
-    link
-}
-
 pub(crate) fn store_of(hub: &Hub) -> &Arc<Store> {
     &hub.store
 }
@@ -227,52 +227,9 @@ pub(crate) fn tool_servers_of(hub: &Hub) -> &crate::tool_servers::ToolServers {
     &hub.tool_servers
 }
 
-pub(crate) fn serving(hub: &Hub, link: &Arc<WorkerLink>) {
-    hub.workers.lock().insert("w".into(), link.clone());
-}
-
-/// What a stand-in worker answers a request its test isn't about: its tools served, on the port asked for or else on
-/// 4100, as every launch asks first, and anything else done.
-pub(crate) fn taken(request: &protocol::worker::WorkerRequest) -> protocol::worker::WorkerResponse {
-    use protocol::worker::{ServeTools, ToolsServing, WorkerRequest, WorkerResponse};
-    if let WorkerRequest::ServeTools(ServeTools { port }) = request {
-        return WorkerResponse::ToolsServing(ToolsServing { port: port.unwrap_or(4100) });
-    }
-    WorkerResponse::Ok
-}
-
-pub(crate) fn taking_worker(hub: &Hub) -> (Arc<WorkerLink>, Arc<parking_lot::Mutex<Vec<String>>>) {
-    let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let kept = asked.clone();
-    let link = WorkerLink::answering(move |request| {
-        kept.lock().push(serde_json::to_string(&request).unwrap());
-        Some(Ok(protocol::worker::WorkerResponse::Ok))
-    });
-    hub.workers.lock().insert("w".into(), link.clone());
-    (link, asked)
-}
-
 pub(crate) fn terminal_in_w(id: &str) -> protocol::client::terminals::TerminalOpen {
     let size = protocol::terminal::TerminalSize { cols: 80, rows: 24 };
     protocol::client::terminals::TerminalOpen { workspace_id: "w".into(), id: id.into(), size }
-}
-
-pub(crate) fn carried_on(hub: &Arc<Hub>, link: &WorkerLink, run: RunId) -> Arc<LiveSession> {
-    let id: SessionId = "s".into();
-    let starting = Starting::read(&hub.store, &id).unwrap();
-    let carried = CarriedOver { link: link.id, run, recorded: None, untaken: Vec::new() };
-    hub.sessions.lock().keep(&id, || LiveSession::start(hub, starting, Some(carried))).unwrap()
-}
-
-pub(crate) fn started_again(hub: &Arc<Hub>, link: &WorkerLink, run: RunId) -> Arc<LiveSession> {
-    hub.sessions.lock().live.remove(&SessionId::from("s"));
-    carried_on(hub, link, run)
-}
-
-pub(crate) async fn flushed(live: &LiveSession) {
-    let (done, taken) = oneshot::channel();
-    live.send_item(Item::Flush(done)).await;
-    taken.await.unwrap();
 }
 
 pub(crate) fn writing(run: RunId, text: &str) -> Tail {
@@ -283,7 +240,7 @@ pub(crate) fn writing(run: RunId, text: &str) -> Tail {
     tail
 }
 
-/// A hub with `w`'s worktree at `/w`, so what needs it can go through a stand-in for its worker.
+/// A hub with `w`'s worktree at `/w`, and no worker it can start for it.
 pub(crate) fn hub_with_worktree(dir: &Path) -> Arc<Hub> {
     let hub = hub_in(dir);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();

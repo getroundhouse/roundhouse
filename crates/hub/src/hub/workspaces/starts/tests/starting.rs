@@ -2,15 +2,19 @@
 
 use std::sync::Arc;
 
-use protocol::event::{AgentRunState, EventBody, SessionEvent, TurnOutcome};
+use protocol::capability::settings::{Effort, Speed};
+use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{AgentKind, Follow, FollowOf, Seq, Session, SessionId, StartedBy, Workspace, WorkspaceId};
-use protocol::prompt::PromptFrom;
-use protocol::worker::{Answer as _, Ask as _, StartWorkspace, WorkspaceStarted};
+use protocol::model::{
+    AgentKind, Follow, FollowOf, ModelName, Seq, Session, SessionId, StartedBy, Workspace, WorkspaceId,
+};
+use protocol::prompt::{ModelSelection, PromptFrom};
 
 use super::super::super::naming::Names;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, opened, the_agent_says};
+use crate::hub::agents::StartModel;
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, the_agent_says};
+use crate::hub::workspaces::StartWorkspace;
 use crate::store::{PendingStart, StartRecorded};
 
 /// Asking for `prompt` with nothing else chosen, keyed by the call `key`.
@@ -21,9 +25,6 @@ pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
         attachments: Vec::new(),
         project_id: None,
         repository: None,
-        agent: None,
-        model: None,
-        effort: None,
         mode: None,
         base_ref: None,
         provider: None,
@@ -32,16 +33,28 @@ pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
     }
 }
 
-/// As the worker of `chat`'s workspace asks.
-pub(super) async fn start(hub: &Arc<Hub>, chat: &Session, asked: StartWorkspace) -> Result<WorkspaceStarted, String> {
-    let link = hub.workers.lock().get(&chat.workspace_id).cloned().expect("the asking workspace's stand-in");
-    let answered = hub.answer_ask(&chat.workspace_id, &link, chat.id.clone(), asked.into_ask()).await;
-    let reply = answered.map_err(|refused| refused.message)?;
-    Ok(WorkspaceStarted::read(reply).unwrap_or_else(|reply| panic!("a started workspace: {reply:?}")))
+pub(super) fn sonnet(effort: Effort) -> ModelSelection {
+    ModelSelection { agent: AgentKind::Claude, model: ModelName::named("sonnet"), effort, speed: Speed::Standard }
 }
 
-pub(super) fn started_one(answer: &WorkspaceStarted) -> WorkspaceId {
-    let FollowOf::Start { workspace } = &answer.follow.of else { panic!("a start's follow: {answer:?}") };
+/// As the `start_workspace` tool of `chat`'s agent asks.
+pub(super) async fn start(hub: &Arc<Hub>, chat: &Session, asked: StartWorkspace) -> Result<Follow, String> {
+    start_on(hub, chat, asked, sonnet(Effort::High)).await
+}
+
+pub(super) async fn start_on(
+    hub: &Arc<Hub>,
+    chat: &Session,
+    asked: StartWorkspace,
+    on: ModelSelection,
+) -> Result<Follow, String> {
+    let model = StartModel::Explicit(on);
+    let started = hub.start_workspace(&chat.workspace_id, chat.id.clone(), asked, model).await;
+    started.map_err(|refused| refused.message)
+}
+
+pub(super) fn started_one(answer: &Follow) -> WorkspaceId {
+    let FollowOf::Start { workspace } = &answer.of else { panic!("a start's follow: {answer:?}") };
     workspace.clone()
 }
 
@@ -58,13 +71,7 @@ pub(super) async fn given_a_prompt(hub: &Arc<Hub>, asked: &Asked, workspace: &Wo
 
 /// The chat's agent takes `prompt` in a turn it then ends.
 pub(super) async fn takes(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, prompt: Seq) {
-    let launched = asked.launches(chat).pop().expect("an agent was launched for it");
-    let said = [
-        opened(&launched.start),
-        EventBody::PromptTaken { prompt },
-        turn_ended(TurnOutcome::Success),
-        EventBody::AgentState { state: AgentRunState::Idle },
-    ];
+    let said = [EventBody::PromptTaken { prompt }, turn_ended(TurnOutcome::Success)];
     the_agent_says(hub, asked, chat, said).await;
 }
 
@@ -137,7 +144,8 @@ pub(super) async fn left_ready(
         panic!("started again");
     };
     let made = hub.prepare_new_workspace(&repository, &placement, *workspace, &mut names, None, provider.as_ref());
-    hub.wait_for_setup(&made.await.unwrap().id).await;
+    made.await.unwrap();
+    hub.setups_finished().await;
     follow
 }
 

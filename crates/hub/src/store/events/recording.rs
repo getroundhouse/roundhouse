@@ -1,17 +1,15 @@
 use protocol::client::log::ReadLimit;
-use protocol::event::{EventBody, EventClock, EventTiming, SessionEvent};
+use protocol::event::{EventBody, EventClock, EventTiming, ModelReroute, SessionEvent};
 use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
-use super::super::prompts::note_prompts;
 use super::super::sent::{Sent, note_sent};
 use super::super::subagents::note_subagents;
 use super::super::{
     Appended, ByColumn, Columns, OneValue, Store, StoreError, lock, place_column, place_of, seq_column, seq_of, text_of,
 };
-use super::change::{SessionChange, TurnEdge, change_session};
 use super::earlier::At;
 use super::rows::{EventColumns, event_in};
 
@@ -43,44 +41,35 @@ pub fn cancelled_approval(approval_id: ApprovalId) -> EventBody {
     EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }
 }
 
-struct Recording<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct Recording<'a> {
     pub(super) ts_ms: i64,
     pub(super) run: Option<RunId>,
     pub(super) body: &'a EventBody,
     pub(super) raw: Option<&'a str>,
     pub(super) client_msg_id: Option<&'a ClientMessageId>,
-    pub(super) change: Option<SessionChange>,
+    pub(super) timing: Option<EventTiming>,
 }
 
 pub(super) const REROUTES: &str = "SELECT body FROM events WHERE session_id = ?1 AND kind = 'model_rerouted'
      AND seq > (SELECT reply_seq FROM chats WHERE id = ?1) AND run = ?2 ORDER BY seq";
 
-impl Recording<'_> {
-    /// Read before the new reply takes the previous one's place. The log keeps reports through a hub restart.
-    /// Limiting the read to this run leaves out any from a run interrupted since the previous reply.
-    fn body_for_log(&self, at: &At<'_>) -> Result<EventBody, StoreError> {
-        let (tx, session_id) = (at.conn, at.session);
-        let mut body = self.body.clone();
-        at.describe(&mut body)?;
-        if let EventBody::UserPrompt { prompt, .. } = &mut body {
-            super::super::sessions::capture(tx, session_id, prompt)?;
+/// Since the chat's newest reply, so read before the next takes its place.
+pub(in crate::store) fn reroutes_on(
+    tx: &Connection,
+    session_id: &SessionId,
+    run: RunId,
+) -> Result<Vec<ModelReroute>, StoreError> {
+    let mut statement = tx.prepare_cached(REROUTES)?;
+    let mut rows = statement.query(params![session_id.as_str(), run.get().cast_signed()])?;
+    let mut reroutes = Vec::new();
+    while let Some(row) = rows.next()? {
+        let encoded: String = row.at(OneValue)?;
+        if let EventBody::ModelRerouted(route) = serde_json::from_str(&encoded)? {
+            reroutes.push(route);
         }
-        let status = self.change.as_ref().and_then(|change| change.status.as_ref());
-        if let (Some(run), EventBody::TurnEnded { reroutes, .. }) = (self.run, &mut body)
-            && status.is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)))
-        {
-            let mut statement = tx.prepare_cached(REROUTES)?;
-            let mut rows = statement.query(params![session_id.as_str(), run.get().cast_signed()])?;
-            reroutes.clear();
-            while let Some(row) = rows.next()? {
-                let encoded: String = row.at(OneValue)?;
-                if let EventBody::ModelRerouted(route) = serde_json::from_str(&encoded)? {
-                    reroutes.push(route);
-                }
-            }
-        }
-        Ok(body)
     }
+    Ok(reroutes)
 }
 
 fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> {
@@ -91,7 +80,7 @@ fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> 
     Ok(last_seq.next())
 }
 
-fn insert_event(
+pub(super) fn insert_event(
     tx: &Transaction<'_>,
     session_id: &SessionId,
     recording: Recording<'_>,
@@ -100,13 +89,24 @@ fn insert_event(
     let subagent = recording.body.subagent();
     let place = last_place(tx, session_id, subagent)?.next();
     let at = At { conn: tx, session: session_id, seq, place, ts_ms: recording.ts_ms };
-    let recorded = recording.body_for_log(&at)?;
-    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
+    let mut recorded = recording.body.clone();
+    at.describe(&mut recorded)?;
+    if let EventBody::UserPrompt { prompt, .. } = &mut recorded {
+        super::super::sessions::capture(tx, session_id, prompt)?;
+    }
+    let Recording { ts_ms, run, raw, client_msg_id, timing, .. } = recording;
     let body = &recorded;
     let encoded = super::output::Encoded::new(body)?;
-    let timing = change.as_ref().and_then(|change| change.timing).unwrap_or_else(|| EventTiming::hub(ts_ms));
-    // Before the event's row, so it's stamped with the mode it leaves the session in.
-    change_session(tx, session_id, seq, ts_ms, change.unwrap_or_default(), body)?;
+    let timing = timing.unwrap_or_else(|| EventTiming::hub(ts_ms));
+    tx.execute(
+        "UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
+        params![seq_column(seq), ts_ms, session_id.as_str()],
+    )?;
+    // Even a dropped prompt uses up Retry on the preceding failure.
+    if matches!(body, EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. })
+    {
+        tx.execute("UPDATE chats SET retry_seq = NULL WHERE id = ? AND retry_seq IS NOT NULL", [session_id.as_str()])?;
+    }
     let interaction = interaction_of(tx, session_id)?;
     tx.execute(
         "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw,
@@ -148,118 +148,23 @@ fn insert_event(
     })
 }
 
-fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
-    let client_msg_id = recording.client_msg_id;
+pub(super) fn append_in(
+    tx: &Transaction<'_>,
+    session_id: &SessionId,
+    recording: Recording<'_>,
+) -> Result<Appended, StoreError> {
     let event = insert_event(tx, session_id, recording)?;
     let (seq, ts_ms, run, body) = (event.seq, event.ts_ms, event.run, &event.body);
-    let Sent { dequeued, by_the_person, account } = note_sent(tx, session_id, ts_ms, run, body, client_msg_id)?;
-    let (untaken, told) = note_prompts(tx, session_id, (seq, ts_ms), body)?;
-    let approvals = note_approvals(tx, session_id, seq, body)?;
+    let Sent { by_the_person, account } = note_sent(tx, session_id, ts_ms, run, body)?;
+    note_approvals(tx, session_id, seq, body)?;
     let subagents = note_subagents(tx, &event)?;
     let question = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, session_id, &event.body)?;
-    let claims_taken_off = clear_claims(tx, session_id, run, &event.body)?;
-    Ok(Appended {
-        event,
-        duplicate: false,
-        dequeued,
-        by_the_person,
-        account,
-        untaken,
-        approvals,
-        subagents,
-        question,
-        claims_taken_off,
-        told,
-        archive: None,
-    })
+    clear_claims(tx, session_id, run, &event.body)?;
+    Ok(Appended { event, by_the_person, account, subagents, question })
 }
 
 impl Store {
-    /// `change` commits with the event, so nobody can see one without the other. A prompt recorded under the ID of one
-    /// in the queue comes out of the queue in the same commit, so no prompt is ever both sent and waiting to be. The
-    /// event takes the next place among those from its subagent, or from the agent itself, in the same commit, so
-    /// there's no gap.
-    pub fn append(
-        &self,
-        session_id: &SessionId,
-        run: Option<RunId>,
-        body: &EventBody,
-        raw: Option<&str>,
-        client_msg_id: Option<&ClientMessageId>,
-        change: Option<SessionChange>,
-    ) -> Result<Appended, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(client_msg_id) = client_msg_id
-            && let Some(event) = recorded_with(&tx, session_id, client_msg_id)?
-        {
-            return Ok(Appended::already_recorded(event));
-        }
-        if run.is_none() && matches!(body, EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }) {
-            super::super::queue::check_prompt_target(&tx, session_id)?;
-            super::super::archive_after_turn::cancel_for_prompt(&tx, session_id)?;
-        }
-        let ts_ms = self.clock.now_ms();
-        // The switch, its first prompt and the receipt share one commit. Readers follow the log through
-        // the prompt's sequence, which also includes this marker.
-        if matches!(body, EventBody::UserPrompt { .. })
-            && let Some(agent) =
-                change.as_ref().and_then(|c| c.fresh.as_ref()).and_then(|fresh| fresh.new_agent.as_ref())
-        {
-            let marker =
-                Recording { ts_ms, run: None, body: &agent.event(), raw: None, client_msg_id: None, change: None };
-            insert_event(&tx, session_id, marker)?;
-        }
-        let news = super::news::Change::of(change.as_ref());
-        let archive = super::super::archive_after_turn::Ending::of(change.as_ref(), body);
-        let mut appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
-        news.tell(&tx, &mut appended)?;
-        appended.archive = archive.apply(&tx, session_id)?;
-        if client_msg_id.is_some() {
-            self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
-        } else if let EventBody::QuestionAsked { question_id, .. } | EventBody::QuestionWithdrawn { question_id, .. } =
-            body
-        {
-            self.commit_rpc(tx, || super::super::Saved::Question(question_id.clone()))?;
-        } else if matches!(body, EventBody::AgentMode { .. } | EventBody::AgentChanged { .. }) {
-            self.commit_rpc(tx, || super::super::Saved::Session(session_id.clone()))?;
-        } else {
-            tx.commit()?;
-        }
-        Ok(appended)
-    }
-
-    /// Appends a request and its answer in one commit, so nobody can see the request waiting.
-    pub fn append_answered(
-        &self,
-        session_id: &SessionId,
-        run: Option<RunId>,
-        (request, raw): (&EventBody, Option<&str>),
-        answer: &EventBody,
-        change: SessionChange,
-    ) -> Result<[Appended; 2], StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let ts_ms = self.clock.now_ms();
-        let asked = Recording { ts_ms, run, body: request, raw, client_msg_id: None, change: Some(change) };
-        let asked = append_in(&tx, session_id, asked)?;
-        let answered = Self::append_answer_on(&tx, session_id, ts_ms, answer, None)?;
-        tx.commit()?;
-        Ok([asked, answered])
-    }
-
-    pub(crate) fn append_answer_on(
-        tx: &Transaction<'_>,
-        session_id: &SessionId,
-        ts_ms: i64,
-        body: &EventBody,
-        change: Option<SessionChange>,
-    ) -> Result<Appended, StoreError> {
-        let answer = Recording { ts_ms, run: None, body, raw: None, client_msg_id: None, change };
-        append_in(tx, session_id, answer)
-    }
-
     pub fn read_events(
         &self,
         session_id: &SessionId,
@@ -319,28 +224,6 @@ impl Store {
         tx.commit()?;
         Ok((events, last))
     }
-
-    /// A subagent's left out.
-    pub fn newest_own_failure(&self, session_id: &SessionId) -> Result<Option<SessionEvent>, StoreError> {
-        let conn = lock(&self.reader);
-        let mut statement = conn.prepare_cached(&newest_own_failure())?;
-        let mut rows = statement.query(params![session_id.as_str()])?;
-        let Some(row) = rows.next()? else { return Ok(None) };
-        Ok(Some(event_in(&conn, session_id, row)?.0))
-    }
-
-    /// Taken before the launch and never handed out again, so a run is unique even if it never records anything.
-    pub fn next_run(&self) -> Result<RunId, StoreError> {
-        self.bump("run").map(RunId::new)
-    }
-}
-
-pub(super) fn newest_own_failure() -> String {
-    format!(
-        "SELECT {}, NULL FROM events
-         WHERE session_id = ? AND kind = 'request_failed' AND subagent IS NULL ORDER BY seq DESC LIMIT 1",
-        EventColumns::ROW
-    )
 }
 
 /// The newest event's place, or 0 if there's none.
@@ -354,20 +237,6 @@ pub(super) fn last_place(
         params![session_id.as_str(), subagent.map(SubagentId::as_str)],
         |row| place_of(row, OneValue),
     )
-}
-
-fn recorded_with(
-    tx: &rusqlite::Transaction<'_>,
-    session_id: &SessionId,
-    client_msg_id: &ClientMessageId,
-) -> Result<Option<SessionEvent>, StoreError> {
-    let mut statement = tx.prepare_cached(&format!(
-        "SELECT {}, NULL FROM events WHERE session_id = ? AND client_msg_id = ?",
-        EventColumns::ROW
-    ))?;
-    let mut rows = statement.query(params![session_id.as_str(), client_msg_id.as_str()])?;
-    let Some(row) = rows.next()? else { return Ok(None) };
-    Ok(Some(event_in(tx, session_id, row)?.0))
 }
 
 /// The session's events in `rows`, as far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`]

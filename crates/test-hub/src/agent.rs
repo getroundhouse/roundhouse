@@ -5,29 +5,21 @@ use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
 use protocol::fixtures::events::typed_call;
 use protocol::model::{ApprovalId, ToolUseId, WorkspaceId};
-use protocol::worker::{AgentControl, WorkerRequest};
-use test_worker::{AgentGate, AgentTurn, ScriptedAgents};
+use test_worker::{AgentGate, AgentTurn, ScriptedAgents, SessionCommand};
 
 use crate::harness::TestHub;
 
 impl TestHub {
-    /// Starts a live [`TestHub`] with the in-process typed scripted agent enabled on every workspace worker.
+    /// Starts a live [`TestHub`] whose agents say each prompt back until a test says otherwise.
     #[must_use]
     pub fn scripted() -> Self {
         Self::builder().scripted_agent().build()
     }
 
-    /// Enables the in-process scripted agent on this hub's workers (idempotent) and returns its [`ScriptedAgents`]
-    /// handle.
+    /// What this hub's agents do. Those that never answer say each prompt back from now on.
     pub fn agent(&self) -> ScriptedAgents {
-        let mut slot = self.scripted.lock();
-        if let Some(existing) = slot.as_ref() {
-            return existing.clone();
-        }
-        let host = ScriptedAgents::new();
-        self.registry.set_scripted_agents(Some(host.clone()));
-        *slot = Some(host.clone());
-        host
+        self.scripted.speak();
+        self.scripted.clone()
     }
 
     /// Installs the default prompt turn handler on this hub's scripted agent.
@@ -58,6 +50,20 @@ impl TestHub {
         self.hold_turn_saying(None)
     }
 
+    /// The next turn accepts steering until Stop, then waits for the test to drop the handle before it ends.
+    #[must_use]
+    pub fn hold_stop(&self) -> impl Drop + use<> {
+        let (finish, held) = tokio::sync::watch::channel(());
+        self.queue_turn(move |mut turn| {
+            let mut held = held.clone();
+            async move {
+                while turn.next_steer().await.is_some() {}
+                let _closed = held.changed().await;
+            }
+        });
+        finish
+    }
+
     /// Holds the next turn as [`hold_turn`](Self::hold_turn) does, and has it say `text` once the gate opens, which adds
     /// a reply to the transcript. A turn stopped first says nothing.
     pub fn hold_turn_then_say(&self, text: &'static str) -> AgentGate {
@@ -82,13 +88,12 @@ impl TestHub {
 
     /// The decision the hub sent `workspace`'s agent for each answer the person gave, oldest first.
     pub fn decisions_sent(&self, workspace: &WorkspaceId) -> Vec<Decision> {
-        let decision = |asked| match asked {
-            WorkerRequest::AgentControl(AgentControl { control: Control::Decide { decision, .. }, .. }) => {
-                Some(decision)
-            }
-            _ => None,
+        let decision = |(_, command)| {
+            let SessionCommand::Control(request) = command else { return None };
+            let Control::Decide { decision, .. } = *request.control? else { return None };
+            Some(decision)
         };
-        self.worker(workspace).asked().into_iter().filter_map(decision).collect()
+        self.worker(workspace).commanded().into_iter().filter_map(decision).collect()
     }
 }
 

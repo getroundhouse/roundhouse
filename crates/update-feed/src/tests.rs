@@ -136,6 +136,14 @@ fn newest_update<'a>(feed: &'a Feed, running: &str, oldest: u32) -> Option<&'a s
 }
 
 #[test]
+fn an_installed_hub_can_select_the_upgrade_that_ends_worker_six() {
+    let versions = FLOORS.workers;
+    let feed = assets(&[with_hub("0.1.10", versions.oldest, versions.newest), with_hub("0.1.11", 7, 7)]);
+    assert_eq!(newest_update(&feed, "0.1.9", 6), Some("0.1.10"));
+    assert_eq!(newest_update(&feed, "0.1.10", 7), Some("0.1.11"));
+}
+
+#[test]
 fn a_hub_s_updates_are_the_newer_releases_with_an_archive_newest_first() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 3, 4), full("0.1.11", 3, 4)]);
 

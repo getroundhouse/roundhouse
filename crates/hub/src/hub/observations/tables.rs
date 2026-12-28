@@ -8,7 +8,7 @@ use super::github_kinds::{
 };
 use super::hub_kinds::{ProviderDeclared, ProviderImages};
 use super::keepers::Keeper;
-use super::kept::{Changed, Step, Table};
+use super::kept::{Step, Table};
 use super::kinds::{
     AccountIdentity, AccountLimits, Form, GoesWith, Kind, ModelCatalog, Referenced, SessionCache, SessionContext,
     SessionGoal, SessionTodos, SessionToolServers, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
@@ -62,8 +62,6 @@ pub(super) trait AnyTable {
     fn changes_as_it_goes(&self, keeper: Keeper, at_ms: i64) -> bool;
     /// With no `rev`, as where the database gives none, it only lets go of them, and each says what it said.
     fn keeper_went(&mut self, keeper: Keeper, at_ms: i64, rev: Option<Rev>, writer: &Writer) -> Vec<ObservationNotice>;
-    fn keeps_unkept(&self) -> bool;
-    fn forget_unkept(&mut self, rev: Rev, writer: &Writer) -> Vec<ObservationNotice>;
 }
 
 impl<K: Kind> AnyTable for Table<K> {
@@ -114,15 +112,6 @@ impl<K: Kind> AnyTable for Table<K> {
             }
         }
         notices
-    }
-
-    fn keeps_unkept(&self) -> bool {
-        !self.unkept_of_a_kind_gone_once_unkept().is_empty()
-    }
-
-    fn forget_unkept(&mut self, rev: Rev, writer: &Writer) -> Vec<ObservationNotice> {
-        let unkept = self.unkept_of_a_kind_gone_once_unkept();
-        unkept.iter().filter_map(|of| self.change(of, Changed::Gone, rev, writer)).collect()
     }
 }
 
@@ -192,14 +181,6 @@ impl Tables {
         writer: &Writer,
     ) -> Vec<ObservationNotice> {
         self.each().into_iter().flat_map(|table| table.keeper_went(keeper, at_ms, rev, writer)).collect()
-    }
-
-    pub(super) fn keep_unkept(&mut self) -> bool {
-        self.each().iter().any(|table| table.keeps_unkept())
-    }
-
-    pub(super) fn forget_unkept(&mut self, rev: Rev, writer: &Writer) -> Vec<ObservationNotice> {
-        self.each().into_iter().flat_map(|table| table.forget_unkept(rev, writer)).collect()
     }
 
     pub(super) fn forms() -> Vec<Form> {

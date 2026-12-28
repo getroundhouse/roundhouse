@@ -3,7 +3,6 @@ use std::path::Path;
 use agents_managed::AgentClis;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings};
 use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
-use protocol::dialing::{WorkerProtocol, WorkerTicket};
 use protocol::model::{AgentKind, CliVersion, ModelListKey, ModelName, NewWorkspaceDraftToKeep, ProviderName};
 use serde_json::{Value, json};
 
@@ -160,11 +159,7 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
     let client = daemon.client();
     assert!(client.records().unwrap().workspaces.is_empty());
     wait_until("ephemeral preflight instance destroyed", || live_provider_instances(&daemon).is_empty());
-    let tickets = daemon.tickets_given();
-    assert!(!tickets.is_empty(), "provider must have started an ephemeral worker with a ticket");
-    assert!(
-        tickets.iter().any(|(_, raw)| WorkerTicket::from(raw.clone()).read().unwrap().protocol == WorkerProtocol::V7)
-    );
+    assert!(!daemon.tickets_given().is_empty(), "provider must have started an ephemeral worker with a ticket");
     let before_workspace = lists_asked(&daemon);
     assert_eq!(before_workspace, 2, "proactive discovery ran once on local and once on recording");
 

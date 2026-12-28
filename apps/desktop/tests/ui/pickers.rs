@@ -101,7 +101,7 @@ fn plan_mode_changes_at_once_and_the_model_changes_on_the_next_prompt(cx: &mut T
     ui.press("enter");
     ui.wait_idle_with("a turn on the new model", |text| text.ends_with("sonnet: on sonnet"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
-    assert_eq!(started, 2, "the agent resumes with the whole selection");
+    assert_eq!(started, 1, "the running agent takes the whole selection");
 
     // A new chat keeps the model, but plan mode belongs to the task at hand.
     ui.press("shift-tab");
@@ -198,7 +198,7 @@ fn a_picked_effort_reaches_the_next_turn_and_the_next_chat(cx: &mut TestAppConte
     ui.press("enter");
     ui.wait_idle_with("the running agent's new effort", |text| text.contains("effort=medium"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
-    assert_eq!(started, 2, "the agent resumes with the whole selection");
+    assert_eq!(started, 1, "the running agent takes the whole selection");
 
     new_chat(&mut ui);
     let pane = ui.pane().unwrap();

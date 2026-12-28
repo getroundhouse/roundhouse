@@ -5,13 +5,9 @@ use std::io;
 use std::ops::ControlFlow;
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 use tracing::{info, warn};
 use worker_endpoint::DialError;
-
-use super::connection::{self, Ended};
-use super::{Config, Worker};
 
 const FIRST_PAUSE: Duration = Duration::from_millis(100);
 /// Short enough that a worker whose hub has restarted dials the new one well within the 5 s a starting hub waits for
@@ -34,38 +30,8 @@ impl From<DialError> for DialFailed {
     }
 }
 
-/// Dials again whenever a connection drops without the hub asking the worker to stop, until it's refused, or has had
-/// no hub for `idle_limit`, or `stops_with` returns while it has none. The caller holds the instance's claim.
-pub async fn serve_dialing<D, F, R, W>(
-    dial: D,
-    config: Config,
-    idle_limit: Duration,
-    stops_with: impl Future<Output = ()>,
-) -> io::Result<()>
-where
-    D: FnMut() -> F,
-    F: Future<Output = Result<(R, W, Option<connection_iroh::Connection>), DialFailed>>,
-    R: AsyncRead + Send + Unpin + 'static,
-    W: AsyncWrite + Send + Unpin + 'static,
-{
-    let worker = &Worker::new(config);
-    let serve = |(reader, writer, dialed)| async move {
-        let closing = connection::serve(worker, reader, writer, None, dialed).await;
-        if closing.ended == Ended::Stop {
-            return Ok(ControlFlow::Break(closing));
-        }
-        without_hub(worker).await;
-        closing.abandon();
-        Ok(ControlFlow::Continue(()))
-    };
-    let (last, result) = match run(dial, idle_limit, stops_with, serve).await {
-        Ok(last) => (last, Ok(())),
-        Err(error) => (None, Err(error)),
-    };
-    worker.stop(last).await;
-    result
-}
-
+/// Dials again whenever a connection drops without `serve` saying it was the last, until it's refused, or has had no
+/// hub for `idle_limit`, or `stops_with` returns while it has none.
 #[expect(clippy::disallowed_methods, reason = "the pause between dials that failed, which grows")]
 pub(super) async fn run<L, F, S, T>(
     mut dial: impl FnMut() -> F,
@@ -116,7 +82,54 @@ where
     }
 }
 
-pub(super) async fn without_hub(worker: &Worker) {
-    worker.state.outbox.detach().await;
-    worker.state.watches.lock().stop_all_changes();
+#[cfg(test)]
+mod tests {
+    use std::future::{pending, ready};
+
+    use super::*;
+
+    const IDLE: Duration = Duration::from_mins(10);
+
+    fn unreachable() -> Result<&'static str, DialFailed> {
+        Err(DialFailed::Unreachable("nobody's there".into()))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_time_without_a_hub_counts_and_a_dial_that_hangs_counts_too() {
+        let (started, mut dials) = (Instant::now(), 0);
+        let dial = || {
+            dials += 1;
+            let nth = dials;
+            async move {
+                if nth == 2 {
+                    Ok("a hub")
+                } else if nth < 5 {
+                    unreachable()
+                } else {
+                    pending().await
+                }
+            }
+        };
+        let serve = async |_| {
+            tokio::time::advance(IDLE * 2).await;
+            Ok(ControlFlow::<()>::Continue(()))
+        };
+
+        let ended = run(dial, IDLE, pending(), serve).await.unwrap();
+
+        assert_eq!(ended, None);
+        assert_eq!((dials, started.elapsed().as_secs()), (5, (IDLE * 3).as_secs()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refusal_and_the_last_connection_end_the_dialing() {
+        let refused = || ready(Err::<(), _>(DialFailed::Refused("the ticket has been used".into())));
+        let refused = run(refused, IDLE, pending(), async |()| Ok(ControlFlow::<()>::Continue(()))).await;
+        let last = run(|| ready(Ok(7)), IDLE, pending(), async |hub| Ok(ControlFlow::Break(hub))).await;
+
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert!(refused.to_string().contains("the ticket has been used"), "{refused}");
+        assert_eq!(last.unwrap(), Some(7));
+    }
 }

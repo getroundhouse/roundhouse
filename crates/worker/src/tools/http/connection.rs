@@ -16,7 +16,6 @@ use protocol::worker::ToolsToken;
 use tokio::net::TcpStream;
 use tracing::debug;
 
-use super::super::hub::{Link, ToolHub};
 use super::super::mcp::{Headers, Said, Served};
 use super::super::{BROWSER_PATH, COMPUTER_PATH, PATH, Tools, mcp, proxy};
 use super::{AnswerBody, empty, whole};
@@ -37,7 +36,7 @@ pub(super) const VERSION_HEADER: HeaderName = HeaderName::from_static("mcp-proto
 pub(super) const METHOD_HEADER: HeaderName = HeaderName::from_static("mcp-method");
 const NAME_HEADER: HeaderName = HeaderName::from_static("mcp-name");
 
-pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Tools<impl ToolHub>>, port: u16) {
+pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Tools>, port: u16) {
     let service = service_fn(move |request: Request<Incoming>| {
         let tools = tools.clone();
         async move {
@@ -85,7 +84,7 @@ impl Route {
 
 /// Refuses what isn't from one of this worker's agents before reading the body.
 pub(super) async fn respond<B>(
-    tools: &Tools<impl ToolHub>,
+    tools: &Tools,
     port: u16,
     method: &Method,
     uri: &hyper::Uri,
@@ -109,7 +108,8 @@ where
         refused.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return refused;
     };
-    let link = tools.asks.for_request();
+    // Bound before the body is read, so a redial meanwhile can't change which hub allows it.
+    let link = tools.hub.link();
     let limited = Limited::new(body, route.max_body_bytes());
     let read = async {
         match limited.collect().await {
@@ -119,20 +119,17 @@ where
         }
     };
     async {
-        Ok(match (route, link) {
-            (Route::Roundhouse, Link::Six(asks)) => {
-                let reply = mcp::forward(asks, &caller, headers_of(headers), &read.await?).await;
+        Ok(match route {
+            Route::Roundhouse => {
+                let reply = mcp::forward(&tools.hub, &caller, headers_of(headers), &read.await?).await;
                 built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
             }
-            (Route::Roundhouse | Route::Server(_) | Route::Local(Served::Browser), Link::Seven(_)) => {
-                return Err(StatusCode::NOT_FOUND);
-            }
-            (Route::Local(served), link) => {
+            Route::Local(served) => {
                 let reply = mcp::local(served, tools, link, &caller, &headers_of(headers), &read.await?).await;
                 built_in(&caller, served.name(), reply.into())
             }
-            (Route::Server(id), Link::Six(asks)) => {
-                let asked = proxy::Asked { method, headers, body: read.await?, caller: &caller, asks };
+            Route::Server(id) => {
+                let asked = proxy::Asked { method, headers, body: read.await?, caller: &caller, hub: &tools.hub };
                 tools.proxy.forward(&id, asked).await
             }
         })
@@ -163,7 +160,7 @@ fn is_local(host: Option<&HeaderValue>, port: u16) -> bool {
     host.eq_ignore_ascii_case(&format!("127.0.0.1:{port}")) || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
 }
 
-fn caller_for(tools: &Tools<impl ToolHub>, route: &Route, headers: &HeaderMap) -> Option<Arc<Caller>> {
+fn caller_for(tools: &Tools, route: &Route, headers: &HeaderMap) -> Option<Arc<Caller>> {
     let said = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = said.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {

@@ -2,13 +2,13 @@ use desktop::workspace_pane::{MICROPHONE, NOTHING_HEARD, TURN_ON};
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use protocol::model::SessionStatus;
-use test_hub::Asked;
+use test_hub::{Asked, SUBMIT};
 
 use super::support::{SCRIPT, dictating, ended, hearing, live, open_accepting, open_on_a_chat, ready, ready_with, say};
 use crate::queue::queued;
 
 fn sent_text(asked: &Asked) -> Option<String> {
-    asked.last("session_submit").and_then(|v| v.get("text")?.as_str().map(str::to_owned))
+    asked.submitted().map(|prompt| prompt.text)
 }
 
 #[gpui_kit::test]
@@ -25,7 +25,7 @@ fn the_microphone_starts_and_finish_keeps_the_words_without_sending(cx: &mut Tes
     ui.click(dictation_ui::STOP);
 
     ui.wait("the final text", |ui| ui.composer_text() == "Fix the flaky test.");
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
 }
 
 #[gpui_kit::test]
@@ -52,7 +52,7 @@ fn an_enter_with_nothing_typed_or_heard_yet_goes_on_dictating(cx: &mut TestAppCo
 
     ui.press("enter");
 
-    assert!(asked.count("session_submit") == 0 && dictating(&mut ui));
+    assert!(asked.count(SUBMIT) == 0 && dictating(&mut ui));
     say(&mut ui, &engine, "fix the test");
     ui.click(dictation_ui::STOP);
     ui.wait("the final text", |ui| ui.composer_text() == "Fix the test.");
@@ -70,7 +70,7 @@ fn an_enter_while_dictating_sends_all_that_was_said_once_it_has_gone_in(cx: &mut
     ui.press("enter");
 
     // The last sentence too, which was still showing.
-    ui.wait("it to be sent", |_| asked.count("session_submit") == 1);
+    ui.wait("it to be sent", |_| asked.count(SUBMIT) == 1);
     assert_eq!(sent_text(&asked).as_deref(), Some("Fix the test. In hub."));
     assert!(ui.composer_text().is_empty() && live(&mut ui).is_none() && !dictating(&mut ui));
 }
@@ -88,7 +88,7 @@ fn an_enter_while_dictating_sends_nothing_if_hearing_fails_and_keeps_what_went_i
 
     ui.wait("what's told", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Dictation stopped: ")));
     ended(&mut ui);
-    assert_eq!(asked.count("session_submit"), 0);
+    assert_eq!(asked.count(SUBMIT), 0);
     assert_eq!(ui.composer_text(), "Keep this");
 }
 
@@ -103,7 +103,7 @@ fn sending_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut Tes
 
     ui.press("enter");
 
-    ui.wait("it to be sent", |_| asked.count("session_submit") == 1);
+    ui.wait("it to be sent", |_| asked.count(SUBMIT) == 1);
     assert_eq!(sent_text(&asked).as_deref(), Some("say:sent Fix the test."));
     assert_eq!(live(&mut ui), None);
     ui.press("escape");

@@ -108,10 +108,10 @@ mod tests {
     async fn pairing_between_the_baseline_and_the_first_read_reaches_the_watcher() {
         let (service, _access) = service().await;
         let invitation = start(&service).await;
-        let mut next = follow(&service, &invitation).await;
+        let mut source = follow(&service, &invitation).await;
         let (winner, _) = service.hub.pair_by_key(&invitation.link.code, "Phone", "phone", None).await.unwrap();
 
-        let Delivery::Value(bytes, 1) = tokio::time::timeout(WAIT, next()).await.unwrap().unwrap() else {
+        let Delivery::Value(bytes, 1) = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap() else {
             panic!("missing terminal status")
         };
         assert_eq!(rrpc::decode::<Status>(&bytes).unwrap(), Status::Paired(winner));
@@ -123,12 +123,13 @@ mod tests {
     async fn an_unused_invitation_expires_without_traffic_and_then_refuses_new_readers() {
         let (service, _access) = service().await;
         let invitation = start(&service).await;
-        let mut next = follow(&service, &invitation).await;
+        let mut source = follow(&service, &invitation).await;
         let life_ms = u64::try_from(invitation.expires_at_ms - service.hub.now_ms()).unwrap();
         let until = std::time::Duration::from_millis(life_ms);
         assert_eq!(service.hub.status().requests, 1);
 
-        let Delivery::Value(bytes, 1) = tokio::time::timeout(until + WAIT, next()).await.unwrap().unwrap() else {
+        let Delivery::Value(bytes, 1) = tokio::time::timeout(until + WAIT, source.next()).await.unwrap().unwrap()
+        else {
             panic!("missing terminal status")
         };
         assert_eq!(rrpc::decode::<Status>(&bytes).unwrap(), Status::Expired);
@@ -142,9 +143,9 @@ mod tests {
     async fn dropping_the_watch_releases_the_idle_check_and_leaves_the_invitation_valid() {
         let (service, _access) = service().await;
         let invitation = start(&service).await;
-        let mut next = follow(&service, &invitation).await;
+        let mut source = follow(&service, &invitation).await;
         assert!(!service.hub.status().is_idle());
-        drop(next());
+        drop(source.next());
         assert!(service.hub.status().is_idle());
         assert_eq!(service.hub.status().requests, 0);
         service.hub.pair_by_key(&invitation.link.code, "Phone", "phone", None).await.unwrap();
@@ -172,11 +173,11 @@ mod tests {
     async fn revocation_prevents_reading_the_result_even_if_the_connection_is_still_open() {
         let (service, revoke) = service().await;
         let invitation = start(&service).await;
-        let mut next = follow(&service, &invitation).await;
+        let mut source = follow(&service, &invitation).await;
         revoke.send_replace(true);
         service.hub.pair_by_key(&invitation.link.code, "Phone", "phone", None).await.unwrap();
 
-        assert_eq!(tokio::time::timeout(WAIT, next()).await.unwrap().err(), Some(Error::Unauthorized));
+        assert_eq!(tokio::time::timeout(WAIT, source.next()).await.unwrap().err(), Some(Error::Unauthorized));
         assert_eq!(service.hub.pairing_watchers(), 0);
         assert_eq!(service.hub.status().requests, 0);
         let read = service.status(context("Pairing.status", true), invitation.id).await;

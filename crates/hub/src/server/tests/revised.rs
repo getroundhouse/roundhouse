@@ -1,11 +1,10 @@
 //! A client of version 5 takes a copy at no revision for one older than any it holds, so a hub that sent one would
 //! leave it showing what it held. Every frame a test's [`super::Connection`] reads goes through [`checked`].
 
-use protocol::client::agent::PromptSent;
 use protocol::client::listed::Listed;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ObservationNotice, RecordNotice, ReplyOutcome};
-use protocol::model::{Observation, Record, Records, Rev, Session};
+use protocol::model::{Observation, Record, Records, Rev};
 
 pub(super) fn checked(frame: HubFrame) -> HubFrame {
     let unrevised: Vec<String> =
@@ -107,7 +106,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         C::Comment(comment) => vec![Record::Comment(comment.clone())],
         C::Session(session) => vec![Record::Session(session.clone())],
-        C::PromptSent(PromptSent::Queued { session }) => vec![Record::Session(Session::clone(session))],
         C::OpenQuestion(q) => vec![Record::OpenQuestion(q.clone())],
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
         C::Account(account)
@@ -140,8 +138,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::SetupLog(_)
         | C::Events(_)
         | C::References(_)
-        | C::PromptRecorded(_)
-        | C::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | C::Attachment(_)
         | C::AttachmentData(_)
         | C::GithubLoginTargets(_)

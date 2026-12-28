@@ -13,7 +13,7 @@ use super::{Gate, read_all, wait_for_turn_end, wait_until};
 /// A chat can show Running before delivery. Wait for the agent to take this prompt so the
 /// server change happens during its turn. Opening the gate lets it make the call.
 pub(crate) fn hold_before(client: &Connection, chat: &SessionId, gate: &Gate, call: &str) {
-    let (sent, _) = client.session_prompt(chat, &format!("hang-until:{gate}; {call}"), None).unwrap();
+    let sent = client.session_prompt(chat, &format!("hang-until:{gate}; {call}"), None).unwrap();
     wait_until("the agent to take the prompt", || {
         read_all(client, chat)
             .iter()

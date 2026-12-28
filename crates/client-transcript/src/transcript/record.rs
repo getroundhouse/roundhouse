@@ -3,7 +3,7 @@ use std::sync::Arc;
 use client_core::records::{Snapshot, subagent_named};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
-use gpui_kit::{Context, SharedString};
+use gpui_kit::Context;
 use protocol::model::{AgentDescription, Seq, Session, Subagent};
 
 use super::at_work::{AtWork, tick};
@@ -13,20 +13,21 @@ use crate::task_lines;
 use crate::texts::Of;
 
 impl Transcript {
-    /// Draws every row again if either changed, which only a new connection does.
-    pub fn set_agent(&mut self, agent: Option<&AgentDescription>, cx: &mut Context<Self>) {
-        let named = agent.map(|agent| SharedString::from(agent.name.clone()));
-        let claims = agent.map(|agent| agent.capabilities.clone());
-        let changed = {
-            let mut m = self.model.borrow_mut();
-            let renamed = std::mem::replace(&mut m.agent, named) != m.agent;
-            let claims_changed = std::mem::replace(&mut m.kind_claims, claims) != m.kind_claims;
-            renamed || claims_changed
-        };
-        if changed {
-            self.list.all_out_of_date();
-            cx.notify();
+    /// Returns whether the agent's name or capabilities changed.
+    pub fn set_agent(&mut self, agent: Option<&AgentDescription>, cx: &mut Context<Self>) -> bool {
+        let mut m = self.model.borrow_mut();
+        let name = agent.map(|a| a.name.as_str());
+        let claims = agent.map(|a| &a.capabilities);
+        if m.agent.as_deref() == name && m.kind_claims.as_ref() == claims {
+            return false;
         }
+        m.agent = name.map(|name| name.to_owned().into());
+        m.kind_claims = claims.cloned();
+        drop(m);
+        self.follow_waits(cx);
+        self.list.all_out_of_date();
+        cx.notify();
+        true
     }
 
     /// Each is taken only if it changed, so a client can call this whenever its records do. The subagent tab's
@@ -99,14 +100,17 @@ impl Transcript {
     }
 
     pub fn set_session(&mut self, records: &Snapshot, session: &Session, cx: &mut Context<Self>) {
-        self.set_agent(records.agents().of(session.agent), cx);
+        let agent_changed = self.set_agent(records.agents().of(session.agent), cx);
         // What the run claims, which rows are drawn by, changes as a run starts.
-        if self.model.borrow().claims != session.agent_capabilities {
+        let run_changed = self.model.borrow().claims != session.agent_capabilities;
+        if run_changed {
             self.model.borrow_mut().claims.clone_from(&session.agent_capabilities);
             self.list.all_out_of_date();
             cx.notify();
         }
-        self.follow_question(cx);
+        if agent_changed || run_changed {
+            self.follow_requests(cx);
+        }
         let at_work = AtWork::of(records, session);
         let replies = {
             let mut m = self.model.borrow_mut();

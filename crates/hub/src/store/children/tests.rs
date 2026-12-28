@@ -1,73 +1,57 @@
 use protocol::fixtures;
-use protocol::model::{BranchName, ChildStatus, ChildWorktree};
+use protocol::model::{ChildStatus, ChildWorktree, Rev};
+use rusqlite::params;
 
-use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Made, Record, current_rev, lock};
+use crate::store::tests::store_with_session;
+use crate::store::{OneValue, Record, Store, lock};
 
-fn child(id: &str, path: &str) -> ChildWorktree {
-    ChildWorktree {
-        path: path.into(),
-        branch: BranchName::from("alder/x"),
-        created_at_ms: 1,
-        status: ChildStatus::Creating,
-        ..fixtures::child_worktree(id)
+impl Store {
+    /// As a hub that makes them would.
+    pub(crate) fn insert_child(&self, child: &ChildWorktree) {
+        let state = match child.status {
+            ChildStatus::Creating => "creating",
+            ChildStatus::Ready => "ready",
+            ChildStatus::Removed { .. } | ChildStatus::Unknown => panic!("one that's there or being made"),
+        };
+        let insert = "INSERT INTO child_worktrees
+            (id, workspace_id, path, branch, session_id, made_by, created_at_ms, state, ask_key)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?1)";
+        let values = params![
+            child.id.as_str(),
+            child.workspace_id.as_str(),
+            child.path,
+            child.branch.as_str(),
+            child.session_id.as_str(),
+            serde_json::to_string(&child.made_by).unwrap(),
+            child.created_at_ms,
+            state,
+        ];
+        lock(&self.writer).execute(insert, values).unwrap();
+    }
+
+    pub(crate) fn child_rev(&self, id: &str) -> Rev {
+        let rev: i64 =
+            lock(&self.reader).query_row("SELECT rev FROM child_worktrees WHERE id = ?", [id], OneValue::read).unwrap();
+        Rev::new(rev.try_into().unwrap())
     }
 }
 
 #[test]
-fn an_ask_makes_one_record_and_a_path_is_one_worktree_s_until_it_s_removed() {
+fn those_there_or_being_made_are_listed_and_a_removed_one_keeps_its_record() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
+    let ready = fixtures::child_worktree("ready");
+    let making = |id: &str| ChildWorktree { status: ChildStatus::Creating, ..fixtures::child_worktree(id) };
+    for child in [ready.clone(), fixtures::child_worktree("removed"), making("making")] {
+        store.insert_child(&child);
+    }
 
-    let first = store.insert_child(&child("a", "/c/x"), &"k1".into()).unwrap();
-    let again = store.insert_child(&child("b", "/c/y"), &"k1".into()).unwrap();
-    let same_path = store.insert_child(&child("c", "/c/x"), &"k2".into()).unwrap();
-    store.child_ready(&"a".into()).unwrap();
-    let removed = store.child_removed(&"a".into()).unwrap();
-    let after = store.insert_child(&child("d", "/c/x"), &"k3".into()).unwrap();
-    let mut other = idle_session(1);
-    other.session.id = "s2".into();
-    store.insert_session(&other, None).unwrap();
-    let elsewhere = store.insert_child(&ChildWorktree { session_id: "s2".into(), ..child("e", "/c/z") }, &"k1".into());
+    assert!(store.child_removed(&"removed".into()).unwrap());
 
-    let Some(Made::New(first)) = first else { panic!("not made: {first:?}") };
-    assert_eq!(first.status, ChildStatus::Creating);
-    assert_eq!(again, Some(Made::Earlier(first.clone())), "the record the ask made");
-    assert_eq!(same_path, None, "a worktree is there");
-    assert!(matches!(removed.status, ChildStatus::Removed { .. }));
-    assert!(matches!(after, Some(Made::New(_))), "a removed one's path is free");
-    assert!(matches!(elsewhere.unwrap(), Some(Made::New(_))), "the same key in another session makes another");
-    assert_eq!(store.child_for_ask(&"s2".into(), &"k1".into()).unwrap().map(|c| c.id), Some("e".into()));
-    let ids = |children: Vec<ChildWorktree>| children.into_iter().map(|child| child.id).collect::<Vec<_>>();
-    assert_eq!(ids(store.children_of(&"w".into()).unwrap()), ["d".into(), "e".into()]);
-    assert_eq!(ids(store.every_child_of(&"w".into()).unwrap()), ["a".into(), "d".into(), "e".into()]);
-    assert_eq!(store.child_at(&"w".into(), "/c/x").unwrap().map(|c| c.id), Some("d".into()));
+    let listed =
+        store.children_of(&"w".into()).unwrap().into_iter().map(|child| ChildWorktree { rev: Rev::default(), ..child });
+    assert_eq!(listed.collect::<Vec<_>>(), [ready, making("making")]);
     let there = store.records_there().unwrap();
-    let is_there = |id: &str| there.has(&Record::ChildWorktree(id.into()));
-    assert_eq!(["a", "b", "d", "e"].map(is_there), [true, false, true, true], "those removed too");
-}
-
-/// One removed while it was being made stays removed when its worker answers, too.
-#[test]
-fn a_record_made_ready_is_there_and_one_discarded_frees_its_path() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.insert_child(&child("a", "/c/x"), &"k1".into()).unwrap();
-    store.insert_child(&child("b", "/c/y"), &"k2".into()).unwrap();
-    store.insert_child(&child("c", "/c/z"), &"k3".into()).unwrap();
-
-    let ready = store.child_ready(&"a".into()).unwrap().unwrap();
-    store.discard_child(&"b".into()).unwrap();
-    let discarded = current_rev(&lock(&store.reader)).unwrap();
-    store.discard_child(&"a".into()).unwrap();
-    store.child_removed(&"c".into()).unwrap();
-    let answered_late = store.child_ready(&"c".into()).unwrap();
-
-    assert!(discarded > ready.rev, "the last change before it was {:?}: {discarded:?}", ready.rev);
-    assert_eq!((ready.path.as_str(), ready.status), ("/c/x", ChildStatus::Ready));
-    assert!(store.child_at(&"w".into(), "/c/y").unwrap().is_none(), "discarded");
-    assert!(store.child_at(&"w".into(), "/c/x").unwrap().is_some(), "only one being made is discarded");
-    assert_eq!(answered_late, None);
-    let all = store.every_child_of(&"w".into()).unwrap();
-    assert!(matches!(all.iter().find(|c| c.id == "c".into()).unwrap().status, ChildStatus::Removed { .. }));
+    let on_record = |id: &str| there.has(&Record::ChildWorktree(id.into()));
+    assert_eq!(["ready", "removed", "making"].map(on_record), [true; 3]);
 }

@@ -201,11 +201,17 @@ fn a_prompts_lifecycle_names_it_by_the_uuid_it_was_sent_with() {
         progress
     };
 
-    assert_eq!(progress("started"), PromptProgress::Started);
-    assert_eq!(progress("cancelled"), PromptProgress::Cancelled);
-    assert_eq!(parse_line(&line("queued")), Parsed::Drop);
-    assert_eq!(parse_line(&line("completed")), Parsed::Drop);
-    assert_eq!(progress("something newer"), PromptProgress::Other);
+    for (state, expected) in [
+        ("queued", PromptProgress::Queued),
+        ("started", PromptProgress::Started),
+        ("completed", PromptProgress::Completed),
+        ("cancelled", PromptProgress::Cancelled),
+        ("discarded", PromptProgress::Discarded),
+        ("refused", PromptProgress::Refused),
+        ("something newer", PromptProgress::Other),
+    ] {
+        assert_eq!(progress(state), expected);
+    }
     let nameless = json!({"type":"command_lifecycle","state":"started"}).to_string();
     assert_eq!(
         parse_line(&nameless),

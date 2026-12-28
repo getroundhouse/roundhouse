@@ -1,4 +1,4 @@
-//! The daemon's loopback tests supply a synthetic launch while Worker 7 has no agent service.
+//! The daemon's loopback tests supply a synthetic launch, so they need no agent to use the worker's tools.
 //! Drive the HTTP handler directly so the test can replace a launch as the body arrives.
 
 use std::io;
@@ -13,14 +13,13 @@ use hyper::header::{AUTHORIZATION, HOST};
 use protocol::model::{RunId, SessionId};
 use protocol::worker::ToolsToken;
 use serde_json::Value;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::oneshot;
 
 use super::connection::{METHOD_HEADER, VERSION_HEADER, respond};
-use crate::HubLinkV7;
 use crate::tools::{Caller, Tools};
 
 #[derive(Clone)]
-pub struct TestToolsV7(pub(crate) Arc<Tools<watch::Receiver<Option<HubLinkV7>>>>);
+pub struct TestToolsV7(pub(crate) Arc<Tools>);
 
 impl TestToolsV7 {
     pub fn launch(
@@ -36,7 +35,9 @@ impl TestToolsV7 {
                 questions: agents::ChatQuestions::default(),
                 listings: tokio::sync::mpsc::channel(1).0,
                 session_id,
+                run,
                 worktree: PathBuf::new(),
+                given: crate::tools::Given::default(),
             },
         );
         let lease = self.0.computers.lease(caller, run);

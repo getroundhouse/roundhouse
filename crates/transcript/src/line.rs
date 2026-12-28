@@ -14,6 +14,7 @@ macro_rules! no_line {
             | protocol::client::reader::Body::UserPrompt { from: protocol::model::PromptFrom::QuestionReply { .. }, .. }
             | protocol::client::reader::Body::PromptTaken { .. }
             | protocol::client::reader::Body::PromptDropped { .. }
+            | protocol::client::reader::Body::PromptUnconfirmed { .. }
             | protocol::client::reader::Body::ToolCallDropped { .. }
             | protocol::client::reader::Body::AgentStarted { build: None, .. }
             | protocol::client::reader::Body::AgentStarted { previous_build: None, .. }

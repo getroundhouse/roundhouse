@@ -18,17 +18,12 @@ pub use protocol::provider::{
     WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines,
 };
 
-pub type WorkerCommand = protocol::provider::Command;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkerReach {
     /// The workers of every provider but the local one.
     Relayed,
     /// The local provider's, whose workers dial the hub's endpoint on loopback, using no relay.
     Loopback,
-    /// They don't dial: the hub runs the command `connect` gives, and the worker stops with it. Only the hub's own
-    /// tests' providers.
-    Command,
 }
 
 pub use error::ProviderError;
@@ -60,12 +55,12 @@ pub trait Provider: Send + Sync {
     }
     /// Does nothing to an instance that's running, whatever runs there. First puts in place the one of `workers` built
     /// for the instance's target, if it holds a different one: a file is copied in, and a published one the instance
-    /// fetches. A worker it starts dials the hub with `ticket`, which the hub gives every provider whose workers dial.
+    /// fetches. A worker it starts dials the hub with `ticket`.
     async fn start(
         &self,
         instance_id: &InstanceId,
         workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
+        ticket: &WorkerTicket,
     ) -> Result<(), ProviderError>;
     /// Ends whatever runs on the instance, which can be a worker an earlier hub left, and leaves it awake. The hub has
     /// closed its own worker's stream and given it time to stop first. Safe on an instance that isn't running or
@@ -76,16 +71,6 @@ pub trait Provider: Send + Sync {
     /// Safe on an instance that doesn't exist.
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError>;
     async fn list(&self) -> Result<Vec<Instance>, ProviderError>;
-    /// Can be asked again. Only the local provider's, for a worker that doesn't dial: one whose [`WorkerReach`] is
-    /// `Command`, or one an earlier build left listening.
-    async fn connect(&self, _instance_id: &InstanceId) -> Result<WorkerCommand, ProviderError> {
-        Err(ProviderError::Unsupported("reach a worker but by its dialing the hub"))
-    }
-    /// Includes one an earlier hub left. Only the local provider's, since the hub knows a worker that dials it by its
-    /// dialing.
-    async fn workers_running(&self) -> Result<Vec<InstanceId>, ProviderError> {
-        Err(ProviderError::Unsupported("say which workers run but by their dialing the hub"))
-    }
     /// [`WorkerLiveness::Gone`] only when the provider is sure no worker runs there, since the hub then ends what's
     /// left and starts afresh. Anything else it can't be sure of is `Unknown`, as the hub takes `Unsupported`.
     async fn worker_state(&self, _instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {

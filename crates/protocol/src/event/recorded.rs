@@ -1,13 +1,8 @@
-use compaction::CompactionOutcome;
-use content::ContentBlock;
-use ending::{ExitReason, TaskOutcome, TurnOutcome};
-use failure::{Again, RequestFailure, Try};
 use serde::{Deserialize, Serialize};
-use task::{AgentTask, TaskChange};
-use tokens::TokenUsage;
 
 use super::{
-    About, CommandEnd, EventTiming, ModelReroute, Printed, compaction, content, ending, failure, task, tokens,
+    About, Again, AgentTask, CommandEnd, CompactionOutcome, ContentBlock, EventTiming, ExitReason, ModelReroute,
+    Printed, RequestFailure, TaskChange, TaskOutcome, TokenUsage, Try, TurnOutcome,
 };
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
@@ -59,13 +54,19 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "PromptFrom::is_person")]
         from: PromptFrom,
     },
-    /// Every prompt and `CompactionAsked` gets this or `PromptDropped`, and until then the agent hasn't got it.
+    /// The agent confirmed it took this prompt or compaction request.
     PromptTaken {
         prompt: Seq,
     },
     /// The prompt never reached the agent and won't, since its turn was stopped or the agent went away first.
     PromptDropped {
         prompt: Seq,
+    },
+    /// Delivery ended without an answer, or Stop withdrew the prompt while it was on its way. The agent may have it. A
+    /// late answer adds `PromptTaken` or `PromptDropped`, which replaces this.
+    PromptUnconfirmed {
+        prompt: Seq,
+        withdrawn: bool,
     },
     /// The hub committed a new agent and its settings between turns.
     AgentChanged {

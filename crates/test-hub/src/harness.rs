@@ -5,11 +5,12 @@ use client_core::{Connection, Introduction};
 use hub::store::WorkspacePlacement;
 use hub::{Clock, FilesInMemory, GithubStandIn, Hub};
 use parking_lot::Mutex;
+use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::{
     AttachmentId, DiffComment, FileContents, Follow, GitDiff, InstanceId, Linking, Observation, Observed,
     OwnPullRequestDetail, OwnPullRequestSaid, Project, ProjectId, Proposal, ProposalRevision, RepoOrigin, Rev,
-    Subagent, Terminal, TerminalId, Workspace, WorkspaceId, WorktreeFiles,
+    Subagent, TerminalId, Workspace, WorkspaceId, WorktreeFiles,
 };
 use protocol::provider::WorkerEnvironment;
 use protocol::terminal::TerminalSize;
@@ -43,7 +44,7 @@ pub struct TestHub {
     pub(crate) credential_notices: tokio::task::JoinHandle<()>,
     pub(crate) catalog_watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub(crate) connections: Connections,
-    pub(crate) scripted: Mutex<Option<ScriptedAgents>>,
+    pub(crate) scripted: ScriptedAgents,
     pub(crate) chosen: Chosen,
     /// The bytes [`AttachmentsHandle::add`](crate::AttachmentsHandle::add) was given, for the records that name them
     /// from then on.
@@ -63,6 +64,7 @@ impl Drop for TestHub {
         if let Some(watcher) = self.catalog_watcher.lock().take() {
             watcher.abort();
         }
+        self.scripted.finish();
         runtime::block_on(self.hub.stop());
         let broken = self.broken_laws();
         self.connections.hang_up();
@@ -96,7 +98,7 @@ impl TestHub {
 
     /// Opens a greeted in-memory [`Connection`] to this hub over a cross-platform pipe.
     pub fn connect(&self, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
-        self.connector()(&introduction.into())
+        self.connector_with_seven()(&introduction.into())
     }
 
     /// Returns a cloneable connect closure suitable for `desktop::app::HubSource::with_direct` and
@@ -334,13 +336,13 @@ impl TestHub {
         runtime::block_on(self.hub.seed_workspace_update(&workspace)).unwrap()
     }
 
-    /// Seeds a Ghostty terminal on `workspace`'s stand-in worker and registers it with the hub.
+    /// Seeds a Ghostty terminal on `workspace`'s stand-in worker, and opens it on the hub.
     pub fn terminal(&self, workspace: &WorkspaceId, size: TerminalSize, shows: &[u8]) -> TerminalId {
         let id = self.chosen.terminal();
         let opened_at_ms = self.chosen.time();
-        let terminal = Terminal { id: id.clone(), workspace_id: workspace.clone(), opened_at_ms, rev: Rev::default() };
         self.worker(workspace).seed_terminal(id.clone(), opened_at_ms, &TerminalShows { size, bytes: shows.to_vec() });
-        runtime::block_on(self.hub.seed_terminal(terminal)).unwrap();
+        let open = TerminalOpen { workspace_id: workspace.clone(), id: id.clone(), size };
+        runtime::block_on(self.hub.seed_terminal(open)).unwrap();
         id
     }
 

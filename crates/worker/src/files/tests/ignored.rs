@@ -2,12 +2,19 @@
 
 use std::path::Path;
 
-use super::super::ignored;
+use protocol::model::{FileContents, FileVersion, WorktreeFile};
+
+use super::super::{ignored, worktree_file};
 use crate::git::files::entries;
 #[cfg(unix)]
 use crate::git::ignored::SAID_WITHIN;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
+
+fn one_line(ignored: bool) -> WorktreeFile {
+    let contents = FileContents::Text { text: "one\n".into(), version: Some(FileVersion::of(b"one\n")) };
+    WorktreeFile { contents, ignored }
+}
 
 /// As the list of the worktree's files has `file`: among what git ignores, or in a folder it ignores whole.
 async fn listed_as_ignored(repo: &Path, file: &str) -> bool {
@@ -39,7 +46,7 @@ async fn a_file_is_ignored_where_the_list_of_the_worktree_s_files_has_it_ignored
         ("new.txt", false),
         ("a.txt", false),
     ] {
-        assert_eq!(ignored(&given(), &repo, file).await, is, "{file}");
+        assert_eq!(worktree_file(&given(), &repo, file).await.unwrap(), one_line(is), "{file}");
         assert_eq!(listed_as_ignored(&repo, file).await, is, "{file}, as it's listed");
     }
 }
@@ -66,7 +73,7 @@ async fn a_file_git_says_nothing_of_isn_t_ignored() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("notes.md"), "one\n").unwrap();
 
-    assert!(!ignored(&given(), dir.path(), "notes.md").await, "no repository to ask");
+    assert_eq!(worktree_file(&given(), dir.path(), "notes.md").await.unwrap(), one_line(false));
     assert!(!ignored(&given(), dir.path(), "../notes.md").await, "not a path in the worktree");
 }
 

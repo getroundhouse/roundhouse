@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 /// A worker refuses one with no columns or no rows, or with more than [`TerminalSize::MOST`].
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TerminalSize {
+    #[n(1)]
     pub cols: u16,
+    #[n(2)]
     pub rows: u16,
 }
 

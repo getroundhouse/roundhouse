@@ -1,17 +1,18 @@
-//! A request lasts only for the calling turn. Recording another prompt cancels it, even if the agent takes
-//! that prompt in the same turn. Recording a successful reply claims the workspace before releasing the writer.
-
-use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{Session, SessionId, SessionStatus, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use super::lifecycle::work_in;
 use super::proposals::pending_in_workspace;
+use super::scheduling::prompt_waits_in;
 use super::sessions::sessions_on;
-use super::workspaces::{start_move_on, workspace_on};
-use super::{Move, OneValue, Saved, SessionChange, Store, StoreError, TurnEdge, lock};
+use super::workspaces::workspace_on;
+use super::{OneValue, Saved, Store, StoreError, lock};
+use crate::lifecycle::{Input, Work};
 
+/// What came of a request to archive once the turn that asked had succeeded.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ArchiveAfterTurn {
-    Started(Box<Workspace>),
+    Claimed(WorkspaceId),
     Blocked(&'static str),
 }
 
@@ -36,12 +37,48 @@ impl Store {
         self.commit_rpc(tx, || saved.clone())?;
         Ok(saved)
     }
+
+    /// Once the turn has ended, what it asked for has begun or been refused.
+    pub(crate) fn cancel_archive_request(&self, caller: &Session) -> Result<Saved, StoreError> {
+        let mut writer = lock(&self.writer);
+        let tx = writer.transaction()?;
+        let withdrawn = tx.execute(
+            "DELETE FROM archives_after_turn WHERE workspace_id = ? AND session_id = ?",
+            params![caller.workspace_id.as_str(), caller.id.as_str()],
+        )?;
+        if withdrawn == 0 {
+            return Err(StoreError::ArchiveBlocked("this chat has no request to archive waiting"));
+        }
+        let saved = Saved::Workspace(caller.workspace_id.clone());
+        self.commit_rpc(tx, || saved.clone())?;
+        Ok(saved)
+    }
+
+    /// Call it in the commit that saves the turn's successful end, after the chat's schedule is written.
+    pub(super) fn claim_after_turn(
+        &self,
+        tx: &Transaction<'_>,
+        chat: &SessionId,
+    ) -> Result<Option<ArchiveAfterTurn>, StoreError> {
+        let asked = tx
+            .query_row(
+                "DELETE FROM archives_after_turn WHERE session_id = ? RETURNING workspace_id",
+                [chat.as_str()],
+                OneValue::read::<String>,
+            )
+            .optional()?;
+        let Some(id) = asked.map(WorkspaceId::from) else { return Ok(None) };
+        if let Some(reason) = blocked(tx, &workspace_on(tx, &id)?, None)? {
+            return Ok(Some(ArchiveAfterTurn::Blocked(reason)));
+        }
+        Ok(self.advance_on(tx, &id, Input::Archive, None)?.map(|_| ArchiveAfterTurn::Claimed(id)))
+    }
 }
 
 /// Only the turn asking may still be working at the time of the call. By the time the reply is saved
 /// every chat must be free, including that one.
 fn blocked(
-    tx: &Connection,
+    tx: &Transaction<'_>,
     workspace: &Workspace,
     asking: Option<&Session>,
 ) -> Result<Option<&'static str>, StoreError> {
@@ -51,31 +88,30 @@ fn blocked(
     if super::starts::pending_on(tx, &workspace.id)?.is_some() {
         return Ok(Some("the workspace's first prompt is waiting to be queued"));
     }
-    let chats = sessions_on(tx, &workspace.id)?;
     if let Some(caller) = asking
-        && !chats.iter().any(|s| {
+        && !sessions_on(tx, &workspace.id)?.iter().any(|s| {
             s.id == caller.id
                 && s.is_open()
                 && s.status == SessionStatus::Running
-                && !s.queue_held
                 && s.reply_seq == caller.reply_seq
                 && s.turn_started_at_ms == caller.turn_started_at_ms
         })
     {
         return Ok(Some("this chat must be working on the turn that asked to archive"));
     }
-    for chat in chats {
-        if !chat.queued.is_empty() || chat.untaken.as_ref().is_none_or(|prompts| !prompts.is_empty()) {
-            return Ok(Some("a prompt is waiting in this workspace"));
-        }
-        if !chat.follows.is_empty() {
-            return Ok(Some("a chat in this workspace is still following something"));
-        }
-        if !chat.background_tasks.is_empty()
-            || !chat.open_approvals.is_empty()
-            || (chat.status.is_active() && asking.is_none_or(|s| s.id != chat.id))
-        {
-            return Ok(Some("a chat in this workspace still has work in progress"));
+    if prompt_waits_in(tx, &workspace.id)? {
+        return Ok(Some("a prompt is waiting in this workspace"));
+    }
+    for (chat, work) in work_in(tx, &workspace.id)? {
+        match work {
+            Work::Turn if asking.is_some_and(|caller| caller.id == chat) => {}
+            // The claim checks which agents can be asked before it closes anything.
+            Work::Unknown => {}
+            Work::Prompt => return Ok(Some("a prompt is waiting in this workspace")),
+            Work::Follow => return Ok(Some("a chat in this workspace is still following something")),
+            Work::Turn | Work::Approval | Work::Background => {
+                return Ok(Some("a chat in this workspace still has work in progress"));
+            }
         }
     }
     if pending_in_workspace(tx, &workspace.id)? {
@@ -84,62 +120,7 @@ fn blocked(
     Ok(None)
 }
 
-pub(super) fn cancel_for_prompt(tx: &Connection, id: &SessionId) -> Result<(), StoreError> {
-    tx.execute(
-        "DELETE FROM archives_after_turn WHERE workspace_id = (SELECT workspace_id FROM chats WHERE id = ?)",
-        [id.as_str()],
-    )?;
-    Ok(())
-}
-
 pub(super) fn cancel_for_chat(tx: &Connection, id: &SessionId) -> rusqlite::Result<()> {
     tx.execute("DELETE FROM archives_after_turn WHERE session_id = ?", [id.as_str()])?;
     Ok(())
-}
-
-pub(super) enum Ending {
-    Unchanged,
-    Cancel,
-    Finish,
-}
-
-impl Ending {
-    pub(super) fn of(change: Option<&SessionChange>, body: &EventBody) -> Self {
-        let Some(change) = change else { return Self::Unchanged };
-        let Some(status) = &change.status else { return Self::Unchanged };
-        match status.turn {
-            TurnEdge::Ends(Some(TurnOutcome::Success))
-                if change.stopped_by.is_none()
-                    && matches!(body, EventBody::TurnEnded { only_compacted: false, request_failed: false, .. }) =>
-            {
-                Self::Finish
-            }
-            TurnEdge::Neither if status.status.in_turn() => Self::Unchanged,
-            TurnEdge::Starts | TurnEdge::Ends(_) | TurnEdge::Neither => Self::Cancel,
-        }
-    }
-
-    pub(super) fn apply(self, tx: &Connection, id: &SessionId) -> Result<Option<ArchiveAfterTurn>, StoreError> {
-        match self {
-            Self::Unchanged => return Ok(None),
-            Self::Cancel => {
-                cancel_for_chat(tx, id)?;
-                return Ok(None);
-            }
-            Self::Finish => {}
-        }
-        let asked = tx
-            .query_row(
-                "DELETE FROM archives_after_turn WHERE session_id = ? RETURNING workspace_id",
-                [id.as_str()],
-                OneValue::read::<String>,
-            )
-            .optional()?;
-        let Some(workspace) = asked else { return Ok(None) };
-        let workspace = workspace_on(tx, &WorkspaceId::from(workspace))?;
-        if let Some(reason) = blocked(tx, &workspace, None)? {
-            return Ok(Some(ArchiveAfterTurn::Blocked(reason)));
-        }
-        Ok(start_move_on(tx, &workspace.id, Move::Archive)?.map(|w| ArchiveAfterTurn::Started(Box::new(w))))
-    }
 }

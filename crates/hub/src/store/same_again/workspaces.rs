@@ -1,8 +1,9 @@
 use protocol::fixtures;
-use protocol::model::{BranchName, ChildStatus, ChildWorktree, DiffComment, DiffSide, RepoUrl, Rev, SetupStatus};
+use protocol::model::{BranchName, DiffComment, DiffSide, RepoUrl, Rev};
 
 use super::super::Store;
 use super::rule::Said;
+use crate::lifecycle::Input;
 
 pub(super) fn repository(store: &Store) -> Rev {
     store.repository_in(&"r".into(), None).unwrap().rev
@@ -22,7 +23,7 @@ pub(super) fn workspace(store: &Store) -> Rev {
 }
 
 pub(super) fn setup(store: &Store) -> Said {
-    Said::record(&store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap())
+    Said::Changed(store.advance_workspace(&"w".into(), Input::StartSetup, None).unwrap().is_some())
 }
 
 /// Sets the branch of `w`, as archiving it does to record the branch its worktree was on.
@@ -54,21 +55,13 @@ pub(super) fn edit(store: &Store) -> Said {
 }
 
 pub(super) fn child(store: &Store) -> Rev {
-    store.child_at(&"w".into(), "/c/x").unwrap().unwrap().rev
+    store.child_rev("a")
 }
 
 pub(super) fn made_child(store: &Store) {
-    let child = ChildWorktree {
-        path: "/c/x".into(),
-        branch: BranchName::from("alder/x"),
-        created_at_ms: 1,
-        status: ChildStatus::Creating,
-        ..fixtures::child_worktree("a")
-    };
-    store.insert_child(&child, &"k1".into()).unwrap();
+    store.insert_child(&fixtures::child_worktree("a"));
 }
 
-/// Marks the worktree `a` ready, as when its worker answers that it's made, which a worker asked again answers again.
-pub(super) fn ready(store: &Store) -> Said {
-    Said::Changed(store.child_ready(&"a".into()).unwrap().is_some())
+pub(super) fn remove_child(store: &Store) -> Said {
+    Said::Changed(store.child_removed(&"a".into()).unwrap())
 }

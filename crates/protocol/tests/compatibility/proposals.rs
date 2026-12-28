@@ -1,4 +1,4 @@
-use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
+use protocol::attachment::{Attachment, MediaType};
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
 use protocol::client::{ClientRequest, ClientResponse, HubNotice};
 use protocol::event::LinkedImage;
@@ -6,7 +6,6 @@ use protocol::model::{
     Choice, ChosenOption, OptionLetter, OptionPlace, Proposal, ProposalOption, ProposalQuestion, ProposalRevision,
     Proposed, Recommendation, Response, ResponseSummary, Rev, RevisionNumber, RevisionSummary, Round, Withdrawal,
 };
-use protocol::worker::{Ask as _, AskReply, ProposalRecord, Propose, ReadProposal, Revise, Withdraw, WorkerAsk};
 
 use super::keeps_its_form;
 
@@ -60,62 +59,27 @@ fn proposal() -> (Proposal, String) {
 }
 
 #[test]
-fn proposing_and_reading_a_proposal_back_keep_their_form() {
-    let (proposal, form) = proposal();
-    let propose = Propose {
-        proposed: proposed(),
-        call: Some("toolu_1".into()),
-        key: "toolu_1".into(),
-        images: Vec::new(),
-        attachments: Vec::new(),
-    };
-
-    keeps_its_form(
-        &propose.into_ask(),
-        &format!(r#"{{"method":"propose","proposed":{PROPOSED},"call":"toolu_1","key":"toolu_1"}}"#),
-    );
-    keeps_its_form(
-        &ReadProposal { id: "p".into(), revision: None }.into_ask(),
-        r#"{"method":"read_proposal","id":"p"}"#,
-    );
-    keeps_its_form(
-        &AskReply::Proposal(ProposalRecord { proposal, revision: None }),
-        &format!(r#"{{"result":"proposal","proposal":{{{form}}}}}"#),
-    );
-}
-
-#[test]
 fn the_images_a_proposal_points_to_keep_their_form() {
     let attachment = Attachment { id: "a1".into(), name: "flow.svg".into(), media_type: MediaType::Svg, size_bytes: 6 };
-    let images = vec![LinkedImage { address: "docs/flow.svg".into(), attachment: attachment.clone() }];
-    let bytes = NewAttachment { attachment, data: AttachmentBytes::new(b"<svg/>".to_vec()) };
-    let propose =
-        Propose { proposed: proposed(), call: None, key: "k".into(), images: images.clone(), attachments: vec![bytes] };
+    let images = vec![LinkedImage { address: "docs/flow.svg".into(), attachment }];
     let image = r#"{"address":"docs/flow.svg","attachment":{"id":"a1","name":"flow.svg","media_type":"image/svg+xml","size_bytes":6}}"#;
     let (revision, _) = revision();
     let revision = ProposalRevision { images, ..revision };
 
-    keeps_its_form(
-        &propose.into_ask(),
-        &format!(
-            r#"{{"method":"propose","proposed":{PROPOSED},"key":"k","images":[{image}],"attachments":[{{"attachment":{{"id":"a1","name":"flow.svg","media_type":"image/svg+xml","size_bytes":6}},"data":"PHN2Zy8+"}}]}}"#
-        ),
-    );
     keeps_its_form(
         &revision,
         &format!(r#"{{"number":1,"call":"toolu_1","proposed":{PROPOSED},"made_at_ms":1,"images":[{image}]}}"#),
     );
 }
 
-/// A worker's agent can leave out what it has nothing to say in, and the call when its CLI doesn't name it.
 #[test]
 fn a_proposal_written_without_what_can_be_left_out_reads_with_it_empty() {
-    let written = r#"{"method":"propose","proposed":{"title":"T","questions":[{"header":"H","text":"Q","options":[{"label":"A"},{"label":"B"}]}]},"key":"k"}"#;
+    let written = r#"{"title":"T","questions":[{"header":"H","text":"Q","options":[{"label":"A"},{"label":"B"}]}]}"#;
 
-    let WorkerAsk::Propose(read) = serde_json::from_str(written).unwrap() else { panic!("{written}") };
+    let read: Proposed = serde_json::from_str(written).unwrap();
 
-    let question = &read.proposed.questions[0];
-    assert_eq!((read.call, read.proposed.context.as_str(), question.details.as_str()), (None, "", ""));
+    let question = &read.questions[0];
+    assert_eq!((read.context.as_str(), question.details.as_str()), ("", ""));
     assert_eq!((question.options[1].description.as_str(), question.options[1].body.as_str()), ("", ""));
     assert_eq!(question.recommended, None);
 }
@@ -191,10 +155,7 @@ fn another_round_and_its_response_keep_their_form() {
 }
 
 #[test]
-fn withdrawing_a_proposal_and_its_record_keep_their_form() {
-    let withdraw = Withdraw { id: "p".into(), why: "Decided".into(), call: Some("toolu_3".into()) };
-    keeps_its_form(&withdraw.into_ask(), r#"{"method":"withdraw","id":"p","why":"Decided","call":"toolu_3"}"#);
-
+fn a_withdrawn_proposal_keeps_its_form() {
     let (proposal, form) = proposal();
     let withdrawn = Withdrawal { why: "Decided".into(), call: Some("toolu_3".into()), at_ms: 4 };
     let proposal = Proposal { withdrawn: Some(withdrawn), ..proposal };
@@ -215,25 +176,10 @@ fn a_kind_of_response_from_a_newer_hub_reads_as_unknown() {
 }
 
 #[test]
-fn revising_a_proposal_and_its_revisions_in_short_keep_their_form() {
+fn a_proposals_revisions_keep_their_form_whole_and_in_short() {
     let mut proposed = proposed();
     proposed.questions[0].options[1].letter = OptionLetter::read("C");
     let written = PROPOSED.replace(r#""body":""}"#, r#""body":"","letter":"C"}"#);
-    let revise = Revise {
-        id: "p".into(),
-        proposed: proposed.clone(),
-        changed: "Dropped B".into(),
-        call: Some("toolu_2".into()),
-        key: "toolu_2".into(),
-        images: Vec::new(),
-        attachments: Vec::new(),
-    };
-    keeps_its_form(
-        &revise.into_ask(),
-        &format!(
-            r#"{{"method":"revise","id":"p","proposed":{written},"changed":"Dropped B","call":"toolu_2","key":"toolu_2"}}"#
-        ),
-    );
 
     let (first, _) = revision();
     let second = ProposalRevision {

@@ -30,6 +30,12 @@ impl GroupChild {
     }
 }
 
+/// Lets go of a child that couldn't be waited for, which ends it and what it started. That goes by handles, so it can't
+/// reach another process that has its PID.
+pub fn let_go(child: GroupChild) {
+    drop(child);
+}
+
 pub fn spawn_group(command: &mut Command) -> io::Result<GroupChild> {
     let job = Job::new()?;
     let mut child =

@@ -1,8 +1,10 @@
 use protocol::model::{Account, AccountId, AccountSource, Session, SessionId};
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::{Connection, OptionalExtension as _, Transaction};
 
+#[cfg(test)]
+use super::super::Store;
 use super::super::accounts::name_account;
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at};
+use super::super::{ByColumn, Columns, OneValue, StoreError, columns, maybe_text_at};
 
 /// The record keeps [`Session::account_source`] and its account apart, as the protocol does, and this is where the hub
 /// reads them as one, as [`Session::hub_account`] does for a client.
@@ -65,36 +67,28 @@ pub(in super::super) fn session_login_of(
     .optional()
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Moved {
-    /// When naming it brought when the account was last used up to the session's last send.
-    pub(crate) account: Option<Account>,
-    /// Whether the session's cache is to be forgotten, as [`forgets_cache`] says.
-    pub(crate) forgot_cache: bool,
+/// Call once no agent is running on the previous login. A manual move clears Automatic placement. Returns the account
+/// if that brought when it was last used up to the session's last send.
+pub(in super::super) fn move_session(
+    tx: &Transaction<'_>,
+    id: &SessionId,
+    account: &AccountId,
+) -> Result<Option<Account>, StoreError> {
+    tx.execute(
+        "UPDATE chat_execution SET account_source = 'hub' WHERE chat_id = ? AND account_source IS NOT 'hub'",
+        [id.as_str()],
+    )?;
+    tx.execute(
+        "UPDATE chat_execution SET placed_automatically = 0, needs_an_account = 0
+             WHERE chat_id = ? AND (placed_automatically OR needs_an_account)",
+        [id.as_str()],
+    )?;
+    Ok(name_account(tx, id, Some(account))?.account)
 }
 
+#[cfg(test)]
 impl Store {
-    /// Call after stopping the agent on the previous login. A manual move clears Automatic placement.
-    pub(crate) fn move_session(&self, id: &SessionId, account: &AccountId) -> Result<Moved, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        tx.execute(
-            "UPDATE chat_execution SET account_source = 'hub' WHERE chat_id = ? AND account_source IS NOT 'hub'",
-            [id.as_str()],
-        )?;
-        tx.execute(
-            "UPDATE chat_execution SET placed_automatically = 0, needs_an_account = 0
-                 WHERE chat_id = ? AND (placed_automatically OR needs_an_account)",
-            [id.as_str()],
-        )?;
-        let named = name_account(&tx, id, Some(account))?;
-        let forgot_cache = forgets_cache(named.before.as_ref(), account);
-        tx.commit()?;
-        Ok(Moved { account: named.account, forgot_cache })
+    pub(crate) fn move_session(&self, id: &SessionId, account: &AccountId) -> Result<Option<Account>, StoreError> {
+        self.transaction(|tx| move_session(tx, id, account))
     }
-}
-
-/// A new account may belong to another organization. Its first request says nothing about the old cache.
-pub(in super::super) fn forgets_cache(before: Option<&AccountId>, account: &AccountId) -> bool {
-    before != Some(account)
 }

@@ -14,11 +14,7 @@ pub(super) async fn set(shared: &Shared, hubs: Vec<HubToolServer>) -> Result<(),
     let _ordered = shared.controls.lock().await;
     let (thread, settings) = {
         let state = shared.state.lock();
-        let busy = state.turn.is_some()
-            || state.sending.is_some()
-            || !state.untaken.is_empty()
-            || state.asking()
-            || state.compaction.is_some();
+        let busy = state.turn.is_some() || state.handoff.is_some() || state.asking() || state.compaction.is_some();
         if busy {
             return Err(AgentError::AfterTheTurn);
         }

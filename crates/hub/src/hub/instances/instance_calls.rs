@@ -54,7 +54,7 @@ impl Hub {
         let endpoints: HashSet<Endpoint> = providers
             .iter()
             .filter_map(|name| self.provider(name).ok())
-            .filter_map(|provider| Endpoint::dialed_by(provider.workers_reach()))
+            .map(|provider| Endpoint::dialed_by(provider.workers_reach()))
             .collect();
         for endpoint in endpoints {
             if let Err(e) = self.incoming.ensure_listening(endpoint).await {

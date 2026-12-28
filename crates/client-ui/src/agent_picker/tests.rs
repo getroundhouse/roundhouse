@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::fixtures::{claude, offer};
-use protocol::model::{AgentDescription, AgentKind, ModelName, SwitchBlock};
+use protocol::model::{AgentDescription, AgentKind, ModelName};
 
 use super::{AgentPicker, ChatChoice};
 
@@ -16,7 +16,7 @@ struct Chat {
     active: AgentKind,
     model: ModelName,
     effort: Effort,
-    block: Option<SwitchBlock>,
+    blocked: Option<String>,
     needs_login: Vec<AgentKind>,
 }
 
@@ -36,7 +36,7 @@ impl Chat {
             active: AgentKind::Claude,
             model: ModelName::named("opus"),
             effort: Effort::Xhigh,
-            block: None,
+            blocked: None,
             needs_login: vec![],
         }
     }
@@ -83,7 +83,7 @@ impl Render for Chat {
                 .unwrap();
             },
         )
-        .availability(self.block, &self.needs_login);
+        .availability(self.blocked.clone(), &self.needs_login);
         v_flex().size_full().justify_end().items_start().child(picker.popover(window, cx))
     }
 }
@@ -135,7 +135,7 @@ fn the_panel_stays_open_as_each_choice_changes_the_next_column(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn a_turn_blocks_only_the_change_of_agent(cx: &mut TestAppContext) {
-    let cx = open(Chat { block: Some(SwitchBlock::Turn), ..Chat::new() }, cx);
+    let cx = open(Chat { blocked: Some("The agent is on a turn.".into()), ..Chat::new() }, cx);
     press(("Agent", 1usize), cx);
     press(("Model", 2usize), cx);
     press(("Effort", 0usize), cx);
@@ -222,7 +222,7 @@ fn a_turn_starting_with_the_picker_open_disables_the_focused_agent(cx: &mut Test
         window.press("down", cx);
         assert_eq!(window.find(("Agent", 1usize)).focused(), Some(true));
         chat.update(cx, |chat, cx| {
-            chat.block = Some(SwitchBlock::Turn);
+            chat.blocked = Some("The agent is on a turn.".into());
             cx.notify();
         });
     });

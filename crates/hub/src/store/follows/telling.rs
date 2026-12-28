@@ -1,102 +1,120 @@
-//! A follow told through its chat's queue tells its news in the commit that changes it, so a hub that restarts finds
-//! both or neither, and tells nothing twice.
+//! A follow's news goes to its chat in the commit that changes the follow, so a hub that restarts finds both or
+//! neither, and tells nothing twice.
 
 use std::collections::BTreeSet;
 
-use protocol::model::{ClientMessageId, Follow, FollowNews, QueueIntent, QueuedPrompt, Session, SessionId, ToldBy};
+use protocol::model::{ClientMessageId, Follow, FollowEnded, FollowNews, Proposal, SessionId, ToldBy};
 use protocol::prompt::{Prompt, PromptFrom};
-use rusqlite::{Connection, params};
+use rusqlite::{Transaction, params};
 
-use super::super::StoreError;
-use super::super::queue::push_on;
-use super::super::sessions::session_on;
+use super::super::scheduling::submit_on;
 use super::super::starts::FilesLetGo;
+use super::super::{StoreError, text_of};
 use super::told::Told;
+use crate::scheduling::{Submission, Timing};
 
-/// What judging follows did, or ending one in another commit, as a start's ends, for the hub to tell, and the bytes for
-/// it to remove, once it's committed.
+/// What a commit changed beside the chat it was for, which the hub acts on once it's committed.
 #[derive(Default)]
 pub struct Judged {
     /// Each follow it changed, as it is now.
     pub changed: Vec<Follow>,
-    /// Each chat whose follows queued news, as the judging left it, for its agent to have at its next chance.
-    pub chats: Vec<Session>,
-    /// Each chat a start's end took the start's prompt out of the queue of, as it left it, for clients to be told.
-    pub unqueued: Vec<Session>,
-    /// What a start's end, or its prompt taken out of the queue, let go of, whether or not the start was followed.
+    /// Each chat it gave a prompt, whose own task doesn't know yet.
+    pub chats: BTreeSet<SessionId>,
     pub files: FilesLetGo,
+    pub proposals: Vec<Proposal>,
 }
 
 impl Judged {
-    /// Several follows can queue news in one chat during recovery. Announce its latest queue once.
     pub fn extend(&mut self, other: Judged) {
-        let Judged { changed, chats, unqueued, files } = other;
+        let Judged { changed, chats, files, proposals } = other;
         self.changed.extend(changed);
-        for chat in chats {
-            match self.chats.iter_mut().find(|told| told.id == chat.id) {
-                Some(previous) if previous.rev < chat.rev => *previous = chat,
-                Some(_) => {}
-                None => self.chats.push(chat),
+        self.chats.extend(chats);
+        self.files.extend(files);
+        self.proposals.extend(proposals);
+    }
+
+    /// Sends `news` of `follow` to its chat, counted in what the follow has told, which is kept.
+    ///
+    /// A chat that's stopping, closed or being archived refuses it, which mustn't undo what the news is of. What the
+    /// follow has told then stays as it was, so a follow that goes on tells the news again.
+    pub(in crate::store) fn tell_on(
+        &mut self,
+        tx: &Transaction<'_>,
+        follow: &Follow,
+        told: &mut Told,
+        news: Vec<FollowNews>,
+        at_ms: i64,
+    ) -> Result<(), StoreError> {
+        // An agent that asked through a task hears of the end from the task.
+        if follow.told_by != ToldBy::Prompt {
+            return Ok(());
+        }
+        let chat = &follow.session_id;
+        let telling = !news.is_empty();
+        for news in news {
+            match submit_on(tx, chat, at_ms, &prompt(follow, told, news)) {
+                Ok(_) => {}
+                Err(StoreError::Refused(_) | StoreError::NotFound { .. }) => return Ok(()),
+                Err(e) => return Err(e),
             }
         }
-        self.unqueued.extend(unqueued);
-        self.files.extend(files);
+        let keep = "UPDATE follows SET told = ? WHERE id = ?";
+        tx.prepare_cached(keep)?.execute(params![serde_json::to_string(told)?, follow.id.as_str()])?;
+        if telling {
+            self.chats.insert(chat.clone());
+        }
+        Ok(())
+    }
+
+    pub(super) fn end_open_on(
+        tx: &Transaction<'_>,
+        open: Vec<(Follow, Told)>,
+        ended: FollowEnded,
+    ) -> Result<Self, StoreError> {
+        let mut judged = Self::default();
+        for follow in open {
+            judged.end_on(tx, follow, ended, None)?;
+        }
+        Ok(judged)
+    }
+
+    /// A workspace start can supply details the follow's record doesn't keep.
+    pub(in crate::store) fn end_on(
+        &mut self,
+        tx: &Transaction<'_>,
+        (mut follow, mut told): (Follow, Told),
+        ended: FollowEnded,
+        news: Option<FollowNews>,
+    ) -> Result<(), StoreError> {
+        follow.ended = Some(ended);
+        tx.prepare_cached("UPDATE follows SET ended_at_ms = ?, ended = ? WHERE id = ?")?.execute(params![
+            ended.at_ms,
+            text_of(&ended.how),
+            follow.id.as_str()
+        ])?;
+        if let Some(news) = news.or_else(|| FollowNews::of_end(&follow)) {
+            self.tell_on(tx, &follow, &mut told, vec![news], ended.at_ms)?;
+        }
+        self.changed.push(follow);
+        Ok(())
     }
 }
 
-/// The chats a judging queued news in, each read once its follows are written.
-#[derive(Default)]
-pub(super) struct Chats(BTreeSet<SessionId>);
-
-impl Chats {
-    pub(super) fn told(&mut self, follow: &Follow) {
-        self.0.insert(follow.session_id.clone());
-    }
-
-    pub(super) fn read_on(self, conn: &Connection) -> Result<Vec<Session>, StoreError> {
-        self.0.into_iter().map(|id| Ok(session_on(conn, &id)?.session)).collect()
-    }
-}
-
-/// Queues `news` of `follow` in its chat, counting each in what it has told, and keeps what it has told, on `tx`, if
-/// it's told through the queue. One told by its task tells it through its task, since an agent told both ways would
-/// hear it twice. Returns whether it changed the queue.
-pub(in crate::store) fn tell_on(
-    tx: &Connection,
-    follow: &Follow,
-    told: &mut Told,
-    news: Vec<FollowNews>,
-) -> Result<bool, StoreError> {
-    if follow.told_by != ToldBy::Queue {
-        return Ok(false);
-    }
-    let prompts: Vec<QueuedPrompt> = news.into_iter().map(|news| prompt(follow, told, news)).collect();
-    tx.execute("UPDATE follows SET told = ? WHERE id = ?", params![serde_json::to_string(told)?, follow.id.as_str()])?;
-    let mut changed = false;
-    for prompt in &prompts {
-        changed |= push_on(tx, &follow.session_id, prompt)? == Some(true);
-    }
-    Ok(changed)
-}
-
-/// Tells what `follow`'s end says, on `tx`, as [`tell_on`] does.
-pub(super) fn tell_end_on(tx: &Connection, follow: &Follow, told: &mut Told) -> Result<bool, StoreError> {
-    let Some(news) = FollowNews::of_end(follow) else { return Ok(false) };
-    tell_on(tx, follow, told, vec![news])
-}
-
-/// The prompt telling `news`, counted in what `follow` has told, which names it, so the same news queued twice is one
+/// The prompt telling `news`, counted in what `follow` has told, which names it, so the same news sent twice is one
 /// prompt. It says what happened, and which follow, and nothing more.
-pub(crate) fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> QueuedPrompt {
+fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> Submission {
     told.count += 1;
-    let client_msg_id = ClientMessageId::from(format!("follow:{}:{}", follow.id, told.count));
     let id = &follow.id;
     let text = match news.ends_it() {
         Some(true) => format!("{}, which ended follow {id}.", news.said()),
         Some(false) | None => format!("{} (follow {id}).", news.said()),
     };
-    let from = PromptFrom::Follow { follow: follow.id.clone(), news };
-    QueuedPrompt { intent: Some(QueueIntent::HUB), client_msg_id, prompt: Prompt::new(text), from, compaction: None }
+    Submission::new(
+        ClientMessageId::from(format!("follow:{id}:{}", told.count)),
+        Prompt::new(text),
+        PromptFrom::Follow { follow: id.clone(), news },
+        Timing::Now,
+    )
 }
 
 #[cfg(test)]
@@ -104,20 +122,6 @@ mod tests {
     use protocol::model::{PromptDrop, PullRequestNumber, SetupStatus, WorkspaceId};
 
     use super::*;
-
-    #[test]
-    fn several_notices_for_one_chat_announce_its_newest_revision_once() {
-        let update = |rev| {
-            let chat = Session { rev: protocol::model::Rev::new(rev), ..protocol::fixtures::session("s") };
-            Judged { chats: vec![chat], ..Judged::default() }
-        };
-
-        let mut combined = update(1);
-        combined.extend(update(3));
-        combined.extend(update(2));
-
-        assert_eq!(combined.chats, update(3).chats);
-    }
 
     #[test]
     fn each_news_names_its_follow_and_counts_toward_the_next_ones_id() {
@@ -128,7 +132,7 @@ mod tests {
         let first = prompt(&follow, &mut told, failed);
         let ended = prompt(&follow, &mut told, FollowNews::Closed { pull_request: seven });
 
-        assert_eq!((first.client_msg_id.as_str(), ended.client_msg_id.as_str()), ("follow:f:1", "follow:f:2"));
+        assert_eq!((first.id.as_str(), ended.id.as_str()), ("follow:f:1", "follow:f:2"));
         assert_eq!(first.prompt.text, "#7's checks failed: build, test (follow f).");
         assert_eq!(ended.prompt.text, "#7 was closed, which ended follow f.");
         assert!(!first.from.is_person());
@@ -175,6 +179,8 @@ mod tests {
         tells(dropped(Some("s-lisbon"), PromptDrop::Removed), &removed);
         let not_taken = format!("The agent of {chat_in} couldn't take your prompt");
         tells(dropped(Some("s-lisbon"), PromptDrop::NotTaken), &not_taken);
+        let unconfirmed = format!("Roundhouse couldn't confirm whether the agent of {chat_in} has your prompt");
+        tells(dropped(Some("s-lisbon"), PromptDrop::Unconfirmed), &unconfirmed);
     }
 
     /// A setup with no exit code to say, and a reason a newer hub gave.

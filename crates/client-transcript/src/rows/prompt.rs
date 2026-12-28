@@ -1,4 +1,3 @@
-use client_core::session_log::PromptState;
 use client_ui::LiveChip;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -8,7 +7,10 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, relative,
 };
 use look::{IconSizing as _, RightClickMenu as _, Shaped as _, Typeset as _};
+use protocol::model::Seq;
 
+use super::around::Standing;
+use super::line::prompt_note;
 use super::{Shared, from_blocks, row};
 use crate::attachments::{self, Carried};
 use crate::find::{FindLook, Part};
@@ -34,23 +36,21 @@ pub(super) struct Prompt<'a> {
     pub(super) sent_by: Option<&'a LiveChip>,
 }
 
-/// `state` is `None` while it's being sent. It's faint until the agent has it, so one sent mid-turn reads as not yet
-/// seen until the agent takes it.
+/// `recorded` is `None` until the hub has saved it, and otherwise says where it stands, and which prompt the person can
+/// send again. It's faint until the agent has it, so one sent mid-turn reads as not yet seen until the agent takes it.
 pub(super) fn prompt_bubble(
     key: &ItemKey,
     text: Prompt,
     carried: &[Carried],
-    state: Option<PromptState>,
+    recorded: Option<(&Standing, Option<Seq>)>,
     shared: &Shared,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let colors = look::colors(cx);
     let Prompt { text, spoken, find, at, sent_by: sender } = text;
     let typed = !text.trim().is_empty();
-    let faint = state != Some(PromptState::Taken);
-    let dropped = state == Some(PromptState::Dropped);
-    let files = state.and(shared.selection.file_links.as_ref());
+    let faint = recorded.is_none_or(|(standing, _)| standing.faint());
+    let files = recorded.and(shared.selection.file_links.as_ref());
     let copy = typed.then(|| copy_button(key, text, window, cx)).flatten();
     let bubble = bubble(cx)
         .id(key.element("bubble"))
@@ -81,16 +81,28 @@ pub(super) fn prompt_bubble(
         .id(key.element("prompt-row"))
         .group(GROUP)
         .child(bubble)
-        .when(dropped, |d| {
-            d.child(
-                div()
-                    .typeset(look::Type::Detail, window)
-                    .text_color(colors.text_faint)
-                    .child("The agent stopped before it read this, so it never got it."),
-            )
-        })
+        .children(recorded.and_then(|(standing, resend)| under(key, standing, resend, shared, window, cx)))
         .test_support()
         .into_any_element()
+}
+
+fn under(
+    key: &ItemKey,
+    standing: &Standing,
+    resend: Option<Seq>,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> Option<impl IntoElement> {
+    let note = prompt_note(key.element("prompt-note"), standing.note("This never reached the agent.")?, window, cx);
+    let resend = resend.filter(|_| standing.can_resend()).map(|seq| {
+        let this = shared.this.clone();
+        look::button(key.element("resend"), look::ButtonKind::Borderless, look::ControlSize::Small, "Edit and resend")
+            .on_click(move |_, _, cx| {
+                let _ = this.update(cx, |t, cx| t.give_back(seq, cx));
+            })
+    });
+    Some(h_flex().gap(look::Space::Small).items_center().child(note).children(resend))
 }
 
 /// What a prompt's text and what it carries are set in.

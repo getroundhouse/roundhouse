@@ -1,14 +1,13 @@
-//! Registration and delivery share the store writer. A prompt can only become visible after
-//! the follow that should hear the agent's response.
+//! A message and the follow of its answer share a transaction, so the follow is open before the agent can answer.
+
 use protocol::model::{
     ChatNews, Follow, FollowEnd, FollowEnded, FollowId, FollowNews, FollowOf, SessionId, ToldBy, WorkspaceId,
 };
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 
 use super::super::queue::check_prompt_target;
 use super::super::{Saved, Store, StoreError, lock};
-use super::telling::{Chats, Judged, tell_on};
-use super::{Told, insert_on, open_follows_on};
+use super::{Judged, Told, insert_on, open_follows_on};
 
 impl Store {
     pub(crate) fn follow_chat(&self, caller: &SessionId, target: &SessionId) -> Result<Saved, StoreError> {
@@ -39,7 +38,7 @@ pub(in crate::store) fn ensure_on(
         call: None,
         started_at_ms: at_ms,
         ended: None,
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::Chat { session: target.clone() },
     };
     insert_on(tx, &follow, &Told::default(), None)?;
@@ -48,45 +47,32 @@ pub(in crate::store) fn ensure_on(
 
 /// Only events with a recipient pay for reading the target's tasks or preparing a preview.
 pub(in crate::store) fn inform_on(
-    tx: &Connection,
+    tx: &Transaction<'_>,
     session: &SessionId,
+    at_ms: i64,
     event: impl FnOnce() -> Result<ChatNews, StoreError>,
 ) -> Result<Judged, StoreError> {
+    let mut judged = Judged::default();
     let open = open_follows_on(tx, "kind='chat' AND followed=?", [session.as_str()])?;
     if open.is_empty() {
-        return Ok(Judged::default());
+        return Ok(judged);
     }
     let news = FollowNews::Chat { session: session.clone(), event: Box::new(event()?) };
-    let mut chats = Chats::default();
     for (follow, mut told) in open {
-        if tell_on(tx, &follow, &mut told, vec![news.clone()])? {
-            chats.told(&follow);
-        }
+        judged.tell_on(tx, &follow, &mut told, vec![news.clone()], at_ms)?;
     }
-    Ok(Judged { chats: chats.read_on(tx)?, ..Judged::default() })
+    Ok(judged)
 }
 
-pub(in crate::store) fn closed_on(tx: &Connection, id: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
+pub(in crate::store) fn closed_on(tx: &Transaction<'_>, id: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
     let open = open_follows_on(tx, "kind='chat' AND followed=?", [id.as_str()])?;
-    end_on(tx, open, at_ms, FollowEnd::ChatClosed)
+    Judged::end_open_on(tx, open, FollowEnded { at_ms, how: FollowEnd::ChatClosed })
 }
 
-pub(in crate::store) fn archived_on(tx: &Connection, id: &WorkspaceId, at_ms: i64) -> Result<Judged, StoreError> {
+pub(in crate::store) fn archived_on(tx: &Transaction<'_>, id: &WorkspaceId, at_ms: i64) -> Result<Judged, StoreError> {
     let open =
         open_follows_on(tx, "kind='chat' AND followed IN (SELECT id FROM chats WHERE workspace_id=?)", [id.as_str()])?;
-    end_on(tx, open, at_ms, FollowEnd::WorkspaceArchived)
-}
-
-fn end_on(tx: &Connection, open: Vec<(Follow, Told)>, at_ms: i64, how: FollowEnd) -> Result<Judged, StoreError> {
-    let mut chats = Chats::default();
-    let mut changed = Vec::new();
-    for (mut follow, mut told) in open {
-        if super::follow_rows::end_on(tx, &mut follow, &mut told, FollowEnded { at_ms, how })? {
-            chats.told(&follow);
-        }
-        changed.push(follow);
-    }
-    Ok(Judged { changed, chats: chats.read_on(tx)?, ..Judged::default() })
+    Judged::end_open_on(tx, open, FollowEnded { at_ms, how: FollowEnd::WorkspaceArchived })
 }
 
 pub(in crate::store) fn preview(text: &str) -> (String, Option<usize>) {

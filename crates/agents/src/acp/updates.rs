@@ -6,14 +6,30 @@ use super::ConfigOption;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SessionUpdate {
-    UserMessageChunk { text: String },
-    AgentMessageChunk { text: String },
-    AgentThoughtChunk { text: String },
+    UserMessageChunk {
+        text: String,
+    },
+    /// `step` is the one of `agy`'s own message IDs, `step-N`, which count with the steps of its transcript.
+    AgentMessageChunk {
+        step: Option<u64>,
+        text: String,
+    },
+    AgentThoughtChunk {
+        step: Option<u64>,
+        text: String,
+    },
     ToolCall(ToolCallWire),
     ToolCallUpdate(ToolCallWire),
-    CurrentModeUpdate { mode_id: String },
-    ConfigOptionUpdate { config_options: Vec<ConfigOption> },
-    UsageUpdate { used: u64, size: u64 },
+    CurrentModeUpdate {
+        mode_id: String,
+    },
+    ConfigOptionUpdate {
+        config_options: Vec<ConfigOption>,
+    },
+    UsageUpdate {
+        used: u64,
+        size: u64,
+    },
     Other,
 }
 
@@ -129,8 +145,8 @@ pub(crate) fn parse_session_update(params: &Value) -> SessionUpdate {
     let Some(kind) = update.get("sessionUpdate").and_then(Value::as_str) else { return SessionUpdate::Other };
     match kind {
         "user_message_chunk" => SessionUpdate::UserMessageChunk { text: chunk_text(update) },
-        "agent_message_chunk" => SessionUpdate::AgentMessageChunk { text: chunk_text(update) },
-        "agent_thought_chunk" => SessionUpdate::AgentThoughtChunk { text: chunk_text(update) },
+        "agent_message_chunk" => SessionUpdate::AgentMessageChunk { step: step(update), text: chunk_text(update) },
+        "agent_thought_chunk" => SessionUpdate::AgentThoughtChunk { step: step(update), text: chunk_text(update) },
         "tool_call" => parse_tool_wire(update).map_or(SessionUpdate::Other, SessionUpdate::ToolCall),
         "tool_call_update" => parse_tool_wire(update).map_or(SessionUpdate::Other, SessionUpdate::ToolCallUpdate),
         "current_mode_update" => update
@@ -152,6 +168,10 @@ pub(crate) fn parse_session_update(params: &Value) -> SessionUpdate {
         }
         _ => SessionUpdate::Other,
     }
+}
+
+fn step(update: &serde_json::Map<String, Value>) -> Option<u64> {
+    update.get("messageId")?.as_str()?.strip_prefix("step-")?.parse().ok()
 }
 
 fn chunk_text(update: &serde_json::Map<String, Value>) -> String {

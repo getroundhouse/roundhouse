@@ -99,23 +99,7 @@ fn rows_that_left_the_screen_are_kept_only_while_the_worker_vouches_for_them() {
 }
 
 #[test]
-fn after_the_worker_is_asked_again_what_came_before_the_fresh_picture_is_let_go() {
-    let (mut copy, mut stale) = (Copy::default(), PictureSending::default());
-    take_all(&mut copy, frames(&mut stale, shown(200, &["a", "b"]), none));
-
-    copy.asked();
-    take_all(&mut copy, frames(&mut stale, shown(200, &["stale", "b"]), none));
-    take_all(&mut copy, frames(&mut stale, shown(300, &["stale", "screen"]), none));
-    let before_the_fresh = screen(&copy);
-    let mut fresh = PictureSending::default();
-    take_all(&mut copy, frames(&mut fresh, shown(300, &["new", "screen"]), none));
-
-    assert_eq!(before_the_fresh, Some(vec!["a".into(), "b".into()]));
-    assert_eq!(screen(&copy), Some(vec!["new".into(), "screen".into()]));
-}
-
-#[test]
-fn a_picture_lacking_a_row_the_copy_doesnt_have_waits_for_a_fresh_one() {
+fn a_picture_lacking_a_row_the_copy_doesnt_have_changes_nothing_until_a_fresh_one() {
     let (mut copy, mut sending) = (Copy::default(), PictureSending::default());
     take_all(&mut copy, frames(&mut sending, shown(200, &["a", "b"]), none));
     let mut other = PictureSending::default();
@@ -123,10 +107,10 @@ fn a_picture_lacking_a_row_the_copy_doesnt_have_waits_for_a_fresh_one() {
 
     let lacking = frames(&mut other, shown(200, &["a", "b", "C"]), none);
     let taken: Vec<_> = lacking.into_iter().map(|frame| copy.take(frame)).collect();
-    let after = frames(&mut sending, shown(200, &["a", "B"]), none);
-    take_all(&mut copy, after);
+    let after_it = screen(&copy);
+    take_all(&mut copy, frames(&mut PictureSending::default(), shown(300, &["new", "screen"]), none));
 
     assert_eq!(taken, [Err(Incomplete)]);
-    assert!(copy.wants_fresh());
-    assert_eq!(screen(&copy), Some(vec!["a".into(), "b".into()]), "nothing until a fresh one");
+    assert_eq!(after_it, Some(vec!["a".into(), "b".into()]));
+    assert_eq!(screen(&copy), Some(vec!["new".into(), "screen".into()]));
 }

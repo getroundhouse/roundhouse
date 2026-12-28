@@ -69,9 +69,7 @@ fn a_workspace_link_shows_as_a_chip_and_sends_as_an_address(cx: &mut TestAppCont
     assert!(phone.has(("prompt-link", 4usize)));
     assert_eq!(phone.typed(), text);
     phone.tap("send");
-    phone.wait("the message with its address", |_| {
-        asked.last("session_submit").is_some_and(|request| request["text"] == text)
-    });
+    phone.wait("the message with its address", |_| asked.submitted().is_some_and(|prompt| prompt.text == text));
 }
 
 #[gpui_kit::test]
@@ -206,28 +204,30 @@ fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn stops_the_agent_and_steers_once_something_is_typed(cx: &mut TestAppContext) {
+fn typing_offers_send_beside_stop_except_while_the_agent_is_stopping(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
-    hub.queue_turn(|mut turn| async move { while turn.next_steer().await.is_some() {} });
-    phone.send("work");
-    phone.wait("Stop", |phone| phone.has("stop") && !phone.has("send"));
-
+    let finish = hub.hold_stop();
+    phone.start_working("work");
     let stop = phone.bounds("stop");
 
     phone.type_into("composer", "steered");
     assert!(phone.has("send"), "something typed can be sent");
     assert_eq!(phone.bounds("stop"), stop, "Stop stays where it was");
     phone.tap("send");
-    phone.wait("the steer, in the chat while the agent works", |phone| {
-        phone.prompts().iter().any(|prompt| prompt.ends_with("steered")) && !phone.has("send")
-    });
+    phone.wait("the steer in the chat", |p| p.prompts() == ["work", "steered"] && !p.has("send"));
     assert_eq!(phone.bounds("stop"), stop, "so what's under a finger that sent isn't Stop");
 
+    phone.type_into("composer", "next");
+    assert!(phone.has("send"));
     phone.tap("stop");
-    phone.wait("the turn to end", |phone| !phone.has("working-line") && phone.has("send"));
+    phone.wait("Stop alone while stopping", |phone| phone.has("stop") && !phone.has("send"));
+    assert_eq!(phone.typed(), "next");
+    drop(finish);
+    phone.wait("the turn to end", |phone| !phone.has("working-line") && phone.has("send") && !phone.has("stop"));
+    assert_eq!(phone.typed(), "next");
 }
 
 #[gpui_kit::test]

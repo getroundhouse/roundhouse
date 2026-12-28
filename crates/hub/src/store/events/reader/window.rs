@@ -161,8 +161,9 @@ impl View<'_> {
             "SELECT i.seq FROM json_each(?1) k CROSS JOIN transcript_items i
              WHERE i.doc=?2 AND i.seq=k.value AND i.member=0 AND (
                  i.settled>?3 OR
-                 EXISTS (SELECT 1 FROM transcript_sources s WHERE s.session_id=?4
-                    AND s.seq=i.seq AND s.member=0 AND s.role=?5))",
+                 EXISTS (SELECT 1 FROM transcript_sources s JOIN transcript_items a
+                    ON a.doc=i.doc AND a.seq=s.source_seq AND a.member=s.source_member
+                    WHERE s.session_id=?4 AND s.seq=i.seq AND s.member=0 AND s.role=?5 AND a.settled>?3))",
         )?;
         let args = params![
             serde_json::to_string(&sent)?,

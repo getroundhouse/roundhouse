@@ -8,25 +8,6 @@ use crate::support::{
     wait_for_turn_end, wait_until,
 };
 
-#[cfg(unix)]
-fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
-    let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
-    log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
-}
-
-#[cfg(unix)]
-fn worker_logged(daemon: &TestDaemon, event: &str) -> usize {
-    let needle = format!("\"event\":\"{event}\"");
-    std::fs::read_dir(daemon.paths().worker_logs_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "log"))
-        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
-        .map(|log| log.lines().filter(|line| line.contains(&needle)).count())
-        .sum()
-}
-
 /// The local provider says a killed worker is gone once the system lets go of its claim.
 #[test]
 fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_new_one() {
@@ -89,20 +70,6 @@ fn a_chat_with_an_idle_agent_records_its_loss_when_the_worker_is_found_gone() {
     wait_until("the chat to record the loss of its agent", || lost_agents(&read_all(&client, &session.id)) == 1);
 }
 
-/// The agent is killed with its worker before it has answered the prompt, so the prompt is dropped before its exit.
-#[test]
-fn a_chat_whose_agent_is_lost_as_it_starts_still_records_the_loss() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first; hang", None).unwrap();
-    wait_until("the agent to start", || started_pid(&read_all(&client, &session.id)).is_some());
-
-    TestDaemon::kill_worker(daemon.worker_pid());
-
-    wait_until("the chat to record the loss of its agent", || lost_agents(&read_all(&client, &session.id)) == 1);
-}
-
 fn lost_agents(events: &[protocol::event::SessionEvent]) -> usize {
     let lost = |e: &&protocol::event::SessionEvent| {
         matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })
@@ -116,7 +83,7 @@ fn lost_agents(events: &[protocol::event::SessionEvent]) -> usize {
 #[test]
 fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_turn_finishes() {
     use crate::carrying_on::assert_one_agent_said_it_all_once;
-    use crate::support::{Gate, signal};
+    use crate::support::{Gate, hub_logged, signal, worker_logged};
 
     struct ContinueOnDrop(u32);
     impl Drop for ContinueOnDrop {
@@ -140,7 +107,7 @@ fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_
     drop(stopped);
 
     wait_until("the hub to have lost the connection", || hub_logged(&daemon, "worker.disconnected") > 0);
-    wait_until("the worker to be carried on with", || hub_logged(&daemon, "recovery.worker_connected") > 0);
+    wait_until("the worker to be carried on with", || hub_logged(&daemon, "workspace_worker.connected_again") > 0);
     assert!(is_alive(agent), "the connection dropping ended the agent");
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 1);

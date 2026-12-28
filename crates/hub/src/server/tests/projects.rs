@@ -35,7 +35,8 @@ async fn project_names_ignore_settings_and_advance_when_a_rename_returns_to_the_
     let mut waiting = hub.project_changes();
     let method = ClientToHub::spec().method("Projects.summaries").unwrap();
     let cx = Context::incoming(method, Instant::now() + WAIT, None, true).unwrap();
-    let Response::Feed { initial, next: Some(mut next), .. } = service.summaries(cx).await.unwrap().response().unwrap()
+    let Response::Feed { initial, next: Some(mut source), .. } =
+        service.summaries(cx).await.unwrap().response().unwrap()
     else {
         panic!()
     };
@@ -57,7 +58,9 @@ async fn project_names_ignore_settings_and_advance_when_a_rename_returns_to_the_
     let _ = hub.apply_rename(access.clone(), rename("Alpha")).await.unwrap();
     assert!(waiting.has_changed().unwrap());
     waiting.borrow_and_update();
-    let Delivery::Value(value, through) = tokio::time::timeout(WAIT, next()).await.unwrap().unwrap() else { panic!() };
+    let Delivery::Value(value, through) = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap() else {
+        panic!()
+    };
     let after: ProjectList = rrpc::decode(&value).unwrap();
     assert_eq!(after.through.get(), through);
     assert!(after.through > unused);
@@ -68,7 +71,7 @@ async fn project_names_ignore_settings_and_advance_when_a_rename_returns_to_the_
     let quietly = summaries(&hub, access).await.unwrap();
     assert!(quietly.through > after.through);
     assert_eq!(after.projects, quietly.projects);
-    let progress = tokio::time::timeout(WAIT, next()).await.unwrap().unwrap();
+    let progress = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap();
     assert!(matches!(progress, Delivery::Progress(through) if through == quietly.through.get()));
     waiting.borrow_and_update();
     let _ = hub.apply_rename(access.clone(), rename(" Alpha ")).await.unwrap();

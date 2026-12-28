@@ -139,7 +139,7 @@ fn an_upgrade_filters_the_same_events_as_live_recording_before_taking_the_window
         let mut insert = old_log(&mut db, bodies.len());
         for (i, body) in bodies.iter().enumerate() {
             insert.execute(params![i + 1, i + 1, Null, body.kind(), serde_json::to_string(body).unwrap()]).unwrap();
-            live.append(&doc.chat, Some(RunId::new(7)), body, None, None, None).unwrap();
+            live.append(&doc.chat, Some(RunId::new(7)), body).unwrap();
         }
     }
 

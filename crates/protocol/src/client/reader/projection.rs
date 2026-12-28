@@ -24,6 +24,7 @@ impl Item {
             Body::UserPrompt { client_msg_id, prompt, from } => EventBody::UserPrompt { client_msg_id, prompt, from },
             Body::PromptTaken { prompt } => EventBody::PromptTaken { prompt },
             Body::PromptDropped { prompt } => EventBody::PromptDropped { prompt },
+            Body::PromptUnconfirmed { prompt, withdrawn } => EventBody::PromptUnconfirmed { prompt, withdrawn },
             Body::AgentChanged { from, to, from_name, to_name, history } => {
                 EventBody::AgentChanged { from, to, from_name, to_name, history }
             }

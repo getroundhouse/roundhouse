@@ -98,15 +98,13 @@ impl Hub {
         let started_at_ms = store.clock().now_ms();
         let observations = Arc::new(Observations::open(Arc::clone(&file), &store));
         let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
-        let FilesInMemory { attachments, account_secrets, github_secrets, tool_server_secrets, client_list } =
-            config.files;
         let github_logins = Arc::new(GithubLogins::in_memory(
             Arc::clone(&store),
             Arc::clone(&observations),
             started_at_ms,
-            github_secrets,
+            config.files.github_secrets,
         ));
-        let incoming = Incoming::in_memory(Arc::clone(&store), config.dial);
+        let incoming = Incoming::in_memory(Arc::clone(&store), &config.dial);
         let mut names = vec![config.provider.name()];
         names.extend(config.extra_providers.iter().map(|(provider, _)| provider.name()));
         store.register_providers(&names)?;
@@ -116,9 +114,9 @@ impl Hub {
         let parts = HubParts {
             telemetry: hub_telemetry::Store::default(),
             build: config.build,
-            logins: Arc::new(Logins::in_memory(Arc::clone(&store), account_secrets)),
+            logins: Arc::new(Logins::in_memory(Arc::clone(&store), config.files.account_secrets)),
             github_logins,
-            tool_servers: Arc::new(ToolServers::in_memory(Arc::clone(&store), tool_server_secrets)),
+            tool_servers: Arc::new(ToolServers::in_memory(Arc::clone(&store), config.files.tool_server_secrets)),
             tool_sign_in: config.tool_sign_in,
             browser: BrowserSessions::new(config.browser, config.timers.look_for_browser_builds_every),
             github: Github::new(config.github),
@@ -132,18 +130,19 @@ impl Hub {
             github_cache,
             observations,
             local_files: crate::local_storage::LocalFiles::InMemory,
-            attachment_files: AttachmentFiles::in_memory(attachments),
+            attachment_files: AttachmentFiles::in_memory(config.files.attachments),
             bundles: ArchiveBundles::in_memory(),
             worker_logs_dir: None,
             start: config.start,
             timers: config.timers,
             started_at_ms,
             incoming,
-            authorized_clients: AuthorizedClients::in_memory(client_list),
+            authorized_clients: AuthorizedClients::in_memory(config.files.client_list),
             pairing_host: config.pairing,
             store,
         };
         let hub = Arc::new(Self::from_parts(parts).reached_through(relays));
+        config.dial.reaches(&hub);
         if let Some((feed, builds)) = config.update_feed {
             hub.updates.read_from(feed, config.build.version(), builds);
             hub.updates.configure(&hub.store.preferences()?);

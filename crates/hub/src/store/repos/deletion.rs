@@ -97,7 +97,7 @@ impl Store {
         &self,
         delete: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let deleted = self.lasting_checked(delete);
+        let deleted = self.transaction(delete);
         // Whether or not it says it deleted, since a commit that fails can still have been written.
         lock(&self.finder).forget();
         self.sidebar_changes.send_replace(());
@@ -127,7 +127,7 @@ fn ids(conn: &Connection, sql: &str, id: &str) -> Result<Vec<String>, StoreError
 }
 
 impl Deleted {
-    /// Retirement is durable before the last reference goes away. A replacement hub finishes
+    /// Retirement commits before the last reference goes away. A replacement hub finishes
     /// destroying an instance if this one stops between commit and the provider call.
     fn retire(&mut self, conn: &Connection, id: &str) -> Result<(), StoreError> {
         for provider in ids(conn, "SELECT provider FROM instances WHERE id = ?", id)? {

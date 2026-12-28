@@ -5,7 +5,6 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Project, ProjectId, RepositoryId, Rev, Workspace, WorkspaceStatus};
 use protocol::worker::GitStatus;
 
-use super::archiving::work_at_risk;
 use crate::hub::Hub;
 use crate::hub::children::{archive_would_lose, would_lose};
 
@@ -77,11 +76,12 @@ impl Hub {
 
     async fn unfinished(self: &Arc<Self>, workspace: &Workspace) -> Result<bool, ApiError> {
         let id = workspace.id.clone();
-        if work_at_risk(&self.session_list(id.clone()).await?).is_some() {
+        let (asked, fresh) = (id.clone(), self.sessions.fresh());
+        if !self.blocking(move |store| store.work_at_risk(&asked, &fresh)).await?.is_empty() {
             return Ok(true);
         }
         let link = self.ensure_worker(&id).await?;
-        let children = self.blocking(move |store| store.children_of(&id)).await?;
+        let children = self.children_there(&id, &link).await?;
         let Some(path) = workspace.path.clone() else { return Ok(true) };
         let placement = self.workspace_placement(&workspace.id).await?;
         let checkout = placement.source.checkout();

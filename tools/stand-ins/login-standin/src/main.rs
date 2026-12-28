@@ -49,6 +49,7 @@ fn read(dir: &Path, script: &Value, mode: &str, attempt: u32) {
             if mode == "retry-stop" {
                 mismatch();
             }
+            say(&json!({"type":"command_lifecycle","command_uuid":request["uuid"],"state":"started"}));
             say(&json!({"type":"system","subtype":"init","session_id":"s"}));
             say(&json!({"type":"result","subtype":"success","is_error":false,"result":"Checked login"}));
             continue;

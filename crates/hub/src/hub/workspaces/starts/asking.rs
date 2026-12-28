@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
-use protocol::attachment::Attachment;
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::attachment::{Attachment, NewAttachment};
+use protocol::capability::approvals::ModeChoice;
+use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
-    AskKey, Follow, FollowId, FollowOf, Repository, SessionId, StartedBy, ToldBy, Workspace, WorkspaceId,
+    AskKey, Follow, FollowId, FollowOf, ProjectId, ProviderName, Repository, SessionId, StartedBy, ToldBy, ToolUseId,
+    Workspace, WorkspaceId,
 };
-use protocol::prompt::{Prompt, SelectionOrigin};
-use protocol::worker::{StartWorkspace, WorkspaceStarted};
+use protocol::prompt::Prompt;
 use providers::Provider;
 use tracing::Instrument as _;
 
@@ -18,9 +19,31 @@ use super::repositories;
 use crate::attachment_files::FileFor;
 use crate::hub::agents::{ChosenStart, StartModel};
 use crate::hub::attachments::checked_files;
-use crate::session::ChatSettings;
 use crate::spans;
 use crate::store::{PendingStart, StartRecorded, Store, WorkspacePlacement};
+
+#[derive(Debug, PartialEq)]
+pub(in crate::hub) struct StartWorkspace {
+    pub(in crate::hub) follow_chat: bool,
+    /// What the new chat's agent is sent, as the asking agent wrote it.
+    pub(in crate::hub) prompt: String,
+    /// The files the prompt carries, read from the asking worktree as they were when the agent called, which the hub
+    /// keeps until it queues the prompt.
+    pub(in crate::hub) attachments: Vec<NewAttachment>,
+    /// The destination project. Defaults to the asking chat's project.
+    pub(in crate::hub) project_id: Option<ProjectId>,
+    /// One of the project's repositories, by its name or its ID. `None` in a project with one.
+    pub(in crate::hub) repository: Option<String>,
+    /// `None` for the mode a new chat starts in.
+    pub(in crate::hub) mode: Option<ModeChoice>,
+    /// What to start from, as git names it. `None` for the repository's default branch.
+    pub(in crate::hub) base_ref: Option<String>,
+    /// Where it runs, which the project must be able to use. `None` for the project's provider.
+    pub(in crate::hub) provider: Option<ProviderName>,
+    /// When the agent's CLI names its call, as Claude's does, which the workspace's `started_by` keeps.
+    pub(in crate::hub) call: Option<ToolUseId>,
+    pub(in crate::hub) key: AskKey,
+}
 
 /// What a start makes its workspace with, which goes on after the answer.
 pub(super) struct Making {
@@ -34,14 +57,14 @@ pub(super) struct Making {
 
 impl Hub {
     /// Record the workspace and the caller's follow together before starting the worker.
-    /// A retry gets the same workspace even if the hub would refuse a new start.
+    /// A retry gets the same follow even if the hub would refuse a new start.
     pub(in crate::hub) async fn start_workspace(
         self: &Arc<Self>,
         asking: &WorkspaceId,
         session: SessionId,
         mut asked: StartWorkspace,
-        model: Option<StartModel>,
-    ) -> Result<WorkspaceStarted, ApiError> {
+        model: StartModel,
+    ) -> Result<Follow, ApiError> {
         if let Some(earlier) = self.previous_start(&session, &asked.key).await? {
             return Ok(earlier);
         }
@@ -58,7 +81,7 @@ impl Hub {
         let (provider_name, provider) = providers.for_project(&project, asked.provider.as_ref())?;
         let context =
             crate::hub::ModelContext::Project { project: project.id.clone(), provider: Some(provider_name.clone()) };
-        let chosen = self.checked(context, &asked, model).await?;
+        let chosen = self.select_start(context, model, asked.mode).await?;
         // Refused here, before anything is recorded, as the app's New workspace is.
         let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
@@ -84,7 +107,7 @@ impl Hub {
             // go.
             Ok(StartRecorded::Again(earlier)) => {
                 self.remove_start_files(&id).await;
-                return self.started_earlier(earlier).await;
+                return Ok(earlier);
             }
             Err(e) => {
                 self.remove_start_files(&id).await;
@@ -92,58 +115,22 @@ impl Hub {
             }
         };
         self.notify(HubNotice::Workspace(workspace.clone()));
-        // An open follow told through the queue is work that goes on with no agent running.
+        // A follow can send news even when the agent isn't running.
         self.work_changed();
         self.announce_chat_of(&follow).await;
-        let making =
-            Making { repository, placement, workspace: workspace.clone(), names, base_ref: asked.base_ref, provider };
         let span = spans::workspace(&workspace.id);
+        let making = Making { repository, placement, workspace, names, base_ref: asked.base_ref, provider };
         tokio::spawn(self.clone().make_started(making).instrument(span));
-        Ok(WorkspaceStarted { workspace: Some(workspace), follow })
-    }
-
-    async fn checked(
-        self: &Arc<Self>,
-        context: crate::hub::ModelContext,
-        asked: &StartWorkspace,
-        model: Option<StartModel>,
-    ) -> Result<ChosenStart, ApiError> {
-        if let Some(request) = model {
-            return self.select_start(context, request, asked.mode).await;
-        }
-        // Goes at worker protocol 8. Only a worker on 6 sends the start as a direct request.
-        let agent = asked.agent.unwrap_or_else(|| self.new_chat_kind());
-        let settings =
-            self.settings_for_start(agent, context, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
-        Ok(ChosenStart { agent, settings: ChatSettings::named(settings)?, origin: SelectionOrigin::Unknown })
+        Ok(follow)
     }
 
     pub(in crate::hub) async fn previous_start(
         self: &Arc<Self>,
         session: &SessionId,
         key: &AskKey,
-    ) -> Result<Option<WorkspaceStarted>, ApiError> {
+    ) -> Result<Option<Follow>, ApiError> {
         let (owned, key) = (session.clone(), key.clone());
-        let Some(earlier) = self.blocking(move |store| store.follow_of_key(&owned, &key)).await? else {
-            return Ok(None);
-        };
-        self.started_earlier(earlier).await.map(Some)
-    }
-
-    /// The answer to an ask heard again, with the workspace as it is now, or `None` once it's gone.
-    async fn started_earlier(self: &Arc<Self>, follow: Follow) -> Result<WorkspaceStarted, ApiError> {
-        let workspace = match &follow.of {
-            FollowOf::Start { workspace } => match self.workspace(workspace).await {
-                Ok(workspace) => Some(workspace),
-                Err(e) if e.code == ErrorCode::NotFound => None,
-                Err(e) => return Err(e),
-            },
-            // A follow of something else under the same key, which no worker sends.
-            FollowOf::PullRequests(_) | FollowOf::Chat { .. } | FollowOf::Unknown => {
-                return Err(ApiError::new(ErrorCode::Conflict, "that key started something else"));
-            }
-        };
-        Ok(WorkspaceStarted { workspace, follow })
+        self.blocking(move |store| store.follow_of_key(&owned, &key)).await
     }
 }
 
@@ -156,7 +143,7 @@ fn follow_of_start(asking: &WorkspaceId, session: SessionId, asked: &StartWorksp
         call: asked.call.clone(),
         started_at_ms: workspace.created_at_ms,
         ended: None,
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::Start { workspace: workspace.id.clone() },
     }
 }

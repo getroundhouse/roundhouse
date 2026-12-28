@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use protocol::client::{
     ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, agent, attachments, comments, conversation, drafts,
-    files, github_accounts, github_apps, log, queue, references, sessions, tool_server_saves, tool_servers,
-    tool_sign_ins, waits, workspaces,
+    files, github_accounts, github_apps, log, references, sessions, tool_server_saves, tool_servers, tool_sign_ins,
+    waits, workspaces,
 };
 use protocol::model::ByteRange;
 
@@ -11,7 +11,6 @@ use super::Connection;
 use super::hello::Greeting;
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::session::{ReadingOn, Unready};
 use crate::store::AddedBy;
 
 pub(super) async fn handle<T: protocol::client::Respond>(
@@ -52,8 +51,8 @@ async fn perform<T: protocol::client::Respond>(
         R::Hello(_, _) => return Err(ApiError::new(ErrorCode::InvalidRequest, "already said hello")),
         R::Unknown => return Err(hub.unsupported(None)),
         R::TerminalOpen(open, reply) => reply(hub.terminal_open(open).await?),
-        R::TerminalTyped(typed, reply) => reply(hub.terminal_typed(typed).await?.await?),
-        R::TerminalFit(fit, reply) => reply(hub.terminal_fit(fit).await?.await?),
+        R::TerminalTyped(typed, reply) => reply(hub.terminal_typed(typed)?.await?),
+        R::TerminalFit(fit, reply) => reply(hub.terminal_fit(fit)?.await?),
         R::TerminalClose(close, reply) => reply(hub.terminal_close(close).await?),
         R::Subscribe(asked, reply) => reply(super::subscribe::subscribe(hub, connection, asked).await),
 
@@ -124,29 +123,6 @@ async fn perform<T: protocol::client::Respond>(
         R::ProposalAnswer(answer, reply) => reply(hub.answer_proposal(answer).await?),
         R::ProposalReply(answer, reply) => reply(hub.reply_to_proposal(answer).await?),
         R::ProposalAnotherRound(round, reply) => reply(hub.ask_another_round(round).await?),
-        R::SessionPrompt(agent::SessionPrompt { id, client_msg_id, prompt }, reply) => {
-            let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, Some(device)).await?;
-            reply(agent::PromptRecorded { seq, duplicate })
-        }
-        R::SessionSubmit(agent::SessionSubmit { id, client_msg_id, delivery, prompt }, reply) => {
-            use protocol::model::QueueDelivery;
-            if prompt.selection.is_none() {
-                return Err(ApiError::new(ErrorCode::InvalidRequest, "choose a model before sending"));
-            }
-            let result = match delivery {
-                QueueDelivery::Steer => {
-                    hub.session_send(id, Some(client_msg_id), prompt, Some(device), Unready::Queued).await?
-                }
-                QueueDelivery::Queue => agent::PromptSent::Queued {
-                    session: Box::new(hub.session_queue(id, client_msg_id, prompt, Some(&device)).await?),
-                },
-                QueueDelivery::Unknown => return Err(ApiError::new(ErrorCode::Unsupported, "unknown prompt delivery")),
-            };
-            reply(result)
-        }
-        R::SessionSend(agent::SessionSend { id, client_msg_id, prompt }, reply) => {
-            reply(hub.session_send(id, Some(client_msg_id), prompt, Some(device), Unready::Queued).await?)
-        }
         R::AttachmentAdd(attachments::AttachmentAdd { session_id, id, name, media_type, data }, reply) => {
             let kept_for = FileFor::Session(session_id);
             reply(hub.file_add(kept_for, id, name, media_type, data, AddedBy::Client).await?)
@@ -176,9 +152,6 @@ async fn perform<T: protocol::client::Respond>(
             reply(())
         }
         R::SessionAssignAccount(asked, reply) => reply(hub.session_assign_account(asked).await?),
-        R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }, reply) => {
-            reply(hub.session_restart_agent(id, run, force).await?)
-        }
         R::AccountSignInStart(asked, reply) => reply(hub.account_sign_in_start(asked).await?),
         R::AccountSignInFinish(asked, reply) => reply(hub.account_sign_in_finish(asked).await?),
         R::AccountSignInCancel(asked, reply) => {
@@ -221,25 +194,8 @@ async fn perform<T: protocol::client::Respond>(
             hub.tool_sign_in_cancel(&id);
             reply(())
         }
-        R::SessionQueue(queue::SessionQueue { id, client_msg_id, prompt }, reply) => {
-            reply(hub.session_queue(id, client_msg_id, prompt, Some(&device)).await?)
-        }
-        R::SessionChangeQueued(queue::SessionChangeQueued { id, client_msg_id, text }, reply) => {
-            reply(hub.session_change_queued(id, client_msg_id, text).await?)
-        }
-        R::SessionUnqueue(queue::SessionUnqueue { id, client_msg_id }, reply) => {
-            reply(hub.session_unqueue(id, client_msg_id).await?)
-        }
-        R::SessionSendQueued(queue::SessionSendQueued { id, client_msg_id }, reply) => {
-            reply(hub.session_send_queued(id, client_msg_id).await?)
-        }
         R::SessionDecide(agent::SessionDecide { id, approval_id, decision }, reply) => {
             hub.session_decide(id, approval_id, decision).await?;
-            reply(())
-        }
-        R::SessionSwitchAgent(asked, reply) => reply(hub.live_session(&asked.id).await?.switch_agent(asked).await?),
-        R::SessionRetryFresh(sessions::SessionRetryFresh { id, reply_seq }, reply) => {
-            hub.live_session(&id).await?.retry_fresh(reply_seq).await?;
             reply(())
         }
         R::SessionSelect(request, reply) => reply(hub.session_select(request).await?),
@@ -248,6 +204,13 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::SessionClose(sessions::SessionClose { id }, reply) => reply(hub.session_close(id).await?),
         R::SessionReopen(sessions::SessionReopen { id }, reply) => reply(hub.session_reopen(id).await?),
+        R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }, reply) => {
+            reply(hub.session_restart_agent(id, run, force).await?)
+        }
+        R::SessionRetryFresh(sessions::SessionRetryFresh { id, reply_seq }, reply) => {
+            hub.session_retry_fresh(id, reply_seq).await?;
+            reply(())
+        }
         R::SessionConversationStart(conversation::SessionConversationStart { id }, reply) => {
             reply(hub.session_conversation_start(id, device).await?)
         }
@@ -255,12 +218,11 @@ async fn perform<T: protocol::client::Respond>(
             reply(hub.session_conversation_end(id).await?)
         }
         R::SessionReplyHeard(conversation::SessionReplyHeard { id, message, ending }, reply) => {
-            hub.session_reply_heard(id, Some(&device), message, ending).await?;
+            hub.session_reply_heard(id, Some(device), message, ending).await?;
             reply(())
         }
         R::SessionSpeaking(conversation::SessionSpeaking { id, through }, reply) => {
-            let on = ReadingOn { connection: connection.id, closed: connection.closed.subscribe() };
-            hub.session_speaking(id, Some(&device), on, through).await?;
+            hub.session_speaking(id, Some(device), connection.closed.subscribe(), through).await?;
             reply(())
         }
         R::SessionCallOffWait(waits::SessionCallOffWait { id, wait }, reply) => {
@@ -276,10 +238,6 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }, reply) => {
             reply(hub.session_decision_draft(id, draft).await?)
-        }
-        R::SessionCancel(agent::SessionCancel { id }, reply) => {
-            hub.session_cancel(id).await?;
-            reply(())
         }
         R::SessionCompact(agent::SessionCompact { id, client_msg_id, keeping }, reply) => {
             hub.session_compact(id, client_msg_id, keeping).await?;

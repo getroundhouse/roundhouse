@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{RpcId, SessionId};
+use protocol::model::RpcId;
 use protocol::rpc::Retry;
-use protocol::worker::{AskReply, Propose, Revise, WorkerAsk};
 use ring::digest::{Context, SHA256};
 use serde::Serialize;
 use tokio::sync::oneshot;
@@ -57,7 +56,7 @@ pub(crate) struct First<'a, R> {
     input: Digest,
 }
 
-/// Goes at client protocol 8 and worker protocol 8 with JSON retry negotiation.
+/// Goes at client protocol 8 with JSON retry negotiation.
 /// Without negotiation, only the key in the request can identify another attempt.
 pub(crate) fn policy<'a>(
     method: Option<&'static str>,
@@ -83,9 +82,6 @@ impl Pending {
     pub(crate) fn message(self) -> &'static str {
         match self {
             Self::Control => "The hub cannot confirm the outcome. Check the current state before making another call.",
-            Self::StopAfterClose => {
-                "The chat closed and its draft was cleared. The hub cannot confirm that its agent stopped."
-            }
         }
     }
 }
@@ -114,35 +110,6 @@ impl Hub {
     }
 }
 
-impl Attempts<AskReply> {
-    pub(crate) fn enter_ask(
-        &self,
-        session: &SessionId,
-        ask: &WorkerAsk,
-        operation_id: Option<&RpcId>,
-    ) -> Result<Option<Attempt<'_, AskReply>>, ApiError> {
-        let caller = Some(session.as_str());
-        let policy = policy(ask.durable_method(), operation_id, ask.retry())?;
-        // The MCP handler checks the parsed tool arguments and key. Discovery and reads need no receipt.
-        if matches!(ask, WorkerAsk::ForwardMcp(_)) {
-            return Ok(None);
-        }
-        // A start's follow identifies it even if the worker asks with different settings. The store
-        // checks the key again in the transaction that creates the workspace, covering concurrent asks.
-        if matches!(ask, WorkerAsk::StartWorkspace(_)) {
-            return Ok(None);
-        }
-        // Reading the same Markdown twice gives its images fresh attachment IDs. The proposal keeps the first copies.
-        if let WorkerAsk::Propose(Propose { proposed, call, key: _, images: _, attachments: _ }) = ask {
-            return self.enter(caller, policy, operation_id.is_some(), &(proposed, call));
-        }
-        if let WorkerAsk::Revise(Revise { id, proposed, changed, call, key: _, images: _, attachments: _ }) = ask {
-            return self.enter(caller, policy, operation_id.is_some(), &(id, proposed, changed, call));
-        }
-        self.enter(caller, policy, operation_id.is_some(), ask)
-    }
-}
-
 impl<R> Attempts<R> {
     // An open approval alone can't tell a test whether a retry has reached the same call.
     #[cfg(test)]
@@ -164,7 +131,7 @@ impl<R> Attempts<R> {
         calls.expire();
         if let Some(running) = calls.running.get_mut(&id) {
             same(running.input, input)?;
-            // Goes at client protocol 8 and worker protocol 8 with JSON retry negotiation.
+            // Goes at client protocol 8 with JSON retry negotiation.
             // An older peer's call can't write the receipt promised to the waiter.
             if durable && !running.durable {
                 return Err(ApiError::new(

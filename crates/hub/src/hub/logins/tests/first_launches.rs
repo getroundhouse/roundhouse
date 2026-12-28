@@ -4,9 +4,10 @@ use parking_lot::Mutex;
 use protocol::client::HubNotice;
 use protocol::client::accounts::Choice;
 use protocol::model::{AccountId, AgentKind, TitleSource};
+use protocol::prompt::Prompt;
 
 use super::two_accounts::{Chats, TwoAccounts, announced_on};
-use crate::hub::stand_in_workers::{TIMEOUT, a_chat, titling};
+use crate::hub::stand_in_workers::{TIMEOUT, a_chat, sends, titling};
 use crate::store::SessionLogin;
 
 async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i64) -> i64 {
@@ -21,7 +22,7 @@ async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i6
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_another_is_chosen() {
     let dir = tempfile::tempdir().unwrap();
     let accounts = TwoAccounts::start(dir.path()).await;
@@ -29,23 +30,11 @@ async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_
     let fresh = accounts.another_chat().await;
     let before = chats.on(&fresh);
     let mut feed = chats.hub.subscribe_feed();
-    let (answer_the_launch, held) = std::sync::mpsc::channel::<()>();
-    let held_for = fresh.clone();
-    // Its worker holds its launch until the test lets it go, or for twice the test's limit, and then answers it.
-    crate::hub::stand_in_workers::answering_first(&chats.hub, &accounts.workspace.id, &chats.asked, move |request| {
-        let protocol::worker::WorkerRequest::AgentStart(spec) = request else { return None };
-        if spec.session_id == held_for {
-            let _ = tokio::task::block_in_place(|| held.recv_timeout(TIMEOUT * 2));
-        }
-        None
-    });
 
-    // Its agent takes the prompt and is still at work on it.
-    chats.hub.session_prompt(fresh.clone(), None, protocol::prompt::Prompt::new("work"), None).await.unwrap();
+    sends(&chats.hub, &fresh, Prompt::new("work")).await;
     let announced = announced_on(&mut feed, &fresh).await;
-    answer_the_launch.send(()).unwrap();
     let given = || !chats.asked.prompts_given(&fresh).is_empty();
-    waiting::task::until(TIMEOUT, "the prompt to be given once the launch was answered", given).await;
+    waiting::task::until(TIMEOUT, "the prompt to be given", given).await;
     chats.hub.select_for_test(AgentKind::Claude, Choice::Account(accounts.personal.id.clone())).await;
     chats.crash(&accounts.chat).await;
     let relaunched = chats.token_in_turn(&accounts.chat, None).await;
@@ -119,7 +108,7 @@ async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login
     let (workspace, chat) = a_chat(&chats.hub).await;
     let titled_under = Arc::new(Mutex::new(Vec::new()));
     let kept = titled_under.clone();
-    titling(&chats.hub, &workspace.id, &chats.asked, move |call| {
+    titling(&chats.asked, &workspace.id, move |call| {
         kept.lock().push(call.login.as_ref().map(|login| login.token.as_str().to_string()));
         Ok("Under Personal".to_string())
     });

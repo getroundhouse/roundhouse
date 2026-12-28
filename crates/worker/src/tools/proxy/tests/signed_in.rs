@@ -4,9 +4,10 @@ use http_body_util::{Either, Full};
 use hyper::{Response, StatusCode};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::{AskReply, ProxiedServer, RenewToolServer, ServerHeader, ServerSignIn, TokenNumber, WorkerAsk};
+use protocol::worker::{ProxiedServer, RenewToolServer, ServerHeader, ServerSignIn, TokenNumber};
 
 use super::{Agent, Heard, Reply, StandIn, as_set};
+use crate::tools::stand_in_hub::{Answered, Asked};
 
 pub(super) const CALL: &str = r#"{"jsonrpc":"2.0","id":"call-7","method":"tools/call","params":{"name":"list"}}"#;
 pub(super) const FIRST: TokenNumber = TokenNumber::FIRST;
@@ -35,27 +36,27 @@ fn needing_sign_in(server: &StandIn) -> ProxiedServer {
     ProxiedServer { header: None, sign_in: Some(ServerSignIn::NeedsSignIn), ..as_set(server) }
 }
 
-async fn agent(set: ProxiedServer, answer: Result<ProxiedServer, ApiError>) -> (Agent, Arc<Mutex<Vec<WorkerAsk>>>) {
-    answered_by(set, move |_| answer.clone().map(AskReply::ToolServer)).await
+async fn agent(set: ProxiedServer, answer: Result<ProxiedServer, ApiError>) -> (Agent, Arc<Mutex<Vec<Asked>>>) {
+    answered_by(set, move |_| answer.clone().map_or_else(Answered::Refused, Answered::ToolServer)).await
 }
 
 pub(super) async fn answered_by(
     set: ProxiedServer,
-    answer: impl Fn(&WorkerAsk) -> Result<AskReply, ApiError> + Send + 'static,
-) -> (Agent, Arc<Mutex<Vec<WorkerAsk>>>) {
+    mut answer: impl FnMut(&Asked) -> Answered + Send + 'static,
+) -> (Agent, Arc<Mutex<Vec<Asked>>>) {
     let asks = Arc::default();
-    let asked: Arc<Mutex<Vec<WorkerAsk>>> = Arc::clone(&asks);
+    let asked: Arc<Mutex<Vec<Asked>>> = Arc::clone(&asks);
     let agent = Agent::whose_hub(vec![set], move |ask| {
         let answer = answer(&ask);
         asked.lock().push(ask);
-        answer.into()
+        answer
     })
     .await;
     (agent, asks)
 }
 
-pub(super) fn renewing(refused: TokenNumber) -> WorkerAsk {
-    WorkerAsk::RenewToolServer(RenewToolServer { server: "t-1".into(), refused })
+pub(super) fn renewing(refused: TokenNumber) -> Asked {
+    Asked::ToolServer(RenewToolServer { server: "t-1".into(), refused })
 }
 
 #[tokio::test]

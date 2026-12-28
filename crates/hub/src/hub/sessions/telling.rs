@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{Ending, MessageId, Session, SessionId, SettledBy, SubagentId};
+use protocol::model::{Session, SessionId, SubagentId};
 
 use super::super::Hub;
 
@@ -12,6 +12,14 @@ impl Hub {
         Ok(session)
     }
 
+    /// Closing a chat clears what was typed in answer to its questions.
+    pub(super) async fn announce_questions(&self, id: SessionId) -> Result<(), ApiError> {
+        for question in self.blocking(move |store| store.open_questions(&id)).await? {
+            self.notify(HubNotice::OpenQuestion(question));
+        }
+        Ok(())
+    }
+
     /// Read back from the store as the session is.
     pub(crate) async fn announce_subagents(&self, id: SessionId, changed: Vec<SubagentId>) -> Result<(), ApiError> {
         let subagents = self
@@ -22,21 +30,6 @@ impl Hub {
             .await?;
         for subagent in subagents {
             self.notify(HubNotice::Subagent(subagent));
-        }
-        Ok(())
-    }
-
-    /// Records how the reply `message` was heard, and tells everyone following the feed, unless how it ended is kept
-    /// already.
-    pub(crate) async fn reply_heard_kept(
-        &self,
-        id: SessionId,
-        message: MessageId,
-        ending: Ending,
-        by: SettledBy,
-    ) -> Result<(), ApiError> {
-        if let Some(heard) = self.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {
-            self.notify(HubNotice::ReplyHeard(heard));
         }
         Ok(())
     }

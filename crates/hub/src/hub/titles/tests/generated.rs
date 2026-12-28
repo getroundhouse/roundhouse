@@ -6,7 +6,7 @@ use protocol::client::HubNotice;
 use protocol::model::TitleSource;
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, answering, held, images, png};
+use super::titling::{Named, answering, held, png};
 
 #[tokio::test]
 async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat_from_the_prompt_and_its_images() {
@@ -28,7 +28,7 @@ async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat
     assert_eq!((titled.name, titled.branch), (made.name, made.branch));
     let [asked] = &named.calls()[..] else { panic!("one call for both") };
     assert_eq!(asked.prompt, "fix the login\nit loops", "the whole prompt, not only its first line");
-    assert_eq!(images(asked), [(shot, png())], "the image, and not the log");
+    assert_eq!(named.images(), [[(shot, png())]], "the image, and not the log");
 }
 
 /// The generated title then goes only to the other.
@@ -103,6 +103,6 @@ async fn a_prompt_of_only_an_image_is_titled_once_its_generated_title_comes() {
     let titled = named.workspace();
     assert_eq!((titled.title.as_deref(), titled.title_source), (Some("Fix the queue error"), TitleSource::Generated));
     assert_eq!(named.session(&chat).title.as_deref(), Some("Fix the queue error"));
-    let [asked] = &named.calls()[..] else { panic!("one call for both") };
-    assert_eq!(images(asked), [(shot, png())]);
+    assert_eq!(named.calls().len(), 1, "one call for both");
+    assert_eq!(named.images(), [[(shot, png())]]);
 }

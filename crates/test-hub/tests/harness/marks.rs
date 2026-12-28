@@ -74,7 +74,7 @@ fn the_feed_shows_each_mark_even_if_its_call_disconnects() {
 fn marks_require_seven_and_report_a_missing_chat() {
     let hub = TestHub::new();
     let id = "gone".into();
-    let control = hub.connect("control").unwrap();
+    let control = hub.connector()(&"control".into()).unwrap();
     assert!(control.session_mark_read(&id, Seq::FIRST).unwrap_err().is_unsupported());
     assert!(control.session_mark_unread(&id).unwrap_err().is_unsupported());
 

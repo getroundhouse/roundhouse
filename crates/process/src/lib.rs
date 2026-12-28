@@ -48,7 +48,7 @@ pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_grou
 #[cfg(all(windows, any(test, feature = "async-child")))]
 pub use group_child::Job;
 #[cfg(any(test, feature = "async-child"))]
-pub use group_child::{GroupChild, spawn_group};
+pub use group_child::{GroupChild, let_go, spawn_group};
 pub use guard::GroupGuard;
 pub use links::point_link;
 pub use os_user::{HomeAndShell, home_and_shell};

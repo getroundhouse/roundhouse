@@ -82,7 +82,7 @@ fn a_chunk_boundary_match_belongs_to_the_command_and_names_the_result() {
     let call = command("m", "c", "run", None);
     let result = typed_result("c", output, false);
     for body in [call, result] {
-        store.append(&doc.chat, None, &body, None, None, None).unwrap();
+        store.append(&doc.chat, None, &body).unwrap();
     }
     let page = find(&store, "HÉLLO");
     assert!(rrpc::encode(&page).unwrap().len() < 8192);
@@ -111,7 +111,7 @@ fn pages_keep_members_in_order_before_the_prompt_that_moved_during_appends() {
     let EventBody::Assistant { blocks, .. } = &mut message else { unreachable!() };
     blocks.push(ContentBlock::text("needle here"));
     for body in [user_prompt("needle here"), message, taken(Seq::new(1))] {
-        store.append(&doc.chat, None, &body, None, None, None).unwrap();
+        store.append(&doc.chat, None, &body).unwrap();
     }
     let Matches::Found { through, hits } = find(&store, "needle here") else { panic!() };
     assert_eq!(through, Seq::new(3));
@@ -129,7 +129,7 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let doc = document();
-    let append = |body| store.append(&doc.chat, None, &body, None, None, None).unwrap();
+    let append = |body| store.append(&doc.chat, None, &body).unwrap();
     append(command("m", "c", "needle", None));
     append(user_prompt("needle"));
     append(EventBody::PromptDropped { prompt: Seq::new(2) });
@@ -204,7 +204,7 @@ fn a_proposal_answer_matches_the_latest_title_and_names_that_revision() {
     let EventBody::UserPrompt { from, .. } = &mut body else { unreachable!() };
     *from = PromptFrom::ProposalResponse { proposal: proposal.id.clone(), revision: RevisionNumber::FIRST, by: None };
     for body in [body, taken(Seq::FIRST)] {
-        store.append(&doc.chat, None, &body, None, None, None).unwrap();
+        store.append(&doc.chat, None, &body).unwrap();
     }
     let title = |query| {
         let Matches::Found { hits, .. } = find(&store, query) else { panic!() };
@@ -240,7 +240,7 @@ fn a_dense_output_costs_one_count_per_passage_even_when_the_command_also_matches
     let text = "a".repeat(200_001);
     let output = command_output(&text, Some(0), Ended::Exited);
     for body in [command("m", "c", "echo aaa", None), typed_result("c", output, false)] {
-        store.append(&doc.chat, None, &body, None, None, None).unwrap();
+        store.append(&doc.chat, None, &body).unwrap();
     }
     let mut byte = 0;
     let mut count = 0;
@@ -271,7 +271,7 @@ fn a_search_counts_only_link_labels_and_includes_the_text_after_a_preview() {
     let store = store_with_session(dir.path());
     let doc = document();
     let long = "w".repeat(20 << 10) + " See [the docs](https://hidden.test) and see **the** docs.";
-    store.append(&doc.chat, None, &text("m", &long), None, None, None).unwrap();
+    store.append(&doc.chat, None, &text("m", &long)).unwrap();
 
     for (query, count) in [("hidden.test", 0), ("see the docs", 2), ("the docs", 2)] {
         let found = find(&store, query);
@@ -295,7 +295,7 @@ fn a_blank_preview_can_lead_to_a_match_but_a_denied_command_has_no_visible_outpu
             *denied = Some(protocol::event::Denied { said: Some("skip this".into()) });
         }
         for event in [command(id, id, "run", None), reply] {
-            store.append(&doc.chat, None, &event, None, None, None).unwrap();
+            store.append(&doc.chat, None, &event).unwrap();
         }
     }
     for (query, seq) in [("needle", 3), ("skip this", 1)] {

@@ -75,10 +75,10 @@ impl Hub {
 mod tests {
     use protocol::client::machines::{MachinesClient, SaveWorkspaceScripts};
     use protocol::model::{AgentAccount, WorkspaceScripts};
-    use protocol::worker::WorkerRequest;
+    use protocol::worker::{ArchiveScript, SetupWorkspace};
 
     use super::*;
-    use crate::hub::stand_in_workers::{TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers};
+    use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
     use crate::hub::tests::hub_in;
 
     #[tokio::test]
@@ -98,16 +98,9 @@ mod tests {
         assert!(matches!(client.save_workspace_scripts(save.clone()).await.unwrap(), Err(SaveFailure::Conflict(_))));
         let info = hub.machine_info().await.unwrap();
         let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
-        waiting::task::until(TIMEOUT, "setup to finish", || hub.setup_gates.lock().is_empty()).await;
+        hub.setups_finished().await;
         hub.workspace_archive(workspace.id, false).await.unwrap();
-        let setup = asked.requests(|request| {
-            let WorkerRequest::SetupWorkspace(s) = request else { return None };
-            Some(s.clone())
-        });
-        let archive = asked.requests(|request| {
-            let WorkerRequest::ArchiveScript(s) = request else { return None };
-            Some(s.clone())
-        });
+        let (setup, archive) = (asked.requests::<SetupWorkspace>(), asked.requests::<ArchiveScript>());
         assert_eq!(setup[0].script.as_ref(), Some(&scripts.setup));
         assert_eq!(archive[0].script.as_ref(), Some(&scripts.archive));
         for env in [&setup[0].env, &archive[0].env] {

@@ -20,11 +20,6 @@ fn through_a_provider() -> TestDaemon {
     daemon
 }
 
-fn disconnected_workspaces_logged(daemon: &TestDaemon) -> usize {
-    let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
-    log.lines().filter(|line| line.contains("recovery.worker_disconnected")).count()
-}
-
 #[test]
 fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
     let mut daemon = through_a_provider();
@@ -45,7 +40,6 @@ fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
     let _following = client.follow_session(&session.id, protocol::model::Seq::new(1)).unwrap();
     // The hub served without the worker, and left its workspace as it was.
     assert_eq!(client.hub_status().unwrap().workers, 0, "the worker dialed within before_serving");
-    assert_eq!(disconnected_workspaces_logged(&daemon), 1);
     assert!(is_alive(agent), "the next hub ended an agent whose worker hadn't dialed yet");
     wait_until("the worker to dial the next hub", || client.hub_status().unwrap().workers == 1);
     tool.open();

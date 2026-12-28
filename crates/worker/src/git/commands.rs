@@ -3,14 +3,10 @@ use std::process::{ExitStatus, Stdio};
 
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{BranchName, CommitId, GitDiff, GitFile, GitStatus};
+use protocol::model::{BranchName, CommitId, GitFile, GitStatus};
 use tokio::process::Command;
 
 use super::{Worktrees, base_image, nul_separated};
-
-/// Keeps a diff response bounded when an agent leaves build output untracked and unignored.
-const MAX_UNTRACKED_FILES: usize = 200;
-const MAX_UNTRACKED_BYTES: usize = 8 * 1024 * 1024;
 
 pub(super) fn git_error(message: impl Into<String>) -> ApiError {
     ApiError::new(ErrorCode::Worker, message)
@@ -251,33 +247,6 @@ fn parse_status(output: &str) -> GitStatus {
         }
     }
     status
-}
-
-/// Everything the branch changes against its base, including uncommitted and untracked files.
-pub async fn diff(given: &Environment, worktree_path: &str, base_ref: Option<&str>) -> Result<GitDiff, ApiError> {
-    let worktree = Path::new(worktree_path);
-    let tracked = async {
-        let base = compared_base(given, worktree, base_ref).await?;
-        let patch = git_ok(given, worktree, &["diff", "--no-color", "--no-ext-diff", base.as_str()]).await?;
-        Ok::<_, ApiError>((base, patch))
-    };
-    // Alongside the tracked diff, since neither changes anything.
-    let untracked = git_ok_bytes(given, worktree, &["ls-files", "--others", "--exclude-standard", "-z"]);
-    let (tracked, untracked) = tokio::join!(tracked, untracked);
-    let (base, mut patch) = tracked?;
-    let untracked = untracked?;
-
-    let mut truncated = false;
-    for (i, file) in nul_separated(&untracked).enumerate() {
-        if i >= MAX_UNTRACKED_FILES || patch.len() > MAX_UNTRACKED_BYTES {
-            truncated = true;
-            break;
-        }
-        let file = String::from_utf8_lossy(file);
-        let args = ["diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", &*file];
-        patch.push_str(&git(given, worktree, &args).await?.compared()?);
-    }
-    Ok(GitDiff { base_commit: base, patch, truncated })
 }
 
 /// [`diff_base`], failing when HEAD has no commit yet.

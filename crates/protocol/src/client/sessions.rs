@@ -71,15 +71,6 @@ pub struct SessionEnsure {
     pub agent: AgentKind,
 }
 
-/// The client names the agent and last reply it saw. A turn that finished in the meantime needs another choice.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionSwitchAgent {
-    pub id: SessionId,
-    pub from: AgentKind,
-    pub to: AgentKind,
-    pub reply_seq: Seq,
-}
-
 /// Start a new conversation with this chat's history and send “Continue” once. The named reply must
 /// still be the newest failed request, with no later prompt or agent switch.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

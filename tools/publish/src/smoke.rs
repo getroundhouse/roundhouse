@@ -77,7 +77,7 @@ impl SmokeTest {
     fn check(&self, folder: &Path, smoke: Smoke, contents: &Contents) -> anyhow::Result<()> {
         match smoke {
             Smoke::VersionsAndHubLifecycle => self.local(folder, contents),
-            Smoke::WorkerStdioAndHelpers => self.sandbox(&folder.join(&contents.single_program()?.path)),
+            Smoke::WorkerTicketAndHelpers => self.sandbox(&folder.join(&contents.single_program()?.path)),
             Smoke::DescribeProvider => {
                 let program = folder.join(&contents.single_program()?.path);
                 let said: built::Built = serde_json::from_str(&text(Command::new(&program).arg("describe"))?)?;
@@ -133,14 +133,22 @@ impl SmokeTest {
         ] {
             text(Command::new(worker).args([role, "--help"]))?;
         }
-        run(Command::new(worker)
-            .args(["worker", "--stdio", "--state-dir"])
+        // No hub runs in the sandbox check. EOF must reach the ticket reader after the worker parses its arguments.
+        let output = Command::new(worker)
+            .args(["worker", "--ticket", "-", "--state-dir"])
             .arg(self.work.join("state"))
             .arg("--workspaces-root")
             .arg(self.work.join("workspaces"))
             .arg("--clones-dir")
             .arg(self.work.join("clones"))
-            .stdin(Stdio::null()))
+            .stdin(Stdio::null())
+            .output()?;
+        let error = String::from_utf8_lossy(&output.stderr);
+        ensure!(
+            !output.status.success() && error.contains("reading the ticket"),
+            "expected a ticket error, got {error}"
+        );
+        Ok(())
     }
 }
 

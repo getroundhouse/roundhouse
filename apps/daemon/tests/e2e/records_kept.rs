@@ -10,7 +10,7 @@ use protocol::model::{Observation, Records, Rev, SessionId};
 use crate::accounts::{limits_of, named_account, wait_for_adas_week};
 use crate::carrying_on::update;
 use crate::context::{after_prompts, wait_for_context};
-use crate::support::{self, TestDaemon, wait_for_pull_request_looked_for, wait_for_turn_end, wait_until};
+use crate::support::{self, TestDaemon, read_all, wait_for_pull_request_looked_for, wait_for_turn_end, wait_until};
 
 /// The person read the chat and then marked it unread, so it's neither what a reply leaves nor what reading does. The
 /// hub that comes back still knows when the request before was sent, so it finds the next one found the cache expired.
@@ -41,7 +41,7 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     let limits_after = limits_of(&client, &account.id);
     let all_after = client.records().unwrap();
     client.session_prompt(&session.id, "cold", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    wait_for_turn_end(&client, &session.id, 2);
 
     assert!(before.unread(), "marked unread");
     assert!(!limits.is_empty(), "its limits heard");
@@ -51,8 +51,11 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     let [local] = all_after.providers.as_slice() else { panic!("the local provider") };
     assert!(local.rev > all_before.rev, "the new hub published the local provider again");
     assert_eq!(kept(all_after), kept(all_before), "every record the hub keeps, revisions and all");
-    let expired = events.iter().filter(|e| matches!(e.body, EventBody::CacheExpired { .. }));
-    assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
+    // The hub writes this down apart from the turn, so it can follow the turn's end.
+    wait_until("the hub that came back to know when the request before was sent", || {
+        let events = read_all(&client, &session.id);
+        events.iter().filter(|e| matches!(e.body, EventBody::CacheExpired { .. })).count() == 1
+    });
 }
 
 fn wait_for_something_cached(client: &Connection, session: &SessionId) {

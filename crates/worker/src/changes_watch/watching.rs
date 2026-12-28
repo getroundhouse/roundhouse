@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use process::Environment;
 use protocol::model::ChangeSummary;
-use protocol::worker::WorkerFrame;
-use tokio::sync::{Semaphore, watch};
+use protocol::worker::SummarizeChanges;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::{debug, info};
 
@@ -13,8 +13,8 @@ use super::heard::{Heard, News};
 use super::ignored::Ignored;
 use super::system::{self, Watching};
 use crate::git::{self, ChangeSummaries, path_for_git, path_from_git};
-use crate::serve::{HubConnection, Outbox};
-use crate::settling::{Settling, Woke};
+use crate::latest::Latest;
+use crate::settling::Settling;
 
 /// Quiet for 100 ms, as a save or a checkout writes several files in a row, and at most a second, as a long run of
 /// edits doesn't stop.
@@ -27,80 +27,47 @@ const SETTLING: Settling = Settling {
 /// Every ten seconds, which the hub still counts as keeping the summary current.
 const WHERE_THE_OS_WONT_WATCH: Settling = Settling { at_least_every: Duration::from_secs(10), ..SETTLING };
 
-pub(crate) struct Watched {
-    /// As the hub named it, which the frames name it as.
-    pub(crate) worktree: PathBuf,
-    pub(crate) base_ref: Option<String>,
-    pub(crate) report_failures: bool,
-}
-
-/// Runs until the worker stops, `hub` is no longer connected, or another watch replaces this one, which aborts it.
+/// Tells `latest` of each summary that differs from the last, and of `None` while the changes can't be read. Runs until
+/// it's dropped.
 pub(crate) async fn watch(
     given: watch::Receiver<Arc<Environment>>,
     changes: ChangeSummaries,
-    watched: Watched,
-    outbox: Arc<Outbox>,
-    hub: HubConnection,
-    stopping: watch::Receiver<bool>,
+    asked: SummarizeChanges,
+    latest: Latest<Option<ChangeSummary>>,
 ) {
-    watch_with(given, changes, watched, outbox, hub, stopping, || {}).await;
+    watch_with(given, changes, asked, latest, || {}).await;
 }
 
 pub(super) async fn watch_with(
     given: watch::Receiver<Arc<Environment>>,
     changes: ChangeSummaries,
-    watched: Watched,
-    outbox: Arc<Outbox>,
-    hub: HubConnection,
-    mut stopping: watch::Receiver<bool>,
+    asked: SummarizeChanges,
+    mut latest: Latest<Option<ChangeSummary>>,
     mut on_pass: impl FnMut(),
 ) {
-    let Watched { worktree, base_ref, report_failures } = watched;
+    let worktree = PathBuf::from(asked.path);
     let first = given.borrow().clone();
     let heard = heard_of(&first, &worktree).await;
     // Watching before the first read, so a change made while it reads is heard.
     let mut os = system::start(&heard).await;
-    let mut last: Option<Result<ChangeSummary, ()>> = None;
-    // Held until a frame has been written, so a hub slow to read holds up the next summary rather than queueing them.
-    let sending = Arc::new(Semaphore::new(1));
     loop {
-        // Before anything is taken in, which can run git or start the OS's watch again, for a hub that's gone.
-        if outbox.connection().await != Some(hub) {
-            return;
-        }
         let now = given.borrow().clone();
         take_in(&now, &worktree, &heard, &mut os, heard.take()).await;
         let began = Instant::now();
-        let read = changes.summarize(&now, &worktree, base_ref.as_deref()).await.map_err(|e| {
+        let read = changes.summarize(&now, &worktree, asked.base_ref.as_deref()).await;
+        if let Err(e) = &read {
             debug!(
                 name: "changes.unread",
                 worktree = %worktree.display(),
                 error = e.message,
                 "Couldn't sum up a worktree's changes"
             );
-        });
-        // Report the first failure even on a new connection. The hub may hold an older summary.
-        // A successful read after that must be sent even if nothing in the worktree changed.
-        if (read.is_ok() || report_failures) && last.as_ref() != Some(&read) {
-            let Ok(written) = sending.clone().acquire_owned().await else { return };
-            let frame =
-                WorkerFrame::Changes { path: worktree.to_string_lossy().into_owned(), summary: read.clone().ok() };
-            on_pass();
-            if !outbox.send_to(hub, frame, written).await {
-                return;
-            }
-            last = Some(read);
-        } else {
-            on_pass();
         }
+        on_pass();
+        latest.tell(read.ok());
         let took = began.elapsed();
-        match settling(os.as_deref()).wait(&heard.wake, &mut stopping).await {
-            Woke::Stopping => return,
-            Woke::Due | Woke::Heard => {}
-        }
-        if !paced(began + took * 2, &mut stopping).await {
-            return;
-        }
+        settling(os.as_deref()).wait(&heard.wake).await;
+        paced(began + took * 2).await;
     }
 }
 
@@ -212,11 +179,8 @@ async fn not_ignored(given: &Environment, worktree: &Path, heard: &Heard, folder
 }
 
 /// Waits until `until`, so the next summary begins no sooner after the last ended than the last took, which holds a
-/// slow one to half a core while files go on changing. False once the worker's stopping.
+/// slow one to half a core while files go on changing.
 #[expect(clippy::disallowed_methods, reason = "pacing summaries by how long the last one took")]
-async fn paced(until: Instant, stopping: &mut watch::Receiver<bool>) -> bool {
-    tokio::select! {
-        () = tokio::time::sleep_until(until) => true,
-        _ = stopping.wait_for(|stopping| *stopping) => false,
-    }
+async fn paced(until: Instant) {
+    tokio::time::sleep_until(until).await;
 }

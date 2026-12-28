@@ -1,10 +1,52 @@
-use protocol::attachment::AttachmentFile;
-use protocol::capability::Control;
-use protocol::capability::prompts::Extras;
-use protocol::model::Seq;
-use protocol::prompt::Prompt;
+use std::path::Path;
 
-use crate::{AgentError, AgentProcess};
+use protocol::attachment::AttachmentFile;
+use protocol::capability::conversation::Start;
+use protocol::capability::settings::{Effort, Settings, Speed};
+use protocol::capability::{Control, Report};
+use protocol::event::EventBody;
+use protocol::model::{AgentKind, ModelName, RunId, Seq};
+use protocol::prompt::{ModelSelection, Prompt};
+use protocol::worker::AgentSpec;
+use tokio::sync::mpsc;
+
+use crate::{
+    Activity, AgentError, AgentForeground, AgentOutput, AgentProcess, ExecutionReport, HandoffOutcome, TurnId,
+};
+
+/// A first run with a new conversation and no tools.
+pub fn agent_spec(cwd: &Path, agent: AgentKind, settings: Settings) -> AgentSpec {
+    AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
+        session_id: "test".into(),
+        run: RunId::new(1),
+        agent,
+        cwd: cwd.to_string_lossy().into_owned(),
+        start: Start::New { conversation: None },
+        settings,
+        env: Vec::new(),
+        tools_token: None,
+        chat_questions: false,
+        login: None,
+        repository: None,
+        interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
+        computer: false,
+        codex_apps: false,
+    }
+}
+
+/// The model and settings the scripted Codex starts with.
+pub fn codex_selection() -> ModelSelection {
+    let model = ModelName::named("gpt-6-luna");
+    ModelSelection { agent: AgentKind::Codex, model, effort: Effort::Low, speed: Speed::Standard }
+}
+
+pub fn codex_spec(cwd: &Path) -> AgentSpec {
+    let ModelSelection { agent, model, effort, .. } = codex_selection();
+    let settings = Settings { model: Some(model), effort: Some(effort), ..crate::codex::description().defaults(None) };
+    agent_spec(cwd, agent, settings)
+}
 
 /// A shell script that records its PID and blocks until signalled. On macOS, cancelling during an
 /// `exec` can leave the group visible to `kill` after reaping, so the shell waits on a pipe itself.
@@ -33,12 +75,18 @@ impl Process {
 
 #[async_trait::async_trait]
 impl AgentProcess for Process {
+    fn abandon(&self) {}
+
     fn capabilities(&self) -> protocol::capability::Capabilities {
         crate::claude::description().capabilities
     }
 
     async fn control(&self, _: &Control) -> Result<(), AgentError> {
         Err(AgentError::UnknownRequest("the stand-in takes no controls".into()))
+    }
+
+    async fn hand_off(&self, _: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
+        Err(crate::NotHandedOff::Unreadable)
     }
 
     fn cli(&self) -> Option<crate::CliProcess> {
@@ -49,12 +97,85 @@ impl AgentProcess for Process {
         self.gone.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    async fn stop(&self) {
+    async fn stop(&self) -> bool {
         self.gone.store(true, std::sync::atomic::Ordering::SeqCst);
+        true
     }
 }
 
-/// Each is sent as the control the hub sends for it, so a test goes through the run's claims too.
+/// An agent that takes no prompts and doesn't exit the first time it's told to.
+pub struct Stubborn {
+    ignored: std::sync::atomic::AtomicBool,
+    output: tokio::sync::mpsc::Sender<crate::AgentOutput>,
+    told: std::sync::Arc<tokio::sync::Notify>,
+    exits: Option<std::sync::Arc<tokio::sync::Notify>>,
+}
+
+impl Stubborn {
+    /// `told` is notified each time it's told to exit.
+    pub fn new(
+        output: tokio::sync::mpsc::Sender<crate::AgentOutput>,
+        told: std::sync::Arc<tokio::sync::Notify>,
+    ) -> Self {
+        Self { ignored: false.into(), output, told, exits: None }
+    }
+
+    /// It exits the first time after all, once `exits` is notified.
+    #[must_use]
+    pub fn exiting_on(self, exits: std::sync::Arc<tokio::sync::Notify>) -> Self {
+        Self { exits: Some(exits), ..self }
+    }
+}
+
+#[async_trait::async_trait]
+impl AgentProcess for Stubborn {
+    fn abandon(&self) {}
+
+    fn capabilities(&self) -> protocol::capability::Capabilities {
+        protocol::capability::Capabilities::default()
+    }
+
+    async fn control(&self, _: &Control) -> Result<(), AgentError> {
+        Err(AgentError::NoAnswer)
+    }
+
+    async fn hand_off(&self, _: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
+        Err(crate::NotHandedOff::Unreadable)
+    }
+
+    fn cli(&self) -> Option<crate::CliProcess> {
+        None
+    }
+
+    fn is_gone(&self) -> bool {
+        false
+    }
+
+    async fn stop(&self) -> bool {
+        self.told.notify_one();
+        if !self.ignored.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            match &self.exits {
+                Some(exits) => exits.notified().await,
+                None => std::future::pending().await,
+            }
+        }
+        let exited =
+            crate::AgentOutput::Exited { code: None, signal: Some(9), stderr_tail: Vec::new(), requested: true };
+        let _ = self.output.send(exited).await;
+        true
+    }
+}
+
+/// Whether `future` has to wait for something when it's first polled.
+pub async fn waits(future: impl Future) -> bool {
+    tokio::select! {
+        biased;
+        _ = future => false,
+        () = std::future::ready(()) => true,
+    }
+}
+
+/// What a chat asks of its agent, as its worker gives it. A control goes through the run's claims too.
 #[async_trait::async_trait]
 pub trait Asking {
     async fn prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError>;
@@ -65,7 +186,8 @@ pub trait Asking {
 #[async_trait::async_trait]
 impl<T: AgentProcess + ?Sized> Asking for T {
     async fn prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
-        self.control(&Control::Prompt { seq, prompt: prompt.clone(), extras: Extras::default() }).await
+        let handoff = crate::Handoff { id: seq.to_string().as_str().into(), prompt: prompt.clone(), context: None };
+        self.hand_off(&handoff).await.map_err(|why| AgentError::Failed(why.to_string()))
     }
 
     async fn cancel(&self) -> Result<(), AgentError> {
@@ -75,6 +197,60 @@ impl<T: AgentProcess + ?Sized> Asking for T {
     async fn compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError> {
         self.control(&Control::Compact { asked, keeping: keeping.map(str::to_string) }).await
     }
+}
+
+fn in_words(output: &AgentOutput, launched: &ModelSelection) -> Option<String> {
+    Some(match output {
+        AgentOutput::Execution(ExecutionReport::Foreground(AgentForeground { activity, takes_input, selection })) => {
+            let named = |turn: &Option<TurnId>| turn.as_ref().map_or("?".into(), |id| id.as_str().to_owned());
+            let doing = match activity {
+                Activity::Idle => "idle".into(),
+                Activity::Running(turn) => format!("running {}", named(turn)),
+                Activity::WaitingApproval(turn) => format!("asking in {}", named(turn)),
+            };
+            let ready = if *takes_input { "ready" } else { "not ready" };
+            let ModelSelection { model, effort, .. } = selection;
+            let set = if selection == launched { String::new() } else { format!(", {} at {effort:?}", model.as_str()) };
+            format!("{doing}, {ready}{set}")
+        }
+        AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome }) => match outcome {
+            HandoffOutcome::Accepted { turn } => {
+                format!("{prompt} accepted in {}", turn.as_ref().map_or("?", |id| id.as_str()))
+            }
+            HandoffOutcome::Blocked => format!("{prompt} blocked"),
+            HandoffOutcome::Rejected { why } => format!("{prompt} rejected: {why}"),
+            HandoffOutcome::Unknown { .. } => format!("{prompt} unknown"),
+        },
+        AgentOutput::Event { body: EventBody::TurnEnded { outcome, models, .. }, .. } => {
+            let models: Vec<_> = models.iter().map(ModelName::as_str).collect();
+            let on = if models.is_empty() { "" } else { " on " };
+            format!("turn ended: {outcome:?}{on}{}", models.join(", "))
+        }
+        AgentOutput::Event { body: EventBody::AgentOther { kind, .. }, .. }
+            if matches!(kind.as_str(), "test/said" | "test/ready") =>
+        {
+            kind.clone()
+        }
+        AgentOutput::Report(Report::Goal { goal }) => {
+            goal.as_ref().map_or("no goal".into(), |goal| format!("goal {:?}", goal.status))
+        }
+        AgentOutput::Exited { .. } => "exited".into(),
+        AgentOutput::Event { .. } | AgentOutput::Delta(_) | AgentOutput::Retrying(_) | AgentOutput::Report(_) => {
+            return None;
+        }
+    })
+}
+
+/// What `output` reports of its execution up to and including `last`, in words. A selection other than `launched` is
+/// said too.
+pub async fn heard(output: &mut mpsc::Receiver<AgentOutput>, launched: &ModelSelection, last: &str) -> Vec<String> {
+    let mut said = Vec::new();
+    while said.last().is_none_or(|said| said != last) {
+        let next = waiting::task::for_signal(format!("{last:?} after {said:?}"), output.recv()).await;
+        let Some(next) = next else { panic!("the output ended before {last:?}, after {said:?}") };
+        said.extend(in_words(&next, launched));
+    }
+    said
 }
 
 #[cfg(test)]

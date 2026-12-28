@@ -9,82 +9,58 @@ use crate::model::{GithubToken, GithubUsername};
 ///
 /// A worker whose git is older than 2.31, the first to read `GIT_CONFIG_COUNT`, or that can't write its files, answers
 /// `Unavailable`, and what it starts uses the machine's login.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitCredentialSet {
+    #[n(1)]
     pub credential: GithubCredential,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GithubCredential {
     /// The worker writes nothing that changes what git or `gh` use, so they use the machine's login and git config.
     /// Its wire name is the one hubs and workers already speak.
     #[serde(rename = "machine_own")]
+    #[n(1)]
     MachineLogin,
     /// Everything the worker starts uses this for github.com.
-    Account(GitCredential),
+    #[n(2)]
+    Account(#[n(1)] GitCredential),
     /// Git's request for a credential fails, saying `reason`.
-    Blocked { reason: String },
+    #[n(3)]
+    Blocked {
+        #[n(1)]
+        reason: String,
+    },
     /// Treated as [`Blocked`](GithubCredential::Blocked), rather than push as anyone the hub didn't mean.
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
 /// Given for github.com whatever username a remote names. For an app's installation, the username is
 /// `x-access-token`.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitCredential {
+    #[n(1)]
     pub username: GithubUsername,
+    #[n(2)]
     pub token: GithubToken,
     /// Set as git's `user.name` and `user.email`, only in a repository with a remote on github.com. `None` from an
     /// older hub, and for an account the hub hasn't asked GitHub about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub identity: Option<GitIdentity>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitIdentity {
+    #[n(1)]
     pub name: String,
+    #[n(2)]
     pub email: String,
-}
-
-#[cfg(test)]
-mod tests {
-    use proptest::prelude::*;
-    use proptest::test_runner::{Config, RngSeed};
-
-    use super::*;
-    use crate::worker::{Request as _, WorkerRequest};
-
-    fn credential(token: String) -> impl Strategy<Value = GithubCredential> {
-        let identity = proptest::option::of(("[a-z][a-z0-9-]{0,30}", 1..u64::MAX).prop_map(|(slug, id)| GitIdentity {
-            name: format!("{slug}[bot]"),
-            email: format!("{id}+{slug}[bot]@users.noreply.github.com"),
-        }));
-        let account = ("[a-z][a-z0-9-]{0,38}", identity).prop_map(move |(username, identity)| {
-            GithubCredential::Account(GitCredential {
-                username: username.into(),
-                token: GithubToken::new(&token),
-                identity,
-            })
-        });
-        let blocked = ".{0,40}".prop_map(|reason| GithubCredential::Blocked { reason });
-        prop_oneof![Just(GithubCredential::MachineLogin), account, blocked]
-    }
-
-    fn setting() -> impl Strategy<Value = GitCredentialSet> {
-        let token = "(ghp_|gho_|ghu_|ghs_|github_pat_)[A-Za-z0-9_]{8,60}";
-        token.prop_flat_map(|token| credential(token).prop_map(|credential| GitCredentialSet { credential }))
-    }
-
-    proptest! {
-        #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
-
-        #[test]
-        fn a_credential_reads_back_as_it_was_set(set in setting()) {
-            let written = serde_json::to_string(&set.clone().into_request()).unwrap();
-
-            prop_assert_eq!(serde_json::from_str::<WorkerRequest>(&written).unwrap(), set.into_request());
-        }
-    }
 }

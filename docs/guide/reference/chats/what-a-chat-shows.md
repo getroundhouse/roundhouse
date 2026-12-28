@@ -123,6 +123,7 @@ An agent can write a proposal for a bigger decision, such as which design to bui
 - **Each option is a card,** with its letter, its title, and `Recommended` on the one the agent recommends.
 - **The images and videos the agent points to show on the page,** such as a diagram, a screenshot or a recording in the workspace, as they were when it proposed, and so do the diagrams it writes in Mermaid. A video plays where it is if it's a WebM, as one in a reply does. A click on an image opens it, where it [zooms and moves](#an-opened-image).
 - **The agent can go on working, or stop, while you read it.** Ask it about the options in the chat meanwhile.
+- **Your reply doesn’t wait for the queue.** If it never reaches the agent, you can reply again. The agent can still read the missed reply, but the proposal stays open until you answer again.
 - **A workspace has one proposal tab.** Opening another proposal shows that one in the same tab. `Cmd-W` closes it.
 
 ![A proposal in the proposal tab](../../../spec/screens/proposal-tab.png)
@@ -161,7 +162,7 @@ The chat that handed off the work shows `Following` while Roundhouse creates the
 
 - **Prompt sent** means the new agent has the prompt. It may still be working. If setup failed, the same line says so. Click the chat name to see how the work is going. In that chat, click the name after `From` to go back.
 - **Prompt not sent** says why the prompt didn’t reach the agent. Click the chat name to open it, even if it’s been closed. If there’s no chat, the line names the workspace. A broken link means Roundhouse couldn’t create it.
-- **Stop** ends the follow. The workspace keeps starting and its agent can still get the prompt.
+- **Stop** tells the agent that started the workspace you’ve stopped following its progress. The workspace keeps starting and its agent can still get the prompt.
 
 ## When an agent starts a chat
 
@@ -175,6 +176,8 @@ A turn can end with a command, a subagent, a call to an MCP server's tool or a m
 
 ![A turn that ended with the test suite running in the background](../../../spec/screens/background.png)
 
+Click **Stop** on a follow to end just that follow. Roundhouse tells the agent what you stopped following. If the agent was idle, the news can start a turn.
+
 With more than four items, each kind with several gets one line, such as `6 subagents` or `9 follows`. A single item keeps its own line. Click a count to show the items under it in their original order. Click it again to close the group.
 
 ![Thirteen tasks in the background, the subagents' line opened](../../../spec/screens/background-many-open.png)
@@ -182,7 +185,7 @@ With more than four items, each kind with several gets one line, such as `6 suba
 - **A command the agent didn't describe** shows `Run` and the first line of the command.
 - **What a subagent has in the background** is at the end of its subagent tab, rather than in the chat. Once the subagent ends, what it left going moves to the chat.
 - **The mark shows something is running:** a slower light on its inner row, or the light still sweeping the whole fan while a subagent is going.
-- **A group of follows** shows the PRs with failed checks first. Click a count such as `+3` to see all the follows, what each waits for and its progress. Each PR's chip, on the line, on the follow's news and in the queue, works as [one in a reply](#issues-and-pull-requests-in-a-reply) does: a click opens it, and resting the pointer on it shows its card. `Stop` calls off only that follow. A stack follow includes its lower PRs, and several follows can run together.
+- **A group of follows** shows the PRs with failed checks first. Click a count such as `+3` to see all the follows, what each waits for and its progress. Each PR's chip, on the line and on the follow's news, works as [one in a reply](#issues-and-pull-requests-in-a-reply) does: a click opens it, and resting the pointer on it shows its card. A stack follow includes its lower PRs, and several follows can run together.
 - **When the agent picks up again by itself,** the chat says how each task ended and when, before what the agent did about it. A turn started by what a monitor watches for happening has no line, since nothing says why until the turn is over.
 - **A Codex command finishing doesn't start another turn.** Its line leaves the list and the chat keeps the output and exit code. Ask Codex to check the result if you want it to carry on.
 - **Closing the chat asks first,** while something is running.

@@ -5,7 +5,7 @@ use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
 use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService, Title};
-use protocol::prompt::Prompt;
+use protocol::prompt::{ModelSelection, Prompt};
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
@@ -91,11 +91,23 @@ pub(crate) struct Launch {
     pub(crate) speed: Speed,
 }
 
+impl Launch {
+    pub(crate) fn selection(&self, agent: AgentKind) -> ModelSelection {
+        let Self { model, effort, speed, mode: _ } = self.clone();
+        ModelSelection { agent, model, effort, speed }
+    }
+}
+
 /// Where `spec` leaves out the mode or effort, as a one-off call does, it's what its kind's claims start a chat with. A
 /// mode or an effort this build doesn't know is refused, since the adapter couldn't tell its agent. The hub has checked
 /// that the kind offers the mode.
 pub(crate) fn launch(spec: &AgentSpec) -> Result<Launch, AgentError> {
     launching(&described(spec.agent)?, static_models(spec.agent).as_ref(), &spec.settings)
+}
+
+/// What a run launched from `spec` uses, before its agent has started. Refused where its launch would be.
+pub fn selection(spec: &AgentSpec) -> Result<ModelSelection, AgentError> {
+    Ok(launch(spec)?.selection(spec.agent))
 }
 
 /// Maps an effort choice to the string passed to a CLI (`Ok(None)` when the model has no effort control,
@@ -197,31 +209,16 @@ pub async fn title_for(
 #[cfg(test)]
 mod tests {
     use protocol::capability::approvals::{ApprovalMode, Unasked};
-    use protocol::capability::conversation::Start;
     use protocol::capability::settings::{Effort, Settings};
-    use protocol::model::{AgentKind, AgentSignIn, ModelName, ModelService, RunId};
+    use protocol::model::{AgentKind, AgentSignIn, ModelName, ModelService};
     use protocol::worker::AgentSpec;
 
     use super::ModelSource;
 
     fn launching(settings: Settings) -> AgentSpec {
         AgentSpec {
-            cli_source: protocol::model::CliSource::Managed,
             session_id: "s".into(),
-            run: RunId::new(1),
-            agent: AgentKind::Claude,
-            cwd: "/w".into(),
-            start: Start::New { conversation: None },
-            settings,
-            env: Vec::new(),
-            tools_token: None,
-            chat_questions: false,
-            login: None,
-            repository: None,
-            interaction: protocol::model::InteractionMode::Typing,
-            browser: false,
-            computer: false,
-            codex_apps: false,
+            ..crate::testing::agent_spec(std::path::Path::new("/w"), AgentKind::Claude, settings)
         }
     }
 

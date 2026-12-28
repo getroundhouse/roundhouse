@@ -182,7 +182,10 @@ impl Hub {
                 // Typed, in a chat that's only now made, so no device has its conversation.
                 let prompt =
                     first_prompt_of(made_of).with_selection(protocol::prompt::ModelSelection::execution(&session));
-                self.session_prompt(session.id.clone(), Some(message), prompt, None).await.map(drop)
+                self.submit_prompt(session.id.clone(), message, prompt, crate::scheduling::Timing::Now, None)
+                    .await
+                    .map(drop)
+                    .map_err(ApiError::from)
             }
             Some(unchosen) => Err(unchosen),
         };

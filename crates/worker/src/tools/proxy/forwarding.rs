@@ -13,9 +13,8 @@ use super::passed_on::{Of, is_for_events};
 use super::server::Server;
 use super::under_way::TooMany;
 use super::{Failure, PassedOn, Proxy, Target, failure, headers};
-use crate::asks::Asks;
-use crate::tools::Caller;
 use crate::tools::http::AnswerBody;
+use crate::tools::{Caller, HubCalls};
 
 pub(in super::super) const METHODS: [Method; 3] = [Method::POST, Method::GET, Method::DELETE];
 
@@ -25,7 +24,7 @@ pub(in super::super) struct Asked<'a> {
     /// Whole, since it's one message, whose ID an error answers, and which a redirect has sent again.
     pub(in super::super) body: Bytes,
     pub(in super::super) caller: &'a Caller,
-    pub(in super::super) asks: &'a Asks,
+    pub(in super::super) hub: &'a HubCalls,
 }
 
 impl Proxy {
@@ -90,7 +89,7 @@ fn too_many(server: &Server, asked: &Asked<'_>, first: bool) -> Response<AnswerB
 async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<Option<Target>, Failure> {
     let Some(refused) = target.token() else { return Ok(None) };
     let renewing = RenewToolServer { server: server.id.clone(), refused };
-    match asked.asks.ask(asked.caller.session_id.clone(), renewing).await {
+    match asked.hub.renew_tool_server(asked.caller, renewing).await {
         Ok(renewed) => {
             let renewed = Server::new(renewed).target?;
             Ok((renewed.token() != Some(refused)).then_some(renewed))
@@ -135,7 +134,7 @@ async fn access_to(wants: AskForToolAccess, asked: &Asked<'_>) -> ToolAccess {
         return ToolAccess::NotAskedFor;
     }
     let server_id = wants.server.clone();
-    asked.asks.ask(asked.caller.session_id.clone(), wants).await.unwrap_or_else(|e| {
+    asked.hub.ask_for_tool_access(asked.caller, wants).await.unwrap_or_else(|e| {
         warn!(
             name: "tool_server.access_not_asked_for",
             %server_id,

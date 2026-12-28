@@ -2,177 +2,110 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::ErrorCode;
-use protocol::model::{BranchName, Head};
-use protocol::worker::{Request as _, WatchBranches, WatchChanges, WatchChildBranches, WorkerFrame};
-use tokio::sync::mpsc;
-use tokio::task::{AbortHandle, JoinHandle};
+use protocol::model::{BranchName, ChangeSummary, Head};
+use protocol::worker::{SummarizeChanges, WatchBranches};
+use rrpc::Error;
 
-use super::super::{Watches, add_child, remove, watch_branches, watch_changes};
-use super::support::{Served, added, committed, ends, next_frame, served, watch};
-use crate::branch_watch::Whose;
+use super::super::watches::{Of, Watches};
+use super::super::{remove, watch_branches, watch_changes};
+use super::support::served;
 use crate::git::tests::run;
-#[cfg(unix)]
-use crate::serve::dialing::without_hub;
-use crate::serve::{Outgoing, handle};
-use crate::testing::given;
+use crate::latest::Following;
 
-#[tokio::test]
-async fn a_watch_replaces_only_its_own_worktree_s_and_stopping_one_leaves_the_rest() {
-    let mut watches = Watches::default();
-    let (own, first, again, other) = (watch(), watch(), watch(), watch());
-
-    watches.start("/w".into(), Whose::Own, own.clone());
-    watches.start("/c/a".into(), Whose::Child, first.clone());
-    watches.start("/c/b".into(), Whose::Child, other.clone());
-    watches.start("/c/a".into(), Whose::Child, again.clone());
-    watches.stop(Path::new("/c/b"));
-
-    ends(&first, "replaced").await;
-    ends(&other, "stopped").await;
-    // A wait lets the runtime run every task woken before it, so one stopped along with those has ended by now too.
-    assert!(!own.is_finished() && !again.is_finished(), "the rest go on");
-    watches.stop_all();
-    ends(&own, "on the workspace's worktree").await;
-    ends(&again, "that replaced another").await;
+async fn next<T: Clone>(following: &mut Following<T>) -> Result<T, Error> {
+    let next = waiting::task::for_signal("the watch's next reading", following.next()).await;
+    next.map(|(value, _)| value)
 }
 
-/// Its changes stop being watched all the same, since that comes before git removes anything, as Windows needs.
+fn changes(path: &str, base_ref: Option<&str>) -> SummarizeChanges {
+    SummarizeChanges { path: path.into(), base_ref: base_ref.map(Into::into) }
+}
+
 #[tokio::test]
-async fn a_removal_that_s_refused_leaves_the_worktree_s_branches_watched() {
+async fn removing_a_worktree_ends_its_watches_even_where_it_s_refused() {
     let served = served().await;
-    let state = &served.worker.state;
-    let path = served.child();
-    added(add_child(state, served.adding()).await);
-    watch_branches(state, path.clone(), Whose::Child).await.unwrap();
-    let (sent, _frames) = mpsc::channel(64);
-    state.outbox.attach(sent, false).await;
-    watch_changes(state, watching(&path, None)).await.unwrap();
-    let changes = changes_watch(&served, &path).expect("its changes are watched");
-    std::fs::write(Path::new(&path).join("uncommitted.txt"), "work\n").unwrap();
+    let state = &served.state;
+    let child = served.child();
+    let mut own = watch_branches(state, WatchBranches { path: served.own.clone() }).await;
+    next(&mut own).await.unwrap();
+    std::fs::write(Path::new(&child).join("uncommitted.txt"), "work\n").unwrap();
 
-    let refused = remove(state, served.removing(&path, false)).await.unwrap_err();
+    for (force, refused) in [(false, Some(ErrorCode::NeedsForce)), (true, None)] {
+        let mut branches = watch_branches(state, WatchBranches { path: child.clone() }).await;
+        let mut summaries = watch_changes(state, changes(&child, None)).await;
+        let on = next(&mut branches).await.unwrap().map(|branches| branches.head);
+        assert_eq!(on, Some(Head::Branch { name: BranchName::from("alder/try") }));
+        assert_eq!(next(&mut summaries).await.unwrap().unwrap().files.len(), 1);
 
-    assert_eq!(refused.code, ErrorCode::NeedsForce);
-    assert!(state.watches.lock().children.contains_key(Path::new(&path)), "its watch stopped");
-    ends(&changes, "of its changes").await;
-    assert!(changes_watch(&served, &path).is_none(), "its changes' watch is still held");
-}
+        let removed = remove(state, served.removing(&child, force)).await;
 
-fn watching(path: &str, base_ref: Option<&str>) -> WatchChanges {
-    WatchChanges {
-        path: path.to_string(),
-        base_ref: base_ref.map(str::to_string),
-        watching: true,
-        report_failures: true,
+        assert_eq!(removed.err().map(|e| e.code), refused);
+        assert_eq!(next(&mut branches).await.map(drop), Err(Error::Unavailable));
+        assert_eq!(next(&mut summaries).await.map(drop), Err(Error::Unavailable));
     }
-}
-
-fn changes_watch(served: &Served, path: &str) -> Option<AbortHandle> {
-    served.worker.state.watches.lock().changes.get(Path::new(path)).map(JoinHandle::abort_handle)
-}
-
-async fn next_base(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str) -> String {
-    next_frame(frames, |frame| {
-        let WorkerFrame::Changes { path, summary: Some(summary) } = frame else { return None };
-        (path == worktree).then(|| summary.base_commit.as_str().to_string())
-    })
-    .await
-}
-
-#[tokio::test]
-async fn a_watch_of_changes_is_replaced_by_the_next_and_stops_when_the_hub_says() {
-    let served = served().await;
-    let worker = &served.worker;
-    let (sent, mut frames) = mpsc::channel(64);
-    worker.state.outbox.attach(sent, false).await;
-    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
-    let own = served.own.clone();
-    run(Path::new(&own), &["commit", "-q", "--allow-empty", "-m", "work"]);
-    let (head, main) = (run(Path::new(&own), &["rev-parse", "HEAD"]), run(Path::new(&own), &["rev-parse", "main"]));
-
-    ask(watching(&own, None).into_request()).await.unwrap();
-    let first = next_base(&mut frames, &own).await;
-    let earlier = changes_watch(&served, &own).expect("its changes are watched");
-    ask(watching(&own, Some("main")).into_request()).await.unwrap();
-    let again = next_base(&mut frames, &own).await;
-    ends(&earlier, "replaced").await;
-    let later = changes_watch(&served, &own).expect("its changes are watched again");
-    let stopping = WatchChanges { watching: false, ..watching(&own, None) };
-    ask(stopping.into_request()).await.unwrap();
-
-    assert_eq!((first, again), (head, main), "each summary against the base its watch was asked for");
-    ends(&later, "asked to stop").await;
-    assert!(worker.state.watches.lock().changes.is_empty(), "a watch is still held");
-}
-
-#[tokio::test]
-async fn a_child_worktree_is_made_watched_and_removed_through_the_worker_s_requests() {
-    let served = served().await;
-    let worker = &served.worker;
-    let (sent, mut frames) = mpsc::channel(64);
-    worker.state.outbox.attach(sent, false).await;
-    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
-    let (own, child) = (served.own.clone(), served.child());
-    ask(WatchBranches { path: own.clone() }.into_request()).await.unwrap();
-
-    let made = ask(served.adding().into_request()).await.unwrap();
-    assert!(matches!(made, protocol::worker::WorkerResponse::ChildWorktreeAdded(_)));
-    ask(WatchChildBranches { path: child.clone() }.into_request()).await.unwrap();
-    ask(watching(&child, None).into_request()).await.unwrap();
-    let changes = changes_watch(&served, &child).expect("its changes are watched");
-    worker.state.changes.summarize(&given(), Path::new(&child), None).await.unwrap();
-    let watched = next_frame(&mut frames, |frame| {
-        let WorkerFrame::ChildBranches { path, branches } = frame else { return None };
-        (*path == child).then(|| branches.head.clone())
-    });
-    assert_eq!(watched.await, Head::Branch { name: BranchName::from("alder/try") });
-    committed(&mut frames, &child, Whose::Child).await;
-    committed(&mut frames, &own, Whose::Own).await;
-
-    ask(served.removing(&child, false).into_request()).await.unwrap();
 
     assert!(!Path::new(&child).exists());
-    let moved_to = served.dir.path().join("ws").join("repo").join(".deleting");
-    assert!(moved_to.exists(), "moved aside beside the workspaces, which every archive clears");
-    ends(&changes, "of its changes").await;
-    assert!(!worker.state.changes.keeps(Path::new(&child)), "what was read of its changes is kept");
-    let left = worker.state.watches.lock();
-    assert!(left.children.is_empty() && left.changes.is_empty(), "its watches are still held");
-    assert!(left.own.is_some(), "the workspace's watch goes on");
+    assert!(!state.changes.keeps(Path::new(&child)), "what was read of its changes is kept");
+    run(Path::new(&served.own), &["switch", "-q", "-c", "header"]);
+    let own = next(&mut own).await.unwrap().map(|branches| branches.head);
+    assert_eq!(own, Some(Head::Branch { name: BranchName::from("header") }), "the workspace's watch goes on");
 }
 
 #[tokio::test]
-async fn a_stopped_changes_watch_has_let_go_of_what_it_held_once_waited_for() {
-    let mut watches = Watches::default();
+async fn a_watch_is_replaced_by_the_next_of_its_kind_and_ends_once_nobody_follows_it() {
+    let served = served().await;
+    let (state, own) = (&served.state, Path::new(&served.own));
+    run(own, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    let (head, main) = (run(own, &["rev-parse", "HEAD"]), run(own, &["rev-parse", "main"]));
+    let base = |summary: Option<ChangeSummary>| summary.unwrap().base_commit.as_str().to_owned();
+
+    let mut branches = watch_branches(state, WatchBranches { path: served.own.clone() }).await;
+    let mut first = watch_changes(state, changes(&served.own, None)).await;
+    let against_head = base(next(&mut first).await.unwrap());
+    let mut second = watch_changes(state, changes(&served.own, Some("main"))).await;
+    let against_main = base(next(&mut second).await.unwrap());
+
+    assert_eq!((against_head, against_main), (head, main), "each against the base its watch was asked for");
+    assert_eq!(next(&mut first).await, Err(Error::Unavailable));
+    assert!(next(&mut branches).await.is_ok(), "a watch of another kind goes on");
+    drop((branches, second));
+    waiting::task::wait("the watches to end", || {
+        state.watches.0.lock().values().all(tokio::task::JoinHandle::is_finished)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_asked_for_during_a_removal_waits_for_it_to_end() {
+    let served = served().await;
+    let removal = served.state.moves.alone(Path::new(&served.own)).await;
+    let mut watching = std::pin::pin!(watch_changes(&served.state, changes(&served.own, None)));
+
+    let early = tokio::select! {
+        biased;
+        _ = &mut watching => true,
+        () = std::future::ready(()) => false,
+    };
+    assert!(!early && served.state.watches.0.lock().is_empty(), "it opened the folder being removed");
+    drop(removal);
+
+    let mut following = waiting::task::for_signal("the watch to start", watching).await;
+    assert!(next(&mut following).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_stopped_watch_has_let_go_of_what_it_held() {
+    let watches = Watches::default();
     let held = Arc::new(());
     let holding = held.clone();
-    let watch = async move {
+    let watch = tokio::spawn(async move {
         std::future::pending::<()>().await;
         drop(holding);
-    };
-    watches.watch_changes("/w".into(), tokio::spawn(watch));
+    });
+    watches.0.lock().insert(("/w".into(), Of::Changes), watch);
     tokio::task::yield_now().await;
 
-    let stopped = watches.stop_changes(Path::new("/w")).expect("it was watched");
-    stopped.ended().await;
+    watches.stop(Path::new("/w")).await;
 
     assert_eq!(Arc::strong_count(&held), 1, "the watch still holds what it held");
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_watch_ends_once_its_hub_has_gone() {
-    let served = served().await;
-    let worker = &served.worker;
-    let (sent, mut frames) = mpsc::channel(64);
-    worker.state.outbox.attach(sent, false).await;
-    watch_changes(&worker.state, watching(&served.own, None)).await.unwrap();
-    let watch = changes_watch(&served, &served.own).expect("its changes are watched");
-    // So the watch is waiting to hear something, rather than reading what it would send to a hub that's gone.
-    next_base(&mut frames, &served.own).await;
-
-    without_hub(worker).await;
-
-    ends(&watch, "of a hub that's gone").await;
-    assert!(worker.state.watches.lock().changes.is_empty(), "a watch is still held");
 }

@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 
 use super::harness::Harness;
 use super::script::{bodies, item, message, play, turn};
-use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 fn goal(status: &str) -> Value {
@@ -106,7 +105,7 @@ async fn reopening_a_completed_goal_records_nothing_and_the_next_goal_starts_fre
                 "tokenBudget":null,"status":"active"},"actions":[{"result":{"goal":goal("active")}}]}
         ]),
         crate::AgentOptions::default(),
-        Start::Resume { conversation: "thread".into() },
+        Start::Resume { conversation: "thread".into(), history: Vec::new() },
     );
     let agent = h.started().await;
     let start = Control::SetGoal { objective: "Fix the build".into(), budget_tokens: None };
@@ -140,7 +139,7 @@ async fn an_unchanged_block_does_not_confirm_a_resume_or_clear() {
             {"on":"thread/goal/clear","actions":[{"result":{"cleared":false}}]}
         ]),
         crate::AgentOptions::default(),
-        Start::Resume { conversation: "thread".into() },
+        Start::Resume { conversation: "thread".into(), history: Vec::new() },
     );
     let agent = h.started().await;
     let target = agent.shared.state.lock().goal.as_ref().unwrap().target();
@@ -210,14 +209,35 @@ async fn a_goal_codex_sets_has_its_own_usage_and_ends_independently_of_the_turn(
 }
 
 #[tokio::test]
-async fn setting_a_goal_starts_no_prompt_and_stop_pauses_it_before_interrupting() {
+async fn setting_a_goal_starts_no_prompt_and_stop_pauses_it_then_interrupts_and_ends_codex() {
     let mut h = Harness::new(&json!([
         {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","objective":"Fix the build",
             "tokenBudget":500,"status":"active"},"actions":[{"result":{"goal":goal("active")}},
             turn("thread","first","inProgress")]},
         {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","status":"paused"},
             "actions":[{"result":{"goal":goal("paused")}}]},
-        {"on":"turn/interrupt","actions":[{"result":{}},turn("thread","first","interrupted")]},
+        {"on":"turn/interrupt","actions":[{"result":{}},turn("thread","first","interrupted")]}
+    ]));
+    let agent = h.started().await;
+    let start = Control::SetGoal { objective: "Fix the build".into(), budget_tokens: Some(500) };
+    assert!(start.allowed(&agent.capabilities()));
+    agent.control(&start).await.unwrap();
+    while !matches!(h.next().await, AgentOutput::Event { body: EventBody::OwnTurn(OwnTurn::Goal), .. }) {}
+    assert!(agent.control(&start).await.is_err());
+
+    let cancelled = agent.control(&Control::Cancel).await;
+
+    assert!(matches!(cancelled, Err(crate::AgentError::Exited)), "{cancelled:?}");
+    assert!(agent.is_gone());
+    h.request("thread/goal/set").await;
+    h.request("turn/interrupt").await;
+}
+
+#[tokio::test]
+async fn a_goals_budget_and_state_change_only_for_the_goal_that_was_shown() {
+    let mut h = Harness::new(&json!([
+        {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","objective":"Fix the build",
+            "tokenBudget":500,"status":"active"},"actions":[{"result":{"goal":goal("paused")}}]},
         {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","tokenBudget":900},
             "actions":[{"result":{"goal":goal("paused")}}]},
         {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","status":"active"},
@@ -227,13 +247,7 @@ async fn setting_a_goal_starts_no_prompt_and_stop_pauses_it_before_interrupting(
     ]));
     let agent = h.started().await;
     let start = Control::SetGoal { objective: "Fix the build".into(), budget_tokens: Some(500) };
-    assert!(start.allowed(&agent.capabilities()));
     agent.control(&start).await.unwrap();
-    while !matches!(h.next().await, AgentOutput::Event { body: EventBody::OwnTurn(OwnTurn::Goal), .. }) {}
-    assert!(agent.control(&start).await.is_err());
-    agent.control(&Control::Cancel).await.unwrap();
-    h.request("thread/goal/set").await;
-    h.request("turn/interrupt").await;
     let current = || agent.shared.state.lock().goal.as_ref().unwrap().target();
     let mut old = current();
     old.created_at = Some(9);
@@ -272,26 +286,17 @@ fn opened_without_a_turn(h: &mut Harness) {
 }
 
 #[tokio::test]
-async fn a_queued_prompt_waits_if_codex_has_already_started_the_next_goal_turn() {
-    use protocol::model::Seq;
-    use protocol::prompt::Prompt;
+async fn each_turn_codex_starts_for_its_goal_is_reported_as_a_goal_turn() {
     let mut h = Harness::new(&json!([
         {"on":"thread/goal/set","actions":[{"result":{"goal":goal("active")}},
             turn("thread","first","inProgress"),turn("thread","first","completed"),
-            turn("thread","second","inProgress")]},
-        {"on":"turn/steer","actions":[{"result":{"turnId":"second"}}]}
+            turn("thread","second","inProgress")]}
     ]));
     let agent = h.started().await;
     agent.control(&Control::SetGoal { objective: "Fix the build".into(), budget_tokens: Some(500) }).await.unwrap();
     for _ in 0..2 {
         while !matches!(h.next().await, AgentOutput::Event { body: EventBody::OwnTurn(OwnTurn::Goal), .. }) {}
     }
-    let mut prompt = Prompt::new("Check docs");
-    prompt.separate_turn = true;
-    assert!(matches!(agent.prompt(Seq::FIRST, &prompt).await, Err(crate::AgentError::AfterTheTurn)));
-    prompt.separate_turn = false;
-    agent.prompt(Seq::new(2), &prompt).await.unwrap();
-    assert_eq!(h.request("turn/steer").await["params"]["expectedTurnId"], "second");
     agent.stop().await;
 }
 
@@ -343,7 +348,7 @@ async fn a_cold_launch_pauses_an_interrupted_goal_before_loading_its_thread() {
                 {"method":"thread/goal/cleared","params":{"threadId":"thread"}}]}
         ]),
         crate::AgentOptions::default(),
-        Start::Resume { conversation: "thread".into() },
+        Start::Resume { conversation: "thread".into(), history: Vec::new() },
     );
     let agent = h.started().await;
     h.request("thread/goal/set").await;
@@ -356,4 +361,22 @@ async fn a_cold_launch_pauses_an_interrupted_goal_before_loading_its_thread() {
     agent.control(&Control::ClearGoal { target }).await.unwrap();
     h.request("thread/goal/clear").await;
     agent.stop().await;
+}
+
+#[tokio::test]
+async fn a_saved_goal_that_wont_pause_keeps_the_conversation_closed() {
+    use protocol::capability::conversation::Start;
+    let active = json!({"result":{"goal":goal("active")}});
+    let h = Harness::starting(
+        &json!([
+            {"on":"thread/goal/get","actions":[active]},
+            {"on":"thread/goal/set","actions":[active]},
+        ]),
+        crate::AgentOptions::default(),
+        Start::Resume { conversation: "thread".into(), history: Vec::new() },
+    );
+    let result = waiting::task::for_signal("Codex to refuse the launch", h.launch).await.unwrap();
+    assert!(matches!(result, Err(crate::AgentError::Refused(reason)) if reason.contains("pause")));
+    let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+    assert!(!calls.contains("thread/resume"));
 }

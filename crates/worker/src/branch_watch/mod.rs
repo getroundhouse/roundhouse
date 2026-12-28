@@ -10,21 +10,15 @@ use std::sync::Arc;
 use notify::event::{AccessKind, AccessMode};
 #[cfg(test)]
 use notify::{Event, EventKind, Watcher};
-#[cfg(test)]
-use protocol::worker::WorkerFrame;
-#[cfg(test)]
-use tokio::sync::{oneshot, watch};
 
 #[cfg(test)]
 use crate::git::branches;
-#[cfg(test)]
-use crate::serve::Outbox;
 
 #[cfg(test)]
 pub(crate) mod tests;
 
 mod watching;
 
+pub(crate) use watching::watch;
 #[cfg(test)]
 use watching::{Wakes, mattered, start};
-pub(crate) use watching::{Whose, watch};

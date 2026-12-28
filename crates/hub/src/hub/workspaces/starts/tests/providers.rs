@@ -10,7 +10,7 @@ use protocol::worker::GithubCredential;
 use test_worker::ProviderAsked;
 use tokio::time::timeout;
 
-use super::starting::{asking, start};
+use super::starting::{asking, start, started_one};
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers};
 use crate::hub::tests::connect_github;
@@ -139,7 +139,8 @@ async fn desktop_and_agent_starts_both_use_the_project_provider_and_its_named_si
         .unwrap();
     }
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
-    let next = start(&hub, &chat, asking("Check the build", "toolu_1")).await.unwrap().workspace.unwrap();
+    let follow = start(&hub, &chat, asking("Check the build", "toolu_1")).await.unwrap();
+    let next = hub.workspace(&started_one(&follow)).await.unwrap();
     assert_eq!(first.provider.as_str(), "second");
     assert_eq!(next.provider, first.provider);
     waiting::task::until(TIMEOUT, "the second copy", || {

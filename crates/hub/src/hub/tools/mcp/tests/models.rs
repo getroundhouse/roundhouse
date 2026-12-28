@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use protocol::capability::Claimed;
 use protocol::capability::settings::{Effort, ModelCatalog, ModelOffer, Speed, SpeedInfo};
 use protocol::fixtures::offer;
@@ -11,10 +9,9 @@ use serde_json::{Value, json};
 
 use super::reads::read;
 use super::{Server, body, said};
-use crate::hub::AgentOffer;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, hub_set_up_with_stand_in_workers, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_offering};
-use crate::worker_link::WorkerLink;
+use crate::hub::{AgentOffer, Hub};
 
 fn server(offered: Vec<ModelOffer>) -> Server {
     let dir = tempfile::tempdir().unwrap();
@@ -25,7 +22,7 @@ fn server(offered: Vec<ModelOffer>) -> Server {
     let mut w = hub.store.get_workspace(&"w".into()).unwrap();
     w.path = Some("/ws".into());
     hub.store.seed_update_workspace(&w).unwrap();
-    Server { hub, dir, link: WorkerLink::unconnected() }
+    Server::on(hub, dir)
 }
 
 fn choice(name: ModelName) -> ModelChoice {
@@ -161,13 +158,13 @@ async fn delivered(server: &Server, asked: &Asked, receipt: &Value) -> Session {
 #[tokio::test]
 async fn three_parallel_level_starts_choose_independently_and_leave_the_callers_model_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut hub, asked) = hub_with_stand_in_workers(dir.path());
     let mut codex = described();
     codex.kind = AgentKind::Codex;
     let astra = offer("gpt-6.3-astra", "Astra", &[Effort::Medium, Effort::High], Effort::High);
     let models = ModelCatalog { offered: vec![astra], default_model: None };
-    Arc::get_mut(&mut hub).unwrap().agents.push(AgentOffer::static_models(codex, models));
-    let server = Server { hub, dir, link: WorkerLink::unconnected() };
+    let offers_codex = |hub: &mut Hub| hub.agents.push(AgentOffer::static_models(codex, models));
+    let (hub, asked) = hub_set_up_with_stand_in_workers(dir.path(), offers_codex);
+    let server = Server::on(hub, dir);
     let caller = || server.hub.store.get_session(&"s".into()).unwrap().session;
     let before = ModelSelection::execution(&caller());
     assert_eq!(before.agent, AgentKind::Claude);
@@ -193,7 +190,7 @@ async fn three_parallel_level_starts_choose_independently_and_leave_the_callers_
 async fn a_workspace_uses_the_configured_level_and_retries_keep_its_receipt_after_a_change() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let server = Server { hub, dir, link: WorkerLink::unconnected() };
+    let server = Server::on(hub, dir);
     custom(&server, vec![ModelChoice { effort: Effort::Low, ..choice(ModelName::named("sonnet")) }]);
     let call = body("tools/call", &json!({"name":"start_workspace","arguments":{"prompt":"Fix it"}}));
     let first = server.forward("same", said(), &call).await;
@@ -211,10 +208,12 @@ async fn a_workspace_uses_the_configured_level_and_retries_keep_its_receipt_afte
 async fn a_provider_override_selects_from_that_machine_before_creating_the_workspace() {
     use protocol::model::ModelListKey;
     let dir = tempfile::tempdir().unwrap();
-    let (mut hub, asked) = hub_with_stand_in_workers(dir.path());
-    let agent = &mut Arc::get_mut(&mut hub).unwrap().agents[0];
-    agent.models = crate::hub::ModelSource::Discoverable { direct: None };
-    agent.description.capabilities.settings.speed = Some(Claimed {});
+    let asks_each_machine = |hub: &mut Hub| {
+        let agent = &mut hub.agents[0];
+        agent.models = crate::hub::ModelSource::Discoverable { direct: None };
+        agent.description.capabilities.settings.speed = Some(Claimed {});
+    };
+    let (hub, asked) = hub_set_up_with_stand_in_workers(dir.path(), asks_each_machine);
     asked.offer_second(&hub);
     hub.publish_providers().await;
     for (provider, name) in [("local", "sonnet"), ("second", "opus")] {
@@ -228,7 +227,7 @@ async fn a_provider_override_selects_from_that_machine_before_creating_the_works
         model.speeds = vec![Speed::Fast];
         hub.model_list_answered(&key, ModelCatalog { offered: vec![model], default_model: None }).await;
     }
-    let server = Server { hub, dir, link: WorkerLink::unconnected() };
+    let server = Server::on(hub, dir);
     let local = read(&server, "get_model_scale", &json!({})).await;
     assert_eq!(local["levels"][2]["resolved"], Value::Null);
     let remote = read(&server, "get_model_scale", &json!({"provider":"second"})).await;
@@ -316,7 +315,7 @@ async fn unconfigured_and_checking_agents_are_omitted_from_mcp_catalog_and_scale
     let mut w = hub.store.get_workspace(&"w".into()).unwrap();
     w.path = Some("/ws".into());
     hub.store.seed_update_workspace(&w).unwrap();
-    let server = Server { hub, dir, link: WorkerLink::unconnected() };
+    let server = Server::on(hub, dir);
 
     let catalog = read(&server, "get_model_catalog", &json!({})).await;
     assert_eq!(catalog["unavailable_agents"], json!([]));

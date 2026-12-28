@@ -74,7 +74,7 @@ impl WorkspacePane {
         // big as the slot.
         let ring = middle().size(Slot::SIZE.height(window)).child(div().size(RING).child(ring(used, cx)));
         // Nor an agent that doesn't compact when asked.
-        let asking = (self.hub != Hub::Away).then(|| session.asking_to_compact());
+        let asking = self.chat_view(cx).filter(|_| self.hub != Hub::Away).map(|view| view.compacting);
         let compacts = self.compacts().then(|| card::Compacts { pane: cx.weak_entity(), asking });
         // It holds a button, so it waits a moment for the pointer to cross the gap between the ring and the card.
         let hover =

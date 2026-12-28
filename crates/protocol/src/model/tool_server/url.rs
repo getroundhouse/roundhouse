@@ -10,6 +10,7 @@ use super::ToolServerPlace;
 /// too, though that can hold a key, as [`ToolServerUrl::looks_keyed`] says.
 ///
 /// Only [`ToolServerUrl::typed`] checks it, as [`ToolServerName`](super::ToolServerName) says of a name.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ToolServerUrl(String);

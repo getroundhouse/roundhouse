@@ -11,6 +11,7 @@ use super::messages::ScriptedModel;
 use super::{MODEL, fixture, project_folder, scripts, spec};
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
+use crate::conformance::launching;
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::scenarios::RESUME;
 use crate::conformance::trial::{Live, Played, Report, Trial};
@@ -221,8 +222,8 @@ impl Launcher for RealCli {
         output: mpsc::Sender<AgentOutput>,
     ) -> Result<Arc<dyn AgentProcess>, Failed> {
         let spec = spec(self.scenario, run, &self.work, &self.session, resume, self.env.clone())?;
-        let spawned =
-            crate::claude::spawn_tapped(self.bin.clone(), spec, output, self.options.clone(), self.tap.clone()).await;
+        let options = launching(&self.options);
+        let spawned = crate::claude::spawn_tapped(self.bin.clone(), spec, output, options, self.tap.clone()).await;
         spawned.map_err(|e| Failed(format!("launching the CLI: {e}")))
     }
 

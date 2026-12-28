@@ -6,7 +6,7 @@ use std::sync::Arc;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, ModelName, RunId};
+use protocol::model::{AgentKind, ModelName};
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -32,7 +32,7 @@ impl Harness {
     }
 
     pub(super) fn with_tools(rules: &Value, mode: ApprovalMode, start: Start, tools: Option<ToolServers>) -> Self {
-        Self::launching(rules, mode, start, AgentOptions { tools, ..Default::default() }, |_| {}, None)
+        Self::launching(rules, mode, start, AgentOptions { tools, ..AgentOptions::default() }, |_| {}, None)
     }
 
     pub(super) fn on_model(rules: &Value, model: &'static str) -> Self {
@@ -60,12 +60,30 @@ impl Harness {
         Self::launching(rules, mode, start, AgentOptions::default(), seed, None)
     }
 
-    pub(super) fn with_history(rules: &Value, start: Start, history: crate::HistoryRequest) -> Self {
-        let options = AgentOptions { history: Some(history), ..Default::default() };
+    pub(super) fn with_options(rules: &Value, options: AgentOptions) -> Self {
+        let start = Start::New { conversation: None };
         Self::launching(rules, super::super::claims::full_access(), start, options, |_| {}, None)
     }
 
+    /// Its output holds `outputs` that nobody has read.
+    pub(super) fn with_room_for(outputs: usize, rules: &Value, options: AgentOptions) -> Self {
+        let start = Start::New { conversation: None };
+        Self::launching_with_room_for(outputs, rules, super::super::claims::full_access(), start, options, |_| {}, None)
+    }
+
     fn launching(
+        rules: &Value,
+        mode: ApprovalMode,
+        start: Start,
+        options: AgentOptions,
+        seed: impl FnOnce(&std::path::Path),
+        model: Option<ModelName>,
+    ) -> Self {
+        Self::launching_with_room_for(1024, rules, mode, start, options, seed, model)
+    }
+
+    fn launching_with_room_for(
+        outputs: usize,
         rules: &Value,
         mode: ApprovalMode,
         start: Start,
@@ -83,24 +101,7 @@ impl Harness {
             mode: Some(mode),
             ..crate::antigravity::description().defaults(None)
         };
-        let spec = AgentSpec {
-            cli_source: protocol::model::CliSource::Managed,
-            session_id: "test".into(),
-            run: RunId::new(1),
-            agent: AgentKind::Antigravity,
-            cwd: room.path().to_string_lossy().into_owned(),
-            start,
-            settings,
-            env: Vec::new(),
-            tools_token: None,
-            chat_questions: false,
-            login: None,
-            repository: None,
-            interaction: protocol::model::InteractionMode::Typing,
-            browser: false,
-            computer: false,
-            codex_apps: false,
-        };
+        let spec = AgentSpec { start, ..crate::testing::agent_spec(room.path(), AgentKind::Antigravity, settings) };
         let options = AgentOptions {
             // `agy` keeps its conversations under the home, which the room stands in for.
             binary: BinaryLookup { home: Some(room.path().to_owned()), ..BinaryLookup::default() },
@@ -112,7 +113,7 @@ impl Harness {
             }),
             ..options
         };
-        let (tx, rx) = mpsc::channel(1024);
+        let (tx, rx) = mpsc::channel(outputs);
         let launch =
             tokio::spawn(async move { start_conversation(&bin, &spec, tx, &options, Purpose::Agent, None).await });
         Self { room, rx, launch }
@@ -172,10 +173,6 @@ pub(super) fn plan_written(path: &Path, content: &str) -> Value {
             "ArtifactMetadata": {"UserFacing": true, "RequestFeedback": true, "Summary": "Plan"}
         }
     }))
-}
-
-pub(super) fn thought_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": text}}))
 }
 
 pub(super) fn msg_chunk(text: &str) -> Value {

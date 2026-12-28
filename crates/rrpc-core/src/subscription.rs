@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::{Client, Error, Message, Request, Result, Task, decode, encode};
+use crate::{Client, Error, Message, Request, Result, Task, decode};
 
 #[must_use]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,84 +44,6 @@ pub enum Delivery {
     Progress(u64),
 }
 
-pub type Source = Box<dyn FnMut() -> Task<'static, Delivery> + Send>;
-
-pub type Acknowledge = Box<dyn Fn(crate::Cursor) -> Result<()> + Send + Sync>;
-
-/// Install the receiver before capturing the initial value. The closure is polled
-/// serially after the entire baseline has been sent. Report overflow as Lagged.
-pub struct Feed<S, U> {
-    ack: Option<Acknowledge>,
-    initial: Initial<S>,
-    next: Option<Box<dyn FnMut() -> Task<'static, Change<U>> + Send>>,
-}
-
-enum Initial<S> {
-    Ready(S, u64),
-    Deferred(Task<'static, (Vec<u8>, u64)>),
-}
-
-impl<S: Message, U: Message> Feed<S, U> {
-    pub fn new(initial: S, through: u64) -> Self {
-        Self { ack: None, initial: Initial::Ready(initial, through), next: None }
-    }
-
-    /// Finish admission and install the receiver before returning this feed.
-    /// The runtime sends registration before polling the future. Use only on
-    /// profiles whose readers understand separate registration.
-    pub fn deferred(initial: impl Future<Output = Result<(S, u64)>> + Send + 'static) -> Self {
-        let initial = Initial::Deferred(Box::pin(async move {
-            let (value, through) = initial.await?;
-            Ok((encode(value)?, through))
-        }));
-        Self { ack: None, initial, next: None }
-    }
-
-    #[must_use]
-    pub fn follow<F, Fut>(mut self, mut next: F) -> Self
-    where
-        F: FnMut() -> Fut + Send + 'static,
-        Fut: Future<Output = Result<Change<U>>> + Send + 'static,
-    {
-        self.next = Some(Box::new(move || Box::pin(next())));
-        self
-    }
-
-    #[doc(hidden)]
-    #[must_use]
-    pub fn acknowledge(mut self, ack: Acknowledge) -> Self {
-        self.ack = Some(ack);
-        self
-    }
-
-    pub fn response(self) -> Result<Response> {
-        let next = self.next.map(|mut source| {
-            let next: Source = Box::new(move || {
-                let item = source();
-                Box::pin(async move {
-                    match item.await? {
-                        Change::Value { value, through } => Ok(Delivery::Value(encode(value)?, through)),
-                        Change::Progress(n) => Ok(Delivery::Progress(n)),
-                    }
-                })
-            });
-            next
-        });
-        Ok(match self.initial {
-            Initial::Ready(value, through) => Response::Feed { ack: self.ack, initial: encode(value)?, through, next },
-            Initial::Deferred(initial) => Response::Deferred { initial, next },
-        })
-    }
-}
-
-pub enum Response {
-    Reply(Vec<u8>),
-    Pending(crate::Pending<Vec<u8>>),
-    Refused(Vec<u8>),
-    Feed { ack: Option<Acknowledge>, initial: Vec<u8>, through: u64, next: Option<Source> },
-    Deferred { initial: Task<'static, (Vec<u8>, u64)>, next: Option<Source> },
-}
-
 /// A baseline stays obsolete once recovery starts, even if a replacement
 /// arrives at the same position before the consumer finishes applying it.
 pub trait Generation: Send + Sync {
@@ -141,6 +63,12 @@ pub trait Incoming: Send {
     }
 
     fn ready(&self) -> bool;
+
+    /// Only a processing stream knows which events its handler has committed.
+    fn caught_up(&self) -> bool {
+        false
+    }
+
     fn next(&mut self) -> Task<'_, Delivery>;
 }
 

@@ -36,6 +36,7 @@ libc.workspace = true
 windows-sys = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
+hub = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 
 [lints]

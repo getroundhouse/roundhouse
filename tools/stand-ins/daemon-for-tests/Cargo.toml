@@ -16,17 +16,11 @@ name = "worker_for_tests"
 path = "src/bin/worker_for_tests/main.rs"
 required-features = ["testing"]
 
-[[bin]]
-name = "earlier_worker"
-path = "src/bin/earlier_worker.rs"
-required-features = ["testing"]
-
 # Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
 # skips stand-ins and stays as it ships.
 [features]
 testing = [
     "dep:anyhow",
-    "dep:connection-iroh",
     "dep:daemon",
     "dep:worker-app",
     "dep:hub",
@@ -43,7 +37,6 @@ testing = [
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
-connection-iroh = { workspace = true, optional = true }
 daemon = { workspace = true, optional = true }
 hub = { workspace = true, optional = true }
 process = { workspace = true, optional = true }

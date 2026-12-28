@@ -4,6 +4,7 @@ use protocol::event::EventBody;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::launch;
 use super::running::Shared;
 use super::state::{Conversation, ThreadId, TurnId};
 use crate::{AgentError, AgentOutput};
@@ -60,12 +61,12 @@ impl From<ThreadGoal> for Goal {
 /// A cold resume can start a turn before even the first notification. Read the stored goal while the
 /// thread is still unloaded so reopening a stopped chat to clear or edit it cannot launch more work.
 pub(super) async fn before_resume(shared: &Shared, id: &str) -> Result<(), AgentError> {
-    let result = shared.rpc.ask("thread/goal/get", json!({"threadId":id})).await?;
+    let result = launch::ask(shared, "thread/goal/get", json!({"threadId":id})).await?;
     if let Some(goal) = Option::<ThreadGoal>::deserialize(&result["goal"])?
         && matches!(goal.status, Status::Active)
     {
         let paused =
-            shared.rpc.ask("thread/goal/set", json!({"threadId":id,"status":"paused","origin":"user"})).await?;
+            launch::ask(shared, "thread/goal/set", json!({"threadId":id,"status":"paused","origin":"user"})).await?;
         if !matches!(ThreadGoal::deserialize(&paused["goal"])?.status, Status::Paused) {
             return Err(AgentError::Refused("Codex did not pause the saved goal.".into()));
         }
@@ -94,6 +95,8 @@ pub(super) async fn forget_missing_thread(shared: &Shared) {
 }
 
 async fn publish(shared: &Shared, goal: Option<ThreadGoal>, turn: Option<&str>) {
+    // Held until it's said, so a prompt that it blocks isn't heard of first.
+    let _reporting = shared.execution.hold().await;
     let (goal, met) = {
         let mut state = shared.state.lock();
         if let (Some(root), Some(goal)) = (&state.thread, &goal)
@@ -120,6 +123,7 @@ async fn publish(shared: &Shared, goal: Option<ThreadGoal>, turn: Option<&str>) 
         if goal.is_some() && state.goal == goal {
             return;
         }
+        state.goal_was_active |= goal.as_ref().is_some_and(is_active);
         let met = goal.as_ref().filter(|g| g.status == GoalStatus::Met).and_then(|g| completed(&mut state, g, turn));
         state.goal.clone_from(&goal);
         (goal, met)
@@ -171,8 +175,19 @@ pub(super) async fn start(shared: &Shared, objective: &str, budget: Option<u64>)
     change(shared, None, Some(json!({"objective":objective,"status":"active","tokenBudget":budget}))).await
 }
 
+/// Codex goes back to it by itself.
+pub(super) fn is_active(goal: &Goal) -> bool {
+    goal.status == GoalStatus::Active
+}
+
+/// Starts over with whether the goal has been active.
+pub(super) fn watch(shared: &Shared) {
+    let mut state = shared.state.lock();
+    state.goal_was_active = state.goal.as_ref().is_some_and(is_active);
+}
+
 pub(super) async fn pause_if_working(shared: &Shared) -> Result<(), AgentError> {
-    let active = shared.state.lock().goal.as_ref().filter(|g| g.status == GoalStatus::Active).map(Goal::target);
+    let active = shared.state.lock().goal.as_ref().filter(|goal| is_active(goal)).map(Goal::target);
     if let Some(target) = active {
         pause(shared, &target).await?;
     }
@@ -232,7 +247,7 @@ async fn change(shared: &Shared, target: Option<&GoalTarget>, params: Option<Val
         let resuming = blocked && params["status"] == "active";
         params["threadId"] = json!(thread);
         params["origin"] = json!("user");
-        let reply = shared.rpc.ask("thread/goal/set", params).await?;
+        let reply = shared.ask("thread/goal/set", params).await?;
         let goal = ThreadGoal::deserialize(&reply["goal"])?;
         if resuming && !matches!(goal.status, Status::Active) {
             return Err(AgentError::Refused("Codex did not resume the blocked goal.".into()));

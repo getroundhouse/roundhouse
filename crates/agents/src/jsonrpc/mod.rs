@@ -2,4 +2,5 @@ mod client;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use client::{Dialect, REPLY_WAIT, Rpc, RpcReply, refused};
+pub use client::REPLY_WAIT;
+pub(crate) use client::{Dialect, Rpc, RpcReply, refused};

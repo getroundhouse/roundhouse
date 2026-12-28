@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use protocol::model::{ChangedFile, ChangedFileAt, ChangedFilesPage};
+use protocol::worker::ListChangedFiles;
 
 use super::super::ChangeSummaries;
 use crate::git::tests::{new_repo, run};
@@ -21,7 +22,9 @@ fn untracked(path: &str) -> ChangedFileAt {
 }
 
 async fn page(summaries: &ChangeSummaries, worktree: &Path, after: &ChangedFileAt) -> ChangedFilesPage {
-    summaries.page_after(&given(), worktree, None, after).await.unwrap()
+    let path = worktree.to_str().unwrap().to_owned();
+    let asked = ListChangedFiles { path, base_ref: None, after: after.clone(), occurrence: 1 };
+    summaries.page(&given(), &asked).await.unwrap()
 }
 
 fn changing_five(dir: &Path) -> std::path::PathBuf {

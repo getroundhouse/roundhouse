@@ -2,18 +2,25 @@ use serde::{Deserialize, Serialize};
 
 use super::{BranchName, CommitId};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct GitStatus {
     /// `None` on a detached HEAD.
+    #[n(1)]
     pub branch: Option<BranchName>,
     /// `None` on a branch with no commit yet.
+    #[n(2)]
     pub head: Option<CommitId>,
     /// Against the branch's upstream, so not how far a branch is from its base.
+    #[n(3)]
     pub ahead: u32,
+    #[n(4)]
     pub behind: u32,
+    #[n(5)]
     pub files: Vec<GitFile>,
     /// Whether it's on a detached HEAD, with commits that no branch or tag holds.
     #[serde(default)]
+    #[n(6)]
     pub unreferenced_commits: bool,
 }
 
@@ -31,12 +38,16 @@ impl GitStatus {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitFile {
+    #[n(1)]
     pub path: String,
     /// Set for renames and copies.
+    #[n(2)]
     pub orig_path: Option<String>,
     /// Two-letter porcelain status, such as `.M`, `A.` or `??`.
+    #[n(3)]
     pub status: String,
 }
 

@@ -111,7 +111,7 @@ pub(in crate::hub::tools::mcp) async fn answer(
     }
     // A retry still describes the same questions after a later revision or a retraction from the queue.
     let read = ReadProposal { id: id.clone(), revision: Some(revision) };
-    let record = caller.hub.read_proposal_revision(read).await?;
+    let (record, _) = caller.hub.read_proposal_revision(caller.session.id.clone(), read).await?;
     let proposed = &record.revision.as_deref().unwrap_or(&record.proposal.current).proposed;
     let answers = args.parts(proposed)?;
     let mut receipt = json!({

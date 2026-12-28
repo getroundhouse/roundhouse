@@ -1,40 +1,20 @@
 use std::path::Path;
 
 use agents::conformance::capture::Tap;
-use agents::testing::Asking;
 use agents::{AgentOptions, AgentOutput, BinaryLookup};
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentKind, AgentLogin, LoginToken, RunId, Seq};
+use protocol::model::{AgentLogin, LoginToken};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use super::process::{give, spec};
+
 const PROGRAM: &str = env!("CARGO_BIN_FILE_LOGIN_STANDIN_login_standin");
 
 const TOKEN: &str = "sentinel-selected-token";
-
-fn spec(dir: &Path) -> AgentSpec {
-    AgentSpec {
-        cli_source: protocol::model::CliSource::Managed,
-        session_id: "s".into(),
-        run: RunId::new(1),
-        agent: AgentKind::Claude,
-        cwd: dir.to_string_lossy().into_owned(),
-        start: Start::New { conversation: Some("s".into()) },
-        settings: agents::claude::description().defaults(Some(&protocol::fixtures::claude_models())),
-        env: vec![],
-        tools_token: None,
-        chat_questions: false,
-        login: None,
-        repository: None,
-        interaction: protocol::model::InteractionMode::Typing,
-        browser: false,
-        computer: false,
-        codex_apps: false,
-    }
-}
 
 /// The credential settings a real `get_settings` reply has, with a synthetic token.
 fn settings() -> Value {
@@ -69,7 +49,7 @@ async fn a_prompt_and_a_later_effort_read_use_the_checked_login_without_capturin
             .unwrap();
     let high = Settings { effort: Some(Effort::High), ..Settings::default() };
     agent.control(&protocol::capability::Control::Change(high)).await.unwrap();
-    agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
+    give(&agent, "hello");
     waiting::task::for_signal("agent init event", async {
         while let Some(item) = received.recv().await {
             if matches!(item, AgentOutput::Event { body: protocol::event::EventBody::AgentInit { .. }, .. }) {
@@ -118,7 +98,7 @@ fn scripted_spec(dir: &Path, mode: &str) -> AgentSpec {
     std::fs::write(dir.join("login-script.json"), json!({"settings":settings(), "mode":mode}).to_string()).unwrap();
     let mut spec = spec(dir);
     if matches!(mode, "retry-before" | "retry-stop") {
-        spec.start = Start::Resume { conversation: "s".into() };
+        spec.start = Start::Resume { conversation: "s".into(), history: Vec::new() };
     }
     spec
 }
@@ -135,7 +115,7 @@ async fn a_corrected_launch_is_checked_again_and_startup_output_survives_the_che
         let spec = scripted_spec(dir.path(), scenario);
         let (output, mut received) = mpsc::channel(32);
         let agent = agents::claude::spawn(spec, output, options).await.unwrap();
-        agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
+        give(&agent, "hello");
         let mut seen = Vec::new();
         waiting::task::for_signal("agent init event", async {
             while let Some(item) = received.recv().await {
@@ -164,7 +144,7 @@ async fn stopping_during_replacement_verification_cancels_it_without_replaying_t
     let spec = scripted_spec(dir.path(), "retry-stop");
     let (output, _received) = mpsc::channel(32);
     let agent = agents::claude::spawn(spec, output, options).await.unwrap();
-    agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
+    give(&agent, "hello");
     ready(&dir.path().join("guard-ready")).await;
     waiting::task::for_signal("stop to reach the unverified replacement", agent.stop()).await;
     let input = std::fs::read_to_string(dir.path().join("received")).unwrap();
@@ -187,4 +167,36 @@ async fn cancelling_startup_stops_the_unverified_process_and_removes_its_record(
     assert!(starting.await.err().unwrap().is_cancelled());
     assert!(!record.exists());
     waiting::task::wait("the cancelled process to be reaped", || !process.is_running()).await;
+}
+
+/// The first process has exited. Its replacement has started but hasn't finished verifying the login.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stop_during_verification_needs_the_replacements_own_exit() {
+    for seen in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let record = dir.path().join("pid");
+        let mut options = options(dir.path(), &settings());
+        options.pid_file = Some(record.clone());
+        let spec = scripted_spec(dir.path(), "retry-stop");
+        let (output, mut received) = mpsc::channel(32);
+        let agent = agents::claude::spawn(spec, output, options).await.unwrap();
+        give(&agent, "hello");
+        ready(&dir.path().join("guard-ready")).await;
+        let pid = process::ProcessRecord::read(&record).unwrap().pid;
+        let mut stopping = std::pin::pin!(agent.stop());
+        assert!(agents::testing::waits(&mut stopping).await);
+        if !seen {
+            process::testing::reap(pid);
+        }
+        let mut exits = 0;
+        while let Some(said) = waiting::task::for_signal("Claude's output to end", received.recv()).await {
+            if matches!(said, AgentOutput::Exited { .. }) {
+                exits += 1;
+            }
+        }
+        assert_eq!(exits, usize::from(seen));
+        assert_eq!(record.exists(), !seen);
+        assert_eq!(waiting::task::for_signal("Stop to answer", stopping).await, seen);
+    }
 }

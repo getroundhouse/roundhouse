@@ -5,7 +5,6 @@ use protocol::client::{self, ApiError, ClientRequest, ClientResponse, ErrorCode,
 use protocol::frame;
 use protocol::model::ClientDevice;
 use protocol::versions::Versions;
-use protocol::worker::{Hello, HelloReply, WorkerRequest, WorkerResponse};
 
 #[test]
 fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
@@ -89,77 +88,4 @@ fn a_hubs_refusal_of_a_hello_keeps_its_form_saying_which_hub_it_is_and_not() {
         frame::decode(br#"{"frame":"reply","id":1,"error":{"code":"version_mismatch","message":"no"}}"#).unwrap();
     let refused = ApiError::new(ErrorCode::VersionMismatch, "no");
     assert_eq!(from_before, HubFrame::Reply { id: 1, outcome: ReplyOutcome::Error(refused) });
-}
-
-#[test]
-fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
-    let hello = WorkerRequest::Hello(Hello {
-        durable_retries_v1: false,
-        streams: false,
-        protocol_version: 4,
-        oldest_protocol_version: Some(3),
-        metrics_v1: false,
-        keep_running_without_hub: true,
-    });
-    let line =
-        br#"{"method":"hello","protocol_version":4,"oldest_protocol_version":3,"keep_running_without_hub":true}"#;
-    assert_eq!(frame::encode(&hello).unwrap(), [&line[..], b"\n"].concat());
-
-    let before_ranges: WorkerRequest = frame::decode(br#"{"method":"hello","protocol_version":3}"#).unwrap();
-    let before = WorkerRequest::Hello(Hello {
-        durable_retries_v1: false,
-        streams: false,
-        protocol_version: 3,
-        oldest_protocol_version: None,
-        metrics_v1: false,
-        keep_running_without_hub: false,
-    });
-    assert_eq!(before_ranges, before, "and before a hub could ask its worker to keep running without it");
-
-    let reply: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3}"#).unwrap();
-    assert_eq!(
-        reply,
-        WorkerResponse::Hello(HelloReply {
-            durable_retries_v1: false,
-            streams: false,
-            protocol_version: 3,
-            build: None,
-            reports_what_it_holds: false,
-            takes_history: Vec::new(),
-        })
-    );
-    let named: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
-    assert_eq!(
-        named,
-        WorkerResponse::Hello(HelloReply {
-            durable_retries_v1: false,
-            streams: false,
-            protocol_version: 3,
-            build: Some("0.1.9".into()),
-            reports_what_it_holds: false,
-            takes_history: Vec::new(),
-        })
-    );
-}
-
-/// One from before leaves it out, so a hub reads it as none, and doesn't send what it would have to send again.
-#[test]
-fn a_workers_hello_says_whether_it_reports_what_it_holds_and_reads_as_not_from_one_that_doesnt() {
-    let says = WorkerResponse::Hello(HelloReply {
-        durable_retries_v1: false,
-        streams: false,
-        protocol_version: 3,
-        build: Some("0.1.9".into()),
-        reports_what_it_holds: true,
-        takes_history: protocol::model::AgentKind::ALL.to_vec(),
-    });
-    let line =
-        br#"{"result":"hello","protocol_version":3,"build":"0.1.9","reports_what_it_holds":true,"takes_history":["claude","codex","antigravity"]}"#;
-    assert_eq!(frame::encode(&says).unwrap(), [&line[..], b"\n"].concat());
-    let read: WorkerResponse = frame::decode(line).unwrap();
-    assert_eq!(read, says);
-    let older: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
-    let WorkerResponse::Hello(older) = older else { panic!("{older:?}") };
-    assert!(!older.reports_what_it_holds);
-    assert!(older.takes_history.is_empty());
 }

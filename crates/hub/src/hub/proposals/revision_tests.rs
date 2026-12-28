@@ -7,6 +7,7 @@ use protocol::worker::Revise;
 
 use super::answers::told;
 use super::tests::asking;
+use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 
@@ -27,7 +28,7 @@ fn revising(id: &protocol::model::ProposalId, key: &str) -> Revise {
 #[tokio::test]
 async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
     let answer = ProposalAnswer {
         id: made.id.clone(),
@@ -128,9 +129,9 @@ async fn the_agent_reads_an_earlier_revision_in_full() {
         revision: Some(RevisionNumber(revision)),
     };
 
-    let first = hub.read_proposal_revision(read(1)).await.unwrap();
-    let newest = hub.read_proposal_revision(read(2)).await.unwrap();
-    let missing = hub.read_proposal_revision(read(3)).await.unwrap_err();
+    let (first, _) = hub.read_proposal_revision("s".into(), read(1)).await.unwrap();
+    let (newest, _) = hub.read_proposal_revision("s".into(), read(2)).await.unwrap();
+    let missing = hub.read_proposal_revision("s".into(), read(3)).await.unwrap_err();
 
     assert_eq!(first.revision.as_deref(), Some(&made.current), "the first revision, as it was written");
     assert_eq!(
@@ -157,10 +158,10 @@ async fn any_chat_can_read_an_earlier_revision_but_only_the_author_can_revise_or
     foreign.project_id = "site".into();
     hub.store.insert_workspace(&foreign, &WorkspacePlacement::local_checkout("/site"), None).unwrap();
     let read = ReadProposal { id: made.id.clone(), revision: Some(RevisionNumber::FIRST) };
-    let earlier = hub.read_proposal_revision(read.clone()).await.unwrap();
+    let (earlier, _) = hub.read_proposal_revision("foreign".into(), read.clone()).await.unwrap();
     assert_eq!(earlier.revision.as_deref(), Some(&made.current));
     let unknown = ReadProposal { id: "unknown".into(), ..read };
-    assert_eq!(hub.read_proposal_revision(unknown).await.unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(hub.read_proposal_revision("foreign".into(), unknown).await.unwrap_err().code, ErrorCode::NotFound);
     for name in ["sibling", "foreign"] {
         let mut row = idle_session(now_ms());
         row.session.id = name.into();

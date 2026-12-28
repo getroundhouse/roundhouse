@@ -84,9 +84,10 @@ mod tests {
                  VALUES ('v', 'r', 'birch', 'birch', 'ready', 'local', 'v', 0);
              INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
                  VALUES {}, {};
-             INSERT INTO follows (id, session_id, workspace_id, number, until, started_at_ms, ended_at_ms, ended)
-                 VALUES ('open', 's', 'w', 7, 'checks', 1, NULL, NULL), ('ended', 's', 'w', 6, 'merged', 1, 2, 'merged'),
-                     ('other', 't', 'v', 8, 'done', 1, NULL, NULL);",
+             INSERT INTO follows (id, session_id, workspace_id, number, until, started_at_ms, ended_at_ms, ended, told_by)
+                 VALUES ('open', 's', 'w', 7, 'checks', 1, NULL, NULL, 'queue'),
+                     ('ended', 's', 'w', 6, 'merged', 1, 2, 'merged', 'queue'),
+                     ('other', 't', 'v', 8, 'done', 1, NULL, NULL, 'queue');",
             chat("s", "w"),
             chat("t", "v"),
         );

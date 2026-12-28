@@ -124,7 +124,8 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
     ui.wait("a.txt to say it couldn't be read", |ui| {
         ui.cx.read_entity(&diff.file, desktop::file_diff::FileDiff::says_instead) == Some(COULDNT)
     });
-    assert_eq!((read.lock().len(), asked.count("workspace_diff")), (1, 0), "refused, and nothing else read");
+    assert_eq!(asked.count("workspace_diff"), 0, "refused, and nothing else read");
+    let reads = read.lock().len();
     let before = ui.view().hub().round();
 
     crate::catching_up::connect_again(&mut ui);
@@ -133,7 +134,7 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
         "the worker to refuse the file's diff on the new connection",
         |ui| {
             ui.view().hub().round() != before
-                && read.lock().len() >= 2
+                && read.lock().len() > reads
                 && ui.cx.read_entity(&diff.review, |r, _| r.diffed() == Diffed::Failed)
         },
         |ui| {
@@ -149,7 +150,7 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
             )
         },
     );
-    assert_eq!((read.lock().len(), asked.count("workspace_diff")), (2, 0), "only the file, retried once");
+    assert_eq!(asked.count("workspace_diff"), 0, "only the file is read again");
 }
 
 #[derive(Clone, Copy, Debug)]

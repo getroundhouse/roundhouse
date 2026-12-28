@@ -12,8 +12,8 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, SessionStatus, WorktreeFiles};
 use protocol::prompt::{Prompt, PromptFrom};
-use test_hub::TestHub;
 use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
+use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
 
@@ -52,7 +52,7 @@ fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppConte
     assert_eq!(ui.composer_text(), "say:after", "Enter left what's typed");
     held.let_go();
     ui.wait("Send to be on once it has caught up", |ui| !ui.off("send"));
-    assert_eq!(asked.count("session_submit"), 0, "nothing was sent");
+    assert_eq!(asked.count(SUBMIT), 0, "nothing was sent");
 }
 
 #[gpui_kit::test]

@@ -1,5 +1,5 @@
 use hub_transcript::reader::{Input, full_item};
-use protocol::client::reader::{Delivery, Item, ItemId, Order};
+use protocol::client::reader::{Item, ItemId, Order};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
 use rusqlite::params;
@@ -29,7 +29,7 @@ impl Store {
             interaction: event.interaction,
             agent: event.answered_by,
             place: event.place,
-            delivery: Delivery::Unreported,
+            settled: None,
             preview: None,
             paired: None,
         };

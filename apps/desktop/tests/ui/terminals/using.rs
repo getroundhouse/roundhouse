@@ -2,9 +2,10 @@ use desktop::app::Linking;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext, WeakEntity};
 use protocol::model::SessionStatus;
-use protocol::terminal::{TerminalExit, TerminalUpdate};
-use protocol::worker::{WorkerFrame, WorkerRequest};
+use protocol::terminal::TerminalExit;
+use protocol::worker::terminals::TerminalStop;
 use terminal_view::TerminalView;
+use test_hub::WorkerAnswer;
 
 use crate::support::{TestDaemon, Ui, hub_environment};
 
@@ -156,13 +157,16 @@ fn closing_a_terminal_twice_keeps_its_view_until_the_shell_ends(cx: &mut TestApp
     let original = view(&ui);
     let id = ui.cx.read_entity(&original.upgrade().unwrap(), |t, _| t.open_terminal().id().clone());
     let tab = SharedString::from(format!("terminal-{id}"));
-    let stops = hub.hold_worker(|request| matches!(request, WorkerRequest::TerminalStop(_)));
+    let worker = hub.worker(ui.view().selected().unwrap());
+    // As a worker answers, before the shell ends.
+    worker.on(|_: &TerminalStop| Some(WorkerAnswer::Now(Ok(()))));
+    let stops = || worker.asked::<TerminalStop>().len();
 
     ui.press(CLOSE);
-    ui.wait("the first stop with the chat in front", |ui| stops.runs() == 1 && showing(ui) == Showing::Chat);
+    ui.wait("the first stop with the chat in front", |ui| stops() == 1 && showing(ui) == Showing::Chat);
     ui.hover(tab.clone());
     ui.click(SharedString::from(format!("close-terminal-{id}")));
-    ui.wait("the second stop", |_| stops.runs() == 2);
+    ui.wait("the second stop", |_| stops() == 2);
 
     assert_eq!(showing(&ui), Showing::Chat);
     let hidden = original.upgrade().expect("the tab lost its view before the shell ended");
@@ -171,11 +175,8 @@ fn closing_a_terminal_twice_keeps_its_view_until_the_shell_ends(cx: &mut TestApp
     ui.click(tab);
     ui.wait("the terminal in front again", |ui| showing(ui) == Showing::Terminal);
     assert!(view(&ui) == original, "the pane kept the same view");
-    stops.release();
 
-    let worker = hub.worker(ui.view().selected().unwrap());
-    let update = TerminalUpdate::Exited(TerminalExit { code: Some(0) });
-    assert!(worker.sender().unwrap().send(WorkerFrame::Terminal { terminal: id, update }));
+    worker.end_terminal(&id, TerminalExit { code: Some(0) });
     ui.wait("the exit to release the view", |ui| showing(ui) == Showing::Chat && original.upgrade().is_none());
 }
 

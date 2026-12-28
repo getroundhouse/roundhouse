@@ -1,15 +1,12 @@
-use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::event::EventBody;
 use protocol::link::Link;
-use protocol::model::{AgentKind, Seq, StartedBy};
+use protocol::model::{AgentKind, FollowOf, Seq, StartedBy};
 use protocol::prompt::PromptFrom;
-use protocol::worker::{ReadToolFiles, ToolFile, ToolFileKind, ToolFiles, WorkerRequest, WorkerResponse};
+use protocol::worker::AttachmentWrite;
 use serde_json::json;
 
 use super::*;
-use crate::hub::stand_in_workers::{TIMEOUT, hub_with_stand_in_workers};
-use crate::hub::tests::hub_in_again;
-use crate::worker_link::WorkerLink;
+use crate::hub::stand_in_workers::TIMEOUT;
 
 fn in_worktree() -> Server {
     let server = Server::new();
@@ -19,30 +16,12 @@ fn in_worktree() -> Server {
     server
 }
 
-pub(super) fn with_log() -> std::sync::Arc<WorkerLink> {
-    WorkerLink::answering(|request| {
-        let WorkerRequest::ReadToolFiles(ReadToolFiles { session_id, paths, kind: ToolFileKind::Required, .. }) =
-            request
-        else {
-            panic!("expected a request for files")
-        };
-        assert_eq!(session_id.as_str(), "s");
-        assert_eq!(paths, ["parser.log"]);
-        let attachment =
-            Attachment { id: "log".into(), name: "parser.log".into(), media_type: MediaType::Text, size_bytes: 4 };
-        let contents = NewAttachment { attachment, data: AttachmentBytes::new(b"oops".to_vec()) };
-        let files = vec![ToolFile { path: "parser.log".into(), contents }];
-        Some(Ok(WorkerResponse::ToolFiles(ToolFiles { files })))
-    })
-}
-
 #[tokio::test]
 async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (server, asked) = Server::with_log().await;
+    let hub = &server.hub;
     hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
     let target = hub.workspace_create("site".into(), None, None, None).await.unwrap();
-    let server = Server { hub, dir, link: with_log() };
     let args = json!({
         "prompt": "Review the parser",
         "workspace": Link::Workspace(target.id.clone()).to_string(),
@@ -54,7 +33,7 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     assert_eq!(one, two);
     let result = &one["result"];
     assert_eq!(result["isError"], false, "{result}");
-    let store = &server.hub.store;
+    let store = &hub.store;
     let chats = store.list_sessions(&target.id).unwrap();
     let [chat] = chats.as_slice() else { panic!("expected one chat") };
     let record = json!({"chat": Link::Session(chat.id.clone()).to_string(),"following":false});
@@ -78,19 +57,12 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     assert_eq!(prompt.text, "Review the parser");
     assert_eq!(from, PromptFrom::Session { session: "s".into() });
     assert_eq!(prompt.files[0].name, "parser.log");
-    assert_eq!(
-        asked.requests(|r| {
-            let WorkerRequest::AttachmentWrite(w) = r else { return None };
-            Some(w.data.as_slice().to_vec())
-        }),
-        [b"oops".to_vec()]
-    );
+    assert_eq!(asked.requests::<AttachmentWrite>().len(), 1, "the agent's worker was given it");
 }
 
 #[tokio::test]
 async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again() {
-    let mut server = in_worktree();
-    server.link = with_log();
+    let (server, _asked) = Server::with_log().await;
     let call = |text| {
         body(
             "tools/call",
@@ -104,14 +76,12 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
     let follows = server.hub.store.get_session(&"s".into()).unwrap().session.follows;
     assert_eq!(follows.len(), 1);
     assert_eq!(started["follow_id"], follows[0].id.as_str());
-    let protocol::model::FollowOf::Chat { session } = &follows[0].of else { panic!("expected a chat follow") };
+    let FollowOf::Chat { session } = &follows[0].of else { panic!("expected a chat follow") };
     let reviewer = server.hub.store.get_session(session).unwrap().session;
     assert_eq!(reviewer.workspace_id.as_str(), "w");
     assert!(reviewer.mode.is_full_access());
-    server.hub.store.call_off_session_follow(&"s".into(), &follows[0].id, 5).unwrap().unwrap();
-    drop(server.hub);
-    server.hub = hub_in_again(server.dir.path());
-    server.link = WorkerLink::unconnected();
+    server.success("stop", "stop_following", &json!({"follow_id":follows[0].id})).await;
+    let server = server.restarted();
     assert_eq!(server.forward("key", said(), &call("Review")).await, one);
     assert_eq!(server.forward("key", said(), &call("Different")).await["result"]["isError"], true);
     assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 2);

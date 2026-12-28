@@ -112,20 +112,6 @@ fn workspace_start_news_follows_a_rename_and_opens_the_receiving_chat_even_after
 }
 
 #[gpui_kit::test]
-fn workspace_start_news_in_the_queue_opens_the_receiving_chat(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
-    let source = hub.workspace(&hub.project("signals"), "ledger");
-    let caller = hub.chat(&source, SessionStatus::WaitingApproval, spec_screens::chats::approval());
-    let receiver = test_hub::starts::waiting(&hub, &caller);
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.click(SharedString::from(format!("workspace-{source}")));
-    let link = "queued-link/follow:parser:1";
-    ui.wait("the news in the queue", |ui| ui.has(link));
-    ui.click(link);
-    ui.wait("the receiving chat to open", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
-}
-
-#[gpui_kit::test]
 fn a_workspace_start_with_no_record_is_an_ordinary_tool_call(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let source = hub.workspace(&hub.project("signals"), "ledger");

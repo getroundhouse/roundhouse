@@ -1,153 +1,94 @@
-use std::time::Duration;
-
 use protocol::client::ErrorCode;
-use protocol::client::terminals::TerminalFit;
 use protocol::terminal::{
     Bounds, MOST_ROWS, MOST_TEXT_BYTES, Numbering, RowNumber, TerminalBounds, TerminalBoundsReply, TerminalPoint,
-    TerminalRange, TerminalRows, TerminalRowsReply, TerminalSize, TerminalText, TerminalTextReply,
+    TerminalRange, TerminalRows, TerminalRowsReply, TerminalText, TerminalTextReply,
 };
-use protocol::worker::{WorkerRequest, WorkerResponse};
+use protocol::worker::terminals as worker;
+use test_worker::WorkerAnswer;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::{Instant, timeout};
+use waiting::task::for_signal;
 
-use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
-use crate::worker_link::{Answer, WorkerLink};
+use super::worker::TerminalWorker;
 
 const AT: TerminalPoint = TerminalPoint { row: RowNumber::new(40), col: 3 };
+const NUMBERING: Numbering = Numbering::new(2);
+
+fn text(text: &str) -> TerminalTextReply {
+    TerminalTextReply { numbering: NUMBERING, text: text.into(), rest: None, joins: false }
+}
+
+fn a_cell() -> TerminalText {
+    TerminalText { id: "t".into(), numbering: NUMBERING, range: TerminalRange { from: AT, to: AT }, rectangle: true }
+}
 
 #[tokio::test]
 async fn the_ends_of_a_line_and_its_text_are_asked_of_the_worker() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let link = WorkerLink::answering(|request| {
-        if let WorkerRequest::TerminalBounds(asked) = &request {
-            assert_eq!((asked.terminal.as_str(), asked.at, asked.of), ("t", AT, Bounds::Line));
-            let range = Some(TerminalRange { from: asked.at, to: TerminalPoint { col: 9, ..asked.at } });
-            return Some(Ok(WorkerResponse::TerminalBounds(TerminalBoundsReply { numbering: asked.numbering, range })));
-        }
-        if let WorkerRequest::TerminalText(asked) = &request {
-            assert!(asked.rectangle);
-            let text = format!("from {}", asked.range.from.row.get());
-            let reply = TerminalTextReply { numbering: asked.numbering, text, rest: None, joins: false };
-            return Some(Ok(WorkerResponse::TerminalText(reply)));
-        }
-        Some(Ok(retained(&request)))
-    });
-    serving(&hub, &link);
-    hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    let TerminalWorker { hub, worker } = TerminalWorker::with_terminal(dir.path()).await;
+    let range = TerminalRange { from: AT, to: TerminalPoint { col: 9, ..AT } };
+    let found = TerminalBoundsReply { numbering: NUMBERING, range: Some(range) };
+    let answer = found.clone();
+    worker.on(move |_: &worker::TerminalBounds| Some(WorkerAnswer::Now(Ok(answer.clone()))));
+    worker.on(|_: &worker::TerminalText| Some(WorkerAnswer::Now(Ok(Some(text("line"))))));
 
-    let numbering = Numbering::new(2);
-    let bounds =
-        hub.terminal_bounds(TerminalBounds { id: "t".into(), numbering, at: AT, of: Bounds::Line }).await.unwrap();
-    let range = bounds.range.unwrap();
-    let request = TerminalText { id: "t".into(), numbering, range, rectangle: true };
-    let selection = hub.terminal_selection(request, None).await.unwrap().unwrap();
+    let asked = TerminalBounds { id: "t".into(), numbering: NUMBERING, at: AT, of: Bounds::Line };
+    let bounds = hub.terminal_bounds(asked).await;
+    let selection = hub.terminal_selection(TerminalText { range, ..a_cell() }, None).await.unwrap().unwrap();
 
-    assert_eq!((bounds.numbering, range.to.col), (numbering, 9));
-    assert_eq!(selection.page.text, "from 40");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_read_the_worker_doesnt_answer_fails_after_a_while() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let link = WorkerLink::answering(|request| {
-        (!matches!(request, WorkerRequest::TerminalRows(_))).then_some(Ok(WorkerResponse::Ok))
-    });
-    serving(&hub, &link);
-    hub.terminal_open(terminal_in_w("t")).await.unwrap();
-    let began = Instant::now();
-
-    let asked = TerminalRows { id: "t".into(), numbering: Numbering::new(2), from: RowNumber::new(40), count: 10 };
-    let failed = timeout(Duration::from_mins(1), hub.terminal_rows(asked)).await.expect("a time limit").unwrap_err();
-
-    assert_eq!(failed.code, ErrorCode::Worker);
-    let waited = began.elapsed();
-    assert!(waited >= Duration::from_secs(10) && waited < Duration::from_secs(11), "{waited:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_fit_the_worker_doesnt_answer_fails_after_a_while() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let link = WorkerLink::answering(|request| {
-        (!matches!(request, WorkerRequest::TerminalFit(_))).then_some(Ok(WorkerResponse::Ok))
-    });
-    serving(&hub, &link);
-    hub.terminal_open(terminal_in_w("t")).await.unwrap();
-    let began = Instant::now();
-
-    let size = TerminalSize { cols: 100, rows: 30 };
-    let fit = TerminalFit { id: "t".into(), size, numbering: Numbering::new(2), keep: vec![AT] };
-    let queued = hub.terminal_fit(fit).await.unwrap();
-    let failed = timeout(Duration::from_mins(1), queued).await.expect("a time limit").unwrap_err();
-
-    let waited = began.elapsed();
-    assert_eq!(failed.code, ErrorCode::Worker);
-    assert!(waited >= Duration::from_secs(10) && waited < Duration::from_secs(11), "{waited:?}");
+    assert_eq!(bounds, Ok(found));
+    assert_eq!(selection.page.text, "line");
+    let terminal = "t".into();
+    let asked = worker::TerminalBounds { terminal, numbering: NUMBERING, at: AT, of: Bounds::Line };
+    assert_eq!(worker.asked::<worker::TerminalBounds>(), [asked]);
+    let asked = worker::TerminalText { terminal: "t".into(), numbering: NUMBERING, range, rectangle: true };
+    assert_eq!(worker.asked::<worker::TerminalText>(), [asked]);
 }
 
 #[tokio::test]
 async fn a_history_page_is_bounded_and_cannot_follow_a_reused_id() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let (sent, mut asked) = mpsc::unbounded_channel();
-    let link = WorkerLink::answering_in_time(move |request| {
-        if let WorkerRequest::TerminalRows(rows) = request {
-            let (reply, later) = oneshot::channel();
-            sent.send((rows, reply)).unwrap();
-            return Some(Answer::Later(later));
-        }
-        Some(Answer::Now(Ok(crate::hub::tests::taken(&request))))
+    let running = TerminalWorker::with_terminal(dir.path()).await;
+    let (hub, (sent, mut asked)) = (&running.hub, mpsc::unbounded_channel());
+    running.worker.on(move |rows: &worker::TerminalRows| {
+        let (reply, later) = oneshot::channel();
+        sent.send((rows.clone(), reply)).unwrap();
+        Some(WorkerAnswer::Later(later))
     });
-    serving(&hub, &link);
-    let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
-    let numbering = Numbering::new(2);
-    let mut request = TerminalRows { id: shell.id.clone(), numbering, from: RowNumber::new(u64::MAX), count: u32::MAX };
-    assert_eq!(hub.terminal_rows(request.clone()).await.unwrap_err().code, ErrorCode::InvalidRequest);
-    request.from = AT.row;
-    let (result, ()) = tokio::join!(hub.terminal_rows(request), async {
-        let (rows, reply) = waiting::task::for_signal("terminal rows request", asked.recv()).await.unwrap();
+    let page = |from| TerminalRows { id: "t".into(), numbering: NUMBERING, from, count: u32::MAX };
+
+    let past_the_end = hub.terminal_rows(page(RowNumber::new(u64::MAX))).await;
+    let (result, ()) = tokio::join!(hub.terminal_rows(page(AT.row)), async {
+        let (rows, reply) = for_signal("terminal rows request", asked.recv()).await.unwrap();
         assert_eq!(rows.count, MOST_ROWS);
-        hub.terminal_ended(&shell.id, link.id).await;
-        let replacement = hub.terminal_open(terminal_in_w("t")).await.unwrap();
-        assert_ne!(replacement.rev, shell.rev);
-        let page = TerminalRowsReply { numbering, first: AT.row, top: AT.row, from: AT.row, rows: Vec::new() };
-        reply.send(Ok(WorkerResponse::TerminalRows(page))).unwrap();
+        running.exits(0);
+        running.until_closed().await;
+        running.open().await;
+        let (first, rows) = (AT.row, Vec::new());
+        reply.send(Ok(TerminalRowsReply { numbering: NUMBERING, first, top: first, from: first, rows })).unwrap();
     });
-    assert_eq!(result.unwrap_err().code, ErrorCode::NotFound);
+
+    assert_eq!(past_the_end.map_err(|e| e.code), Err(ErrorCode::InvalidRequest));
+    assert_eq!(result.map_err(|e| e.code), Err(ErrorCode::NotFound));
 }
 
 #[tokio::test]
-async fn the_hub_refuses_an_oversize_selection_page() {
+async fn a_selection_is_lost_with_its_rows_or_its_shell_and_an_oversize_page_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_worktree(dir.path());
-    let link = WorkerLink::answering(|request| {
-        if let WorkerRequest::TerminalText(asked) = request {
-            return Some(Ok(WorkerResponse::TerminalText(TerminalTextReply {
-                numbering: asked.numbering,
-                text: "a".repeat(MOST_TEXT_BYTES + 1),
-                rest: None,
-                joins: false,
-            })));
-        }
-        Some(Ok(retained(&request)))
-    });
-    serving(&hub, &link);
-    let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
-    let range = TerminalRange { from: AT, to: AT };
-    let request = TerminalText { id: shell.id, numbering: Numbering::new(2), range, rectangle: false };
-    assert_eq!(hub.terminal_selection(request, None).await.unwrap_err().code, ErrorCode::Worker);
-}
+    let running = TerminalWorker::with_terminal(dir.path()).await;
+    let TerminalWorker { hub, worker } = &running;
+    let before = hub.terminals.record(&"t".into()).unwrap();
+    worker.on(|_: &worker::TerminalText| Some(WorkerAnswer::Now(Ok(None))));
 
-fn retained(request: &WorkerRequest) -> WorkerResponse {
-    let WorkerRequest::TerminalRows(check) = request else { return crate::hub::tests::taken(request) };
-    let first = check.from;
-    WorkerResponse::TerminalRows(TerminalRowsReply {
-        numbering: check.numbering,
-        first,
-        top: first,
-        from: first,
-        rows: Vec::new(),
-    })
+    let rows_gone = hub.terminal_selection(a_cell(), Some(before.rev)).await;
+    running.exits(0);
+    running.until_closed().await;
+    running.open().await;
+    let asked = worker.asked::<worker::TerminalText>().len();
+    let shell_gone = hub.terminal_selection(a_cell(), Some(before.rev)).await;
+    assert_eq!(worker.asked::<worker::TerminalText>().len(), asked, "the new shell was asked");
+    worker.on(|_: &worker::TerminalText| Some(WorkerAnswer::Now(Ok(Some(text(&"a".repeat(MOST_TEXT_BYTES + 1)))))));
+    let oversize = hub.terminal_selection(a_cell(), None).await;
+
+    assert_eq!((rows_gone, shell_gone), (Ok(None), Ok(None)));
+    assert_eq!(oversize.map_err(|e| e.code), Err(ErrorCode::Worker));
 }

@@ -1,11 +1,12 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AttachmentId, ModelName};
+use protocol::model::{AttachmentId, ModelName, RunId, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::tests::{notice, store_with_session};
-use super::super::{AddedBy, SessionChange};
+use super::super::{AddedBy, Schedule};
 use super::*;
+use crate::scheduling::{Submission, Timing};
 
 fn effort(store: &Store) -> Effort {
     store.get_session(&"s".into()).unwrap().session.effort
@@ -21,7 +22,7 @@ fn an_effort_is_kept_until_another_is_set() {
     let store = store_with_session(dir.path());
     assert_eq!(effort(&store), Effort::Xhigh);
 
-    store.set_session_settings(&"s".into(), &at(Effort::Medium), None).unwrap();
+    store.configures(&"s".into(), &at(Effort::Medium)).unwrap();
     assert_eq!(effort(&store), Effort::Medium);
 
     let others = Settings {
@@ -29,10 +30,10 @@ fn an_effort_is_kept_until_another_is_set() {
         mode: Some(protocol::fixtures::plan_mode()),
         ..Settings::default()
     };
-    store.set_session_settings(&"s".into(), &others, None).unwrap();
+    store.configures(&"s".into(), &others).unwrap();
     assert_eq!(effort(&store), Effort::Medium, "changing the others leaves it");
 
-    store.set_session_settings(&"s".into(), &at(Effort::Low), None).unwrap();
+    store.configures(&"s".into(), &at(Effort::Low)).unwrap();
     assert_eq!(effort(&store), Effort::Low);
 }
 
@@ -45,10 +46,10 @@ fn a_mode_is_kept_until_another_is_set() {
 
     for chosen in [protocol::fixtures::plan_mode(), protocol::fixtures::full_access()] {
         let change = Settings { mode: Some(chosen), ..Settings::default() };
-        store.set_session_settings(&"s".into(), &change, None).unwrap();
+        store.configures(&"s".into(), &change).unwrap();
         assert_eq!(mode(), chosen);
     }
-    store.set_session_settings(&"s".into(), &at(Effort::Low), None).unwrap();
+    store.configures(&"s".into(), &at(Effort::Low)).unwrap();
     assert_eq!(mode(), protocol::fixtures::full_access(), "changing the others leaves it");
 }
 
@@ -59,7 +60,7 @@ fn a_new_mode_moves_the_sessions_revision() {
     let before = store.get_session(&"s".into()).unwrap().session.rev;
 
     let planning = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
-    store.set_session_settings(&"s".into(), &planning, None).unwrap();
+    store.configures(&"s".into(), &planning).unwrap();
 
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before, "the feed has to announce it");
 }
@@ -129,18 +130,58 @@ fn kept_once(what: &str, send: impl Fn(&Store)) {
 #[test]
 fn a_session_anything_has_been_sent_in_is_kept() {
     kept_once("an event", |store| {
-        store.append(&"s".into(), None, &notice("x"), None, None, None).unwrap();
+        store.append(&"s".into(), None, &notice("x")).unwrap();
     });
     kept_once("a queued prompt", |store| {
-        let later = QueuedPrompt {
-            intent: None,
-            client_msg_id: "m".into(),
-            prompt: Prompt::new("later"),
-            from: PromptFrom::Person,
-            compaction: None,
-        };
-        store.queue_prompt(&"s".into(), &later).unwrap();
+        let later = Submission::new("m".into(), Prompt::new("later"), PromptFrom::Person, Timing::Later);
+        store.submit_prompt(&mut Schedule::new("s".into()), &later).unwrap();
     });
+}
+
+#[test]
+fn the_first_chat_check_on_the_writer_reuses_the_newest_suitable_open_chat() {
+    use protocol::model::StartedBy;
+
+    use super::super::Made;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let mut candidate = store.get_session(&"s".into()).unwrap();
+    let workspace = candidate.session.workspace_id.clone();
+    let person = |chat: &protocol::model::Session| chat.started_by.is_person();
+    let earlier = store.open_session(&workspace, person).unwrap().unwrap();
+
+    // Another client creates a chat while the caller is choosing settings.
+    candidate.session.created_at_ms += 1;
+    candidate.session.id = "t".into();
+    store.insert_session(&candidate, None).unwrap();
+    candidate.session.id = "u".into();
+    candidate.session.closed_at_ms = Some(candidate.session.created_at_ms);
+    store.insert_session(&candidate, None).unwrap();
+    candidate.session.id = "v".into();
+    candidate.session.closed_at_ms = None;
+    candidate.session.started_by = StartedBy::Session { session_id: earlier.id, call: None };
+    store.insert_session(&candidate, None).unwrap();
+
+    let latest = store.open_session(&workspace, |_| true).unwrap().unwrap();
+    assert_eq!(latest.id.as_str(), "v");
+    let Some(Made::Earlier(found)) = store.ensure_session(&candidate, person).unwrap() else { panic!() };
+    assert_eq!(found.id.as_str(), "t");
+}
+
+#[test]
+fn a_first_chat_cannot_be_inserted_after_archiving_has_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let chat = store.get_session(&"s".into()).unwrap();
+    let workspace = &chat.session.workspace_id;
+    store.delete_unused_session(&chat.session.id).unwrap().unwrap();
+    store.start_move(workspace, crate::store::Move::Archive).unwrap().unwrap();
+
+    let made = store.ensure_session(&chat, |_| true).unwrap();
+
+    assert!(made.is_none());
+    assert!(store.list_sessions(workspace).unwrap().is_empty());
 }
 
 #[test]
@@ -158,75 +199,21 @@ fn making_a_chat_is_when_the_person_last_did_something_in_its_workspace() {
     assert!(after.rev > before.rev, "a client only takes a newer copy");
 }
 
-/// What a worker last sent is kept so the next hub knows what the worker sends it again.
-#[test]
-fn what_was_last_recorded_from_a_worker_is_kept_with_the_event_and_left_by_others() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = "s".into();
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), None);
-
-    let heard = |through| Some(SessionChange { recorded: Some((RunId::new(2), through)), ..SessionChange::default() });
-    store.append(&id, None, &notice("a"), None, None, heard(7)).unwrap();
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(2), 7)));
-    store.append(&id, None, &notice("b"), None, None, Some(SessionStatus::Running.into())).unwrap();
-    store.append(&id, None, &notice("c"), None, None, None).unwrap();
-    assert_eq!(
-        store.recorded_from_worker(&id).unwrap(),
-        Some((RunId::new(2), 7)),
-        "only what a worker numbered moves it"
-    );
-    store.append(&id, None, &notice("d"), None, None, heard(9)).unwrap();
-    assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(2), 9)));
-}
-
 #[test]
 fn a_runs_claims_leave_the_record_with_its_exit() {
-    use protocol::capability::{Capabilities, Claimed};
     use protocol::event::{EventBody, ExitReason};
-    use protocol::model::{RunCapabilities, RunId, SessionId};
 
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let id = SessionId::from("s");
-    let mut claims = Capabilities::default();
-    claims.prompts.steer = Some(Claimed {});
-    let claimed = RunCapabilities { run: RunId::new(2), claims: Box::new(claims.clone()) };
-    let capabilities = Some(Box::new(claims.clone()));
-    let started = EventBody::AgentStarted {
-        login: None,
-        pid: 1,
-        resumed: false,
-        build: None,
-        previous_build: None,
-        capabilities,
-    };
-    let claim = || {
-        let change = SessionChange { claims: Some(claimed.clone()), ..SessionChange::default() };
-        store.append(&id, Some(RunId::new(2)), &started, None, None, Some(change)).unwrap();
-    };
-    claim();
-    let on_record = || store.get_session(&id).unwrap().session.agent_capabilities;
+    let run = || store.get_session(&id).unwrap().session.agent_capabilities.map(|claimed| claimed.run);
     let exited =
         EventBody::AgentExited { reason: ExitReason::WorkerLost, code: None, signal: None, stderr_tail: vec![] };
-    let exit = |run| store.append(&id, run, &exited, None, None, None).unwrap();
+    store.meets_its_worker("s");
+    assert_eq!(run(), Some(RunId::new(1)));
 
-    assert_eq!(on_record(), Some(claimed.clone()));
-    exit(Some(RunId::new(1)));
-    assert_eq!(on_record(), Some(claimed.clone()), "another run's exit leaves them");
-    exit(Some(RunId::new(2)));
-    assert_eq!(on_record(), None);
-
-    claim();
-    exit(None);
-    assert_eq!(on_record(), None, "an exit the hub records with no run is of whichever ran");
-
-    claim();
-    store.clear_claims_but(std::slice::from_ref(&id)).unwrap();
-    assert_eq!(on_record(), Some(claimed.clone()), "a session whose agent is running keeps them as a hub starts");
-    store.clear_claims_but(&[]).unwrap();
-    assert_eq!(on_record(), None);
-
-    store.set_claims(&id, &claimed).unwrap();
-    assert_eq!(on_record(), Some(claimed), "a run found running has them put back");
+    store.append(&id, Some(RunId::new(2)), &exited).unwrap();
+    assert_eq!(run(), Some(RunId::new(1)), "another run's exit leaves them");
+    store.append(&id, Some(RunId::new(1)), &exited).unwrap();
+    assert_eq!(run(), None);
 }

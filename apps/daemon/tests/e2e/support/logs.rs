@@ -4,6 +4,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::TestDaemon;
+
 /// Every JSON log entry in `log` whose `event` field equals `event`.
 pub(crate) fn log_events(log: &Path, event: &str) -> Vec<Value> {
     std::fs::read_to_string(log)
@@ -14,14 +16,15 @@ pub(crate) fn log_events(log: &Path, event: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Waits for `log` to record a fresh `event` beyond `seen` and returns that single new entry.
-pub(crate) fn next_log_event(log: &Path, event: &str, seen: usize) -> Value {
-    let expected = seen + 1;
-    let mut events = Vec::new();
-    waiting::thread::wait(format!("{event} event #{expected}"), || {
-        events = log_events(log, event);
-        events.len() >= expected
-    });
-    assert_eq!(events.len(), expected, "unexpected extra {event} events: {events:?}");
-    events.pop().unwrap()
+/// How many times the daemon's hub has logged `event`.
+#[cfg(unix)]
+pub(crate) fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
+    log_events(&daemon.hub_log(), event).len()
+}
+
+/// How many times the daemon's workers have logged `event`.
+#[cfg(unix)]
+pub(crate) fn worker_logged(daemon: &TestDaemon, event: &str) -> usize {
+    let logs = std::fs::read_dir(daemon.paths().worker_logs_dir).into_iter().flatten().flatten();
+    logs.map(|log| log_events(&log.path(), event).len()).sum()
 }

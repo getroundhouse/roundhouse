@@ -9,7 +9,7 @@ use crate::store::{ByColumn, Columns, columns};
 columns! { struct Recorded { open_approvals, retry_seq } }
 
 impl View<'_> {
-    /// The event that changes what waits changes the chat's record in the same commit, so this is as of `through` too.
+    /// Read the chat's record and the items in the same snapshot. A new turn can clear Retry without a log entry.
     pub(super) fn waiting(&self) -> Result<Waiting, ReaderError> {
         // The chat asks for its subagents.
         if self.document.child.is_some() {

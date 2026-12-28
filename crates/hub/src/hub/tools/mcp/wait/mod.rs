@@ -1,5 +1,4 @@
-//! A resumed CLI can ask about a task started by an older worker.
-//! Goes at worker protocol 8: workers on 6 could start these waits.
+//! A resumed CLI can still ask about a wait that an older Roundhouse started as a task.
 
 #[cfg(test)]
 use protocol::model::{Follow, FollowEnd, FollowUntil};

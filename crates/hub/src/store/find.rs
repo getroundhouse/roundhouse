@@ -24,7 +24,7 @@ fn each_document_searches_its_own_items_through_the_chat_save_sequence() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     assert_eq!(hits(&store, None, "train"), (vec![], Seq::default()));
-    let append = |body| store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let append = |body| store.append(&"s".into(), None, &body).unwrap();
     append(user_prompt("Make the train slow down"));
     append(within("call", text("one", "the train's timetable")));
     append(protocol::fixtures::events::taken(Seq::FIRST));
@@ -40,7 +40,7 @@ fn each_document_searches_its_own_items_through_the_chat_save_sequence() {
 fn a_chat_is_looked_through_on_a_separate_connection() {
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(store_with_session(dir.path()));
-    store.append(&"s".into(), None, &notice("the train"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &notice("the train")).unwrap();
     // As a long read would.
     let reading = lock(&store.reader);
 
@@ -58,7 +58,7 @@ fn a_chat_is_looked_through_on_a_separate_connection() {
 fn text_written_another_way_in_json_is_still_found() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    store.append(&"s".into(), None, &notice("say \"slow\"\nthen stop"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &notice("say \"slow\"\nthen stop")).unwrap();
 
     let found = |query| hits(&store, None, query).0;
 

@@ -1,4 +1,4 @@
-//! Pictures of what a terminal shows, sent to the hub while it watches, one frame on its way at a time. Under a flood
+//! Pictures of what a terminal shows, made while a hub reads them, one frame on its way at a time. Under a flood
 //! the hub is sent the newest of what the terminal shows whenever there's room, rather than all that came between.
 
 use std::sync::Arc;
@@ -6,13 +6,12 @@ use std::time::Duration;
 
 use protocol::model::TerminalId;
 use protocol::terminal::{PictureSending, TerminalPicture};
-use protocol::worker::WorkerFrame;
 use terminal_state::Mirror;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::Instant;
 use tracing::warn;
 
-use crate::serve::{HubConnection, Outbox};
+use super::screen::Frame;
 
 /// About 60 a second. A change to a terminal that has been still for longer, such as a key's echo, goes at once.
 const PICTURE_EVERY: Duration = Duration::from_millis(16);
@@ -27,29 +26,39 @@ const SYNCHRONIZED_AT_MOST: Duration = Duration::from_secs(1);
 
 pub(super) struct Watching {
     terminal: TerminalId,
-    outbox: Arc<Outbox>,
-    hub: Option<HubConnection>,
+    reader: Option<Reader>,
     sending: PictureSending,
-    /// Room for the one frame of the terminal's pictures that can be on its way.
-    room: Arc<Semaphore>,
     changed: bool,
     began: Option<Instant>,
     took: Duration,
     synchronized: Option<Instant>,
 }
 
+struct Reader {
+    frames: mpsc::Sender<Frame>,
+    /// Room for the one frame that can be on its way.
+    room: Arc<Semaphore>,
+}
+
 impl Watching {
-    pub(super) fn new(terminal: TerminalId, outbox: Arc<Outbox>) -> Self {
-        let (sending, room) = (PictureSending::default(), Arc::new(Semaphore::new(1)));
-        let (began, took, synchronized) = (None, Duration::ZERO, None);
-        Self { terminal, outbox, hub: None, sending, room, changed: false, began, took, synchronized }
+    pub(super) fn new(terminal: TerminalId) -> Self {
+        let (sending, began, took, synchronized) = (PictureSending::default(), None, Duration::ZERO, None);
+        Self { terminal, reader: None, sending, changed: false, began, took, synchronized }
     }
 
-    /// Watched by `hub` from now, with a whole picture first, or by none.
-    pub(super) fn watch(&mut self, hub: Option<HubConnection>) {
-        self.hub = hub;
+    /// Read through `frames` from now, with a whole picture first.
+    pub(super) fn watch(&mut self, frames: mpsc::Sender<Frame>) {
+        self.reader = Some(Reader { frames, room: Arc::new(Semaphore::new(1)) });
         self.sending.reset();
         self.changed = true;
+    }
+
+    /// The shell has ended, and nothing more is sent.
+    pub(super) fn ended(&mut self) {
+        if let Some(reader) = self.reader.take() {
+            // An error only means nothing reads it now.
+            let _ = reader.frames.try_send(Frame::Ended);
+        }
     }
 
     pub(super) fn changed(&mut self, mirror: &Mirror) {
@@ -60,7 +69,7 @@ impl Watching {
     /// When the next frame is due, if one may be: the rest of a picture at once, and a new one once it's paced, and
     /// the program isn't holding it back.
     pub(super) fn due(&self) -> Option<Instant> {
-        self.hub?;
+        self.reader.as_ref().filter(|reader| !reader.frames.is_closed())?;
         let now = Instant::now();
         if self.sending.sending() {
             return Some(now);
@@ -73,19 +82,17 @@ impl Watching {
         Some(paced.into_iter().chain(held).fold(now, Instant::max))
     }
 
-    pub(super) fn room(&self) -> Arc<Semaphore> {
-        self.room.clone()
+    /// `None` while nothing reads it.
+    pub(super) fn room(&self) -> Option<Arc<Semaphore>> {
+        self.reader.as_ref().map(|reader| reader.room.clone())
     }
 
-    /// Sends the next frame, if the hub lacks anything, holding `written` until it has been written.
-    pub(super) async fn send(&mut self, mirror: &mut Mirror, written: OwnedSemaphorePermit) {
-        let Some(hub) = self.hub else { return };
+    /// Sends the next frame, if the hub lacks anything, with the room it takes up until it has been written.
+    pub(super) fn send(&mut self, mirror: &mut Mirror, room: OwnedSemaphorePermit) {
         let picture = self.sending.rest().or_else(|| self.begin(mirror));
-        let Some(picture) = picture else { return };
-        let frame = WorkerFrame::TerminalPicture { terminal: self.terminal.clone(), picture };
-        if !self.outbox.send_to(hub, frame, written).await {
-            // That hub has gone, and one that connects watches again.
-            self.watch(None);
+        let (Some(picture), Some(reader)) = (picture, &self.reader) else { return };
+        if reader.frames.try_send(Frame::Picture(picture, room)).is_err() {
+            self.reader = None;
         }
     }
 

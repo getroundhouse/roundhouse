@@ -118,11 +118,11 @@ async fn a_watch_losing_its_registration_during_a_refresh_cannot_return_the_resu
     let client = hub.updates.clients.connection();
     let (service, registration) = revocable_service(hub.clone(), &client);
     let router = ClientToHub::server(service);
-    let Response::Feed { next: Some(mut next), .. } = opening(&router, "Projects.summaries").await.unwrap() else {
+    let Response::Feed { next: Some(mut source), .. } = opening(&router, "Projects.summaries").await.unwrap() else {
         panic!()
     };
     hub.store().add_project(&"another".into(), &"rep".into(), "Beta", "/another", 0).unwrap();
-    let mut refresh = next();
+    let mut refresh = source.next();
     {
         let _held = hold_reader(hub.store());
         assert!(refresh.as_mut().poll(&mut std::task::Context::from_waker(Waker::noop())).is_pending());

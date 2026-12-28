@@ -3,12 +3,12 @@
 use hub_transcript::Role;
 use protocol::computer::Refusal;
 use protocol::event::{CommandEnd, EventBody, Printed};
-use protocol::model::{CommandId, Seq, SessionId};
+use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
 
-use super::links;
+use super::{insert_scheduled, links};
 use crate::store::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, lock, required_json_at, seq_column, seq_of,
+    ByColumn, Columns, OneValue, Schedule, Store, StoreError, columns, lock, required_json_at, seq_column, seq_of,
 };
 
 pub(super) const BY_ID: &str = "SELECT seq FROM events INDEXED BY command_by_id
@@ -27,10 +27,17 @@ const RECORDED_OF: &str = "SELECT e.body FROM transcript_sources s INDEXED BY so
 columns! { struct Asked { session_id = "a.session_id", seq = "a.seq", body = "a.body" } }
 
 impl Store {
-    /// An agent's call can come again after a restart, for the command it asked for before.
-    pub(crate) fn has_command(&self, chat: &SessionId, id: &CommandId) -> Result<bool, StoreError> {
-        let conn = lock(&self.reader);
-        Ok(conn.prepare_cached(BY_ID)?.exists(params![chat.as_str(), id.as_str(), i64::MAX])?)
+    /// Returns false for a request the chat already shows, as when the agent asks a new hub about the same job.
+    pub(crate) fn record_command(&self, chat: &mut Schedule, body: &EventBody) -> Result<bool, StoreError> {
+        chat.change(self, |tx, session, now, _| {
+            if let EventBody::CommandAsked { id, .. } = body
+                && tx.prepare_cached(BY_ID)?.exists(params![session.as_str(), id.as_str(), i64::MAX])?
+            {
+                return Ok(false);
+            }
+            insert_scheduled(tx, session, now, None, body, None)?;
+            Ok(true)
+        })
     }
 
     /// An end for each command the last hub was carrying out, saying as much as its record does.
@@ -51,7 +58,7 @@ impl Store {
     }
 }
 
-/// A command nobody had allowed can't have run. The hub withdraws its requests before it asks this.
+/// A command nobody had allowed can't have run. An open request expires with the hub that asked.
 fn end_of(conn: &Connection, chat: &SessionId, asked: Seq) -> Result<CommandEnd, StoreError> {
     let mut statement = conn.prepare_cached(RECORDED_OF)?;
     let mut rows = statement.query(params![chat.as_str(), seq_column(asked), links::name(Role::Command)])?;

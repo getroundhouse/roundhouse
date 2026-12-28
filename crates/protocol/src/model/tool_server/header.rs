@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Spelled as the person spelled it, though HTTP reads any case as the same. Only [`ToolServerHeader::typed`] checks
 /// it, as [`ToolServerName`](super::ToolServerName) says of a name.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ToolServerHeader(String);

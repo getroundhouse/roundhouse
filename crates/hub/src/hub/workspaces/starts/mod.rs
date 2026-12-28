@@ -3,6 +3,7 @@
 //! workspace and the person's first prompt would.
 
 mod asking;
+pub(in crate::hub) use asking::StartWorkspace;
 mod carrying_on;
 mod files;
 mod repositories;

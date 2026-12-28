@@ -63,7 +63,7 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let json = serde_json::to_string(identity)?;
-        self.lasting(|tx| {
+        self.transaction(|tx| {
             tx.execute(
                 "INSERT INTO machine_agent_logins(provider,instance,agent,machine,identity,read_at_ms)
                  SELECT id, id, ?1, id, ?2, ?3 FROM machine_providers WHERE id=?4

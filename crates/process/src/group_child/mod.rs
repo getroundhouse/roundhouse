@@ -6,6 +6,6 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub use unix::{GroupChild, spawn_group};
+pub use unix::{GroupChild, let_go, spawn_group};
 #[cfg(windows)]
-pub use windows::{GroupChild, Job, spawn_group};
+pub use windows::{GroupChild, Job, let_go, spawn_group};

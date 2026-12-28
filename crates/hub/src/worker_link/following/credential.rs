@@ -7,7 +7,7 @@ use super::super::WorkerLink;
 use super::Followed;
 use crate::github_logins::ProjectCredentials;
 
-pub(in super::super) enum Credential {
+pub(super) enum Credential {
     Workspace { worker: watch::Receiver<GithubCredential>, local: bool },
     Project(protocol::model::ProjectId, watch::Receiver<ProjectCredentials>),
     Machine,

@@ -20,7 +20,7 @@ impl<'a> Place<'a> {
         Self { root, repo_name, workspace_name: "", folder: WorktreeFolder::Repository }
     }
 
-    pub(super) fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         let repository = self.root.join(self.repo_name);
         match self.folder {
             WorktreeFolder::Workspace => repository.join(self.workspace_name),

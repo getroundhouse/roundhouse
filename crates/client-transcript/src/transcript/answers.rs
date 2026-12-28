@@ -3,16 +3,10 @@ use gpui_kit::{AppContext as _, Context, Entity, Focusable as _};
 use protocol::capability::approvals::Decision;
 use protocol::client::agent::SessionDecide;
 use protocol::client::reader::Body;
-use protocol::model::{ApprovalId, Seq, SubagentId};
+use protocol::model::{ApprovalId, SubagentId};
 
 use super::{Model, Transcript, TranscriptEvent};
 use crate::questions::{AroundRequest, Asks, QuestionPanel};
-
-struct Waiting {
-    approval_id: ApprovalId,
-    asks: Asks,
-    asked_by: Option<SubagentId>,
-}
 
 /// Where its record doesn't say what it's for, or hasn't come.
 const A_SUBAGENT: &str = "Subagent";
@@ -24,27 +18,37 @@ impl Transcript {
 
     /// A request has its card while it's open, so its row changes height as it opens and closes.
     pub(super) fn follow_requests(&mut self, cx: &mut Context<Self>) {
-        let open: Vec<Seq> = self.log.open_requests().iter().map(|item| item.order.id.seq).collect();
-        let before = std::mem::replace(&mut self.model.borrow_mut().open_requests, open.clone());
-        for seq in before.iter().chain(&open).filter(|seq| before.contains(seq) != open.contains(seq)) {
+        let open = self.log.open_requests();
+        let mut model = self.model.borrow_mut();
+        let now = open.iter().map(|item| item.order.id.seq).collect();
+        for seq in model.open_requests.symmetric_difference(&now) {
             self.redraw(*seq, cx);
         }
-        self.follow_question(cx);
-        self.follow_computer_requests(cx);
-    }
+        model.open_requests = now;
+        if let Some(changed) = model.computers.read(&self.log, &open) {
+            model.computers.notify(cx);
+            self.redraw_rows(changed, cx);
+        }
 
-    /// What's asked in the composer's place. A plan isn't asked here: its card is in the transcript.
-    pub(super) fn follow_question(&mut self, cx: &mut Context<Self>) {
-        let waiting = self.waiting_to_be_asked();
-        self.asked_after = waiting.len().saturating_sub(1);
-        let oldest = waiting.into_iter().next();
-        let held = self.asking.as_ref().map(|panel| (panel.read(cx).approval_id().clone(), panel.read(cx).can_type()));
-        if oldest.as_ref().map(|oldest| (oldest.approval_id.clone(), oldest.asks.can_type(0))) != held {
+        // Only the oldest question takes the composer's place.
+        let mut questions = open.into_iter().filter_map(|item| {
+            let Body::ApprovalRequested { approval_id, asked_by, .. } = &item.body else { return None };
+            let asks = Asks::of(&item.body, model.claims_of(item.run))?;
+            Some((approval_id, asks, asked_by))
+        });
+        let oldest = questions.next();
+        self.asked_after = questions.count();
+        drop(model);
+        let held = self.asking.as_ref().map(|panel| {
+            let panel = panel.read(cx);
+            (panel.approval_id(), panel.can_type())
+        });
+        if oldest.as_ref().map(|(id, asks, _)| (*id, asks.can_type(0))) != held {
             let left = self.asking.take().map(|panel| panel.focus_handle(cx));
             let this = cx.weak_entity();
-            self.asking = oldest.map(|Waiting { approval_id, asks, asked_by, .. }| {
+            self.asking = oldest.map(|(id, asks, asked_by)| {
                 cx.new(|cx| {
-                    let panel = QuestionPanel::new(this, approval_id, asks, asked_by, cx);
+                    let panel = QuestionPanel::new(this, id.clone(), asks, asked_by.clone(), cx);
                     if let Some(records) = self.hub.records() {
                         panel.links.follow_records(records);
                     }
@@ -70,23 +74,6 @@ impl Transcript {
             }
         };
         panel.update(cx, |panel, cx| panel.set_around(around, cx));
-    }
-
-    /// Oldest first. Plans and image requests have controls in the transcript.
-    fn waiting_to_be_asked(&self) -> Vec<Waiting> {
-        let m = self.model.borrow();
-        self.log
-            .open_requests()
-            .into_iter()
-            .filter_map(|item| {
-                let Body::ApprovalRequested { approval_id, asked_by, .. } = &item.body else { return None };
-                Some(Waiting {
-                    approval_id: approval_id.clone(),
-                    asks: Asks::of(&item.body, m.claims_of(item.run))?,
-                    asked_by: asked_by.clone(),
-                })
-            })
-            .collect()
     }
 
     pub(crate) fn answer_plan(&mut self, approval_id: ApprovalId, approve: bool, cx: &mut Context<Self>) {

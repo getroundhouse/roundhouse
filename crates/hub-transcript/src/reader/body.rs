@@ -12,6 +12,9 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
         }
         EventBody::PromptTaken { prompt } => Body::PromptTaken { prompt: *prompt },
         EventBody::PromptDropped { prompt } => Body::PromptDropped { prompt: *prompt },
+        EventBody::PromptUnconfirmed { prompt, withdrawn } => {
+            Body::PromptUnconfirmed { prompt: *prompt, withdrawn: *withdrawn }
+        }
         EventBody::AgentChanged { from, to, from_name, to_name, history } => Body::AgentChanged {
             from: *from,
             to: *to,

@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use hub_transcript::reader::{Input, Link, apply, full_item, member_count};
 use hub_transcript::{Role, placement};
-use protocol::client::reader::{Body, Delivery, Document, Item, ItemId, Order, Request};
+use protocol::client::reader::{Body, Document, Item, ItemId, Order, Request};
 use protocol::client::window::{CallGroup, Window};
 use protocol::event::{About, ContentBlock, EventBody, SessionEvent};
-use protocol::model::{PromptFrom, Seq, SettledAt, Settlement, ToolUseId};
+use protocol::model::{PromptFrom, PromptLine, Seq, SettledAt, ToolUseId};
 use transcript::calls::repeated::{Groups, in_group};
 
 use super::log::Fill;
@@ -86,14 +86,39 @@ impl SessionLog {
     }
 
     fn settle_fixture(&mut self, seq: Seq, at: SettledAt) {
-        if let Some(previous) = self.outline.settled(seq) {
-            let row = Self::row_at(previous.place);
+        if let Some(previous) = self.outline.line(seq).and_then(PromptLine::settled_place) {
+            let row = Self::row_at(previous);
             self.touched(row..row + 1);
         }
         self.outline.settle(seq, at);
         let Some(item) = self.item_of(seq) else { return };
         let row = Self::row_at(item.order.position.min(item.place));
+        if let Body::UserPrompt { from: PromptFrom::QuestionReply { asked, .. }, .. } = &item.body {
+            self.settle_answer(*asked, seq, at);
+        }
         self.touched(row..row + 1);
+    }
+
+    /// A later answer or withdrawal supersedes this one, even if this prompt is taken late.
+    fn settle_answer(&mut self, asked: Seq, seq: Seq, at: SettledAt) {
+        let items = Arc::make_mut(&mut self.items).edit();
+        let Some(last) = items.iter().rev().find(|item| {
+            matches!(item.body, Body::UserPrompt { from: PromptFrom::QuestionReply { asked: id, .. }, .. } if id == asked)
+        }) else { return };
+        let source = last.order.id;
+        if source.seq != seq {
+            return;
+        }
+        let Body::UserPrompt { client_msg_id, prompt, from } = last.body.clone() else { return };
+        let event = EventBody::UserPrompt { client_msg_id, prompt, from };
+        let settled = at.how.map(|how| (at.seq, how));
+        let answer =
+            Link { role: Role::Answer, source, event: &event, task: None, child: None, preview: None, settled };
+        if let Some(question) = items.iter_mut().find(|item| item.order.id.seq == asked)
+            && matches!(question.body, Body::QuestionAsked { withdrawn: None, .. })
+        {
+            apply(Arc::make_mut(question), &[answer]);
+        }
     }
 
     fn place_prompts(&mut self) {
@@ -101,17 +126,20 @@ impl SessionLog {
         for item in &mut *items {
             let Body::UserPrompt { from, .. } = &item.body else { continue };
             let seq = item.order.id.seq;
-            let at = self.outline.settled(seq).filter(|at| at.seq <= self.through);
-            let delivery = placement::delivery(at.map(|at| (at.seq, at.how == Some(Settlement::Taken))));
+            let line = self.outline.line(seq).filter(|line| line.settled().is_some_and(|at| at.seq <= self.through));
+            let settled = line.and_then(PromptLine::settled).and_then(|at| Some((at.seq, at.how?)));
+            let delivery = placement::delivery(settled);
+            let unconfirmed = placement::unconfirmed(settled);
             let position = if let PromptFrom::QuestionReply { asked_at, .. } = from {
                 *asked_at
             } else {
-                at.map_or_else(|| self.last.next().place(), |at| at.place)
+                line.and_then(PromptLine::settled_place).unwrap_or_else(|| self.last.next().place())
             };
-            if item.order.position != position || item.delivery != delivery {
+            if item.order.position != position || item.delivery != delivery || item.unconfirmed != unconfirmed {
                 let item = Arc::make_mut(item);
                 item.order.position = position;
                 item.delivery = delivery;
+                item.unconfirmed = unconfirmed;
                 self.outline.rows_moved();
             }
         }
@@ -120,8 +148,7 @@ impl SessionLog {
 
     fn link_fixture(&mut self, body: &EventBody, item: &mut Item) {
         let source = item.order.id;
-        let link =
-            |role| Link { role, source, event: body, task: None, child: None, preview: None, delivery: item.delivery };
+        let link = |role| Link { role, source, event: body, task: None, child: None, preview: None, settled: None };
         let mut changed = None;
         let items = Arc::make_mut(&mut self.items).edit();
         if let Body::ApprovalResolved { approval_id, .. } = &item.body
@@ -207,7 +234,7 @@ pub(super) fn recorded(event: &SessionEvent, member: usize) -> Option<Item> {
         interaction: event.interaction,
         agent: event.answered_by,
         place: event.place,
-        delivery: Delivery::Unreported,
+        settled: None,
         preview: None,
         paired: None,
     };

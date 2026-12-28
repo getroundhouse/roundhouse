@@ -102,7 +102,7 @@ pub fn pull_request_wait(id: &str) -> Follow {
     }
 }
 
-/// The chat `s`'s follow `id` of the start of `workspace`, told through its queue, as `start_workspace` starts one.
+/// The chat `s`'s follow `id` of the start of `workspace`, as `start_workspace` starts one.
 pub fn start_follow(id: &str, workspace: &str) -> Follow {
     Follow {
         id: id.into(),
@@ -111,7 +111,7 @@ pub fn start_follow(id: &str, workspace: &str) -> Follow {
         call: Some(format!("toolu_{id}").into()),
         started_at_ms: 1,
         ended: None,
-        told_by: ToldBy::Queue,
+        told_by: ToldBy::Prompt,
         of: FollowOf::Start { workspace: workspace.into() },
     }
 }

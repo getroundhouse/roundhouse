@@ -1,4 +1,4 @@
-//! A record stays once its worktree is removed, with its branch, so a worktree can be made on the branch again.
+//! The hub makes no other worktrees yet. A record stays once its worktree is removed, with its branch.
 
 #[cfg(test)]
 mod tests;

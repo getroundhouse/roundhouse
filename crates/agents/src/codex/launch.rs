@@ -1,11 +1,15 @@
+use std::sync::Arc;
+
 use protocol::capability::conversation::{HistoryItem, Start};
 use protocol::event::EventBody;
 use protocol::model::SessionId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::running::Shared;
 use super::state::ThreadId;
+use crate::jsonrpc::{REPLY_WAIT, RpcReply};
 use crate::registry::Launch;
 use crate::{AgentError, AgentOptions, ToolServers};
 
@@ -42,17 +46,19 @@ pub(super) fn arguments(options: &AgentOptions, allow_apps: bool) -> Vec<&'stati
 }
 
 pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
-    shared
-        .rpc
-        .ask(
-            "initialize",
-            json!({
-                "clientInfo":{"name":"roundhouse","version":env!("CARGO_PKG_VERSION")},
-                "capabilities":{"experimentalApi":true,"optOutNotificationMethods":super::notifications::UNUSED}
-            }),
-        )
-        .await?;
-    shared.rpc.write(&json!({"method":"initialized"})).await
+    let by = Instant::now() + REPLY_WAIT;
+    let params = json!({
+        "clientInfo":{"name":"roundhouse","version":env!("CARGO_PKG_VERSION")},
+        "capabilities":{"experimentalApi":true,"optOutNotificationMethods":super::notifications::UNUSED}
+    });
+    shared.rpc.ask_by(by, "initialize", params).await?;
+    shared.rpc.write_by(by, &json!({"method":"initialized"})).await
+}
+
+/// Asks for something a start needs. One limit covers sending it and waiting for its answer, so a Codex that stops
+/// reading can't hold the start up. The start fails if it isn't met, which ends the process.
+pub(super) async fn ask(shared: &Shared, method: &str, params: Value) -> RpcReply {
+    shared.rpc.ask_by(Instant::now() + REPLY_WAIT, method, params).await
 }
 
 /// What a thread is started or resumed with, but for its settings, which change as it runs.
@@ -101,50 +107,55 @@ fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened
 }
 
 pub(super) async fn conversation(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     spec: &AgentSpec,
     options: &AgentOptions,
     purpose: Purpose,
 ) -> Result<(), AgentError> {
     let settings = shared.state.lock().settings.clone();
     let opened = opening(spec, options, purpose);
-    let (response, recovered) = open_thread(shared, spec, &opened, &settings, purpose, options).await?;
+    let (response, recovered) = open_thread(shared, spec, &opened, &settings, purpose).await?;
     check_provider(&opened, &response)?;
     let id =
         response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
     let history = if let Start::Handoff { history, .. } = &spec.start { history } else { &recovered };
     if !history.is_empty() {
         let params = json!({"threadId": id, "items": super::history::items(history)});
-        shared.rpc.ask("thread/inject_items", params).await?;
+        ask(shared, "thread/inject_items", params).await?;
     }
     shared.questions.opened_thread(id);
     shared.state.lock().thread = Some(ThreadId(id.into()));
     *shared.opened.lock() = Some(opened);
-    shared
-        .run
-        .event(
-            EventBody::AgentInit {
-                launch_only: true,
-                recovered: !recovered.is_empty(),
-                agent_session_id: Some(id.into()),
-                model: response["model"].as_str().map(str::to_owned),
-                cwd: Some(spec.cwd.clone()),
-                mode: Some(settings.mode),
-                agent_version: None,
-            },
-            None,
-        )
-        .await;
+    let opened = EventBody::AgentInit {
+        launch_only: true,
+        recovered: !recovered.is_empty(),
+        agent_session_id: Some(id.into()),
+        model: response["model"].as_str().map(str::to_owned),
+        cwd: Some(spec.cwd.clone()),
+        mode: Some(settings.mode),
+        agent_version: None,
+    };
+    tell(shared, |shared| async move { shared.run.event(opened, None).await }).await;
+    tell(shared, |shared| async move { super::execution::report(&shared).await }).await;
     Ok(())
 }
 
+/// Sends one thing the start has to say. With no room for it, it keeps its place in the output and is left to finish by
+/// itself, which it does once it's read or its reader goes. The start would otherwise hold back what can end the
+/// process for as long as nobody reads.
+async fn tell<T>(shared: &Arc<Shared>, telling: impl FnOnce(Arc<Shared>) -> T)
+where
+    T: Future<Output = ()> + Send + 'static,
+{
+    drop(crate::unattended::begin(telling(shared.clone())).await);
+}
+
 async fn open_thread(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     spec: &AgentSpec,
     opened: &Opened,
     settings: &Launch,
     purpose: Purpose,
-    options: &AgentOptions,
 ) -> Result<(Value, Vec<HistoryItem>), AgentError> {
     let mut recovered = Vec::new();
     let mut params = configuration(opened, settings);
@@ -154,13 +165,13 @@ async fn open_thread(
             if let Purpose::Title(instructions) = purpose {
                 title_configuration(shared, &mut params, instructions).await?;
             }
-            shared.rpc.ask("thread/start", params).await?
+            ask(shared, "thread/start", params).await?
         }
-        Start::Resume { conversation } => {
+        Start::Resume { conversation, history } => {
             params["threadId"] = json!(conversation);
             params["excludeTurns"] = json!(true);
             let resumed = match super::goals::before_resume(shared, conversation.as_str()).await {
-                Ok(()) => shared.rpc.ask("thread/resume", params).await,
+                Ok(()) => ask(shared, "thread/resume", params).await,
                 Err(error) => Err(error),
             };
             match resumed {
@@ -168,11 +179,11 @@ async fn open_thread(
                 Err(AgentError::Refused(message))
                     if message.contains("no rollout found") || message.contains("thread not found") =>
                 {
-                    let (items, notice) = options.recover("Codex").await?;
-                    shared.run.event(notice, None).await;
-                    recovered = items;
-                    super::goals::forget_missing_thread(shared).await;
-                    shared.rpc.ask("thread/start", configuration(opened, settings)).await?
+                    let notice = crate::recovery::conversation_missing("Codex", history);
+                    tell(shared, |shared| async move { shared.run.event(notice, None).await }).await;
+                    tell(shared, |shared| async move { super::goals::forget_missing_thread(&shared).await }).await;
+                    recovered.clone_from(history);
+                    ask(shared, "thread/start", configuration(opened, settings)).await?
                 }
                 Err(error) => return Err(error),
             }
@@ -236,7 +247,7 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
 /// Codex merges config overrides into the person's tables, so an empty `mcp_servers` would leave their servers on, and
 /// each is turned off by name.
 async fn title_configuration(shared: &Shared, params: &mut Value, instructions: &str) -> Result<(), AgentError> {
-    let native = shared.rpc.ask("config/read", json!({"cwd":params["cwd"],"includeLayers":false})).await?;
+    let native = ask(shared, "config/read", json!({"cwd":params["cwd"],"includeLayers":false})).await?;
     let mut servers = serde_json::Map::new();
     if let Some(configured) = native["config"]["mcp_servers"].as_object() {
         for name in configured.keys() {

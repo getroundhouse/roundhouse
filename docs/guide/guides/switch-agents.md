@@ -6,9 +6,9 @@ Ask Claude Code to plan a change and Codex to implement it in the same chat. You
 
 1. On desktop, click the model name below your draft and choose **Models**. You can do this while the current agent works.
 2. Search by agent name. Choose a model, set its effort and speed where available, then select **Use in chat**. You can also [choose by level](choose-a-model.md#use-another-model-at-the-same-level).
-3. Send your prompt. If a turn is in progress, press `Cmd-Enter` to [queue it](steer-or-queue.md#queue). You can queue work for several agents in the same chat.
+3. Send your prompt. If a turn is in progress or a [goal](set-a-goal.md) is unfinished, press `Cmd-Enter` to [queue it](steer-or-queue.md#queue). You can queue work for several agents in the same chat.
 
-The switch happens when the new agent takes its turn. Until then the current agent keeps working. If it needs an answer, answer it or stop the turn. A switch also waits for background work to finish. If the queue is held, use the arrow on a prompt to send it when the chat is ready.
+The switch happens when the new agent takes its turn. Until then the current agent keeps working. If it needs an answer, answer it or stop the turn. A switch also waits for background work to finish. If the queue is held, use the arrow on a prompt to send it once the chat is idle.
 
 If [Plan mode](../reference/chats/models-and-plan-mode.md#plan-mode) was on, it stays on. Leave it with `Shift-Tab` when you're ready for the agent to make changes.
 
