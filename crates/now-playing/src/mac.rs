@@ -17,10 +17,6 @@ impl Paused {
     }
 }
 
-/// The library's path in a build run from a checkout. A package has the library beside the binaries instead, under the
-/// same name.
-const BUILT: &str = env!("ROUNDHOUSE_NOW_PLAYING");
-
 const FUNCTION: &str = "roundhouse_pause_while_held";
 
 const LOAD: &str = "use DynaLoader; my ($library, $function) = @ARGV; \
@@ -34,7 +30,7 @@ pub fn pause() -> Option<Paused> {
     Command::new("/usr/bin/perl")
         .arg("-e")
         .arg(LOAD)
-        .arg(library()?)
+        .arg(library(&std::env::current_exe().ok()?, Path::is_file)?)
         .arg(FUNCTION)
         // Nothing in the app's environment, such as `PERL5OPT`, changes what perl does.
         .env_clear()
@@ -61,19 +57,52 @@ pub fn play_again(Paused(mut perl): Paused) {
     let _ = perl.wait();
 }
 
-fn library() -> Option<PathBuf> {
-    let built = Path::new(BUILT);
-    let beside =
-        std::env::current_exe().ok().zip(built.file_name()).map(|(program, name)| program.with_file_name(name));
-    beside.into_iter().chain([built.to_path_buf()]).find(|library| library.is_file())
+fn library(program: &Path, is_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let built = Path::new(env!("ROUNDHOUSE_NOW_PLAYING"));
+    let packaged = program.with_file_name(built.file_name()?);
+    if is_file(&packaged) {
+        return Some(packaged);
+    }
+
+    // Cargo runs binaries from the profile folder, examples from examples/ and tests from
+    // build/<crate>/<hash>/out/ with content fingerprints, or deps/ without them.
+    let dir = program.parent()?;
+    let profile = if dir.ends_with("examples") || dir.ends_with("deps") {
+        dir.parent()?
+    } else if dir.ends_with("out")
+        && let Some(build) = dir.ancestors().nth(3).filter(|p| p.ends_with("build"))
+    {
+        build.parent()?
+    } else {
+        dir
+    };
+    let local = profile.join(built);
+    is_file(&local).then_some(local)
 }
 
 #[cfg(test)]
 mod tests {
     use std::ffi::{CString, c_char, c_int, c_void};
     use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
 
     use super::{FUNCTION, library};
+
+    #[test]
+    fn each_checkout_loads_its_own_build_and_a_package_prefers_its_copy() {
+        let profile = Path::new("/another checkout/target/debug");
+        let local = profile.join(env!("ROUNDHOUSE_NOW_PLAYING"));
+        assert!(local.starts_with(profile.join("build")));
+        for exe in ["roundhouse-desktop", "examples/look", "build/desktop/abcd/out/ui", "deps/ui"] {
+            let found = library(&profile.join(exe), |path| path == local);
+            assert_eq!(found.as_deref(), Some(local.as_path()), "{exe}");
+        }
+
+        let program = profile.join("roundhouse-desktop");
+        let packaged = profile.join("libroundhouse_now_playing.dylib");
+        assert_eq!(library(&program, |_| true), Some(packaged));
+        assert_eq!(library(&program, |_| false), None);
+    }
 
     unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
@@ -84,7 +113,8 @@ mod tests {
     /// test.
     #[test]
     fn the_build_makes_the_library_with_the_function_perl_calls() {
-        let library = CString::new(library().unwrap().as_os_str().as_bytes()).unwrap();
+        let path = library(&std::env::current_exe().unwrap(), Path::is_file).unwrap();
+        let library = CString::new(path.as_os_str().as_bytes()).unwrap();
         let function = CString::new(FUNCTION).unwrap();
 
         // SAFETY: a C string naming the library the build script made from this crate, which runs nothing as it loads
