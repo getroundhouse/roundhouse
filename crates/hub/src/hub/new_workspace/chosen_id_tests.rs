@@ -3,6 +3,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::event::TurnOutcome;
+use protocol::fixtures::turn_ended;
 use protocol::model::{
     AgentKind, InstanceId, NewWorkspaceDraftToKeep, RepoUrl, Workspace, WorkspaceId, WorkspaceStatus,
 };
@@ -12,7 +14,7 @@ use protocol::worker::setup::SetupWorkspace;
 
 use super::tests::{creation, in_the_dialog, in_the_repo, kept_in_the_dialog, prompts};
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, hub_with_environment, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{Asked, hub_with_environment, hub_with_stand_in_workers, the_agent_says};
 use crate::hub::tests::described;
 
 const CHOSEN: &str = "8f14e45f-ceea-4e7a-9d2b-6c1f0a3b5d70";
@@ -75,6 +77,8 @@ async fn another_request_for_a_workspaces_id_is_refused_and_changes_nothing() {
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
         let made = hub.new_workspace_create(choosing(CHOSEN, for_claude(), "first")).await.unwrap();
         hub.setups_finished().await;
+        // Its own agent changes the chat's record until its turn ends.
+        the_agent_says(&hub, &asked, &made.session.id, [turn_ended(TurnOutcome::Success)]).await;
         if archived {
             hub.workspace_archive(made.workspace.id.clone(), true).await.unwrap();
         }
