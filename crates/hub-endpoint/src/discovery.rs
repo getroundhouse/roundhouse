@@ -8,13 +8,13 @@ use std::path::Path;
 use connection_iroh::EndpointId;
 use connection_iroh::nearby::{DiscoveryKey, PairedKeys};
 
-use crate::{EndpointError, client_list, private_file};
+use crate::{EndpointError, client_list};
 
 /// The directory belongs to one hub identity. Derive the key on a successfully authorized connection.
 pub fn save(dir: &Path, device: EndpointId, key: &DiscoveryKey) -> Result<(), EndpointError> {
     let path = dir.join(device.to_string());
     private_files::create_dir_all(dir)
-        .and_then(|()| private_file::write(&path, key.as_bytes()))
+        .and_then(|()| private_files::replace(&path, key.as_bytes()))
         .map_err(|source| EndpointError::KeyFile { path, source })
 }
 

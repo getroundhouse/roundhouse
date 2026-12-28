@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write as _;
 
-use super::{create_dir_all, file_options, restrict};
+use super::{create_dir_all, file_options, replace, restrict};
 
 #[test]
 fn a_directory_is_made_with_what_is_missing_above_it() {
@@ -45,13 +45,25 @@ fn a_file_restricted_keeps_what_is_in_it() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
 }
 
+#[test]
+fn a_file_replaced_has_only_what_is_new() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("file");
+    fs::write(&path, "older and longer").unwrap();
+
+    replace(&path, b"new").unwrap();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
 #[cfg(unix)]
 mod modes {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
-    use super::super::{create_dir_all, file_options, program_options, restrict};
+    use super::super::{create_dir_all, file_options, program_options, replace, restrict};
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -84,8 +96,16 @@ mod modes {
         let path = root.path().join("file");
 
         file_options().write(true).create_new(true).open(&path).unwrap();
-
         assert_eq!(mode(&path), 0o600);
+
+        let partial = root.path().join("file.partial");
+        fs::write(&partial, "left by a crash").unwrap();
+        for open_to_others in [&path, &partial] {
+            fs::set_permissions(open_to_others, Permissions::from_mode(0o644)).unwrap();
+        }
+        replace(&path, b"new").unwrap();
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
     }
 
     #[test]

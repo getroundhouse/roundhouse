@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use connection_iroh::dns::{DnsError, DnsResolver};
 use connection_iroh::{
-    BindSockets, Connection, DialOptions, Dialer, EndpointAddr, EndpointId, EndpointSpec, QuicTransportConfig,
-    RecvStream, RelayMode, RelayUrl, SecretKey, SendStream, TransportError,
+    BindSockets, Connection, DialOptions, Dialer, EndpointAddr, EndpointId, EndpointSpec, RecvStream, RelayMode,
+    RelayUrl, SecretKey, SendStream, TransportError,
 };
 use public_address::HubName;
 use tokio::time::timeout;
@@ -17,10 +17,6 @@ const DIALED_WITHIN: Duration = Duration::from_secs(5);
 
 /// Long enough for a packet to cross the internet, and short enough that a restart hardly waits.
 const CLOSED_WITHIN: Duration = Duration::from_secs(1);
-
-/// How much of a connection the gateway holds each way while the other side catches up. With every connection full,
-/// that has to fit in a small machine's memory.
-const WINDOW: u32 = 64 * 1024;
 
 /// Finds hubs in DNS and dials them.
 pub struct Hubs {
@@ -39,7 +35,7 @@ impl Hubs {
             sockets: BindSockets::Network { port: 0, external: None },
             relay: RelayMode::Custom(relay.clone().into()),
             alpns: Vec::new(),
-            transport: Some(one_stream()),
+            transport: Some(connection_iroh::public_address_transport(0)),
             portmapper: false,
         })
         .await?;
@@ -77,18 +73,6 @@ impl Hubs {
     pub(crate) async fn close(&self) {
         self.dialer.close_within(CLOSED_WITHIN).await;
     }
-}
-
-/// A hub answers on the one stream the gateway opens. It can send nothing else, which the gateway would hold unread.
-fn one_stream() -> QuicTransportConfig {
-    QuicTransportConfig::builder()
-        .max_concurrent_bidi_streams(0u32.into())
-        .max_concurrent_uni_streams(0u32.into())
-        .datagram_receive_buffer_size(None)
-        .stream_receive_window(WINDOW.into())
-        .receive_window(WINDOW.into())
-        .send_window(WINDOW.into())
-        .build()
 }
 
 #[cfg(test)]

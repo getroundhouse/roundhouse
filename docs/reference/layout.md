@@ -93,7 +93,8 @@ crates/
   providers/       The trait a provider implements, and the local provider
   connection-iroh/ Transport settings, hub addresses and the frames peers exchange as they connect over iroh
   connection-rpc/  Calls and subscription feeds on separate streams of an established iroh connection
-  hub-endpoint/    The endpoints a hub listens on, its key and address files, and the list of clients it admits
+  hub-endpoint/    The endpoints clients and workers dial a hub at, its key and address files, and the list of clients it admits
+  hub-public/      The hub's public address: its keys and certificate, and the endpoint the gateway carries HTTPS to
   worker-endpoint/ How a worker connects to the hub named in its ticket and presents the ticket's secret
   public-address/  What a hub, the gateway and the certificate function agree on about the hub's public address: its name, its DNS record, the ALPN and the request that turns it on
   client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it
@@ -291,3 +292,4 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | The addresses of icons the servers offered a run | The worker's memory until that run ends. The hub receives the image, supplied inline or fetched without credentials or redirects over HTTPS from the server's own origin at a public address |
 | How each worker has each tool server: its URL, and which change or sign-in what it's known by is from | The hub's memory, on the worker's link, from the sets it has applied |
 | What each client shows of GitHub, and when the hub reads GitHub next | The hub's memory |
+| The keys behind the hub's public address, its certificate, and when the hub last asked for DNS records | `public-address.json`, in the hub's data directory |

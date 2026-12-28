@@ -64,7 +64,7 @@ pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), EndpointError>
         written += &listed;
         written.push('\n');
     }
-    crate::private_file::write(path, written.as_bytes()).map_err(|e| failed(e.to_string()))
+    private_files::replace(path, written.as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
 /// Takes `key` off the list at `path`, and returns whether it was there. Whoever removes a key closes what it has open,
@@ -85,7 +85,7 @@ pub fn remove(path: &Path, key: &str) -> Result<bool, EndpointError> {
     if !written.is_empty() {
         written.push('\n');
     }
-    crate::private_file::write(path, written.as_bytes()).map_err(|e| failed(e.to_string()))?;
+    private_files::replace(path, written.as_bytes()).map_err(|e| failed(e.to_string()))?;
     Ok(true)
 }
 

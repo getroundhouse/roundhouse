@@ -6960,6 +6960,7 @@ dependencies = [
  "github",
  "hub",
  "hub-endpoint",
+ "hub-public",
  "hub-telemetry",
  "hub-transcript",
  "iroh-relay",
@@ -7028,6 +7029,33 @@ dependencies = [
  "release-guard",
  "tempfile",
  "waiting",
+]
+
+[[package]]
+name = "hub-public"
+version = "0.1.0"
+dependencies = [
+ "connection-iroh",
+ "fetching",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "iroh-relay",
+ "parking_lot 0.12.5",
+ "private-files",
+ "public-address",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.22",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "waiting",
+ "x509-parser",
 ]
 
 [[package]]

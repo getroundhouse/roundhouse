@@ -148,6 +148,7 @@ impl Hub {
             computers: super::computers::Computers::default(),
             codex_apps_on: AtomicBool::new(false),
             local_project_github: AtomicBool::new(false),
+            public_address_on: watch::Sender::new(false),
             configuring: Mutex::new(()),
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),

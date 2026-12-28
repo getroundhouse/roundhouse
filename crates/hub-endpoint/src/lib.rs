@@ -9,7 +9,6 @@ pub mod discovery;
 mod error;
 mod hub_endpoint;
 mod key_file;
-mod private_file;
 mod relays;
 
 #[cfg(test)]

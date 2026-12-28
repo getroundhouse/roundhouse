@@ -59,6 +59,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "process",
         "protocol",
         "hub",
+        "hub-public",
         "hub-telemetry",
         "github",
         "tool-sign-in",
@@ -122,6 +123,8 @@ fn check_hub_and_worker(graph: &Graph<'_>, violations: &mut Vec<String>) {
         ("daemon", &["worker", "worker-app"][..]),
         ("worker-app", &["hub", "hub-telemetry", "daemon", "cli", "duckdb", "libduckdb-sys"]),
         ("worker", &["hub", "hub-telemetry"]),
+        // It answers strangers, who mustn't learn the key of the endpoint that clients and workers dial.
+        ("hub-public", &["hub", "hub-endpoint", "worker", "client-core"]),
         ("gateway", &["hub", "worker", "client-core"]),
         ("certificate-function", &["hub", "worker", "client-core"]),
     ] {

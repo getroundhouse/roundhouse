@@ -24,6 +24,7 @@ impl Hub {
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
         self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
+        self.public_address_on.send_if_modified(|on| std::mem::replace(on, saved.public_address_on) != *on);
     }
 
     /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
@@ -260,5 +261,19 @@ mod tests {
         let off = again.store.hub_settings().unwrap();
         assert_eq!(off.codex_apps_on, Some(false));
         assert!(!again.codex_apps_on());
+    }
+    #[tokio::test]
+    async fn the_public_address_follows_its_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let mut following = hub.public_address_on.subscribe();
+        let saved = |on| crate::store::Preferences { public_address_on: on, ..hub.store.preferences().unwrap() };
+
+        for (on, changes) in [(false, false), (true, true), (true, false), (false, true)] {
+            hub.carry_out(&saved(on));
+
+            assert_eq!(following.has_changed().unwrap(), changes);
+            assert_eq!(*following.borrow_and_update(), on);
+        }
     }
 }

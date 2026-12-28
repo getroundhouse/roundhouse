@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use hub_public::PublicEntrance;
 use tokio::task::{JoinHandle, JoinSet};
 use tracing::info;
 
@@ -11,6 +12,7 @@ use crate::terminate::Terminate;
 pub(super) struct Serving {
     pub(super) accept: JoinHandle<()>,
     pub(super) tasks: JoinSet<()>,
+    pub(super) public_entrance: PublicEntrance,
     pub(super) github_logins: Option<JoinHandle<()>>,
     pub(super) awake: Option<JoinHandle<()>>,
 }
@@ -30,6 +32,7 @@ pub(super) async fn shut_down(
     tokio::join!(
         hub.stop_preflight_workers(),
         hub.browser.stop(),
+        serving.public_entrance.close(),
         stop_github_logins(hub, serving.github_logins),
         hub.stop_renewing_plans(),
         hub.stop_renewing_tool_sign_ins()

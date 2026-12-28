@@ -114,4 +114,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(include_str!("sidebar.sql")),
     Sql("ALTER TABLE hub_settings ADD COLUMN update_channel TEXT NOT NULL DEFAULT 'stable';"),
     Sql(include_str!("computer_grants.sql")),
+    Sql("ALTER TABLE hub_settings ADD COLUMN public_address_on INTEGER NOT NULL DEFAULT 0;"),
 ];

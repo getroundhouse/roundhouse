@@ -1,0 +1,40 @@
+[package]
+name = "hub-public"
+description = "A hub's public address: its name, its certificate, and the entrance the gateway carries HTTPS to."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+connection-iroh.workspace = true
+fetching.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+parking_lot.workspace = true
+private-files.workspace = true
+public-address.workspace = true
+rcgen.workspace = true
+ring.workspace = true
+# AWS needs TLS 1.2, as `src/entrance.rs` says.
+rustls = { workspace = true, features = ["tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tracing.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+connection-iroh = { workspace = true, features = ["testing"] }
+fetching = { workspace = true, features = ["testing"] }
+iroh-relay = { workspace = true, features = ["server"] }
+# Signs what the hub asks for, in place of Let's Encrypt.
+rcgen = { workspace = true, features = ["pem", "x509-parser"] }
+tempfile.workspace = true
+waiting.workspace = true
+
+[lints]
+workspace = true

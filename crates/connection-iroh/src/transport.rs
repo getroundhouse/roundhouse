@@ -42,3 +42,21 @@ pub fn no_relay_transport(idle_within: Duration) -> Result<QuicTransportConfig, 
     let keep_alive = KEEP_ALIVE_EVERY.min(idle_within / 3);
     Ok(QuicTransportConfig::builder().keep_alive_interval(keep_alive).max_idle_timeout(Some(idle)).build())
 }
+
+/// How much of a connection to a hub's public address each side holds, each way, while the other catches up. With every
+/// connection full, that has to fit in the memory of the gateway's small machine.
+const PUBLIC_WINDOW: u32 = 64 * 1024;
+
+/// How each side of a connection to a hub's public address behaves. The gateway opens one stream, so it lets the hub
+/// open none, and the hub lets it open one. Neither can have the other hold more than that stream's bytes.
+#[must_use]
+pub fn public_address_transport(peer_opens: u8) -> QuicTransportConfig {
+    QuicTransportConfig::builder()
+        .max_concurrent_bidi_streams(peer_opens.into())
+        .max_concurrent_uni_streams(0u8.into())
+        .datagram_receive_buffer_size(None)
+        .stream_receive_window(PUBLIC_WINDOW.into())
+        .receive_window(PUBLIC_WINDOW.into())
+        .send_window(PUBLIC_WINDOW.into())
+        .build()
+}

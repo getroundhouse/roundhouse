@@ -32,4 +32,6 @@ pub use iroh::{
     Watcher, dns,
 };
 pub use listener::{BindEndpoint, EndpointBinder, LiveEndpoint, OnListenerRebound, RecoveringListener};
-pub use transport::{direct_address, loopback_only, no_relay_transport, relay_url, remote_key};
+pub use transport::{
+    direct_address, loopback_only, no_relay_transport, public_address_transport, relay_url, remote_key,
+};

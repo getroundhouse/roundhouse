@@ -4,7 +4,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod answer;
-mod base64_text;
+pub mod base64_text;
 mod hub_name;
 mod name_key;
 mod record;

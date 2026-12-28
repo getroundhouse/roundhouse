@@ -28,6 +28,7 @@ members = [
     "crates/connection-rpc",
     "crates/public-address",
     "crates/hub-endpoint",
+    "crates/hub-public",
     "crates/worker-endpoint",
     "crates/worker",
     "crates/github",
@@ -142,6 +143,7 @@ default-members = [
     "crates/connection-rpc",
     "crates/public-address",
     "crates/hub-endpoint",
+    "crates/hub-public",
     "crates/worker-endpoint",
     "crates/worker",
     "crates/github",
@@ -255,6 +257,7 @@ connection-iroh = { path = "crates/connection-iroh" }
 connection-rpc = { path = "crates/connection-rpc" }
 public-address = { path = "crates/public-address" }
 hub-endpoint = { path = "crates/hub-endpoint" }
+hub-public = { path = "crates/hub-public" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
 github = { path = "crates/github" }
@@ -531,6 +534,7 @@ windows-sys = "0.61.2"
 windows = "0.62.2"
 # Only what Chrome for Testing's archives need, as the version velopack is on.
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+x509-parser = "0.18.1"
 zstd = { version = "0.14.6", default-features = false }
 
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }

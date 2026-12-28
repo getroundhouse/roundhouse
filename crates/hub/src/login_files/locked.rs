@@ -117,17 +117,7 @@ impl<S: LoginSecret> Locked<'_, S> {
     /// the hub leaves one whole.
     pub(crate) fn replace(&self, file: &LoginFile, secret: &S) -> io::Result<()> {
         match &self.files.backing {
-            Backing::Disk(dir) => {
-                let beside = dir.join(format!("{}.partial", file.as_str()));
-                match fs::remove_file(&beside) {
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                    removed => removed?,
-                }
-                let handle = private_files::file_options().write(true).create_new(true).open(&beside)?;
-                write_lasting(handle, secret)?;
-                fs::rename(&beside, dir.join(file.as_str()))?;
-                lasting::sync_dir(dir)
-            }
+            Backing::Disk(dir) => private_files::replace(&dir.join(file.as_str()), &secret.to_bytes()?),
             Backing::Memory(files) => {
                 files.lock().insert(file.clone(), secret.to_bytes()?);
                 Ok(())

@@ -78,6 +78,22 @@ impl Fetcher {
         Ok(body)
     }
 
+    /// Sends `json`, and returns the answer's status and body, whatever the status is.
+    pub fn post_json(&self, url: &str, json: &str, limit_bytes: u64) -> Result<(u16, Vec<u8>), FetchError> {
+        let request = self.agent.post(url).config().https_only(url.starts_with("https://")).build();
+        let response = request
+            .content_type("application/json")
+            .send(json)
+            .map_err(|source| FetchError::Request { url: url.to_string(), source })?;
+        let status = response.status().as_u16();
+        let mut body = Vec::new();
+        let ControlFlow::Continue(_) = read_at_most(url, response, limit_bytes, |chunk| {
+            body.extend_from_slice(chunk);
+            Ok(ControlFlow::<Infallible>::Continue(()))
+        })?;
+        Ok((status, body))
+    }
+
     /// Fetches `length` bytes from `start`, from a server that answers ranges. A server that sends the whole file, or
     /// less than was asked for, is refused.
     pub fn range(&self, url: &str, start: u64, length: u64) -> Result<Vec<u8>, FetchError> {

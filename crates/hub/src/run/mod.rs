@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 mod metrics;
+mod public_entrance;
 mod shutdown;
 #[cfg(test)]
 mod tests;

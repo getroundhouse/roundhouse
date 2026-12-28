@@ -14,5 +14,5 @@ use crate::EndpointError;
 pub fn write(path: &Path, address: &HubAddress) -> Result<(), EndpointError> {
     let failed = |why: String| TransportError::AddressFile { path: path.to_path_buf(), why };
     let json = serde_json::to_vec(address).map_err(|e| failed(e.to_string()))?;
-    Ok(crate::private_file::write(path, &json).map_err(|e| failed(e.to_string()))?)
+    Ok(private_files::replace(path, &json).map_err(|e| failed(e.to_string()))?)
 }

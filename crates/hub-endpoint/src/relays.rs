@@ -29,6 +29,11 @@ impl Relays {
         }
     }
 
+    /// How an endpoint of the hub's uses them.
+    pub fn mode(&self) -> Result<RelayMode, RelaysError> {
+        Ok(self.urls()?.map_or(RelayMode::Disabled, |urls| urls.mode()))
+    }
+
     pub(crate) fn any(&self) -> bool {
         match self {
             Self::Roundhouse | Self::Named(_) => true,

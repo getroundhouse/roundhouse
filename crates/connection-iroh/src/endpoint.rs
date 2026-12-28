@@ -24,8 +24,7 @@ pub enum BindSockets {
     Network { port: u16, external: Option<SocketAddr> },
     /// Both IPv4 and IPv6 on one shared port so DNS-SD advertises one port for both families.
     DualStack(u16),
-    /// Relay-only, with no IP transports (used by relay-only tests).
-    #[cfg(any(test, feature = "testing"))]
+    /// None, so it's reached only through a relay, and has no address to tell its peers.
     RelayOnly,
 }
 
@@ -301,7 +300,6 @@ pub(crate) fn build_spec(spec: EndpointSpec) -> Result<Builder, TransportError> 
             return Ok(bound);
         }
         BindSockets::DualStack(port) => dual_stack_sockets(builder, port),
-        #[cfg(any(test, feature = "testing"))]
         BindSockets::RelayOnly => return Ok(builder.clear_ip_transports()),
     };
     builder.map_err(bind_err)
