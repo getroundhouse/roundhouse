@@ -18,6 +18,8 @@ pub enum StoreError {
     ListExpired,
     #[error("The chosen provider is no longer available to this project.")]
     ProviderUnavailable,
+    #[error("another workspace has this ID")]
+    WorkspaceIdTaken,
     #[error("no {kind} {id}")]
     NotFound { kind: &'static str, id: String },
     #[error("the database was written by a newer version ({found} migrations, this build has {known})")]
@@ -128,7 +130,8 @@ impl StoreError {
             | Self::QuestionAnswered
             | Self::TypedEarlier
             | Self::ArchiveBlocked(_)
-            | Self::ProviderUnavailable => Error::Conflict,
+            | Self::ProviderUnavailable
+            | Self::WorkspaceIdTaken => Error::Conflict,
             Self::SearchLimit | Self::OutlineLimit | Self::ListExpired => Error::Unavailable,
             Self::TooNew { .. } | Self::TooOld { .. } | Self::Backup { .. } | Self::Database(_) | Self::Encoding(_) => {
                 Error::Internal

@@ -39,6 +39,7 @@ async fn the_image_and_its_first_workspace_receive_the_project_account() {
     .await
     .unwrap();
     let request = crate::hub::workspaces::WorkspaceToMake {
+        workspace_id: None,
         section: None,
         project_id: "r".into(),
         repository_id: None,

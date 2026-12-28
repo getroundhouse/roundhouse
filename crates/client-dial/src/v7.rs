@@ -18,13 +18,13 @@ use crate::wire::{Link, network};
 
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
-pub(super) async fn admit(status: rrpc::Read<HubStatus, HubStatus>, deadline: Instant) -> rrpc::Result<String> {
+pub(super) async fn admit(status: rrpc::Read<HubStatus, HubStatus>, deadline: Instant) -> rrpc::Result<HubStatus> {
     let open = ClientToHub::spec().open_timeout;
     loop {
         let start = Instant::now();
         match status.clone().until(deadline).snapshot().await {
             Err(Error::Timeout) if start.elapsed() >= open && Instant::now() < deadline => {}
-            answer => return answer.map(|status| status.reading.hub_version),
+            answer => return answer,
         }
     }
 }

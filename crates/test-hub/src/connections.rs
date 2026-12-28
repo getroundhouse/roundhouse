@@ -4,7 +4,7 @@ use client_core::{ApplicationChannel, Connection, Introduction, PipeClose, Trans
 use parking_lot::Mutex;
 
 use crate::pipe::{AsyncPipeReader, AsyncPipeWriter, closable_pipe};
-use crate::wire::{Asked, CLIENT_KEY, CLIENT_NAME};
+use crate::wire::{CLIENT_KEY, CLIENT_NAME, WireRules};
 use crate::{TestHub, runtime};
 
 /// The ends of every connection a client made to the hub, which it hangs up on as it goes, as a hub's process ending
@@ -95,7 +95,7 @@ impl TestHub {
                 Some(wire.seven_pause()),
                 serves(intro, &key),
             );
-            let rpc = with_drain(seven, wire.asked.clone());
+            let rpc = admitted(seven, &wire);
             connection.use_client_seven_on(rpc, runtime::handle())?;
             Ok(connection)
         }
@@ -126,7 +126,7 @@ impl TestHub {
                 serves(intro, &key),
             );
             let ends = TestEnds { key: key.clone(), seven: seven.closer(), pipe: Some((pipe, open)) };
-            let rpc = with_drain(seven, wire.asked.clone());
+            let rpc = admitted(seven, &wire);
             let transport = Transport::new(client_read, client_write, ends);
             let (connection, _ended) = Connection::with_control(rpc, transport, runtime::handle())?;
             connection.hello(intro.clone())?;
@@ -149,7 +149,7 @@ impl TestHub {
         );
         let closer = seven.closer();
         let ends = TestEnds { key, seven: closer.clone(), pipe: None };
-        let rpc = with_drain(seven, wire.asked);
+        let rpc = admitted(seven, &wire);
         let (connection, _ended) = Connection::application(rpc, None, ends, runtime::handle())?;
         Ok((connection, closer))
     }
@@ -161,13 +161,16 @@ fn serves<'a>(intro: &'a Introduction, key: &str) -> Option<(&'a str, rrpc::Rout
     Some((intro.device_name.as_deref().unwrap_or(CLIENT_NAME), serves.on(key.into())))
 }
 
-fn with_drain(seven: hub::SevenSession, asked: Asked) -> ApplicationChannel {
-    ApplicationChannel::with_drain(seven.client.clone(), move |excluded| {
+fn admitted(seven: hub::SevenSession, wire: &WireRules) -> ApplicationChannel {
+    let status = wire.status_read(seven.status.clone());
+    let asked = wire.asked.clone();
+    let rpc = ApplicationChannel::with_drain(seven.client.clone(), move |excluded| {
         // The hub's calls to the client last as long as all of it does.
         let seven = &seven;
         asked.record_drain();
         Box::pin(seven.session.drain_commands_except(excluded))
-    })
+    });
+    rpc.admitted(&status)
 }
 
 struct TestEnds {

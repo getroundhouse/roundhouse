@@ -343,7 +343,9 @@ async fn a_paired_window_keeps_its_clients_and_replaces_the_status_history_after
     let api: HubClient = hub.client();
     let switches: HubSwitchesClient = hub.client();
     let status = client_core::ListWatch::new(api.status());
+    assert_eq!(hub.new_workspace_id(), None, "there's no hub to take it yet");
     wait("the window to catch up", || hub.caught_up() && status.fresh().unwrap().is_some()).await;
+    assert!(hub.new_workspace_id().is_some(), "the hub it dialed takes one");
     let first = hub.round();
     link.connect_now();
     wait("a new dial", || hub.caught_up() && hub.round() != first).await;

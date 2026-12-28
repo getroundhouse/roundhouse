@@ -18,6 +18,8 @@ use crate::error::internal;
 use crate::store::{Made, Store, StoreError, WorkspacePlacement};
 
 pub(in crate::hub) struct WorkspaceToMake {
+    /// `None` for the hub to choose one.
+    pub workspace_id: Option<WorkspaceId>,
     pub project_id: ProjectId,
     pub section: Option<protocol::model::SectionId>,
     pub repository_id: Option<RepositoryId>,
@@ -51,6 +53,7 @@ impl Hub {
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
         let request = WorkspaceToMake {
+            workspace_id: None,
             project_id,
             repository_id,
             name,
@@ -68,10 +71,18 @@ impl Hub {
         request: WorkspaceToMake,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
-        let WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, section, provider: chosen } =
-            request;
+        let WorkspaceToMake {
+            workspace_id,
+            project_id,
+            repository_id,
+            name,
+            base_ref,
+            client_request_id,
+            section,
+            provider: chosen,
+        } = request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
-            return Ok(made);
+            return under_the_id_asked_for(made, workspace_id.as_ref());
         }
         let project = self.blocking(move |store| store.get_project(&project_id)).await?;
         if let Some(name) = &name
@@ -90,13 +101,13 @@ impl Hub {
             (provider_name, &placement),
             section,
             &mut names,
-            client_request_id,
+            (workspace_id.clone(), client_request_id),
             first_chat,
         );
         let workspace = match recorded.await? {
             Made::New(workspace) => workspace,
             // Sent again while the first request was making it.
-            Made::Earlier(made) => return Ok(made),
+            Made::Earlier(made) => return under_the_id_asked_for(made, workspace_id.as_ref()),
         };
         let made = self
             .prepare_new_workspace(&repository, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
@@ -115,10 +126,13 @@ impl Hub {
         (provider_name, placement): (&ProviderName, &WorkspacePlacement),
         section: Option<protocol::model::SectionId>,
         names: &mut Names,
-        client_request_id: Option<ClientRequestId>,
+        (workspace_id, client_request_id): (Option<WorkspaceId>, Option<ClientRequestId>),
         first_chat: Option<AgentKind>,
     ) -> Result<Made<Workspace>, ApiError> {
-        let workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
+        let mut workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
+        if let Some(id) = workspace_id {
+            workspace.id = id;
+        }
         let placement = placement.clone();
         let inserting = move |store: &Store, record: &Workspace| {
             store.insert_workspace_in(record, &placement, client_request_id.as_ref(), section.as_ref())
@@ -140,10 +154,9 @@ impl Hub {
         provider_name: &ProviderName,
         started_by: StartedBy,
     ) -> Result<Workspace, ApiError> {
-        let id = WorkspaceId::from(new_id());
         let now = self.now_ms();
         Ok(Workspace {
-            id: id.clone(),
+            id: new_id().into(),
             repository_id: Some(repository.id.clone()),
             project_id: repository.project_id.clone(),
             name: String::new(),
@@ -152,7 +165,7 @@ impl Hub {
             path: None,
             status: WorkspaceStatus::Creating,
             provider: provider_name.clone(),
-            instance_id: id.as_str().into(),
+            instance_id: new_id().into(),
             created_at_ms: now,
             // Making it is the first thing the person did in it, if they made it.
             user_active_at_ms: started_by.is_person().then_some(now),
@@ -320,4 +333,12 @@ impl Hub {
     pub(crate) async fn workspace_list(&self, include_archived: bool) -> Result<Vec<Workspace>, ApiError> {
         self.blocking(move |store| store.list_workspaces(include_archived)).await
     }
+}
+
+/// A client may be showing the workspace under the ID it chose, so a reply never names another.
+fn under_the_id_asked_for(made: Workspace, chosen: Option<&WorkspaceId>) -> Result<Workspace, ApiError> {
+    if chosen.is_some_and(|id| *id != made.id) {
+        return Err(ApiError::new(ErrorCode::Conflict, "this request already made a workspace with another ID"));
+    }
+    Ok(made)
 }

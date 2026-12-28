@@ -171,7 +171,7 @@ fn with_workspace_values<R>(
 }
 
 /// Inserts `workspace` with its instance, on `conn`, and says whether it did, which it doesn't if its name is taken in
-/// its project.
+/// its project. A client may have chosen its ID, so one another workspace has is refused.
 pub(in super::super) fn insert_workspace_on(
     conn: &Connection,
     workspace: &Workspace,
@@ -181,6 +181,9 @@ pub(in super::super) fn insert_workspace_on(
     super::super::repos::check_membership(conn, &workspace.project_id, workspace.repository_id.as_ref())?;
     if !super::super::providers::accepts(conn, workspace.provider.as_str(), workspace.project_id.as_str(), None)? {
         return Err(StoreError::ProviderUnavailable);
+    }
+    if conn.prepare_cached("SELECT 1 FROM workspaces WHERE id = ?")?.exists([workspace.id.as_str()])? {
+        return Err(StoreError::WorkspaceIdTaken);
     }
     let added = with_workspace_values(conn, workspace, Some(placement), client_request_id, |values| {
         let insert =

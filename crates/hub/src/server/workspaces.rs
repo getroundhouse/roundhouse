@@ -22,8 +22,7 @@ impl Workspaces for Service {
     }
 
     async fn create(&self, cx: Context, request: NewWorkspaceCreate) -> HandlerResult<Outcome<NewWorkspaceMade>> {
-        let change = self.hub.new_workspace_create(request.made_of, request.client_request_id, request.section);
-        self.change_workspace(cx, Box::pin(change)).await
+        self.change_workspace(cx, Box::pin(self.hub.new_workspace_create(request))).await
     }
 
     async fn archive(&self, cx: Context, request: WorkspaceArchive) -> HandlerResult<Outcome<Workspace>> {

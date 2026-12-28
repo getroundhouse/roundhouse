@@ -187,7 +187,7 @@ impl Hub for Application {
     fn status(&self, _: Context) -> impl Future<Output = rrpc::Result<Feed<Status, Status>>> {
         let mut reading = status(&self.args, &self.paths);
         reading.requests = reading.requests.saturating_sub(1);
-        ready(Ok(Feed::new(Status { through: Rev::default(), reading }, 0)))
+        ready(Ok(Feed::new(Status { through: Rev::default(), reading, takes_workspace_ids: false }, 0)))
     }
 
     fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {

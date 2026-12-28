@@ -12,7 +12,9 @@ Each ID has one allocator. Use it only within its scope.
 
 | ID | Allocator | Unique within |
 |---|---|---|
-| Repository, workspace, session, comment, child worktree, wait, proposal | Hub, UUID | All hubs |
+| Repository, session, comment, child worktree, wait, proposal | Hub, UUID | All hubs |
+| Workspace | Client, UUID, for one a person creates. Its hub refuses one that any workspace has. Hub for the rest | All hubs |
+| Instance | Hub, UUID, separate from its workspace's ID | All hubs |
 | GitHub account | Hub, UUID. One GitHub user can connect several times | All hubs |
 | Terminal | Client, UUID | All hubs |
 | Device | Client, the key it dials as | All hubs |
@@ -30,6 +32,8 @@ Each ID has one allocator. Use it only within its scope.
 | Agent account | Adapter, stable across builds for the login. Hub for a login it holds with no identity | Agent kind, whose name prefixes the ID |
 | GitHub user | GitHub, immutable number. Usernames can change | GitHub |
 | GitHub App, installation | GitHub, number. Key the app record by number and the installation account by app and target user or organization | GitHub |
+
+**Show a workspace before its hub records it only under an ID the hub said it takes.** An older hub ignores the client's choice, so wait for its record.
 
 **Keep identity stable across transitions.** The transcript builds element IDs in one place. A pending prompt keeps its `client_msg_id` when recorded. A streamed block keeps its message ID and index. For items first identified at recording, use `seq` and position within the event.
 

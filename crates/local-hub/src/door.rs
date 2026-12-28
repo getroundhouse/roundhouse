@@ -230,7 +230,11 @@ fn admission() -> rrpc::Router {
                 oldest_running_worker_protocol: None,
                 open_terminals: 0,
             };
-            rrpc::Feed::<_, HubStatus>::new(HubStatus { through: Rev::default(), reading }, 0).response()
+            rrpc::Feed::<_, HubStatus>::new(
+                HubStatus { through: Rev::default(), reading, takes_workspace_ids: false },
+                0,
+            )
+            .response()
         })
     });
     router

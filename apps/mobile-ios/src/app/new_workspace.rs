@@ -210,11 +210,16 @@ impl MobileApp {
             provider: followed.runs_on.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };
-        let request = NewWorkspaceCreate { section: None, made_of, client_request_id: client_core::new_request_id() };
+        let request = NewWorkspaceCreate {
+            section: None,
+            made_of,
+            client_request_id: client_core::new_request_id(),
+            workspace_id: hub.new_workspace_id(),
+        };
         let command = CommandHandle::new(cx);
         let (this, window) = (cx.weak_entity(), window.window_handle());
         command.start_outcome(
-            || hub.send_workspace(|api| api.create(request)),
+            || hub.create_workspace(request),
             move |made, cx| {
                 let _ = window.update(cx, |_, window, cx| {
                     let _ = this.update(cx, |app, cx| app.created(&key, made, window, cx));

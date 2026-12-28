@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use protocol::client::hub::HubStatus;
 use protocol::client::v7::{ClientToHub, HubToClient};
 use protocol::model::ClientDevice;
 use rrpc::{Link, Request};
@@ -46,6 +47,8 @@ impl SevenCloser {
 pub struct SevenSession {
     pub client: rrpc::Client,
     pub session: Channel,
+    /// What a client dialing over the network reads before it uses the connection.
+    pub status: HubStatus,
     closer: SevenCloser,
 }
 
@@ -176,7 +179,7 @@ impl Hub {
         let mut session = rrpc_runtime::Session::new(ClientToHub::spec());
         assert!(session.authenticated(&channel).is_ok(), "new in-memory channel");
         let client = ClientToHub::client(Filtered { session, executor, allow, intercept });
-        SevenSession { client, session: channel, closer: SevenCloser(close) }
+        SevenSession { client, session: channel, status: self.activity(), closer: SevenCloser(close) }
     }
 }
 
