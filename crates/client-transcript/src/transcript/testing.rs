@@ -27,7 +27,7 @@ impl Transcript {
     /// UI tests inspect the messages the list has caught up with, including every loaded block.
     pub fn loaded_test_events(&self) -> Vec<SessionEvent> {
         let document = self.session.document();
-        events(&document, self.log.items()).collect()
+        events(&document, self.log.loaded_items()).collect()
     }
 
     /// Newest last.
@@ -40,13 +40,13 @@ impl Transcript {
     /// has changed.
     pub fn event_at(&self, row: usize) -> Option<SessionEvent> {
         let document = self.session.document();
-        self.session.read(|log| events(&document, log.items_at(row)).next())
+        self.session.read(|log| events(&document, log.row(row)?.items()).next())
     }
 
     /// The session's log as it was when the transcript last caught up with it. So a test that waits for a row to be
     /// drawn waits with this.
     pub fn drawn_event_at(&self, row: usize) -> Option<SessionEvent> {
-        events(&self.session.document(), self.log.items_at(row)).next()
+        events(&self.session.document(), self.log.row(row)?.items()).next()
     }
 
     /// `None` for one the transcript doesn't follow.
@@ -57,7 +57,7 @@ impl Transcript {
 
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {
         self.session.read(|log| {
-            let item = log.item_at(row)?;
+            let item = log.row(row)?.first()?;
             matches!(item.body, Body::UserPrompt { .. }).then(|| item.delivery.into())
         })
     }

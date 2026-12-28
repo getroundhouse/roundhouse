@@ -68,7 +68,7 @@ fn opened(command: &Command, toggle: &Toggle, window: &Window, cx: &App) -> Div 
         device: command.on.id.clone(),
         computer: Some(command.on.name.clone().into()),
         changed: Rc::new(move |cx| {
-            let _ = this.update(cx, |t, cx| t.remeasure(seq, cx));
+            let _ = this.update(cx, |t, cx| t.redraw(seq, cx));
         }),
     };
     let folder = command.folder.clone().map(SharedString::from);

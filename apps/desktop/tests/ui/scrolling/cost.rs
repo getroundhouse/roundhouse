@@ -99,7 +99,7 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
     let to_measure = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().rows_to_measure());
     let (loaded, rows) = ui.cx.read_entity(&transcript, |t, _| (t.list().loaded_rows(), t.list().row_count()));
     assert_eq!(
-        ui.cx.read_entity(&transcript, |t, _| t.log().items().len()),
+        ui.cx.read_entity(&transcript, |t, _| t.log().loaded_items().len()),
         protocol::client::window::INITIAL_ITEMS as usize
     );
     assert!(loaded < rows && loaded > 100, "{loaded} of {rows} rows loaded");

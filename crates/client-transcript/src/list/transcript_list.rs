@@ -131,7 +131,11 @@ impl TranscriptList {
     }
 
     pub(crate) fn shows(&self, row: usize) -> bool {
-        self.state.borrow().shown.contains(&row)
+        self.shown().contains(&row)
+    }
+
+    pub(crate) fn shown(&self) -> Range<usize> {
+        self.state.borrow().shown.clone()
     }
 
     #[cfg(any(test, feature = "testing"))]

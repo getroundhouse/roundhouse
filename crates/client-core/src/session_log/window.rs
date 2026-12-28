@@ -89,7 +89,7 @@ impl SessionLog {
 
     /// A covered place without an item has no visible row.
     pub fn covers(&self, row: usize) -> bool {
-        self.coverage().map_or_else(|| self.item_at(row).is_some(), |range| range.contains(&row))
+        self.coverage().map_or_else(|| !self.items_at(row).is_empty(), |range| range.contains(&row))
     }
 
     pub(super) fn coverage(&self) -> Option<Range<usize>> {

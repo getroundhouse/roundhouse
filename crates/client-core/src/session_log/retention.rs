@@ -103,7 +103,7 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
     log.deliver(&doc, update(change, 5)).unwrap();
     assert_eq!(log.drawing_seq(Seq::FIRST), Seq::new(5));
     assert_eq!(log.row_of(Seq::new(5)), Some(4));
-    assert_eq!(log.waiting_prompts()[0].order.id.seq, Seq::new(2));
+    assert_eq!(log.waiting_prompts()[0].first().order.id.seq, Seq::new(2));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn taking_a_dropped_prompt_changes_both_rows_and_replaces_its_settlement_alias()
     assert_eq!(log.row_of(Seq::new(11)), None);
     assert_eq!(log.row_of(taken), Some(3));
     assert_eq!(log.item_of(taken), Some(&settlement));
-    assert_eq!(log.row_drawing(Seq::new(5)), Some(3));
+    assert_eq!(log.row_of(Seq::new(5)), Some(3));
 }
 
 proptest! {

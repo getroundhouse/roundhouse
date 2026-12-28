@@ -144,7 +144,7 @@ fn turning_on_diagnostics_makes_an_earlier_hidden_stretch_scrollable(cx: &mut Te
         cx.notify();
     });
     ui.wait_for_the_chat_to_settle();
-    assert!(ui.cx.read_entity(&transcript, |t, _| t.log().covers(700) && t.log().item_at(700).is_none()));
+    assert!(ui.cx.read_entity(&transcript, |t, _| t.log().row(700).is_some_and(|row| row.first().is_none())));
     ui.keep_to_the_end();
     ui.wait_for_the_chat_to_settle();
     assert!(ui.cx.read_entity(&transcript, |t, _| !t.log().covers(700)));

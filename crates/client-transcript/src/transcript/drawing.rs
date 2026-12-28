@@ -41,13 +41,15 @@ impl Transcript {
             selection: self.selection.clone(),
             moving: self.moving.clone(),
             goal: self.goal.clone(),
+            speaking: log.tail().speaking.clone(),
             hub: self.hub.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
         let list = self.list.clone();
         move |ix, window, cx| {
             let (row, parsing) = shared.texts.measuring(|| {
-                crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
+                let place = log.drawn(ix)?;
+                Some(crate::rows::render_row(&model, &place, &shared, crate::rows::Item { ix, tail }, window, cx))
             });
             // Scrolling back to a long reply starts a fresh parse. Keep its measured
             // space until then so one turn of the wheel cannot skip the entire reply.

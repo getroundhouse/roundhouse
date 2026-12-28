@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use client_core::session_log::SessionLog;
 use gpui_kit::assets::IconName;
 use protocol::client::reader::{Body, Item};
 use protocol::event::ContentBlock;
@@ -38,10 +37,6 @@ impl Heard {
             Ending::NotReadOut => Some(Heard::NotReadOut),
             Ending::ToTheEnd | Ending::Unknown => None,
         }
-    }
-
-    pub(in crate::rows) fn in_chat(log: &SessionLog, m: &Model, message: &MessageId) -> Option<Self> {
-        Self::of(message, log.tail().speaking.as_ref(), m.heard.get(message).map(Arc::as_ref))
     }
 
     /// None of a block before the place it got to, all of one after it, and from the place on in the block it's in. The
@@ -80,14 +75,15 @@ impl Heard {
     }
 }
 
-pub(super) fn read(log: &SessionLog, m: &Model, item: &Item) -> Option<Heard> {
+pub(super) fn read(speaking: Option<&SpokenThrough>, m: &Model, item: &Item) -> Option<Heard> {
     if m.alone.is_some() {
         return None;
     }
     let (Body::TurnEnded { reply: message, .. } | Body::Assistant { message_id: message, .. }) = &item.body else {
         return None;
     };
-    Heard::in_chat(log, m, message.as_ref()?)
+    let message = message.as_ref()?;
+    Heard::of(message, speaking, m.heard.get(message).map(Arc::as_ref))
 }
 
 pub(super) fn unheard_in(heard: Heard, body: &Body, position: usize, block: &ContentBlock) -> Option<usize> {

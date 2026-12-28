@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use client_core::Approval;
 use client_core::follows::{NewsWords, Subject, words};
-use client_core::session_log::{PromptState, SessionLog};
+use client_core::session_log::{PromptState, Recorded};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::Question;
 use protocol::client::reader::{Background, Body, Field, Item};
-use protocol::model::{Proposal, ProposalId, RevisionNumber, Seq};
+use protocol::model::{Proposal, ProposalId, RevisionNumber, Seq, SpokenThrough};
 use protocol::prompt::PromptFrom;
 use reply::{Answer, Reply};
 use settled::Settled;
@@ -23,7 +23,6 @@ use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::answered::{ChatAnswers, Outcome};
 use crate::rows::computer::Review;
-use crate::rows::recorded::Recorded;
 use crate::rows::{RetryControls, retry_controls};
 use crate::transcript::{IdleCache, Model, ProposalCall};
 
@@ -126,10 +125,10 @@ pub(in super::super) struct BlockAround<'a> {
 }
 
 impl<'a> Around<'a> {
-    pub(in super::super) fn read(log: &SessionLog, m: &Model, message: Recorded<'a>) -> Self {
-        let item = message.first;
+    pub(in super::super) fn read(speaking: Option<&SpokenThrough>, m: &Model, message: Recorded<'a>) -> Self {
+        let item = message.first();
         let (seq, body) = (item.order.id.seq, &item.body);
-        let heard = heard::read(log, m, item);
+        let heard = heard::read(speaking, m, item);
         let blocks = message
             .blocks()
             .map(|(item, block)| {
@@ -295,9 +294,9 @@ pub(in super::super) fn denied(body: &Body) -> bool {
 
 #[cfg(test)]
 impl<'a> Around<'a> {
-    pub(in crate::rows) fn at(log: &'a SessionLog, m: &Model, seq: Seq) -> Self {
-        let row = log.row_of(seq).unwrap();
-        let message = Recorded::in_row(log, row).find(|message| message.first.order.id.seq == seq).unwrap();
-        Self::read(log, m, message)
+    pub(in crate::rows) fn at(log: &'a client_core::session_log::SessionLog, m: &Model, seq: Seq) -> Self {
+        let row = log.row(log.row_of(seq).unwrap()).unwrap();
+        let message = row.events().find(|message| message.first().order.id.seq == seq).unwrap();
+        Self::read(log.tail().speaking.as_ref(), m, message)
     }
 }

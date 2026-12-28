@@ -100,7 +100,7 @@ impl Transcript {
             m.retrying_fresh = Some(card);
             m.at_work.reply_seq
         };
-        self.follow_retry();
+        self.follow_retry(cx);
         self.list.go_to_latest();
         cx.notify();
 
@@ -117,7 +117,7 @@ impl Transcript {
                     m.fresh_unavailable = true;
                 }
                 drop(m);
-                t.follow_retry();
+                t.follow_retry(cx);
                 cx.notify();
                 cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt(
                     "confirm the retry with rebuilt context",

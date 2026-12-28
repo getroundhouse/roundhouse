@@ -42,6 +42,12 @@ pub(crate) enum Of {
     Document(usize),
 }
 
+impl From<Seq> for Of {
+    fn from(seq: Seq) -> Self {
+        Self::Event(seq)
+    }
+}
+
 impl Of {
     /// What's drawn anywhere else is recorded, but for a working subagent's words in its call's row, which the hub cuts
     /// short, so it's parsed whole each time it says more.

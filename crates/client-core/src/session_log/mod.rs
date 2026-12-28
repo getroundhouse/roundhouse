@@ -9,6 +9,7 @@ mod position;
 mod prompts;
 #[cfg(test)]
 mod retention;
+mod row;
 #[cfg(test)]
 mod switching;
 #[cfg(test)]
@@ -21,3 +22,4 @@ pub use fixtures::MAX_LOADED_EVENTS;
 pub use log::{Changes, ChatRetry, SessionLog};
 pub use position::Position;
 pub use prompts::PromptState;
+pub use row::{Drawn, End, Recorded, Row};

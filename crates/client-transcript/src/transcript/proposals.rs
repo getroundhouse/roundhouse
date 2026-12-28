@@ -33,17 +33,14 @@ impl Transcript {
             item.block().is_some_and(|block| makes(block, &by_call, &changed))
         };
         // Found among what's loaded, since a proposal is made rarely, and a row is measured only once it's loaded.
-        let rows: Vec<_> = self.log.items().iter().filter(|item| draws(item)).map(|item| item.order.id.seq).collect();
+        let rows = self.log.rows_with(draws);
         {
             let mut m = self.model.borrow_mut();
             m.proposals = by_call;
             m.proposals_by_id = by_id;
         }
         self.find_changed();
-        for seq in rows {
-            self.remeasure(seq, cx);
-        }
-        cx.notify();
+        self.redraw_rows(rows, cx);
     }
 }
 

@@ -128,11 +128,7 @@ pub(super) fn tick(at_work: &AtWork, cx: &mut Context<Transcript>) -> Option<Tas
             let Ok(now_ms) = this.update(cx, |_, cx| look::now_ms(cx)) else { return };
             let Some(wait_ms) = look::next_minute_in_ms(expires_at_ms - now_ms) else { return };
             cx.background_executor().timer(Duration::from_millis(wait_ms.unsigned_abs())).await;
-            let redrawn = this.update(cx, |transcript, cx| {
-                transcript.redraw_reply(reply);
-                cx.notify();
-            });
-            if redrawn.is_err() {
+            if this.update(cx, |transcript, cx| transcript.redraw(reply, cx)).is_err() {
                 return;
             }
         }

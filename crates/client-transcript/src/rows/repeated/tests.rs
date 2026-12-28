@@ -1,4 +1,3 @@
-use client_core::session_log::SessionLog;
 use protocol::client::reader::{ItemId, Order};
 use protocol::client::window::CallGroup;
 use protocol::fixtures::events::text;
@@ -20,9 +19,9 @@ fn group(first: u64, head: u64, last: u64, calls: u32) -> CallGroup {
 fn a_call_is_in_the_group_the_hub_says_though_the_first_is_not_loaded() {
     let events = [(5, calls(&["d", "e"])), (6, calls(&["f"])), (7, text("note", "Done.")), (8, calls(&["g"]))];
     let log = log(events.map(|(seq, body)| event(Seq::new(seq), body))).with_groups(vec![group(2, 5, 6, 300)]);
-    let groups = CallGroups::of(&log);
+    let groups = CallGroups::of(log.groups());
 
-    let members: Vec<_> = log.items().iter().map(|item| groups.member(item)).collect();
+    let members: Vec<_> = log.loaded_items().iter().map(|item| groups.member(item)).collect();
     let [Some(head), Some(second), Some(last), None, None] = members.as_slice() else { panic!("three are in it") };
     assert!(head.is_head() && !second.is_head() && !last.is_head());
     assert!(!head.is_last() && !second.is_last() && last.is_last());
@@ -34,9 +33,9 @@ fn a_call_is_in_the_group_the_hub_says_though_the_first_is_not_loaded() {
 #[test]
 fn a_group_that_changes_is_measured_again_where_it_looks_different() {
     let redrawn = |before: Vec<CallGroup>, after: Vec<CallGroup>| {
-        let mut groups = CallGroups::of(&SessionLog::default().with_groups(before));
+        let mut groups = CallGroups::of(&before.into());
         let mut redrawn = Vec::new();
-        groups.update(&SessionLog::default().with_groups(after), |rows| redrawn.push((rows.start, rows.end)));
+        groups.update(&after.into(), |rows| redrawn.push((rows.start, rows.end)));
         redrawn
     };
     let whole = group(1, 1, 7, 7);

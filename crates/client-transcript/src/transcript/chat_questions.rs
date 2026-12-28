@@ -178,8 +178,7 @@ impl Transcript {
         }
         let changed = self.model.borrow_mut().questions.sync(records, session, &self.hub.drafts(), cx);
         for seq in changed {
-            self.remeasure(seq, cx);
-            cx.notify();
+            self.redraw(seq, cx);
         }
     }
 
@@ -199,7 +198,7 @@ impl Transcript {
                 card
             });
             let seq = q.seq;
-            cx.observe(&card, move |t, _, cx| t.remeasure(seq, cx)).detach();
+            cx.observe(&card, move |t, _, cx| t.redraw(seq, cx)).detach();
             cx.subscribe(&card, move |t, card, event, cx| t.edit_question(seq, &card, event, cx)).detach();
             group.card = Some(card);
         }

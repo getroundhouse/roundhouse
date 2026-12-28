@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use protocol::client::reader::Delivery;
+use protocol::client::reader::{Body, Delivery, Document};
 use protocol::event::{EventBody, NoticeLevel, SessionEvent};
 use protocol::fixtures::event;
 use protocol::model::{Place, QueuedPrompt, Seq};
@@ -64,7 +64,7 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
     ));
     assert_eq!(log.row_count(), 6);
     assert!(log.pending().is_empty());
-    assert_eq!(log.waiting_prompts()[0].order.id.seq, Seq::new(6));
+    assert_eq!(log.waiting_prompts()[0].first().order.id.seq, Seq::new(6));
 }
 
 #[test]
@@ -241,4 +241,17 @@ fn a_copy_shares_what_it_holds_until_one_of_them_changes_it() {
     log.apply_event(event(Seq::new(4), prompt()));
     assert_eq!((log.row_count(), copy.row_count()), (4, 3), "the copy stays as it was");
     assert_eq!((log.prompt_lines().len(), copy.prompt_lines().len()), (2, 1));
+}
+
+#[test]
+fn a_row_that_isn_t_loaded_is_told_from_one_that_draws_nothing() {
+    let document = Document { chat: "chat".into(), child: None };
+    let items = [2, 4].map(|seq| protocol::fixtures::item(Seq::new(seq), Body::Unknown));
+    let mut log = SessionLog::from_items(&document, items.into());
+    log.earlier = true;
+    let items_in = |row| log.row(row).map(|row| row.items().len());
+
+    assert_eq!([0, 1, 2, 3].map(items_in), [None, Some(1), Some(0), Some(1)]);
+    assert!(log.drawn(0).is_none());
+    assert!(matches!(log.drawn(log.row_count()), Some(Drawn::End(_))), "the end is there whatever is loaded");
 }

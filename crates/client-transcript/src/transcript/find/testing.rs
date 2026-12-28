@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use client_core::session_log::Row;
 use gpui_kit::{Context, Window};
 use protocol::client::reader::{Delivery, Order};
 use protocol::find::Needle;
@@ -15,7 +16,7 @@ impl Transcript {
     pub fn found_row(&self) -> Option<usize> {
         match self.finding.as_ref()? {
             Finding::Chat { query, .. } => query.as_ref()?.at.map(super::count::At::row),
-            Finding::Message { seq, pending: None, .. } => self.log.row_drawing(*seq),
+            Finding::Message { seq, pending: None, .. } => self.log.row_of(*seq),
             Finding::Message { pending: Some(_), .. } => None,
         }
     }
@@ -30,7 +31,7 @@ impl Transcript {
         let Ok(needle) = Needle::new(query) else { return BTreeMap::new() };
         let model = self.model.borrow();
         self.log
-            .items()
+            .loaded_items()
             .iter()
             .filter(|item| item.delivery != Delivery::Waiting)
             .filter_map(|item| {
@@ -48,11 +49,16 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> (BTreeMap<String, usize>, BTreeMap<String, usize>) {
         let Ok(needle) = Needle::new(query) else { return Default::default() };
-        let rows: Vec<usize> = (0..self.log.row_count()).filter(|ix| self.log.item_at(*ix).is_some()).collect();
+        let rows: Vec<usize> =
+            (0..self.log.row_count()).filter(|ix| self.log.row(*ix).and_then(Row::first).is_some()).collect();
         let mut counted = BTreeMap::new();
         {
             let mut m = self.model.borrow_mut();
-            let found: Vec<Found> = rows.iter().flat_map(|row| found_in_row(&self.log, &m, &needle, *row)).collect();
+            let found: Vec<Found> = rows
+                .iter()
+                .filter_map(|row| self.log.row(*row))
+                .flat_map(|row| found_in_row(row, &m, &needle))
+                .collect();
             for found in found {
                 for (key, fold) in &found.opens {
                     m.folds.choose(key.clone(), *fold, true);

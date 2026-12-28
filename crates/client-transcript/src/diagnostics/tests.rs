@@ -13,8 +13,8 @@ fn a_failure_with_no_recorded_agent_never_names_the_current_agent() {
     let event = fixtures::event(Seq::FIRST, fixtures::request_failed("private", None));
     let log = crate::fixtures::log([event]);
     let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
-    let entry = Entry::from_items(&document, log.items()).unwrap();
-    assert_eq!(source(&entry, model.recorded_agent(log.item_at(0).unwrap())), "Agent");
+    let entry = Entry::from_items(&document, log.loaded_items()).unwrap();
+    assert_eq!(source(&entry, model.recorded_agent(&log.loaded_items()[0])), "Agent");
 }
 
 fn failure() -> Entry {

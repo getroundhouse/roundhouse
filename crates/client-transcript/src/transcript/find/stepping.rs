@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use client_core::session_log::Position;
+use client_core::session_log::{Position, Row};
 use gpui_kit::{Bounds, Context, Pixels, Window, point, size};
 use protocol::client::reader::{Field, Item, ItemId, Part};
 use protocol::find::transcript::TranscriptQuery;
@@ -142,18 +142,19 @@ impl Transcript {
             }
             return;
         }
-        let Some(target) = self.log.row_drawing(seq) else { return };
+        let Some(target) = self.log.row_of(seq) else { return };
         // Keep the jump until the reader scrolls. A waiting prompt can move to a different row.
         if pending.is_none() && *row == target {
             return;
         }
         *row = target;
         self.list.hold_at(target);
-        if target != self.log.row_count() && self.log.item_at(target).is_none() {
+        if target != self.log.row_count() && self.log.row(target).and_then(Row::first).is_none() {
             return;
         }
         if let Some(needle) = pending.take() {
-            let items = self.log.items().iter().filter(|item| item.order.id.seq == seq);
+            let row = self.log.row_of(seq).and_then(|row| self.log.row(row));
+            let items = row.into_iter().flat_map(Row::items).filter(|item| item.order.id.seq == seq);
             for item in items {
                 if let Some(partial) = item.partials.iter().find(|p| p.field == Field::Body) {
                     let part = Part {
@@ -192,13 +193,7 @@ impl Transcript {
         };
         // Batches arrive newest first. Earlier blocks in this same row change the match's
         // vertical position, so reveal it once the start of the row has stopped moving.
-        if !self.log.complete()
-            && self
-                .log
-                .items()
-                .first()
-                .is_some_and(|first| first.order.position == at.order.position && first.order.id.member > 0)
-        {
+        if !self.log.complete() && self.log.starts_partway() == Some(at.row()) {
             return false;
         }
         let valid = item.order == at.order
@@ -248,7 +243,7 @@ impl Transcript {
             m.find = Rc::new(find);
         }
         // What it opened makes its row taller.
-        self.list.out_of_date(row..row + 1);
+        self.redraw_rows([row], cx);
     }
 
     fn reveal_match(&self, row: usize, seq: Seq, cx: &mut Context<Self>) {

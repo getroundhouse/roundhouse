@@ -53,7 +53,7 @@ impl Items {
 }
 
 impl SessionLog {
-    pub fn items(&self) -> &[Arc<Item>] {
+    pub(crate) fn items(&self) -> &[Arc<Item>] {
         &self.items.ordered
     }
 
@@ -85,11 +85,12 @@ impl SessionLog {
         self.item_of(seq).and_then(settled_by).unwrap_or(seq)
     }
 
-    pub fn item_at(&self, row: usize) -> Option<&Item> {
+    #[cfg(test)]
+    pub(crate) fn item_at(&self, row: usize) -> Option<&Item> {
         self.items_at(row).first().map(Arc::as_ref)
     }
 
-    pub fn items_at(&self, row: usize) -> &[Arc<Item>] {
+    pub(super) fn items_at(&self, row: usize) -> &[Arc<Item>] {
         let position = Position::of_row(row).place();
         let items = self.items();
         let start = items.partition_point(|item| item.order.position < position);
@@ -97,6 +98,7 @@ impl SessionLog {
         &items[start..end]
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn loaded_events(&self) -> usize {
         self.items().chunk_by(|a, b| a.order.id.seq == b.order.id.seq).count()
     }
@@ -120,7 +122,7 @@ impl SessionLog {
 }
 
 /// `None` for one still in its own place, as the hub leaves a prompt from before it recorded which were taken.
-fn settled_by(item: &Item) -> Option<Seq> {
+pub(super) fn settled_by(item: &Item) -> Option<Seq> {
     if item.order.position != item.place
         && let Body::UserPrompt { .. } = item.body
         && let Delivery::Taken(at) | Delivery::Dropped(at) = item.delivery

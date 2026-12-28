@@ -116,7 +116,8 @@ fn a_command_loads_the_whole_output_across_a_split_character(cx: &mut TestAppCon
     ui.click_labelled(COMMAND_LINE, 0);
     ui.wait("the complete command output", |ui| {
         ui.cx.read_entity(&transcript, |t, _| {
-            t.window_ready() && t.log().items().iter().any(|item| item.text(Field::Output) == Some(output.as_str()))
+            t.window_ready()
+                && t.log().loaded_items().iter().any(|item| item.text(Field::Output) == Some(output.as_str()))
         })
     });
     assert_eq!(hub.asked().count("Transcripts.read_part"), 2);

@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ::transcript::calls::repeated::tool;
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::Position;
 use protocol::capability::calls::CallKind;
 use protocol::client::reader::{Item, Order};
 use protocol::client::window::CallGroup;
@@ -41,8 +41,8 @@ impl Member {
 }
 
 impl CallGroups {
-    pub(crate) fn of(log: &SessionLog) -> Self {
-        Self(Arc::clone(log.groups()))
+    pub(crate) fn of(groups: &Arc<[CallGroup]>) -> Self {
+        Self(Arc::clone(groups))
     }
 
     pub(in crate::rows) fn member(&self, item: &Item) -> Option<Member> {
@@ -53,11 +53,11 @@ impl CallGroups {
     }
 
     /// A group is measured again where it starts and ends, or all through if it's new or gone.
-    pub(crate) fn update(&mut self, log: &SessionLog, mut redraw: impl FnMut(Range<usize>)) {
-        if Arc::ptr_eq(&self.0, log.groups()) {
+    pub(crate) fn update(&mut self, now: &Arc<[CallGroup]>, mut redraw: impl FnMut(Range<usize>)) {
+        if Arc::ptr_eq(&self.0, now) {
             return;
         }
-        let before = std::mem::replace(self, Self::of(log));
+        let before = std::mem::replace(self, Self::of(now));
         let same = |groups: &Self, group: &CallGroup| groups.0.iter().find(|other| other.first == group.first).copied();
         for group in before.0.iter().filter(|group| same(self, group).is_none()) {
             redraw(rows(group.head, group.last));

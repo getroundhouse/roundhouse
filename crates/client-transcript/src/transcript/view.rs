@@ -114,21 +114,18 @@ impl Transcript {
         let log = open.version();
         let this = cx.weak_entity();
         let texts = Texts::new(move |of, cx| {
-            let _ = this.update(cx, |transcript, cx| transcript.redrawn(of, cx));
+            let _ = this.update(cx, |transcript, cx| transcript.redraw(of, cx));
         });
         let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
         references.links.follow_records(records.clone());
         let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
         list.set_rows(&log);
-        let linked = LinkedImages::new(
-            hub.clone(),
-            ReadFrom::Chat(session.id.clone()),
-            Self::remeasure_waiting(cx.weak_entity()),
-        );
+        let linked =
+            LinkedImages::new(hub.clone(), ReadFrom::Chat(session.id.clone()), Self::redraw_each(cx.weak_entity()));
         let ticking = tick(&at_work, cx);
         let model = Rc::new(RefCell::new(Model {
-            call_groups: crate::rows::repeated::CallGroups::of(&log),
+            call_groups: crate::rows::repeated::CallGroups::of(log.groups()),
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
             records: records.snapshot(),
@@ -248,17 +245,17 @@ impl Transcript {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
-        self.model.borrow_mut().call_groups.update(&log, |rows| self.list.out_of_date(rows));
-        self.list.relocate(|row| log.item_row(self.log.item_at(row)?.order.id));
+        self.model.borrow_mut().call_groups.update(log.groups(), |rows| self.list.out_of_date(rows));
+        self.list.relocate(|row| log.item_row(self.log.row(row)?.first()?.order.id));
         self.find_news(&log);
         self.log = log;
         self.passages.retain(&self.log);
         let errors = self.session.take_errors();
         self.list.set_rows(&self.log);
         self.list.follow_prompt(|seq| self.log.outline_row(seq));
-        self.follow_retry();
+        self.follow_retry(cx);
         self.texts.let_go(&self.log, self.selection.held().as_ref());
-        self.model.borrow_mut().outputs.let_go(&self.log);
+        self.model.borrow_mut().outputs.let_go(|seq| self.log.item_of(seq).is_some());
         if let Some(changed) = changes.rows {
             self.list.out_of_date(changed);
         }
@@ -291,35 +288,28 @@ impl Transcript {
         self.model.borrow_mut().choose_fold(key, fold, open, &self.list);
         if let Some(row) = self.log.row_of(seq) {
             self.list.keep_still(row, open);
-            self.list.out_of_date(row..row + 1);
         }
-        self.remeasure(seq, cx);
+        self.redraw(seq, cx);
     }
 
     /// The row stays where it is in the window, as far as the chat's end lets it.
     pub(crate) fn set_open_at_end(&mut self, key: ItemKey, fold: Fold, open: bool, cx: &mut Context<Self>) {
         self.model.borrow_mut().folds.choose(key, fold, open);
         self.list.keep_still(self.list.row_count().saturating_sub(1), open);
-        self.redraw_end();
-        cx.notify();
+        self.redraw(Of::Tail, cx);
     }
 
-    pub(crate) fn remeasure(&mut self, seq: Seq, cx: &mut Context<Self>) {
-        // Not loaded, so not measured either.
-        if let Some(row) = self.log.row_drawing(seq) {
+    /// For when something besides the log changes what a row draws. The row is measured again, since it can be a
+    /// different height.
+    pub(crate) fn redraw(&self, of: impl Into<Of>, cx: &mut Context<Self>) {
+        // One that isn't loaded isn't drawn either.
+        self.redraw_rows(row_of(&self.log, self.list.row_count(), of.into()), cx);
+    }
+
+    pub(super) fn redraw_rows(&self, rows: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) {
+        for row in rows {
             self.list.out_of_date(row..row + 1);
         }
-        cx.notify();
-    }
-
-    pub(crate) fn redrawn(&mut self, of: Of, cx: &mut Context<Self>) {
-        if let Some(row) = row_of(&self.log, self.list.row_count(), of) {
-            self.remeasure_row(row, cx);
-        }
-    }
-
-    pub(crate) fn remeasure_row(&mut self, row: usize, cx: &mut Context<Self>) {
-        self.list.out_of_date(row..row + 1);
         cx.notify();
     }
 

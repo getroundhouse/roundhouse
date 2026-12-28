@@ -9,7 +9,7 @@ pub(crate) fn of_transcript(workspace: WorkspaceId, transcript: WeakEntity<Trans
     let (go_to, in_sight) = (transcript.clone(), transcript.clone());
     References::new(
         workspace,
-        Transcript::remeasure_waiting(transcript),
+        Transcript::redraw_each(transcript),
         move |target, cx| {
             let _ = go_to.update(cx, |_, cx| cx.emit(TranscriptEvent::GoTo(target)));
         },

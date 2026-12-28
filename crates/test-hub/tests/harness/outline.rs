@@ -160,7 +160,7 @@ fn writing_and_saved_items_arrive_while_the_outline_and_records_are_on_hold() {
         open.read(|log| {
             log.tail().messages.iter().any(|m| m.message_id.as_str() == "live")
                 && log.complete()
-                && log.items().len() == protocol::client::window::INITIAL_ITEMS as usize
+                && log.loaded_items().len() == protocol::client::window::INITIAL_ITEMS as usize
         })
     });
     assert!(!open.read(SessionLog::outline_ready));
