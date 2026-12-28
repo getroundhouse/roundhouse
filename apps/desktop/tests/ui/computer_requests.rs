@@ -180,8 +180,8 @@ fn another_client_can_revoke_access_even_if_the_first_reply_was_lost(
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(&receiver.active_chat());
     ui.wait_for_the_turn();
-    let step = line_of(&mut ui, "Run on ").unwrap();
-    ui.click(step);
+    let ran = line_of(&mut ui, "Ran on ").expect("the hub saw it end");
+    ui.click(ran);
     ui.wait("the permission saved before the reply was lost", |ui| !ui.labelled("Revoke").is_empty());
     ui.click_labelled("Revoke", 0);
     ui.wait("access to be revoked", |ui| ui.labelled("Revoke").is_empty());

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use hub_transcript::reader::{Input, Link, apply, full_item, member_count};
 use hub_transcript::{Role, placement};
 use protocol::client::reader::{Body, Delivery, Item, ItemId, Order, Request};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{About, ContentBlock, EventBody, SessionEvent};
 use protocol::model::{PromptFrom, Seq, SettledAt, Settlement, ToolUseId};
 
 use super::{Position, SessionLog};
@@ -127,6 +127,10 @@ impl SessionLog {
             changed = Some(call.order.position);
             apply(call, &[link(Role::Dropped)]);
         }
+        if let Some(command) = command_of(items, body) {
+            changed = Some(command.order.position);
+            apply(command, &[link(Role::Command)]);
+        }
         if let Some(position) = changed {
             let row = Self::row_at(position);
             self.touched(row..row + 1);
@@ -149,6 +153,17 @@ impl SessionLog {
             self.touched(row..row + 1);
         }
     }
+}
+
+/// The command on another computer that an event says something about.
+fn command_of<'a>(items: &'a mut [Arc<Item>], body: &EventBody) -> Option<&'a mut Item> {
+    let (EventBody::ApprovalRequested { about: About::Command(id), .. }
+    | EventBody::CommandStarted { id, .. }
+    | EventBody::CommandEnded { id, .. }) = body
+    else {
+        return None;
+    };
+    items.iter_mut().find(|i| matches!(&i.body, Body::Command(command) if command.id == *id)).map(Arc::make_mut)
 }
 
 pub(super) fn recorded(event: &SessionEvent, member: usize) -> Option<Item> {

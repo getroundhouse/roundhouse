@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Refusal;
-use crate::model::ClientDevice;
+use crate::model::{ClientDevice, CommandId};
 
 /// Each tool an agent runs commands on connected computers with, by the name it calls it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ impl CommandToolName {
 /// What each of those tools answers with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CommandTold {
-    pub command_id: String,
+    pub command_id: CommandId,
     pub computer: ClientDevice,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

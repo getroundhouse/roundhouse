@@ -1,14 +1,15 @@
 use protocol::capability::calls::output::Ended;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::turns::OwnTurn;
-use protocol::event::{AgentTask, ContentBlock, EventBody, TaskChange};
-use protocol::model::{ApprovalId, PromptFrom, Seq, SubagentId, TaskId, ToolUseId};
+use protocol::event::{About, AgentTask, ContentBlock, EventBody, TaskChange};
+use protocol::model::{ApprovalId, CommandId, PromptFrom, Seq, SubagentId, TaskId, ToolUseId};
 
 pub enum Evidence<'a> {
     Call(&'a ToolUseId, &'a Call),
     Result { id: &'a ToolUseId, task: Option<&'a TaskId>, denied: bool },
     Dropped(&'a ToolUseId),
     Resolution(&'a ApprovalId),
+    Command(&'a CommandId),
     Goal(Seq),
     Repeat(Seq),
     Answer(Seq, &'a ApprovalId),
@@ -65,6 +66,9 @@ pub fn visit<'a, E>(body: &'a EventBody, mut emit: impl FnMut(usize, Evidence<'a
             emit(0, Evidence::Answer(*asked, question_id))?;
         }
         EventBody::ToolCallDropped { tool_use_id } => emit(0, Evidence::Dropped(tool_use_id))?,
+        EventBody::ApprovalRequested { about: About::Command(id), .. }
+        | EventBody::CommandStarted { id, .. }
+        | EventBody::CommandEnded { id, .. } => emit(0, Evidence::Command(id))?,
         EventBody::ApprovalResolved { approval_id, .. } => emit(0, Evidence::Resolution(approval_id))?,
         EventBody::AgentTasks { tasks, .. } => {
             for (member, task) in tasks.iter().enumerate() {

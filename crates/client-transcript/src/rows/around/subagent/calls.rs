@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use ::transcript::calls::shown_by_another_item;
 use lately::Lately;
 use protocol::client::reader::{Invocation, Item};
 use protocol::event::ContentBlock;
@@ -46,6 +47,9 @@ impl<'a> Subagent<'a> {
         let lately = working.filter(|_| open).map_or_default(|record| lately::lately(record));
         let lately = lately
             .into_iter()
+            .filter(
+                |lately| !matches!(&lately.block, ContentBlock::Call { call, .. } if shown_by_another_item(call, None)),
+            )
             .map(|Lately { block, key, result }| {
                 // What came back is in the subagent's events, which the chat doesn't hold, so it comes from the record.
                 let mut around = BlockAround::read(m, seq, &block, key, None);

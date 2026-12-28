@@ -30,25 +30,17 @@ pub(crate) fn is_request(body: &Body) -> bool {
     read(body).is_some()
 }
 
-pub(crate) fn asked(body: &Body) -> Option<&Asked> {
-    read(body).map(|(_, request, _)| &request.asked)
-}
-
-/// The name of the client whose ID is `id`, if this request is for it.
-pub(crate) fn computer_named<'a>(body: &'a Body, id: &str) -> Option<&'a str> {
-    asked(body)?.client().filter(|device| device.id.as_str() == id).map(|device| device.name.as_str())
-}
-
-/// What a request asks, in a line for when its card isn't in view.
-pub(crate) fn in_a_line(body: &Body) -> Option<String> {
-    let (_, request, _) = read(body)?;
-    Some(match &request.asked {
+/// The request, and what it asks in a line for when its card isn't in view.
+pub(crate) fn in_a_line(body: &Body) -> Option<(&ApprovalId, String)> {
+    let (id, request, _) = read(body)?;
+    let line = match &request.asked {
         Asked::Run { on, command, .. } => format!("Run {} on {}", nothing_hidden(command), on.name),
         Asked::Unknown => "Use a computer".into(),
-    })
+    };
+    Some((id, line))
 }
 
-/// Nothing once it's settled, since the agent's step says what came of it.
+/// Nothing once it's settled, since the command says what came of it.
 pub(in crate::rows) fn card(
     seq: Seq,
     body: &Body,

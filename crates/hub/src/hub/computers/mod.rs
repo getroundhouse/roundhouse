@@ -6,6 +6,7 @@ mod commands;
 mod granting;
 mod kept;
 mod offers;
+mod recorded;
 mod state;
 #[cfg(test)]
 pub(in crate::hub) mod tests;

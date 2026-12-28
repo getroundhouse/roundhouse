@@ -23,6 +23,9 @@ impl EventBody {
             EventBody::ToolCallDropped { .. } => "tool_call_dropped",
             EventBody::TurnEnded { .. } => "turn_ended",
             EventBody::RequestFailed { .. } => "request_failed",
+            EventBody::CommandAsked { .. } => "command_asked",
+            EventBody::CommandStarted { .. } => "command_started",
+            EventBody::CommandEnded { .. } => "command_ended",
             EventBody::ApprovalRequested { .. } => "approval_requested",
             EventBody::ApprovalResolved { .. } => "approval_resolved",
             EventBody::AgentExited { .. } => "agent_exited",
@@ -77,6 +80,9 @@ impl EventBody {
             | EventBody::SubagentContext { .. }
             | EventBody::SubagentEnded { .. }
             | EventBody::TurnEnded { .. }
+            | EventBody::CommandAsked { .. }
+            | EventBody::CommandStarted { .. }
+            | EventBody::CommandEnded { .. }
             | EventBody::ApprovalRequested { .. }
             | EventBody::ApprovalResolved { .. }
             | EventBody::AgentExited { .. }

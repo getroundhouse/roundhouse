@@ -4,7 +4,7 @@ use client_transcript::{Place, Transcript};
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{AppContext as _, Entity, Pixels, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::Call;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{About, ContentBlock, EventBody, SessionEvent};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use test_hub::events::{said, text, thought, typed_call};
 
@@ -54,7 +54,7 @@ fn a_long_thought_opened_again_has_its_height_at_once(cx: &mut TestAppContext) {
 fn scrolling_up_into_a_long_plan_moves_as_far_as_the_wheel_turns(cx: &mut TestAppContext) {
     let plan = just_over_4_kb(&"Each train waits at the signal until the block ahead is clear. ".repeat(6));
     let request = ApprovalRequest {
-        tool_use_id: Some("toolu-plan".into()),
+        about: About::Call("toolu-plan".into()),
         ..approval_request("approval-plan", asking_for(&plan))
     };
     let approved = decided("approval-plan", approve_plan());

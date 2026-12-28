@@ -4,7 +4,7 @@ use std::rc::Rc;
 use protocol::attachment::Attachment;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Fetch, NotebookEdit, Patch, StartSubagent};
-use protocol::client::reader::Item;
+use protocol::client::reader::{Command as RemoteCommand, Item};
 use protocol::event::ContentBlock;
 use protocol::short_text::nothing_hidden;
 use serde_json::Value;
@@ -12,10 +12,10 @@ use serde_json::Value;
 use crate::calls::command::{self, Presentation};
 use crate::calls::files::{self, Read};
 use crate::calls::lines::{Section, rows_text, shown_text};
-use crate::calls::{self, Browser, Found, Other, Outcome, Prepared, RemoteCommand, agent, typed};
+use crate::calls::{self, Browser, CommandCall, Found, Other, Outcome, Prepared, agent, typed};
 use crate::output::{Control, Output, output_text, shown};
 use crate::reading::Emit;
-use crate::{Fold, Part, chunked, visible_call};
+use crate::{Fold, Part, chunked, remote_command, visible_call};
 
 type Answer<'a> = calls::Answer<'a, &'a Attachment>;
 
@@ -35,7 +35,7 @@ pub(super) fn visit(item: &Item, block: &ContentBlock, output: Option<&str>, str
     );
     let answer = answer.as_ref();
     if let Some(tool) = visible_call(block) {
-        if calls::changed_question(tool, answer.and_then(Answer::success)) {
+        if calls::shown_by_another_item(tool, item.reply.as_deref()) {
             return;
         }
         call(tool, item, answer, emit);
@@ -76,7 +76,9 @@ fn call(tool: &Call, item: &Item, answer: Option<&Answer>, emit: &mut Emit<'_>) 
             emit(Part::Title, &[], &browser.line(output()), false);
             opened(input, answer, emit);
         }
-        Call::Mcp { .. } if let Some(command) = RemoteCommand::of(tool, answer) => remote_command(&command, emit),
+        Call::Mcp { input, .. } if CommandCall::of(tool, answer).is_some() => {
+            emit(Part::Input, OPEN, &calls::json(input), false);
+        }
         Call::Advisor => {
             failure(answer, emit);
             if let Some(advice) = answer.and_then(Answer::advice) {
@@ -112,10 +114,10 @@ fn call(tool: &Call, item: &Item, answer: Option<&Answer>, emit: &mut Emit<'_>) 
     }
 }
 
-fn remote_command(command: &RemoteCommand<'_>, emit: &mut Emit<'_>) {
-    emit(Part::Command, OPEN, &nothing_hidden(command.command()), false);
-    if let Some(printed) = command.output().filter(|printed| !printed.trim().is_empty()) {
-        emit(Part::Output, OPEN, &output_text(&printed), false);
+pub(super) fn remote_command(command: &RemoteCommand, emit: &mut Emit<'_>) {
+    emit(Part::Command, OPEN, &nothing_hidden(&command.command), false);
+    if let Some(ended) = remote_command::finished(command).filter(|ended| !ended.output.trim().is_empty()) {
+        emit(Part::Output, OPEN, &output_text(&ended.output), false);
     }
 }
 

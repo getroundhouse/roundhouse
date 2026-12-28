@@ -4,7 +4,7 @@ use protocol::capability::calls::call::{Command, CommandPart, Runs};
 use protocol::capability::calls::output::Ended;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{
-    command, denied, failed, mcp, monitor, read, subagent, text, typed_call, typed_result,
+    command, denied, failed, mcp, mcp_said, monitor, read, subagent, text, typed_call, typed_result,
 };
 use protocol::fixtures::{command_output, typed_command};
 use protocol::model::Seq;
@@ -166,6 +166,17 @@ fn an_invisible_turn_marker_does_not_break_a_run() {
     let scheduled = EventBody::OwnTurn(protocol::capability::turns::OwnTurn::Scheduled);
     let log = chat([calls(&["a", "b"]), scheduled, calls(&["c"])]);
     assert_eq!(grouped(&log), [(1, 0, 3)]);
+}
+
+#[test]
+fn looking_in_on_a_command_that_has_its_own_row_does_not_break_a_run() {
+    let look = mcp("look", "look", "roundhouse", "get_computer_command", json!({"command_id":"c"}));
+    let answered = |answer| grouped(&chat([calls(&["a", "b"]), look.clone(), answer, calls(&["c"])]));
+
+    let told = json!({"command_id":"c", "computer":{"id":"mini", "name":"mini"}, "command":"make", "state":"running"});
+    let missing = json!({"code":"unknown_command", "message":"Its result is no longer kept."});
+    assert_eq!(answered(mcp_said("look", &told.to_string(), false)), [(1, 0, 3)]);
+    assert!(answered(mcp_said("look", &missing.to_string(), true)).is_empty(), "it has a row, which says why");
 }
 
 #[test]

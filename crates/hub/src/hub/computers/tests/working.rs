@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::Asks;
+use protocol::client::reader::{Body, CommandState as State, Document};
+use protocol::client::window::Window;
 use protocol::computer::{Answer, ComputerAccessClient, ComputerRequest, Refusal};
-use protocol::event::EventBody;
+use protocol::event::{CommandEnd, EventBody};
 use protocol::model::{ApprovalId, ClientDevice, Seq, SessionId, Workspace};
 use protocol::prompt::Prompt;
 use tokio::runtime::Handle;
@@ -70,6 +72,18 @@ impl Working {
             }
         }
         requests
+    }
+
+    /// How the chat's item for each command says it ended, oldest first, and the folder it says.
+    pub(super) fn items(&self) -> Vec<(Option<CommandEnd>, Option<String>)> {
+        let document = Document { chat: self.chat.clone(), child: None };
+        let read = self.hub.store.subscription_batch(&document, Window::LATEST, Seq::default(), None).unwrap();
+        let commands = read.items.iter().filter_map(|item| {
+            let Body::Command(command) = &item.body else { return None };
+            let end = if let State::Ended(ended) = &command.state { Some(ended.end.clone()) } else { None };
+            Some((end, command.folder.clone()))
+        });
+        commands.collect()
     }
 
     /// Waits for a person to be asked something nobody has answered.

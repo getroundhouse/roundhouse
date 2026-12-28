@@ -33,8 +33,11 @@ pub fn needs(body: &EventBody) -> Vec<Capability> {
             written_chars.map(|_| context::Capability::CompactionProgress.into()).into_iter().collect()
         }
         EventBody::AgentCompacted { asked, outcome, .. } => compacted_needs(asked.is_some(), outcome),
-        // The hub records the first three itself, so they have no run to claim anything.
+        // The hub records the first six itself, so they have no run to claim anything.
         EventBody::CompactionAsked { .. }
+        | EventBody::CommandAsked { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
         | EventBody::QuestionAsked { .. }
         | EventBody::QuestionWithdrawn { .. }
         | EventBody::CacheExpired { .. }

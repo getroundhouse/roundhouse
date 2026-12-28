@@ -30,12 +30,12 @@ pub(super) fn refusal(request: &Request, decision: &Decision, claims: Option<&Ca
 impl LiveSession {
     /// Only the hub has this sender. Worker events and the agent's access mode cannot approve a project write.
     pub(crate) async fn approve_project(&self, id: ApprovalId, request: Request) -> Result<(), ApiError> {
-        use protocol::event::EventBody;
+        use protocol::event::{About, EventBody};
         let (send, answer) = tokio::sync::oneshot::channel();
         let asked = EventBody::ApprovalRequested {
             approval_id: id.clone(),
             request: Box::new(request),
-            tool_use_id: None,
+            about: About::Itself,
             asked_by: None,
         };
         {

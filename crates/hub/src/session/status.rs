@@ -54,27 +54,24 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
     match body {
         EventBody::AgentState { state: AgentRunState::Idle } if known.idle_is_stale => current,
         EventBody::PromptDropped { .. } if never_started(known, open) => between,
-        // Either starts a turn, whose end says the agent is done.
-        EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. } => SessionStatus::Running,
-        EventBody::PromptTaken { .. } if current.between_turns() => SessionStatus::Running,
-        EventBody::AgentState { state: AgentRunState::Running } | EventBody::AgentInit { launch_only: false, .. } => {
-            if open.approvals > 0 {
-                SessionStatus::WaitingApproval
-            } else {
-                SessionStatus::Running
-            }
-        }
-        EventBody::ApprovalRequested { .. } => SessionStatus::WaitingApproval,
-        EventBody::AgentState { state: AgentRunState::RequiresAction } if open.approvals > 0 => {
+        EventBody::AgentState { state: AgentRunState::Running | AgentRunState::RequiresAction }
+        | EventBody::AgentInit { launch_only: false, .. }
+            if open.approvals > 0 =>
+        {
             SessionStatus::WaitingApproval
         }
+        // The first two start a turn, whose end says the agent is done.
+        EventBody::UserPrompt { .. }
+        | EventBody::CompactionAsked { .. }
+        | EventBody::AgentState { state: AgentRunState::Running }
+        | EventBody::AgentInit { launch_only: false, .. } => SessionStatus::Running,
+        EventBody::PromptTaken { .. } if current.between_turns() => SessionStatus::Running,
+        EventBody::ApprovalRequested { .. } => SessionStatus::WaitingApproval,
         EventBody::AgentState { state: AgentRunState::Idle } | EventBody::TurnEnded { .. } => between,
         // Between turns. During one, its end decides. With no agent running, as when the hub takes a wait off the list
         // for one that's gone, nothing will pick up.
         EventBody::AgentTasks { .. } if current.between_turns() && (open.tasks > 0 || !open.agent) => between,
-        EventBody::ApprovalResolved { .. } if current == SessionStatus::WaitingApproval && open.approvals == 0 => {
-            SessionStatus::Running
-        }
+        EventBody::ApprovalResolved { .. } if none_left(current, open) => SessionStatus::Running,
         EventBody::AgentExited { .. } if known.archive_stop && current.is_active() => SessionStatus::Idle,
         EventBody::AgentExited { .. } if current.is_active() => SessionStatus::Interrupted,
         EventBody::AgentState { state: AgentRunState::Unknown | AgentRunState::RequiresAction }
@@ -109,9 +106,17 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::CommandAsked { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
         | EventBody::Diagnostic { .. }
         | EventBody::Unknown => current,
     }
+}
+
+/// Whether the agent was waiting for the person, who has now answered all it asked.
+fn none_left(current: SessionStatus, open: Open) -> bool {
+    current == SessionStatus::WaitingApproval && open.approvals == 0
 }
 
 /// Whether the turn's opening was dropped while an agent runs, which puts it between turns again, since it would

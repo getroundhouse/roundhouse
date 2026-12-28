@@ -3,7 +3,7 @@ use protocol::client::reader::{Approval, Background, Body, Delivery, Invocation,
 use protocol::event::{ContentBlock, EventBody, TaskChange, TaskOutcome};
 use protocol::model::{PromptFrom, SentQuestionReply, TaskId};
 
-use super::Link;
+use super::{Link, command};
 use crate::Role;
 
 #[expect(clippy::wildcard_enum_match_arm, reason = "only these two events can report an outcome")]
@@ -24,6 +24,7 @@ pub fn apply(item: &mut Item, links: &[Link<'_>]) {
     for link in links {
         match link.role {
             Role::Answer => answer(item, link),
+            Role::Command => command::apply(item, link),
             Role::Repeat => {
                 if let (
                     Body::RequestFailed { failure, .. },

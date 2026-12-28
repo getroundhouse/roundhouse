@@ -5,7 +5,7 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::{Command, Fetch, MessageSubagent, Read};
 use protocol::capability::calls::output::{Ended, Lines};
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
+use protocol::event::{About, ContentBlock, EventBody, ExitReason, TurnOutcome};
 use protocol::find::Needle;
 use protocol::fixtures::{
     approval_request, asking, command_output, decided, question, typed_call, typed_command, typed_denied, typed_result,
@@ -293,7 +293,7 @@ fn a_match_in_a_command_opens_its_call() {
 #[test]
 fn a_question_the_agent_asked_isn_t_found_once_it_s_answered_on_its_line() {
     let mut request = approval_request("q", asking(vec![question("Which parser?", &[], false)]));
-    request.tool_use_id = Some("ask".into());
+    request.about = About::Call("ask".into());
     let question: EventBody = request.into();
     let typed = QuestionAnswer { picked: Vec::new(), typed: Some("The new parser".into()) };
     let answered = decided("q", Decision::Answer { answers: vec![typed] });

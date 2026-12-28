@@ -70,6 +70,7 @@ pub(crate) async fn room(
 mod tests {
     use protocol::capability::approvals::{Asks, Request};
     use protocol::capability::asking::{Choose, Question, TypedAnswer};
+    use protocol::event::About;
 
     use super::*;
 
@@ -91,7 +92,7 @@ mod tests {
         let asked = EventBody::ApprovalRequested {
             approval_id: "title-1".into(),
             request: Box::new(request),
-            tool_use_id: None,
+            about: About::Itself,
             asked_by: None,
         };
         let (tx, mut rx) = mpsc::channel(4);

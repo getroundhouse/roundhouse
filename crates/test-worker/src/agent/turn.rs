@@ -8,7 +8,7 @@ use protocol::capability::Report;
 use protocol::capability::approvals::{Decision, Request};
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
+use protocol::event::{About, AgentRunState, ContentBlock, EventBody, TurnOutcome};
 use protocol::model::{ApprovalId, FileContents, MessageId, RunId, Seq, SessionId, SubagentId, ToolUseId};
 use protocol::prompt::Prompt;
 use protocol::tail::{BlockKind, DeltaChange, Retrying, StreamDelta};
@@ -230,7 +230,7 @@ impl AgentTurn {
         self.event(EventBody::ApprovalRequested {
             approval_id: approval_id.clone(),
             request: Box::new(request),
-            tool_use_id,
+            about: About::call(tool_use_id),
             asked_by,
         });
         self.event(EventBody::AgentState { state: AgentRunState::RequiresAction });

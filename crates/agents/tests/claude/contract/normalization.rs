@@ -83,16 +83,16 @@ fn approvals_carry_what_a_client_must_show_and_the_rules_the_cli_suggests() {
     let approvals: Vec<_> = events()
         .into_iter()
         .filter_map(|e| match e {
-            EventBody::ApprovalRequested { approval_id, tool_use_id, request, .. } => {
-                Some((asked[approval_id.as_str()].clone(), tool_use_id, request))
+            EventBody::ApprovalRequested { approval_id, about, request, .. } => {
+                Some((asked[approval_id.as_str()].clone(), about, request))
             }
             _ => None,
         })
         .collect();
     let bash: Vec<_> = approvals.iter().filter(|(asked, ..)| asked["tool_name"] == "Bash").collect();
     assert_eq!(bash.len(), 3);
-    for (asked, tool_use_id, request) in bash {
-        assert!(tool_use_id.as_ref().is_some_and(|t| t.as_str().starts_with("toolu_")));
+    for (asked, about, request) in bash {
+        assert!(about.tool_use_id().is_some_and(|t| t.as_str().starts_with("toolu_")));
         let Asks::Call { call: Call::Command(command) } = &request.asks else {
             panic!("{request:?} isn't the command it makes");
         };

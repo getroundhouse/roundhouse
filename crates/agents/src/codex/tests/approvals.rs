@@ -228,7 +228,11 @@ async fn a_request_to_make_a_call_names_the_call() {
     let named: Vec<_> = bodies
         .iter()
         .filter_map(|body| {
-            if let EventBody::ApprovalRequested { tool_use_id, .. } = body { Some(tool_use_id.clone()) } else { None }
+            if let EventBody::ApprovalRequested { about, .. } = body {
+                Some(about.tool_use_id().cloned())
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(named, [Some("run-tests".into()), Some("add-notes".into())]);

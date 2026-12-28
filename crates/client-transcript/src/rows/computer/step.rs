@@ -7,6 +7,15 @@ use crate::rows::block;
 
 pub(crate) const COMMAND_ICON: IconName = IconName::Terminal;
 
+/// How a command stands with the person, while they're being asked about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Review {
+    /// Its request has the card.
+    Now,
+    /// Its request comes after another one.
+    Next,
+}
+
 /// What a command's line opens to.
 pub(crate) struct Opened {
     /// Once its computer has said where it runs.

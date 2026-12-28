@@ -2,6 +2,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 pub mod calls;
+pub mod remote_command;
 
 #[cfg(feature = "find")]
 pub mod markdown;

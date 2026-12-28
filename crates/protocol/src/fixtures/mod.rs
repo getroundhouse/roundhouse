@@ -48,3 +48,6 @@ pub use modes::{claude, claude_claims, claude_models, full_access, modes, offer,
 
 mod item;
 pub use item::item;
+
+mod on_computer;
+pub use on_computer::{OnComputer, on_computer};

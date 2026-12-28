@@ -2,7 +2,6 @@
 //! the next.
 
 use std::cell::Cell;
-use std::collections::HashMap;
 
 use client_core::refusals;
 use client_core::session_log::{Position, RecordedApprovals, SessionLog};
@@ -11,13 +10,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::{App, Context, EntityId, IntoElement as _, Styled as _, Window};
 use look::IconSizing as _;
-use protocol::client::reader::Item;
-use protocol::computer::{Answer, Asked, ComputerAccessClient};
-use protocol::model::{ApprovalId, Seq, ToolUseId};
+use protocol::client::reader::{Body, Command, CommandState, Item};
+use protocol::computer::{Answer, ComputerAccessClient};
+use protocol::model::{ApprovalId, Seq};
 
 use super::{Transcript, TranscriptEvent};
 use crate::list::TranscriptList;
-use crate::rows::computer::{self, Awaiting, Review};
+use crate::rows::computer::{self, Review};
 
 #[derive(Default)]
 pub(crate) struct ComputerRequests {
@@ -25,8 +24,6 @@ pub(crate) struct ComputerRequests {
     waiting: Vec<Waiting>,
     /// The one whose answer is on its way.
     answering: Option<Seq>,
-    /// The steps the person could be asked about, while a request is waiting.
-    steps: HashMap<ToolUseId, (Seq, Option<Review>)>,
     away: Cell<Option<CardLocation>>,
     composer: Cell<Option<EntityId>>,
 }
@@ -34,16 +31,17 @@ pub(crate) struct ComputerRequests {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Waiting {
     seq: Seq,
+    id: ApprovalId,
     // A pending request can arrive separately from the page that contains its card.
     row: usize,
-    asked: Asked,
     line: String,
 }
 
 impl Waiting {
     fn of(item: &Item) -> Option<Self> {
-        let (asked, line) = (computer::asked(&item.body)?.clone(), computer::in_a_line(&item.body)?);
-        Some(Self { seq: item.order.id.seq, row: Position::of_place(item.order.position).row()?, asked, line })
+        let (id, line) = computer::in_a_line(&item.body)?;
+        let row = Position::of_place(item.order.position).row()?;
+        Some(Self { seq: item.order.id.seq, id: id.clone(), row, line })
     }
 }
 
@@ -51,13 +49,18 @@ impl ComputerRequests {
     /// Takes what the log says is waiting, and answers with the rows that changes, if any.
     pub(crate) fn read(&mut self, log: &SessionLog, approvals: &RecordedApprovals) -> Option<Vec<Seq>> {
         let waiting: Vec<Waiting> = log.open_approvals(approvals).into_iter().filter_map(Waiting::of).collect();
-        let steps = if waiting.is_empty() { HashMap::new() } else { reviewed(log, &waiting) };
-        if (&self.waiting, &self.steps) == (&waiting, &steps) {
+        if self.waiting == waiting {
             return None;
         }
         let cards = [self.waiting.first(), waiting.first()].into_iter().flatten().map(|waiting| waiting.seq);
-        let changed = cards.chain(self.steps.values().chain(steps.values()).map(|(seq, _)| *seq)).collect();
-        (self.waiting, self.steps) = (waiting, steps);
+        let mut changed: Vec<Seq> = cards.collect();
+        let before = std::mem::replace(&mut self.waiting, waiting);
+        for item in log.items() {
+            let Body::Command(command) = &item.body else { continue };
+            if review(&before, command) != self.review(command) {
+                changed.push(item.order.id.seq);
+            }
+        }
         self.answering = self.answering.filter(|seq| self.has_card(*seq));
         Some(changed)
     }
@@ -70,8 +73,8 @@ impl ComputerRequests {
         self.answering == Some(seq)
     }
 
-    pub(crate) fn review(&self, step: &ToolUseId) -> Option<Review> {
-        self.steps.get(step).and_then(|(_, review)| *review)
+    pub(crate) fn review(&self, command: &Command) -> Option<Review> {
+        review(&self.waiting, command)
     }
 
     fn reminder(&self, composer: EntityId, window: &Window, cx: &App) -> Option<(CardReview, usize)> {
@@ -103,14 +106,15 @@ impl ComputerRequests {
     }
 }
 
-fn reviewed(log: &SessionLog, waiting: &[Waiting]) -> HashMap<ToolUseId, (Seq, Option<Review>)> {
-    let waiting: Vec<&Asked> = waiting.iter().map(|waiting| &waiting.asked).collect();
-    let steps: Vec<Awaiting> = log.items().iter().filter_map(|item| Awaiting::of(item)).collect();
-    steps.iter().map(|step| (step.id.clone(), (step.seq, step.review(&waiting, &steps)))).collect()
+/// `None` once the person has answered, whether or not the command has said more since.
+fn review(waiting: &[Waiting], command: &Command) -> Option<Review> {
+    let CommandState::Asked { approval } = &command.state else { return None };
+    let at = waiting.iter().position(|waiting| waiting.id == *approval)?;
+    Some(if at == 0 { Review::Now } else { Review::Next })
 }
 
 impl Transcript {
-    /// A card comes and goes with its request, and so does what the step that asked says.
+    /// A card comes and goes with its request, and so does what its command says.
     pub(super) fn follow_computer_requests(&mut self, cx: &mut Context<Self>) {
         let changed: Vec<Seq> = {
             let mut m = self.model.borrow_mut();
@@ -169,5 +173,56 @@ impl Transcript {
                 cx.notify();
             });
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::reader::Body;
+    use protocol::computer::Answer;
+    use protocol::event::{CommandEnd, EventBody};
+    use protocol::fixtures::{decided, on_computer};
+    use protocol::model::Seq;
+
+    use crate::fixtures::{event, log};
+    use crate::rows::computer::Review;
+    use crate::transcript::Model;
+
+    /// How each command stands with the person, by its place among `events`, and the rows that changed on the way.
+    fn reviews(events: &[EventBody], before: usize) -> (Vec<Option<Review>>, Vec<u64>) {
+        let up_to = |count| log((1..).zip(&events[..count]).map(|(seq, body)| event(Seq::new(seq), body.clone())));
+        let mut m = Model::default();
+        m.computers.read(&up_to(before), &m.approvals);
+        let log = up_to(events.len());
+        let changed = m.computers.read(&log, &m.approvals).unwrap_or_default();
+        let commands = log.items().iter().filter_map(|item| {
+            if let Body::Command(command) = &item.body { Some(m.computers.review(command)) } else { None }
+        });
+        let mut changed: Vec<u64> = changed.into_iter().map(Seq::get).collect();
+        changed.sort_unstable();
+        (commands.collect(), changed)
+    }
+
+    /// The same command in the same folder of the same computer, twice, can only be told apart by what the hub says.
+    #[test]
+    fn the_oldest_request_has_the_card_and_answering_it_brings_up_the_next() {
+        let (first, second) = (on_computer("a", "Mac", "make"), on_computer("b", "Mac", "make"));
+        let asked = [first.asked(), second.asked(), first.needs_approval("ask-a"), second.needs_approval("ask-b")];
+        let answered = [&asked[..], &[decided("ask-a", Answer::RunOnce.decision())]].concat();
+        let running = [&answered[..], &[first.started()]].concat();
+
+        assert_eq!(reviews(&asked, 0), (vec![Some(Review::Now), Some(Review::Next)], vec![1, 2, 3]));
+        assert_eq!(reviews(&answered, 4), (vec![None, Some(Review::Now)], vec![1, 2, 3, 4]));
+        assert_eq!(reviews(&running, 5), (vec![None, Some(Review::Now)], vec![]), "its card stays where it was");
+    }
+
+    #[test]
+    fn a_command_whose_computer_went_is_no_longer_waiting() {
+        let command = on_computer("a", "Mac", "make");
+        let withdrawn = protocol::fixtures::cancelled("ask");
+        let ended = command.ended(CommandEnd::CalledOff);
+        let events = [command.asked(), command.needs_approval("ask"), withdrawn, ended];
+
+        assert_eq!(reviews(&events, 2).0, [None]);
     }
 }

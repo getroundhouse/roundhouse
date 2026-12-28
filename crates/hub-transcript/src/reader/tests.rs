@@ -1,9 +1,9 @@
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::output::Ended;
-use protocol::client::reader::{Body, Field, ItemId, Order};
-use protocol::event::{ContentBlock, EventBody, TaskChange, TaskOutcome};
-use protocol::fixtures::{self, events};
+use protocol::client::reader::{Body, Command, CommandState, Field, ItemId, Order};
+use protocol::event::{CommandEnd, ContentBlock, EventBody, TaskChange, TaskOutcome};
+use protocol::fixtures::{self, events, on_computer};
 use protocol::model::{InteractionMode, Place, PromptFrom, QuestionReply, RunId, Seq};
 
 use super::*;
@@ -209,4 +209,70 @@ fn moving_a_proposal_response_keeps_the_answered_revision_and_attachments() {
     let EventBody::UserPrompt { client_msg_id, prompt, from } = event else { unreachable!() };
     assert_eq!(saved.body, Body::UserPrompt { client_msg_id, prompt, from });
     assert_eq!(saved.version(Field::Body), Some(Seq::FIRST));
+}
+
+fn command(asked: &EventBody, links: &[&EventBody]) -> Command {
+    let links: Vec<_> = (2..).zip(links).map(|(n, event)| source(Role::Command, n, event)).collect();
+    let Body::Command(command) = item(input(asked), &links).unwrap().body else { panic!("not a command") };
+    *command
+}
+
+#[test]
+fn a_commands_item_says_how_far_it_has_got() {
+    let make = on_computer("c", "Mac mini", "make");
+    let (asked, needs, started) = (make.asked(), make.needs_approval("ask"), make.started());
+
+    assert_eq!((command(&asked, &[]).state, command(&asked, &[]).folder), (CommandState::Starting, None));
+    let waiting = command(&asked, &[&needs]);
+    assert_eq!(waiting.state, CommandState::Asked { approval: "ask".into() });
+    assert_eq!(waiting.folder.as_deref(), Some("/Users/ada"));
+    assert_eq!(command(&asked, &[&needs, &started]).state, CommandState::Running);
+}
+
+#[test]
+fn a_command_whose_result_comes_back_after_it_was_lost_shows_the_result() {
+    let make = on_computer("c", "Mac mini", "make");
+    let (lost, exited) = (make.ended(CommandEnd::Lost { started: true }), make.exited(0, "built\n", ""));
+
+    let CommandState::Ended(ended) = command(&make.asked(), &[&make.started(), &lost, &exited]).state else {
+        panic!("not ended")
+    };
+
+    assert_eq!((ended.end, ended.source), (CommandEnd::Exited { status: 0 }, id(4)));
+    assert_eq!((ended.quoted.as_deref(), ended.output.as_str()), (Some("built"), "built\n"));
+}
+
+#[test]
+fn a_commands_line_quotes_a_short_result_or_why_it_failed() {
+    let make = on_computer("c", "Mac mini", "make");
+    let said = |status, stdout: &str, stderr: &str| {
+        let CommandState::Ended(ended) = command(&make.asked(), &[&make.exited(status, stdout, stderr)]).state else {
+            panic!("not ended")
+        };
+        (ended.quoted, ended.output)
+    };
+    let quotes = |quoted: &str, output: &str| (Some(quoted.to_owned()), output.to_owned());
+
+    assert_eq!(said(0, "one\ntwo\n", "warning\n"), (None, "one\ntwo\nwarning\n".to_owned()));
+    assert_eq!(said(0, &"x".repeat(61), "").0, None);
+    assert_eq!(said(65, "ran\n", "\nNo such scheme\nmore"), quotes("No such scheme", "ran\n\nNo such scheme\nmore"));
+    assert_eq!(said(1, "  not found\n", ""), quotes("not found", "  not found\n"));
+}
+
+/// A client gets the start of a long output, and what the line quotes comes whole.
+#[test]
+fn a_long_output_is_read_apart_from_its_command() {
+    let make = on_computer("c", "Mac mini", "make");
+    let (asked, ended) = (make.asked(), make.exited(2, &"log\n".repeat(8_000), "No rule to make it"));
+
+    let mut read = item(input(&asked), &[source(Role::Command, 9, &ended)]).unwrap();
+
+    let [partial] = &read.partials[..] else { panic!("{:?}", read.partials) };
+    assert_eq!((partial.field, partial.version), (Field::Output, Seq::new(9)));
+    let Body::Command(command) = &read.body else { panic!("not a command") };
+    let CommandState::Ended(short) = &command.state else { panic!("not ended") };
+    assert_eq!(short.quoted.as_deref(), Some("No rule to make it"));
+    let whole = full_item(input(&asked), &[source(Role::Command, 9, &ended)]).unwrap();
+    assert!(read.restore(Field::Output, whole.text(Field::Output).unwrap().to_owned()));
+    assert_eq!(read, whole);
 }

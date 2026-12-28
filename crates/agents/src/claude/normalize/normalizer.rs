@@ -8,7 +8,7 @@ use prompt::PromptProgress;
 use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::{ApprovalMode, Asks};
 use protocol::capability::output::TodoList;
-use protocol::event::{AgentRunState, EventBody, TurnOutcome};
+use protocol::event::{About, AgentRunState, EventBody, TurnOutcome};
 use protocol::model::limits::Limit;
 use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId};
 use protocol::tail::{DeltaChange, Retrying, StreamDelta};
@@ -333,7 +333,7 @@ fn control_request(value: &Value) -> Parsed {
     Parsed::Event(EventBody::ApprovalRequested {
         approval_id: request_id.into(),
         request: Box::new(super::super::approvals::request(&tool, &input, request)),
-        tool_use_id: id_of(request, "tool_use_id"),
+        about: About::call(id_of(request, "tool_use_id")),
         // A Normalizer knows it from the subagents it's heard start.
         asked_by: None,
     })

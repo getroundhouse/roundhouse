@@ -35,9 +35,7 @@ impl Lately {
             }
             EventBody::AgentTasks { tasks, .. } => self.in_background = tasks.len(),
             EventBody::SubagentStarted { description, in_background, .. } => {
-                let place = if *in_background { " in the background" } else { "" };
-                let what = description.as_deref().unwrap_or("a task");
-                self.note(format!("started a subagent{place}: {}", clip(what, 120)));
+                self.subagent_started(description.as_deref(), *in_background);
             }
             EventBody::SubagentEnded { report, .. } => {
                 let found = report.as_deref().map_or_else(String::new, |report| format!(": {}", clip(report, 200)));
@@ -73,9 +71,17 @@ impl Lately {
             | EventBody::CacheExpired { .. }
             | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
+            | EventBody::CommandAsked { .. }
+            | EventBody::CommandStarted { .. }
+            | EventBody::CommandEnded { .. }
             | EventBody::Diagnostic { .. }
             | EventBody::Unknown => {}
         }
+    }
+
+    fn subagent_started(&mut self, description: Option<&str>, in_background: bool) {
+        let place = if in_background { " in the background" } else { "" };
+        self.note(format!("started a subagent{place}: {}", clip(description.unwrap_or("a task"), 120)));
     }
 
     fn assistant(&mut self, blocks: &[ContentBlock]) {

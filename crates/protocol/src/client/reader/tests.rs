@@ -1,8 +1,8 @@
 use super::*;
 use crate::capability::calls::{Call, CallOutput};
-use crate::event::{ContentBlock, EventTiming};
+use crate::event::{CommandEnd, ContentBlock, EventTiming};
 use crate::fixtures::{image, item};
-use crate::model::{Place, RunId, Seq};
+use crate::model::{ClientDevice, Place, RunId, Seq};
 use crate::tail::{BlockKind, Tail, TailBlock, TailMessage};
 
 #[test]
@@ -88,6 +88,27 @@ fn a_cancellation_survives_the_wire_as_a_known_decision() {
         Some(Box::new(Approval { source: ItemId { seq: Seq::new(2), member: 0 }, decision: None, by_setting: false }));
     let data = rrpc::encode(&ask).unwrap();
     assert_eq!(rrpc::decode::<Item>(&data).unwrap(), ask);
+}
+
+#[test]
+fn a_commands_output_is_versioned_by_what_said_it_ended() {
+    let source = ItemId { seq: Seq::new(7), member: 0 };
+    let end = CommandEnd::Exited { status: 0 };
+    let ended = Ended { source, end, quoted: Some("done".into()), output: "done".into(), truncated: false };
+    let command = Command {
+        id: "c".into(),
+        on: ClientDevice { id: "mini".into(), name: "Mac mini".into() },
+        command: "make".into(),
+        folder: None,
+        state: CommandState::Ended(Box::new(ended)),
+    };
+    let mut value = item(Seq::FIRST, Body::Command(Box::new(command)));
+
+    assert_eq!(rrpc::decode::<Item>(&rrpc::encode(&value).unwrap()).unwrap(), value);
+    assert_eq!((value.text(Field::Command), value.version(Field::Command)), (Some("make"), Some(Seq::FIRST)));
+    assert_eq!((value.text(Field::Output), value.version(Field::Output)), (Some("done"), Some(Seq::new(7))));
+    assert!(value.restore(Field::Output, "all of it".into()));
+    assert_eq!(value.text(Field::Output), Some("all of it"));
 }
 
 #[test]

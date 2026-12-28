@@ -5,8 +5,8 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::computer::{CommandResult, Refusal};
-use protocol::model::{ClientDevice, SessionId};
+use protocol::computer::{CommandResult, End, Refusal};
+use protocol::model::{ClientDevice, CommandId, SessionId};
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
 
@@ -16,12 +16,13 @@ pub(super) const KEPT: Duration = Duration::from_mins(15);
 const MOST_KEPT: usize = 64;
 const AT_ONCE_IN_A_CHAT: usize = 8;
 
-/// In memory only, by ID.
+/// In memory only, for whoever waits on one.
 #[derive(Default)]
-pub(super) struct Commands(Mutex<HashMap<String, Arc<Command>>>);
+pub(super) struct Commands(Mutex<HashMap<CommandId, Arc<Command>>>);
 
 pub(super) struct Command {
-    chat: SessionId,
+    pub(super) id: CommandId,
+    pub(super) chat: SessionId,
     pub(super) on: ClientDevice,
     pub(super) line: String,
     pub(super) folder: OnceLock<String>,
@@ -50,11 +51,21 @@ pub(in crate::hub) enum Ran {
 }
 
 pub(in crate::hub) struct CommandView {
-    pub(in crate::hub) id: String,
+    pub(in crate::hub) id: CommandId,
     pub(in crate::hub) on: ClientDevice,
     pub(in crate::hub) command: String,
     pub(in crate::hub) folder: Option<String>,
     pub(in crate::hub) state: CommandState,
+}
+
+impl Ran {
+    pub(super) fn started(&self) -> bool {
+        match self {
+            Self::Finished(result) => !matches!(result.end, End::LaunchFailed(_)),
+            Self::LostAfterStart => true,
+            Self::Stopped | Self::Refused(_) => false,
+        }
+    }
 }
 
 impl CommandState {
@@ -64,8 +75,9 @@ impl CommandState {
 }
 
 impl Command {
-    pub(super) fn new(chat: SessionId, on: ClientDevice, line: String) -> Self {
+    pub(super) fn new(id: CommandId, chat: SessionId, on: ClientDevice, line: String) -> Self {
         Self {
+            id,
             chat,
             on,
             line,
@@ -76,9 +88,9 @@ impl Command {
         }
     }
 
-    pub(super) fn view(&self, id: &str) -> CommandView {
+    pub(super) fn view(&self) -> CommandView {
         CommandView {
-            id: id.to_owned(),
+            id: self.id.clone(),
             on: self.on.clone(),
             command: self.line.clone(),
             folder: self.folder.get().cloned(),
@@ -88,6 +100,11 @@ impl Command {
 
     pub(super) async fn stopped(&self) {
         let _ = self.stop.subscribe().wait_for(|stop| *stop).await;
+    }
+
+    /// Ends once its computer has said that it runs.
+    pub(super) async fn runs(&self) {
+        let _ = self.state.subscribe().wait_for(|state| matches!(state, CommandState::Running)).await;
     }
 
     pub(super) async fn done(&self, until: Instant) {
@@ -116,15 +133,15 @@ impl Commands {
     }
 
     /// Only the chat that requested a command can look it up.
-    pub(super) fn of(&self, chat: &SessionId, id: &str) -> Option<Arc<Command>> {
+    pub(super) fn of(&self, chat: &SessionId, id: &CommandId) -> Option<Arc<Command>> {
         self.expire();
         self.0.lock().get(id).filter(|command| command.chat == *chat).cloned()
     }
 
-    pub(super) fn add(&self, id: &str, command: Command) -> Result<(Arc<Command>, bool), Refusal> {
+    pub(super) fn add(&self, command: Command) -> Result<(Arc<Command>, bool), Refusal> {
         self.expire();
         let mut commands = self.0.lock();
-        if let Some(same) = commands.get(id) {
+        if let Some(same) = commands.get(&command.id) {
             return Ok((Arc::clone(same), false));
         }
         let running = |other: &&Arc<Command>| other.chat == command.chat && other.done_at.get().is_none();
@@ -132,7 +149,7 @@ impl Commands {
             return Err(Refusal::Busy);
         }
         let command = Arc::new(command);
-        commands.insert(id.to_owned(), Arc::clone(&command));
+        commands.insert(command.id.clone(), Arc::clone(&command));
         Ok((command, true))
     }
 }
@@ -148,13 +165,13 @@ async fn expire_once_kept(commands: Weak<Commands>) {
 
 #[cfg(test)]
 mod tests {
-    use protocol::computer::{End, Output};
+    use protocol::computer::Output;
 
     use super::*;
 
     impl Commands {
         /// The one command that hasn't ended.
-        pub(in super::super) fn only_running(&self) -> String {
+        pub(in super::super) fn only_running(&self) -> CommandId {
             let commands = self.0.lock();
             let mut running = commands.iter().filter(|(_, command)| command.done_at.get().is_none());
             let (id, _) = running.next().expect("a command to be running");
@@ -175,7 +192,7 @@ mod tests {
 
     fn started(commands: &Commands, id: &str, chat: &str) -> Arc<Command> {
         let on = ClientDevice { id: "studio".into(), name: "Studio".into() };
-        let (command, first) = commands.add(id, Command::new(chat.into(), on, "make".to_owned())).unwrap();
+        let (command, first) = commands.add(Command::new(id.into(), chat.into(), on, "make".to_owned())).unwrap();
         assert!(first);
         command
     }
@@ -197,8 +214,8 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(2)).await;
 
         assert_eq!((kept, commands.held()), (2, 1));
-        assert_eq!(commands.only_running(), "b");
-        let CommandState::Done(Ran::Finished(_)) = command.view("a").state else { panic!("a waiter lost its result") };
+        assert_eq!(commands.only_running(), "b".into());
+        let CommandState::Done(Ran::Finished(_)) = command.view().state else { panic!("a waiter lost its result") };
     }
 
     #[tokio::test]

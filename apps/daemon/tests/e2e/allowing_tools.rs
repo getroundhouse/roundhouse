@@ -114,8 +114,8 @@ fn open_requests(events: &[SessionEvent]) -> Vec<(ApprovalId, Option<ToolUseId>)
     let mut open = Vec::new();
     for event in events {
         match &event.body {
-            EventBody::ApprovalRequested { approval_id, tool_use_id, .. } => {
-                open.push((approval_id.clone(), tool_use_id.clone()));
+            EventBody::ApprovalRequested { approval_id, about, .. } => {
+                open.push((approval_id.clone(), about.tool_use_id().cloned()));
             }
             EventBody::ApprovalResolved { approval_id, .. } => open.retain(|(id, _)| id != approval_id),
             _ => {}

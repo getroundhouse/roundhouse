@@ -201,6 +201,43 @@ fn conversation_mode_turned_on_keeps_its_form() {
 }
 
 #[test]
+fn a_command_on_a_connected_computer_keeps_the_form_and_the_kind_its_stored_under() {
+    use protocol::computer::Refusal;
+    use protocol::event::CommandEnd;
+    use protocol::fixtures::on_computer;
+
+    let command = on_computer("c1", "studio", "make");
+    let refused = CommandEnd::Refused { refusal: Refusal::Declined };
+    let ended = |end| format!(r#"{{"type":"command_ended","id":"c1","end":{end},"printed":{{}}}}"#);
+    for (kind, body, stored) in [
+        (
+            "command_asked",
+            command.asked(),
+            r#"{"type":"command_asked","id":"c1","on":{"id":"studio","name":"studio"},"command":"make"}"#.to_owned(),
+        ),
+        (
+            "command_started",
+            command.started(),
+            r#"{"type":"command_started","id":"c1","folder":"/Users/ada"}"#.to_owned(),
+        ),
+        (
+            "command_ended",
+            command.exited(2, "one", "two"),
+            r#"{"type":"command_ended","id":"c1","end":{"how":"exited","status":2},"printed":{"stdout":"one","stderr":"two"}}"#
+                .to_owned(),
+        ),
+        ("command_ended", command.ended(refused), ended(r#"{"how":"refused","refusal":"declined"}"#)),
+        ("command_ended", command.ended(CommandEnd::Lost { started: true }), ended(r#"{"how":"lost","started":true}"#)),
+    ] {
+        assert_eq!(body.kind(), kind);
+        assert_eq!(serde_json::to_string(&body).unwrap(), stored);
+        assert_eq!(serde_json::from_str::<EventBody>(&stored).unwrap(), body);
+    }
+    let later: EventBody = serde_json::from_str(&ended(r#"{"how":"evicted","by":"it"}"#)).unwrap();
+    assert_eq!(later, command.ended(CommandEnd::Unknown));
+}
+
+#[test]
 fn earlier_readers_can_ignore_skipped_images_and_still_read_the_saved_ones() {
     use protocol::attachment::{Attachment, MediaType};
     use protocol::event::{ContentBlock, LinkedImage, SkippedImage};

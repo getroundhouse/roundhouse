@@ -63,6 +63,8 @@ pub fn context_only(body: &EventBody) -> bool {
             | E::ToolCallDropped { .. }
             | E::GoalResolved { .. }
             | E::QuestionWithdrawn { .. }
+            | E::CommandStarted { .. }
+            | E::CommandEnded { .. }
             | E::AgentCompacting { .. }
             | E::Diagnostic { .. }
     )

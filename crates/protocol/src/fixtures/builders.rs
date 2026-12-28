@@ -2,12 +2,12 @@ use crate::capability::Capabilities;
 use crate::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
 use crate::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
 use crate::capability::settings::Effort;
-use crate::event::{EventBody, FailureKind, RequestFailure, SessionEvent, TurnOutcome};
+use crate::event::{About, EventBody, FailureKind, RequestFailure, SessionEvent, TurnOutcome};
 use crate::model::{
     Account, AccountDefault, AccountId, AgentKind, AgentSessionId, ApprovalId, BranchName, ChildStatus, ChildWorktree,
     Draft, GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus, GithubUserId,
     GithubUserNumber, HeldGithubLogin, Interaction, InteractionMode, MadeBy, ModelName, Place, Rev, Seq, Session,
-    SessionStatus, SetupStatus, StartedBy, Subagent, SubagentId, SubagentStatus, TitleSource, ToolUseId, Workspace,
+    SessionStatus, SetupStatus, StartedBy, Subagent, SubagentId, SubagentStatus, TitleSource, Workspace,
     WorkspaceStatus,
 };
 
@@ -255,13 +255,13 @@ pub fn subagent(call: &str) -> Subagent {
 pub struct ApprovalRequest {
     pub approval_id: ApprovalId,
     pub request: Request,
-    pub tool_use_id: Option<ToolUseId>,
+    pub about: About,
     pub asked_by: Option<SubagentId>,
 }
 
 pub fn approval_request(id: &str, asks: Asks) -> ApprovalRequest {
     let request = Request { asks, suggested: Vec::new(), always: false, why: None };
-    ApprovalRequest { approval_id: id.into(), request, tool_use_id: None, asked_by: None }
+    ApprovalRequest { approval_id: id.into(), request, about: About::Itself, asked_by: None }
 }
 
 impl ApprovalRequest {
@@ -274,8 +274,8 @@ impl ApprovalRequest {
 
 impl From<ApprovalRequest> for EventBody {
     fn from(request: ApprovalRequest) -> Self {
-        let ApprovalRequest { approval_id, request, tool_use_id, asked_by } = request;
-        EventBody::ApprovalRequested { approval_id, request: Box::new(request), tool_use_id, asked_by }
+        let ApprovalRequest { approval_id, request, about, asked_by } = request;
+        EventBody::ApprovalRequested { approval_id, request: Box::new(request), about, asked_by }
     }
 }
 

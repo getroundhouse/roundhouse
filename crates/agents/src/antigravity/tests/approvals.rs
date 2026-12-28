@@ -5,8 +5,8 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::Ended;
 use protocol::capability::conversation::Start;
-use protocol::event::{ContentBlock, Denied, EventBody, TurnOutcome};
-use protocol::model::{Seq, ToolUseId};
+use protocol::event::{About, ContentBlock, Denied, EventBody, TurnOutcome};
+use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
@@ -144,12 +144,11 @@ async fn plan_mode_asks_permission_and_marks_denied_call_results() {
     let agent = plan.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("plan it")).await.unwrap();
     let approval_id = loop {
-        if let AgentOutput::Event {
-            body: EventBody::ApprovalRequested { approval_id, request, tool_use_id, .. }, ..
-        } = plan.next().await
+        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, about, .. }, .. } =
+            plan.next().await
         {
             assert!(matches!(request.asks, Asks::Call { .. }));
-            assert_eq!(tool_use_id, Some(ToolUseId::from("call-denied")), "the request names the call it would make");
+            assert_eq!(about, About::Call("call-denied".into()), "the request names the call it would make");
             break approval_id;
         }
     };

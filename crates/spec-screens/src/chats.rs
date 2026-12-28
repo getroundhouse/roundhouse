@@ -4,13 +4,13 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::turns::{Goal, GoalAction, GoalResolution, GoalStatus};
-use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
+use protocol::event::{About, AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::fixtures::events::{
     command, first_turn, in_background, mcp, mcp_said, monitor, printed, read, read_back, replied, said, text, thought,
     turn_ending_with, user_prompt,
 };
 use protocol::fixtures::{self, ApprovalRequest, approval_request};
-use protocol::model::{MessageId, Seq, ToolUseId};
+use protocol::model::{MessageId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use serde_json::json;
@@ -177,7 +177,7 @@ pub fn approval() -> Vec<EventBody> {
     };
     events.push(
         ApprovalRequest {
-            tool_use_id: Some(ToolUseId::from("toolu-3")),
+            about: About::Call("toolu-3".into()),
             ..approval_request("approval-1", Asks::Call { call: Call::Command(run) })
         }
         .into(),

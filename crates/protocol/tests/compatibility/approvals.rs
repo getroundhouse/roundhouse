@@ -7,7 +7,7 @@ use protocol::capability::approvals::{AfterDenial, Asks, Covers, Decision, Kept,
 use protocol::capability::asking::{Choose, PlanContext, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::calls::{Call, CallKind};
 use protocol::client::{ClientFrame, ClientRequest, agent};
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{About, EventBody, SessionEvent};
 use protocol::fixtures::typed_command;
 use serde_json::{Value, json};
 
@@ -20,8 +20,8 @@ fn kept(body: Value) -> EventBody {
 }
 
 fn request(body: Value) -> (Request, Option<String>, Option<String>) {
-    let EventBody::ApprovalRequested { request, tool_use_id, asked_by, .. } = kept(body) else { panic!("a request") };
-    (*request, tool_use_id.map(|id| id.to_string()), asked_by.map(|id| id.to_string()))
+    let EventBody::ApprovalRequested { request, about, asked_by, .. } = kept(body) else { panic!("a request") };
+    (*request, about.tool_use_id().map(ToString::to_string), asked_by.map(|id| id.to_string()))
 }
 
 #[test]
@@ -45,6 +45,16 @@ fn a_request_to_make_a_call_keeps_its_form() {
     let why = Some("It can't be checked".into());
     assert_eq!(request, Request { asks, suggested: vec![rule], always: true, why });
     assert_eq!((call.as_deref(), asked_by.as_deref()), (Some("toolu_2"), Some("toolu_1")));
+}
+
+#[test]
+fn a_request_to_run_a_command_on_a_computer_names_the_command() {
+    let body = json!({"type":"approval_requested","approval_id":"a","command_id":"c1",
+        "request":{"asks":{"asks":"computer","request":{"hub":"Studio","asked":{"computer":"run",
+            "on":{"id":"mini","name":"Mac mini"},"command":"make","cwd":"/Users/ada"}}}}});
+
+    let EventBody::ApprovalRequested { about, .. } = kept(body) else { panic!("a request") };
+    assert_eq!(about, About::Command("c1".into()));
 }
 
 #[test]

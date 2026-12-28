@@ -77,6 +77,16 @@ pub(in super::super) fn request_on(
     Ok(Some(*request))
 }
 
+pub(in crate::store) fn was_decided(
+    conn: &Connection,
+    session: &SessionId,
+    approval: &ApprovalId,
+) -> Result<bool, StoreError> {
+    let answered = "SELECT 1 FROM events WHERE session_id = ? AND kind = 'approval_resolved'
+         AND json_extract(body, '$.approval_id') = ? AND json_extract(body, '$.decision') IS NOT NULL";
+    Ok(conn.prepare_cached(answered)?.exists(params![session.as_str(), approval.as_str()])?)
+}
+
 impl Store {
     pub fn approval_request(&self, session: &SessionId, approval: &ApprovalId) -> Result<Option<Request>, StoreError> {
         request_on(&lock(&self.reader), session, approval)
@@ -84,10 +94,7 @@ impl Store {
 
     /// Whether a person answered it, rather than it being withdrawn or still waiting.
     pub(crate) fn approval_was_decided(&self, session: &SessionId, approval: &ApprovalId) -> Result<bool, StoreError> {
-        let answered = "SELECT 1 FROM events WHERE session_id = ? AND kind = 'approval_resolved'
-             AND json_extract(body, '$.approval_id') = ? AND json_extract(body, '$.decision') IS NOT NULL";
-        let conn = lock(&self.reader);
-        Ok(conn.prepare_cached(answered)?.exists(params![session.as_str(), approval.as_str()])?)
+        was_decided(&lock(&self.reader), session, approval)
     }
 
     /// Only the latest request can still be waiting. Its answer must follow it, even if another run

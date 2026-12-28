@@ -23,6 +23,7 @@ pub enum Role {
     Goal,
     Repeat,
     Answer,
+    Command,
 }
 
 pub struct CallSite {

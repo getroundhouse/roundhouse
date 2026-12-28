@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-use protocol::event::EventBody;
-use protocol::fixtures::{approval_request, to_run};
+use protocol::computer::{Answer, Refusal};
+use protocol::event::{CommandEnd, EventBody};
+use protocol::fixtures::{approval_request, decided, on_computer, to_run};
 use protocol::model::{
     ApprovalId, LineCounts, Observation, Observed, RunId, SessionStatus, WorkspaceId, WorkspaceStatus,
 };
@@ -40,6 +41,48 @@ fn a_starting_hub_withdraws_its_own_requests_and_keeps_the_agents_open() {
         })
         .collect();
     assert_eq!(withdrawn, [project, computer]);
+}
+
+/// The last hub was the only one watching them.
+#[test]
+fn a_starting_hub_says_what_it_can_of_each_command_left_unfinished() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let chat = "s".into();
+    let [asked, allowed, running, done] =
+        ["asked", "allowed", "running", "done"].map(|id| on_computer(id, "Mac", "make"));
+    let approvals = [ApprovalId::for_computer("1"), ApprovalId::for_computer("2")].map(|id| id.to_string());
+    let recorded = [
+        asked.asked(),
+        allowed.asked(),
+        running.asked(),
+        done.asked(),
+        allowed.needs_approval(&approvals[1]),
+        decided(&approvals[1], Answer::RunOnce.decision()),
+        running.started(),
+        done.started(),
+        done.exited(0, "", ""),
+        asked.needs_approval(&approvals[0]),
+    ];
+    for body in recorded {
+        store.append(&chat, None, &body, None, None, None).unwrap();
+    }
+
+    recover(&store).unwrap();
+    recover(&store).unwrap();
+
+    let events = store.read_events(&chat, protocol::model::Seq::new(11), 20, u64::MAX, false).unwrap();
+    let ends: Vec<_> = events
+        .into_iter()
+        .filter_map(|event| {
+            let EventBody::CommandEnded { id, end, .. } = event.body else { return None };
+            Some((id.to_string(), end))
+        })
+        .collect();
+    let expired = CommandEnd::Refused { refusal: Refusal::Expired };
+    let lost = |started| CommandEnd::Lost { started };
+    let left = [("asked", expired), ("allowed", lost(false)), ("running", lost(true))];
+    assert_eq!(ends, left.map(|(id, end)| (id.to_owned(), end)));
 }
 
 #[test]

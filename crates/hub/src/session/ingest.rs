@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Remember, Request};
-use protocol::event::{CompactionOutcome, EventBody, ExitReason};
+use protocol::event::{About, CompactionOutcome, EventBody, ExitReason};
 use protocol::model::{ApprovalId, RunId};
 use protocol::tail::{Retrying, StreamDelta, Tail};
 use tokio::sync::mpsc;
@@ -89,50 +89,52 @@ async fn ingest_event(
     }
 }
 
-/// Only the hub can change agents or record a chat question, answer or withdrawal. A notice keeps the worker's
-/// event number in the log.
+/// A notice in place of an event that only the hub can record keeps the worker's event number in the log.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
-    if matches!(body, EventBody::UserPrompt { from: protocol::prompt::PromptFrom::FreshContext, .. }) {
-        return EventBody::Notice {
-            level: protocol::event::NoticeLevel::Warning,
-            message: "Roundhouse ignored a worker request to restart the conversation.".into(),
-            subagent: None,
-        };
-    }
-    if matches!(body, EventBody::AgentChanged { .. }) {
-        return EventBody::Notice {
-            level: protocol::event::NoticeLevel::Warning,
-            message: "Roundhouse ignored a worker request to change agents.".into(),
-            subagent: None,
-        };
-    }
     if let EventBody::Diagnostic { fact, .. } = &body
         && fact.adapter_claim().is_none()
     {
         return EventBody::Unknown;
     }
+    let Some(ignored) = only_the_hubs(&body) else { return body };
+    EventBody::Notice {
+        level: protocol::event::NoticeLevel::Warning,
+        message: format!("Roundhouse ignored a worker {ignored}."),
+        subagent: None,
+    }
+}
+
+fn only_the_hubs(body: &EventBody) -> Option<&'static str> {
+    use protocol::prompt::PromptFrom;
+    if matches!(body, EventBody::UserPrompt { from: PromptFrom::FreshContext, .. }) {
+        return Some("request to restart the conversation");
+    }
+    if matches!(body, EventBody::AgentChanged { .. }) {
+        return Some("request to change agents");
+    }
     if matches!(
         body,
         EventBody::QuestionAsked { .. }
             | EventBody::QuestionWithdrawn { .. }
-            | EventBody::UserPrompt { from: protocol::prompt::PromptFrom::QuestionReply { .. }, .. }
+            | EventBody::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
     ) {
-        return EventBody::Notice {
-            level: protocol::event::NoticeLevel::Warning,
-            message: "Roundhouse ignored a worker event for a chat question.".into(),
-            subagent: None,
-        };
+        return Some("event for a chat question");
     }
-    if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = &body
+    if matches!(
+        body,
+        EventBody::CommandAsked { .. }
+            | EventBody::CommandStarted { .. }
+            | EventBody::CommandEnded { .. }
+            | EventBody::ApprovalRequested { about: About::Command(_), .. }
+    ) {
+        return Some("event for a command on a connected computer");
+    }
+    if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = body
         && approval_id.is_the_hubs()
     {
-        return EventBody::Notice {
-            level: protocol::event::NoticeLevel::Warning,
-            message: "Roundhouse ignored a worker event that used a reserved approval ID.".into(),
-            subagent: None,
-        };
+        return Some("event that used a reserved approval ID");
     }
-    body
+    None
 }
 
 fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<ApprovalId> {
@@ -205,6 +207,9 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::Assistant { .. }
         | EventBody::AgentUser { .. }
         | EventBody::TurnEnded { .. }
+        | EventBody::CommandAsked { .. }
+        | EventBody::CommandStarted { .. }
+        | EventBody::CommandEnded { .. }
         | EventBody::ApprovalRequested { .. }
         | EventBody::ApprovalResolved { .. }
         | EventBody::Notice { .. }

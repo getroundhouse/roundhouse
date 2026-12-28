@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
 use protocol::capability::asking::PlanContext;
-use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
+use protocol::event::{About, AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
@@ -130,7 +130,7 @@ async fn ask(
             EventBody::ApprovalRequested {
                 approval_id: id,
                 request: Box::new(request),
-                tool_use_id: call,
+                about: About::call(call),
                 asked_by: None,
             },
             raw,

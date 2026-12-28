@@ -5,9 +5,9 @@ use std::io::Cursor;
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, TestAppContext, px};
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::calls::Call;
-use protocol::event::{ContentBlock, EventBody, LinkedImage};
+use protocol::event::{About, ContentBlock, EventBody, LinkedImage};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
-use protocol::model::{AttachmentId, MessageId, SessionStatus, ToolUseId};
+use protocol::model::{AttachmentId, MessageId, SessionStatus};
 use protocol::tail::BlockKind;
 use test_hub::events::{finished_turn, first_turn, text, text_pointing, typed_call, user_prompt};
 use test_hub::{AgentTurn, TestHub};
@@ -273,8 +273,7 @@ fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let planned = "1. Ask.\n\n```mermaid\nflowchart TD\n  A[Ask] --> B[Build]\n```";
-    let asked =
-        ApprovalRequest { tool_use_id: Some(ToolUseId::from("toolu-1")), ..approval_request("ask-1", plan(planned)) };
+    let asked = ApprovalRequest { about: About::Call("toolu-1".into()), ..approval_request("ask-1", plan(planned)) };
     let events = first_turn(user_prompt("Plan it."), [typed_call("msg-1", "toolu-1", Call::Plan), asked.into()]);
     hub.chat(&workspace, SessionStatus::WaitingApproval, events);
     let mut ui = Ui::open_on(cx, &hub);

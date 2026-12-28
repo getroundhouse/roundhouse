@@ -1,4 +1,5 @@
 use protocol::computer::{Answer, Asked, ComputerAccessClient, End, Refusal};
+use protocol::event::CommandEnd;
 use protocol::model::ClientDevice;
 use tokio::runtime::Handle;
 
@@ -32,11 +33,14 @@ async fn a_command_runs_once_a_person_at_another_client_allows_it_and_the_next_a
     let on = ClientDevice { id: "studio".into(), name: "Studio".into() };
     let cwd = desk.home().to_str().unwrap().to_owned();
     assert_eq!(request.prompt_from.as_ref(), Some(&on));
-    assert_eq!(request.asked, Asked::Run { on, command: "touch ran && echo done".into(), cwd });
+    assert_eq!(request.asked, Asked::Run { on, command: "touch ran && echo done".into(), cwd: cwd.clone() });
     assert!(!ran_before, "it waits for the person");
     assert_eq!(finished(&ran.unwrap()), (End::Exit(0), "done\n".to_owned()));
     assert_eq!(refused(again), Refusal::Declined);
     assert!(!desk.has("another"));
+    let declined = CommandEnd::Refused { refusal: Refusal::Declined };
+    let folder = Some(cwd);
+    assert_eq!(work.items(), [(Some(CommandEnd::Exited { status: 0 }), folder.clone()), (Some(declined), folder)]);
 }
 
 #[tokio::test]
@@ -131,7 +135,7 @@ async fn a_repeated_call_runs_its_command_once() {
     assert_eq!((&first.id, &first.id), (&meanwhile.id, &later.id));
     assert_eq!(finished(&later).0, End::Exit(0));
     assert_eq!(desk.read("times"), "ran\n");
-    assert_eq!(work.requests().len(), 1);
+    assert_eq!((work.requests().len(), work.items().len()), (1, 1));
 }
 
 /// As an agent's CLI could that numbers its calls afresh, and gives a number it used before to another command.
@@ -164,6 +168,8 @@ async fn a_command_its_computer_already_did_under_other_access_isnt_taken_for_th
 
     assert_eq!(refused(again), Refusal::TargetChanged);
     assert_eq!(desk.read("times"), "ran\n");
+    let ends: Vec<_> = work.items().into_iter().map(|(end, _)| end).collect();
+    assert_eq!(ends, [Some(CommandEnd::Lost { started: false })], "it doesn't say that nothing ran");
 }
 
 const WAITS: &str = "touch started; while [ ! -e go ]; do sleep 0.05; done; echo done >> times; cat times";
@@ -265,6 +271,7 @@ async fn what_became_of_a_command_is_unknown_once_its_computer_has_forgotten_it(
         } else {
             assert_eq!(refused(lost), Refusal::OutcomeUnknown);
         }
+        assert_eq!(work.items()[0].0, Some(CommandEnd::Lost { started: confirmed }));
     }
 }
 
@@ -288,5 +295,7 @@ async fn stopping_ends_a_running_command_and_withdraws_one_nobody_has_allowed() 
     assert!(matches!(withdrawn.unwrap().state, CommandState::Done(Ran::Stopped)));
     assert_eq!(finished(&stopped.unwrap()), (End::Signalled, "begun\n".to_owned()));
     assert_eq!(work.requests()[0].2, Some(Settled::Withdrawn));
+    let ends: Vec<_> = work.items().into_iter().map(|(end, _)| end).collect();
+    assert_eq!(ends, [Some(CommandEnd::CalledOff), Some(CommandEnd::Stopped)]);
     assert!(!desk.has("ran"));
 }

@@ -227,6 +227,7 @@ impl HintCollector {
             | Body::SubagentContext { .. }
             | Body::SubagentEnded { .. }
             | Body::ToolCallDropped { .. }
+            | Body::Command(_)
             | Body::TurnEnded { .. }
             | Body::RequestFailed { .. }
             | Body::ApprovalResolved { .. }

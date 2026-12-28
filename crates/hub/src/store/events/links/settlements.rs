@@ -1,7 +1,7 @@
 use hub_transcript::{Occurrence, Role};
 use protocol::capability::approvals::Decision;
 use protocol::event::EventBody;
-use protocol::model::{ApprovalId, Seq, SubagentId, ToolUseId};
+use protocol::model::{ApprovalId, CommandId, Seq, SubagentId, ToolUseId};
 use rusqlite::{OptionalExtension, params};
 
 use super::recording::{Index, name};
@@ -53,6 +53,11 @@ impl Index<'_> {
         let Some(row) = rows.next()? else { return Ok(None) };
         let seq = seq_of(row, OneValue)?;
         Ok(rows.next()?.is_none().then_some(Occurrence { seq, member: 0 }))
+    }
+
+    pub(super) fn command(&self, id: &CommandId) -> Result<(), StoreError> {
+        let Some(asked) = self.request(crate::store::events::commands::BY_ID, id.as_str())? else { return Ok(()) };
+        self.link(Some(asked), Role::Command, None, None)
     }
 
     pub(super) fn resolution(&self, id: &ApprovalId) -> Result<(), StoreError> {

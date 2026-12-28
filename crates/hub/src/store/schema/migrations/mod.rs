@@ -6,6 +6,7 @@ mod auto_update;
 mod browser;
 mod codex_apps;
 mod command_output;
+mod commands;
 mod computer;
 mod conversations;
 mod devices;

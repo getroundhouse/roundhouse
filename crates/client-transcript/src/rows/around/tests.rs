@@ -9,7 +9,7 @@ use protocol::capability::calls::call::Read;
 use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::conversation::HistoryFormat;
-use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
+use protocol::event::{About, ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
 use protocol::model::{AgentKind, Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
@@ -75,7 +75,7 @@ fn a_request_its_adapter_says_asks_questions_is_drawn_as_one() {
 fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
     let call_to_run = Call::Command(protocol::fixtures::typed_command("rm -rf build"));
     let mut request = approval_request(id, Asks::Call { call: call_to_run });
-    (request.tool_use_id, request.asked_by) = (Some(call.into()), asked_by.map(Into::into));
+    (request.about, request.asked_by) = (About::Call(call.into()), asked_by.map(Into::into));
     request.into()
 }
 

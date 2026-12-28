@@ -1,4 +1,4 @@
-use super::{Body, Field, Item};
+use super::{Body, Command, CommandState, Field, Item, ItemId};
 use crate::capability::calls::{Call, CallOutput};
 use crate::event::{CompactionOutcome, ContentBlock};
 use crate::model::Seq;
@@ -24,6 +24,14 @@ macro_rules! select {
                 Body::AgentCompacted { outcome: CompactionOutcome::Failed { error }, .. } => error.$borrow(),
                 _ => None,
             },
+            Field::Command | Field::Output if let Body::Command(remote) = body => {
+                let Command { command, state, .. } = & $($mut)? **remote;
+                match state {
+                    _ if $field == Field::Command => Some(command),
+                    CommandState::Ended(ended) => Some(& $($mut)? ended.output),
+                    _ => None,
+                }
+            }
             Field::Command | Field::Content | Field::Output => {
                 let (Body::Assistant { block: Some(block), .. } | Body::AgentUser { block: Some(block) }) = body else {
                     return None;
@@ -68,6 +76,12 @@ impl Item {
             || matches!(self.block(), Some(ContentBlock::CallResult { output: CallOutput::Command(_), .. }))
     }
 
+    /// What said how the command ended, for an item that's one.
+    fn ended(&self) -> Option<ItemId> {
+        let Body::Command(command) = &self.body else { return None };
+        if let CommandState::Ended(ended) = &command.state { Some(ended.source) } else { None }
+    }
+
     pub fn text(&self, field: Field) -> Option<&str> {
         select!(self, field, as_ref, first, last).map(String::as_str)
     }
@@ -79,7 +93,7 @@ impl Item {
     pub fn version(&self, field: Field) -> Option<Seq> {
         self.text(field)?;
         let source = match field {
-            Field::Output => self.reply.as_ref().map(|reply| reply.source),
+            Field::Output => self.reply.as_ref().map(|reply| reply.source).or_else(|| self.ended()),
             Field::Report => self.invocations.last()?.end,
             Field::Body | Field::Command | Field::Content => None,
         };
