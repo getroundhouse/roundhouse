@@ -3,6 +3,13 @@ use board::prelude::*;
 use client_ui::on_boards::ArchiveStage;
 use look::on_boards::ButtonState;
 
+fn phone_failure(_: Combination) -> Part {
+    stack().width(332).align(Align::Start).pad(Space::Large).gap(Space::Small).fill(Color::pane()).of([
+        frame("explanation", client_ui::attached::attachment_details("Photo.jpg", "Over 100 MB")),
+        frame("photo", client_ui::attached::failed_attachment("photo", "Photo.jpg", "Over 100 MB")),
+    ])
+}
+
 fn local() -> Part {
     section("Start with the affected work").id("local").of([
         says("Can someone see what happened and what to do next? If the work already shows the outcome, leave it at that. Otherwise add the missing information as close as possible."),
@@ -22,16 +29,19 @@ fn local() -> Part {
                 says("Keep a short reason in the field. Soften the edge where text scrolls out of view. Put longer guidance below.").width(398),
             ])]),
             explained(
-                "One item was skipped",
-                "Keep the outcome and reason together on the file. The rest of the prompt is still ready to send.",
+                "One file failed to attach",
+                "Show “Failed” after the filename. Keep the reason beside it on desktop. On a phone, tap the chip to see why.",
             )
             .id("files")
-            .of([across().align(Align::Center).gap(Space::XXLarge).of([
-                across().width(536).pad(Space::Large).gap(Space::Small).fill(Color::pane()).of([
-                    frame("attached", look::on_boards::removable_file("notes.md")),
-                    frame("skipped", look::on_boards::skipped_file("sidebar.mov", "Over 100 MB")),
+            .of([across().align(Align::Start).gap(Space::XXLarge).of([
+                stack().width(536).of([
+                    across().pad(Space::Large).gap(Space::Small).fill(Color::pane()).of([
+                        frame("attached", look::on_boards::removable_file("notes.md")),
+                        frame("attachment-failure", client_ui::attached::failed_attachment("movie", "sidebar.mov", "Over 100 MB")),
+                    ]),
+                    says("The × on notes.md removes the file. The × on sidebar.mov only dismisses the error. The rest of the prompt is ready to send."),
                 ]),
-                says("Closing notes.md removes an attachment. Closing the skipped file only dismisses its explanation.").width(398),
+                each([Combination::PHONE]).draws(phone_failure),
             ])]),
             explained(
                 "One step needs attention",

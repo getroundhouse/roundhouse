@@ -20,7 +20,7 @@ impl ChatView {
     }
 
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.waiting_to_send() || self.submit_goal(window, cx) {
+        if self.waiting_to_send() || self.submit_goal(window, cx) || !self.can_send(cx) {
             return;
         }
         let Some(Shown { transcript, session, .. }) = &self.shown else { return };

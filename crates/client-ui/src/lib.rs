@@ -4,6 +4,7 @@
 
 mod agent_picker;
 pub mod attached;
+mod attachment_failure;
 pub mod build_history;
 pub mod chatgpt;
 pub mod collections;

@@ -7,7 +7,7 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::client::sessions::{SessionConfigure, SessionSelect};
 use protocol::model::SessionId;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, says_or_carries};
 
 use super::dictating::Then;
 use super::{PaneEvent, WorkspacePane};
@@ -65,7 +65,7 @@ impl WorkspacePane {
             return;
         }
         let text = self.composer.text(cx);
-        if self.submit_goal(&text, window, cx) {
+        if self.submit_goal(&text, window, cx) || !says_or_carries(&text, self.attached.len()) {
             return;
         }
         let Some((transcript, session)) = self.transcript().zip(self.session()) else { return };

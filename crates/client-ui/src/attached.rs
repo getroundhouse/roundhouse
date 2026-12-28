@@ -3,22 +3,23 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use client_core::{Drafts, FileToSend, FilesFor, Hub, NotAttached, ReadBack};
-use gpui_kit::component::IconName;
+use client_core::{Drafts, FileToSend, FilesFor, Hub, NotAttached, ReadBack, new_attachment_id};
 use gpui_kit::component::attachment::AttachmentGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Div, ElementId, Image, ImageFormat, ImageSource, InteractiveElement as _, ObjectFit,
-    ParentElement, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, TestSupportExt, Window,
-    div, img, px,
+    ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
+    TestSupportExt, Window, div, img, px,
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
 use image_view::PixelSize;
-use look::{ButtonKind, ChipKind, ChipSize, ControlSize, Corner, Shaped as _, Space, Tooltipped as _};
+use look::{ChipKind, ChipSize, Corner, Shaped as _, Space, Tooltipped as _};
 use protocol::attachment::{Attachment, Bitmap, MAX_PER_PROMPT, MediaType, describe_size};
 use protocol::model::AttachmentId;
 use protocol::prompt::PromptProblem;
+
+pub use crate::attachment_failure::{FailedAttachment, attachment_details, failed_attachment};
 
 struct Attached {
     file: FileToSend,
@@ -44,21 +45,50 @@ impl Attached {
     }
 }
 
-/// What's attached, in the order it came, never more than a prompt can carry.
+/// Only successful files count towards the limit, travel with drafts or go to the agent.
 #[derive(Default)]
-pub struct Attachments(Vec<Attached>);
+pub struct Attachments {
+    files: Vec<Attached>,
+    failures: Vec<(AttachmentId, NotAttached)>,
+    scroll: ScrollHandle,
+}
+
+pub struct RemovedFile {
+    pub kept_for: Option<FilesFor>,
+}
 
 impl Attachments {
-    pub fn add(&mut self, file: FileToSend) -> Result<(), String> {
-        self.push(Attached::new(file))
+    /// Reserve space for files still coming back from the hub. Only new files need a draft write.
+    pub fn add_files(
+        &mut self,
+        files: impl IntoIterator<Item = Result<FileToSend, NotAttached>>,
+        reserved: usize,
+    ) -> bool {
+        let before = self.files.len();
+        let previous = self.failures.len();
+        for result in files {
+            let failure = match result {
+                Ok(file) if self.files.len() + reserved < MAX_PER_PROMPT => {
+                    self.files.push(Attached::new(file));
+                    continue;
+                }
+                Ok(file) => NotAttached { name: file.attachment.name, why: format!("Limit of {MAX_PER_PROMPT} files") },
+                Err(failure) => failure,
+            };
+            self.failures.push((new_attachment_id(), failure));
+        }
+        if self.failures.len() > previous {
+            self.scroll.scroll_to_item(self.files.len() + previous);
+        }
+        self.files.len() > before
     }
 
     fn push(&mut self, file: Attached) -> Result<(), String> {
-        if self.0.len() >= MAX_PER_PROMPT {
+        if self.files.len() >= MAX_PER_PROMPT {
             let name = file.name();
             return Err(format!("Couldn't attach {name}: {}", PromptProblem::TooManyFiles));
         }
-        self.0.push(file);
+        self.files.push(file);
         Ok(())
     }
 
@@ -73,31 +103,36 @@ impl Attachments {
     }
 
     fn put_first(&mut self, files: Vec<Attached>) -> Vec<String> {
-        let since = std::mem::take(&mut self.0);
+        let since = std::mem::take(&mut self.files);
         files.into_iter().chain(since).filter_map(|file| self.push(file).err()).collect()
     }
 
     pub fn append(&mut self, other: Attachments) -> Vec<String> {
-        other.0.into_iter().filter_map(|file| self.push(file).err()).collect()
+        self.failures.extend(other.failures);
+        other.files.into_iter().filter_map(|file| self.push(file).err()).collect()
     }
 
-    pub fn remove(&mut self, id: &AttachmentId) -> Option<FilesFor> {
-        let at = self.0.iter().position(|file| &file.file.attachment.id == id)?;
-        self.0.remove(at).kept_for
+    /// Dismissing a failure leaves the draft unchanged.
+    pub fn remove(&mut self, id: &AttachmentId) -> Option<RemovedFile> {
+        if let Some(at) = self.files.iter().position(|file| &file.file.attachment.id == id) {
+            return Some(RemovedFile { kept_for: self.files.remove(at).kept_for });
+        }
+        self.failures.retain(|(failed, _)| failed != id);
+        None
     }
 
     pub fn retain(&mut self, keep: impl Fn(&AttachmentId) -> bool) {
-        self.0.retain(|file| keep(&file.file.attachment.id));
+        self.files.retain(|file| keep(&file.file.attachment.id));
     }
 
     /// A draft can add files on another device between files already here.
     pub fn order_as(&mut self, ids: &[AttachmentId]) {
-        self.0.sort_by_key(|file| ids.iter().position(|id| *id == file.file.attachment.id).unwrap_or(ids.len()));
+        self.files.sort_by_key(|file| ids.iter().position(|id| *id == file.file.attachment.id).unwrap_or(ids.len()));
     }
 
     /// Give the hub each file once, before keeping a draft that names it.
     pub fn keep(&mut self, drafts: &Drafts, kept_for: &FilesFor) {
-        for file in &mut self.0 {
+        for file in &mut self.files {
             if file.kept_for.as_ref() != Some(kept_for) {
                 file.kept_for = Some(kept_for.clone());
                 drafts.attach(kept_for.clone(), file.file.clone());
@@ -106,28 +141,33 @@ impl Attachments {
     }
 
     pub fn given_for<'a>(&'a self, kept_for: &'a FilesFor) -> impl Iterator<Item = AttachmentId> + 'a {
-        let given = self.0.iter().filter(move |file| file.kept_for.as_ref() == Some(kept_for));
+        let given = self.files.iter().filter(move |file| file.kept_for.as_ref() == Some(kept_for));
         given.map(|file| file.file.attachment.id.clone())
     }
 
     pub fn ids(&self) -> impl Iterator<Item = AttachmentId> + '_ {
-        self.0.iter().map(|file| file.file.attachment.id.clone())
+        self.files.iter().map(|file| file.file.attachment.id.clone())
     }
 
     pub fn take(&mut self) -> Vec<FileToSend> {
-        std::mem::take(&mut self.0).into_iter().map(|attached| attached.file).collect()
+        self.failures.clear();
+        std::mem::take(&mut self.files).into_iter().map(|attached| attached.file).collect()
+    }
+
+    pub fn has_items(&self) -> bool {
+        !self.files.is_empty() || !self.failures.is_empty()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.files.is_empty()
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.files.len()
     }
 
     pub fn names(&self) -> Vec<String> {
-        self.0.iter().map(|file| file.name().to_string()).collect()
+        self.files.iter().map(|file| file.name().to_string()).collect()
     }
 
     pub fn row<T: 'static>(
@@ -137,42 +177,53 @@ impl Attachments {
         cx: &mut Context<T>,
         remove: impl Fn(&mut T, &AttachmentId, &mut Context<T>) + Clone + 'static,
     ) -> Option<AttachmentGroup> {
-        if self.0.is_empty() {
+        if !self.has_items() {
             return None;
         }
+        let remove_one = |id: AttachmentId| {
+            let remove = remove.clone();
+            cx.listener(move |t, _, _, cx| remove(t, &id, cx))
+        };
+        let failures = self.failures.iter().map(|(id, error)| {
+            let element = ElementId::Name(format!("attachment-failure-{id}").into());
+            failed_attachment(element, error.name.clone(), error.why.clone()).on_dismiss(remove_one(id.clone()))
+        });
         let items = self
-            .0
+            .files
             .iter()
             .map(|attached| {
                 let file = &attached.file.attachment;
                 let id = file.id.clone();
                 let element = ElementId::Name(format!("attached-{id}").into());
                 let button = (element.clone(), "remove");
-                let remove = remove.clone();
-                let remove = cx.listener(move |t, _, _, cx| remove(t, &id, cx));
+                let remove = remove_one(id);
                 let item = item(element, file, window);
                 if let Some((image, size)) = &attached.preview {
-                    const GROUP: &str = "draft-image";
                     let preview = preview(image.clone().into(), *size, ChipSize::Regular, window, cx);
-                    let remove = look::icon_button(button, ButtonKind::Edged, ControlSize::Small, IconName::Close)
-                        .accessibility_label(format!("Remove {}", file.name))
-                        .keeps_its_press()
-                        .shown_while_over(GROUP)
-                        .on_click(remove);
-                    item.relative()
-                        .group(GROUP)
-                        // Leave a portrait image visible under a touch button, which never disappears.
-                        .when(look::Input::of(window) == look::Input::Touch, |item| {
-                            item.pr(ControlSize::Small.height(window) - Space::Small.size())
-                        })
-                        .child(preview)
-                        .child(div().absolute().top_0().right_0().child(remove))
+                    item.child(look::removable_preview(
+                        button,
+                        format!("Remove {}", file.name),
+                        preview,
+                        remove,
+                        window,
+                        cx,
+                    ))
                 } else {
                     item.child(file_chip(file, ChipSize::Regular).on_remove(button, remove))
                 }
             })
             .map(TestSupportExt::test_support);
-        Some(AttachmentGroup::new(group).items_start().gap(Space::Small).children(items))
+        let touch_images =
+            look::Input::of(window) == look::Input::Touch && self.files.iter().any(|item| item.preview.is_some());
+        Some(
+            AttachmentGroup::new(group)
+                .track_scroll(&self.scroll)
+                .when(touch_images, |row| row.pt(look::preview_overhang(window)).mt(-Space::XSmall.size()))
+                .items_start()
+                .gap(Space::Small)
+                .children(items)
+                .children(failures),
+        )
     }
 }
 

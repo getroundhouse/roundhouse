@@ -17,10 +17,6 @@ use crate::space::Space;
 use crate::typography::Typeset as _;
 use crate::{Hand as _, Input, Moving, MovingMarks, Signal, Tooltipped as _, Work};
 
-/// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
-/// crowded its mark and its name, and less than the next.
-const INSIDE: Pixels = px(6.0);
-
 /// For a file or a folder, `names` is its path, of which it shows the last part.
 pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> Chip {
     Chip {
@@ -79,6 +75,9 @@ const TITLE_WIDTH: Pixels = px(240.0);
 pub(crate) type Ink = fn(&Colors) -> Hsla;
 
 impl Chip {
+    /// Between parts of a chip, where a small space is too wide and the next step down crowds the file icon.
+    pub const INSIDE: Pixels = px(6.0);
+
     /// A removable chip keeps the button beside its name, even when the name gives way.
     pub fn on_remove(
         mut self,
@@ -328,8 +327,8 @@ impl RenderOnce for Chip {
             .when(self.gives_way, |chip| chip.flex_shrink(1.0))
             .min_w_0()
             .h(height)
-            .gap(INSIDE)
-            .pl(INSIDE)
+            .gap(Self::INSIDE)
+            .pl(Self::INSIDE)
             .when(self.closes.is_none(), |chip| chip.pr(Space::Small))
             .corners(Corner::Control)
             .border(EDGE)

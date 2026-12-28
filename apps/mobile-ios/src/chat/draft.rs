@@ -4,7 +4,6 @@ use gpui_kit::component::input::TextareaState;
 use gpui_kit::{ClipboardEntry, ClipboardItem, Context};
 use protocol::attachment::{Attachment, MAX_PER_PROMPT};
 use protocol::model::{AttachmentId, DraftToKeep, SessionId};
-use protocol::prompt::PromptProblem;
 
 use super::view::ChatView;
 
@@ -56,30 +55,24 @@ impl ChatView {
         files: impl Iterator<Item = Result<FileToSend, NotAttached>>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let mut handled = false;
-        for file in files {
-            handled = true;
-            if self.space_for_files() == 0 {
-                self.say(&PromptProblem::TooManyFiles.to_string(), cx);
-                break;
-            }
-            if let Err(problem) = file.map_err(|e| e.to_string()).and_then(|file| self.kept.files.add(file)) {
-                self.say(&problem, cx);
-            }
+        let mut files = files.peekable();
+        if files.peek().is_none() {
+            return false;
         }
-        if handled {
-            self.composer.input.update(cx, TextareaState::close_edit_menu);
+        if self.kept.files.add_files(files, self.kept.missing.len()) {
             self.keep_typed(true, cx);
-            cx.notify();
         }
-        handled
+        self.composer.input.update(cx, TextareaState::close_edit_menu);
+        cx.notify();
+        true
     }
 
     pub(super) fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
-        let kept_for = self.kept.files.remove(id);
-        self.keep_typed(true, cx);
-        if let Some(kept_for) = kept_for {
-            self.kept.drafts.detach(kept_for, id);
+        if let Some(file) = self.kept.files.remove(id) {
+            self.keep_typed(true, cx);
+            if let Some(kept_for) = file.kept_for {
+                self.kept.drafts.detach(kept_for, id);
+            }
         }
         cx.notify();
     }
