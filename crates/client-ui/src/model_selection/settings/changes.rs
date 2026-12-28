@@ -40,7 +40,10 @@ impl Assignment {
             Self::Edit(_, _) => ("Save".to_owned(), String::new()),
             Self::Add(_) => (
                 format!("Add to {}", at + 1),
-                format!("{} stays the default at {}.", names.title(&prefs.levels[at].choices[0]), at + 1),
+                names.default_at(&prefs.levels[at]).map_or_else(
+                    || format!("This will be the default at {}.", at + 1),
+                    |first| format!("{} stays the default at {}.", names.title(first), at + 1),
+                ),
             ),
             Self::New(_) => ("Choose model".into(), String::new()),
         };
@@ -51,15 +54,15 @@ impl Assignment {
             return Plan { verb: "Save".into(), note: format!("Already at level {n}."), allowed: false };
         }
         let source = &prefs.levels[i];
-        if source.choices.len() == 1 {
+        let Some(next) = names.shown(source).find(|&k| k != j) else {
             return Plan {
                 verb,
                 note: format!("Add another model at level {n} before moving its only choice."),
                 allowed: false,
             };
-        }
-        let note = if j == 0 {
-            format!("{} will become the default at level {n}.", names.title(&source.choices[1]))
+        };
+        let note = if j < next {
+            format!("{} will become the default at level {n}.", names.title(&source.choices[next]))
         } else {
             format!("Moves from level {n}.")
         };

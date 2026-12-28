@@ -32,6 +32,7 @@ pub fn offer(model: &'static str, label: &str, efforts: &[Effort], default: Effo
         context_tokens: None,
         price: None,
         stage: Stage::Current,
+        credit_plans: Vec::new(),
     }
 }
 

@@ -46,6 +46,7 @@ impl Render for Accounts {
             page: &self.page,
             local: true,
             skip_checks: Some(false),
+            credit_models: Some(false),
             codex_apps: Some(false),
             now_ms: 1_793_545_200_000,
             disabled: false,
@@ -79,7 +80,7 @@ fn renewing_another_login_and_opening_settings_leave_the_default_alone(cx: &mut 
         }
     });
     cx.run_until_parked();
-    for button in ["account-personal", "renew", "preferences", "skip-checks", "local-installation"] {
+    for button in ["account-personal", "renew", "preferences", "credit-models", "skip-checks", "local-installation"] {
         cx.update(|window, cx| window.click(button, cx));
         cx.run_until_parked();
     }
@@ -90,6 +91,7 @@ fn renewing_another_login_and_opening_settings_leave_the_default_alone(cx: &mut 
             AgentAction::Open(AgentPage::Login(Login::Hub(selected))),
             AgentAction::Renew(renewed),
             AgentAction::Open(AgentPage::Settings),
+            AgentAction::CreditModels(true),
             AgentAction::SkipChecks(true),
             AgentAction::Installation(AgentKind::Claude),
         ] if selected.as_str() == "personal" && renewed == selected),
@@ -177,6 +179,7 @@ fn codex_settings_offers_codex_apps_even_before_a_hub_login_is_connected(cx: &mu
     cx.update(|window, cx| {
         assert_eq!(window.find_all("codex-apps").len(), 1);
         assert!(window.find_all("skip-checks").is_empty());
+        assert!(window.find_all("credit-models").is_empty());
         window.click("codex-apps", cx);
     });
     cx.run_until_parked();

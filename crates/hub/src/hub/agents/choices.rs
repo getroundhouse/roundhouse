@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use protocol::capability::settings::ModelCatalog;
 use protocol::client::ApiError;
 use protocol::client::agent_catalog::{
     AgentAvailability, AgentDefault, AvailabilityStatus, Catalog, Choices, DefaultLogin, Entry,
@@ -9,10 +10,10 @@ use protocol::model::{AccountId, AgentKind, ModelListKey, ProviderName};
 use tokio::sync::watch;
 
 use super::super::{Hub, observations};
-use super::catalog::ModelSource;
+use super::catalog::{ModelSource, leave_out_credit_models};
 use super::model_lists::{Held, LookupState, is_ambient_preflight};
 use crate::logins::DefaultChoice;
-use crate::store::{CatalogSnapshot, Scan};
+use crate::store::{AmbientLogins, CatalogSnapshot, Scan};
 
 struct ProviderScope {
     name: ProviderName,
@@ -52,7 +53,7 @@ impl Hub {
         let _observations = self.holding_observations().await;
         let lists = &self.model_lists;
         let _changing = lists.changing.lock().await;
-        let CatalogSnapshot { through, accounts, preferences, ambient_logins } =
+        let CatalogSnapshot { through, accounts, preferences, ambient_logins, usage_credit_models } =
             self.blocking(move |store| store.catalog_snapshot(&scan)).await?;
         let now = self.now_ms();
         let (mut entries, defaults, choices_by_agent, mut expires) =
@@ -71,6 +72,13 @@ impl Hub {
         for entry in unavailable {
             if !entries.iter().any(|existing| existing.key == entry.key) {
                 entries.push(entry);
+            }
+        }
+        if !usage_credit_models {
+            for entry in &mut entries {
+                if let Some(catalog) = listed(&mut entry.choices) {
+                    leave_out_credit_models(catalog, &entry.key, &ambient_logins);
+                }
             }
         }
         let availability = self.compute_availability(&scopes, &choices_by_agent, &held, &ambient_logins);
@@ -172,7 +180,7 @@ impl Hub {
         scopes: &[ProviderScope],
         choices: &HashMap<AgentKind, DefaultChoice>,
         held: &HashMap<ModelListKey, Held>,
-        ambient_logins: &HashMap<(ProviderName, AgentKind), bool>,
+        ambient_logins: &AmbientLogins,
     ) -> Vec<AgentAvailability> {
         let cached_catalogs = self.observations.kept_of::<observations::ModelCatalog>();
         let mut availability = Vec::with_capacity(self.agents.len() * scopes.len());
@@ -227,7 +235,7 @@ fn ambient_availability(
     agent: AgentKind,
     provider: &ProviderName,
     held: &HashMap<ModelListKey, Held>,
-    ambient_logins: &HashMap<(ProviderName, AgentKind), bool>,
+    ambient_logins: &AmbientLogins,
     cached_catalogs: &[ModelListKey],
 ) -> AvailabilityStatus {
     let state = held
@@ -238,8 +246,8 @@ fn ambient_availability(
         Some(LookupState::Answered) => AvailabilityStatus::Available,
         Some(LookupState::Unavailable(_)) => AvailabilityStatus::Unconfigured,
         other => {
-            if let Some(&logged_in) = ambient_logins.get(&(provider.clone(), agent)) {
-                return if logged_in { AvailabilityStatus::Available } else { AvailabilityStatus::Unconfigured };
+            if let Some(login) = ambient_logins.get(&(provider.clone(), agent)) {
+                return if login.logged_in { AvailabilityStatus::Available } else { AvailabilityStatus::Unconfigured };
             }
             if cached_catalogs.iter().any(|key| is_ambient_preflight(key, agent, provider)) {
                 return AvailabilityStatus::Available;
@@ -250,6 +258,14 @@ fn ambient_availability(
                 AvailabilityStatus::Checking
             }
         }
+    }
+}
+
+fn listed(choices: &mut Choices) -> Option<&mut ModelCatalog> {
+    match choices {
+        Choices::Ready(catalog) => Some(catalog),
+        Choices::Refreshing { previous } | Choices::Failed { previous, .. } => previous.as_mut(),
+        Choices::Unavailable { .. } => None,
     }
 }
 

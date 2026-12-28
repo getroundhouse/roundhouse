@@ -3,6 +3,7 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{AnyElement, SharedString};
 
+use super::ModelPage;
 use super::rows::Setting;
 use super::settings_view::Within;
 
@@ -21,7 +22,7 @@ pub(crate) enum PageId {
     ComputerAccess,
     Permissions,
     Agents,
-    Models(super::ModelPage),
+    Models(ModelPage),
     Git,
     Providers,
     ToolServers(protocol::model::ProjectId),
@@ -51,7 +52,8 @@ impl PageId {
             PageId::Notifications => "settings-page-notifications",
             PageId::Permissions => "settings-page-permissions",
             PageId::HubPermissions => "settings-page-hub-permissions",
-            PageId::Agents | PageId::Models(_) => "settings-page-agents",
+            PageId::Agents => "settings-page-agents",
+            PageId::Models(_) => "settings-page-models",
             PageId::Git => "settings-page-git",
             PageId::Providers => "settings-page-providers",
         }
@@ -123,6 +125,9 @@ pub(super) fn found(mut sections: Vec<Section>, search: &str) -> Vec<Section> {
 /// The first page the search leaves, if it has left nothing on the chosen one, which stays chosen.
 pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Page> {
     let pages = || sections.iter().flat_map(|section| &section.pages);
-    let chosen = chosen.map(|id| if matches!(id, PageId::Models(_)) { PageId::Agents } else { id });
+    let chosen = chosen.map(|id| match id {
+        PageId::Models(_) => PageId::Models(ModelPage::All),
+        id => id,
+    });
     chosen.and_then(|id| pages().find(|page| page.id == id)).or_else(|| pages().next())
 }

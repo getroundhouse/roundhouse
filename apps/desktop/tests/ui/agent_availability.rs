@@ -16,7 +16,7 @@ fn unconfigured_agents_are_hidden_from_pickers_levels_and_new_tab_menu(cx: &mut 
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace and catalog", |ui| ui.transcript().is_some() && ui.has(("current-model-level", 4usize)));
+    ui.wait("the workspace and catalog", |ui| ui.transcript().is_some() && ui.has(("current-model-level", 5usize)));
 
     // Only Claude is configured, so + shows a single New chat row rather than per-agent rows.
     ui.click("new-tab");

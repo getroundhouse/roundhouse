@@ -4,7 +4,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Space, Type, Typeset as _};
 use protocol::capability::settings::{Effort, ModelCatalog, ServiceTier, Speed, SpeedInfo};
-use protocol::client::agent_catalog::{Catalog, Choices as Offers, Entry};
+use protocol::client::agent_catalog::{AgentAvailability, AvailabilityStatus, Catalog, Choices as Offers, Entry};
 use protocol::fixtures::{claude, claude_models, offer};
 use protocol::model::{AgentDescription, AgentKind, ModelListKey, ModelName, ProviderName, Rev};
 use protocol::model_scale::{
@@ -17,6 +17,8 @@ use super::{Assignment, Editor, Page, Preview};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Example {
     StartRow,
+    OnlyClaude,
+    NoAgents,
     GlobalMenu,
     NoMatch,
     Empty,
@@ -109,7 +111,7 @@ impl Example {
                 if self == Self::Insert
                     && let Page::Length(form) = &mut t.page
                 {
-                    form.choice = Some(opus(Effort::Max));
+                    form.choice = Some(claude_model("opus", Effort::Max));
                 }
             }
             Self::Add | Self::Move | Self::NoMatch => {
@@ -126,6 +128,8 @@ impl Example {
                 }
             }
             Self::StartRow
+            | Self::OnlyClaude
+            | Self::NoAgents
             | Self::ModelMenu
             | Self::Reordered
             | Self::Empty
@@ -138,6 +142,25 @@ impl Example {
             | Self::Narrow
             | Self::NarrowLevel => {}
         }
+    }
+
+    fn availability(self) -> Option<Vec<AgentAvailability>> {
+        matches!(self, Self::OnlyClaude | Self::NoAgents).then(|| {
+            [AgentKind::Codex, AgentKind::Claude, AgentKind::Antigravity]
+                .map(|agent| {
+                    let connected = self == Self::OnlyClaude && agent == AgentKind::Claude;
+                    AgentAvailability {
+                        agent,
+                        provider: ProviderName::from(ProviderName::LOCAL),
+                        status: if connected {
+                            AvailabilityStatus::Available
+                        } else {
+                            AvailabilityStatus::Unconfigured
+                        },
+                    }
+                })
+                .into()
+        })
     }
 
     fn preferences(self) -> ModelPreferences {
@@ -157,8 +180,8 @@ impl Example {
                 }
             }
             Self::Restore | Self::Crowded => {
-                for (n, effort) in [(8, Effort::Low), (9, Effort::Max)] {
-                    prefs.levels.push(ScaleLevel { id: ScaleLevelId(n), choices: vec![opus(effort)] });
+                for (n, model, effort) in [(8, "fable", Effort::High), (9, "opus", Effort::Max)] {
+                    prefs.levels.push(ScaleLevel { id: ScaleLevelId(n), choices: vec![claude_model(model, effort)] });
                 }
                 prefs.start_level_id = ScaleLevelId(if self == Self::Restore { 9 } else { 3 });
             }
@@ -177,6 +200,8 @@ impl Example {
                 }
             }
             Self::StartRow
+            | Self::OnlyClaude
+            | Self::NoAgents
             | Self::GlobalMenu
             | Self::NoMatch
             | Self::Empty
@@ -236,13 +261,13 @@ impl Example {
             preferences: Some(self.preferences()),
             through: Rev::default(),
             defaults: vec![],
-            availability: None,
+            availability: self.availability(),
         }
     }
 }
 
-fn opus(effort: Effort) -> ModelChoice {
-    ModelChoice { agent: AgentKind::Claude, model: ModelName::named("opus"), effort }
+fn claude_model(model: &'static str, effort: Effort) -> ModelChoice {
+    ModelChoice { agent: AgentKind::Claude, model: ModelName::named(model), effort }
 }
 
 fn models(names: &[(&'static str, &str)]) -> ModelCatalog {

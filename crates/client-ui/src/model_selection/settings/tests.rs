@@ -6,12 +6,12 @@ use protocol::capability::settings::{Effort, ModelCatalog, Speed};
 use protocol::client::agent_catalog::{AgentAvailability, AvailabilityStatus, Catalog, Choices as Offers, Entry};
 use protocol::fixtures::{claude, claude_models, offer};
 use protocol::model::{AgentDescription, AgentKind, ModelListKey, ModelName, ProviderName, Rev};
-use protocol::model_scale::{ModelPreferences, START_LEVEL, ScaleLevelId, recommended};
+use protocol::model_scale::{ModelChoice, ModelPreferences, START_LEVEL, ScaleLevelId, recommended};
 
 use super::super::{Choices, EmptyControl};
 use super::changes::{reorder, restored, speed};
 use super::editor::Length;
-use super::{Assignment, Editor, Event, Preview};
+use super::{Assignment, Editor, Preview, SavePreferences};
 
 fn preferences() -> ModelPreferences {
     ModelPreferences {
@@ -68,7 +68,7 @@ fn moving_a_default_shows_its_successor_and_cannot_leave_an_empty_level() {
     let add = Assignment::Add(2);
     let plan = add.plan(&prefs, &first, &names);
     assert!(plan.allowed);
-    assert!(plan.note.contains("Fable Medium"));
+    assert!(plan.note.contains("Opus High"));
     add.apply(&mut prefs, first.clone());
     assert!(prefs.valid());
     assert_eq!(prefs.levels[2].choices.last(), Some(&first));
@@ -113,6 +113,35 @@ fn restore_keeps_speeds_and_an_existing_start_and_resets_a_custom_only_start() {
     assert!(reset.valid() && !reset.custom);
 }
 
+#[test]
+fn a_level_shows_connected_agents_choices_and_the_others_keep_their_places() {
+    let mut data = catalog();
+    data.agents.push(AgentDescription { kind: AgentKind::Codex, name: "Codex".into(), ..claude() });
+    data.availability = Some(vec![AgentAvailability {
+        agent: AgentKind::Claude,
+        provider: ProviderName::from(ProviderName::LOCAL),
+        status: AvailabilityStatus::Available,
+    }]);
+    let names = Choices::for_settings(Arc::new(data));
+    let choice = |agent, model| ModelChoice { agent, model: ModelName::named(model), effort: Effort::High };
+    let [sol, astra] = ["sol", "astra"].map(|model| choice(AgentKind::Codex, model));
+    let [opus, sonnet] = ["opus", "sonnet"].map(|model| choice(AgentKind::Claude, model));
+    let mut prefs = preferences();
+    prefs.levels.truncate(2);
+    prefs.levels[0].choices = vec![sol.clone(), opus.clone(), astra.clone(), sonnet.clone()];
+    prefs.levels[1].choices = vec![sol.clone()];
+
+    assert_eq!(names.shown(&prefs.levels[0]).collect::<Vec<_>>(), [1, 3]);
+    assert_eq!(names.default_at(&prefs.levels[0]), Some(&opus));
+    assert_eq!(names.default_at(&prefs.levels[1]), None);
+    let add = Assignment::Add(1);
+    assert!(add.plan(&prefs, &opus, &names).note.contains("Sonnet High will become the default at level 1"));
+    assert!(add.plan(&prefs, &sonnet, &names).note.contains("Moves from level 1"));
+    add.apply(&mut prefs, opus);
+    assert_eq!(prefs.levels[0].choices, [sol.clone(), astra, sonnet.clone()]);
+    assert!(!add.plan(&prefs, &sonnet, &names).allowed, "the level would show nothing");
+}
+
 struct Form {
     editor: Entity<Editor>,
     saved: Vec<ModelPreferences>,
@@ -133,17 +162,15 @@ fn choosing_a_start_does_not_move_the_editor_and_only_saving_a_level_customizes_
         look::Combination::give_the_apps_to(w, cx);
         let editor =
             Editor::open(Arc::new(catalog()), Preview::default(), Some(START_LEVEL), px(816.0), w, cx).unwrap();
-        cx.subscribe(&editor, |t: &mut Form, e, event, cx| {
-            if let Event::Save(prefs) = event {
-                let mut next = prefs.clone();
-                next.rev = Rev::new(next.rev.get() + 1);
-                t.saved.push(next.clone());
-                e.update(cx, |t, cx| {
-                    t.saved(Ok(next.rev), cx);
-                    let data = Catalog { preferences: Some(next), ..catalog() };
-                    t.update(Arc::new(data), Preview::default(), t.width, cx);
-                });
-            }
+        cx.subscribe(&editor, |t: &mut Form, e, SavePreferences(prefs), cx| {
+            let mut next = prefs.clone();
+            next.rev = Rev::new(next.rev.get() + 1);
+            t.saved.push(next.clone());
+            e.update(cx, |t, cx| {
+                t.saved(Ok(next.rev), cx);
+                let data = Catalog { preferences: Some(next), ..catalog() };
+                t.update(Arc::new(data), Preview::default(), t.width, cx);
+            });
         })
         .detach();
         Form { editor, saved: vec![] }

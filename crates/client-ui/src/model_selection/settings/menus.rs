@@ -35,8 +35,8 @@ impl Actions {
         })
     }
 
-    fn move_model(&self, name: &'static str, i: usize, to: usize) -> MenuRow {
-        self.item(name, move |t, at, _, cx| t.edit(cx, |p| reorder(&mut p.levels[at].choices, i, to)))
+    fn move_model(&self, name: &'static str, from: usize, to: usize) -> MenuRow {
+        self.item(name, move |t, at, _, cx| t.edit(cx, |p| reorder(&mut p.levels[at].choices, from, to)))
     }
 
     fn move_level(&self, to: usize) -> MenuRow {
@@ -45,15 +45,17 @@ impl Actions {
         })
     }
 
-    fn choices(&self, mut menu: Menu, i: usize, count: usize, levels: usize) -> Menu {
-        if i > 0 {
+    /// `shown` is where the rows’ choices are in the saved order.
+    fn choices(&self, mut menu: Menu, row: usize, shown: &[usize], levels: usize) -> Menu {
+        let (i, count) = (shown[row], shown.len());
+        if row > 0 {
             menu = menu.row(self.move_model("Make default", i, 0));
         }
-        if i > 1 {
-            menu = menu.row(self.move_model("Move up", i, i - 1));
+        if row > 1 {
+            menu = menu.row(self.move_model("Move up", i, shown[row - 1]));
         }
-        if i + 1 < count {
-            menu = menu.row(self.move_model("Move down", i, i + 1));
+        if let Some(&next) = shown.get(row + 1) {
+            menu = menu.row(self.move_model("Move down", i, next));
         }
         if count > 1 {
             menu = menu.separator();
@@ -111,14 +113,14 @@ impl Actions {
 }
 
 impl Editor {
-    pub(super) fn model_menu(&self, i: usize, cx: &Context<Self>) -> MenuButton {
+    pub(super) fn model_menu(&self, row: usize, cx: &Context<Self>) -> MenuButton {
         let actions = Actions::new(self, cx);
-        let count = self.prefs.levels[actions.at].choices.len();
+        let shown = self.all.shown(&self.prefs.levels[actions.at]).collect::<Vec<_>>();
         let levels = self.prefs.levels.len();
-        look::icon_button(("model-actions", i), ButtonKind::Quiet, ControlSize::Small, Glyph::Ellipsis)
+        look::icon_button(("model-actions", row), ButtonKind::Quiet, ControlSize::Small, Glyph::Ellipsis)
             .tooltip("Model actions")
             .off(self.saving())
-            .menu(Anchor::TopRight, move |menu, _, _| actions.choices(menu, i, count, levels))
+            .menu(Anchor::TopRight, move |menu, _, _| actions.choices(menu, row, &shown, levels))
     }
 
     pub(super) fn level_menu(&self, cx: &Context<Self>) -> MenuButton {
@@ -135,12 +137,12 @@ impl Editor {
 impl Editor {
     pub(super) fn shown_menu(&self, level: bool, w: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyView {
         let actions = Actions::new(self, cx);
-        let count = self.prefs.levels[actions.at].choices.len();
+        let shown = self.all.shown(&self.prefs.levels[actions.at]).collect::<Vec<_>>();
         let levels = self.prefs.levels.len();
         look::shown_menu(
             w,
             cx,
-            move |m, _, _| if level { actions.levels(m, levels) } else { actions.choices(m, 1, count, levels) },
+            move |m, _, _| if level { actions.levels(m, levels) } else { actions.choices(m, 1, &shown, levels) },
         )
     }
 }

@@ -42,6 +42,10 @@ pub(super) fn codex_apps(store: &Store) -> Said {
     Said::record(&store.seed_switch(Switch::CodexApps, true).unwrap())
 }
 
+pub(super) fn credit_models(store: &Store) -> Said {
+    Said::record(&store.seed_switch(Switch::UsageCreditModels, true).unwrap())
+}
+
 pub(super) fn auto_update(store: &Store) -> Said {
     Said::record(&store.seed_switch(Switch::AutomaticUpdates, false).unwrap())
 }

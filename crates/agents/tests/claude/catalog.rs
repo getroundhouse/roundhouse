@@ -102,6 +102,44 @@ done"#,
     assert!(catalog.offered[1].efforts.is_empty());
 }
 
+/// The CLI lists Fable for every plan with nothing to say Pro runs it on usage credits.
+#[cfg(unix)]
+#[tokio::test]
+async fn only_a_pro_login_needs_usage_credits_for_fable() {
+    let reply = json!({"models": [
+        {"value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable"},
+        {"value": "claude-fable-5-1", "displayName": "Fable 5.1"},
+        {"value": "opus", "resolvedModel": "claude-opus-5-6", "displayName": "Opus"}
+    ]});
+    for (plan, needing) in [("pro", &["fable", "claude-fable-5-1"][..]), ("max", &[]), ("team", &[])] {
+        let dir = tempfile::tempdir().unwrap();
+        let script = write_fake_cli(
+            dir.path(),
+            &format!(
+                r#"if [ "$1" = "auth" ]; then
+  printf '{{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","orgId":"0000","subscriptionType":"{plan}"}}\n'
+  exit 0
+fi
+while IFS= read -r line; do
+  case "$line" in
+    *'"subtype":"initialize"'*)
+      printf '{{"type":"control_response","response":{{"subtype":"success","request_id":"roundhouse-login-initialize","response":{reply}}}}}\n' ;;
+  esac
+done"#
+            ),
+        );
+        let AgentPreflight::Ready { catalog, account } =
+            preflight(&options_for(script, None), dir.path()).await.unwrap()
+        else {
+            panic!("expected Ready");
+        };
+        assert_eq!(catalog.offered.len(), 3);
+        let login = account.unwrap().plan.unwrap();
+        let on_credits = catalog.offered.iter().filter(|offer| offer.credit_plans.contains(&login));
+        assert_eq!(on_credits.map(|offer| offer.model.as_str()).collect::<Vec<_>>(), needing, "{plan}");
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn unauthenticated_ambient_preflight_returns_not_logged_in_without_starting_stream() {

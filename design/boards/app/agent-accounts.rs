@@ -60,7 +60,7 @@ fn defaults() -> Part {
     section("Where new chats go").id("defaults").of([
         says("Offer accounts with a usable login. For Claude Code, offer Automatic first and explain how it chooses an account for each new chat. Existing chats keep their accounts. Flag an unavailable default in the settings row and explain how to recover in the details."),
         grid(4).gap(Space::XXLarge).of([
-            part("See the default and the Claude Code safety switch together").of([scene("settings-agents-menu").window().id("nav-settings")]),
+            part("See the default and Claude Code’s two switches together").of([scene("settings-agents-menu").window().id("nav-settings")]),
             part("Compare the week left on each account").of([scene("settings-agents-default-picker").window().id("nav-picker")]),
             part("See the summary change after choosing Personal").of([scene("agents-changed").window().id("nav-changed")]),
             part("Renew Work or choose another default").of([scene("agents-blocked-settings").window().id("nav-blocked-settings")]),
@@ -82,8 +82,9 @@ fn connect() -> Part {
 
 fn per_agent() -> Part {
     section("Which settings apply").id("per-agent").of([
+        says("Use models that need usage credits starts off. On Claude Pro, that leaves Fable out of the pickers and levels. The hub can read the plan only from a machine login."),
         says("Move Skip Claude’s safety checks from General to Claude Code settings. Keep the hub’s saved choice for Claude Code. The switch starts off on a new hub and is available before the first account connects."),
-        says("With the switch on, the hub can approve tool requests only from Claude Code chats with full access. Questions and plans still wait for a person, as does every request in plan mode."),
+        says("With Skip Claude’s safety checks on, the hub can approve tool requests only from Claude Code chats with full access. Questions and plans still wait for a person, as does every request in plan mode."),
         says("For Codex, choose a specific account for new chats. Antigravity uses machine logins and has no default to pick."),
         grid(4).gap(Space::XXLarge).of([
             part("Before connecting a Claude Code account").of([scene("agents-empty-settings").window().id("nav-empty-settings")]),

@@ -9,6 +9,7 @@ columns! {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, update_channel, rev,
         github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
         public_address_on,
+        usage_credit_models,
     }
 }
 
@@ -23,6 +24,7 @@ pub struct Preferences {
     pub channel: Channel,
     /// Not in [`HubSettings`], since no client can turn it on.
     pub public_address_on: bool,
+    pub usage_credit_models: bool,
 }
 
 pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
@@ -68,8 +70,13 @@ pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
             settings,
             channel: text_at(row, c.update_channel)?,
             public_address_on: row.at(c.public_address_on)?,
+            usage_credit_models: row.at(c.usage_credit_models)?,
         })
     })
+}
+
+pub(in super::super) fn usage_credit_models(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row("SELECT usage_credit_models FROM hub_settings", [], OneValue::read)
 }
 
 impl Store {
@@ -119,8 +126,12 @@ impl Store {
         Ok(hub_settings(&lock(&self.reader))?)
     }
 
-    pub(crate) fn hub_settings_for(&self, scan: &Scan) -> Result<HubSettings, StoreError> {
+    pub(crate) fn preferences_for(&self, scan: &Scan) -> Result<Preferences, StoreError> {
         let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
-        Ok(hub_settings(&reader)?)
+        Ok(preferences(&reader)?)
+    }
+
+    pub(crate) fn usage_credit_models(&self) -> Result<bool, StoreError> {
+        Ok(usage_credit_models(&lock(&self.reader))?)
     }
 }

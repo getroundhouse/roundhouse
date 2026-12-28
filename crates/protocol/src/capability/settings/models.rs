@@ -196,6 +196,11 @@ pub struct ModelOffer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(13)]
     pub speed_info: Option<SpeedInfo>,
+    /// Plans that run it only on usage credits, each as [`AgentAccount::plan`](crate::model::AgentAccount::plan) has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(14)]
+    #[cbor(default)]
+    pub credit_plans: Vec<String>,
 }
 
 #[rrpc::message(open)]

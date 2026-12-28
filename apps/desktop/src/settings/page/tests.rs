@@ -4,7 +4,7 @@ use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{AppContext as _, TestAppContext};
 
-use super::{Body, Control, OfHub, Page, PageId, Section, Setting, found, shown};
+use super::{Body, Control, ModelPage, OfHub, Page, PageId, Section, Setting, found, shown};
 use crate::tool_sign_in::ToolSigningIn;
 
 fn setting(name: &'static str, does: &'static str) -> Setting {
@@ -101,7 +101,10 @@ fn real(cx: &mut TestAppContext) -> Vec<Section> {
 }
 
 #[gpui_kit::test]
-fn agents_is_found_by_what_someone_would_look_for_it_by(cx: &mut TestAppContext) {
+fn agents_and_models_are_found_by_what_someone_would_look_for_them_by(cx: &mut TestAppContext) {
+    let mut pages_for = |search| -> Vec<PageId> {
+        found(real(cx), search).iter().flat_map(|section| &section.pages).map(|page| page.id.clone()).collect()
+    };
     for search in [
         "agents",
         "accounts",
@@ -113,18 +116,17 @@ fn agents_is_found_by_what_someone_would_look_for_it_by(cx: &mut TestAppContext)
         "Codex",
         "ChatGPT",
         "Claude Code",
-        "Models",
-        "intelligence levels",
-        "model speeds",
-        "effort",
+        "usage credits",
     ] {
-        let pages: Vec<PageId> =
-            found(real(cx), search).iter().flat_map(|section| &section.pages).map(|page| page.id.clone()).collect();
-
+        let pages = pages_for(search);
         assert!(pages.contains(&PageId::Agents), "{search} doesn't find it, only {pages:?}");
     }
-    let pages = found(real(cx), "sound");
-    assert!(pages.iter().flat_map(|section| &section.pages).all(|page| page.id != PageId::Agents));
+    let models = PageId::Models(ModelPage::All);
+    for search in ["Models", "intelligence levels", "default model", "model speeds", "effort"] {
+        assert_eq!(pages_for(search), std::slice::from_ref(&models), "{search}");
+    }
+    let pages = pages_for("sound");
+    assert!(!pages.contains(&PageId::Agents) && !pages.contains(&models));
 }
 
 #[gpui_kit::test]
@@ -134,6 +136,12 @@ fn the_page_chosen_shows_or_the_first_with_none_chosen_or_none_with_nothing_left
     let first = real(cx)[0].pages[0].id.clone();
     let cases = [
         ("the page chosen", real(cx), Some(PageId::Agents), Some(PageId::Agents)),
+        (
+            "Models opened from a chat",
+            real(cx),
+            Some(PageId::Models(ModelPage::Chat("chat".into(), None))),
+            Some(PageId::Models(ModelPage::All)),
+        ),
         ("nothing chosen", real(cx), None, Some(first)),
         ("nothing left by the search", found(real(cx), "nothing like it"), Some(PageId::General), None),
     ];

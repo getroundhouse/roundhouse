@@ -17,12 +17,12 @@ const SOL: &str = "GPT-6.2-Sol";
 const ASTRA: &str = "GPT-6.3-Astra";
 type DefaultRow = (&'static str, &'static str, usize);
 const DEFAULTS: [DefaultRow; 5] =
-    [(SOL, "Medium", 2), (SOL, "Extra high", 2), (ASTRA, "Medium", 2), (ASTRA, "High", 3), (ASTRA, "Extra high", 2)];
+    [(SOL, "Medium", 2), (SOL, "Extra high", 2), (ASTRA, "Medium", 2), (ASTRA, "High", 2), (ASTRA, "Extra high", 2)];
 const CUSTOM: [DefaultRow; 5] = [
     ("Claude Sonnet 5.5", "High", 2),
     ("Gemini Neon", "Medium", 2),
     ("Gemini Helium", "Extra high", 2),
-    (ASTRA, "High", 3),
+    (ASTRA, "High", 2),
     ("Claude Fable 5.2", "High", 2),
 ];
 
@@ -38,17 +38,16 @@ impl Alternative {
     }
 }
 
-const LEVEL_FOUR: [Alternative; 4] = [
+const LEVEL_FOUR: [Alternative; 3] = [
     Alternative { model: ASTRA, effort: "High", agent: "Codex" },
-    Alternative { model: "Fable", effort: "Medium", agent: "Claude Code" },
+    Alternative { model: "Opus", effort: "High", agent: "Claude Code" },
     Alternative { model: "Gemini Neon", effort: "High", agent: "Antigravity" },
-    Alternative { model: "Opus", effort: "Extra high", agent: "Claude Code" },
 ];
 
 const LEVEL_FIVE: [Alternative; 3] = [
     Alternative { model: ASTRA, effort: "Extra high", agent: "Codex" },
     Alternative { model: "Gemini Neon", effort: "Extra high", agent: "Antigravity" },
-    Alternative { model: "Fable", effort: "High", agent: "Claude Code" },
+    Alternative { model: "Opus", effort: "Extra high", agent: "Claude Code" },
 ];
 
 impl LevelStudy {

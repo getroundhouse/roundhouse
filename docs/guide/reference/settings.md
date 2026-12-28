@@ -120,7 +120,9 @@ Choose an agent to see its logins. Select a login to see who’s signed in, when
 
 A new chat uses the hub default for its agent if you’ve set one. Otherwise it uses the machine’s credentials. A chat keeps its account when you change the default until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). If nobody was signed in on the machine or the chat used an API key, it takes the default once you add one. Older chats without an account take the default when their agent next starts.
 
-In **Claude Code settings**, **Skip Claude’s safety checks** lets Claude run commands it flags as potentially destructive in [Full access](../concepts/full-access-and-plan-mode.md). This switch starts off and applies to every Claude Code account on the hub. Plan mode, questions and plan approvals still wait for you.
+In **Claude Code settings**, **Use models that need usage credits** adds models your plan doesn’t include. Claude Pro runs Fable only on [usage credits](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan). The switch starts off, which leaves Fable out of the model picker and your levels on Pro. When it’s on, Claude Code spends credits on Fable without asking. Roundhouse can read the plan only when you’re signed in to Claude Code on the machine, so Fable still shows for a Pro account connected with a token.
+
+**Skip Claude’s safety checks** lets Claude run commands it flags as potentially destructive in [Full access](../concepts/full-access-and-plan-mode.md). This switch starts off and applies to every Claude Code account on the hub. Plan mode, questions and plan approvals still wait for you.
 
 In **Codex settings**, **Allow Codex apps** lets Codex chats on a machine login use ChatGPT’s hosted apps (`codex_apps`). This switch starts off and takes effect when Codex next starts. In Full access, Codex calls those apps without asking. Chats using a [connected ChatGPT plan](../guides/connect-codex.md) keep hosted apps off.
 
@@ -187,6 +189,10 @@ Open a Claude Code hub login and choose **Reserve usage** to set how much of its
 ![Renewing a login that ends in nine days](../../spec/screens/settings-agents-renewing.png)
 
 If an account expires or is disconnected, agents in the chats on it cannot start until you renew or reconnect it. If it's your default, new chats can't start either until you do, or choose another default, which the chats already on it don't follow, so [move them](../guides/watch-context-and-limits.md#move-a-chat-to-another-account) to another account. It stays selected and does not fall back to another account or machine credentials.
+
+## Models
+
+Choose which models each level uses, how fast they run and which level new workspaces start on. See [Customize your model choices](../guides/customize-model-levels.md).
 
 ## Git
 

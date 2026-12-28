@@ -74,7 +74,7 @@ async fn a_start_that_cant_go_is_refused_and_records_nothing() {
         ),
         (
             asked(|asked| StartWorkspace { effort: Some(Effort::Max), ..asked }),
-            "sonnet doesn't take the effort max. It takes low and high. Leave effort out for high.",
+            "sonnet doesn't take the effort max. It takes low, medium and high. Leave effort out for high.",
         ),
         (
             asked(|asked| StartWorkspace { repository: Some("webb".into()), ..asked }),

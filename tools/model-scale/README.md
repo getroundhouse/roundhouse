@@ -9,7 +9,7 @@ Run `python3 -B tools/model-scale/serve.py` from the worktree root with Python 3
 
 ## Check the recommendation
 
-Use **Preview agents** to check each agent alone and in combination. Run `cargo test --locked -p hub --lib store::model_preferences` to compare the [hub’s recommendation](../../crates/hub/src/store/model_preferences/rows.rs) with the proposal, including the fallback order and starting level. Claude Code version names in this review identify the versions compared. The recommendation follows the configured aliases `sonnet`, `opus` and `fable`.
+Use **Preview agents** to check each agent alone and in combination. Run `cargo test --locked -p hub --lib store::model_preferences` to compare the [hub’s recommendation](../../crates/hub/src/store/model_preferences/rows.rs) with the proposal, including the fallback order and starting level. Claude Code version names in this review identify the versions compared. The recommendation follows the configured aliases `sonnet` and `opus`. It leaves out Fable, which Opus 5.6 outscores at the same effort, and Max, whose extra cost outweighs its gains.
 
 ## Another review
 

@@ -224,7 +224,7 @@ async fn a_provider_override_selects_from_that_machine_before_creating_the_works
             account: None,
             cli_version: None,
         };
-        let mut model = offer(name, name, &[Effort::Low, Effort::High], Effort::Low);
+        let mut model = offer(name, name, &[Effort::Low, Effort::Medium], Effort::Low);
         model.speeds = vec![Speed::Fast];
         hub.model_list_answered(&key, ModelCatalog { offered: vec![model], default_model: None }).await;
     }
@@ -239,7 +239,7 @@ async fn a_provider_override_selects_from_that_machine_before_creating_the_works
     let receipt = &read(&server, "start_workspace", &args).await;
     let chat = delivered(&server, &asked, receipt).await;
     assert_eq!(chat.model.as_str(), "opus");
-    assert_eq!(chat.effort, Effort::High);
+    assert_eq!(chat.effort, Effort::Medium);
     assert_eq!(chat.speed, Speed::Fast);
     let here = json!({"workspace":receipt["workspace"]});
     let catalog = read(&server, "get_model_catalog", &here).await;

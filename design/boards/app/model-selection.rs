@@ -20,7 +20,7 @@ fn settings(id: &'static str, layout: ModelSettings) -> Part {
 }
 
 fn settings_window(id: &'static str, layout: ModelSettings) -> Part {
-    holder(id, client_ui::on_boards::model_selection(ModelScene::Settings(layout))).of([scene("settings-agents").cut(0, 0, 290, 860)])
+    holder(id, client_ui::on_boards::model_selection(ModelScene::Settings(layout))).of([scene("settings-models").cut(0, 0, 290, 860)])
 }
 
 fn popup(id: &'static str, layout: Choice) -> Part {
@@ -128,13 +128,13 @@ fn level_examples() -> Part {
         says("Click a number in the composer to select the first available model at that level. Click a level in the picker to browse its models. Click a model to use it directly."),
         says("The check stays on the model in the composer. Return applies the highlighted row. Opus follows Claude Code’s configuration. Hover to see the version. Opus 5.5 keeps that exact version. Use the same names in both composers and the queue."),
         grid(2).id("priority-cases").gap(Space::Large).align(Align::Start).of([
-            part("Astra is the default and Fable is checked").of([popup("levels-preference", Choice::Levels(LevelStudy::Preference))]),
-            part("Gemini checked, Return selects Fable").of([popup("levels-keyboard", Choice::Levels(LevelStudy::Keyboard))]),
+            part("Astra is the default and Opus is checked").of([popup("levels-preference", Choice::Levels(LevelStudy::Preference))]),
+            part("Gemini checked, Return selects Opus").of([popup("levels-keyboard", Choice::Levels(LevelStudy::Keyboard))]),
             part("Browse 4 while Gemini stays at 5").of([popup("levels-browse", Choice::Levels(LevelStudy::Browse))]),
-            part("Astra unavailable, Gemini first available, Fable selected").of([popup("levels-unavailable", Choice::Levels(LevelStudy::Unavailable))]),
+            part("Astra unavailable, Gemini first available, Opus selected").of([popup("levels-unavailable", Choice::Levels(LevelStudy::Unavailable))]),
             part("A custom scale with longer model names").of([popup("levels-custom", Choice::Levels(LevelStudy::Custom))]),
-            part("Fable selected in a narrow chat").of([popup("levels-small", Choice::Levels(LevelStudy::Compact))]),
-            part("Fable selected for a new workspace").of([workspace("levels-workspace", Choice::Levels(LevelStudy::Preference))]),
+            part("Opus selected in a narrow chat").of([popup("levels-small", Choice::Levels(LevelStudy::Compact))]),
+            part("Opus selected for a new workspace").of([workspace("levels-workspace", Choice::Levels(LevelStudy::Preference))]),
         ]),
     ])
 }
@@ -217,6 +217,16 @@ fn speeds() -> Part {
     ])
 }
 
+fn connected_agents() -> Part {
+    section("Only connected agents").id("connected-agents").of([
+        says("Models lists the choices of connected agents, as the pickers do. The first one shown is the default. The others keep their places in the saved order and appear once their agent is connected."),
+        grid(2).gap(Space::XLarge).align(Align::Start).of([
+            part("With only Claude Code connected").of([settings("only-claude", ModelSettings::OnlyClaude)]),
+            part("Before any agent is connected").of([settings("no-agents", ModelSettings::NoAgents)]),
+        ]),
+    ])
+}
+
 fn starting_choice() -> Part {
     section("Starting level").id("starting-level").of([
         says("New workspaces use the first available choice at the saved level. Both composers can still use any available model, including one outside the scale. A manual choice leaves the starting level alone."),
@@ -233,12 +243,12 @@ fn starting_choice() -> Part {
 
 fn defaults() -> Part {
     section("Changing a default").id("defaults").of([
-        says("The editor always shows the saved order. The starting level menu previews the destination when known. Drag to set priority within a level. The first row is the default. Make default moves a choice to the top. Skip unavailable choices without moving them."),
+        says("The editor shows the saved order. The starting level menu previews the destination when known. Drag to set priority within a level. The first row is the default. Make default moves a choice to the top. Skip unavailable choices without moving them."),
         grid(2).gap(Space::XLarge).align(Align::Start).of([
-            part("Move Neon above Fable, keeping Astra first").of([settings("reordered", ModelSettings::Reordered)]),
+            part("Move Neon above Opus, keeping Astra first").of([settings("reordered", ModelSettings::Reordered)]),
             part("Keep Astra first while it’s unavailable").of([settings("unavailable", ModelSettings::Unavailable)]),
-            part("Make Fable Medium the default").of([settings("make-default", ModelSettings::ModelMenu)]),
-            part("Fable moves to the top of the custom copy").of([settings("saved", ModelSettings::Saved)]),
+            part("Make Opus High the default").of([settings("make-default", ModelSettings::ModelMenu)]),
+            part("Opus moves to the top of the custom copy").of([settings("saved", ModelSettings::Saved)]),
         ]),
         says("Existing chats keep their models. Choose the level again in a chat to use the new order."),
         part("Return to Roundhouse and discard the custom scale").of([settings("restore", ModelSettings::Restore)]),
@@ -247,8 +257,8 @@ fn defaults() -> Part {
 
 fn scale_settings() -> Part {
     section("Managing the scale").id("manage-scale").of([
-        part("Open Models from Agents").of([scene("settings-agents")]),
-        says("Open Models from Agents to see your saved choices across the hub. Open Manage models from the picker to edit that level. Choose any combination from the catalog. A combination can belong to one level at a time."),
+        part("Models has its own tab below Agents").of([scene("settings-models")]),
+        says("Open Models in Settings to see your saved choices across the hub. Open Manage models from the picker to edit that level. Choose any combination from the catalog. A combination can belong to one level at a time."),
         grid(2).gap(Space::XLarge).align(Align::Start).of([
             part("One choice per level").of([settings("solo", ModelSettings::Solo)]),
             part("Edit 4 while new workspaces follow 3").of([settings("crowded", ModelSettings::Crowded)]),
@@ -309,7 +319,7 @@ fn context() -> Part {
         part("Open Manage speeds").of([settings_window("speeds-window", ModelSettings::Speed)]),
         part("Choose Fast for Sol").of([settings_window("fast-window", ModelSettings::SpeedFast)]),
         part("Show faster choices").of([settings_window("faster-window", ModelSettings::FasterOnly)]),
-        part("Switch the default to Fable Medium").of([settings_window("saved-window", ModelSettings::Saved)]),
+        part("Switch the default to Opus High").of([settings_window("saved-window", ModelSettings::Saved)]),
     ])
 }
 
@@ -326,10 +336,27 @@ pub fn model_selection() -> Board {
         once(),
         queued_models(),
         context(),
+        connected_agents(),
         starting_choice(),
         defaults(),
         scale_settings(),
         speeds(),
+        decided(
+            "2026-12-27, in a proposal",
+            "A · Show only connected agents in Models, with no note about the others. They keep their places in the saved order.",
+        )
+        .name("Q16 · Model settings with one agent connected"),
+        decided(
+            "2026-12-27, in a proposal",
+            "A · Use Opus 5.6 at Low, Medium, High and Extra high for levels 2 to 5, and leave out Fable and Max effort. Start Claude at Sonnet Medium on level 1, which costs less than High. People can still choose Fable or Max themselves.",
+        )
+        .name("Claude’s models in the recommended scale"),
+        decided(
+            "2026-12-27, in a proposal",
+            "B · Leave Fable out of the pickers and levels on Claude Pro, where it needs usage credits. A switch in Claude Code settings adds it.",
+        )
+        .name("Fable on Claude Pro"),
+        decided("2026-12-27, in a proposal", "Give Models its own tab in Settings, right below Agents.").name("Where Models lives"),
         decided(
             "2026-12-20, in chat",
             "A · Use Level defaults and In order of preference. Keep the count on the open level, align efforts and put agent and version details under the model. Show First available when a higher preference is unavailable.",

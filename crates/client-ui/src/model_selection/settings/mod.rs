@@ -18,4 +18,4 @@ mod tests;
 
 pub(super) use changes::Assignment;
 use editor::Page;
-pub use editor::{Editor, Event, Preview};
+pub use editor::{Editor, Preview, SavePreferences};

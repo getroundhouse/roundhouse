@@ -35,6 +35,7 @@ mod instances;
 mod lines;
 mod local_storage;
 pub(crate) use local_storage::{CloneLocation, LocalPlacement};
+pub(crate) use machine_info::AmbientLogins;
 mod logins;
 mod made;
 mod memory;

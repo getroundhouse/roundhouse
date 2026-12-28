@@ -25,7 +25,7 @@ impl Picked {
 }
 
 pub fn model_label(model: &ModelName, catalog: Option<&ModelCatalog>) -> String {
-    catalog.and_then(|catalog| catalog.label(model)).unwrap_or_else(|| model.as_str().to_owned())
+    catalog.and_then(|catalog| catalog.label(model)).unwrap_or_else(|| model.family_label())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,7 +39,7 @@ impl Offered {
     /// since nothing else is known to be one it takes.
     fn to(catalog: Option<&ModelCatalog>, model: &ModelName, effort: Effort) -> Offered {
         let Some(catalog) = catalog else {
-            let models = vec![(model.clone(), SharedString::from(model.as_str().to_string()))];
+            let models = vec![(model.clone(), SharedString::from(model.family_label()))];
             return Offered {
                 models,
                 efforts: effort.as_str().is_some().then_some(effort).map(EffortOffer::Id).into_iter().collect(),
@@ -157,12 +157,13 @@ mod tests {
     }
 
     #[test]
-    fn a_model_is_called_what_its_catalog_calls_it_and_any_other_by_its_name() {
+    fn a_model_is_called_what_its_catalog_calls_it_and_any_other_by_its_family() {
         let named = |id, models: Option<&ModelCatalog>| model_label(&ModelName::named(id), models);
 
         assert_eq!(named("fable", Some(&catalog())), "Fable");
-        assert_eq!(named("claude-opus-5-5", Some(&catalog())), "claude-opus-5-5", "a full ID not offered");
-        assert_eq!(named("opus", None), "opus", "with no catalog");
+        assert_eq!(named("claude-opus-5-5", Some(&catalog())), "Opus 5.5", "a full ID not offered");
+        assert_eq!(named("opus", None), "Opus", "with no catalog");
+        assert_eq!(named("gpt-6.2-sol", None), "gpt-6.2-sol", "a name with no family to read");
     }
 
     #[test]
@@ -179,7 +180,7 @@ mod tests {
         let offered = Offered::to(None, &OPUS, Effort::Xhigh);
         assert_eq!(
             offered,
-            Offered { models: vec![(OPUS, "opus".into())], efforts: vec![EffortOffer::Id(Effort::Xhigh)] }
+            Offered { models: vec![(OPUS, "Opus".into())], efforts: vec![EffortOffer::Id(Effort::Xhigh)] }
         );
 
         let newer = Offered::to(None, &OPUS, Effort::Unknown);

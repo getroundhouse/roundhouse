@@ -24,7 +24,7 @@ Click the model button and choose **Levels**. **Level defaults** shows your firs
 
 Click a model on the right to use it without changing the order. The checkmark shows which model is in the composer.
 
-Suppose Astra High is your first choice at level 4. Choose Fable Medium from the same level in the picker to use it in this chat. You stay at 4. Click **4** in the composer to switch back to Astra High when it’s available.
+Suppose Astra High is your first choice at level 4. Choose Opus High from the same level in the picker to use it in this chat. You stay at 4. Click **4** in the composer to switch back to Astra High when it’s available.
 
 ## Find a model
 

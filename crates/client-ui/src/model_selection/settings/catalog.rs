@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::agent_catalog::Catalog;
 use protocol::model::AgentKind;
-use protocol::model_scale::ModelChoice;
+use protocol::model_scale::{ModelChoice, ScaleLevel};
 
 use super::super::EmptyControl;
 use super::super::choices::{Choices, Ready, Source, effort_name};
@@ -27,6 +27,20 @@ impl Choices {
             EmptyControl::Choose
         };
         Self { agents, catalog: Some(catalog), current: None, empty }
+    }
+
+    /// Where the choices of connected agents are in the level. The rest keep their places in the saved order and show
+    /// once their agent is connected, as in the pickers.
+    pub(super) fn shown(&self, level: &ScaleLevel) -> impl Iterator<Item = usize> {
+        (0..level.choices.len()).filter(|&i| self.source(level.choices[i].agent).is_some())
+    }
+
+    pub(super) fn default_at<'a>(&self, level: &'a ScaleLevel) -> Option<&'a ModelChoice> {
+        self.shown(level).next().map(|i| &level.choices[i])
+    }
+
+    pub(super) fn default_title(&self, level: &ScaleLevel) -> String {
+        self.default_at(level).map_or_else(|| "No model".to_owned(), |c| self.title(c))
     }
 
     pub(super) fn name(&self, agent: AgentKind) -> &str {

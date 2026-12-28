@@ -1,8 +1,9 @@
 use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelService, Refusal};
+use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelListKey, ModelService, Refusal};
 
 use super::super::Hub;
+use crate::store::AmbientLogins;
 
 /// How the hub obtains the model catalog for an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,6 +12,16 @@ pub enum ModelSource {
     Static(ModelCatalog),
     /// Discovered at runtime from a live service or ephemeral worker preflight.
     Discoverable { direct: Option<ModelService> },
+}
+
+/// Leaves out what the login's plan runs only on usage credits. Pickers and levels skip what isn't offered, so this
+/// also decides what they choose. Only a machine's own login says its plan, so any other keeps every model.
+pub(super) fn leave_out_credit_models(catalog: &mut ModelCatalog, key: &ModelListKey, logins: &AmbientLogins) {
+    let ModelListKey::Preflight { agent, provider, account: None, .. } = key else { return };
+    let login = logins.get(&(provider.clone(), *agent));
+    if let Some(plan) = login.and_then(|login| login.plan.as_ref()) {
+        catalog.offered.retain(|offer| !offer.credit_plans.contains(plan));
+    }
 }
 
 /// An agent the hub runs, pairing its client-facing description with how its model catalog is sourced.

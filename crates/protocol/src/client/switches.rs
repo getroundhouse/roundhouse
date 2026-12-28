@@ -30,6 +30,9 @@ pub enum Switch {
     CodexApps,
     #[n(7)]
     LocalProjectGithub,
+    /// Whether to offer models a login's plan runs only on usage credits.
+    #[n(8)]
+    UsageCreditModels,
 }
 
 #[must_use]
@@ -62,6 +65,8 @@ pub struct Switches {
     pub codex_apps_on: Option<bool>,
     #[n(8)]
     pub local_project_github: Option<bool>,
+    #[n(9)]
+    pub usage_credit_models: Option<bool>,
 }
 
 impl Switches {
@@ -74,10 +79,12 @@ impl Switches {
             Switch::AutomaticUpdates => self.auto_update,
             Switch::CodexApps => self.codex_apps_on,
             Switch::LocalProjectGithub => self.local_project_github,
+            Switch::UsageCreditModels => self.usage_credit_models,
         }
     }
 }
 
+/// Client 6's settings don't have `usage_credit_models`.
 impl From<&HubSettings> for Switches {
     fn from(settings: &HubSettings) -> Self {
         Self {
@@ -89,6 +96,7 @@ impl From<&HubSettings> for Switches {
             auto_update: settings.auto_update,
             codex_apps_on: settings.codex_apps_on,
             local_project_github: settings.local_project_github,
+            usage_credit_models: None,
         }
     }
 }

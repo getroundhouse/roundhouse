@@ -49,6 +49,10 @@ impl Store {
         Ok(logins)
     }
 
+    pub(crate) fn ambient_logins(&self) -> Result<AmbientLogins, StoreError> {
+        ambient_logins(&lock(&self.reader))
+    }
+
     /// Records the ambient login reported by a shared-machine preflight (such as Local), without a session.
     /// Shares the `(provider, instance, agent)` key with local session launches so the newer reading wins.
     pub(crate) fn remember_provider_login(
@@ -73,14 +77,26 @@ impl Store {
     }
 }
 
-columns! {struct Ambient {provider, agent, logged_in = "COALESCE(json_extract(identity,'$.logged_in'), 0)"}}
+columns! {
+    struct Ambient {
+        provider,
+        agent,
+        logged_in = "COALESCE(json_extract(identity,'$.logged_in'), 0)",
+        plan = "json_extract(identity,'$.plan')",
+    }
+}
 columns! {struct Reported {agent, provider}}
 
-/// Newest observed ambient `logged_in` status per `(provider, agent)` across `machine_agent_logins`, including
-/// signed-out readings (`logged_in = 0`) so cold restarts know which agents were already checked.
-pub(super) fn provider_ambient_logins(
-    conn: &rusqlite::Connection,
-) -> Result<HashMap<(ProviderName, AgentKind), bool>, StoreError> {
+pub(crate) struct AmbientLogin {
+    pub(crate) logged_in: bool,
+    pub(crate) plan: Option<String>,
+}
+
+pub(crate) type AmbientLogins = HashMap<(ProviderName, AgentKind), AmbientLogin>;
+
+/// Newest observed ambient login per `(provider, agent)` across `machine_agent_logins`, including signed-out readings
+/// (`logged_in = 0`) so cold restarts know which agents were already checked.
+pub(super) fn ambient_logins(conn: &rusqlite::Connection) -> Result<AmbientLogins, StoreError> {
     let mut statement = conn.prepare_cached(&format!(
         "SELECT {} FROM machine_agent_logins ORDER BY read_at_ms DESC, provider, instance",
         Ambient::LIST,
@@ -91,8 +107,8 @@ pub(super) fn provider_ambient_logins(
     while let Some(row) = rows.next()? {
         let provider: String = row.at(c.provider)?;
         let Some(agent) = AgentKind::parse(&row.at::<String>(c.agent)?) else { continue };
-        let logged_in: bool = row.at(c.logged_in)?;
-        logins.entry((ProviderName::from(provider), agent)).or_insert(logged_in);
+        let login = AmbientLogin { logged_in: row.at(c.logged_in)?, plan: row.at(c.plan)? };
+        logins.entry((ProviderName::from(provider), agent)).or_insert(login);
     }
     Ok(logins)
 }
