@@ -1,7 +1,6 @@
 mod recovery;
 mod versions;
 mod views;
-mod waiting;
 
 mod loading;
 pub(super) use loading::{Idle, answered_simply, answers, session};

@@ -10,7 +10,7 @@ use protocol::model::{Place, QueuedPrompt, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 
-use super::{PromptState, SessionLog};
+use super::SessionLog;
 
 fn document() -> Document {
     Document { chat: "s".into(), child: None }
@@ -25,6 +25,7 @@ fn update(change: Change, last: u64) -> Delta {
         earlier: false,
         later: false,
         change,
+        waiting: None,
     }
 }
 
@@ -67,7 +68,6 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
     assert_eq!(log.items_at(3).len(), 2);
     assert_eq!(log.loaded_events(), 2);
     assert_eq!(log.prompt_lines().len(), 2);
-    assert_eq!(log.prompt_state(Seq::new(2)), PromptState::Waiting);
 
     let mut tail = Tail::default();
     tail.apply(&StreamDelta {
@@ -104,7 +104,18 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
     assert_eq!(log.drawing_seq(Seq::FIRST), Seq::new(5));
     assert_eq!(log.row_of(Seq::new(5)), Some(4));
     assert_eq!(log.waiting_prompts()[0].order.id.seq, Seq::new(2));
-    assert_eq!(log.prompt_state(Seq::FIRST), PromptState::Taken);
+}
+
+#[test]
+fn a_prompt_taken_where_it_was_sent_goes_by_its_own_event() {
+    let mut taken = prompt(1, "sent");
+    taken.order.position = taken.place;
+    taken.delivery = Delivery::Taken(Seq::new(2));
+    let mut log = SessionLog::default();
+    log.deliver(&document(), replacement(vec![taken, notice(2)], 2)).unwrap();
+
+    assert_eq!([1, 2].map(|seq| log.drawing_seq(Seq::new(seq))), [Seq::new(1), Seq::new(2)]);
+    assert_eq!([1, 2].map(|seq| log.row_of(Seq::new(seq))), [Some(0), Some(1)]);
 }
 
 #[test]
@@ -229,7 +240,7 @@ proptest! {
 }
 
 #[test]
-fn a_send_stays_visible_until_the_reader_reaches_the_saved_prompt_even_after_a_reconnect() {
+fn a_send_stays_visible_until_the_reader_reaches_the_saved_prompt() {
     let mut log = SessionLog::default();
     log.deliver(&document(), replacement(vec![notice(1)], 1)).unwrap();
     let pending = QueuedPrompt {
@@ -241,7 +252,6 @@ fn a_send_stays_visible_until_the_reader_reaches_the_saved_prompt_even_after_a_r
     };
     log.add_pending(pending.clone());
     log.recorded_at(&pending.client_msg_id, Seq::new(3));
-    log.reconnected();
     log.progress(Seq::new(2));
     assert_eq!(log.pending(), [pending]);
 
@@ -316,7 +326,7 @@ fn a_question_on_an_older_page_redraws_when_the_answer_changes_elsewhere() {
         log.deliver(&doc, Delta { window, later: true, ..update(change, seq) }).unwrap();
         assert_eq!(log.take_changes().rows, Some(0..1));
         assert_eq!(log.item_at(0), Some(&item));
-        assert!(!log.has_prompts_waiting());
+        assert!(log.waiting_prompts().is_empty());
     };
     let reply = Some(Box::new(SentQuestionReply {
         prompt: Seq::new(1001),

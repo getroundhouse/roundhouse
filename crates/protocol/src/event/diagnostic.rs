@@ -72,6 +72,22 @@ pub struct SuppliedLogin {
     pub expires_at_ms: Option<i64>,
 }
 
+/// How an agent's login stood when a request failed, by what the hub had given it.
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoginExpiry {
+    #[n(1)]
+    pub last_supply_seq: Seq,
+    #[n(2)]
+    pub supplied_at_ms: i64,
+    #[n(3)]
+    pub refresh_interval_ms: Option<u64>,
+    #[n(4)]
+    pub expires_at_ms: i64,
+    #[n(5)]
+    pub recorded_minus_expiry_ms: i64,
+}
+
 /// Only these reports can be sent or stored independently of a regular event.
 #[rrpc::message(open)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

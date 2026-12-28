@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::reader::{Document, Order, Writing};
-use protocol::client::window::{CallGroup, Change, Delta, Snapshot, Window};
+use protocol::client::window::{CallGroup, Change, Delta, Snapshot, Waiting, Window};
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::{Place, Seq};
 use protocol::tail::Tail;
@@ -47,6 +47,7 @@ pub(super) struct Stream {
     sent: Option<Vec<Order>>,
     /// A group can grow past the window with nothing in it changing.
     groups: Vec<CallGroup>,
+    waiting: Option<Waiting>,
     extent: Extent,
     history: History,
     had_writing: bool,
@@ -78,6 +79,7 @@ impl Stream {
             had_writing: baseline.writing.is_some(),
             sent: None,
             groups: Vec::new(),
+            waiting: None,
             extent: Extent::default(),
             history: History::Pending,
         }
@@ -117,7 +119,11 @@ impl Stream {
             }
             let saved = self.session.last_seq();
             match wake {
-                Wake::Move => self.sent = None,
+                // The app discards whatever is still on its way for the old window.
+                Wake::Move => {
+                    self.sent = None;
+                    self.waiting = None;
+                }
                 Wake::Session if self.history != History::Due && saved == self.through => {
                     // A writer gets one turn ahead of history. Then even continuous typing
                     // shares the next delivery with a batch of saved items.
@@ -128,7 +134,7 @@ impl Stream {
                             if self.history == History::Pending {
                                 self.history = History::Due;
                             }
-                            return Ok(self.delta(request, Change::Writing(writing)));
+                            return Ok(self.delta(request, Change::Writing(writing), None));
                         }
                         if self.history == History::Complete {
                             continue;
@@ -148,7 +154,7 @@ impl Stream {
                 self.through = self.through.max(saved);
                 self.had_writing = false;
                 self.sent = None;
-                return Ok(self.delta(request, Change::Missing));
+                return Ok(self.delta(request, Change::Missing, None));
             };
             return Ok(self.deliver(request, batch));
         }
@@ -184,6 +190,7 @@ impl Stream {
 
     fn deliver(&mut self, request: Request, batch: Loaded) -> Delivery {
         let Loaded { through, visible, items, reset, complete, last, earlier, later, groups, .. } = batch;
+        let news = self.newly_waiting(batch.waiting);
         let extent = Extent { last, earlier, later };
         self.history = if complete { History::Complete } else { History::Pending };
         self.through = through;
@@ -200,20 +207,29 @@ impl Stream {
         let change = if reset || previous.is_none() {
             Change::Replace { newest: items, writing, complete, groups }
         } else if unchanged && same {
-            if old_extent == self.extent {
+            if old_extent == self.extent && news.is_none() {
                 return Delivery::Progress(through.get());
             }
             Change::Covered
         } else {
             Change::Patch { order: visible, changed: items, writing, complete, groups }
         };
-        self.delta(request, change)
+        self.delta(request, change, news)
     }
 
-    fn delta(&self, request: Request, change: Change) -> Delivery {
+    /// `None` when the app already has it.
+    fn newly_waiting(&mut self, now: Waiting) -> Option<Waiting> {
+        if self.waiting.as_ref() == Some(&now) {
+            return None;
+        }
+        self.waiting = Some(now.clone());
+        Some(now)
+    }
+
+    fn delta(&self, request: Request, change: Change, waiting: Option<Waiting>) -> Delivery {
         let Extent { last, earlier, later } = self.extent;
         let Request { window, generation } = request;
-        let value = Delta { window, generation, through: self.through, change, last, earlier, later };
+        let value = Delta { window, generation, through: self.through, change, last, earlier, later, waiting };
         Delivery::Value { through: self.through.get(), value }
     }
 }

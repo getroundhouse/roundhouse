@@ -1,17 +1,16 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use protocol::client::reader::{Body, Item};
+use protocol::client::reader::{Body, Delivery, Item};
 use protocol::client::transcripts::OutlineChange;
 use protocol::event::CompactionOutcome;
-use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SettledAt};
+use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SettledAt, Settlement};
 
-use super::super::{PromptState, SessionLog};
+use super::super::SessionLog;
 
 /// Keeps short lines when the corresponding items leave the window.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Outline {
-    pub(in super::super) newest_settled: Option<Seq>,
     pub(super) lines: Arc<BTreeMap<Seq, PromptLine>>,
     pub(super) compactions: Arc<BTreeMap<Seq, CompactionLine>>,
     pub(super) changes: u64,
@@ -29,7 +28,10 @@ impl Outline {
         let seq = item.order.id.seq;
         if let Body::UserPrompt { prompt, from, .. } = &item.body {
             let files = u32::try_from(prompt.files.len()).unwrap_or(u32::MAX);
-            let line = PromptLine::new(seq, &prompt.text, files).placed(item.place).written_by(from.clone());
+            let mut line = PromptLine::new(seq, &prompt.text, files).placed(item.place).written_by(from.clone());
+            if let Some((at, how)) = settled_by(item.delivery) {
+                line.settle(SettledAt { seq: at, place: item.order.position, how: Some(how) });
+            }
             self.add(line);
         }
         if let Body::AgentCompacted {
@@ -54,36 +56,32 @@ impl Outline {
         {
             line.settle(at);
         }
-        if line.settled().is_some() {
-            self.newest_settled = self.newest_settled.max(Some(seq));
-        }
         if self.lines.get(&seq) != Some(&line) {
             Arc::make_mut(&mut self.lines).insert(seq, line);
             self.changes += 1;
         }
     }
 
-    pub(in super::super) fn newest_prompt(&self) -> Option<Seq> {
-        self.lines.keys().next_back().copied()
-    }
-
     pub(in super::super) fn settled(&self, seq: Seq) -> Option<SettledAt> {
         self.lines.get(&seq)?.settled()
     }
 
-    pub(in super::super) fn delivery_row(&self, seq: Seq, tail: usize) -> Option<usize> {
+    /// An answer stays on its question. Any other prompt waits at the tail until it's settled.
+    pub(in super::super) fn row(&self, seq: Seq, tail: usize) -> Option<usize> {
         let line = self.lines.get(&seq)?;
-        if let Some(at) = line.settled() {
-            return Some(SessionLog::row_at(at.place).min(tail));
-        }
-        self.newest_settled.is_some_and(|newest| seq > newest).then_some(tail)
+        let place = self.question_place(seq).or_else(|| Some(line.settled()?.place));
+        Some(place.map_or(tail, |place| SessionLog::row_at(place).min(tail)))
+    }
+
+    /// Whether any line goes where the tail does.
+    pub(in super::super) fn has_any_at(&self, tail: usize) -> bool {
+        self.lines.keys().any(|seq| self.row(*seq, tail) == Some(tail))
     }
 
     pub(in super::super) fn settle(&mut self, prompt: Seq, at: SettledAt) {
         if self.settled(prompt).is_some_and(|known| known.seq >= at.seq) {
             return;
         }
-        self.newest_settled = self.newest_settled.max(Some(prompt));
         if let Some(line) = Arc::make_mut(&mut self.lines).get_mut(&prompt) {
             line.settle(at);
         }
@@ -169,7 +167,7 @@ impl SessionLog {
     pub fn prompt_can_move(&self, seq: Seq) -> bool {
         self.outline.is_prompt(seq)
             && self.outline.question_place(seq).is_none()
-            && (self.row_drawing(seq) == Some(self.row_count()) || self.prompt_state(seq) != PromptState::Taken)
+            && self.outline.settled(seq).is_none_or(|at| at.how != Some(Settlement::Taken))
     }
 
     /// Resolve the original event again when a settlement moves a selected line.
@@ -186,5 +184,13 @@ impl SessionLog {
 
     pub fn compaction_row(&self, line: &CompactionLine) -> usize {
         Self::row_at(line.place)
+    }
+}
+
+fn settled_by(delivery: Delivery) -> Option<(Seq, Settlement)> {
+    match delivery {
+        Delivery::Taken(at) => Some((at, Settlement::Taken)),
+        Delivery::Dropped(at) => Some((at, Settlement::Dropped)),
+        Delivery::Waiting | Delivery::Unreported => None,
     }
 }

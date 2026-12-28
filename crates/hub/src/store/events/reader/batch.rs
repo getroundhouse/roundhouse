@@ -135,7 +135,7 @@ impl Batch {
                     return Ok(());
                 }
                 remaining -= 1;
-                list.push(Source::read(row, c, view.newest)?);
+                list.push(Source::read(row, c)?);
                 if let Some(seq) = row.at::<Option<u64>>(c.report)? {
                     let id = ItemId { seq: Seq::new(seq), member: row.at(c.report_member)? };
                     list.push(Source {
@@ -212,7 +212,7 @@ impl Batch {
         Ok(())
     }
 
-    pub(super) fn assemble(&self, view: &View<'_>, entry: Entry, full: bool) -> Result<Item, ReaderError> {
+    pub(super) fn assemble(&self, entry: Entry, full: bool) -> Result<Item, ReaderError> {
         let id = entry.order.id;
         let event = self.events.get(&id.seq).ok_or(ReaderError::Incomplete)?;
         let input = Input {
@@ -225,7 +225,7 @@ impl Batch {
             order: entry.order,
             place: event.place,
             delivery: if matches!(event.body, EventBody::UserPrompt { .. }) {
-                placement::delivery(id.seq, entry.settled, view.newest)
+                placement::delivery(entry.settled)
             } else {
                 Delivery::Unreported
             },
@@ -250,12 +250,12 @@ impl Batch {
 }
 
 impl Source {
-    fn read(row: &Row<'_>, c: Evidence, newest: Option<Seq>) -> Result<Self, ReaderError> {
+    fn read(row: &Row<'_>, c: Evidence) -> Result<Self, ReaderError> {
         let id = ItemId { seq: seq_of(row, c.source_seq)?, member: row.at(c.source_member)? };
         let role = links::role(&row.at::<String>(c.role)?).ok_or(ReaderError::Incomplete)?;
         let delivery = if role == Role::Answer {
             let settled = row.at::<Option<u64>>(c.settled)?.map(Seq::new).zip(row.at(c.taken)?);
-            placement::delivery(id.seq, settled, newest)
+            placement::delivery(settled)
         } else {
             Delivery::Unreported
         };

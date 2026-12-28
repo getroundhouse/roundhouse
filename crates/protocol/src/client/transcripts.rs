@@ -220,7 +220,7 @@ pub trait Transcripts {
     fn read_part(part: Part, range: Span, bytes: NonZeroU32) -> Query<PartRead>;
 
     /// The original request, including one made by a subagent, or None if no request occupies this sequence.
-    /// The session record says which approvals are still open.
+    /// Goes at client protocol 8. An app from before [`Waiting`](super::window::Waiting) asks for each one that way.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn approval(session: SessionId, seq: Seq) -> Query<Option<Item>>;
 

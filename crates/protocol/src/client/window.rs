@@ -123,6 +123,22 @@ pub struct Delta {
     pub earlier: bool,
     #[n(7)]
     pub later: bool,
+    /// `None` while it's as the last one said, and from a hub that doesn't say.
+    #[n(8)]
+    #[cbor(default)]
+    pub waiting: Option<Waiting>,
+}
+
+/// What waits for the person as of a delta's `through`, wherever in the chat it is.
+#[rrpc::message]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Waiting {
+    /// Unanswered, oldest first. Any too big to send with these come once they're answered.
+    #[n(1)]
+    pub requests: Vec<Item>,
+    /// The failed request the newest turn ended on, until anything is sent or another turn starts.
+    #[n(2)]
+    pub retry: Option<Seq>,
 }
 
 /// Calls in a row to the same tool, which the chat shows as one line until it's opened. The whole group is here even if

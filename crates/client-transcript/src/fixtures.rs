@@ -1,7 +1,7 @@
 use client_core::session_log::SessionLog;
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures;
 pub(crate) use protocol::fixtures::event;
 use protocol::model::{Place, Rev, Subagent, SubagentStatus};
@@ -74,15 +74,4 @@ pub(crate) fn asking(id: &str, asks: Asks) -> EventBody {
 
 pub(crate) fn prompt(text: &str) -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person }
-}
-
-pub(crate) fn failed_request(parent: Option<&str>) -> EventBody {
-    protocol::fixtures::request_failed("You've reached your limit.", parent)
-}
-
-pub(crate) fn turn_ended() -> EventBody {
-    let mut ended = protocol::fixtures::turn_ended(TurnOutcome::Error);
-    let EventBody::TurnEnded { request_failed, .. } = &mut ended else { unreachable!() };
-    *request_failed = true;
-    ended
 }

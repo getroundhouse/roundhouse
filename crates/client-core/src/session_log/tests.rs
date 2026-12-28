@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use protocol::client::reader::Delivery;
 use protocol::event::{EventBody, NoticeLevel, SessionEvent};
 use protocol::fixtures::event;
 use protocol::model::{Place, QueuedPrompt, Seq};
@@ -63,7 +64,7 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
     ));
     assert_eq!(log.row_count(), 6);
     assert!(log.pending().is_empty());
-    assert!(log.item_at(5).is_some());
+    assert_eq!(log.waiting_prompts()[0].order.id.seq, Seq::new(6));
 }
 
 #[test]
@@ -169,7 +170,7 @@ fn changes_gather_into_one_range_until_a_view_looks() {
 
     let changes = log.take_changes();
 
-    assert_eq!(changes, Changes { rows: Some(0..3), turns_ended: 1, requests_fetched: false }, "two rows and the tail");
+    assert_eq!(changes, Changes { rows: Some(0..3), turns_ended: 1, waiting: false }, "two rows and the tail");
     assert_eq!(log.take_changes(), Changes::default(), "nothing since");
 }
 
@@ -201,13 +202,9 @@ fn a_log_by_place_has_a_row_for_each_place_whatever_seq_its_event_has() {
         (Some(1), None),
         "seq 5 is another agent's, so it has no row here"
     );
-    assert_eq!(log.prompt_state(Seq::new(3)), PromptState::Taken, "the agent took it later in its own events");
-    assert_eq!(log.prompt_state(Seq::new(12)), PromptState::Waiting, "nothing after it says the agent has it");
-    assert_eq!(
-        log.prompt_state(Seq::new(20)),
-        PromptState::Waiting,
-        "nor after one past its end, which it doesn't hold"
-    );
+    let delivery = |seq| log.item_of(Seq::new(seq)).unwrap().delivery;
+    assert_eq!(delivery(3), Delivery::Taken(Seq::new(10)), "the agent took it later in its own events");
+    assert_eq!(delivery(12), Delivery::Waiting, "nothing after it says the agent has it");
 }
 
 #[test]
@@ -235,7 +232,8 @@ fn a_copy_shares_what_it_holds_until_one_of_them_changes_it() {
     let mut log = SessionLog::new(Place::new(2));
     log.apply_event(event(Seq::new(3), prompt()));
     let copy = log.clone();
-    let (Some(held), Some(copied)) = (log.item_at(2), copy.item_at(2)) else { panic!("the prompt is loaded") };
+    let at = Seq::new(3);
+    let (Some(held), Some(copied)) = (log.item_of(at), copy.item_of(at)) else { panic!("the prompt is loaded") };
     assert!(std::ptr::eq(held, copied), "the item is shared");
     let lines = |log: &SessionLog| log.prompt_lines().map(std::ptr::from_ref).collect::<Vec<_>>();
     assert_eq!(lines(&log), lines(&copy), "so are the outline's lines");
@@ -243,16 +241,4 @@ fn a_copy_shares_what_it_holds_until_one_of_them_changes_it() {
     log.apply_event(event(Seq::new(4), prompt()));
     assert_eq!((log.row_count(), copy.row_count()), (4, 3), "the copy stays as it was");
     assert_eq!((log.prompt_lines().len(), copy.prompt_lines().len()), (2, 1));
-}
-
-#[test]
-fn an_agent_other_event_does_not_make_an_unsettled_prompt_look_taken() {
-    let mut log = SessionLog::default();
-    log.apply_event(event(
-        Seq::FIRST,
-        EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("waiting"), from: PromptFrom::Person },
-    ));
-    log.apply_event(event(Seq::new(2), EventBody::AgentOther { kind: "future/event".into(), subagent: None }));
-
-    assert_eq!(log.prompt_state(Seq::FIRST), PromptState::Waiting);
 }

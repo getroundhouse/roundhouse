@@ -108,19 +108,29 @@ fn pull_request(title: &str) -> PullRequestSaid {
 
 fn chat(entries: &[ChatEntry]) -> SessionLog {
     let mut log = SessionLog::new(Place::default());
-    for (seq, entry) in (1..).zip(entries) {
-        let body = match entry {
-            ChatEntry::Person(text) => EventBody::UserPrompt {
-                client_msg_id: None,
-                prompt: Prompt::new(text.as_str()),
-                from: PromptFrom::Person,
-            },
-            ChatEntry::Agent(text) => assistant(ContentBlock::text(text.clone())),
-            ChatEntry::Call(call) => {
-                assistant(ContentBlock::Call { id: format!("call-{seq}").into(), call: call.clone() })
+    let mut seq = Seq::default();
+    let mut record = |body| {
+        seq = seq.next();
+        log.apply_event(fixtures::event(seq, body));
+        seq
+    };
+    for (n, entry) in entries.iter().enumerate() {
+        match entry {
+            ChatEntry::Person(text) => {
+                let prompt = record(EventBody::UserPrompt {
+                    client_msg_id: None,
+                    prompt: Prompt::new(text.as_str()),
+                    from: PromptFrom::Person,
+                });
+                record(EventBody::PromptTaken { prompt });
             }
-        };
-        log.apply_event(fixtures::event(Seq::new(seq), body));
+            ChatEntry::Agent(text) => {
+                record(assistant(ContentBlock::text(text.clone())));
+            }
+            ChatEntry::Call(call) => {
+                record(assistant(ContentBlock::Call { id: format!("call-{n}").into(), call: call.clone() }));
+            }
+        }
     }
     log
 }

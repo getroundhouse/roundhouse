@@ -125,6 +125,7 @@ impl Entry {
         let mut entry = Self::new(first.order.id.seq, first.run, first.recorded_at_ms, fact);
         entry.timing = first.timing;
         entry.subagent = document.child.is_some();
+        entry.derived = first.login;
         Some(entry)
     }
 }

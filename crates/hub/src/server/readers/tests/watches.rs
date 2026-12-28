@@ -86,7 +86,7 @@ async fn a_reader_belongs_to_just_one_watch_even_on_the_same_device() {
 }
 
 // Drive the registered handler one delivery at a time so a save or move can land between any two batches.
-async fn open(service: &Service, window: Window, minimum: Option<u64>) -> (Snapshot, Source) {
+pub(super) async fn open(service: &Service, window: Window, minimum: Option<u64>) -> (Snapshot, Source) {
     let method = ClientToHub::spec().method("Transcripts.follow").unwrap();
     let cx = Context::incoming(method, Instant::now() + WAIT, minimum, true).unwrap();
     let feed = service.follow(cx, document(), window).await.unwrap();
@@ -96,7 +96,7 @@ async fn open(service: &Service, window: Window, minimum: Option<u64>) -> (Snaps
     (snapshot, next)
 }
 
-async fn next(source: &mut Source) -> Delta {
+pub(super) async fn next(source: &mut Source) -> Delta {
     let Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, source()).await.unwrap().unwrap() else {
         panic!()
     };
@@ -105,7 +105,7 @@ async fn next(source: &mut Source) -> Delta {
     delta
 }
 
-async fn request(service: &Service, reader: ReaderId, window: Window, generation: u64) -> rrpc::Result<()> {
+pub(super) async fn request(service: &Service, reader: ReaderId, window: Window, generation: u64) -> rrpc::Result<()> {
     let method = ClientToHub::spec().method("Transcripts.move_window").unwrap();
     let cx = Context::incoming(method, Instant::now() + WAIT, None, false).unwrap();
     service.move_window(cx, reader, window, generation).await?.into_reply()

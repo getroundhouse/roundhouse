@@ -2,6 +2,7 @@ use super::{Body, ItemId, Order, Partial};
 use crate::attachment::Attachment;
 use crate::capability::approvals::{Asks, Decision};
 use crate::capability::calls::CallOutput;
+use crate::event::diagnostic::LoginExpiry;
 use crate::event::{ContentBlock, Denied, TaskOutcome};
 use crate::model::{AgentKind, Place, RunId, Seq, SubagentId, TaskId, ToolUseId};
 
@@ -47,6 +48,9 @@ pub struct Item {
     /// The failed request whose card says this, so it isn't drawn itself, even outside the window.
     #[n(18)]
     pub said_in: Option<Seq>,
+    /// For a failed request read with the chat's diagnostics, unless its run's events don't say.
+    #[n(19)]
+    pub login: Option<LoginExpiry>,
 }
 
 impl Item {
@@ -70,6 +74,7 @@ impl Item {
             timing: None,
             interaction: crate::model::InteractionMode::Typing,
             said_in: None,
+            login: None,
         }
     }
 }
@@ -77,8 +82,11 @@ impl Item {
 #[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
+    /// Neither a prompt nor a question with an answer. A hub from before client protocol 8 can also say it of a prompt
+    /// its agent took.
     #[n(1)]
     Unreported,
+    /// The agent has yet to take or drop it.
     #[n(2)]
     Waiting,
     #[n(3)]

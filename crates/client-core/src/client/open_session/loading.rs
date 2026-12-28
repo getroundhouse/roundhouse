@@ -11,7 +11,7 @@ use super::super::{Connection, RecordsFeed};
 use super::reader::{Choice, Reader};
 use super::source::SessionSource;
 use crate::Hub;
-use crate::session_log::{Changes, ChatRetry, RecordedApprovals, SessionLog};
+use crate::session_log::{Changes, ChatRetry, SessionLog};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
@@ -59,11 +59,7 @@ impl OpenSession {
         delays: [Duration; 3],
     ) -> OpenSession {
         // It doesn't know how far it goes until the hub says.
-        let mut log = SessionLog::new(Place::default());
-        // What waits is asked about wherever it was asked, from the start. A subagent's view asks nothing.
-        if !matches!(view, View::Subagent(_)) {
-            log.waiting_on(&RecordedApprovals::of(session));
-        }
+        let log = SessionLog::new(Place::default());
         let document = Document { chat: session.id.clone(), child: view.into_child() };
         let choice = Arc::default();
         let pending = Following::unstarted(Arc::new(log));
@@ -143,12 +139,6 @@ impl OpenSession {
             let changes = Arc::make_mut(log).take_changes();
             (Arc::clone(log), changes)
         })
-    }
-
-    /// Fetches each request `recorded` says is waiting that isn't loaded.
-    pub fn waiting_on(&self, recorded: &RecordedApprovals) {
-        self.follow.quietly(|log| Arc::make_mut(log).waiting_on(recorded));
-        self.follow.wake();
     }
 
     /// Whether all it follows has arrived: the window, the outline and the session's own records.

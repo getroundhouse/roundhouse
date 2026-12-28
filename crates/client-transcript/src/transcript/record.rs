@@ -106,7 +106,6 @@ impl Transcript {
             self.list.all_out_of_date();
             cx.notify();
         }
-        self.follow_approvals(session, cx);
         self.follow_question(cx);
         let at_work = AtWork::of(records, session);
         let replies = {
@@ -126,7 +125,6 @@ impl Transcript {
         for reply in replies {
             self.redraw_reply(reply);
         }
-        self.follow_retry();
         // The rest is drawn in the last row, with the streaming tail.
         self.redraw_end();
         cx.notify();
@@ -145,14 +143,14 @@ impl Transcript {
         }
     }
 
-    /// Retry makes a card taller. The record, the chat's prompts and what's sent from here each change it, and the
-    /// first two arrive apart in either order, so it's followed as each changes rather than as a card is drawn.
+    /// Retry makes a card taller. The log and a fresh retry sent from here each change it, so it's followed as either
+    /// does rather than as a card is drawn.
     pub(super) fn follow_retry(&self) {
         if self.read_only {
             return;
         }
         let mut m = self.model.borrow_mut();
-        let now = m.at_work.retry_at(&self.log).filter(|seq| Some(*seq) != m.retrying_fresh);
+        let now = self.log.failed_request().filter(|seq| Some(*seq) != m.retrying_fresh);
         let before = std::mem::replace(&mut m.retry_at, now);
         drop(m);
         if before == now {

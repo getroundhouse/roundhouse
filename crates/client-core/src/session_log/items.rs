@@ -80,6 +80,7 @@ impl SessionLog {
         Position::of_place(self.items.at(seq)?.order.position).row()
     }
 
+    /// Orders a row's texts among the others, so a prompt that moved goes by the event it moved to.
     pub fn drawing_seq(&self, seq: Seq) -> Seq {
         self.item_of(seq).and_then(settled_by).unwrap_or(seq)
     }
@@ -118,8 +119,10 @@ impl SessionLog {
     }
 }
 
+/// `None` for one still in its own place, as the hub leaves a prompt from before it recorded which were taken.
 fn settled_by(item: &Item) -> Option<Seq> {
-    if let Body::UserPrompt { .. } = item.body
+    if item.order.position != item.place
+        && let Body::UserPrompt { .. } = item.body
         && let Delivery::Taken(at) | Delivery::Dropped(at) = item.delivery
     {
         return Some(at);

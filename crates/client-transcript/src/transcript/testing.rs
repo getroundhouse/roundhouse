@@ -33,8 +33,7 @@ impl Transcript {
     /// Newest last.
     pub fn open_approvals(&self) -> Vec<SessionEvent> {
         let document = self.session.document();
-        let m = self.model.borrow();
-        self.log.open_approvals(&m.approvals).into_iter().map(|item| item.event(&document)).collect()
+        self.log.open_requests().into_iter().map(|item| item.event(&document)).collect()
     }
 
     /// The event at `row` in the session's log, which can be ahead of what the transcript draws until it hears the log
@@ -59,7 +58,7 @@ impl Transcript {
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {
         self.session.read(|log| {
             let item = log.item_at(row)?;
-            matches!(item.body, Body::UserPrompt { .. }).then(|| log.prompt_state(item.order.id.seq))
+            matches!(item.body, Body::UserPrompt { .. }).then(|| item.delivery.into())
         })
     }
 

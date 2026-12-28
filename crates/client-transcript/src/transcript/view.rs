@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::hints::Around;
-use client_core::session_log::{RecordedApprovals, SessionLog};
+use client_core::session_log::SessionLog;
 use client_core::{Hub, OpenSession, RecordsFeed, Round, View};
 use client_ui::references::References;
 use events::TranscriptEvent;
@@ -51,8 +51,8 @@ pub struct Transcript {
     pub(super) ticking: Option<Task<()>>,
     pub(super) outline: outline::Outline,
     pub(super) asking: Option<Entity<QuestionPanel>>,
-    /// The transcript draws a question once it's answered.
-    pub(super) waiting: Vec<Seq>,
+    /// How many questions wait behind the one in `asking`.
+    pub(super) asked_after: usize,
     pub(super) finding: Option<Finding>,
     pub(super) passages: super::passages::Passages,
     pub(super) dictation_hints: Option<DictationHints>,
@@ -128,7 +128,6 @@ impl Transcript {
         );
         let ticking = tick(&at_work, cx);
         let model = Rc::new(RefCell::new(Model {
-            approvals: RecordedApprovals::of(session),
             call_groups: crate::rows::repeated::CallGroups::of(&log),
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
@@ -156,7 +155,7 @@ impl Transcript {
             ticking,
             outline: outline::Outline::default(),
             asking: None,
-            waiting: Vec::new(),
+            asked_after: 0,
             finding: None,
             passages: super::passages::Passages::default(),
             dictation_hints: None,
@@ -249,15 +248,12 @@ impl Transcript {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
-        self.model.borrow_mut().update_rows(&self.log, &log, &self.list);
+        self.model.borrow_mut().call_groups.update(&log, |rows| self.list.out_of_date(rows));
         self.list.relocate(|row| log.item_row(self.log.item_at(row)?.order.id));
         self.find_news(&log);
         self.log = log;
         self.passages.retain(&self.log);
         let errors = self.session.take_errors();
-        // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
-        let events = self.log.row_count();
-        let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
         self.list.set_rows(&self.log);
         self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry();
@@ -266,9 +262,8 @@ impl Transcript {
         if let Some(changed) = changes.rows {
             self.list.out_of_date(changed);
         }
-        if events_changed || changes.requests_fetched {
-            self.follow_question(cx);
-            self.follow_computer_requests(cx);
+        if changes.waiting {
+            self.follow_requests(cx);
         }
         self.go_on(cx);
         for error in errors {

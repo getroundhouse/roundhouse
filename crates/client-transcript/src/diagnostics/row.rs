@@ -1,12 +1,22 @@
+use std::sync::Arc;
+
 use ::diagnostics::export::copied;
 use ::diagnostics::{Attribute, Attributes, Entry, Fact, Source};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, ClipboardItem, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, ClipboardItem, Div, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity,
+    Window, div,
+};
 use look::{ButtonKind, CardKind, CardWidth, ControlSize, Space, Type, Typeset as _};
+use protocol::client::reader::Item;
 use protocol::event::EventClock;
 use protocol::event::diagnostic::{Completion, Report};
 use protocol::model::SessionId;
+
+use crate::folds::Fold;
+use crate::item_key::ItemKey;
+use crate::transcript::{Model, Transcript};
 
 pub(crate) struct DiagnosticRow<'a> {
     pub chat: &'a SessionId,
@@ -38,6 +48,50 @@ impl DiagnosticRow<'_> {
         });
         row.child(details(button, format!("Event {}", entry.seq), &source, attributes(entry, cx), window, cx))
     }
+}
+
+impl Model {
+    /// After a switch, the current agent may have had nothing to do with this event.
+    pub(crate) fn recorded_agent(&self, item: &Item) -> Option<&str> {
+        Some(&self.records.agents().of(item.agent?)?.name)
+    }
+}
+
+/// `items` are the row's. A prompt and its settlement can share one, and each keeps its own copy action.
+pub(crate) fn under_row(
+    model: &Model,
+    items: &[Arc<Item>],
+    drawn: AnyElement,
+    this: &WeakEntity<Transcript>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let Some(document) = &model.diagnostics else { return drawn };
+    let events = items.chunk_by(|a, b| a.order.id.seq == b.order.id.seq);
+    let diagnostics = events.filter_map(|items| {
+        let entry = Entry::from_items(document, items)?;
+        let seq = entry.seq;
+        let key = ItemKey::Diagnostic(seq);
+        let open = model.folds.is_open(&key, Fold::Output);
+        let agent = items.first().and_then(|item| model.recorded_agent(item));
+        let row = DiagnosticRow { chat: &document.chat, agent, entry: &entry, open };
+        let this = this.clone();
+        let diagnostic = row.draw(
+            move |cx| {
+                let _ = this.update(cx, |transcript, cx| {
+                    transcript.set_open(seq, key.clone(), Fold::Output, !open, cx);
+                });
+            },
+            window,
+            cx,
+        );
+        Some(diagnostic.pb(Space::Small))
+    });
+    let mut diagnostics = diagnostics.peekable();
+    if diagnostics.peek().is_none() {
+        return drawn;
+    }
+    v_flex().w_full().child(drawn).children(diagnostics).into_any_element()
 }
 
 pub(crate) fn copy(id: impl Into<gpui_kit::ElementId>) -> look::Button {

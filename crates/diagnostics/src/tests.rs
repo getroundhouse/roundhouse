@@ -1,4 +1,4 @@
-use protocol::event::diagnostic::{Completion, LoginSource, Renewal, Report, Route, Stage, SuppliedLogin};
+use protocol::event::diagnostic::{Completion, LoginExpiry, LoginSource, Renewal, Report, Route, Stage, SuppliedLogin};
 use protocol::event::{EventBody, FailureKind, TurnOutcome};
 use protocol::fixtures;
 use protocol::model::{RunId, Seq};
@@ -55,7 +55,7 @@ fn the_last_refusal_survives_restart_and_only_compares_with_access_from_its_own_
     assert_eq!(failed.next_success_seq, Some(Seq::new(6)));
     assert_eq!(
         failed.entry.derived,
-        Some(Comparison {
+        Some(LoginExpiry {
             supplied_at_ms: 54_000,
             refresh_interval_ms: Some(300_000),
             last_supply_seq: Seq::FIRST,

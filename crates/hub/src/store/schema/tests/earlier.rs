@@ -3,7 +3,7 @@ use std::path::Path;
 use protocol::client::reader::Document;
 use protocol::client::window::Window;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::fixtures::events::{text, user_prompt};
+use protocol::fixtures::events::{taken, text, user_prompt};
 use protocol::fixtures::{full_access, plan_mode, request_failed, turn_ended, turn_init};
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
@@ -46,6 +46,7 @@ fn an_upgrade_says_of_older_events_what_it_would_say_as_it_recorded_them() -> Re
         picked_up("tests"),
         again(7, 2),
         refused(),
+        taken(Seq::new(3)),
     ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("older.db");

@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use client_core::prompt_cache::{cache_worth_telling, idle_cache};
 use client_core::records::Snapshot;
-use client_core::session_log::SessionLog;
 use client_ui::LiveChip;
 use gpui_kit::{Context, Task};
 use protocol::model::{
@@ -27,8 +26,6 @@ pub(crate) struct AtWork {
     pub(crate) background: Vec<Work>,
     /// 0 until one has.
     pub(crate) reply_seq: Seq,
-    /// As [`Session::retry`] says.
-    pub(crate) retry: Option<Seq>,
     /// While the agent waits on the person mid-turn, the newest turn's line is an earlier turn's, and says nothing of
     /// it.
     pub(crate) cache: Option<IdleCache>,
@@ -86,18 +83,11 @@ impl AtWork {
             turn_started_at_ms: session.turn_started_at_ms,
             background,
             reply_seq: session.reply_seq,
-            retry: session.retry,
             cache: idle_cache(session, cache).filter(|_| !session.status.in_turn()).map(|held| IdleCache {
                 cache: held.clone(),
                 worth_telling: cache_worth_telling(session, cache).is_some(),
             }),
         }
-    }
-
-    /// The record comes apart from the chat's prompts, so one sent since takes Retry away too, and a second press can't
-    /// send it again.
-    pub(super) fn retry_at(&self, log: &SessionLog) -> Option<Seq> {
-        self.retry.filter(|failed| !log.has_prompts_waiting() && !log.prompted_after(*failed))
     }
 
     /// Ends with the working line while it is, then what's part of its work in the background.
@@ -107,7 +97,6 @@ impl AtWork {
             turn_started_at_ms: Some(subagent.started_at_ms),
             background: session.map_or_else(Vec::new, |session| part_of(Some(&subagent.id), session)),
             reply_seq: Seq::default(),
-            retry: None,
             cache: None,
         }
     }
@@ -148,30 +137,4 @@ pub(super) fn tick(at_work: &AtWork, cx: &mut Context<Transcript>) -> Option<Tas
             }
         }
     }))
-}
-
-#[cfg(test)]
-mod tests {
-    use protocol::model::Seq;
-
-    use super::AtWork;
-    use crate::fixtures::{event, failed_request, log, prompt, turn_ended};
-
-    #[test]
-    fn retry_goes_as_a_prompt_is_recorded_even_before_the_record_says_so() {
-        let turn = [
-            event(Seq::new(1), prompt("Fix it")),
-            event(Seq::new(2), failed_request(None)),
-            event(Seq::new(3), turn_ended()),
-        ];
-        let failed = AtWork { retry: Some(Seq::new(2)), ..AtWork::default() };
-        let retried = log(turn.clone().into_iter().chain([event(Seq::new(4), prompt("Continue"))]));
-        // The failed turn is on a page that isn't loaded.
-        let elsewhere = log([event(Seq::new(4), prompt("Continue"))]);
-
-        assert_eq!(failed.retry_at(&log(turn.clone())), Some(Seq::new(2)));
-        assert_eq!(AtWork::default().retry_at(&log(turn)), None);
-        assert_eq!(failed.retry_at(&retried), None);
-        assert_eq!(failed.retry_at(&elsewhere), None);
-    }
 }

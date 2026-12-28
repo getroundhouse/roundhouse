@@ -51,8 +51,7 @@ fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx
     };
     ui.wait("the prompt to be recorded", |ui| prompt(ui).is_some());
     let seq = prompt(&ui).unwrap().seq;
-    let state =
-        |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.log().item_of(seq).map(|_| t.log().prompt_state(seq)));
+    let state = |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.prompt_state_at(t.log().row_of(seq)?));
     assert_eq!(state(&ui), Some(PromptState::Waiting));
     assert!(queued(&ui).is_empty(), "steered, not queued");
     first.open();

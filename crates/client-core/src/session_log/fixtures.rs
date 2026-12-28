@@ -56,14 +56,10 @@ impl SessionLog {
                 self.link_fixture(&event.body, &mut item);
                 let items = Arc::make_mut(&mut self.items).edit();
                 let index = items.partition_point(|prior| prior.order < item.order);
-                let item = Arc::new(item);
-                self.apart.keep_if_waiting(&item);
-                items.insert(index, item);
+                items.insert(index, Arc::new(item));
             }
         }
-        if self.outline.newest_settled.is_some() {
-            self.place_prompts();
-        }
+        self.place_prompts();
         let items = Arc::make_mut(&mut self.items).edit();
         items.drain(..items.len().saturating_sub(MAX_LOADED_EVENTS));
         self.find_groups();
@@ -97,21 +93,16 @@ impl SessionLog {
     }
 
     fn place_prompts(&mut self) {
-        let newest = self.outline.newest_settled;
         let items = Arc::make_mut(&mut self.items).edit();
         for item in &mut *items {
             let Body::UserPrompt { from, .. } = &item.body else { continue };
             let seq = item.order.id.seq;
             let at = self.outline.settled(seq).filter(|at| at.seq <= self.through);
-            let delivery = placement::delivery(seq, at.map(|at| (at.seq, at.how == Some(Settlement::Taken))), newest);
+            let delivery = placement::delivery(at.map(|at| (at.seq, at.how == Some(Settlement::Taken))));
             let position = if let PromptFrom::QuestionReply { asked_at, .. } = from {
                 *asked_at
-            } else if let Some(at) = at {
-                at.place
-            } else if delivery == Delivery::Waiting {
-                self.last.next().place()
             } else {
-                item.place
+                at.map_or_else(|| self.last.next().place(), |at| at.place)
             };
             if item.order.position != position || item.delivery != delivery {
                 let item = Arc::make_mut(item);

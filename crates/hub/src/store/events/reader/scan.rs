@@ -120,7 +120,7 @@ impl View<'_> {
         page.complete = !page.later;
         let mut proposal = self.db.prepare_cached(PROPOSAL_CALL)?;
         for key in keys {
-            let item = batch.assemble(self, key, true)?;
+            let item = batch.assemble(key, true)?;
             if let Some(ContentBlock::Call { id, .. }) = item.block()
                 && proposal.exists(params![self.document.chat.as_str(), id.as_str()])?
             {

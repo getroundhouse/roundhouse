@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use protocol::capability::Capabilities;
-use protocol::event::diagnostic::{Completion, LoginSource, Report, Route, SuppliedLogin};
+use protocol::event::diagnostic::{Completion, LoginExpiry, LoginSource, Report, Route, SuppliedLogin};
 use protocol::model::Seq;
 
-use super::{Comparison, Coverage, CoverageLevel, Entry, Fact, Launch};
+use super::{Coverage, CoverageLevel, Entry, Fact, Launch};
 
 impl Launch {
     pub fn for_run(login: SuppliedLogin, claims: Option<&Capabilities>) -> Self {
@@ -240,7 +240,7 @@ impl LoginHistory {
         self.close(number);
     }
 
-    pub(super) fn comparison(&self, row: &Entry) -> Option<Comparison> {
+    pub(super) fn comparison(&self, row: &Entry) -> Option<LoginExpiry> {
         if self.pending() > 0
             || row.timing.is_some_and(|time| time.replayed || time.clock == protocol::event::EventClock::Unknown)
             || row.subagent
@@ -258,7 +258,7 @@ impl LoginHistory {
         {
             return None;
         }
-        Some(Comparison {
+        Some(LoginExpiry {
             last_supply_seq: access.seq,
             supplied_at_ms: access.at_ms,
             refresh_interval_ms: self.launch.and_then(|l| l.refresh_interval_ms),

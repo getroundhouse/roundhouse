@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use protocol::event::TurnOutcome;
-use protocol::event::diagnostic::{Completion, Report};
+use protocol::event::diagnostic::{Completion, LoginExpiry, Report};
 use protocol::model::{RunId, Seq};
 
 use super::{Fact, LoginHistory};
@@ -17,22 +17,13 @@ pub struct Entry {
     pub timing: Option<protocol::event::EventTiming>,
     pub subagent: bool,
     pub fact: Fact,
-    pub derived: Option<Comparison>,
+    pub derived: Option<LoginExpiry>,
 }
 
 impl Entry {
     pub fn new(seq: Seq, run: Option<RunId>, at_ms: i64, fact: Fact) -> Self {
         Self { seq, run, at_ms, fact, timing: None, subagent: false, derived: None }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Comparison {
-    pub last_supply_seq: Seq,
-    pub supplied_at_ms: i64,
-    pub refresh_interval_ms: Option<u64>,
-    pub expires_at_ms: i64,
-    pub recorded_minus_expiry_ms: i64,
 }
 
 #[derive(Debug)]

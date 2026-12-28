@@ -1,4 +1,4 @@
-use client_core::session_log::SessionLog;
+use client_core::session_log::{Position, SessionLog};
 use gpui_kit::{
     AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
 };
@@ -110,15 +110,16 @@ pub(super) fn row_of(log: &SessionLog, rows: usize, of: Of) -> Option<usize> {
 
 impl Transcript {
     fn review_image(&self, bottom: gpui_kit::Pixels, cx: &mut Context<Self>) -> Option<gpui_kit::Div> {
-        let open = self.log.open_approvals(&self.model.borrow().approvals);
+        let open = self.log.open_requests();
         let row = open
             .iter()
             .filter(|item| crate::rows::image_request(&item.body))
-            .filter_map(|item| self.log.row_of(item.order.id.seq))
+            .filter_map(|item| Position::of_place(item.order.position).row())
             .find(|row| !self.list.shows(*row))?;
         let colors = look::colors(cx);
         let action = look::button("review-image", look::ButtonKind::Outlined, look::ControlSize::Regular, "Review")
             .on_click(cx.listener(move |t, _, _, cx| {
+                t.request_line(row);
                 t.list.go_to_row(row);
                 cx.notify();
             }));

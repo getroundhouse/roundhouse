@@ -5,17 +5,16 @@ use std::sync::Arc;
 
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
-use client_core::session_log::{RecordedApprovals, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
+use protocol::client::reader::Document;
 use protocol::model::{
     AttachmentId, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, Subagent, SubagentId,
     ToolUseId,
 };
 
 use super::at_work::AtWork;
-use crate::TranscriptList;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
@@ -28,7 +27,8 @@ pub(crate) struct Model {
     /// What the agent's kind can do, unless the run says otherwise. `None` as for `agent`.
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
-    pub diagnostics: Option<crate::diagnostics::Timeline>,
+    /// Whose events are drawn under their rows, while diagnostics show.
+    pub diagnostics: Option<Document>,
     pub(crate) outputs: crate::rows::Outputs,
     pub call_groups: CallGroups,
     /// From the first time a row drew each.
@@ -40,7 +40,8 @@ pub(crate) struct Model {
     pub retrying_fresh: Option<Seq>,
     /// This connection refused the fresh retry method as unsupported.
     pub fresh_unavailable: bool,
-    pub approvals: RecordedApprovals,
+    /// As the log says, oldest first.
+    pub open_requests: Vec<Seq>,
     pub(crate) computers: super::computer::ComputerRequests,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
@@ -69,17 +70,6 @@ pub(crate) struct Model {
 type DrawnChips = HashMap<(Seq, Subject), Option<LiveChip>>;
 
 impl Model {
-    pub(crate) fn update_rows(&mut self, before: &SessionLog, log: &SessionLog, list: &TranscriptList) {
-        self.call_groups.update(log, |rows| list.out_of_date(rows));
-        // Streaming the tail shares the recorded items with the last frame.
-        if std::ptr::eq(before.items(), log.items()) {
-            return;
-        }
-        if let Some(timeline) = &mut self.diagnostics {
-            timeline.update(log);
-        }
-    }
-
     /// Taken as so until its claims are known, as from a hub from before runs claimed, which only Claude's ran under.
     pub(crate) fn records_subagents(&self) -> bool {
         self.claims.as_ref().is_none_or(|run| run.claims.background.subagents.is_some())
@@ -111,7 +101,7 @@ impl Model {
             retry_at: None,
             retrying_fresh: None,
             fresh_unavailable: false,
-            approvals: RecordedApprovals::default(),
+            open_requests: Vec::new(),
             computers: super::computer::ComputerRequests::default(),
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),

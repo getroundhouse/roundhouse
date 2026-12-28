@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use client_core::refusals;
-use client_core::session_log::{Position, RecordedApprovals, SessionLog};
+use client_core::session_log::{Position, SessionLog};
 use client_ui::{CardLocation, CardReview, TranscriptCard};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
@@ -32,7 +32,7 @@ pub(crate) struct ComputerRequests {
 struct Waiting {
     seq: Seq,
     id: ApprovalId,
-    // A pending request can arrive separately from the page that contains its card.
+    // Its card can be outside what's loaded.
     row: usize,
     line: String,
 }
@@ -47,8 +47,8 @@ impl Waiting {
 
 impl ComputerRequests {
     /// Takes what the log says is waiting, and answers with the rows that changes, if any.
-    pub(crate) fn read(&mut self, log: &SessionLog, approvals: &RecordedApprovals) -> Option<Vec<Seq>> {
-        let waiting: Vec<Waiting> = log.open_approvals(approvals).into_iter().filter_map(Waiting::of).collect();
+    pub(crate) fn read(&mut self, log: &SessionLog) -> Option<Vec<Seq>> {
+        let waiting: Vec<Waiting> = log.open_requests().into_iter().filter_map(Waiting::of).collect();
         if self.waiting == waiting {
             return None;
         }
@@ -118,8 +118,7 @@ impl Transcript {
     pub(super) fn follow_computer_requests(&mut self, cx: &mut Context<Self>) {
         let changed: Vec<Seq> = {
             let mut m = self.model.borrow_mut();
-            let m = &mut *m;
-            let Some(changed) = m.computers.read(&self.log, &m.approvals) else { return };
+            let Some(changed) = m.computers.read(&self.log) else { return };
             m.computers.notify(cx);
             changed
         };
@@ -192,9 +191,9 @@ mod tests {
     fn reviews(events: &[EventBody], before: usize) -> (Vec<Option<Review>>, Vec<u64>) {
         let up_to = |count| log((1..).zip(&events[..count]).map(|(seq, body)| event(Seq::new(seq), body.clone())));
         let mut m = Model::default();
-        m.computers.read(&up_to(before), &m.approvals);
+        m.computers.read(&up_to(before));
         let log = up_to(events.len());
-        let changed = m.computers.read(&log, &m.approvals).unwrap_or_default();
+        let changed = m.computers.read(&log).unwrap_or_default();
         let commands = log.items().iter().filter_map(|item| {
             if let Body::Command(command) = &item.body { Some(m.computers.review(command)) } else { None }
         });

@@ -3,12 +3,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use protocol::client::reader::{Body, Item};
-use protocol::client::window::{CallGroup, Window};
+use protocol::client::window::{CallGroup, Waiting, Window};
 use protocol::model::{ClientMessageId, Place, QueuedPrompt, Seq};
 use protocol::tail::Tail;
 
 use super::items::Items;
-use super::{Position, approvals, outline};
+use super::{Position, outline};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Fill {
@@ -26,8 +26,8 @@ pub struct Changes {
     pub rows: Option<Range<usize>>,
     /// Anything taken from the worktree may be out of date after a turn ends.
     pub turns_ended: usize,
-    /// What waits is to be asked again, though no row changed.
-    pub requests_fetched: bool,
+    /// What waits for the person, which can change with no row loaded that says so.
+    pub waiting: bool,
 }
 
 /// Only a chat that exhausted its automatic retries shows a warning.
@@ -56,7 +56,8 @@ pub struct SessionLog {
     pub(super) tail: Arc<Tail>,
     pub(super) changes: Changes,
     pub(super) outline: outline::Outline,
-    pub(super) apart: approvals::Apart,
+    /// `None` until the hub says, and from one that doesn't.
+    pub(super) waiting: Option<Arc<Waiting>>,
 }
 
 impl SessionLog {

@@ -29,7 +29,7 @@ columns! {
 }
 
 columns! {
-    struct SettlementColumns { prompt = "json_extract(body, '$.prompt')", seq, place, kind }
+    struct SettlementColumns { prompt = "i.seq", seq = "i.settled", place = "e.place", taken = "i.taken" }
 }
 
 /// Oldest first.
@@ -51,25 +51,20 @@ pub(in crate::store) static COMPACTIONS: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// Oldest first. One kind at a time, each read in order from the index of kinds and the two merged, where `kind IN`
-/// would have SQLite read every event of the session in order.
+/// Of the prompts settled so far, oldest prompt first.
 pub(in crate::store) static SETTLEMENTS: LazyLock<String> = LazyLock::new(|| {
-    let columns = SettlementColumns::LIST;
     format!(
-        "SELECT {columns} FROM events \
-         WHERE session_id = ?1 AND kind = 'prompt_taken' \
-         AND seq BETWEEN ?2 AND ?3 AND json_extract(body, '$.prompt') IS NOT NULL \
-         UNION ALL \
-         SELECT {columns} FROM events \
-         WHERE session_id = ?1 AND kind = 'prompt_dropped' \
-         AND seq BETWEEN ?2 AND ?3 AND json_extract(body, '$.prompt') IS NOT NULL \
-         ORDER BY seq"
+        "SELECT {} FROM transcript_items i INDEXED BY prompts \
+         CROSS JOIN events e ON e.session_id = ?1 AND e.seq = i.settled \
+         WHERE i.doc = (SELECT doc FROM transcript_documents WHERE session_id = ?1 AND child IS NULL) \
+         AND i.prompt_place IS NOT NULL AND i.seq BETWEEN ?2 AND ?3 AND i.settled <= ?3 ORDER BY i.seq",
+        SettlementColumns::LIST
     )
 });
 
 impl Store {
-    /// A continuation stays on one connection. Appends above the first read's `last_seq`
-    /// can't move a prompt on a later page, even if it was taken between reads.
+    /// A continuation stays on one connection. Nothing recorded after the first read's `last_seq` is on a later page. A
+    /// prompt settled again since then waits there, until the watch says where it went.
     pub(crate) fn outline(
         &self,
         session: SessionId,
@@ -187,7 +182,8 @@ fn compactions(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Re
     Ok(lines)
 }
 
-/// The last event that took or dropped each prompt, by the prompt's `seq`, as [`SettledAt`] says.
+/// Says where each prompt was taken or dropped. One settled again since the first page waits here, and the watch says
+/// how it went.
 fn settle(conn: &Connection, session_id: &SessionId, read: &Read, lines: &mut [PromptLine]) -> Result<(), StoreError> {
     let c = SettlementColumns::at(0);
     let mut statement = conn.prepare_cached(&SETTLEMENTS)?;
@@ -196,8 +192,7 @@ fn settle(conn: &Connection, session_id: &SessionId, read: &Read, lines: &mut [P
         read.check()?;
         let (prompt, seq, place) = (seq_of(row, c.prompt)?, seq_of(row, c.seq)?, place_of(row, c.place)?);
         let Ok(index) = lines.binary_search_by_key(&prompt, PromptLine::seq) else { continue };
-        let how = if row.at::<String>(c.kind)? == "prompt_taken" { Settlement::Taken } else { Settlement::Dropped };
-        // In order, so the last to name it stays.
+        let how = if row.at(c.taken)? { Settlement::Taken } else { Settlement::Dropped };
         lines[index].settle(SettledAt { seq, place, how: Some(how) });
     }
     Ok(())
