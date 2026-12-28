@@ -2,7 +2,7 @@
 
 `docs/standards/merging.md` says which checks to run.
 
-Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` zip from nasm's releases at nasm.us, as `.github/actions/nasm` installs it.
+Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` ZIP from [NASM's releases](https://www.nasm.us/pub/nasm/releasebuilds/).
 
 Cargo links with mold on a Mac with Apple silicon and on glibc Linux for ARM64 and x86-64, where it needs Clang too. Run `tools/ci/pinned-mold.sh` to install CI's version in `~/.local/bin` and put that directory first on the PATH. Without it, linking fails with "invalid linker name in argument '-fuse-ld=mold'". To install elsewhere, pass the directory as the script's argument. iOS and Windows builds keep their own linkers.
 

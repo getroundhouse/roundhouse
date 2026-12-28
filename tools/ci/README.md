@@ -48,23 +48,23 @@ To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry 
 
 ## Home Lab checkouts and Rust setup
 
-Mac and Windows CI, the Mac release build and TestFlight use [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout). It maps only the checkout onto the sticky disk before fetching the commit. The runner's temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
+Mac and Windows AMD64 CI and release builds use [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout), as does TestFlight. It maps only the checkout onto the sticky disk before fetching the commit. The runner's temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
 
 Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
 
-[Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. Mac and Windows CI also cache Zig. The Mac release build adds Zig and the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
+[Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. Mac and Windows AMD64 builds also cache Zig. The Mac release build adds the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
 
 On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
 The Studio and [Linux release builds](../../.github/workflows/release-linux.yml) share [installer checksums](rustup.json). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 
-On Atlas, the image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time.
+On Atlas, the image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. ARM64 builds on GitHub-hosted Windows. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
 
 ### Compiler cache
 
 When Cargo needs to compile, [sccache](https://github.com/zlangbert/homelab-ci-action#sccache) checks the local disk first. The action caps `cache/sccache` at 4 GiB per sticky disk by default. Without the disk, it uses temporary storage for that job.
 
-Give the build job and its reusable workflow caller `id-token: write` for the shared cache. A PR can read it. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use the local cache alone.
+Give the build job `id-token: write` for the shared cache. A reusable workflow can inherit this permission from its caller. The Windows build does so because only its AMD64 caller needs the cache token. A PR can read the cache. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use the local cache alone.
 
 The Linux guide starts with a fresh checkout and `target/`. It skips pushes to `main`, so it never seeds the shared cache. Reruns on a PR can reuse the compiler cache, toolchain and Cargo downloads on that PR's disk.
 
@@ -82,9 +82,7 @@ GitHub can still report the previous PR head after accepting a push. For agent C
 
 Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
-Renovate updates [NASM for Windows release builds](../../.github/actions/nasm/action.yml) directly. [Scoop's manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/nasm.json) supplies the version and SHA-256 for the Windows x64 ZIP. The action downloads it from NASM and checks the hash before extraction.
-
-If an action tag moves or a NASM checksum changes for the same release, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
+If an action tag moves, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
 
 ## Measuring Windows CI
 
