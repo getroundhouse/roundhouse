@@ -13,7 +13,6 @@ on:
 # Inherit the caller's permissions. Only the AMD64 build needs an OIDC token for the shared cache.
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
   CARGO_RESOLVER_FEATURE_UNIFICATION: selected
 
 jobs:
@@ -45,13 +44,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Rustup has no Cranelift component for Windows ARM64. Select the pinned nightly without its component list.
-      - name: Install Rust for Windows ARM64
-        if: *github-hosted
-        run: |
-          channel=$(awk -F'"' '/^channel[[:space:]]*=/ {print $2}' rust-toolchain.toml)
-          rustup toolchain install "${channel:?Missing Rust channel}" --profile minimal --no-self-update
-          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
       - if: *github-hosted
         uses: ./.github/actions/zig
       - id: cache

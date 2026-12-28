@@ -14,15 +14,14 @@ SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS = "CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH"
 [registry]
 global-min-publish-age = "3 days"
 
-[resolver]
-feature-unification = "workspace"
-
 [unstable]
 bindeps = true
 # Build scripts still go by times.
 checksum-freshness = true
 feature-unification = true
-codegen-backend = true
+
+[resolver]
+feature-unification = "workspace"
 
 [build]
 fingerprint = "content"
@@ -51,26 +50,6 @@ rustflags = [
     "-C", "link-arg=-fuse-ld=mold", "-C", "link-arg=-Wl,--no-fork",
     "-C", "link-arg=-Wl,-deployment_target_mismatches,suppress,-no_warn_duplicate_libraries",
 ]
-
-# Tests inherit dev. CI sets CARGO_PROFILE_DEV_CODEGEN_BACKEND=llvm to exercise the release backend.
-[profile.dev]
-codegen-backend = "cranelift"
-
-[profile.dev.package]
-# With Cranelift, ctor's section symbols fail to link and its macro's `sym` operands fail to assemble.
-ctor.codegen-backend = "llvm"
-gpui_platform_macos.codegen-backend = "llvm"
-# Phonon needs half-precision assembly and a NEON reduction for softmax on Apple silicon.
-xn-gemm-f16.codegen-backend = "llvm"
-xn.codegen-backend = "llvm"
-# UUID validation inlines a NEON instruction that Cranelift replaces with a trap.
-jsonschema.codegen-backend = "llvm"
-# JPEG decoding on Apple silicon needs LLVM for NEON instructions. At opt-level 2, callers also
-# compile the decoder's color conversion with Cranelift and can abort when opening a JPEG.
-image.codegen-backend = "llvm"
-resvg.codegen-backend = "llvm"
-zune-jpeg.codegen-backend = "llvm"
-zune-jpeg.opt-level = 1
 
 [alias]
 rh = "run --quiet --locked -p publish --"

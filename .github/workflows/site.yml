@@ -45,7 +45,6 @@ jobs:
       - name: Put the site together
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
-          CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
         run: |
           set -euo pipefail
           tools/site/assemble.py "$RUNNER_TEMP/site" ${SITE_URL:+"$SITE_URL"}
