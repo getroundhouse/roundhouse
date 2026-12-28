@@ -232,8 +232,13 @@ async fn a_dropped_starts_launcher_has_gone_by_the_time_its_worker_is_ended_or_a
         let dir = tempfile::tempdir().unwrap();
         let (exe, ran) = (dir.path().join("roundhoused"), dir.path().join("ran"));
         let script = format!(
-            "#!/bin/sh\n[ -e '{ran}' ] && exit\necho $$ > '{ran}.new'\nmv '{ran}.new' '{ran}'\n\
-             while [ -e '{ran}' ]; do sleep 0.05; done\n",
+            "#!/bin/sh
+read -r ticket || exit 1
+[ -e '{ran}' ] && exit
+echo $$ > '{ran}.new'
+mv '{ran}.new' '{ran}'
+while [ -e '{ran}' ]; do sleep 0.05; done
+",
             ran = ran.display()
         );
         process::testing::write_program(&exe, script).unwrap();
