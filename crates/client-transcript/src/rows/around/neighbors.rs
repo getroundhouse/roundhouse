@@ -8,7 +8,7 @@ use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::Question;
-use protocol::client::reader::{Background, Body, Delivery, Field, Item};
+use protocol::client::reader::{Background, Body, Field, Item};
 use protocol::model::{Proposal, ProposalId, RevisionNumber, Seq};
 use protocol::prompt::PromptFrom;
 use reply::{Answer, Reply};
@@ -174,11 +174,11 @@ impl<'a> Around<'a> {
         }
         if let Body::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
-            around.prompt = log.prompt_state(seq);
+            around.prompt = item.delivery.into();
             around.read_author(m, seq, from);
         }
         around.read_approval(m, item);
-        around.read_question(log, m, item);
+        around.read_question(m, item);
         if let Body::ApprovalResolved { .. } = body {
             around.closes = Closes::read(m, item);
         }
@@ -192,10 +192,9 @@ impl<'a> Around<'a> {
     fn read_approval(&mut self, m: &Model, item: &Item) {
         let Some(approval) = Approval::of_item(&item.body) else { return };
         let seq = item.order.id.seq;
-        let is_open = item.approval.is_none()
-            && (seq > m.approvals.through || m.approvals.open.iter().any(|open| open.seq == seq));
         let on_computer = crate::rows::computer::is_request(&item.body);
-        self.approval = match is_open && (!on_computer || m.computers.has_card(seq)) {
+        let has_card = if on_computer { m.computers.has_card(seq) } else { m.open_requests.contains(&seq) };
+        self.approval = match has_card {
             true if on_computer && m.computers.is_answering(seq) => Asking::Answering,
             true => Asking::Open,
             false => Asking::Settled,
@@ -209,7 +208,7 @@ impl<'a> Around<'a> {
         }
     }
 
-    fn read_question(&mut self, log: &SessionLog, m: &Model, item: &Item) {
+    fn read_question(&mut self, m: &Model, item: &Item) {
         let seq = item.order.id.seq;
         if let Body::QuestionAsked { questions, reply, withdrawn, .. } = &item.body {
             self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
@@ -218,12 +217,12 @@ impl<'a> Around<'a> {
                 self.asked = Some(Asked::Chat { answers, by: None });
                 return;
             }
-            let delivery = (item.delivery != Delivery::Unreported).then(|| log.prompt_state(seq));
+            let delivery = item.delivery.into();
             let reply = if let Some(group) = m.questions.group(seq) {
                 // A queued replacement or a reopened editor takes precedence over the earlier attempt.
                 let Some(queued) = &group.queued else {
                     self.card.clone_from(&group.card);
-                    if delivery == Some(PromptState::Dropped) {
+                    if delivery == PromptState::Dropped {
                         self.prompt = PromptState::Dropped;
                     }
                     return;
@@ -231,7 +230,7 @@ impl<'a> Around<'a> {
                 self.prompt = PromptState::Waiting;
                 Some(queued)
             } else {
-                self.prompt = delivery.unwrap_or(PromptState::Taken);
+                self.prompt = delivery;
                 reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
             };
             let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));

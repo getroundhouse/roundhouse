@@ -5,7 +5,6 @@ use protocol::model::{Seq, Session};
 
 use crate::stand_in_hub::{Does, StandIn};
 
-/// The pending approval lies well before the initial window.
 pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
 
 /// Answers each request but its hello as `answer` says, on each connection, and none where it says `None`.

@@ -40,7 +40,7 @@ fn each_document_searches_its_own_items_through_the_chat_save_sequence() {
 fn a_chat_is_looked_through_on_a_separate_connection() {
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(store_with_session(dir.path()));
-    store.append(&"s".into(), None, &user_prompt("the train"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &notice("the train"), None, None, None).unwrap();
     // As a long read would.
     let reading = lock(&store.reader);
 
@@ -58,12 +58,12 @@ fn a_chat_is_looked_through_on_a_separate_connection() {
 fn text_written_another_way_in_json_is_still_found() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    store.append(&"s".into(), None, &user_prompt("say \"slow\"\nthen stop"), None, None, None).unwrap();
+    store.append(&"s".into(), None, &notice("say \"slow\"\nthen stop"), None, None, None).unwrap();
 
     let found = |query| hits(&store, None, query).0;
 
     assert_eq!(found("\"slow\""), [1], "a quote, which JSON writes with a backslash");
     let only_in_json = "\":\"say";
-    assert!(serde_json::to_string(&user_prompt("say")).unwrap().contains(only_in_json));
+    assert!(serde_json::to_string(&notice("say")).unwrap().contains(only_in_json));
     assert!(found(only_in_json).is_empty(), "and nothing that's only in how JSON writes it");
 }

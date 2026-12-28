@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use client_core::Answered;
-use client_core::session_log::RecordedApprovals;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
@@ -10,7 +9,7 @@ use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{About, ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
-use protocol::model::{Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
+use protocol::model::{Lately, LatelyCall, LatelyResult, Seq, Subagent, SubagentStatus};
 
 use super::{Answer, Around, Asked, Closes, Reply, Settled};
 use crate::fixtures::{
@@ -37,15 +36,14 @@ fn read_only_history_keeps_the_question_when_there_is_no_editor() {
 #[test]
 fn a_question_is_drawn_only_once_it_s_no_longer_waiting() {
     let question = asked_a_question("q");
-    let open = vec![OpenApproval { seq: Seq::new(1), approval_id: "q".into() }];
-    let m = Model { approvals: RecordedApprovals { open, through: Seq::new(1) }, ..Model::default() };
+    let m = Model { open_requests: vec![Seq::FIRST], ..Model::default() };
     let waiting = log([event(Seq::new(1), question.clone())]);
     assert!(Around::at(&waiting, &m, Seq::new(1)).asked.is_none(), "it's in the composer's place");
 
     let skipped = Decision::Answer { answers: vec![QuestionAnswer::default()] };
     let answered = log([event(Seq::new(1), question), event(Seq::new(2), decided("q", skipped))]);
 
-    assert!(Around::at(&answered, &m, Seq::new(1)).asked.is_some());
+    assert!(Around::at(&answered, &Model::default(), Seq::new(1)).asked.is_some());
     let call = log([event(Seq::FIRST, asked_to_use("a"))]);
     assert!(Around::at(&call, &m, Seq::FIRST).asked.is_none(), "only a question is a line");
 }
@@ -160,19 +158,15 @@ fn a_typed_result_answers_as_fully_as_any_other() {
     assert_eq!(answer(&in_the_background), Some((0, false, true)));
 }
 
-/// What's loaded can't say whether an approval's answer is in a page that isn't, and the session's record can.
+/// What's loaded can't say whether an approval's answer is in a page that isn't, and the hub can.
 #[test]
-fn an_approvals_card_is_open_as_the_record_says_whatever_is_loaded_after_it() {
+fn an_approvals_card_is_open_as_the_hub_says_whatever_is_loaded_after_it() {
     let request = asked_to_use("a");
     let with_a_gap = log([event(Seq::new(1), request), event(Seq::new(3), asked_to_use("b"))]);
-    let open = vec![
-        OpenApproval { seq: Seq::new(1), approval_id: "a".into() },
-        OpenApproval { seq: Seq::new(3), approval_id: "b".into() },
-    ];
-    let recorded = |open| Model { approvals: RecordedApprovals { open, through: Seq::new(3) }, ..Model::default() };
+    let open = Model { open_requests: vec![Seq::new(1), Seq::new(3)], ..Model::default() };
 
-    assert!(!Around::at(&with_a_gap, &recorded(Vec::new()), Seq::new(1)).approval_open(), "none open");
-    assert!(Around::at(&with_a_gap, &recorded(open), Seq::new(1)).approval_open());
+    assert!(!Around::at(&with_a_gap, &Model::default(), Seq::new(1)).approval_open(), "none open");
+    assert!(Around::at(&with_a_gap, &open, Seq::new(1)).approval_open());
 }
 
 #[test]

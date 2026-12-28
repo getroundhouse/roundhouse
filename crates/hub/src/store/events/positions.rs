@@ -1,4 +1,4 @@
-use hub_transcript::placement::{Fact, Reclassify, reclassify};
+use hub_transcript::placement::Fact;
 use protocol::event::EventBody;
 use protocol::model::{Place, Seq, SessionId, Settlement, SubagentId};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -39,7 +39,8 @@ fn write(db: &Connection, doc: i64, seq: Seq, place: Place, body: &EventBody) ->
         Some(Fact::Prompt(question)) => {
             prompt_place = Some(place);
             asked = question;
-            position = hub_transcript::placement::position(place, asked, newest(db, doc)?);
+            // An answer stays with its question even while it waits. Any other prompt waits after every recorded place.
+            position = asked;
             if asked.is_some() {
                 db.prepare_cached("UPDATE transcript_documents SET edited=? WHERE doc=?")?
                     .execute(params![seq.get(), doc])?;
@@ -70,49 +71,18 @@ fn write(db: &Connection, doc: i64, seq: Seq, place: Place, body: &EventBody) ->
     Ok(())
 }
 
-fn newest(db: &Connection, doc: i64) -> rusqlite::Result<Option<Seq>> {
-    let seq = db
-        .prepare_cached("SELECT newest FROM transcript_documents WHERE doc=?")?
-        .query_row([doc], crate::store::OneValue::read::<Option<u64>>)?;
-    Ok(seq.map(Seq::new))
-}
-
 fn settle(db: &Connection, doc: i64, seq: Seq, place: Place, target: Seq, how: Settlement) -> rusqlite::Result<()> {
     if target >= seq {
         return Ok(());
     }
-    let changed = db
+    let settled = db
         .prepare_cached(
             "UPDATE transcript_items SET position=coalesce(asked,?),settled=?,taken=?
              WHERE doc=? AND seq=? AND member=0 AND prompt_place IS NOT NULL",
         )?
         .execute(params![place.get(), seq.get(), how == Settlement::Taken, doc, target.get()])?;
-    if changed == 0 {
-        return Ok(());
+    if settled > 0 {
+        db.prepare_cached("UPDATE transcript_documents SET edited=? WHERE doc=?")?.execute(params![seq.get(), doc])?;
     }
-    let newest = newest(db, doc)?;
-    match reclassify(newest, target) {
-        Reclassify::WaitAfter(start) => {
-            db.prepare_cached(
-                "UPDATE transcript_items INDEXED BY movable_prompts SET position=? WHERE doc=? AND seq>?
-                 AND prompt_place IS NOT NULL AND asked IS NULL",
-            )?
-            .execute(params![i64::MAX, doc, start.get()])?;
-        }
-        Reclassify::RestoreBetween(start, end) => {
-            db.prepare_cached(
-                "UPDATE transcript_items INDEXED BY movable_prompts SET position=prompt_place WHERE doc=? AND seq>? AND seq<?
-                 AND prompt_place IS NOT NULL AND asked IS NULL",
-            )?
-            .execute(params![doc, start.get(), end.get()])?;
-        }
-        Reclassify::None => {}
-    }
-    let high = newest.map_or(target, |old| old.max(target));
-    db.prepare_cached("UPDATE transcript_documents SET newest=?,edited=? WHERE doc=?")?.execute(params![
-        high.get(),
-        seq.get(),
-        doc
-    ])?;
     Ok(())
 }

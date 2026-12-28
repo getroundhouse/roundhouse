@@ -40,7 +40,6 @@ struct Peer {
     id: AtomicU64,
     follows: flume::Sender<Stream>,
     moves: flume::Sender<Moved>,
-    approvals: flume::Sender<Seq>,
     records: flume::Sender<Updates>,
     outlines: flume::Sender<Updates>,
     failures: flume::Receiver<Error>,
@@ -60,25 +59,6 @@ fn snapshot(reader: ReaderId) -> Snapshot {
 
 impl rrpc::Link for Peer {
     fn enqueue(&self, request: Request) -> Result<Pending<Vec<u8>>> {
-        if request.method.name == "Transcripts.approval" {
-            let (id, seq): (SessionId, Seq) = rrpc::decode(&request.input)?;
-            assert_eq!(id, session().id);
-            self.approvals.send(seq).unwrap();
-            if let Ok(error) = self.failures.try_recv() {
-                return Err(error);
-            }
-            let asked = protocol::fixtures::approval_request("z", protocol::fixtures::to_run("ls"));
-            let item = protocol::fixtures::item(
-                seq,
-                Body::ApprovalRequested {
-                    approval_id: "z".into(),
-                    request: Box::new(asked.request),
-                    tool_use_id: None,
-                    asked_by: None,
-                },
-            );
-            return Ok(Pending::new(request.deadline.unwrap(), Box::pin(async move { rrpc::encode(Some(item)) })));
-        }
         assert_eq!(request.method.name, "Transcripts.move_window");
         let moved: Moved = rrpc::decode(&request.input)?;
         self.moves.send(moved).unwrap();
@@ -151,7 +131,6 @@ impl rrpc::Link for Peer {
 
 pub(super) struct Server {
     pub(super) connection: Connection,
-    pub(super) approvals: flume::Receiver<Seq>,
     requests: flume::Receiver<ClientRequest>,
     moves: flume::Receiver<Moved>,
     pub(super) follows: flume::Receiver<Stream>,
@@ -176,23 +155,12 @@ impl Connection {
 fn attach(connection: Connection, requests: flume::Receiver<ClientRequest>, first: u64) -> Server {
     let (moves, commands) = flume::unbounded();
     let (follows, streams) = flume::unbounded();
-    let (approvals, asked) = flume::unbounded();
     let (records, lists) = flume::unbounded();
     let (outlines, lines) = flume::unbounded();
     let (fail, failures) = flume::unbounded();
-    let client =
-        ClientToHub::client(Peer { id: AtomicU64::new(first), moves, follows, approvals, records, outlines, failures });
+    let client = ClientToHub::client(Peer { id: AtomicU64::new(first), moves, follows, records, outlines, failures });
     connection.use_client_seven(client, schedule).unwrap();
-    Server {
-        connection,
-        requests,
-        approvals: asked,
-        moves: commands,
-        follows: streams,
-        records: lists,
-        outlines: lines,
-        failures: fail,
-    }
+    Server { connection, requests, moves: commands, follows: streams, records: lists, outlines: lines, failures: fail }
 }
 
 pub(super) fn around(seq: u64) -> Window {
@@ -225,6 +193,7 @@ impl Stream {
             last: Place::new(place),
             earlier: place > 1,
             later: false,
+            waiting: None,
         };
         self.updates.send(Ok(Delivery::Value(rrpc::encode(delta).unwrap(), through))).unwrap();
     }

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use protocol::client::reader::{Document, Item, ItemId, Order};
-use protocol::client::window::{CallGroup, Window};
+use protocol::client::window::{CallGroup, Waiting, Window};
 use protocol::model::{Place, Seq, SessionId};
 use rusqlite::{Connection, params};
 
@@ -29,6 +29,7 @@ pub(crate) struct Loaded {
     pub reset: bool,
     pub complete: bool,
     pub groups: Vec<CallGroup>,
+    pub waiting: Waiting,
 }
 
 impl Store {
@@ -66,6 +67,7 @@ impl Store {
         }
         let reuse = view.reusable(covered, sent)?;
         page.reset = reuse.is_none();
+        page.waiting = view.waiting()?;
         page.fill(&view, &keys, &reuse.unwrap_or_default())?;
         if let [first, .., last] | [first @ last] = page.visible.as_slice() {
             page.groups = view.groups(*first..=*last)?;
@@ -124,6 +126,7 @@ impl View<'_> {
             reset: true,
             complete: true,
             groups: vec![],
+            waiting: Waiting::default(),
         }
     }
 
@@ -146,25 +149,23 @@ impl View<'_> {
         Ok(Some(previous))
     }
 
-    // Only a settlement or a switch between a prompt's recorded place and the waiting
-    // tail changes its delivery. Answers stay at the question, so refresh both ends.
+    // Only a settlement changes a prompt's delivery. A question says how its answer's went.
     fn refresh_prompts(
         &self,
         sent: &[Order],
         covered: Seq,
         previous: &mut BTreeSet<ItemId>,
     ) -> Result<(), ReaderError> {
-        let places: Vec<_> = sent.iter().filter(|k| k.id.member == 0).map(|k| (k.id.seq, k.position)).collect();
+        let sent: Vec<_> = sent.iter().filter(|k| k.id.member == 0).map(|k| k.id.seq).collect();
         let mut stmt = self.db.prepare_cached(
             "SELECT i.seq FROM json_each(?1) k CROSS JOIN transcript_items i
-             WHERE i.doc=?2 AND i.seq=k.value->>0 AND i.member=0 AND (
-                 i.settled>?3 OR i.asked IS NOT NULL OR
-                 (i.settled IS NULL AND (i.position=i.prompt_place) != (k.value->>1=i.prompt_place)) OR
+             WHERE i.doc=?2 AND i.seq=k.value AND i.member=0 AND (
+                 i.settled>?3 OR
                  EXISTS (SELECT 1 FROM transcript_sources s WHERE s.session_id=?4
                     AND s.seq=i.seq AND s.member=0 AND s.role=?5))",
         )?;
         let args = params![
-            serde_json::to_string(&places)?,
+            serde_json::to_string(&sent)?,
             self.doc,
             covered.get(),
             self.document.chat.as_str(),
@@ -188,7 +189,8 @@ impl Loaded {
                 if self.items.len() == pending.len() {
                     break;
                 }
-                let item = batch.assemble(view, *key, false)?;
+                let mut item = batch.assemble(*key, false)?;
+                item.login = view.login_expiry(&item)?;
                 let size = rrpc::encode(&item).map_err(|_| ReaderError::Incomplete)?.len();
                 if size > bytes {
                     if self.items.is_empty() {

@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use protocol::client::window::Window;
-use protocol::model::{OpenApproval, Seq, Session};
+use protocol::model::{Seq, Session};
 use rrpc::Error;
 
 use super::super::{OpenSession, View};
 use super::session;
 use super::views::{Server, Stream, around, server};
 use crate::Hub;
-use crate::session_log::{ChatRetry, RecordedApprovals};
+use crate::session_log::ChatRetry;
 
 fn open(peer: &Server, chat: &Session, delays: [Duration; 3]) -> OpenSession {
     let hub = Hub::caught_up_on(&peer.connection);
@@ -59,10 +59,7 @@ fn three_failed_reopens_wait_for_retry_and_keep_the_selected_window() {
 #[test]
 fn a_shared_retry_budget_resets_only_after_all_the_reads_catch_up() {
     let peer = server(1);
-    let seq = Seq::new(9);
-    let session = Session { open_approvals: vec![OpenApproval { seq, approval_id: "z".into() }], ..session() };
-    let wanted = RecordedApprovals::of(&session);
-    let open = open(&peer, &session, [Duration::ZERO; 3]);
+    let open = open(&peer, &session(), [Duration::ZERO; 3]);
 
     let mut stream = next(&peer);
     for _ in 0..2 {
@@ -93,22 +90,8 @@ fn a_shared_retry_budget_resets_only_after_all_the_reads_catch_up() {
         stream.replace(stream.initial, 0, 20, 10, 20);
         waiting::thread::wait("all the reads arrived", || open.follow.connected());
         assert_eq!(open.version().retry(), None);
-        assert_eq!(open.version().open_approvals(&wanted).len(), 1);
         assert!(open.take_errors().is_empty());
     }
-}
-
-#[test]
-fn a_failed_approval_read_is_repeated_on_the_same_hub_connection() {
-    let peer = server(1);
-    let seq = Seq::new(9);
-    let session = Session { open_approvals: vec![OpenApproval { seq, approval_id: "z".into() }], ..session() };
-    let wanted = RecordedApprovals::of(&session);
-    peer.failures.send(Error::Timeout).unwrap();
-    let open = open(&peer, &session, [Duration::ZERO; 3]);
-    waiting::thread::wait("the request arrived", || open.version().open_approvals(&wanted).len() == 1);
-    assert_eq!(peer.approvals.try_iter().collect::<Vec<_>>(), [seq, seq]);
-    assert!(open.take_errors().is_empty());
 }
 
 #[test]

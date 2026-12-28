@@ -60,7 +60,7 @@ fn the_jump_stays_on_the_message_as_the_chat_loads(cx: &mut TestAppContext) {
     let events = vec![within("child", text("other", "Other work")), user_prompt("switchyard")];
     let (mut ui, hub, mut last) = jump(cx, events);
     let prompt = last.seq;
-    assert_eq!(found(&ui), Some(0));
+    assert_eq!(found(&ui), Some(1), "at the end, where it waits");
     deliver(&mut ui, &hub, &mut last, taken(prompt));
     highlighted(&mut ui, prompt);
     deliver(&mut ui, &hub, &mut last, text("a", &long()));

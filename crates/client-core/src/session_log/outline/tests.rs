@@ -122,8 +122,6 @@ fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
 fn each_fresh_outline_replaces_old_lines_and_settlements_before_live_changes() {
     use protocol::model::{SettledAt, Settlement};
 
-    use crate::session_log::PromptState;
-
     let mut log = SessionLog::new(Place::new(7));
     let first = Seq::new(3);
     let drop = SettledAt { seq: Seq::new(6), place: Place::new(4), how: Some(Settlement::Dropped) };
@@ -135,12 +133,13 @@ fn each_fresh_outline_replaces_old_lines_and_settlements_before_live_changes() {
         OutlineChange::Prompt { line: line(Seq::new(9)).placed(Place::new(7)), client_msg_id: None },
     ]);
     assert_eq!(seqs(&log), [first, Seq::new(9)]);
-    assert_eq!(log.prompt_state(first), PromptState::Taken);
+    let settled = |log: &SessionLog| log.prompt_lines().next().unwrap().settled();
+    assert_eq!(settled(&log), Some(taken));
     assert_eq!(log.outline_row(first), Some(5));
     assert_eq!(log.outline_row(Seq::new(9)), Some(7));
     log.replace_outline(vec![earlier], Vec::new());
     assert_eq!(seqs(&log), [first]);
-    assert_eq!(log.prompt_state(first), PromptState::Dropped);
+    assert_eq!(settled(&log), Some(drop));
 }
 
 fn compaction(seq: Seq, place: u64, compacted: bool) -> SessionEvent {
@@ -227,6 +226,7 @@ fn an_offscreen_waiting_prompt_follows_the_tail_when_only_coverage_changes() {
         later: true,
         generation: 0,
         change: Change::Covered,
+        waiting: None,
     };
     log.deliver(&doc, delta).unwrap();
     assert!(log.outline_changes() > changes);
@@ -256,6 +256,7 @@ fn when_the_outline_arrives_first_the_saved_window_moves_the_tick_to_the_deliver
         later: false,
         generation: 0,
         change: Change::Replace { newest, writing: None, complete: true, groups: Vec::new() },
+        waiting: None,
     };
     log.deliver(&doc, delta).unwrap();
     assert_eq!(log.outline_row(Seq::FIRST), Some(1));

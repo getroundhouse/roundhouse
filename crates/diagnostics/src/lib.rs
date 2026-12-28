@@ -19,7 +19,7 @@ mod tests;
 pub use attributes::{Attribute, Attributes, Group};
 pub use catalog::{Category, Fact, Source};
 pub use credentials::{Access, LoginHistory};
-pub use evidence::{Comparison, Entry, Failure, History};
+pub use evidence::{Entry, Failure, History};
 pub use fields::{
     Approval, Block, Command, CommandEnd, Compaction, Coverage, CoverageLevel, Launch, Resolution, Sender,
 };

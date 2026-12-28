@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::session_log::{PromptState, SessionLog};
+use client_core::session_log::SessionLog;
 use client_core::{FollowError, Hub, View};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
-use protocol::model::{Level, Place, PromptFrom, Seq, Session, SessionStatus};
+use protocol::model::{Level, Place, PromptFrom, PromptLine, Seq, Session, SessionStatus, Settlement};
 use protocol::prompt::Prompt;
 use test_hub::TestHub;
 use test_hub::events::{next_seq, subagent_started, taken, text, user_prompt};
@@ -55,13 +55,14 @@ fn check(log: &SessionLog) {
     let first = prompts.next().unwrap();
     assert_eq!(first.author(), &PromptFrom::Session { session: "sender".into() });
     assert_eq!((first.text(), first.files()), ("Check this", 1));
-    assert_eq!(log.prompt_state(first.seq()), PromptState::Taken);
+    let how = |line: &PromptLine| line.settled().and_then(|at| at.how);
+    assert_eq!(how(first), Some(Settlement::Taken));
     assert_eq!(log.prompt_row(first), 2, "taken at seq 4 and place 3");
-    assert_eq!(log.prompt_state(Seq::new(5)), PromptState::Dropped);
+    assert_eq!(how(prompts.next().unwrap()), Some(Settlement::Dropped));
     assert_eq!(log.outline_row(Seq::new(5)), Some(4));
-    assert_eq!(prompts.nth(1).unwrap().text().chars().count(), 200);
+    assert_eq!(prompts.next().unwrap().text().chars().count(), 200);
     let waiting = prompts.last().unwrap();
-    assert_eq!(log.prompt_state(waiting.seq()), PromptState::Waiting);
+    assert_eq!(how(waiting), None);
     assert_eq!(log.prompt_row(waiting), log.row_count());
     let compacted = log.compaction_lines().next().unwrap();
     assert_eq!((compacted.seq, compacted.place), (Seq::new(7), Place::new(6)));

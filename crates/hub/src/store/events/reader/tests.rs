@@ -130,26 +130,22 @@ fn queued_prompts_follow_the_tail_without_reloading_until_one_is_taken() {
 }
 
 #[test]
-fn a_first_settlement_and_a_jump_only_refresh_the_reclassified_prompts() {
+fn every_prompt_waits_from_the_first_and_settling_one_refreshes_only_it() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let first = append(&store, &user_prompt("first"));
-    let second = append(&store, &user_prompt("second"));
-    let third = append(&store, &user_prompt("third"));
+    let [first, second, third] = ["first", "second", "third"].map(|text| append(&store, &user_prompt(text)));
     append(&store, &text("m", "unchanged"));
-    let latest = read(&store, Window::LATEST);
-    let update =
-        |page: &Loaded| store.subscription_batch(&doc(), Window::LATEST, page.through, Some(&page.visible)).unwrap();
-    append(&store, &taken(first));
-    let waiting = update(&latest);
-    assert_eq!(waiting.items.len(), 3);
-    assert!(waiting.items[1..].iter().all(|item| item.delivery == Delivery::Waiting));
-    let end = append(&store, &taken(third));
-    let settled = update(&waiting);
-    assert_eq!(settled.items.len(), 2);
-    assert_eq!(settled.items[0].order.id.seq, second);
-    assert_eq!(settled.items[0].delivery, Delivery::Unreported);
-    assert_eq!(settled.items[1].delivery, Delivery::Taken(end));
+    let mut page = read(&store, Window::LATEST);
+    let sent: Vec<_> = page.items[1..].iter().map(|item| (item.order.id.seq, item.delivery)).collect();
+    assert_eq!(sent, [first, second, third].map(|seq| (seq, Delivery::Waiting)));
+
+    for prompt in [first, third] {
+        let at = append(&store, &taken(prompt));
+        page = store.subscription_batch(&doc(), Window::LATEST, page.through, Some(&page.visible)).unwrap();
+        let changed: Vec<_> = page.items.iter().map(|item| (item.order.id.seq, item.delivery)).collect();
+        assert_eq!(changed, [(prompt, Delivery::Taken(at))]);
+    }
+    assert_eq!(page.visible.last().unwrap().id.seq, second);
 }
 
 #[test]
@@ -181,7 +177,7 @@ fn an_answer_settling_outside_the_window_refreshes_its_question() {
         page.items[0].delivery
     };
     let first = answer("one");
-    assert_eq!(update(), Delivery::Unreported);
+    assert_eq!(update(), Delivery::Waiting);
     let dropped = append(&store, &EventBody::PromptDropped { prompt: first });
     assert_eq!(update(), Delivery::Dropped(dropped));
     let second = answer("two");

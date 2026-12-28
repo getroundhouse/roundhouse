@@ -30,9 +30,8 @@ pub(super) struct View<'a> {
     pub last: Place,
     pub edited: Seq,
     pub linked: Seq,
-    pub newest: Option<Seq>,
     pub doc: Option<i64>,
-    filter: Filter,
+    pub filter: Filter,
 }
 
 #[derive(Clone, Copy)]
@@ -43,7 +42,7 @@ pub(super) struct Entry {
 }
 
 columns! {struct Head {
-    last_seq, doc, newest, edited,
+    last_seq, doc, edited,
     linked = "coalesce((SELECT max(source_seq) FROM transcript_sources WHERE session_id=?1),0)",
     last = "coalesce((SELECT max(place) FROM events WHERE session_id=?1 AND subagent IS ?2),0)",
 }}
@@ -68,7 +67,6 @@ impl<'a> View<'a> {
                     last: place_of(row, c.last)?,
                     doc: row.at(c.doc)?,
                     filter,
-                    newest: row.at::<Option<u64>>(c.newest)?.map(Seq::new),
                     edited: Seq::new(row.at::<Option<u64>>(c.edited)?.unwrap_or_default()),
                 })
             })

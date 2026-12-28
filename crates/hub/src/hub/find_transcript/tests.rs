@@ -132,6 +132,7 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
     let append = |body| store.append(&doc.chat, None, &body, None, None, None).unwrap();
     append(command("m", "c", "needle", None));
     append(user_prompt("needle"));
+    append(EventBody::PromptDropped { prompt: Seq::new(2) });
     append(command("n", "d", "needle", None));
     append(text("later", "needle"));
 
@@ -149,7 +150,7 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
             let mut after = first.visible[0];
             loop {
                 let page = view.page(Some(after), ONE)?;
-                assert_eq!(page.through, Seq::new(4));
+                assert_eq!(page.through, Seq::new(5));
                 search.count(view, &page)?;
                 if page.complete {
                     break;
@@ -157,15 +158,15 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
                 after = page.visible[0];
             }
             let items: Vec<_> = search.hits.iter().map(|h| (h.order.id.seq.get(), h.count)).collect();
-            assert_eq!(items, [(1, 1), (2, 1), (3, 1), (4, 1)]);
+            assert_eq!(items, [(1, 1), (2, 1), (4, 1), (5, 1)]);
             Ok(())
         })
         .unwrap();
 
     let Matches::Found { through, hits } = find(&store, "needle") else { panic!() };
-    assert_eq!(through, Seq::new(8));
+    assert_eq!(through, Seq::new(9));
     let items: Vec<_> = hits.iter().map(|h| (h.order.id.seq.get(), h.count)).collect();
-    assert_eq!(items, [(1, 2), (3, 2), (4, 1), (2, 1)]);
+    assert_eq!(items, [(1, 2), (4, 2), (5, 1), (2, 1)]);
 }
 
 #[test]

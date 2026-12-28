@@ -88,28 +88,29 @@ fn the_newest_failure_in_a_row_says_every_try_and_the_rows_it_stands_for_name_it
         &store,
         &[
             user_prompt("Build it"),          // 1
-            failed(),                         // 2
-            refused(),                        // 3
-            picked_up("build"),               // 4
-            again(2, 2),                      // 5
-            refused(),                        // 6
-            picked_up("links"),               // 7
-            turn_ended(TurnOutcome::Success), // 8
-            picked_up("tests"),               // 9
-            again(5, 3),                      // 10
-            refused(),                        // 11
+            taken(Seq::FIRST),                // 2
+            failed(),                         // 3
+            refused(),                        // 4
+            picked_up("build"),               // 5
+            again(3, 2),                      // 6
+            refused(),                        // 7
+            picked_up("links"),               // 8
+            turn_ended(TurnOutcome::Success), // 9
+            picked_up("tests"),               // 10
+            again(6, 3),                      // 11
+            refused(),                        // 12
         ],
     );
 
-    let newest = tries(&store, 10);
+    let newest = tries(&store, 11);
     assert_eq!(started(&newest), ["prompt", "build", "tests"], "the turn that came to nothing isn't a try");
     assert_eq!(
         newest.iter().map(|one| (one.from.get(), one.at_ms)).collect::<Vec<_>>(),
-        [(1, 1_000), (4, 4_000), (9, 9_000)]
+        [(1, 1_000), (5, 5_000), (10, 10_000)]
     );
-    let (second, third) = (Some(5), Some(10));
+    let (second, third) = (Some(6), Some(11));
     assert_eq!(
-        said_in(&store, 1..=11),
+        said_in(&store, [1].into_iter().chain(3..=12)),
         [None, second, None, second, third, None, third, third, third, None, None],
         "the prompt and the end of each refused turn stay"
     );
@@ -151,7 +152,7 @@ fn a_try_started_with_whatever_came_last_before_it() {
     let (refused_at_once, first) = read(&[picked_up("build"), failed()]);
     assert_eq!((started(&refused_at_once), first), (vec!["build".into()], vec![Some(2)]));
 
-    let (asked_since, first) = read(&[picked_up("build"), user_prompt("And the links?"), failed()]);
+    let (asked_since, first) = read(&[picked_up("build"), user_prompt("And the links?"), taken(Seq::new(2)), failed()]);
     assert_eq!((started(&asked_since), first), (vec!["prompt".into()], vec![None]), "the turn's line stays");
 
     // The agent took it only after the work it was sent during.
@@ -174,12 +175,12 @@ fn a_subagents_failure_and_one_that_names_no_earlier_failure_have_no_other_tries
     let mut subagents = request_failed("limited", Some("child"));
     let EventBody::RequestFailed { tries: claimed, .. } = &mut subagents else { unreachable!() };
     claimed.push(Try { from: Seq::FIRST, started: Started::Prompt, at_ms: 0 });
-    record(&store, &[user_prompt("Build it"), subagents, again(3, 2), again(1, 2)]);
+    record(&store, &[user_prompt("Build it"), taken(Seq::FIRST), subagents, again(4, 2), again(1, 2)]);
 
-    let events = store.read_events(&"s".into(), Seq::new(2), 1, u64::MAX, false).unwrap();
+    let events = store.read_events(&"s".into(), Seq::new(3), 1, u64::MAX, false).unwrap();
     assert!(matches!(&events[0].body, EventBody::RequestFailed { tries, .. } if tries.is_empty()), "only the hub says");
-    assert_eq!(started(&tries(&store, 3)), ["prompt"], "it names itself");
-    assert_eq!(started(&tries(&store, 4)), ["prompt"], "it names the prompt");
+    assert_eq!(started(&tries(&store, 4)), ["prompt"], "it names itself");
+    assert_eq!(started(&tries(&store, 5)), ["prompt"], "it names the prompt");
 }
 
 #[test]

@@ -2,4 +2,5 @@
 mod tests;
 
 mod settlement;
-pub use settlement::PromptState;
+mod state;
+pub use state::PromptState;

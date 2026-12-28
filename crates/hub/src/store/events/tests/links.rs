@@ -39,7 +39,7 @@ pub(super) fn verify_replay(store: &Store) {
              SELECT json_array(source_seq, source_member, role, seq, member, task, child)
              FROM transcript_sources WHERE session_id='s'
              UNION ALL
-             SELECT json_array(child,newest,edited,seq,member,position,context_only,prompt_place,asked,settled,taken)
+             SELECT json_array(child,edited,seq,member,position,context_only,prompt_place,asked,settled,taken)
              FROM transcript_items JOIN transcript_documents USING(doc) WHERE session_id='s' ORDER BY 1",
         )
         .unwrap()

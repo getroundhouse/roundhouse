@@ -52,7 +52,7 @@ impl Store {
         let key = view.get(part.item)?;
         let mut batch = Batch::default();
         batch.load(&view, &mut vec![key], STORED_LIMIT)?;
-        let item = batch.assemble(&view, key, true)?;
+        let item = batch.assemble(key, true)?;
         if item.version(part.field).ok_or(ReaderError::Missing)? != part.version {
             return Err(ReaderError::Changed);
         }

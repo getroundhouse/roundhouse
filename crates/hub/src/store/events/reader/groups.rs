@@ -90,7 +90,7 @@ impl View<'_> {
     /// As the item a client gets would have it.
     fn standing(&self, entry: Entry) -> Result<Option<String>, StoreError> {
         let mut batch = Batch::default();
-        let item = batch.load(self, &mut vec![entry], STORED_LIMIT).and_then(|()| batch.assemble(self, entry, false));
+        let item = batch.load(self, &mut vec![entry], STORED_LIMIT).and_then(|()| batch.assemble(entry, false));
         Ok(match item {
             Ok(item) => match in_group(&item) {
                 InGroup::Passes => None,

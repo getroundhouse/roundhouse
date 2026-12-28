@@ -40,7 +40,6 @@ fn a_read_of_some_kinds_of_event_reads_only_those_already_in_order() {
     let range = "INDEX events_by_kind (session_id=? AND kind=? AND seq>? AND seq<?)";
     let reads = [
         ("prompts", lines::PROMPTS.to_string(), range),
-        ("settlements", lines::SETTLEMENTS.to_string(), range),
         ("compactions", lines::COMPACTIONS.to_string(), range),
         ("newest start", builds::NEWEST_START.to_string(), all),
         ("request", approvals::REQUEST.to_string(), all),
@@ -55,4 +54,15 @@ fn a_read_of_some_kinds_of_event_reads_only_those_already_in_order() {
         assert!(!of_events.is_empty() && of_events.iter().all(by_kind), "{name}: {plan:?}");
         assert!(plan.iter().all(|step| !step.contains("TEMP B-TREE")), "{name} sorts what it read: {plan:?}");
     }
+}
+
+#[test]
+fn the_outline_finds_where_prompts_were_settled_from_the_prompts_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let plan = plan(&lock(&store.reader), &lines::SETTLEMENTS);
+
+    assert!(plan.iter().any(|step| step.contains("INDEX prompts (doc=? AND seq>? AND seq<?)")), "{plan:?}");
+    assert!(plan.iter().any(|step| step.contains("(session_id=? AND seq=?)")), "{plan:?}");
+    assert!(plan.iter().all(|step| !step.contains("SCAN") && !step.contains("TEMP B-TREE")), "{plan:?}");
 }

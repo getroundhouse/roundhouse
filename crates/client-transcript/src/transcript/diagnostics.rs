@@ -3,7 +3,7 @@ use gpui_kit::{Context, Div, ParentElement as _, Styled as _, Window, div};
 use protocol::client::window::Filter;
 
 use super::Transcript;
-use crate::diagnostics::{Timeline, bar};
+use crate::diagnostics::bar;
 
 impl Transcript {
     pub(super) fn window_filter(&self) -> Filter {
@@ -14,7 +14,7 @@ impl Transcript {
     /// scrolled reader's anchor and the live tail when following the conversation.
     pub fn toggle_diagnostics(&mut self, cx: &mut Context<Self>) {
         let showing = self.window_filter() == Filter::Diagnostics;
-        self.model.borrow_mut().diagnostics = (!showing).then(|| Timeline::new(self.session.document(), &self.log));
+        self.model.borrow_mut().diagnostics = (!showing).then(|| self.session.document());
         self.list.all_out_of_date();
         cx.notify();
     }

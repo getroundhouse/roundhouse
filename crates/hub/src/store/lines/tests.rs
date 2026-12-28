@@ -204,7 +204,7 @@ fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
 }
 
 #[test]
-fn later_pages_keep_the_original_settlements_even_when_a_prompt_moves_between_reads() {
+fn a_later_page_takes_nothing_from_after_the_first_read() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
@@ -235,7 +235,7 @@ fn later_pages_keep_the_original_settlements_even_when_a_prompt_moves_between_re
     append(prompt("later", 0));
     let last = found(cursor(4));
     assert_eq!(last.prompts.len(), 1);
-    assert_eq!(last.prompts[0].settled().unwrap().how, Some(Settlement::Dropped));
+    assert_eq!(last.prompts[0].settled(), None, "the watch says where it was taken since");
     assert_eq!(last.compactions[0].seq, Seq::new(7));
     assert_eq!(last.next, None);
     assert_eq!(last.through, through);

@@ -137,7 +137,7 @@ impl SessionLog {
 
     fn extent(&mut self, last: Place, earlier: bool, later: bool) {
         let last = Position::of_place(last);
-        if last != self.last && self.has_prompts_waiting() {
+        if last != self.last && self.outline.has_any_at(self.row_count()) {
             self.outline.rows_moved();
         }
         self.last = last;
@@ -146,7 +146,10 @@ impl SessionLog {
     }
 
     pub(crate) fn deliver(&mut self, document: &Document, delta: Delta) -> Result<bool> {
-        let Delta { window, through, change, last, earlier, later, .. } = delta;
+        let Delta { window, through, change, last, earlier, later, waiting, .. } = delta;
+        if let Some(waiting) = waiting {
+            self.waits_for(waiting);
+        }
         let limit = match window {
             Window::Latest { count, .. } => count,
             Window::At { before, after, .. } | Window::Around { before, after, .. } => before + after + 1,
@@ -190,6 +193,8 @@ impl SessionLog {
         self.install(document, items);
         self.groups = groups.into();
         self.retire_pending();
+        // Goes at client protocol 8. What's loaded is all that says what waits.
+        self.changes.waiting |= self.waiting.is_none();
         Ok(true)
     }
 
@@ -202,9 +207,6 @@ impl SessionLog {
             let row = Self::row_at(item.order.position);
             self.touched(row..row + 1);
             self.recorded(item);
-            if matches!(item.body, Body::ApprovalRequested { .. }) {
-                self.apart.keep_if_waiting(item);
-            }
             if provisional {
                 self.outline.saw(item);
             }

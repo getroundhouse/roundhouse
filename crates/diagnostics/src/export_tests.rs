@@ -154,7 +154,7 @@ fn copying_a_failure_preserves_its_supply_reference_and_uses_the_readers_clock()
         resets_at_ms: None,
     };
     let mut row = Entry::new(Seq::new(858), Some(RunId::new(7)), 54_000, fact);
-    row.derived = Some(crate::Comparison {
+    row.derived = Some(protocol::event::diagnostic::LoginExpiry {
         last_supply_seq: Seq::new(801),
         supplied_at_ms: 0,
         expires_at_ms: 12_000,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use diagnostics::{Entry, History};
+use diagnostics::Entry;
 use protocol::capability::account::CredentialRequests;
 use protocol::capability::{Capabilities, Claimed};
 use protocol::client::reader::{Delivery, Document};
@@ -40,14 +40,14 @@ fn settlements_move_only_prompts_and_replay_keeps_the_same_order_and_identity() 
     ] {
         append(&store, &body, 1);
     }
-    assert_eq!(order(), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(order(), [1, 2, 6, 3, 4, 5], "every prompt waits after what's recorded");
     append(&store, &taken(Seq::new(3)), 1);
     assert_eq!(order(), [1, 2, 6, 3, 7, 4, 5]);
     append(&store, &EventBody::PromptDropped { prompt: Seq::new(5) }, 1);
-    assert_eq!(order(), [1, 2, 4, 6, 3, 7, 5, 8]);
+    assert_eq!(order(), [1, 2, 6, 3, 7, 5, 8, 4], "the skipped one still waits");
     append(&store, &user_prompt("waiting"), 1);
     append(&store, &text("c", "more"), 1);
-    assert_eq!(order(), [1, 2, 4, 6, 3, 7, 5, 8, 10, 9]);
+    assert_eq!(order(), [1, 2, 6, 3, 7, 5, 8, 10, 4, 9]);
     verify_replay(&store);
 }
 
@@ -84,9 +84,10 @@ fn diagnostics_keeps_the_recording_history_when_the_conversation_moves_prompts()
     assert_eq!(all.iter().map(|i| i.place.get()).collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6]);
     assert_eq!(all[1].order.position, all[2].order.position);
     assert_eq!(all[3].order.position, all[4].order.position);
-    let mut history = History::default();
-    for item in all {
-        history.record(Entry::from_items(&doc, &[Arc::new(item)]).unwrap()).unwrap();
-    }
-    assert_eq!(history.failure().unwrap().entry.derived.unwrap().last_supply_seq, Seq::FIRST);
+    let failed = Entry::from_items(&doc, &[Arc::new(all[5].clone())]).unwrap();
+    assert_eq!(failed.derived.unwrap().last_supply_seq, Seq::FIRST);
+    let alone = Window::Latest { count: 1, filter: Filter::Diagnostics };
+    let alone = store.subscription_batch(&doc, alone, Seq::default(), None).unwrap().items;
+    assert_eq!(alone, all[5..], "it says the same however little of the run is loaded");
+    assert_eq!(conversation[3].login, None, "only diagnostics show it");
 }
