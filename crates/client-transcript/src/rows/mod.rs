@@ -44,7 +44,7 @@ pub use alone::subagent_standing;
 pub(crate) use around::{Outputs, redrawn_with, retry_at};
 use column::column;
 pub(crate) use column::room_under;
-pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
+pub use column::{ABOVE_THE_COMPOSER, COMPOSER_WIDTH, around_column, in_column};
 pub(crate) use expansion::expanded_rows;
 pub use follow_news::icon as follow_news_icon;
 pub use line::{CallLine, Incoming, call_line, incoming, open_button};

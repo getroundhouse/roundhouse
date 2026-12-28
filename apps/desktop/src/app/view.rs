@@ -48,6 +48,7 @@ impl Render for AppView {
                 .root(v_flex(), window, cx)
                 .children(self.reconnect_strip(window, cx))
                 .child(div().flex_1().min_h_0().w_full().child(page))
+                .children(self.toast_stack(window, cx))
                 .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx));
         }
@@ -75,6 +76,7 @@ impl Render for AppView {
                     .child(div().flex_1().min_h_0().child(main)),
             )
             .children(over)
+            .children(self.toast_stack(window, cx))
             .children(corner::menus(self, window, cx))
             .child(corner::corner(window, cx))
             .children(window_buttons::of_windows(window, cx))

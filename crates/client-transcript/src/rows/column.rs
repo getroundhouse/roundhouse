@@ -7,6 +7,7 @@ const COLUMN: f32 = 848.0;
 /// How far the composer reaches past the column on each side, so the transcript's text sits inside the composer's
 /// edges.
 const COMPOSER_REACH: f32 = 24.0;
+pub const COMPOSER_WIDTH: Pixels = px(COLUMN + 2.0 * COMPOSER_REACH);
 pub const ABOVE_THE_COMPOSER: look::Space = look::Space::XSmall;
 
 /// Nothing in a subagent's tab, which has no composer.
@@ -23,8 +24,12 @@ pub fn in_column(content: impl IntoElement) -> Div {
 /// button back to its latest row. In a pane too narrow for both, it keeps its own margin from the pane's edges, so it
 /// reaches less far past the column.
 pub fn around_column(content: impl IntoElement) -> Div {
-    let width = px(COLUMN + 2.0 * COMPOSER_REACH);
-    div().w_full().px(look::Space::Large).flex().justify_center().child(div().w_full().max_w(width).child(content))
+    div()
+        .w_full()
+        .px(look::Space::Large)
+        .flex()
+        .justify_center()
+        .child(div().w_full().max_w(COMPOSER_WIDTH).child(content))
 }
 
 pub(super) fn column(content: impl IntoElement) -> Div {

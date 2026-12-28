@@ -21,6 +21,8 @@ On Windows, Roundhouse closes the workspace's terminals before it moves the fold
 
 The row says `Archiving…` until it has gone. If it was the workspace showing, the window then shows the first one in the same project, or with none left there, the one at the top of the sidebar.
 
+If the archive fails, closing the notice leaves a warning on the workspace's row in the sidebar. Choose the warning to see why without switching chats. Choose **Try again** to repeat the usual checks or **Dismiss** to clear the warning.
+
 ## Ask the agent to archive its workspace
 
 ```prompt

@@ -1,9 +1,65 @@
+use gpui_kit::px;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::worker::WorkerRequest;
+use test_hub::{TestHub, WorkerAnswer};
+
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{archived_projects, repositories_seen, several_repositories};
 
+fn refusing() -> TestHub {
+    let hub = super::worlds::streaming();
+    hub.on_worker_request(|request| {
+        matches!(request, WorkerRequest::RemoveWorkspace(_))
+            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "the folder is in use"))))
+    });
+    hub
+}
+
+const ARCHIVE: Step = Step::Click("archive-ws-1");
+const WARNING: Step = Step::WaitFor("archive-warning-ws-1");
+const DRAFT: Step = Step::Type("Can you show me how the badge looks at the narrowest sidebar width?");
+
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "archive-notice",
+        hub: Some(refusing),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), DRAFT, Step::Point("workspace-ws-1"), ARCHIVE, WARNING, Step::MoveAway],
+    },
+    Screen {
+        name: "archive-notice-narrow",
+        hub: Some(refusing),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            DRAFT,
+            Step::Point("workspace-ws-1"),
+            ARCHIVE,
+            WARNING,
+            Step::MoveAway,
+            Step::Click("toggle-sidebar"),
+            Step::Click("toggle-diff"),
+            Step::WindowWidth(px(928.0)),
+        ],
+    },
+    Screen {
+        name: "archive-retry",
+        hub: Some(refusing),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            DRAFT,
+            Step::Point("workspace-ws-1"),
+            ARCHIVE,
+            WARNING,
+            Step::Click("dismiss"),
+            Step::Click("archive-warning-ws-1"),
+            Step::WaitFor("retry"),
+            Step::MoveAway,
+        ],
+    },
     Screen {
         name: "archived-projects",
         hub: Some(archived_projects),

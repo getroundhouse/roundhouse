@@ -232,6 +232,7 @@ impl AppView {
             return;
         }
         self.created_in = None;
+        self.archive_failures.clear(&id);
         let request = WorkspaceArchive { id: id.clone(), force };
         let this = cx.weak_entity();
         self.workspace_change.start_outcome(
@@ -241,7 +242,7 @@ impl AppView {
                     Ok(_) => t.read_records(cx),
                     Err(e) => match e.would_lose().filter(|_| !force) {
                         Some(reason) => t.confirm_forced_archive(id, reason, cx),
-                        None => t.show_error(client_core::refusals::couldnt("archive", &e), cx),
+                        None => t.archive_failed(&id, &e, cx),
                     },
                 });
             },
