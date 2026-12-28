@@ -94,7 +94,8 @@ async fn a_goal_starts_an_agent_and_resuming_a_blocked_one_settles_it_and_lets_a
     let starting = bench.changes_goal(start_goal());
     let asked = bench.asked().await;
     let launched = asked.launch.as_ref().unwrap().opening.run;
-    assert_eq!((launched, bench.view().waiting), (asked.run, Some(Waiting::Handoff)));
+    assert_eq!(launched, asked.run);
+    bench.until("the chat to show the goal handoff", |view| view.waiting == Some(Waiting::Handoff)).await;
     bench.runs(able(super::bench::on(launched.get(), &super::bench::run().selection, idle())));
     bench.completes(asked, ControlOutcome::Done);
     answer(starting).await.unwrap();
