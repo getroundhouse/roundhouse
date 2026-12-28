@@ -45,7 +45,7 @@ impl RenderOnce for AwsWindow {
             .h_full()
             .overflow_hidden()
             .bg(colors.sidebar)
-            .children(scenes.next().map(|top| cut(467.0, top)))
+            .children(scenes.next().map(|top| cut(507.0, top)))
             .child(services_row(services, window, cx))
             .children(scenes.next());
         let beside = scenes.next();
