@@ -39,12 +39,15 @@ impl Started {
     }
 
     pub(super) async fn graced(dir: &Path, sevens: &Arc<Sevens>, shutdown_grace: Duration) -> Self {
-        let mut hub = hub_provided_by(dir, sevens.clone(), vec![described()]);
-        hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
-        // Tests have a worker dial before the hub looks, or not at all.
-        hub.timers.before_serving = Duration::ZERO;
+        let mut hub = Self::ready(dir, sevens);
         hub.timers.shutdown_grace = shutdown_grace;
         Self::on(hub).await
+    }
+
+    fn ready(dir: &Path, sevens: &Arc<Sevens>) -> Hub {
+        let hub = hub_provided_by(dir, sevens.clone(), vec![described()]);
+        hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+        hub
     }
 
     /// Leaves its worker for the next hub, as a restart does.
@@ -104,7 +107,10 @@ async fn callers_at_once_share_one_worker_7() {
 #[tokio::test]
 async fn a_worker_7_that_isnt_connected_is_waited_for_and_its_dropped_link_isnt_used_again() {
     let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
-    let started = Started::first(dir.path(), &sevens).await;
+    let mut hub = Started::ready(dir.path(), &sevens);
+    // Only this test needs the dial to time out. Elsewhere the provider must have time to answer.
+    hub.timers.before_serving = Duration::ZERO;
+    let started = Started::on(hub).await;
     let dropped = started.worker().await;
     let id: &WorkspaceId = &started.workspace.id;
     let worker = sevens.worker();

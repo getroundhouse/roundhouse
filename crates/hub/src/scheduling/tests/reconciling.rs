@@ -102,10 +102,11 @@ async fn a_prompt_withdrawn_offline_stays_withdrawn_when_the_worker_reports_back
         }
         let mut bench = bench.back(back).await;
         bench.told_to_stop().await;
+        let view = bench.caught_up().await;
         assert_eq!(bench.disposition("b"), withdrawn(known), "{back:?}");
-        assert_eq!(bench.view().status, SessionStatus::Stopping(None));
+        assert_eq!(view.status, SessionStatus::Stopping(None));
         if back.loses_the_worker() {
-            assert_eq!(bench.view().unconfirmed, [Unconfirmed { id: "b".into(), withdrawn: true }]);
+            assert_eq!(view.unconfirmed, [Unconfirmed { id: "b".into(), withdrawn: true }]);
             assert_eq!(bench.log_of_b(), ["b sent", "b unconfirmed"]);
         }
         bench.report(WorkerEvent::Stopped);

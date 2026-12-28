@@ -212,6 +212,7 @@ fn the_edit_stays_open_when_writing_in_chat_and_only_changes_its_row(cx: &mut Te
     ui.wait("only the new text in the row", |ui| queued(ui)[0].prompt.text == "Second");
     assert_eq!(ui.composer_text(), "Draft in chat");
     done.open();
+    ui.wait_idle_with("the edited prompt's reply", |text| text.contains("Second"));
 }
 
 #[gpui_kit::test]
@@ -383,6 +384,8 @@ fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut 
     assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
     ui.press("enter");
     ui.wait("the saved edit", |ui| queued(ui)[0].prompt.text != prompt.prompt.text);
-    assert_eq!(queued(&ui)[0].prompt.text, format!("Check this workspace {link}"));
+    let edited = format!("Check this workspace {link}");
+    assert_eq!(queued(&ui)[0].prompt.text, edited);
     done.open();
+    ui.wait_idle_with("the agent to echo the edited link", |text| text.contains(&edited));
 }

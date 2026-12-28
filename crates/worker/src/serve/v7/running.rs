@@ -50,9 +50,7 @@ impl OnListenerRebound for Listening {
 pub(super) fn config(room: &Path) -> Config {
     let mut machine = process::testing::WholeEnvironment::for_a_test(&room.join("home"));
     machine.put_first_on_path(&room.join("bin"));
-    let helper = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
-    let computer_helper = ComputerHelper(process::Program::new(helper, ["ready"]));
-    Config { computer_helper, ..Config::for_test(room, machine.given()) }
+    Config { computer_helper: ComputerHelper::stand_in(["ready"]), ..Config::for_test(room, machine.given()) }
 }
 
 /// What a test changes before the worker starts.

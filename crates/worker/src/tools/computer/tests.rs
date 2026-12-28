@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use agents::AgentProcess;
 use computer::{Action, Failed, Limits};
-use process::Program;
 use protocol::model::RunId;
 
 use super::chats::Unanswered;
@@ -207,8 +206,7 @@ async fn ending_a_chats_helper_leaves_its_next_action_to_start_another() {
 async fn a_helper_that_cant_use_apps_says_why_and_the_chats_next_action_starts_another() {
     let dir = tempfile::tempdir().unwrap();
     let display = dir.path().join("display");
-    let stand_in = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
-    let refusing = ComputerHelper(Program::new(stand_in, ["refuses", "No display", display.to_str().unwrap()]));
+    let refusing = ComputerHelper::stand_in(["refuses", "No display", display.to_str().unwrap()]);
     let computers =
         Arc::new(Computers::new(refusing, crate::testing::given(), dir.path().to_path_buf(), Limits::PRODUCT));
     let (chat, _lease) = agent(&computers, "s", 1);
