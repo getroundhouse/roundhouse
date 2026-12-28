@@ -21,8 +21,6 @@ jobs:
   profile:
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
-    env:
-      CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
     permissions:
       contents: read
       actions: read

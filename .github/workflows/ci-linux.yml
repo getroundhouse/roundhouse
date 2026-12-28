@@ -32,7 +32,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
 
 jobs:
   # On the tests' runner, since a PR waits for the slower of the two, which this is on GitHub's free 4-core runner.

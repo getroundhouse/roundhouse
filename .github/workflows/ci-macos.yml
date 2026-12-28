@@ -19,7 +19,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
 
 jobs:
   # tools/mac-tests picks the Mac-specific tests and the agent contracts. A fresh VM on the self-hosted Mac,

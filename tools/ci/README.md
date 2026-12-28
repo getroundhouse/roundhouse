@@ -8,8 +8,6 @@ Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.g
 
 The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. [Windows](../../.github/workflows/windows.yml) calls [its tests](../../.github/workflows/ci-windows.yml) separately. That keeps Windows advisory even when Stable checks the entire CI run on `main`.
 
-Set `CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm` in each workflow that builds development tools or tests. Cargo’s test profile inherits the development backend even in CI. Reusable workflows have their own environment.
-
 Keep the target and stage together in the job name. GitHub’s sidebar hides the middle of a name with multiple slashes. On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
 For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 · Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
@@ -60,7 +58,7 @@ On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and che
 
 Self-hosted macOS and Linux jobs share [installer checksums](rustup.json) with the [Linux release builds](../../.github/workflows/release-linux.yml). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 
-The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. The GitHub-hosted Windows ARM64 runner installs the pinned nightly directly and sets `RUSTUP_TOOLCHAIN` to skip the checkout’s component list. Rustup has no Cranelift component for that host. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
+The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. The Windows ARM64 build runs on a GitHub-hosted runner. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
 
 ### Compiler cache
 

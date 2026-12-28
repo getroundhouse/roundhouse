@@ -17,7 +17,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
 
 # The ruleset requires only `checks`, and `plan` skips the rest, since a required check whose workflow never runs
 # stays pending.
