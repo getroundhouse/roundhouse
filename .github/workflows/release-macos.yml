@@ -46,7 +46,7 @@ jobs:
       PUBLISH: target/release/roundhouse-publish
       TARGET: macos-arm64
     steps:
-      - uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+      - uses: zlangbert/homelab-ci-action/checkout@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
         with:
           fetch-depth: 0
       # Resolve the patch once so the cache and the installer agree on which SDK goes in this directory.

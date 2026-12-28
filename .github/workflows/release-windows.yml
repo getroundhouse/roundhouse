@@ -30,13 +30,9 @@ jobs:
         shell: bash
     steps:
       - if: &self-hosted inputs.arch == 'amd64'
-        uses: zlangbert/homelab-ci-action/checkout@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+        uses: zlangbert/homelab-ci-action/checkout@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
         with:
           fetch-depth: 0
-      # Each run is a new machine with its own user, and Git won't read the last one's checkout on the sticky disk until
-      # it's told to.
-      - if: *self-hosted
-        run: git config --global --add safe.directory '*'
       - name: Set up Rust and compiler caches
         if: *self-hosted
         uses: ./.github/actions/homelab-rust
@@ -89,7 +85,7 @@ jobs:
       - if: &save-cache inputs.arch == 'arm64' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
       - if: *save-cache
-        uses: zlangbert/homelab-ci-action/prune@c8fe47689a7b1cc8ab42a3533953ff3278d5a099 # v1.10.0
+        uses: zlangbert/homelab-ci-action/prune@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
       - if: *save-cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
