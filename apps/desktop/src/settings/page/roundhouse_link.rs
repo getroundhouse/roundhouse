@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use look::{BannerKind, ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::roundhouse_link::{
-    NoCertificate, PublicAddressStanding, PublicAddressStatus, RoundhouseLinkClient,
+    NoCertificate, PublicAddressStanding, PublicAddressStatus, RoundhouseLinkClient, TurningOnStep,
 };
 
 use super::hub_lists::{Preference, Switches};
@@ -96,7 +96,7 @@ impl Followed {
             PublicAddressStanding::Unknown => return None,
             // It's off while the hub finishes what it was doing before it was turned on.
             PublicAddressStanding::Off | PublicAddressStanding::TurningOn => {
-                let words = SharedString::from("Turning on. This can take a minute.");
+                let words = SharedString::from(turning_on(status.step));
                 (words.clone(), vec![small(words, window, cx).into_any_element()])
             }
             PublicAddressStanding::On { hostname } => (hostname.clone().into(), vec![address(hostname, window, cx)]),
@@ -141,6 +141,15 @@ impl Followed {
         look::button("public-address-again", ButtonKind::Quiet, ControlSize::Small, words)
             .waiting(trying)
             .on_click(move |_, _, cx| again.start("check the public address", api.try_public_address(), cx))
+    }
+}
+
+fn turning_on(step: Option<TurningOnStep>) -> &'static str {
+    match step {
+        Some(TurningOnStep::Certificate) => "Getting a certificate. This can take a minute.",
+        Some(TurningOnStep::Dns) => "Waiting for DNS.",
+        Some(TurningOnStep::Check) => "Checking that it works.",
+        Some(TurningOnStep::Unknown) | None => "Turning on. This can take a minute.",
     }
 }
 

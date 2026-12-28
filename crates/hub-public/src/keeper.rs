@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use connection_iroh::RelayMode;
-use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding};
+use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding, TurningOnStep};
 use public_address::Refusal;
 use tokio::sync::{Mutex, oneshot, watch};
 use tokio::task::{JoinError, JoinHandle, spawn_blocking};
@@ -185,6 +185,11 @@ impl Keeper {
         }
         // First with the certificate it has, so a hub that starts while the function is down still answers.
         let _shown_again_below = self.show(relays).await;
+        self.address.say_step(match (&self.hostname, self.in_dns) {
+            (None, _) => TurningOnStep::Certificate,
+            (Some(_), None) => TurningOnStep::Dns,
+            (Some(_), Some(_)) => TurningOnStep::Check,
+        });
         let registered = self.registered(Registration::turn_on).await;
         if registered.is_ok() {
             self.in_dns.get_or_insert_with(|| Instant::now() + self.check.in_dns_within);
@@ -204,6 +209,7 @@ impl Keeper {
     async fn gets_through(&self) -> Option<Result<(), String>> {
         let (Some(_), Some(hostname), Some(in_dns)) = (&self.open, &self.hostname, self.in_dns) else { return None };
         sleep_until(in_dns).await;
+        self.address.say_step(TurningOnStep::Check);
         Some(self.check.gets_through(hostname).await)
     }
 

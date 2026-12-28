@@ -1,5 +1,5 @@
 use gpui_kit::{ClipboardItem, TestAppContext};
-use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding};
+use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding, TurningOnStep};
 use test_hub::TestHub;
 
 use super::open_settings;
@@ -50,8 +50,17 @@ fn the_switch_shows_what_was_chosen_and_under_it_whether_the_address_works(cx: &
 
     ui.click_label(ADDRESS);
     ui.wait("the address to be on", |ui| switch(ui, ADDRESS) == (true, true));
+    hub.hub().say_of_public_address(PublicAddressStanding::TurningOn, true);
+    says(&mut ui, "Turning on.");
+    for (step, words) in [
+        (TurningOnStep::Certificate, "Getting a certificate."),
+        (TurningOnStep::Dns, "Waiting for DNS."),
+        (TurningOnStep::Check, "Checking that it works."),
+    ] {
+        hub.hub().say_public_address_waits_for(step);
+        says(&mut ui, words);
+    }
     for (standing, words, tries_again) in [
-        (PublicAddressStanding::TurningOn, "This can take a minute.", false),
         (PublicAddressStanding::NoCertificate { why: NoCertificate::NoAnswer }, "service is unavailable", true),
         (PublicAddressStanding::NoCertificate { why: NoCertificate::Clock }, "clock", true),
         (PublicAddressStanding::NoCertificate { why: NoCertificate::TooManyNewHubs }, "Too many new hubs", true),
