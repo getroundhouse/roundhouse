@@ -549,7 +549,7 @@ The command also ran twice **within one turn**. With a 500 ms interval, the serv
 
 Codex [defaults to five minutes](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/config.schema.json#L3416-L3422). It [runs the command on the next lookup](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/login/src/auth/external_bearer.rs#L35-L67) once its answer is that old. An idle chat makes no periodic calls. In another trial the command returned the same token on a routine check. A 401 made Codex call it again immediately and retry with the replacement.
 
-Codex gives the command no reason for the lookup. The [worker](../../crates/agents/src/codex/credential.rs) treats a repeat within the cache interval as a refusal. A 401 that arrives after that interval can look like a routine check.
+Codex gives the command no reason for the lookup. The [Codex adapter](../../crates/agents/src/codex/credential/listener.rs) treats a repeat within the cache interval as a refusal. A 401 that arrives after that interval can look like a routine check.
 
 In `hub.log`, match a `session.request_failed` event to the latest `login.plan_launch` or `login.plan_replacement` for the same `session_id` and `run`. Compare the failure's `recorded_at_ms` with that token's `expires_at_ms`. Both are Unix milliseconds. The hub records the failure after the request, possibly much later if the worker lost its connection.
 

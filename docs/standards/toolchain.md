@@ -20,7 +20,7 @@ Renovate opens a PR each Monday, moving `rust-toolchain.toml` to a new nightly. 
 
 1. **rustup installs the date.** It refuses one that lacks a component on a target CI builds for, and the PR then takes the day before.
 2. **CI's checks,** with the `kit` job, which runs Clippy on our copy of gpui-kit. A new lint in our code is fixed here, and code that rustfmt now writes differently is formatted again. One in the kit is fixed as upstream would fix it, as `third_party/README.md` says.
-3. **The release and Windows workflows,** which a change to `rust-toolchain.toml` starts on the PR. Every merge publishes, so a build that only a release makes has to pass before the PR merges.
+3. **The release and Windows workflows.** Both run on a PR that changes `rust-toolchain.toml`. Check release builds before merging a compiler change.
 4. **On a Mac, the iPhone app's release build,** `cargo run --locked -p iphone -- compile OUT`, which TestFlight builds only from `main`.
 5. **On a Mac, the gallery,** `cargo test -p desktop --test ui gallery`, since a compiler can move a screen's pixels.
 6. **Cargo's changelog,** at `https://doc.rust-lang.org/nightly/cargo/CHANGELOG.html`, read for the settings above. One that changed is fixed in the same PR, or taken out.

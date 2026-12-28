@@ -15,13 +15,14 @@ Keep historical events of kinds adapters no longer emit. Translate incoming even
 - **Show prompts and approvals as pending until recorded.** Save changes to a running agent's model, effort or approval mode only after it accepts them.
 - **Record every event the adapter emits.** Clients decide what to display. For Find in a chat, the hub counts matches in transcript order. Clients use the same text rules to highlight them.
 - **Add facts only the hub knows at recording time**, including the start time on a turn's closing event and whether a request failure repeats the last. *Unconfirmed.*
-- **Close each prompt, approval and run exactly once.** The adapter reports how it ended. If the agent can't, the hub records the outcome. Clients never infer it from later events. *Unconfirmed.*
+- **Close each prompt, approval and run once.** Keep [uncertain delivery](../decisions/prompt-delivery.md) distinct from refusal. Clients wait for the hub to report the outcome.
+- **Acknowledge only durable progress.** [Commit the worker's cursor](../../crates/hub/src/store/scheduling/reporting.rs) with the event and its effects in one transaction. On reconnect, skip positions already committed for that source. A replacement worker starts a new sequence.
 - **Store everything needed to render an event before recording it.** Capture linked images as attachments so the transcript survives file changes, worker loss and archival.
 
 ## Reading a log
 
-A live notice only signals that the log advanced. Subscribers read the log at their own pace, so a slow reader delays nobody else.
+A notice tells a reader to check again. Starting a turn can clear Retry [without advancing the log](../../crates/hub/src/server/readers/tests/waiting.rs). Readers proceed independently, so a slow reader delays nobody else.
 
 Keep events in order by `seq` or `place`. On reconnect, resume at the next position and discard duplicates.
 
-Clients hold a window of a long session. Send whole-session queries to the hub, which reads only the event kinds and fields needed to answer them.
+See [the transcript](transcript.md) for what each row needs from the hub.

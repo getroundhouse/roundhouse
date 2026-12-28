@@ -13,7 +13,7 @@ Task-specific checks still apply, including `docs/standards/toolchain.md` for a 
 
 ## The merge queue
 
-GitHub's merge queue squashes each PR once CI's `checks` job passes against `main` and the PRs ahead of it. Queue only when the owner asks, except for fixes to flaky or broken tests as described below.
+GitHub's merge queue squashes each PR once CI's `checks` job passes against `main` and the PRs ahead of it. Queue only when the owner asks.
 
 `gh stack merge` queues the stack through the named PR. Each PR lands as a separate commit. PRs that land together publish one build, so a stack can ship in parts.
 
@@ -22,7 +22,7 @@ GitHub's merge queue squashes each PR once CI's `checks` job passes against `mai
 
 ## A flaky test
 
-For a flaky test, repeat it only enough to see how often it fails, find the cause by reading the code, then repeat it only enough to confirm the fix. Put the fix in its own PR, off `main`, and when it changes only tests and the code that supports them, add it to the queue yourself once its CI passes, and say you did. Until it merges, the test fails PRs that didn't break it and throws them out of the queue, so it shouldn't wait for the owner to notice it. Making a test wait for the right thing is a fix. Skipping it, deleting it or loosening what it checks isn't, and waits for the owner like any other change.
+Reproduce the failure enough to estimate its frequency. Find the cause in the code and repeat the test to confirm the fix. Put the fix in a separate PR off `main`. Skipping or deleting a test or weakening its checks needs the owner's approval.
 
 ## A break in the worker protocol
 

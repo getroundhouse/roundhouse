@@ -6,7 +6,7 @@
 
 - **Separate a decision from the data behind it.** The workspace record links to the pull request the hub chose. GitHub supplies its status. Deleting or reusing a branch can make that choice impossible to reconstruct.
 - **Derived values are observations if any input is an observation.** Recompute them whenever an input changes.
-- **State derived solely from the log belongs on a record.** A run's claims remain a record even when the hub repairs missing claims from a launch reply or on reconnect to a surviving worker.
+- **State derived solely from the log belongs on a record.** The hub records a run's claims when the worker reports them, including on reconnect.
 - **The progress of a refresh is a separate in-memory record.** After restart the hub can check requests against a cached model catalog while refreshing it. *Unconfirmed.*
 
 ## Freshness

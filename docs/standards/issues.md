@@ -57,7 +57,7 @@ For example, an issue that opens:
 >
 > **How a chat ends up like that.** An update stops offering the effort or model a chat was using.
 >
-> **Why the change fails.** `LiveSession::configure` (`crates/hub/src/session/live.rs`) checks all three of the chat's settings after the change, not just the one being changed. So the effort that was already there fails the check, and the mode change is refused, though the new mode is fine.
+> **Why the change fails.** [`ChatSettings::validate_change`](../../crates/hub/src/session/configuring.rs) checks the resulting settings together. A saved model that fails validation can block a change to the approval mode.
 
 **A feature or a task:**
 
