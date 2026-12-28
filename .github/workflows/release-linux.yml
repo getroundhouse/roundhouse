@@ -15,6 +15,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
   CARGO_RESOLVER_FEATURE_UNIFICATION: selected
 
 jobs:

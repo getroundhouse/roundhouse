@@ -43,6 +43,7 @@ jobs:
         env:
           AGENT: ${{ steps.proposal.outputs.name }}
           VERSION: ${{ steps.proposal.outputs.version }}
+          CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
         run: |
           rustup toolchain install --no-self-update
           cargo run --locked -p agents-managed-sync -- "$AGENT" "$VERSION"
