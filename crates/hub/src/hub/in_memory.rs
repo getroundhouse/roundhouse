@@ -4,9 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use connection_iroh::RelayMode;
 use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::client::HubStart;
+#[cfg(feature = "testing")]
+use protocol::client::roundhouse_link::PublicAddressStanding;
 use providers::Provider;
 use tool_sign_in::ToolSignIn;
 
@@ -55,6 +58,8 @@ pub struct InMemoryHub {
     /// Where `provider` and `extra_providers` deliver the workers they start.
     pub dial: InMemoryDial,
     pub files: FilesInMemory,
+    /// False for a hub on relays Roundhouse doesn't run, which can't have a public address.
+    pub on_roundhouses_relays: bool,
 }
 
 /// What an in-memory hub keeps in place of its files on disk. Whoever starts the hub makes it and keeps a clone, to
@@ -72,6 +77,13 @@ impl Hub {
     #[cfg(any(test, feature = "testing"))]
     pub fn hold_request(self: &Arc<Self>) -> impl Drop + use<> {
         super::Counted::request(self)
+    }
+
+    /// As the hub's entrance would, which an in-memory hub doesn't have.
+    #[cfg(feature = "testing")]
+    pub fn say_of_public_address(&self, standing: PublicAddressStanding, trying: bool) {
+        self.public_address.say(standing);
+        self.public_address.say_trying(trying);
     }
 
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
@@ -93,7 +105,10 @@ impl Hub {
         let mut names = vec![config.provider.name()];
         names.extend(config.extra_providers.iter().map(|(provider, _)| provider.name()));
         store.register_providers(&names)?;
-        let hub = Arc::new(Self::from_parts(HubParts {
+        let mut providers = ProviderSet::from_providers(config.provider, config.extra_providers);
+        providers.enable_edits(config.create_provider);
+        let relays = config.on_roundhouses_relays.then_some(RelayMode::Disabled);
+        let parts = HubParts {
             telemetry: hub_telemetry::Store::default(),
             build: config.build,
             logins: Arc::new(Logins::in_memory(Arc::clone(&store), account_secrets)),
@@ -106,11 +121,7 @@ impl Hub {
             ssh: config.ssh,
             machine: MachineEnvironment::only(&[]),
             machine_name: MachineName::MadeUp("Ada’s MacBook Pro"),
-            providers: {
-                let mut providers = ProviderSet::from_providers(config.provider, config.extra_providers);
-                providers.enable_edits(config.create_provider);
-                providers
-            },
+            providers,
             agents: config.agents,
             updates: Updates::new(),
             github_cache,
@@ -126,7 +137,8 @@ impl Hub {
             authorized_clients: AuthorizedClients::in_memory(client_list),
             pairing_host: config.pairing,
             store,
-        }));
+        };
+        let hub = Arc::new(Self::from_parts(parts).reached_through(relays));
         if let Some((feed, builds)) = config.update_feed {
             hub.updates.read_from(feed, config.build.version(), builds);
             hub.updates.configure(&hub.store.preferences()?);

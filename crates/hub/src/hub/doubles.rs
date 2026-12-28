@@ -59,6 +59,7 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         update_feed: None,
         dial,
         files: FilesInMemory::default(),
+        on_roundhouses_relays: false,
     }
 }
 

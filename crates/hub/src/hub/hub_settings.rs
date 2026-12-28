@@ -24,7 +24,7 @@ impl Hub {
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
         self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
-        self.public_address_on.send_if_modified(|on| std::mem::replace(on, saved.public_address_on) != *on);
+        self.public_address.turn(saved.public_address_on);
     }
 
     /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
@@ -42,6 +42,7 @@ impl Hub {
         match setting {
             Switch::Browser => self.browser.can_run() == HubBrowser::CanRun,
             Switch::AutomaticUpdates => self.updates.updates_itself(),
+            Switch::PublicAddress => self.public_address.can_be_on(),
             Switch::KeepAwake
             | Switch::AllowAskedInFullAccess
             | Switch::Computer
@@ -67,8 +68,11 @@ impl Hub {
 
     pub(crate) async fn switches(&self, scan: Scan) -> Result<Switches, ApiError> {
         let saved = self.blocking(move |store| store.preferences_for(&scan)).await?;
-        let usage_credit_models = Some(saved.usage_credit_models);
-        Ok(Switches { usage_credit_models, ..Switches::from(&self.as_clients_see(saved.settings)) })
+        Ok(Switches {
+            usage_credit_models: Some(saved.usage_credit_models),
+            public_address_on: self.offers(Switch::PublicAddress).then_some(saved.public_address_on),
+            ..Switches::from(&self.as_clients_see(saved.settings))
+        })
     }
 
     pub(crate) async fn set_switch(
@@ -266,19 +270,5 @@ mod tests {
         let off = again.store.hub_settings().unwrap();
         assert_eq!(off.codex_apps_on, Some(false));
         assert!(!again.codex_apps_on());
-    }
-    #[tokio::test]
-    async fn the_public_address_follows_its_setting() {
-        let dir = tempfile::tempdir().unwrap();
-        let hub = hub_in(dir.path());
-        let mut following = hub.public_address_on.subscribe();
-        let saved = |on| crate::store::Preferences { public_address_on: on, ..hub.store.preferences().unwrap() };
-
-        for (on, changes) in [(false, false), (true, true), (true, false), (false, true)] {
-            hub.carry_out(&saved(on));
-
-            assert_eq!(following.has_changed().unwrap(), changes);
-            assert_eq!(*following.borrow_and_update(), on);
-        }
     }
 }

@@ -73,6 +73,14 @@ impl HubBuild {
     }
 }
 
+/// Whose relays the hub says it's on. It connects to none.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Relays {
+    #[default]
+    Roundhouses,
+    Others,
+}
+
 /// Boot-time configuration for [`TestHub`]. Everything else is mutated live on the running [`TestHub`].
 #[derive(Default)]
 pub struct TestHubBuilder {
@@ -83,6 +91,7 @@ pub struct TestHubBuilder {
     github_script: Option<GithubScript>,
     scripted_agent: bool,
     no_browser: bool,
+    relays: Relays,
     image_provider: bool,
     microsandboxes: Vec<ProviderName>,
 }
@@ -155,6 +164,13 @@ impl TestHubBuilder {
         self
     }
 
+    /// A hub on relays Roundhouse doesn't run, whose settings can't turn on a public address.
+    #[must_use]
+    pub fn on_other_relays(mut self) -> Self {
+        self.relays = Relays::Others;
+        self
+    }
+
     /// Starts the real in-memory [`Hub`] immediately, ready for live setup and client connections.
     #[expect(clippy::unwrap_used, reason = "test harness panics loudly on invalid build labels or memdb setup")]
     pub fn build(self) -> TestHub {
@@ -183,6 +199,7 @@ impl TestHubBuilder {
             &stand_ins,
             browser,
         );
+        config.on_roundhouses_relays = self.relays == Relays::Roundhouses;
         let service = (self.build.start == HubStart::AsService).then(|| tempfile::tempdir().unwrap());
         config.update_feed = service.as_ref().map(|dir| (UpdateFeed::unserved(), dir.path().to_owned()));
         for id in self.microsandboxes {
@@ -282,6 +299,7 @@ fn build_hub_config(
         update_feed: None,
         dial,
         files: listing_the_client(),
+        on_roundhouses_relays: true,
     }
 }
 

@@ -16,6 +16,7 @@ pub(crate) enum PageId {
     HubUpdates,
     /// What macOS lets the hub's agents do. `Permissions` is what it lets the app do.
     HubPermissions,
+    RoundhouseLink,
     ArchivedProjects,
     Voice,
     Notifications,
@@ -52,6 +53,7 @@ impl PageId {
             PageId::Notifications => "settings-page-notifications",
             PageId::Permissions => "settings-page-permissions",
             PageId::HubPermissions => "settings-page-hub-permissions",
+            PageId::RoundhouseLink => "settings-page-roundhouse-link",
             PageId::Agents => "settings-page-agents",
             PageId::Models(_) => "settings-page-models",
             PageId::Git => "settings-page-git",

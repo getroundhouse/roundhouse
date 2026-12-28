@@ -33,6 +33,9 @@ pub enum Switch {
     /// Whether to offer models a login's plan runs only on usage credits.
     #[n(8)]
     UsageCreditModels,
+    /// Whether the hub answers HTTPS at its public address. `RoundhouseLink.public_address` says whether that works.
+    #[n(9)]
+    PublicAddress,
 }
 
 #[must_use]
@@ -67,6 +70,8 @@ pub struct Switches {
     pub local_project_github: Option<bool>,
     #[n(9)]
     pub usage_credit_models: Option<bool>,
+    #[n(10)]
+    pub public_address_on: Option<bool>,
 }
 
 impl Switches {
@@ -80,11 +85,12 @@ impl Switches {
             Switch::CodexApps => self.codex_apps_on,
             Switch::LocalProjectGithub => self.local_project_github,
             Switch::UsageCreditModels => self.usage_credit_models,
+            Switch::PublicAddress => self.public_address_on,
         }
     }
 }
 
-/// Client 6's settings don't have `usage_credit_models`.
+/// Client 6's settings don't have `usage_credit_models` or `public_address_on`.
 impl From<&HubSettings> for Switches {
     fn from(settings: &HubSettings) -> Self {
         Self {
@@ -97,6 +103,7 @@ impl From<&HubSettings> for Switches {
             codex_apps_on: settings.codex_apps_on,
             local_project_github: settings.local_project_github,
             usage_credit_models: None,
+            public_address_on: None,
         }
     }
 }

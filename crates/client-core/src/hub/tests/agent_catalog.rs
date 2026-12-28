@@ -119,6 +119,7 @@ fn settings_work_while_the_catalog_holds_up_records_on_each_connection() {
             codex_apps_on: None,
             local_project_github: None,
             usage_credit_models: None,
+            public_address_on: None,
         };
         watch.respond.send(rrpc::encode(values)).unwrap();
         waiting::thread::wait("the switch list to arrive", || current.fresh().unwrap().as_deref() == Some(&values));

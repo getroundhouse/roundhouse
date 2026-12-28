@@ -7,7 +7,9 @@
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod address;
 mod certificate;
+mod check;
 mod entrance;
 mod hello;
 mod keeper;
@@ -17,4 +19,5 @@ mod registration;
 #[cfg(test)]
 mod tests;
 
+pub use address::PublicAddress;
 pub use keeper::PublicEntrance;

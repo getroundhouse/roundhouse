@@ -1,9 +1,9 @@
 // How a project gets an AWS role, where each part of it is set, and what shows when AWS refuses it.
 use board::prelude::*;
-use client_ui::on_boards::{AddressState, AwsPage, AwsRequest, RoleState, Service};
+use client_ui::on_boards::{AwsPage, AwsRequest, RoleState, Service};
 
 fn project(id: &'static str, service: Service) -> Part {
-    holder(id, client_ui::on_boards::aws_window(AwsPage::Project(service))).of([scene("settings-project-general").cut(0, 0, 290, 507), scene("settings-project-general").cut(0, 507, 290, 313)])
+    holder(id, client_ui::on_boards::aws_window(AwsPage::Project(service))).of([scene("settings-project-general").cut(0, 0, 290, 860)])
 }
 
 fn aws(id: &'static str, state: RoleState) -> Part {
@@ -11,15 +11,11 @@ fn aws(id: &'static str, state: RoleState) -> Part {
 }
 
 fn on_local(id: &'static str) -> Part {
-    holder(id, client_ui::on_boards::aws_window(AwsPage::Local)).of([
-        scene("settings-local-alone").cut(0, 0, 290, 507),
-        scene("settings-local-alone").cut(0, 507, 290, 313),
-        scene("settings-local-alone").cut(290, 0, 388, 860),
-    ])
+    holder(id, client_ui::on_boards::aws_window(AwsPage::Local)).of([scene("settings-local-alone").cut(0, 0, 290, 860), scene("settings-local-alone").cut(290, 0, 388, 860)])
 }
 
-fn services(id: &'static str, state: AddressState) -> Part {
-    holder(id, client_ui::on_boards::aws_window(AwsPage::Services(state))).of([scene("settings-project-general").cut(0, 0, 290, 507), scene("settings-hub-general").cut(0, 507, 290, 313)])
+fn window(label: &'static str, id: &'static str, name: &'static str) -> Part {
+    part(label).of([scene(name).window().id(id)])
 }
 
 fn pane(id: &'static str, chat: Part) -> Part {
@@ -106,16 +102,16 @@ fn hub_services() -> Part {
         across()
             .gap(Space::XXLarge)
             .align(Align::Start)
-            .of([part("Off").of([services("off", AddressState::Off)]), part("On").of([services("on", AddressState::On)])]),
+            .of([window("Off", "off", "settings-link"), window("On", "on", "settings-link-on")]),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("While it’s turning on").of([services("turning-on", AddressState::TurningOn)]),
-            part("No certificate").of([services("failed", AddressState::Failed)]),
+            window("While it’s turning on", "turning-on", "settings-link-turning-on"),
+            window("No certificate", "no-certificate", "settings-link-no-certificate"),
         ]),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("On, but nothing gets through").of([services("unreachable", AddressState::Unreachable)]),
-            part("Roundhouse has blocked it").of([services("blocked", AddressState::Blocked)]),
+            window("On, but nothing gets through", "unreachable", "settings-link-unreachable"),
+            window("Roundhouse has blocked it", "blocked", "settings-link-blocked"),
         ]),
-        part("When the hub’s machine names other relays").of([services("other-relays", AddressState::OtherRelays)]),
+        window("When the hub’s machine names other relays", "other-relays", "settings-link-other-relays"),
         says("Relays are here so you can see the hub uses them. The switch can’t be changed until you can choose relays in Settings (#3081). Letting MCP clients control the hub’s agents (#3956) could go here later."),
     ])
 }

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32};
 use awake::Awake;
 use feed::Feed;
 use github::Github;
+use hub_public::PublicAddress;
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::HubStart;
@@ -148,7 +149,7 @@ impl Hub {
             computers: super::computers::Computers::default(),
             codex_apps_on: AtomicBool::new(false),
             local_project_github: AtomicBool::new(false),
-            public_address_on: watch::Sender::new(false),
+            public_address: Arc::new(PublicAddress::new(None)),
             configuring: Mutex::new(()),
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),

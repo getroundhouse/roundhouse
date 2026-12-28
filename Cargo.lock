@@ -7041,6 +7041,7 @@ dependencies = [
  "hyper-util",
  "parking_lot 0.12.5",
  "private-files",
+ "protocol",
  "public-address",
  "rcgen",
  "ring",

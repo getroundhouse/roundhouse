@@ -1,6 +1,6 @@
 # A hub's public address uses a separate iroh endpoint and key
 
-**Status:** Decided, and built. Nothing in the app turns a public address on.
+**Status:** Decided, and built.
 **First recorded:** 2026-12-27, in #4559.
 
 **Turning on public HTTPS doesn't make the endpoint that clients and workers dial any easier to find.** Assume anyone can learn that endpoint's public key. The [client list](clients-dial-the-hub.md) and a [worker's ticket](workers-dial-the-hub.md) keep strangers out, even ones who have the key. Even so, Roundhouse doesn't publish it, or anything that links it to the hub's [public HTTPS name](hub-public-name.md).

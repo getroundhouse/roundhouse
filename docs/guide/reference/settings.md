@@ -270,6 +270,15 @@ Only for a hub on a Mac. **Permissions** under **Hub settings** shows what macOS
 
 For another Mac, allow them on that Mac's screen, in person or through screen sharing. This page checks again every few seconds too.
 
+## Roundhouse Link
+
+What Roundhouse runs for the selected hub, outside your infrastructure. [Roundhouse Link](../concepts/roundhouse-link.md) says how each works and what Roundhouse keeps.
+
+| Setting | What it does | Starts |
+|---|---|---|
+| Relays | Help paired devices and workspaces on other machines reach the hub. You can't turn them off here. A hub whose machine sets `ROUNDHOUSE_RELAYS` uses those instead | On |
+| Public address | Gives the hub a public HTTPS address, which some features need. Under it, Settings shows the address, or why it isn't working | Off |
+
 ## MCP servers
 
 Choose a project under **Projects**, then **MCP servers**. [Add a server](../guides/add-a-project-mcp-server.md) once to give every workspace in that project its tools, wherever the workspace runs. Servers configured separately in an agent’s CLI stay in the CLI.

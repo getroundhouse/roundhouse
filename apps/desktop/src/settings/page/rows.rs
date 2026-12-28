@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use client_core::CommandStatus;
 use client_ui::StatusBox;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
@@ -26,6 +27,8 @@ pub(super) enum Control {
     Microphone,
     Permission(crate::permissions::Permission),
     AgentPermission(super::permission_row::ForAgents),
+    Relays { other_relays: bool },
+    PublicAddress(super::roundhouse_link::PublicAddress),
 }
 
 impl Control {
@@ -58,19 +61,7 @@ pub(super) fn select(id: &'static str, label: impl Into<SharedString>) -> look::
 pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
     let control = match &setting.control {
         Control::HubSwitch(preference) => {
-            let status = preference.as_ref().map(|p| p.save.status(cx));
-            let toggle = look::toggle(setting.name, preference.as_ref().is_some_and(|p| p.on))
-                .accessibility_label(setting.name)
-                .off(status.is_none_or(client_core::CommandStatus::is_waiting));
-            let toggle = if let Some(preference) = preference.clone() {
-                toggle.on_flip(move |on, _, cx| preference.set(*on, cx))
-            } else {
-                toggle
-            };
-            let error = status.and_then(client_core::CommandStatus::failure).map(|why| {
-                look::banner(look::BannerKind::Error).id(format!("refused-{}", setting.name)).child(why.to_owned())
-            });
-            return self::setting(setting.name, setting.does, toggle, window, cx).children(error).into_any_element();
+            return hub_switch(setting, preference.as_ref(), window, cx).into_any_element();
         }
         Control::Switch { is_on, set } => {
             // One that can't be read or changed just now shows off and can't be flipped.
@@ -94,9 +85,37 @@ pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyEl
         Control::Microphone => return super::dictation_row::microphone_row(setting, window, cx),
         Control::Permission(permission) => return super::permission_row::of_the_app(setting, *permission, window, cx),
         Control::AgentPermission(row) => return super::permission_row::for_agents(setting, row, window, cx),
+        Control::Relays { other_relays } => {
+            return super::roundhouse_link::relays(setting, *other_relays, window, cx);
+        }
+        Control::PublicAddress(row) => return super::roundhouse_link::public_address(setting, row, window, cx),
     };
     let status = setting.status_box.as_ref().and_then(|of| of(cx)).map(|status| status.draw(window, cx));
     self::setting(setting.name, setting.does, control, window, cx).children(status).into_any_element()
+}
+
+pub(super) fn hub_switch(
+    setting: &Setting,
+    preference: Option<&super::hub_lists::Preference>,
+    window: &Window,
+    cx: &App,
+) -> gpui_kit::Div {
+    let status = preference.map(|p| p.save.status(cx));
+    let toggle = look::toggle(setting.name, preference.is_some_and(|p| p.on))
+        .accessibility_label(setting.name)
+        .off(preference.is_none_or(|p| p.stale) || status.is_some_and(CommandStatus::is_waiting));
+    let toggle = if let Some(preference) = preference.cloned() {
+        toggle.on_flip(move |on, _, cx| preference.set(*on, cx))
+    } else {
+        toggle
+    };
+    let refused = status.and_then(|status| refused(setting.name, status));
+    self::setting(setting.name, setting.does, toggle, window, cx).children(refused)
+}
+
+pub(super) fn refused(what: &str, status: &CommandStatus) -> Option<look::Banner> {
+    let why = status.failure()?;
+    Some(look::banner(look::BannerKind::Error).id(format!("refused-{what}")).child(why.to_owned()))
 }
 
 pub(super) fn setting(

@@ -44,17 +44,6 @@ pub(super) fn setting(
         .child(h_flex().gap(Space::Large).child(text).child(div().flex_none().child(control)))
 }
 
-/// The whole address, which wraps where there's no room for it on one line.
-pub(super) fn address(window: &Window, cx: &App) -> Div {
-    h_flex().gap(Space::Small).child(div().min_w_0().typeset_code(window, cx).child(ADDRESS)).child(look::copy_button(
-        "copy-address",
-        ADDRESS,
-        "Copy address",
-        window,
-        cx,
-    ))
-}
-
 pub(super) fn working(words: &'static str, window: &Window, cx: &App) -> Div {
     let icon = Icon::new(gpui_kit::assets::IconName::CircleCheck).sized(IconSize::Regular, window);
     h_flex().gap(Space::Small).child(icon.text_color(look::colors(cx).done)).child(words)

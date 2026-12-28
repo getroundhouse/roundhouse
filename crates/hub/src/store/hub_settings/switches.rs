@@ -4,7 +4,7 @@ use protocol::client::switches::Switch;
 use protocol::client::updates::Channel;
 #[cfg(test)]
 use protocol::model::HubSettings;
-use rusqlite::Connection;
+use rusqlite::Transaction;
 
 use super::settings_row::{Preferences, preferences};
 use crate::store::{Store, StoreError, text_of};
@@ -16,23 +16,23 @@ pub(crate) enum Preference {
 }
 
 impl Store {
+    /// It outlasts a power cut, which mustn't bring back what someone has turned off, such as the public address.
     pub(crate) fn set_preference(
         &self,
         deadline: Instant,
         authorize: impl FnOnce() -> rrpc::Result<()>,
         change: Preference,
     ) -> Result<rrpc::Result<Preferences>, StoreError> {
-        self.with_writer_until(deadline, authorize, |writer| update(writer, change))
+        self.lasting_until(deadline, authorize, |tx| update(tx, change))
     }
 
     #[cfg(test)]
     pub(crate) fn seed_switch(&self, setting: Switch, on: bool) -> Result<HubSettings, StoreError> {
-        Ok(update(&mut crate::store::lock(&self.writer), Preference::Switch(setting, on))?.settings)
+        Ok(self.lasting_checked(|tx| update(tx, Preference::Switch(setting, on)))?.settings)
     }
 }
 
-fn update(writer: &mut Connection, change: Preference) -> Result<Preferences, StoreError> {
-    let tx = writer.transaction()?;
+fn update(tx: &Transaction<'_>, change: Preference) -> Result<Preferences, StoreError> {
     match change {
         Preference::Switch(setting, on) => {
             let column = match setting {
@@ -44,6 +44,7 @@ fn update(writer: &mut Connection, change: Preference) -> Result<Preferences, St
                 Switch::AutomaticUpdates => "auto_update",
                 Switch::LocalProjectGithub => "local_project_github",
                 Switch::UsageCreditModels => "usage_credit_models",
+                Switch::PublicAddress => "public_address_on",
             };
             tx.execute(&format!("UPDATE hub_settings SET {column} = ?1 WHERE {column} != ?1"), [on])?;
         }
@@ -51,7 +52,5 @@ fn update(writer: &mut Connection, change: Preference) -> Result<Preferences, St
             tx.execute("UPDATE hub_settings SET update_channel = ?1 WHERE update_channel != ?1", [text_of(&channel)])?;
         }
     }
-    let saved = preferences(&tx)?;
-    tx.commit()?;
-    Ok(saved)
+    Ok(preferences(tx)?)
 }

@@ -21,6 +21,7 @@ mod mcp_oauth;
 mod permissions;
 mod project_name;
 mod providers;
+mod roundhouse_link;
 mod search;
 mod tool_server_check;
 mod tool_server_edit;

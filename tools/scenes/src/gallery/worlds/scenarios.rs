@@ -52,7 +52,7 @@ pub(in super::super) fn sidebar(hub: &TestHub) -> WorkspaceId {
     focus
 }
 
-pub(super) fn conversation_on(hub: &TestHub) {
+pub(in super::super) fn conversation_on(hub: &TestHub) {
     let focus = sidebar(hub);
     converse(hub, &focus);
 }

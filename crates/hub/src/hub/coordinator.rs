@@ -6,8 +6,10 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use awake::Awake;
+use connection_iroh::RelayMode;
 use feed::Feed;
 use github::Github;
+use hub_public::PublicAddress;
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
@@ -130,7 +132,7 @@ pub struct Hub {
     pub(super) computers: super::computers::Computers,
     pub(super) codex_apps_on: AtomicBool,
     pub(super) local_project_github: AtomicBool,
-    pub(crate) public_address_on: watch::Sender<bool>,
+    pub(crate) public_address: Arc<PublicAddress>,
     pub(super) configuring: Mutex<()>,
     pub(crate) switch_changes: watch::Sender<()>,
     pub(super) feed: Feed,
@@ -218,6 +220,12 @@ impl Hub {
 
     pub(crate) fn checking_permissions(mut self, check: Option<PermissionCheck>) -> Self {
         self.permission_check = check;
+        self
+    }
+
+    /// `relays` are Roundhouse's, or `None` on a hub that can't have a public address.
+    pub(crate) fn reached_through(mut self, relays: Option<RelayMode>) -> Self {
+        self.public_address = Arc::new(PublicAddress::new(relays));
         self
     }
 

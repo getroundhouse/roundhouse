@@ -36,6 +36,7 @@ pub mod reader;
 pub mod records;
 pub mod references;
 mod request;
+pub mod roundhouse_link;
 pub mod session_records;
 pub mod sessions;
 pub mod sidebar;
