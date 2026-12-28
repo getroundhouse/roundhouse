@@ -3,7 +3,7 @@ use board::prelude::*;
 use client_ui::on_boards::{AddressState, AwsPage, AwsRequest, RoleState, Service};
 
 fn project(id: &'static str, service: Service) -> Part {
-    holder(id, client_ui::on_boards::aws_window(AwsPage::Project(service))).of([scene("settings-project-general").cut(0, 0, 290, 467), scene("settings-project-general").cut(0, 467, 290, 353)])
+    holder(id, client_ui::on_boards::aws_window(AwsPage::Project(service))).of([scene("settings-project-general").cut(0, 0, 290, 507), scene("settings-project-general").cut(0, 507, 290, 313)])
 }
 
 fn aws(id: &'static str, state: RoleState) -> Part {
@@ -12,14 +12,14 @@ fn aws(id: &'static str, state: RoleState) -> Part {
 
 fn on_local(id: &'static str) -> Part {
     holder(id, client_ui::on_boards::aws_window(AwsPage::Local)).of([
-        scene("settings-local-alone").cut(0, 0, 290, 467),
-        scene("settings-local-alone").cut(0, 467, 290, 353),
+        scene("settings-local-alone").cut(0, 0, 290, 507),
+        scene("settings-local-alone").cut(0, 507, 290, 313),
         scene("settings-local-alone").cut(290, 0, 388, 860),
     ])
 }
 
 fn services(id: &'static str, state: AddressState) -> Part {
-    holder(id, client_ui::on_boards::aws_window(AwsPage::Services(state))).of([scene("settings-project-general").cut(0, 0, 290, 467), scene("settings-hub-general").cut(0, 467, 290, 353)])
+    holder(id, client_ui::on_boards::aws_window(AwsPage::Services(state))).of([scene("settings-project-general").cut(0, 0, 290, 507), scene("settings-hub-general").cut(0, 507, 290, 313)])
 }
 
 fn pane(id: &'static str, chat: Part) -> Part {
@@ -102,7 +102,7 @@ fn problems() -> Part {
 
 fn hub_services() -> Part {
     section("Roundhouse Link").id("link").of([
-        says("The page says once what all these services have in common. They run outside your infrastructure, Roundhouse can’t read the traffic, and it keeps very little. Each row then says only what that service does. Turning it back on brings back the same address, so AWS needs no change. A project’s page shows the same progress and errors when you turn it on there."),
+        says("The page says once what all these services have in common. They run outside your infrastructure, Roundhouse can’t read the traffic, and it keeps very little. Each row then says only what that service does. The switch shows what you chose, and what’s under it says whether it works. The hub checks by requesting its address. Turning it back on brings back the same address, so AWS needs no change. A project’s page shows the same progress and errors when you turn it on there."),
         across()
             .gap(Space::XXLarge)
             .align(Align::Start)
@@ -110,6 +110,10 @@ fn hub_services() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("While it’s turning on").of([services("turning-on", AddressState::TurningOn)]),
             part("No certificate").of([services("failed", AddressState::Failed)]),
+        ]),
+        across().gap(Space::XXLarge).align(Align::Start).of([
+            part("On, but nothing gets through").of([services("unreachable", AddressState::Unreachable)]),
+            part("Roundhouse has blocked it").of([services("blocked", AddressState::Blocked)]),
         ]),
         part("When the hub’s machine names other relays").of([services("other-relays", AddressState::OtherRelays)]),
         says("Relays are here so you can see the hub uses them. The switch can’t be changed until you can choose relays in Settings (#3081). Letting MCP clients control the hub’s agents (#3956) could go here later."),

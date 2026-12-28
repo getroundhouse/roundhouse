@@ -1,5 +1,5 @@
 use gpui_kit::component::v_flex;
-use gpui_kit::{App, Div, IntoElement as _, ParentElement as _, Styled as _, Window, px};
+use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, px};
 use look::{BannerKind, ButtonKind, ControlSize, Space, Type, Typeset as _};
 
 use super::parts::{self, muted, setting};
@@ -9,7 +9,12 @@ pub enum AddressState {
     Off,
     TurningOn,
     On,
+    /// It has its certificate, but the hub's request to it got no answer.
+    Unreachable,
+    /// The hub has no certificate and couldn't get one.
     Failed,
+    /// Roundhouse blocked the hub.
+    Blocked,
     /// The hub's machine names relays Roundhouse doesn't run, which the gateway can't reach it through.
     OtherRelays,
 }
@@ -34,9 +39,9 @@ fn relays(state: AddressState, window: &Window, cx: &App) -> Div {
 }
 
 fn address(state: AddressState, window: &Window, cx: &App) -> Div {
-    let on = matches!(state, AddressState::TurningOn | AddressState::On);
-    let fixed = matches!(state, AddressState::TurningOn | AddressState::OtherRelays);
-    let toggle = look::toggle("public-address", on).accessibility_label("Public address").off(fixed);
+    let other_relays = state == AddressState::OtherRelays;
+    let on = state != AddressState::Off && !other_relays;
+    let toggle = look::toggle("public-address", on).accessibility_label("Public address").off(other_relays);
     let note = "A public HTTPS address for your hub, required by some Roundhouse Link features.";
     let row = setting("Public address", note, toggle, window, cx);
     match state {
@@ -46,11 +51,18 @@ fn address(state: AddressState, window: &Window, cx: &App) -> Div {
             row.child(muted("Getting a certificate. This can take a minute.", cx).typeset(Type::Detail, window))
         }
         AddressState::On => row.child(parts::address(window, cx)),
+        AddressState::Unreachable => row.child(parts::address(window, cx)).child(
+            look::banner(BannerKind::Warning)
+                .child("This address isn’t answering. Your hub will keep checking it.")
+                .answer(look::button("check", ButtonKind::Quiet, ControlSize::Small, "Check now")),
+        ),
         AddressState::Failed => row.child(
             look::banner(BannerKind::Error)
-                .child("Couldn’t get a certificate. Roundhouse’s certificate service didn’t respond.")
-                .answer(look::button("retry", ButtonKind::Quiet, ControlSize::Small, "Try again"))
-                .into_any_element(),
+                .child("Couldn’t get a certificate. Roundhouse’s certificate service didn’t respond. Your hub will keep trying.")
+                .answer(look::button("retry", ButtonKind::Quiet, ControlSize::Small, "Try now")),
+        ),
+        AddressState::Blocked => row.child(
+            look::banner(BannerKind::Error).child("Roundhouse has blocked this hub’s public address."),
         ),
     }
 }
