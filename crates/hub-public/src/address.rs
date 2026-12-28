@@ -1,6 +1,6 @@
 use connection_iroh::RelayMode;
 use parking_lot::Mutex;
-use protocol::client::roundhouse_link::{PublicAddressStanding, PublicAddressStatus};
+use protocol::client::roundhouse_link::{PublicAddressStanding, PublicAddressStatus, TurningOnStep};
 use protocol::model::Rev;
 use tokio::sync::{Notify, watch};
 
@@ -17,7 +17,12 @@ impl PublicAddress {
     /// `relays` are Roundhouse's, since the gateway reaches hubs only through those. On a hub with others it's `None`,
     /// and the address is off whatever the setting says.
     pub fn new(relays: Option<RelayMode>) -> Self {
-        let status = PublicAddressStatus { through: Rev::new(1), standing: PublicAddressStanding::Off, trying: false };
+        let status = PublicAddressStatus {
+            through: Rev::new(1),
+            standing: PublicAddressStanding::Off,
+            trying: false,
+            step: None,
+        };
         Self {
             relays,
             on: watch::Sender::new(false),
@@ -62,7 +67,15 @@ impl PublicAddress {
     }
 
     pub fn say(&self, standing: PublicAddressStanding) {
-        self.change(|status| status.standing = standing);
+        self.change(|status| {
+            status.step = status.step.filter(|_| standing == PublicAddressStanding::TurningOn);
+            status.standing = standing;
+        });
+    }
+
+    /// Only while the address is turning on. Otherwise its standing says enough.
+    pub fn say_step(&self, step: TurningOnStep) {
+        self.change(|status| status.step = (status.standing == PublicAddressStanding::TurningOn).then_some(step));
     }
 
     pub fn say_trying(&self, trying: bool) {

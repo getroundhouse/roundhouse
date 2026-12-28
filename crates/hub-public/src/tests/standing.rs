@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use connection_iroh::TestRelay;
 use parking_lot::Mutex;
-use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding as Standing};
+use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding as Standing, TurningOnStep};
 use public_address::{Address, Refusal};
 use tempfile::TempDir;
 
@@ -140,6 +140,32 @@ async fn an_address_turned_on_again_isnt_looked_up_until_its_records_are_back() 
     hub.address.try_now();
     assert_eq!(hub.after(4).await, on);
     assert!(looked_up.lock()[1] >= asked_again + Duration::from_millis(200));
+    hub.entrance.close().await;
+}
+
+#[tokio::test]
+async fn an_address_says_what_its_waiting_for_as_it_turns_on() {
+    let (answer, answered) = std::sync::mpsc::channel();
+    let answered = Mutex::new(answered);
+    let mut check = Check::once(move |_| answered.lock().recv().map_err(|gone| gone.to_string()));
+    // Long enough that the hub is still waiting when the test looks.
+    check.in_dns_within = Duration::from_hours(1);
+    let hub = Hub::checked_by(Says::NotYet(300), check).await;
+    let waits_for = async |step| waiting::task::wait("the hub's next step", || hub.address.status().step == step).await;
+    hub.after(1).await;
+    assert_eq!(hub.address.status().step, Some(TurningOnStep::Certificate));
+
+    hub.function.now_says(Says::Done);
+    hub.address.try_now();
+    waits_for(Some(TurningOnStep::Check)).await;
+    answer.send(()).unwrap();
+    assert!(matches!(hub.after(2).await, Standing::On { .. }));
+    assert_eq!(hub.address.status().step, None);
+
+    hub.address.turn(false);
+    assert_eq!(hub.after(3).await, Standing::Off);
+    hub.address.turn(true);
+    waits_for(Some(TurningOnStep::Dns)).await;
     hub.entrance.close().await;
 }
 

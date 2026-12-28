@@ -1,4 +1,4 @@
-use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding};
+use protocol::client::roundhouse_link::{NoCertificate, PublicAddressStanding, TurningOnStep};
 use test_hub::{HubBuild, TestHub};
 
 use super::frame::Frame;
@@ -26,7 +26,7 @@ const fn open(shows: &'static str) -> [Step; 5] {
 
 pub(super) const SCREENS: &[Screen] = &[
     page("settings-link", hub, &open(ADDRESS)),
-    page("settings-link-turning-on", || on(PublicAddressStanding::TurningOn), &open(STATUS)),
+    page("settings-link-turning-on", getting_a_certificate, &open(STATUS)),
     page("settings-link-on", || on(PublicAddressStanding::On { hostname: HOSTNAME.into() }), &open(STATUS)),
     page(
         "settings-link-no-certificate",
@@ -51,6 +51,12 @@ fn hub() -> TestHub {
 fn on(standing: PublicAddressStanding) -> TestHub {
     let hub = hub();
     hub.turn_on_public_address(standing);
+    hub
+}
+
+fn getting_a_certificate() -> TestHub {
+    let hub = on(PublicAddressStanding::TurningOn);
+    hub.hub().say_public_address_waits_for(TurningOnStep::Certificate);
     hub
 }
 

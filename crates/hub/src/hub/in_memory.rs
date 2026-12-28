@@ -9,7 +9,7 @@ use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::client::HubStart;
 #[cfg(feature = "testing")]
-use protocol::client::roundhouse_link::PublicAddressStanding;
+use protocol::client::roundhouse_link::{PublicAddressStanding, TurningOnStep};
 use providers::Provider;
 use tool_sign_in::ToolSignIn;
 
@@ -84,6 +84,11 @@ impl Hub {
     pub fn say_of_public_address(&self, standing: PublicAddressStanding, trying: bool) {
         self.public_address.say(standing);
         self.public_address.say_trying(trying);
+    }
+
+    #[cfg(feature = "testing")]
+    pub fn say_public_address_waits_for(&self, step: TurningOnStep) {
+        self.public_address.say_step(step);
     }
 
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {

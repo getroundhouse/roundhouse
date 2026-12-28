@@ -25,6 +25,27 @@ pub struct PublicAddressStatus {
     /// The hub is asking for what the address lacks, or checking it.
     #[n(3)]
     pub trying: bool,
+    /// While it's turning on. `None` from a hub that doesn't say.
+    #[n(4)]
+    pub step: Option<TurningOnStep>,
+}
+
+/// What the hub is waiting for as its address turns on. The first time that's its certificate and then the check, since
+/// DNS is ready before the certificate is. Turned on again, it's DNS and then the check, and a hub that starts with its
+/// address on has only the check.
+#[rrpc::message(open)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurningOnStep {
+    #[n(1)]
+    Certificate,
+    /// New records take a few seconds to reach all of the domain's servers.
+    #[n(2)]
+    Dns,
+    /// Its own request to the address.
+    #[n(3)]
+    Check,
+    #[n(4)]
+    Unknown,
 }
 
 /// It lasts only for this hub process, which checks the address again as it starts.
