@@ -130,11 +130,7 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     // A killed worker, which can't clean up after itself.
     daemon.start_hub();
     let client = daemon.client();
-    assert_eq!(
-        test_hub::active_workspaces(&client).into_iter().find(|w| w.id == workspace.id).unwrap().setup,
-        SetupStatus::Failed { code: None },
-        "it never finished"
-    );
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None }, "it never finished");
     client.workspace_rerun_setup(&workspace.id).unwrap();
     let script = wait_for_pid("the script to start again", &needle);
     // Only what the worker has recorded can be stopped after it, and it records the script just after starting it.

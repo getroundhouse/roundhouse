@@ -145,6 +145,8 @@ async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_t
         let body = EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None };
         logs(&given.session, body).await;
     }
+    // The first tail marks the end of a snapshot that can lag behind `logs`.
+    waiting::task::wait("event 4 in the transcript", || given.session.transcript().last_seq() == Seq::new(4)).await;
     let mut one = Connection::greeted(&given.hub, CLIENT_PROTOCOL_VERSION).await;
     let from = |subscription_id, from| start(subscription_id, Subject::Session { id: "s".into(), from: Some(from) });
     let starts = vec![from(1, LogFrom::Seq { seq: Seq::new(3) }), from(2, LogFrom::Seq { seq: Seq::new(4) })];
