@@ -1,6 +1,6 @@
-use certificate_function::{Authority as _, AuthorityError, CertificateId, OrderUrl, Progress};
-use public_address::CertificateRequest;
-use serde_json::{Value, json};
+use certificate_function::{Authority as _, OrderUrl, Progress, Stopped};
+use public_address::{CertificateRequest, Refusal};
+use serde_json::json;
 
 use crate::acme::AcmeServer;
 
@@ -21,7 +21,7 @@ async fn an_order_goes_from_its_record_to_its_certificate() {
     let server = AcmeServer::new();
     let lets_encrypt = server.as_lets_encrypt();
 
-    assert_eq!(lets_encrypt.order(&hostnames(), None).await.unwrap(), order());
+    assert_eq!(lets_encrypt.order(&hostnames()).await.unwrap(), order());
     assert_eq!(
         server.state().ordered[0]["identifiers"],
         json!(hostnames().map(|name| json!({"type": "dns", "value": name})))
@@ -40,10 +40,7 @@ async fn an_order_goes_from_its_record_to_its_certificate() {
     assert_eq!(server.state().finished_with, Some(json!("cmVxdWVzdA")), "the request in base64");
 
     assert_eq!(lets_encrypt.progress(&order()).await.unwrap(), Progress::Issued);
-    let issued = lets_encrypt.certificate(&order()).await.unwrap();
-    assert!(issued.chain.starts_with("-----BEGIN CERTIFICATE-----"));
-    let serial = issued.id.0.split_once('.').unwrap().1;
-    assert_eq!(serial, "AQID", "010203 in base64");
+    assert_eq!(lets_encrypt.certificate(&order()).await.unwrap(), "chain");
 }
 
 #[tokio::test]
@@ -70,21 +67,7 @@ async fn an_order_over_or_forgotten_has_failed() {
     assert!(matches!(lets_encrypt.progress(&order()).await, Ok(Progress::Failed(_))));
 
     server.state().refuses.insert("/order", (500, "serverInternal"));
-    assert!(matches!(lets_encrypt.progress(&order()).await, Err(AuthorityError::Failed(_))));
-}
-
-#[tokio::test]
-async fn a_replacement_is_ordered_as_new_if_its_refused() {
-    let server = AcmeServer::new();
-    let lets_encrypt = server.as_lets_encrypt();
-    let last = CertificateId("YXV0aG9yaXR5.AQID".to_owned());
-
-    lets_encrypt.order(&hostnames(), Some(&last)).await.unwrap();
-    server.state().replaced_already = true;
-    lets_encrypt.order(&hostnames(), Some(&last)).await.unwrap();
-
-    let ordered = server.state().ordered.iter().map(|order| order["replaces"].clone()).collect::<Vec<_>>();
-    assert_eq!(ordered, [json!(last.0), Value::Null]);
+    assert!(matches!(lets_encrypt.progress(&order()).await, Err(Stopped::Failed(_))));
 }
 
 #[tokio::test]
@@ -93,17 +76,20 @@ async fn a_limit_and_a_bad_certificate_request_are_told_from_other_failures() {
     let lets_encrypt = server.as_lets_encrypt();
 
     server.state().refuses.insert("/new-order", (429, "rateLimited"));
-    assert!(matches!(lets_encrypt.order(&hostnames(), None).await, Err(AuthorityError::Limited(_))));
+    assert!(matches!(lets_encrypt.order(&hostnames()).await, Err(Stopped::Refused(Refusal::NoMoreCertificates))));
     server.state().refuses.insert("/new-order", (500, "serverInternal"));
-    assert!(matches!(lets_encrypt.order(&hostnames(), None).await, Err(AuthorityError::Failed(_))));
+    assert!(matches!(lets_encrypt.order(&hostnames()).await, Err(Stopped::Failed(_))));
 
     for (status, kind) in [(400, "badCSR"), (403, "unauthorized")] {
         server.state().refuses.insert("/finalize", (status, kind));
         assert!(
-            matches!(lets_encrypt.finish(&order(), &request()).await, Err(AuthorityError::BadRequest(_))),
+            matches!(
+                lets_encrypt.finish(&order(), &request()).await,
+                Err(Stopped::Refused(Refusal::CertificateRequest))
+            ),
             "{kind}"
         );
     }
     server.state().refuses.insert("/finalize", (403, "orderNotReady"));
-    assert!(matches!(lets_encrypt.finish(&order(), &request()).await, Err(AuthorityError::Failed(_))));
+    assert!(matches!(lets_encrypt.finish(&order(), &request()).await, Err(Stopped::Failed(_))));
 }

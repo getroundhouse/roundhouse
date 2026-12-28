@@ -1,20 +1,17 @@
-use http_body_util::Full;
 use hyper::body::Bytes;
-use hyper::header::{CONTENT_TYPE, HeaderValue};
-use hyper::{Method, Request, Response};
 use serde::Serialize;
 
 use super::signing_key::{ALGORITHM, PublicKey};
 
 /// Where every OIDC issuer has this one.
-const DISCOVERY: &str = "/.well-known/openid-configuration";
-const KEYS: &str = "/.well-known/jwks.json";
+pub(crate) const DISCOVERY: &str = "/.well-known/openid-configuration";
+pub(crate) const KEYS: &str = "/.well-known/jwks.json";
 
 /// What a service reads to check the hub's tokens. Anyone can read it, and it says nothing of the hub's projects.
 #[derive(Clone)]
 pub(crate) struct Files {
-    discovery: Bytes,
-    keys: Bytes,
+    pub(crate) discovery: Bytes,
+    pub(crate) keys: Bytes,
 }
 
 /// What `OpenID` Connect Discovery requires, for an issuer that nobody signs in to.
@@ -47,20 +44,5 @@ impl Files {
             discovery: serde_json::to_vec(&discovery)?.into(),
             keys: serde_json::to_vec(&KeySet { keys: [key] })?.into(),
         })
-    }
-
-    /// `None` for anything else.
-    pub(crate) fn answer<B>(&self, request: &Request<B>) -> Option<Response<Full<Bytes>>> {
-        if !matches!(*request.method(), Method::GET | Method::HEAD) {
-            return None;
-        }
-        let file = match request.uri().path() {
-            DISCOVERY => &self.discovery,
-            KEYS => &self.keys,
-            _ => return None,
-        };
-        let mut response = Response::new(Full::new(file.clone()));
-        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        Some(response)
     }
 }

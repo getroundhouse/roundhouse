@@ -15,10 +15,6 @@ const ANSWERED_WITHIN: Duration = Duration::from_secs(35);
 /// A certificate with those that vouch for it takes about 5 kB.
 const ANSWER_LIMIT: u64 = 256 * 1024;
 
-/// How long after asking for DNS records the hub can be sure that request has ended, even if it never heard so. The
-/// function gives up after 29 seconds.
-const ENDED_WITHIN: Duration = Duration::from_mins(1);
-
 /// How often the hub asks while nothing changes. That puts back a DNS record that's gone, and renews the certificate.
 const DAILY: Duration = Duration::from_hours(24);
 
@@ -109,21 +105,18 @@ impl Registration {
     }
 
     /// Asks for the hub's DNS records to be deleted, if it may have any. The name and the certificate stay, for when
-    /// the address is turned on again. Returns how long to wait before calling this again, if it has to be.
-    pub(crate) fn turn_off(&self) -> Result<Option<Duration>, Failed> {
-        let Some(mut kept) = self.kept.read()? else { return Ok(None) };
-        let Some(registered_ms) = kept.registered_ms else { return Ok(None) };
-        let since = Duration::from_millis(u64::try_from((self.now_ms)() - registered_ms).unwrap_or(u64::MAX));
+    /// the address is turned on again.
+    pub(crate) fn turn_off(&self) -> Result<(), Failed> {
+        let Some(mut kept) = self.kept.read()? else { return Ok(()) };
+        if kept.registered_ms.is_none() {
+            return Ok(());
+        }
         match self.ask(&kept, Address::Off)? {
             Answer::Done { .. } => {
-                // A request to turn it on that the hub stopped waiting for could still put the records back.
-                if let Some(left) = ENDED_WITHIN.checked_sub(since).filter(|left| !left.is_zero()) {
-                    return Ok(Some(left));
-                }
                 kept.registered_ms = None;
                 self.kept.write(&kept)?;
                 info!(name: "public_address.off", "Turned off the hub's public address");
-                Ok(None)
+                Ok(())
             }
             Answer::NotYet { .. } => Err(Failed::Unfit),
             Answer::Refused { why } => Err(Failed::Refused(why)),

@@ -3,7 +3,7 @@ use data_encoding::HEXLOWER;
 use public_address::{CertificateRequest, HubName};
 use serde::{Deserialize, Serialize};
 
-use crate::{CertificateId, ChangeId, Day, Network, OrderUrl};
+use crate::{ChangeId, Day, Network, OrderUrl};
 
 /// What the function remembers between requests.
 pub trait Table: Sync {
@@ -15,8 +15,6 @@ pub trait Table: Sync {
 
     fn save_order(&self, hub: HubName, order: &Order) -> impl Future<Output = anyhow::Result<()>> + Send;
 
-    fn save_certificate(&self, hub: HubName, id: &CertificateId) -> impl Future<Output = anyhow::Result<()>> + Send;
-
     /// Counts a new hub from a network, and gives how many there have been that day.
     fn count_new_hub(&self, from: Network, day: Day) -> impl Future<Output = anyhow::Result<u32>> + Send;
 }
@@ -27,8 +25,6 @@ pub struct Known {
     pub blocked: bool,
     /// The last certificate ordered.
     pub order: Option<Order>,
-    /// The last certificate issued.
-    pub certificate: Option<CertificateId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

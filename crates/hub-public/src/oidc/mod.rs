@@ -6,6 +6,6 @@ mod issuer;
 mod signing_key;
 mod token;
 
-pub(crate) use files::Files;
+pub(crate) use files::{DISCOVERY, Files, KEYS};
 pub use issuer::{Issuer, NotIssued};
 pub use token::ForAws;

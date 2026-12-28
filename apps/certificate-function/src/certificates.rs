@@ -2,10 +2,10 @@ use public_address::{Answer, CertificateRequest, HubName};
 use tracing::{info, warn};
 
 use crate::stopped::Stopped;
-use crate::{Authority, CertificateId, Dns, Function, Known, Order, Progress, Record, RequestHash, Table, Value};
+use crate::{Authority, Dns, Function, Known, Order, Progress, Record, RequestHash, Table, Value};
 
 /// How long a hub waits after an order before it can make another. A renewal comes weeks later, so only a hub that lost
-/// its certificate is held up. Let's Encrypt doesn't limit replacements, so a broken hub would have no other limit.
+/// its certificate is held up. Let's Encrypt gives a hub's hostnames 5 certificates in 7 days.
 pub const AFTER_AN_ORDER_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// How long it waits when that order failed, since someone may be waiting for the address to turn on. Let's Encrypt
@@ -28,19 +28,18 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
         let order = match known.order {
             Some(order) if order.request == hash && !order.failed => order,
             Some(last) if now_ms < next_order_ms(&last) => return Ok(ask_after(&last, now_ms)),
-            Some(_) | None => self.order(hub, known.certificate.as_ref(), hash, now_ms).await?,
+            Some(_) | None => self.order(hub, hash, now_ms).await?,
         };
         match self.authority.progress(&order.url).await? {
             Progress::NeedsRecord(proofs) => self.prove(hub, order, proofs).await?,
             Progress::Waiting => {}
             Progress::Ready => {
                 self.authority.finish(&order.url, request).await?;
-                // An alarm counts the ones that aren't renewals, before they reach Let's Encrypt's limit for the
-                // domain. It's counted now, since it's issued even if the hub never asks again.
-                let renewal = known.certificate.is_some();
-                info!(name: "certificate_function.issued", %hub, renewal, "Issued a certificate");
+                info!(name: "certificate_function.issued", %hub, "Issued a certificate");
             }
-            Progress::Issued => return self.issued(hub, known.certificate.as_ref(), &order).await,
+            Progress::Issued => {
+                return Ok(Answer::Done { certificate: Some(self.authority.certificate(&order.url).await?) });
+            }
             Progress::Failed(why) => {
                 warn!(name: "certificate_function.order_failed", %hub, why, "An order failed");
                 let failed = Order { failed: true, ..order };
@@ -51,14 +50,8 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
         Ok(ASK_AGAIN)
     }
 
-    async fn order(
-        &self,
-        hub: HubName,
-        replaces: Option<&CertificateId>,
-        request: RequestHash,
-        now_ms: u64,
-    ) -> Result<Order, Stopped> {
-        let url = self.authority.order(&hub.hostnames(&self.domain), replaces).await?;
+    async fn order(&self, hub: HubName, request: RequestHash, now_ms: u64) -> Result<Order, Stopped> {
+        let url = self.authority.order(&hub.hostnames(&self.domain)).await?;
         let order = Order { url, request, ordered_at_ms: now_ms, record: None, failed: false };
         self.table.save_order(hub, &order).await?;
         Ok(order)
@@ -79,14 +72,6 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
             Some(_) => {}
         }
         Ok(())
-    }
-
-    async fn issued(&self, hub: HubName, last: Option<&CertificateId>, order: &Order) -> Result<Answer, Stopped> {
-        let issued = self.authority.certificate(&order.url).await?;
-        if last != Some(&issued.id) {
-            self.table.save_certificate(hub, &issued.id).await?;
-        }
-        Ok(Answer::Done { certificate: Some(issued.chain) })
     }
 }
 

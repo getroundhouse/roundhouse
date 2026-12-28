@@ -1,4 +1,4 @@
-use certificate_function::{AuthorityError, NEW_HUBS_A_DAY};
+use certificate_function::NEW_HUBS_A_DAY;
 use public_address::{Address, Answer, Refusal};
 
 use crate::stand_ins::{HOME, Hub, NOW, ON_WITHOUT_A_CERTIFICATE, function, on};
@@ -77,12 +77,12 @@ async fn a_hub_hears_why_lets_encrypt_refused() {
     let function = function();
     let mut hub = Hub::new(1);
 
-    *function.authority.refuses.lock() = Some(AuthorityError::Limited("50 this week".to_owned()));
+    *function.authority.refuses.lock() = Some(Refusal::NoMoreCertificates.into());
     assert_eq!(hub.asks(&function, on(b"request")).await, refused(Refusal::NoMoreCertificates));
 
     // The next order goes through, and what's refused is the certificate request that finishes it.
     hub.asks(&function, on(b"request")).await;
-    *function.authority.refuses.lock() = Some(AuthorityError::BadRequest("another name".to_owned()));
+    *function.authority.refuses.lock() = Some(Refusal::CertificateRequest.into());
     let answer = hub.asks_until_answered(&function, on(b"request")).await;
     assert_eq!(answer, refused(Refusal::CertificateRequest));
 }

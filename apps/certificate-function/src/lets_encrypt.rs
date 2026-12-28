@@ -1,16 +1,13 @@
 use anyhow::Context as _;
 use instant_acme::{
-    Account, AccountBuilder, CertificateIdentifier, ChallengeStatus, ChallengeType, Error, Identifier, NewOrder,
-    OrderStatus, Problem,
+    Account, AccountBuilder, ChallengeStatus, ChallengeType, Error, Identifier, NewOrder, OrderStatus, Problem,
 };
 use lambda_http::http::StatusCode;
-use public_address::CertificateRequest;
-use rustls::pki_types::CertificateDer;
-use rustls::pki_types::pem::PemObject as _;
+use public_address::{CertificateRequest, Refusal};
 use tokio::sync::OnceCell;
 use tracing::warn;
 
-use crate::{Authority, AuthorityError, CertificateId, Issued, OrderUrl, Progress};
+use crate::{Authority, OrderUrl, Progress, Stopped};
 
 type Builder = Box<dyn Fn() -> Result<AccountBuilder, Error> + Send + Sync>;
 
@@ -46,29 +43,19 @@ impl LetsEncrypt {
 }
 
 impl Authority for LetsEncrypt {
-    async fn order(&self, hostnames: &[String], replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
+    async fn order(&self, hostnames: &[String]) -> Result<OrderUrl, Stopped> {
         let account = self.account().await?;
         let names: Vec<_> = hostnames.iter().cloned().map(Identifier::Dns).collect();
-        if let Some((authority, serial)) = replaces.and_then(|id| id.0.split_once('.')) {
-            let id = CertificateIdentifier { authority_key_identifier: authority.into(), serial: serial.into() };
-            match account.new_order(&NewOrder::new(&names).replaces(id)).await {
-                Ok(order) => return Ok(OrderUrl(order.url().to_owned())),
-                // Such as when that certificate has been replaced already. It's ordered as new instead.
-                Err(error) => {
-                    warn!(name: "certificate_function.replacement_refused", %error, "Let's Encrypt refused a replacement");
-                }
-            }
-        }
         match account.new_order(&NewOrder::new(&names)).await {
             Ok(order) => Ok(OrderUrl(order.url().to_owned())),
             Err(Error::Api(problem)) if is(&problem, "rateLimited") => {
-                Err(AuthorityError::Limited(problem.to_string()))
+                Err(refused(&problem, Refusal::NoMoreCertificates))
             }
             Err(error) => Err(failed(error, "ordering a certificate")),
         }
     }
 
-    async fn progress(&self, order: &OrderUrl) -> Result<Progress, AuthorityError> {
+    async fn progress(&self, order: &OrderUrl) -> Result<Progress, Stopped> {
         let mut order = match self.saved(order).await? {
             Ok(order) => order,
             // Let's Encrypt forgets an order a week after it's made if it isn't finished.
@@ -92,31 +79,28 @@ impl Authority for LetsEncrypt {
         })
     }
 
-    async fn record_is_there(&self, order: &OrderUrl) -> Result<(), AuthorityError> {
+    async fn record_is_there(&self, order: &OrderUrl) -> Result<(), Stopped> {
         let mut order = self.saved(order).await?.map_err(|error| failed(error, "reading an order"))?;
         each_to_prove(&mut order, async |challenge| challenge.set_ready().await).await?;
         Ok(())
     }
 
-    async fn finish(&self, order: &OrderUrl, request: &CertificateRequest) -> Result<(), AuthorityError> {
+    async fn finish(&self, order: &OrderUrl, request: &CertificateRequest) -> Result<(), Stopped> {
         let mut order = self.saved(order).await?.map_err(|error| failed(error, "reading an order"))?;
         match order.finalize_csr(&request.0).await {
             Ok(()) => Ok(()),
             // It's `unauthorized` when the request is for other names than the order.
             Err(Error::Api(problem)) if is(&problem, "badCSR") || is(&problem, "unauthorized") => {
-                Err(AuthorityError::BadRequest(problem.to_string()))
+                Err(refused(&problem, Refusal::CertificateRequest))
             }
             Err(error) => Err(failed(error, "finishing an order")),
         }
     }
 
-    async fn certificate(&self, order: &OrderUrl) -> Result<Issued, AuthorityError> {
+    async fn certificate(&self, order: &OrderUrl) -> Result<String, Stopped> {
         let mut order = self.saved(order).await?.map_err(|error| failed(error, "reading an order"))?;
         let chain = order.certificate().await.map_err(|error| failed(error, "fetching a certificate"))?;
-        let chain = chain.context("the order has no certificate")?;
-        let first = CertificateDer::from_pem_slice(chain.as_bytes()).context("reading a certificate")?;
-        let id = CertificateIdentifier::try_from(&first).map_err(anyhow::Error::msg)?;
-        Ok(Issued { id: CertificateId(id.to_string()), chain })
+        Ok(chain.context("the order has no certificate")?)
     }
 }
 
@@ -124,7 +108,7 @@ impl Authority for LetsEncrypt {
 async fn each_to_prove<R>(
     order: &mut instant_acme::Order,
     mut act: impl AsyncFnMut(&mut instant_acme::ChallengeHandle<'_>) -> Result<R, Error>,
-) -> Result<Vec<R>, AuthorityError> {
+) -> Result<Vec<R>, Stopped> {
     let mut done = Vec::new();
     let mut names = order.authorizations();
     while let Some(name) = names.next().await {
@@ -142,6 +126,11 @@ fn is(problem: &Problem, kind: &str) -> bool {
     problem.r#type.as_deref().and_then(|full| full.strip_prefix("urn:ietf:params:acme:error:")) == Some(kind)
 }
 
-fn failed(error: Error, doing: &'static str) -> AuthorityError {
-    AuthorityError::Failed(anyhow::Error::new(error).context(doing))
+fn failed(error: Error, doing: &'static str) -> Stopped {
+    Stopped::Failed(anyhow::Error::new(error).context(doing))
+}
+
+fn refused(problem: &Problem, why: Refusal) -> Stopped {
+    warn!(name: "certificate_function.refused_by_authority", %problem, "Let's Encrypt refused");
+    Stopped::Refused(why)
 }
