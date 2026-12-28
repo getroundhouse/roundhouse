@@ -52,8 +52,6 @@ CI and release builds for macOS ARM64 and Windows AMD64 use [Home Lab checkout](
 
 Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
 
-A previous VM's user can own the checkout. Home Lab checkout adds only its physical path to Git's `safe.directory` for the rest of the job so the release build can read the version from Git history.
-
 [Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. CI and release builds for macOS ARM64 and Windows AMD64 also cache Zig. The macOS release build adds the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
 
 On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
