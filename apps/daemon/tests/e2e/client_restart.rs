@@ -271,7 +271,7 @@ fn check_turn(open: &OpenSession, saved: &[SessionEvent]) {
     });
     let events = open.read(|log| {
         assert!(!log.earlier() && !log.later());
-        log.items().iter().map(|item| item.event(&document)).collect::<Vec<_>>()
+        log.loaded_items().iter().map(|item| item.event(&document)).collect::<Vec<_>>()
     });
     let prompts = |events: &[SessionEvent]| {
         events.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).map(|e| e.seq).collect::<Vec<_>>()

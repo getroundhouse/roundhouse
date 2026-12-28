@@ -27,7 +27,7 @@ impl Transcript {
         let open: Vec<Seq> = self.log.open_requests().iter().map(|item| item.order.id.seq).collect();
         let before = std::mem::replace(&mut self.model.borrow_mut().open_requests, open.clone());
         for seq in before.iter().chain(&open).filter(|seq| before.contains(seq) != open.contains(seq)) {
-            self.remeasure(*seq, cx);
+            self.redraw(*seq, cx);
         }
         self.follow_question(cx);
         self.follow_computer_requests(cx);

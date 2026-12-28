@@ -108,7 +108,7 @@ fn pages_split_a_group_between_members_and_between_passages_without_recounting_a
     let last = with_output();
     let mut query = Query::new(Needle::new("hit").unwrap(), Seq::FIRST);
     let log = SessionLog::from_items(&document(), vec![command(2), command(3), last.clone()]);
-    let model = Model { call_groups: CallGroups::of(&log), ..Model::default() };
+    let model = Model { call_groups: CallGroups::of(log.groups()), ..Model::default() };
     query.count_held(&log, &model, 0..9);
     assert_eq!(query.counts.total(), 2, "only complete members so far");
 

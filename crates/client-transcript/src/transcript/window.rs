@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::{Position, Row, SessionLog};
 use protocol::client::reader::ItemId;
 use protocol::client::window::{Filter, INITIAL_ITEMS, MAX_ITEMS, MAX_SIDE, Window};
 
@@ -14,7 +14,11 @@ impl Transcript {
         if row >= self.log.row_count() {
             self.session.move_window(latest(filter));
         } else if !self.log.covers(row) || self.log.window() != Some(self.session.requested()) {
-            self.session.move_window(around(row, self.log.item_at(row).map(|item| item.order.id), filter));
+            self.session.move_window(around(
+                row,
+                self.log.row(row).and_then(Row::first).map(|item| item.order.id),
+                filter,
+            ));
         }
     }
 
@@ -55,9 +59,7 @@ fn wanted(
         return matches!(requested, Window::Around { .. }).then(|| around(row, None, filter));
     }
     // The first row can be present but start halfway through a message.
-    let split = log.items().first().is_some_and(|item| {
-        item.order.id.member > 0 && Position::of_place(item.order.position).row().is_some_and(|row| rows.contains(&row))
-    });
+    let split = log.starts_partway().is_some_and(|row| rows.contains(&row));
     if !split && log.holds(rows) {
         return None;
     }
@@ -66,7 +68,7 @@ fn wanted(
         Some(row) => {
             // Repeatedly centering a split message on its first loaded block can evict the match.
             let found = selected.filter(|&id| log.item_row(id) == Some(row));
-            around(row, found.or_else(|| log.item_at(row).map(|item| item.order.id)), filter)
+            around(row, found.or_else(|| log.row(row).and_then(Row::first).map(|item| item.order.id)), filter)
         }
     };
     (target != requested).then_some(target)

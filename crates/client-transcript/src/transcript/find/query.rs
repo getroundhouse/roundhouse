@@ -91,7 +91,7 @@ impl Query {
 
     pub(super) fn count_held(&mut self, log: &SessionLog, m: &Model, changed: Range<usize>) {
         let short = !long_enough(&self.needle);
-        for item in log.items() {
+        for item in log.items_for_find() {
             let Some(row) = Position::of_place(item.order.position).row() else { continue };
             if !changed.contains(&row) || (!short && !complete(item)) {
                 continue;
@@ -131,7 +131,7 @@ fn complete(item: &Item) -> bool {
 }
 
 pub(super) fn whole(log: &SessionLog) -> bool {
-    log.holds_every_event() && log.items().iter().all(|item| complete(item))
+    log.holds_every_event() && log.items_for_find().iter().all(|item| complete(item))
 }
 
 pub(super) fn long_enough(needle: &Needle) -> bool {
@@ -210,7 +210,7 @@ impl Transcript {
         if log.last() != self.log.last() || self.model.borrow().alone.is_some() {
             query.saved = log.through();
         }
-        if !long_enough(&query.needle) && log.items() != self.log.items() {
+        if !long_enough(&query.needle) && !log.same_items(&self.log) {
             query.changed = true;
         }
     }
@@ -261,10 +261,10 @@ pub(super) fn first_match(counts: &Counts, top: usize, settled: bool, log: &Sess
         return None;
     }
     let start = Position::of_row(top).place();
-    if log.items().first().is_some_and(|item| item.order.position >= start && item.order.id.member > 0) {
+    if log.starts_partway().is_some_and(|row| row >= top) {
         return None;
     }
-    for item in log.items().iter().take_while(|item| item.order < at.order) {
+    for item in log.items_for_find().iter().take_while(|item| item.order < at.order) {
         if item.order.position >= start && !complete(item) {
             return None;
         }

@@ -80,7 +80,7 @@ impl Transcript {
             cx.notify();
         } else {
             for seq in changed {
-                self.remeasure(seq, cx);
+                self.redraw(seq, cx);
             }
         }
     }
@@ -123,29 +123,15 @@ impl Transcript {
             replies
         };
         for reply in replies {
-            self.redraw_reply(reply);
+            self.redraw(reply, cx);
         }
         // The rest is drawn in the last row, with the streaming tail.
-        self.redraw_end();
-        cx.notify();
-    }
-
-    /// Puts the last row out of date, which draws the chat's end.
-    pub(super) fn redraw_end(&self) {
-        let rows = self.list.row_count();
-        self.list.out_of_date(rows.saturating_sub(1)..rows);
-    }
-
-    /// Puts the row of `reply` out of date, if it's loaded. One that isn't loaded isn't drawn either.
-    pub(super) fn redraw_reply(&self, reply: Seq) {
-        if let Some(row) = self.log.row_of(reply) {
-            self.list.out_of_date(row..row + 1);
-        }
+        self.redraw(Of::Tail, cx);
     }
 
     /// Retry makes a card taller. The log and a fresh retry sent from here each change it, so it's followed as either
     /// does rather than as a card is drawn.
-    pub(super) fn follow_retry(&self) {
+    pub(super) fn follow_retry(&self, cx: &mut Context<Self>) {
         if self.read_only {
             return;
         }
@@ -156,9 +142,8 @@ impl Transcript {
         if before == now {
             return;
         }
-        let rows: Vec<usize> = [before, now].into_iter().flatten().filter_map(|seq| self.log.row_of(seq)).collect();
-        for row in rows {
-            self.list.out_of_date(row..row + 1);
+        for seq in [before, now].into_iter().flatten() {
+            self.redraw(seq, cx);
         }
     }
 
@@ -206,15 +191,14 @@ impl Transcript {
             (rows.into_iter().chain(before).chain(said_in_report(&m).iter().copied()).collect::<Vec<_>>(), shown)
         };
         for seq in rows {
-            self.remeasure(seq, cx);
+            self.redraw(seq, cx);
         }
         // What's asked in the composer's place names the subagent that asks, by its record.
         self.tell_the_panel(cx);
         // The tab draws what its subagent was asked above its first row, and its report in its last.
         if shown {
-            let tail = self.list.row_count().saturating_sub(1);
-            for row in [Of::Head, Of::Foot].into_iter().filter_map(|of| crate::rows::list_row_of(of, tail)) {
-                self.list.out_of_date(row..row + 1);
+            for of in [Of::Head, Of::Foot] {
+                self.redraw(of, cx);
             }
         }
         cx.notify();
@@ -234,7 +218,6 @@ impl Transcript {
             task_lines::forget_gone(&at_work.background, &mut m.folds);
             m.at_work = at_work;
         }
-        self.redraw_end();
-        cx.notify();
+        self.redraw(Of::Tail, cx);
     }
 }

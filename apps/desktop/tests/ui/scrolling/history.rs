@@ -26,7 +26,7 @@ fn a_run_of_hidden_updates_does_not_leave_the_latest_screen_empty(cx: &mut TestA
     let (_hub, mut ui, state) = open_on_a_chat(cx, events);
     assert!(ui.texts_shown().contains("The signal is clear."));
     let transcript = ui.transcript().unwrap();
-    assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.log().items().len()), 1);
+    assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.log().loaded_items().len()), 1);
     ui.cx.update_entity(&transcript, Transcript::toggle_diagnostics);
     ui.wait("the recorded status for diagnostics", |ui| {
         ui.cx.read_entity(&transcript, |t, _| t.log().item_of(state.seq).is_some())

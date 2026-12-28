@@ -1,12 +1,12 @@
 use ::transcript::calls::shown_by_another_item;
 use ::transcript::visible_call;
+use client_core::session_log::Recorded;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::Typeset as _;
 use protocol::event::ContentBlock;
 
 use super::around::{Around, BlockAround};
-use super::recorded::Recorded;
 use super::tools::{self, Toggle};
 use super::{Shared, empty, reply, row, thinking};
 use crate::find::FindLook;
@@ -20,7 +20,7 @@ pub(super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let mut rendered = Vec::new();
-    let seq = message.first.order.id.seq;
+    let seq = message.first().order.id.seq;
     for ((item, block), drawing) in message.blocks().zip(&around.blocks) {
         if let ContentBlock::Call { call, .. } = block
             && shown_by_another_item(call, item.reply.as_deref())

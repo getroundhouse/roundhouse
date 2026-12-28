@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_core::session_log::SessionLog;
+use client_core::session_log::{End, Recorded};
 use client_core::tool_servers::ToolServerNames;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -10,14 +10,12 @@ use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 use look::{LineText, Moving, Signal, Work};
-use protocol::client::reader::Item;
 use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
 use protocol::tail::{BlockKind, Retrying, Tail};
 
 use super::super::around::{Around, Heard};
 use super::super::line::{SIZE, still_icon};
 use super::super::prompt::{Prompt, prompt_bubble};
-use super::super::recorded::Recorded;
 use super::super::{Shared, empty, from_blocks, render_item, row, thinking, turn_times};
 use super::background;
 use crate::attachments::Carried;
@@ -43,18 +41,16 @@ pub(in super::super) struct EndOfChat<'a> {
 /// Drawn after what the agent is still writing, as it will be once it's read.
 #[expect(clippy::large_enum_variant, reason = "made for one frame's tail and drawn straight away, as a row is")]
 pub(in super::super) enum Waiting<'a> {
-    Recorded(&'a Item, Around<'a>),
+    Recorded(Recorded<'a>, Around<'a>),
     /// With the files it carries, whose images are already here.
     Sending(&'a QueuedPrompt, Vec<Carried>),
 }
 
 /// Oldest first: those recorded, then those on their way.
-pub(in super::super) fn waiting<'a>(log: &'a SessionLog, m: &Model) -> Vec<Waiting<'a>> {
-    let recorded = log
-        .waiting_prompts()
-        .into_iter()
-        .map(|prompt| Waiting::Recorded(prompt, Around::read(log, m, Recorded::prompt(prompt))));
-    let sending = log.pending().iter().map(|sent| Waiting::Sending(sent, attachments::carried(m, &sent.prompt.files)));
+pub(in super::super) fn waiting<'a>(end: &End<'a>, m: &Model) -> Vec<Waiting<'a>> {
+    let speaking = end.tail.speaking.as_ref();
+    let recorded = end.waiting.iter().map(|&prompt| Waiting::Recorded(prompt, Around::read(speaking, m, prompt)));
+    let sending = end.sending.iter().map(|sent| Waiting::Sending(sent, attachments::carried(m, &sent.prompt.files)));
     recorded.chain(sending).collect()
 }
 
@@ -150,7 +146,7 @@ fn waiting_prompt(
     cx: &App,
 ) -> AnyElement {
     match prompt {
-        Waiting::Recorded(item, around) => render_item(Recorded::prompt(item), around, at, shared, find, window, cx),
+        Waiting::Recorded(prompt, around) => render_item(*prompt, around, at, shared, find, window, cx),
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
             let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find, at, sent_by: None };

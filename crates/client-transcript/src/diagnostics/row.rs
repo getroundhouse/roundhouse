@@ -1,7 +1,6 @@
-use std::sync::Arc;
-
 use ::diagnostics::export::copied;
 use ::diagnostics::{Attribute, Attributes, Entry, Fact, Source};
+use client_core::session_log::Drawn;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -57,23 +56,22 @@ impl Model {
     }
 }
 
-/// `items` are the row's. A prompt and its settlement can share one, and each keeps its own copy action.
+/// A prompt and its settlement can share a row, and each keeps its own copy action.
 pub(crate) fn under_row(
     model: &Model,
-    items: &[Arc<Item>],
+    row: &Drawn,
     drawn: AnyElement,
     this: &WeakEntity<Transcript>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
     let Some(document) = &model.diagnostics else { return drawn };
-    let events = items.chunk_by(|a, b| a.order.id.seq == b.order.id.seq);
-    let diagnostics = events.filter_map(|items| {
-        let entry = Entry::from_items(document, items)?;
+    let diagnostics = row.events().into_iter().filter_map(|event| {
+        let entry = Entry::from_items(document, event.items())?;
         let seq = entry.seq;
         let key = ItemKey::Diagnostic(seq);
         let open = model.folds.is_open(&key, Fold::Output);
-        let agent = items.first().and_then(|item| model.recorded_agent(item));
+        let agent = model.recorded_agent(event.first());
         let row = DiagnosticRow { chat: &document.chat, agent, entry: &entry, open };
         let this = this.clone();
         let diagnostic = row.draw(

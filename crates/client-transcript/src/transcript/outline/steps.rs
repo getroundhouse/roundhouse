@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use client_core::session_log::Row;
 use gpui_kit::{Context, Window};
 use protocol::model::Seq;
 
@@ -82,7 +83,7 @@ impl Steps for Transcript {
         let tail = self.list.row_count().saturating_sub(1);
         let prompts = selecting_stops(&lines, &self.log.loaded_rows(), tail, row);
         if let Some(prompt) = stop_beside(prompts, row, within, way)
-            && let Some(item) = self.log.item_at(prompt)
+            && let Some(item) = self.log.row(prompt).and_then(Row::first)
         {
             let seq = self.log.drawing_seq(item.order.id.seq);
             self.selection.move_to_start_of(TextAt::first_of(Of::Event(seq)), window, cx);

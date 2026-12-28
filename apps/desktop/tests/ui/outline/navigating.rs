@@ -221,7 +221,7 @@ pub(super) fn prompt_rows(ui: &Ui<'_>) -> Vec<usize> {
     let Some(transcript) = ui.transcript() else { return Vec::new() };
     ui.cx.read_entity(&transcript, |t, _| {
         t.log()
-            .items()
+            .loaded_items()
             .iter()
             .filter(|i| matches!(i.body, protocol::client::reader::Body::UserPrompt { .. }))
             .map(|i| t.log().item_row(i.order.id).unwrap())

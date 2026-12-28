@@ -179,7 +179,9 @@ impl SessionLog {
     }
 
     pub fn prompt_row(&self, line: &PromptLine) -> usize {
-        self.row_drawing(line.seq()).unwrap_or_else(|| Self::row_at(line.place()))
+        self.row_of(line.seq())
+            .or_else(|| self.outline.row(line.seq(), self.row_count()))
+            .unwrap_or_else(|| Self::row_at(line.place()))
     }
 
     pub fn compaction_row(&self, line: &CompactionLine) -> usize {

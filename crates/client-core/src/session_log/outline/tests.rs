@@ -113,9 +113,9 @@ fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
     log.list_outline(vec![line(Seq::new(3)).placed(Place::new(2)).settled_at(settled)], Vec::new());
 
     assert_eq!(log.prompt_row(log.prompt_lines().next().unwrap()), 6, "at the place it was settled");
-    assert_eq!(log.row_drawing(Seq::new(3)), Some(6));
+    assert_eq!(log.outline_row(Seq::new(3)), Some(6));
     log.apply_event(SessionEvent { body: EventBody::PromptDropped { prompt: Seq::new(3) }, ..prompt(Seq::new(5), "") });
-    assert_eq!(log.row_drawing(Seq::new(3)), Some(6), "a drop before the taking it heard of doesn't move it");
+    assert_eq!(log.outline_row(Seq::new(3)), Some(6), "a drop before the taking it heard of doesn't move it");
 }
 
 #[test]

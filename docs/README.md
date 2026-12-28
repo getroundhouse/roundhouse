@@ -60,6 +60,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/principles/failure.md` | What happens when a process dies, and how a slow one is kept from delaying the others |
 | `docs/principles/observability.md` | How each part logs, what a log may hold, where logs go, and what metrics and traces will use |
 | `docs/principles/outside-systems.md` | How the code deals with a system the project doesn't own, how the hub reads GitHub, and how credentials are kept |
+| `docs/principles/transcript.md` | What must stay true of a chat's rows |
 | `docs/principles/performance.md` | What fast means for Roundhouse across every screen and client |
 | `docs/principles/agents.md` | How the hub and clients deal with each kind of agent through its adapter, and how an agent uses Roundhouse's tools |
 | `docs/decisions/` | One record a file, titled with its choice |
@@ -72,7 +73,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/antigravity-cli.md` | How Antigravity's ACP server behaves on the wire, and how the worker drives it |
 | `docs/reference/boards.md` | How a design board is written in Rust, and the commands an agent reads its picture with |
 | `docs/reference/git.md` | How git handles worktrees, diffs, configuration and credentials |
-| `docs/reference/file-watching.md` | What the OS's file watchers do through `notify`, as found by experiment or read from its source |
+| `docs/reference/file-watching.md` | What the OS's file watchers do through `notify` |
 | `docs/reference/macos-tmpfs.md` | `rename(2)` |
 | `docs/reference/github.md` | GitHub's API, merge queue, authentication and `gh` |
 | `docs/reference/1password.md` | When 1Password shows an SSH prompt and which program it names |
@@ -83,7 +84,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/microsandbox.md` | How microsandbox behaves under the provider, and how to set the provider up on a hub's machine |
 | `docs/reference/bluetooth-audio.md` | Bluetooth microphones and playback on Apple devices |
 | `docs/reference/ios-echo-cancellation.md` | Speaker echo cancellation |
-| `docs/reference/media-remote.md` | What MediaRemote, the private framework that says what a Mac is playing, does, as found by experiment |
+| `docs/reference/media-remote.md` | What MediaRemote, the private framework that says what a Mac is playing, does |
 | `docs/reference/agent-contract-tests.md` | What Roundhouse expects from agents, how to run the contract tests and how to record fixtures |
 | `docs/reference/performance.md` | How to measure the desktop app's speed, and what helps it meet the bars |
 | `docs/reference/inspiration.md` | What Conductor does, as a source of ideas |

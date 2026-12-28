@@ -205,10 +205,6 @@ impl HintCollector {
                 self.add_call(call);
                 *tool_events += 1;
             }
-            Body::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
-                description.iter().chain(prompt).for_each(|text| self.add_prose(text));
-                *tool_events += 1;
-            }
             Body::Notice { message, .. } if *text_messages < MAX_TEXT_MESSAGES => {
                 self.add_prose(message);
                 *text_messages += 1;

@@ -47,20 +47,17 @@ impl Waiting {
 
 impl ComputerRequests {
     /// Takes what the log says is waiting, and answers with the rows that changes, if any.
-    pub(crate) fn read(&mut self, log: &SessionLog) -> Option<Vec<Seq>> {
+    pub(crate) fn read(&mut self, log: &SessionLog) -> Option<Vec<usize>> {
         let waiting: Vec<Waiting> = log.open_requests().into_iter().filter_map(Waiting::of).collect();
         if self.waiting == waiting {
             return None;
         }
-        let cards = [self.waiting.first(), waiting.first()].into_iter().flatten().map(|waiting| waiting.seq);
-        let mut changed: Vec<Seq> = cards.collect();
+        let cards = [self.waiting.first(), waiting.first()].into_iter().flatten().map(|waiting| waiting.row);
+        let mut changed: Vec<usize> = cards.collect();
         let before = std::mem::replace(&mut self.waiting, waiting);
-        for item in log.items() {
-            let Body::Command(command) = &item.body else { continue };
-            if review(&before, command) != self.review(command) {
-                changed.push(item.order.id.seq);
-            }
-        }
+        changed.extend(log.rows_with(
+            |item| matches!(&item.body, Body::Command(command) if review(&before, command) != self.review(command)),
+        ));
         self.answering = self.answering.filter(|seq| self.has_card(*seq));
         Some(changed)
     }
@@ -116,15 +113,13 @@ fn review(waiting: &[Waiting], command: &Command) -> Option<Review> {
 impl Transcript {
     /// A card comes and goes with its request, and so does what its command says.
     pub(super) fn follow_computer_requests(&mut self, cx: &mut Context<Self>) {
-        let changed: Vec<Seq> = {
+        let changed = {
             let mut m = self.model.borrow_mut();
             let Some(changed) = m.computers.read(&self.log) else { return };
             m.computers.notify(cx);
             changed
         };
-        for seq in changed {
-            self.remeasure(seq, cx);
-        }
+        self.redraw_rows(changed, cx);
     }
 
     pub(crate) fn answer_computer(&mut self, seq: Seq, id: ApprovalId, answer: Answer, cx: &mut Context<Self>) {
@@ -152,7 +147,7 @@ impl Transcript {
 
     fn set_answering(&mut self, seq: Seq, answering: Option<Seq>, cx: &mut Context<Self>) {
         self.model.borrow_mut().computers.answering = answering;
-        self.remeasure(seq, cx);
+        self.redraw(seq, cx);
     }
 
     /// The oldest request's reminder, while its card is out of view.
@@ -188,16 +183,15 @@ mod tests {
     use crate::transcript::Model;
 
     /// How each command stands with the person, by its place among `events`, and the rows that changed on the way.
-    fn reviews(events: &[EventBody], before: usize) -> (Vec<Option<Review>>, Vec<u64>) {
+    fn reviews(events: &[EventBody], before: usize) -> (Vec<Option<Review>>, Vec<usize>) {
         let up_to = |count| log((1..).zip(&events[..count]).map(|(seq, body)| event(Seq::new(seq), body.clone())));
         let mut m = Model::default();
         m.computers.read(&up_to(before));
         let log = up_to(events.len());
-        let changed = m.computers.read(&log).unwrap_or_default();
-        let commands = log.items().iter().filter_map(|item| {
+        let mut changed = m.computers.read(&log).unwrap_or_default();
+        let commands = log.loaded_items().iter().filter_map(|item| {
             if let Body::Command(command) = &item.body { Some(m.computers.review(command)) } else { None }
         });
-        let mut changed: Vec<u64> = changed.into_iter().map(Seq::get).collect();
         changed.sort_unstable();
         (commands.collect(), changed)
     }
@@ -210,8 +204,8 @@ mod tests {
         let answered = [&asked[..], &[decided("ask-a", Answer::RunOnce.decision())]].concat();
         let running = [&answered[..], &[first.started()]].concat();
 
-        assert_eq!(reviews(&asked, 0), (vec![Some(Review::Now), Some(Review::Next)], vec![1, 2, 3]));
-        assert_eq!(reviews(&answered, 4), (vec![None, Some(Review::Now)], vec![1, 2, 3, 4]));
+        assert_eq!(reviews(&asked, 0), (vec![Some(Review::Now), Some(Review::Next)], vec![0, 1, 2]));
+        assert_eq!(reviews(&answered, 4), (vec![None, Some(Review::Now)], vec![0, 1, 2, 3]));
         assert_eq!(reviews(&running, 5), (vec![None, Some(Review::Now)], vec![]), "its card stays where it was");
     }
 

@@ -1,4 +1,4 @@
-//! Keep parsed MCP output while the item that draws it is in the window. Its result can be on another page.
+//! Keep parsed MCP output while the event that draws it is loaded. Its result can be on another page.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use ::transcript::calls::Prepared;
-use client_core::session_log::SessionLog;
 use protocol::capability::calls::CallOutput;
 use protocol::client::reader::ItemId;
 use protocol::model::{Seq, Subagent, ToolUseId};
@@ -59,10 +58,9 @@ impl Outputs {
         }
     }
 
-    pub(crate) fn let_go(&mut self, log: &SessionLog) {
+    pub(crate) fn let_go(&mut self, loaded: impl Fn(Seq) -> bool) {
         self.mcp.get_mut().retain(|source, _| match source {
-            Source::Recorded { shown, .. } => log.item(*shown).is_some(),
-            Source::Lately { seq, .. } => log.item_of(*seq).is_some(),
+            Source::Recorded { shown: ItemId { seq, .. }, .. } | Source::Lately { seq, .. } => loaded(*seq),
         });
     }
 }
@@ -73,13 +71,13 @@ mod tests {
 
     use protocol::capability::calls::output::McpContent;
     use protocol::capability::calls::{Call, CallOutput};
-    use protocol::event::{ContentBlock, EventBody};
+    use protocol::event::ContentBlock;
     use protocol::fixtures::{typed_call, typed_result};
     use protocol::model::{Lately, Seq, SubagentStatus};
     use serde_json::json;
 
     use super::{ItemId, Outputs};
-    use crate::fixtures::{event, log, record};
+    use crate::fixtures::record;
 
     fn result(id: &str, stop: u32) -> ContentBlock {
         let content = vec![McpContent::Text { text: format!(r#"{{"stop":{stop}}}"#) }];
@@ -96,7 +94,6 @@ mod tests {
     fn each_result_in_an_event_is_prepared_once_until_the_event_leaves_the_log() {
         let seq = Seq::new(1);
         let (a, b) = (result("a", 1), result("a", 2));
-        let body = EventBody::AgentUser { subagent: None, blocks: vec![a.clone(), b.clone()] };
         let mut outputs = Outputs::default();
         let read = |outputs: &Outputs, member, block| {
             let id = ItemId { seq, member };
@@ -106,11 +103,11 @@ mod tests {
         let second = read(&outputs, 1, &b);
         assert_ne!(first.text(), second.text());
 
-        outputs.let_go(&log([event(seq, body)]));
+        outputs.let_go(|held| held == seq);
         assert!(Rc::ptr_eq(&first, &read(&outputs, 0, &a)));
         assert!(Rc::ptr_eq(&second, &read(&outputs, 1, &b)));
 
-        outputs.let_go(&log([]));
+        outputs.let_go(|_| false);
         assert_eq!(Rc::strong_count(&first), 1);
         assert_eq!(Rc::strong_count(&second), 1);
     }
@@ -124,7 +121,7 @@ mod tests {
         let mut outputs = Outputs::default();
         let first = outputs.of(shown, source, output(&a));
 
-        outputs.let_go(&log([event(shown.seq, crate::fixtures::calls(&["a"]))]));
+        outputs.let_go(|held| held == shown.seq);
         assert!(Rc::ptr_eq(&first, &outputs.of(shown, source, output(&a))));
         assert_ne!(first.text(), outputs.of(shown, other, output(&b)).text());
     }

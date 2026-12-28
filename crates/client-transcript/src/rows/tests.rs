@@ -1,4 +1,4 @@
-use client_core::session_log::{PromptState, SessionLog};
+use client_core::session_log::{Drawn, PromptState, SessionLog};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::Call;
@@ -94,7 +94,7 @@ fn a_window_starting_inside_a_message_uses_original_members_and_only_linked_resu
     assert_eq!(row.blocks[0].background.as_ref().unwrap().outcome, Some(TaskOutcome::Failed));
     assert_eq!(row.images().len(), 1);
     assert!(row.blocks[1].reply.result().is_none());
-    let finds = |needle, row| found_in_row(&log, &model, &Needle::new(needle).unwrap(), row);
+    let finds = |needle, row| found_in_row(log.row(row).unwrap(), &model, &Needle::new(needle).unwrap());
     let found = finds("linked", 7);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].id, (key.clone(), Text::Output));
@@ -109,8 +109,8 @@ fn a_dropped_call_breaks_only_its_group_even_when_the_agent_reuses_ids() {
     let mut calls: Vec<_> = (0..7).map(|i| command(1, i)).collect();
     calls[3].dropped = Some(Seq::new(500));
     let log = window(calls);
-    let groups = CallGroups::of(&log);
-    let group = |index: usize| groups.member(&log.items()[index]).map(|member| member.key());
+    let groups = CallGroups::of(log.groups());
+    let group = |index: usize| groups.member(&log.loaded_items()[index]).map(|member| member.key());
     assert_eq!(group(2), Some(ItemKey::Event(Seq::FIRST, 0)));
     assert_eq!(group(3), None);
     assert_eq!(group(4), Some(ItemKey::Event(Seq::FIRST, 4)));
@@ -129,14 +129,14 @@ fn find_shows_the_requested_excerpt_on_the_call_and_on_an_unpaired_result() {
         let log = window(vec![item]);
         let mut model = Model::default();
         let needle = Needle::new("excerpt").unwrap();
-        assert!(found_in_row(&log, &model, &needle, row).is_empty());
+        assert!(found_in_row(log.row(row).unwrap(), &model, &needle).is_empty());
         let span = protocol::client::reader::Span { start: 60_000, end: 60_015 };
         model.partial_match = Some((part, span, "path:11:excerpt".to_string()));
         let drawing = around(&log, &model, u64::try_from(row).unwrap() + 1);
         let result = &drawing.blocks[0];
         assert!(result.chunked && result.excerpt);
         assert_eq!(result.reply.result().unwrap().shown(), "path:11:excerpt");
-        let found = found_in_row(&log, &model, &needle, row);
+        let found = found_in_row(log.row(row).unwrap(), &model, &needle);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id.1, Text::Output);
     }
@@ -165,20 +165,21 @@ fn an_answer_and_a_waiting_prompt_share_a_place_without_repeating_the_queue() {
     let mut text = assistant(9, 0, ContentBlock::text("Layout"));
     text.order.position = Place::new(8);
     let log = window(vec![response, waiting, settled, text]);
-    let seqs: Vec<_> = super::recorded::Recorded::in_row(&log, 7)
-        .filter(|message| super::rendering::drawn_in_row(message.first))
-        .map(|message| log.drawing_seq(message.first.order.id.seq))
+    let seqs: Vec<_> = super::rendering::events_in(log.row(7).unwrap())
+        .filter(|event| super::rendering::drawn_in_row(event.first()))
+        .map(client_core::session_log::Recorded::drawing_seq)
         .collect();
     assert_eq!(seqs, [Seq::new(8), Seq::new(9)]);
     let mut model = Model::default();
     let mut proposal = proposal("p");
     proposal.current.proposed.title = "Layout".into();
     model.proposals_by_id.insert(proposal.id.clone(), proposal.into());
-    let found = found_in_row(&log, &model, &Needle::new("Layout").unwrap(), 7);
+    let found = found_in_row(log.row(7).unwrap(), &model, &Needle::new("Layout").unwrap());
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].id, (ItemKey::Event(Seq::FIRST, 0), Text::Title));
-    assert!(found_in_row(&log, &model, &Needle::new("hidden").unwrap(), 7).is_empty());
-    assert_eq!(super::tail::waiting(&log, &model).len(), 1);
+    assert!(found_in_row(log.row(7).unwrap(), &model, &Needle::new("hidden").unwrap()).is_empty());
+    let Some(Drawn::End(end)) = log.drawn(log.row_count()) else { panic!("it has an end") };
+    assert_eq!(super::tail::waiting(&end, &model).len(), 1);
     assert_eq!(around(&log, &model, 2).prompt, PromptState::Waiting);
 }
 
@@ -200,7 +201,7 @@ fn a_child_report_is_drawn_from_its_invocation_without_the_childs_log() {
     let drawn = row.blocks[0].subagent.as_ref().unwrap().invocation.unwrap();
     let linked = log.item_of(Seq::FIRST).unwrap().invocations.last().unwrap();
     assert!(std::ptr::eq(drawn, linked));
-    let found = found_in_row(&log, &model, &Needle::new("Passing").unwrap(), 0);
+    let found = found_in_row(log.row(0).unwrap(), &model, &Needle::new("Passing").unwrap());
     assert_eq!(found[0].id.1, Text::Report);
 }
 

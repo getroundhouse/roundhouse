@@ -65,7 +65,7 @@ impl Transcript {
                     t.model.borrow_mut().pictures.insert(id, picture);
                 }
                 if let Some(seq) = seq {
-                    t.remeasure(seq, cx);
+                    t.redraw(seq, cx);
                 } else {
                     // The queue may have sent the prompt while its image was on the way.
                     t.list.all_out_of_date();

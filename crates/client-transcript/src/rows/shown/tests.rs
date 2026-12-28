@@ -15,7 +15,7 @@ use protocol::model::{FollowNews, RunCapabilities, RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
-use super::{count, of_row};
+use super::{Found, of_row};
 use crate::find::Part;
 use crate::fixtures::{advised, event, from_the_agent, log};
 use crate::folds::Fold;
@@ -53,9 +53,16 @@ fn printed(id: &str, text: &str, code: i32) -> EventBody {
     came_back(typed_result(id, command_output(text, Some(code), Ended::Exited), code != 0))
 }
 
+fn found(log: &SessionLog, m: &Model, needle: &str, ix: usize) -> Vec<Found> {
+    log.row(ix).map_or_default(|row| of_row(row, m, &Needle::new(needle).unwrap()))
+}
+
+fn count(log: &SessionLog, needle: &str, ix: usize) -> usize {
+    found(log, &Model::default(), needle, ix).iter().map(|found| found.matches).sum()
+}
+
 fn parts(log: &SessionLog, needle: &str, ix: usize) -> Vec<Part> {
-    let needle = Needle::new(needle).unwrap();
-    of_row(log, &Model::default(), &needle, ix).into_iter().map(|found| found.id.1).collect()
+    found(log, &Model::default(), needle, ix).into_iter().map(|found| found.id.1).collect()
 }
 
 #[test]
@@ -119,10 +126,10 @@ fn a_prompt_is_found_where_its_drawn() {
     let needle = |log: &SessionLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
 
     assert_eq!(needle(&log), [0, 0, 0, 1, 0], "the thought, and not the prompt waiting at the end");
-    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()));
+    assert_eq!(log.row_of(Seq::new(3)), Some(log.row_count()));
     log.apply_event(event(Seq::new(5), EventBody::PromptTaken { prompt: Seq::new(3) }));
     assert_eq!(needle(&log), [0, 0, 0, 1, 1], "under the thought, in the row that took it");
-    assert_eq!(log.row_drawing(Seq::new(3)), Some(4));
+    assert_eq!(log.row_of(Seq::new(3)), Some(4));
 }
 
 #[test]
@@ -136,7 +143,7 @@ fn a_call_s_result_is_found_in_the_call_s_row_which_draws_it() {
     assert_eq!(count(&log, "cargo", 0), 1, "the command");
     assert_eq!(count(&log, "the tests", 0), 1, "what the agent said it's for");
     assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing itself");
-    let paired = log.item_at(1).unwrap().paired.unwrap();
+    let paired = log.row(1).unwrap().first().unwrap().paired.unwrap();
     assert_eq!(log.item_row(paired), Some(0));
 }
 
@@ -168,9 +175,7 @@ fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     ]);
     let unrecording =
         Model { claims: Some(RunCapabilities::new(RunId::new(1), Capabilities::default())), ..Model::default() };
-    let needle = Needle::new("parser").unwrap();
-    let in_its_call =
-        |m: &Model| -> Vec<Part> { of_row(&log, m, &needle, 0).into_iter().map(|found| found.id.1).collect() };
+    let in_its_call = |m: &Model| found(&log, m, "parser", 0).into_iter().map(|found| found.id.1).collect::<Vec<_>>();
 
     assert_eq!(in_its_call(&Model::default()), [Part::Asked, Part::Report]);
     assert_eq!(in_its_call(&unrecording), [Part::Asked, Part::Report], "for an agent that doesn't record them");
@@ -188,7 +193,7 @@ fn a_fetch_opens_to_the_page_s_address_what_was_asked_of_it_and_the_answer_in_th
         event(Seq::new(2), came_back(typed_result("fetch", answer, false))),
     ]);
 
-    let found = of_row(&log, &Model::default(), &Needle::new("aspects").unwrap(), 0);
+    let found = found(&log, &Model::default(), "aspects", 0);
 
     let parts: Vec<Part> = found.iter().map(|found| found.id.1).collect();
     assert_eq!(parts, [Part::Label, Part::Ask, Part::Answer]);
@@ -283,7 +288,7 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
 fn a_match_in_a_command_opens_its_call() {
     let log = log([event(Seq::new(1), call("run", command("cargo build\ncargo fmt --all", None)))]);
 
-    let found = of_row(&log, &Model::default(), &Needle::new("fmt").unwrap(), 0);
+    let found = found(&log, &Model::default(), "fmt", 0);
 
     let [found] = &found[..] else { panic!("{found:?}") };
     assert_eq!(found.id.1, Part::Command);
@@ -370,25 +375,24 @@ fn find_counts_matching_mcp_fields_once_in_the_chosen_format() {
     let result = mcp_result(r#"{"platform":4,"station":"Park"}"#, json!({"station":"Park","platform":4}));
     let log = log([event(Seq::new(1), call), event(Seq::new(2), result)]);
     let mut model = Model::default();
-    let find = |model: &Model, text| of_row(&log, model, &Needle::new(text).unwrap(), 0);
 
     assert_eq!(count(&log, "Park", 0), 1);
-    let hit = find(&model, r#""platform": 4"#).pop().unwrap();
+    let hit = found(&log, &model, r#""platform": 4"#, 0).pop().unwrap();
     assert_eq!(hit.id.1, Part::Structured);
-    assert!(find(&model, r#""platform":4"#).is_empty());
+    assert!(found(&log, &model, r#""platform":4"#, 0).is_empty());
 
     model.folds.choose(hit.id.0, Fold::Structured, false);
-    let hit = find(&model, r#""platform":4"#).pop().unwrap();
+    let hit = found(&log, &model, r#""platform":4"#, 0).pop().unwrap();
     assert_eq!(hit.id.1, Part::Original);
     assert_eq!(hit.opens, [(hit.id.0, Fold::Output)]);
-    assert!(find(&model, r#""platform": 4"#).is_empty());
+    assert!(found(&log, &model, r#""platform": 4"#, 0).is_empty());
 }
 
 #[test]
 fn find_reveals_both_levels_of_an_mcp_result_drawn_on_its_own() {
     let result = mcp_result("Showing two stations.", json!({"stations":["Park", "Siding"]}));
     let log = log([event(Seq::new(1), result)]);
-    let hit = of_row(&log, &Model::default(), &Needle::new("Park").unwrap(), 0).pop().unwrap();
+    let hit = found(&log, &Model::default(), "Park", 0).pop().unwrap();
 
     assert_eq!(hit.id.1, Part::Structured);
     assert_eq!(hit.opens, [(hit.id.0.clone(), Fold::Output), (hit.id.0, Fold::Structured)]);

@@ -65,6 +65,10 @@ impl SessionLog {
         self.find_groups();
     }
 
+    pub fn loaded_items(&self) -> &[Arc<Item>] {
+        self.items()
+    }
+
     /// As a hub that has more of the chat says them.
     #[must_use]
     pub fn with_groups(self, groups: Vec<CallGroup>) -> Self {

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use around::{Around, Closes, asks_questions, denied};
-use client_core::session_log::SessionLog;
+use client_core::session_log::{Drawn, End, Recorded, Row};
 use client_ui::goals;
 use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
@@ -16,11 +16,10 @@ use prompt::{Prompt, prompt_bubble};
 use protocol::attachment::Attachment;
 use protocol::capability::turns::{GoalMet, OwnTurn};
 use protocol::client::reader::{Body, Command, Delivery, Item as Entry};
-use protocol::model::{ClientMessageId, PromptFrom, Seq};
+use protocol::model::{ClientMessageId, PromptFrom, Seq, SpokenThrough};
 use protocol::prompt::Prompt as SentPrompt;
 use tail::{EndOfChat, Waiting, render_tail};
 
-use super::recorded::Recorded;
 use super::{
     InRow, alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, follow_news,
     message, mode, notices, own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
@@ -52,6 +51,8 @@ pub(crate) struct Shared {
     pub(crate) selection: Selection,
     pub(crate) moving: MovingMarks,
     pub(crate) goal: Option<crate::transcript::GoalInChat>,
+    /// How far this device has read a reply out.
+    pub(crate) speaking: Option<SpokenThrough>,
     pub(crate) hub: client_core::Hub,
 }
 
@@ -74,31 +75,35 @@ impl Shared {
     }
 }
 
-/// `log` is the version whose rows the list was last told of, which every row of a frame is drawn from, so a frame
-/// draws each event in one place however much the log takes while it's drawn.
+/// `place` is from the version of the log whose rows the list was last told of, which every row of a frame is drawn
+/// from, so a frame draws each event in one place however much the log takes while it's drawn.
 pub(crate) fn render_row(
     model: &Rc<RefCell<Model>>,
-    log: &SessionLog,
+    place: &Drawn,
     shared: &Shared,
     item: Item,
     window: &Window,
     cx: &mut App,
-) -> Option<AnyElement> {
+) -> AnyElement {
     let Item { ix, tail } = item;
-    let drawn = render_row_inner(model, log, shared, item, window, cx)?;
+    let find = model.borrow().find.clone();
+    let drawn = match place {
+        Drawn::Row(row) => render_events(model, *row, shared, &find, window, cx),
+        Drawn::End(end) => render_end(model, end, shared, &find, window, cx),
+    };
     let m = model.borrow();
-    let drawn = crate::diagnostics::under_row(&m, log.items_at(ix), drawn, &shared.this, window, cx);
+    let drawn = crate::diagnostics::under_row(&m, place, drawn, &shared.this, window, cx);
     if m.alone.is_none() {
         if let Some(card) = shared.goal.as_ref().and_then(|goal| goal.in_row(ix, window, cx)) {
-            return Some(column(v_flex().w_full().child(card).child(drawn)).into_any_element());
+            return column(v_flex().w_full().child(card).child(drawn)).into_any_element();
         }
-        return Some(column(drawn).into_any_element());
+        return column(drawn).into_any_element();
     }
     // The subagent tab starts with what it was asked and ends with its report.
     let here = |of| list_row_of(of, tail) == Some(ix);
     let head = here(Of::Head).then(|| shared.texts.drawing(Of::Head, || alone::head(&m, shared, window, cx))).flatten();
     let foot = here(Of::Foot).then(|| shared.texts.drawing(Of::Foot, || alone::foot(&m, shared, window, cx))).flatten();
-    Some(column(v_flex().w_full().children(head).child(drawn).children(foot)).into_any_element())
+    column(v_flex().w_full().children(head).child(drawn).children(foot)).into_any_element()
 }
 
 /// The list row that draws `of`, but for an event's, which is where the log has it. In the subagent tab, its first row
@@ -111,53 +116,62 @@ pub(crate) fn list_row_of(of: Of, tail: usize) -> Option<usize> {
     }
 }
 
-fn render_row_inner(
+fn render_end(
     model: &Rc<RefCell<Model>>,
-    log: &SessionLog,
+    end: &End,
     shared: &Shared,
-    item: Item,
+    find: &FindLook,
     window: &Window,
     cx: &mut App,
-) -> Option<AnyElement> {
-    let Item { ix, tail } = item;
-    let find = model.borrow().find.clone();
-    if ix >= tail {
-        let waiting = tail::waiting(log, &model.borrow());
-        for prompt in &waiting {
-            if let Waiting::Recorded(event, around) = prompt {
-                attachments::fetch_missing(model, &shared.this, Some(event.order.id.seq), around.images(), cx);
-            }
+) -> AnyElement {
+    let waiting = tail::waiting(end, &model.borrow());
+    for prompt in &waiting {
+        if let Waiting::Recorded(event, around) = prompt {
+            attachments::fetch_missing(model, &shared.this, Some(event.first().order.id.seq), around.images(), cx);
         }
-        let m = model.borrow();
-        let end = EndOfChat {
-            tail: log.tail(),
-            waiting: &waiting,
-            at_work: &m.at_work,
-            folds: &m.folds,
-            heard: &m.heard,
-            tool_servers: &m.tool_servers,
-        };
-        return Some(shared.texts.drawing(Of::Tail, || render_tail(&end, shared, &find, window, cx)));
     }
+    let m = model.borrow();
+    let end = EndOfChat {
+        tail: end.tail,
+        waiting: &waiting,
+        at_work: &m.at_work,
+        folds: &m.folds,
+        heard: &m.heard,
+        tool_servers: &m.tool_servers,
+    };
+    shared.texts.drawing(Of::Tail, || render_tail(&end, shared, find, window, cx))
+}
 
-    let mut messages = Recorded::in_row(log, ix).peekable();
-    let Some(first) = messages.next() else { return log.covers(ix).then(empty) };
-    let mut render = |message: Recorded| {
-        let item = message.first;
-        let seq = log.drawing_seq(item.order.id.seq);
+fn render_events(
+    model: &Rc<RefCell<Model>>,
+    row: Row,
+    shared: &Shared,
+    find: &FindLook,
+    window: &Window,
+    cx: &mut App,
+) -> AnyElement {
+    let mut events = events_in(row).peekable();
+    let Some(first) = events.next() else { return empty() };
+    let mut render = |event: Recorded| {
+        let (item, seq) = (event.first(), event.drawing_seq());
         if !drawn_in_row(item) || alone::said_in_report(&model.borrow()).contains(&item.order.id.seq) {
             return shared.texts.drawing(Of::Event(seq), empty);
         }
-        let around = Around::read(log, &model.borrow(), message);
+        let around = Around::read(shared.speaking.as_ref(), &model.borrow(), event);
         attachments::fetch_missing(model, &shared.this, Some(item.order.id.seq), around.images(), cx);
         let at = TextAt::only(seq, 0);
-        shared.texts.drawing(Of::Event(seq), || render_item(message, &around, at, shared, &find, window, cx))
+        shared.texts.drawing(Of::Event(seq), || render_item(event, &around, at, shared, find, window, cx))
     };
     let first = render(first);
-    if messages.peek().is_none() {
-        return Some(first);
+    if events.peek().is_none() {
+        return first;
     }
-    Some(v_flex().w_full().child(first).children(messages.map(render)).into_any_element())
+    v_flex().w_full().child(first).children(events.map(render)).into_any_element()
+}
+
+/// A prompt that was settled here already has the settlement's place among the texts.
+pub(super) fn events_in(row: Row<'_>) -> impl Iterator<Item = Recorded<'_>> {
+    row.events().filter(|event| !matches!(event.first().body, Body::PromptTaken { .. } | Body::PromptDropped { .. }))
 }
 
 pub(super) fn drawn_in_row(item: &Entry) -> bool {
@@ -217,7 +231,7 @@ pub(super) fn render_item(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let item = message.first;
+    let item = message.first();
     let (seq, body) = (item.order.id.seq, &item.body);
     match body {
         ::transcript::no_line!() => empty(),

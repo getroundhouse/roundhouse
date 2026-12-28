@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use client_core::session_log::Drawn;
 use gpui_kit::{AppContext as _, Modifiers, MouseMoveEvent, TestAppContext, point, px};
 use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
 use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
@@ -73,7 +74,8 @@ fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once
     ui.wait("the end of the turn in the log", |ui| ended(ui).is_some());
     let transcript = ui.transcript().unwrap();
     ui.cx.read_entity(&transcript, |t, _| {
-        assert!(t.log().pending().is_empty() && t.log().waiting_prompts().is_empty());
+        let Some(Drawn::End(end)) = t.log().drawn(t.row_count()) else { panic!("the chat's end is always there") };
+        assert!(end.sending.is_empty() && end.waiting.is_empty());
     });
     assert_eq!(ui.shown("bubble/").len(), 1, "the recorded prompt is drawn once, with no pending copy");
     let prompts = ui.events().iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count();

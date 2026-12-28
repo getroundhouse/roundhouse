@@ -47,23 +47,16 @@ fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Directed
 impl Transcript {
     pub(super) fn set_starts(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let now = starts(records, &self.session_id);
-        let changed: Vec<_> = {
+        let changed = {
             let mut model = self.model.borrow_mut();
             if model.starts == now {
                 return;
             }
             let before = std::mem::replace(&mut model.starts, now);
             let changed = |block: &ContentBlock| matches!(block, ContentBlock::Call { id, .. } if before.get(id) != model.starts.get(id));
-            self.log
-                .items()
-                .iter()
-                .filter(|item| item.block().is_some_and(changed))
-                .map(|item| item.order.id.seq)
-                .collect()
+            self.log.rows_with(|item| item.block().is_some_and(changed))
         };
-        for seq in changed {
-            self.remeasure(seq, cx);
-        }
+        self.redraw_rows(changed, cx);
     }
 }
 

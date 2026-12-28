@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::{Row, SessionLog};
 use gpui_kit::{AppContext as _, Context, Task};
 use protocol::client::reader::{Field, Item, ItemId, Part, PartRead, Span};
 use protocol::event::ContentBlock;
@@ -104,12 +104,8 @@ impl Transcript {
     pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
         let log = self.log.clone();
         let finding = self.find_bar_open();
-        for item in log.items() {
-            if item.partials.is_empty()
-                || item.paired.is_some()
-                || item.said_in.is_some()
-                || !Position::of_place(item.order.position).row().is_some_and(|row| self.list.shows(row))
-            {
+        for item in self.list.shown().filter_map(|ix| log.row(ix)).flat_map(Row::items) {
+            if item.partials.is_empty() || item.paired.is_some() || item.said_in.is_some() {
                 continue;
             }
             for partial in &item.partials {
@@ -174,10 +170,8 @@ impl Transcript {
         self.passages.finding = None;
         self.passages.selecting = None;
         let previous = self.model.borrow_mut().partial_match.take();
-        if let Some((part, _, _)) = previous
-            && let Some(row) = self.log.item_row(part.item)
-        {
-            self.remeasure_row(row, cx);
+        if let Some((part, _, _)) = previous {
+            self.redraw(part.item.seq, cx);
         }
     }
 
@@ -197,7 +191,9 @@ impl Transcript {
             let result = reading.recv().await;
             let _ = this.update(cx, |t, cx| {
                 t.passages.finding = None;
-                let Some(row) = t.log.item_row(part.item) else { return };
+                if t.log.item(part.item).is_none() {
+                    return;
+                }
                 match result {
                     Ok(PartRead::Slice { part: got, start, text, total_bytes })
                         if got == part
@@ -205,8 +201,9 @@ impl Transcript {
                             && start == range.start
                             && start.checked_add(text.len() as u64) == Some(range.end) =>
                     {
+                        let seq = part.item.seq;
                         t.model.borrow_mut().partial_match = Some((part, range, text));
-                        t.remeasure_row(row, cx);
+                        t.redraw(seq, cx);
                         t.go_on(cx);
                     }
                     Ok(PartRead::Changed | PartRead::Missing) => t.find_read_failed(cx),
@@ -230,11 +227,9 @@ impl Transcript {
             self.find_read_failed(cx);
             return;
         };
-        let row = self.log.item_row(part.item);
+        let seq = part.item.seq;
         self.model.borrow_mut().partial_match = Some((part, range, text.to_owned()));
-        if let Some(row) = row {
-            self.remeasure_row(row, cx);
-        }
+        self.redraw(seq, cx);
         let this = cx.weak_entity();
         cx.defer(move |cx| {
             let _ = this.update(cx, Self::go_on);
@@ -286,13 +281,13 @@ mod tests {
         }
         let log = SessionLog::from_items(&doc, items);
         let mut model = Model::default();
-        let second = &log.items()[1];
+        let second = &log.loaded_items()[1];
         let mut passages = Passages::default();
         let key = key_of(second);
         assert!(!passages.needs_full_text(&model, second, Field::Output, false));
         model.folds.choose(key.clone(), Fold::Output, true);
         assert!(passages.needs_full_text(&model, second, Field::Output, false));
-        assert!(!passages.needs_full_text(&model, &log.items()[0], Field::Output, false));
+        assert!(!passages.needs_full_text(&model, &log.loaded_items()[0], Field::Output, false));
         assert!(!passages.needs_full_text(&model, second, Field::Output, true), "Find opens the card");
         passages.opened.insert(key.clone());
         assert!(passages.needs_full_text(&model, second, Field::Output, true), "a click opens the output");
@@ -302,7 +297,7 @@ mod tests {
         assert_eq!(bytes(&log, &part), Some(500_000));
         model.partial_match = Some((part.clone(), Span { start: 42, end: 49 }, "excerpt".to_owned()));
         assert_eq!(model.matched_output(second), Some("excerpt"));
-        assert_eq!(model.matched_output(&log.items()[0]), None);
+        assert_eq!(model.matched_output(&log.loaded_items()[0]), None);
         part.version = Seq::new(8);
         assert_eq!(bytes(&log, &part), None);
         model.partial_match = Some((part, Span { start: 0, end: 8 }, "obsolete".to_owned()));

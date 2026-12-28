@@ -76,7 +76,7 @@ fn check_window(open: &OpenSession, events: &[SessionEvent]) {
                 assert_eq!(item.block(), blocks.first());
             }
         }
-        assert!(log.items().iter().all(|item| events.iter().any(|e| e.seq == item.order.id.seq)));
+        assert!(log.loaded_items().iter().all(|item| events.iter().any(|e| e.seq == item.order.id.seq)));
     });
 }
 
@@ -112,17 +112,14 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
         own.read(|log| {
             log.complete()
                 && log.window() == Some(Window::LATEST)
-                && log.items().iter().flat_map(|item| &item.invocations).any(|invocation| {
+                && log.loaded_items().iter().flat_map(|item| &item.invocations).any(|invocation| {
                     invocation.child == id && invocation.report.as_deref() == Some("There's a README here.")
                 })
         })
     });
-    assert!(
-        !own.read(|log| log
-            .items()
-            .iter()
-            .any(|i| matches!(i.body, protocol::client::reader::Body::Diagnostic { .. })))
-    );
+    assert!(!own.read(|log| {
+        log.loaded_items().iter().any(|i| matches!(i.body, protocol::client::reader::Body::Diagnostic { .. }))
+    }));
     check_window(&own, &agent);
     check_window(&work, &child);
     assert_eq!(crate::support::assistant_text(&child), "There's a README here.");
@@ -142,5 +139,5 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
     );
     let by_call = hub.hub().open_transcript(&session, View::Subagent(SubagentId::of_call(&call)));
     check_window(&by_call, &child);
-    assert_eq!(by_call.version().items(), work.version().items());
+    assert_eq!(by_call.version().loaded_items(), work.version().loaded_items());
 }

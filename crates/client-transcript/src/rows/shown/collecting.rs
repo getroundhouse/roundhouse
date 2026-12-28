@@ -1,5 +1,5 @@
 #[cfg(any(test, feature = "testing"))]
-use client_core::session_log::SessionLog;
+use client_core::session_log::Row;
 #[cfg(any(test, feature = "testing"))]
 use protocol::client::reader::Delivery;
 use protocol::client::reader::{Body, Item};
@@ -56,16 +56,10 @@ pub(crate) fn in_message(item: &Item, m: &Model, needle: &dyn find::Pattern) -> 
 }
 
 #[cfg(any(test, feature = "testing"))]
-pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) -> Vec<Found> {
-    log.items_at(ix)
+pub(crate) fn of_row(row: Row, m: &Model, needle: &Needle) -> Vec<Found> {
+    row.items()
         .iter()
         .filter(|item| item.delivery != Delivery::Waiting)
         .flat_map(|item| in_message(item, m, needle))
         .collect()
-}
-
-#[cfg(test)]
-pub(super) fn count(log: &SessionLog, needle: &str, ix: usize) -> usize {
-    let needle = Needle::new(needle).unwrap();
-    of_row(log, &Model::default(), &needle, ix).iter().map(|found| found.matches).sum()
 }

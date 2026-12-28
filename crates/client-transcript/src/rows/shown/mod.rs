@@ -4,8 +4,6 @@ mod collecting;
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-use collecting::count;
 #[cfg(any(test, feature = "testing"))]
 pub(crate) use collecting::of_row;
 pub(crate) use collecting::{Found, in_message};
