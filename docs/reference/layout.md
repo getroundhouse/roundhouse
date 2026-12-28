@@ -95,7 +95,7 @@ crates/
   connection-rpc/  Calls and subscription feeds on separate streams of an established iroh connection
   hub-endpoint/    The endpoints a hub listens on, its key and address files, and the list of clients it admits
   worker-endpoint/ How a worker connects to the hub named in its ticket and presents the ticket's secret
-  public-address/  What the gateway and a hub agree on about the hub's public address: its name, its DNS record and the ALPN
+  public-address/  What a hub, the gateway and the certificate function agree on about the hub's public address: its name, its DNS record, the ALPN and the request that turns it on
   client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it
   process/         Starting, signalling and recording processes
   private-files/   Files and directories only their user can open
@@ -134,6 +134,7 @@ apps/
   worker/          `roundhouse-worker`, one workspace and its helpers
   cli/             `roundhouse`, the command that installs, updates and stops the hub and pairs devices
   gateway/         `roundhouse-gateway`, the server Roundhouse runs to carry HTTPS to hubs at their public addresses
+  certificate-function/  The AWS Lambda that sets the DNS records and gets the certificate for a hub's public address
   desktop/         `roundhouse-desktop`, the desktop app
   mobile-ios/      `roundhouse-ios`, the iPhone app
   microsandbox-provider/  `roundhouse-microsandbox`, the provider that runs each workspace in a microVM

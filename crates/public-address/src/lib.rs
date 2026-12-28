@@ -1,12 +1,20 @@
-//! What the gateway and a hub agree on about the hub's public address, `<service>.<hub>.<domain>`. It does no I/O.
+//! What a hub, the gateway and the certificate function agree on about the hub's public address,
+//! `<service>.<hub>.<domain>`. It does no I/O.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod answer;
+mod base64_text;
 mod hub_name;
+mod name_key;
 mod record;
+mod request;
 
+pub use answer::{Answer, Refusal};
 pub use hub_name::{HubName, NotAHubName};
-pub use record::{iroh_key, record_name};
+pub use name_key::{NameKey, NameKeyFailed, PublicNameKey};
+pub use record::{iroh_key, record_name, record_text};
+pub use request::{Address, AddressRequest, CLOCKS_APART_MS, CertificateRequest, SignedRequest, SigningFailed};
 
 /// The gateway dials a hub with this and opens one stream, which carries one client's bytes as they came. The client's
 /// TLS handshake is first, and TLS ends at the hub. The gateway closes the connection, since a hub that did could cut

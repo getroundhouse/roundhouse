@@ -94,6 +94,17 @@ resource "aws_route53_zone" "public" {
   }
 }
 
+# A resolver remembers that a name isn't there for as long as this record's TTL, which Route 53 makes 15 minutes. So an
+# address someone tried before it was turned on would seem broken for that long after.
+resource "aws_route53_record" "public_soa" {
+  zone_id         = aws_route53_zone.public.zone_id
+  name            = local.public_domain
+  type            = "SOA"
+  ttl             = 60
+  records         = ["${aws_route53_zone.public.primary_name_server}. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 60"]
+  allow_overwrite = true
+}
+
 # Hubs' names point at this one rather than at the machine's addresses, so replacing the machine changes only these.
 resource "aws_route53_record" "gateway_a" {
   zone_id = aws_route53_zone.public.zone_id

@@ -1,6 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use aws_lc_rs::digest::{SHA256, digest};
 use data_encoding::Encoding;
 use data_encoding_macro::new_encoding;
 
@@ -19,6 +20,12 @@ pub struct HubName([u8; 32]);
 pub struct NotAHubName;
 
 impl HubName {
+    pub(crate) fn hash_of(key: &[u8]) -> Self {
+        let mut hash = [0; 32];
+        hash.copy_from_slice(digest(&SHA256, key).as_ref());
+        Self(hash)
+    }
+
     /// The hub in `<service>.<hub>.<domain>`, all in lowercase. Which services there are is up to the hub.
     pub fn in_hostname(hostname: &str, domain: &str) -> Option<Self> {
         let (service, hub) = hostname.strip_suffix(domain)?.strip_suffix('.')?.split_once('.')?;
@@ -54,10 +61,7 @@ mod tests {
 
     #[test]
     fn a_name_is_52_characters_of_z_base_32() {
-        let hub = HubName([
-            0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14, 0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24, 0x27, 0xae,
-            0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c, 0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55,
-        ]);
+        let hub = HubName::hash_of(b"");
 
         assert_eq!(hub.to_string(), NAME);
         assert_eq!(NAME.parse(), Ok(hub));
