@@ -73,6 +73,7 @@ impl Item {
                 only_compacted,
                 request_failed,
                 result,
+                reply,
             } => EventBody::TurnEnded {
                 outcome,
                 errors,
@@ -86,9 +87,10 @@ impl Item {
                 only_compacted,
                 request_failed,
                 result,
+                reply,
             },
-            Body::RequestFailed { failure, again } => {
-                EventBody::RequestFailed { failure, again, subagent: document.child.clone() }
+            Body::RequestFailed { failure, again, tries } => {
+                EventBody::RequestFailed { failure, again, tries, subagent: document.child.clone() }
             }
             Body::Command(command) => {
                 EventBody::CommandAsked { id: command.id, on: command.on, command: command.command }
@@ -103,7 +105,7 @@ impl Item {
                 EventBody::AgentExited { reason, code, signal, stderr_tail }
             }
             Body::Notice { level, message } => EventBody::Notice { level, message, subagent: document.child.clone() },
-            Body::AgentMode { mode } => EventBody::AgentMode { mode },
+            Body::AgentMode { mode, from } => EventBody::AgentMode { mode, from },
             Body::AgentCompacting { written_chars } => EventBody::AgentCompacting { written_chars },
             Body::CompactionAsked { client_msg_id, keeping } => EventBody::CompactionAsked { client_msg_id, keeping },
             Body::AgentCompacted { asked, keeping, outcome } => EventBody::AgentCompacted { asked, keeping, outcome },

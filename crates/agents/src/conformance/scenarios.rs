@@ -211,7 +211,7 @@ pub static PLAN_APPROVED: Scenario = Scenario {
             check: |trial| {
                 let modes: Vec<_> = trial
                     .events()
-                    .filter_map(|event| if let EventBody::AgentMode { mode } = event { Some(*mode) } else { None })
+                    .filter_map(|event| if let EventBody::AgentMode { mode, .. } = event { Some(*mode) } else { None })
                     .collect();
                 holds(modes.last().is_some_and(|mode| !mode.plan), || format!("its modes were {modes:?}"))
             },

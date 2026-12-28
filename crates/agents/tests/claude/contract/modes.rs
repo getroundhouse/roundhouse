@@ -9,7 +9,7 @@ fn every_mode_change_is_reported() {
     let modes: Vec<ApprovalMode> = events()
         .into_iter()
         .filter_map(|e| match e {
-            EventBody::AgentMode { mode } => Some(mode),
+            EventBody::AgentMode { mode, .. } => Some(mode),
             _ => None,
         })
         .collect();
@@ -22,7 +22,7 @@ fn every_mode_change_is_reported() {
 fn a_turn_after_a_switch_into_plan_mode_starts_in_it() {
     let after_the_switch = events()
         .into_iter()
-        .skip_while(|e| !matches!(e, EventBody::AgentMode { mode } if mode.plan))
+        .skip_while(|e| !matches!(e, EventBody::AgentMode { mode, .. } if mode.plan))
         .find_map(|e| match e {
             EventBody::AgentInit { mode, .. } => Some(mode),
             _ => None,

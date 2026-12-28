@@ -261,7 +261,7 @@ async fn switch_plan_mode(shared: &Arc<Shared>, mode: ApprovalMode, prompt_text:
         changed
     };
     if changed {
-        shared.run.event(EventBody::AgentMode { mode }, None).await;
+        shared.run.event(EventBody::AgentMode { mode, from: None }, None).await;
     }
     control::send_prompt_rpc(shared, None, vec![json!({ "type": "text", "text": prompt_text })]).await
 }

@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::Position;
 use client_ui::CardLocation;
 use client_ui::goals::{Action, Bar, Blocked, above_composer};
 use gpui_kit::component::v_flex;
@@ -11,9 +11,7 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EntityId, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
 use look::Space;
-use protocol::client::reader::Body;
-use protocol::event::ContentBlock;
-use protocol::model::MessageId;
+use protocol::model::Place;
 
 use super::Transcript;
 
@@ -21,11 +19,11 @@ type Press = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub(crate) struct GoalInChat {
-    reply: MessageId,
+    at: Place,
     card: Blocked,
     press: Press,
     composer: EntityId,
-    row: Option<usize>,
+    row: usize,
     visibility: Rc<Visibility>,
 }
 
@@ -82,7 +80,7 @@ impl Transcript {
         let model = this.read(cx).model.clone();
         let composer = cx.entity_id();
         let reminder = model.borrow().questions.reminder(composer);
-        let goal = this.read(cx).goal.as_ref().filter(|g| g.row.is_some());
+        let goal = this.read(cx).goal.as_ref();
         let blocked = goal.and_then(|placed| {
             let review = placed.card.away(placed.visibility.away.get()?, press.clone(), window, cx);
             let weak = this.downgrade();
@@ -147,9 +145,8 @@ impl Transcript {
         cx: &mut Context<T>,
     ) {
         let current = this.read(cx).goal.as_ref();
-        let placed = current.filter(|g| g.row.is_some()).map(|g| &g.reply);
-        let next = if connected { bar.blocked_card(placed) } else { None };
-        if current.map(|g| (&g.reply, &g.card)) != next.as_ref().map(|(reply, card)| (*reply, card)) {
+        let next = if connected { bar.blocked_card(current.map(|g| g.at)) } else { None };
+        if current.map(|g| (g.at, &g.card)) != next.as_ref().map(|(at, card)| (*at, card)) {
             let composer = cx.entity_id();
             this.update(cx, |chat, cx| chat.set_goal_card(next, Rc::new(press.clone()), composer, cx));
         }
@@ -157,44 +154,31 @@ impl Transcript {
 
     fn set_goal_card(
         &mut self,
-        next: Option<(&MessageId, Blocked)>,
+        next: Option<(Place, Blocked)>,
         press: Press,
         composer: EntityId,
         cx: &mut Context<Self>,
     ) {
         let old = self.goal.take();
-        if let Some(row) = old.as_ref().and_then(|g| g.row) {
-            self.list.out_of_date(row..row + 1);
+        if let Some(old) = &old {
+            self.list.out_of_date(old.row..old.row + 1);
         }
-        self.goal = next.map(|(reply, card)| {
-            // A usage or button update keeps the card in place, even if the reply has since left the loaded pages.
-            if let Some(previous) = old.filter(|g| &g.reply == reply) {
-                return GoalInChat { card, press, composer, ..previous };
+        self.goal = next.and_then(|(at, card)| {
+            // A usage or button update keeps the card in place.
+            if let Some(previous) = old.filter(|g| g.at == at) {
+                return Some(GoalInChat { card, press, composer, ..previous });
             }
-            let row = after_reply(&self.log, reply);
-            if let Some(row) = row {
-                self.list.out_of_date(row..row + 1);
-            }
-            GoalInChat { reply: reply.clone(), card, press, composer, row, visibility: Rc::default() }
+            let row = Position::of_place(at).row()?;
+            self.list.out_of_date(row..row + 1);
+            Some(GoalInChat { at, card, press, composer, row, visibility: Rc::default() })
         });
         // The parent is drawing. Invalidate the cached transcript once this frame has finished.
         let transcript = cx.entity_id();
         cx.defer(move |cx| cx.notify(transcript));
     }
 
-    pub(super) fn locate_goal(&mut self, cx: &mut Context<Self>) {
-        let Some(goal) = &mut self.goal else { return };
-        if goal.row.is_some() {
-            return;
-        }
-        let Some(row) = after_reply(&self.log, &goal.reply) else { return };
-        goal.row = Some(row);
-        App::notify(cx, goal.composer);
-        self.remeasure_row(row, cx);
-    }
-
     pub fn review_goal(&mut self, cx: &mut Context<Self>) {
-        if let Some(row) = self.goal.as_ref().and_then(|g| g.row) {
+        if let Some(row) = self.goal.as_ref().map(|g| g.row) {
             // At the last turn, keep following the work when the person resumes the goal.
             if row + 1 >= self.log.row_count() {
                 self.list.go_to_latest();
@@ -208,11 +192,10 @@ impl Transcript {
 
 impl GoalInChat {
     pub(super) fn after_draw(&self, list: &crate::list::TranscriptList, cx: &mut App) {
-        let Some(row) = self.row else { return };
         let away = match self.visibility.drawn.take() {
             Some(Placement::Here) => None,
             Some(Placement::Away(side)) => Some(side),
-            None if list.below_view(row) => Some(CardLocation::Below),
+            None if list.below_view(self.row) => Some(CardLocation::Below),
             None => Some(CardLocation::Above),
         };
         if self.visibility.away.replace(away) != away {
@@ -222,7 +205,7 @@ impl GoalInChat {
     }
 
     pub(crate) fn in_row(&self, row: usize, window: &Window, cx: &App) -> Option<Div> {
-        if self.row != Some(row) {
+        if self.row != row {
             return None;
         }
         let press = self.press.clone();
@@ -235,13 +218,4 @@ impl GoalInChat {
         );
         Some(div().w_full().pb(Space::Large).child(card))
     }
-}
-
-// Start the row after the reply with the card. Review can then show the card even for a reply taller than the window.
-fn after_reply(log: &SessionLog, reply: &MessageId) -> Option<usize> {
-    let item = log.items().iter().find(|item| {
-        matches!(&item.body, Body::Assistant { message_id: Some(id), block: Some(ContentBlock::Text { text, .. }), .. }
-            if id == reply && !text.trim().is_empty())
-    })?;
-    Position::of_place(item.order.position).next().row()
 }

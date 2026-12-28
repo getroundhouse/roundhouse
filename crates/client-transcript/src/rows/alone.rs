@@ -1,14 +1,11 @@
-//! The subagent tab. Its last words, which its report says again, aren't drawn twice.
+//! The subagent tab, which starts with what it was asked and ends with its report.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use ::transcript::calls::count;
-use client_core::session_log::{Position, SessionLog};
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Window};
-use protocol::client::reader::{Body, Item};
-use protocol::event::ContentBlock;
-use protocol::model::{Subagent, SubagentStatus};
+use protocol::model::{Seq, Subagent, SubagentStatus};
 
 use super::tools::agent;
 use super::{Shared, from_blocks, row, turn_times};
@@ -75,59 +72,17 @@ fn report(m: &Model) -> Option<&str> {
     shown(m).filter(|subagent| subagent.status != SubagentStatus::Working)?.report.as_deref()
 }
 
-/// A report replaces whole rows of text. A row with a thought or call still draws all its blocks.
-pub(crate) fn rows_repeating_report(log: &SessionLog, m: &Model) -> Vec<usize> {
-    let Some(report) = report(m) else { return Vec::new() };
-    let message = last_message(log);
-    let words = message.iter().filter_map(|item| {
-        let ContentBlock::Text { text, .. } = item.block()? else { return None };
-        Some(text.split_whitespace())
-    });
-    if !words.flatten().eq(report.split_whitespace()) {
-        return Vec::new();
-    }
-    message
-        .chunk_by(|a, b| a.order.position == b.order.position)
-        .filter(|items| items.iter().all(|i| matches!(i.block(), Some(ContentBlock::Text { .. }))))
-        .filter_map(|items| Position::of_place(items.first()?.order.position).row())
-        .collect()
-}
-
-pub(super) fn repeats_report(log: &SessionLog, m: &Model, row: usize) -> bool {
-    report(m).is_some() && rows_repeating_report(log, m).contains(&row)
-}
-
-/// A message can span several rows. Without a message ID only members of the same event belong together.
-fn last_message(log: &SessionLog) -> &[Arc<Item>] {
-    if log.later() || !log.complete() && log.window().is_some() {
-        return &[];
-    }
-    let items = log.items();
-    let Some(last) = items.iter().rposition(|i| matches!(i.body, Body::Assistant { .. })) else { return &[] };
-    let item = &items[last];
-    let Body::Assistant { message_id, .. } = &item.body else { return &[] };
-    let same = |previous: &&Arc<Item>| {
-        previous.order.id.seq == item.order.id.seq
-            || matches!(&previous.body, Body::Assistant { message_id: Some(id), .. } if Some(id) == message_id.as_ref())
-    };
-    let first = last - items[..last].iter().rev().take_while(same).count();
-    let Some(row) = Position::of_place(items[first].order.position).row() else { return &[] };
-    if items[first].order.id.member != 0 || !log.holds(row..log.row_count()) {
-        return &[];
-    }
-    &items[first..=last]
+/// The events whose words the tab's report says again.
+pub(crate) fn said_in_report(m: &Model) -> &[Seq] {
+    shown(m).map_or(&[], |subagent| &subagent.report_repeats)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use protocol::model::{ModelName, Subagent, SubagentStatus};
 
-    use protocol::event::{ContentBlock, EventBody, SessionEvent};
-    use protocol::model::{ModelName, Seq, Subagent, SubagentStatus};
-
-    use super::{rows_repeating_report, subagent_standing};
-    use crate::fixtures::{calls, event, log, record, within};
-    use crate::transcript::Model;
+    use super::subagent_standing;
+    use crate::fixtures::record;
 
     fn subagent(status: SubagentStatus, report: Option<&str>) -> Subagent {
         Subagent {
@@ -140,61 +95,6 @@ mod tests {
             report: report.map(str::to_string),
             ..record("agent", status)
         }
-    }
-
-    fn tab(subagent: Subagent) -> Model {
-        let mut m = Model { alone: Some(subagent.id.clone()), ..Model::default() };
-        m.subagents.insert(Arc::new(subagent));
-        m
-    }
-
-    fn assistant(message_id: Option<&str>, blocks: Vec<ContentBlock>) -> EventBody {
-        let message_id = message_id.map(Into::into);
-        within("agent", EventBody::Assistant { message_id, subagent: None, model: None, blocks, first_index: None })
-    }
-
-    fn text(text: &str) -> ContentBlock {
-        ContentBlock::text(text)
-    }
-
-    fn said(seq: Seq, texts: &[&str]) -> SessionEvent {
-        event(seq, assistant(None, texts.iter().map(|t| text(t)).collect()))
-    }
-
-    /// A message's events, as the CLI sends one: an event a block.
-    fn message(first: Seq, id: &str, blocks: Vec<ContentBlock>) -> Vec<SessionEvent> {
-        (first.get()..)
-            .map(Seq::new)
-            .zip(blocks)
-            .map(|(seq, block)| event(seq, assistant(Some(id), vec![block])))
-            .collect()
-    }
-
-    #[test]
-    fn the_tab_leaves_out_last_words_only_when_its_report_says_all_of_them() {
-        let m = tab(subagent(SubagentStatus::Finished, Some("Two places.\n\nBoth compare directly.")));
-        let repeated = |events: Vec<SessionEvent>| rows_repeating_report(&log(events), &m);
-        let thinking = ContentBlock::Thinking { text: "Where?".into() };
-        let mut sent = vec![event(Seq::new(1), within("agent", calls(&["a"])))];
-        sent.extend(message(Seq::new(2), "m", vec![thinking, text("Two places."), text("Both compare directly.")]));
-
-        assert_eq!(repeated(sent), [2, 3], "as the CLI sends them, its words but not its thinking");
-        assert_eq!(repeated(vec![said(Seq::new(1), &["Two places.\n\nBoth compare directly."])]), [0]);
-        assert_eq!(
-            repeated(vec![said(Seq::new(1), &["Two places.", "Both compare directly."])]),
-            [0],
-            "two blocks in one event"
-        );
-        assert!(repeated(message(Seq::new(1), "m", vec![text("Two places.")])).is_empty(), "only part of it");
-        let mut earlier = message(Seq::new(1), "m", vec![text("Two places."), text("Both compare directly.")]);
-        earlier.extend(message(Seq::new(3), "n", vec![text("Done.")]));
-        assert!(repeated(earlier).is_empty(), "words before its last message");
-        assert!(repeated(vec![event(Seq::new(1), within("agent", calls(&["a"])))]).is_empty(), "a call");
-        let working = tab(subagent(SubagentStatus::Working, None));
-        assert!(
-            rows_repeating_report(&log(vec![said(Seq::new(1), &["Two places."])]), &working).is_empty(),
-            "no report yet"
-        );
     }
 
     #[test]

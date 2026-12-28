@@ -44,9 +44,9 @@ pub struct Item {
     pub timing: Option<crate::event::EventTiming>,
     #[n(17)]
     pub interaction: crate::model::InteractionMode,
-    /// The next failed request that includes this one in its card, even outside the window.
+    /// The failed request whose card says this, so it isn't drawn itself, even outside the window.
     #[n(18)]
-    pub repeated_by: Option<Seq>,
+    pub said_in: Option<Seq>,
 }
 
 impl Item {
@@ -69,7 +69,7 @@ impl Item {
             request: None,
             timing: None,
             interaction: crate::model::InteractionMode::Typing,
-            repeated_by: None,
+            said_in: None,
         }
     }
 }

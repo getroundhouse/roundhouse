@@ -110,7 +110,7 @@ fn what_the_agent_says_of_its_mode_limits_and_questions_needs_their_capabilities
     let asking = |asks| EventBody::from(approval_request("a", asks));
 
     assert_eq!(
-        needs(&EventBody::AgentMode { mode: crate::fixtures::plan_mode() }),
+        needs(&EventBody::AgentMode { mode: crate::fixtures::plan_mode(), from: None }),
         [approvals::Capability::Modes.into()]
     );
     assert_eq!(

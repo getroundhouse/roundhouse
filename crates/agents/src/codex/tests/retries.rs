@@ -75,7 +75,7 @@ fn outcomes(output: &[AgentOutput]) -> Vec<&EventBody> {
 fn only_failure(output: &[AgentOutput]) -> &RequestFailure {
     let events = outcomes(output);
     let [
-        EventBody::RequestFailed { subagent: None, failure, again: None },
+        EventBody::RequestFailed { subagent: None, failure, again: None, .. },
         EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: true, .. },
     ] = events.as_slice()
     else {

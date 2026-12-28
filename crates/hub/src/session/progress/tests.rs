@@ -50,6 +50,7 @@ fn ended(started_at_ms: Option<i64>) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 

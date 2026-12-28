@@ -4,7 +4,7 @@ use super::Claimed;
 use super::area::area;
 use super::calls::call::LineRange;
 use crate::event::EndedTask;
-use crate::model::{BranchName, CommitId, MessageId};
+use crate::model::{BranchName, CommitId, MessageId, Place};
 
 area! { "a turn";
     /// The agent stops what it's running, drops each prompt it hadn't taken, resolves each open request as cancelled,
@@ -125,6 +125,10 @@ pub struct Goal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(8)]
     pub turns: Option<u32>,
+    /// Where the chat says the agent is blocked, and shows the goal's card. Added by the hub once `reply` is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(9)]
+    pub blocked_at: Option<Place>,
 }
 
 /// What happened to a specific request for help. The wait is wall time, separate from the agent's working time.

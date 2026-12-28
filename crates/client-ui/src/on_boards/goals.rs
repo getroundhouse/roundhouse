@@ -74,6 +74,7 @@ fn example(view: GoalView) -> Goal {
         used_seconds: Some(seconds),
         turns: None,
         reply: None,
+        blocked_at: None,
     }
 }
 

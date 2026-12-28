@@ -31,6 +31,7 @@ pub(super) fn turn_ended(result: &Value) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 

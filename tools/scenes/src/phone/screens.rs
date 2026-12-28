@@ -1,7 +1,7 @@
 use spec_screens::{mcp_output, repeated_calls};
 use test_hub::TestHub;
 
-use super::worlds;
+use super::{goal_worlds, worlds};
 
 /// Sizes in points, with the safe area as iOS 27 gives an app.
 #[derive(Clone, Copy)]
@@ -126,37 +126,37 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Type("Keep the old colours for the dark theme."),
         ],
     },
-    Screen { name: "goal-blocked", hub: Hub::Holds(worlds::blocked_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "goal-blocked", hub: Hub::Holds(goal_worlds::blocked), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "goal-before-reply",
-        hub: Hub::Holds(worlds::goal_before_reply),
+        hub: Hub::Holds(goal_worlds::before_reply),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
         name: "goal-before-reply-open",
-        hub: Hub::Holds(worlds::goal_before_reply),
+        hub: Hub::Holds(goal_worlds::before_reply),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("open-goal")],
     },
     Screen {
         name: "goal-review",
-        hub: Hub::Holds(worlds::goal_to_review),
+        hub: Hub::Holds(goal_worlds::to_review),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
         name: "goal-history",
-        hub: Hub::Holds(worlds::resolved_goal),
+        hub: Hub::Holds(goal_worlds::resolved),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
         name: "goal-history-open",
-        hub: Hub::Holds(worlds::resolved_goal),
+        hub: Hub::Holds(goal_worlds::resolved),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("call/event/4/0")],
     },
-    Screen { name: "goal-met", hub: Hub::Holds(worlds::met_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
-    Screen { name: "goal", hub: Hub::Holds(worlds::working_with_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "goal-met", hub: Hub::Holds(goal_worlds::met), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen { name: "goal", hub: Hub::Holds(goal_worlds::working_on_one), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "goal-details",
-        hub: Hub::Holds(worlds::working_with_goal),
+        hub: Hub::Holds(goal_worlds::working_on_one),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("open-goal")],
     },
     Screen {

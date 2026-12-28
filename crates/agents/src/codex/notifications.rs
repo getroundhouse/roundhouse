@@ -285,6 +285,7 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         reroutes: Vec::new(),
         only_compacted,
         request_failed,
+        reply: None,
     };
     shared.run.event(end, raw).await;
     control::report_state(shared).await;

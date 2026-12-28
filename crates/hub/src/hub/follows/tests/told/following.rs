@@ -75,7 +75,7 @@ impl Following {
 
     pub(super) async fn ask(&self, ask: WorkerAsk) -> Result<protocol::worker::AskReply, protocol::client::ApiError> {
         let link = self.hub.workers.lock().get(&self.workspace).cloned().expect("the workspace's stand-in");
-        self.hub.answer_ask(&self.workspace, &link, self.chat.clone(), ask).await
+        Box::pin(self.hub.answer_ask(&self.workspace, &link, self.chat.clone(), ask)).await
     }
 
     /// As anything reading the workspace's pull request does, with what that tells handed to the agent.

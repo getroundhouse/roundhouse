@@ -101,7 +101,7 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
     });
     let (hub, chat) = crate::goals::codex_with(first_turn(user_prompt("Do twenty steps."), []));
     hub.say_todos(&chat, TodoList { items, note: None });
-    hub.observe(observed::goal(chat.clone(), Some(spec_screens::chats::goal())));
+    hub.observe(observed::goal(chat.clone(), Some(spec_screens::goal_chats::goal())));
     hub.update_session(&chat, |s| {
         s.status = SessionStatus::Running;
         s.queued = vec![QueuedPrompt {

@@ -36,7 +36,7 @@ fn source(role: Role, n: u64, event: &EventBody) -> Link<'_> {
 #[test]
 fn the_conversation_keeps_inputs_for_mode_changes_and_retry() {
     assert!(context_only(&fixtures::turn_init(None)));
-    assert!(!context_only(&fixtures::turn_init(Some(fixtures::plan_mode()))));
+    assert!(context_only(&fixtures::turn_init(Some(fixtures::plan_mode()))));
     assert!(!context_only(&EventBody::CompactionAsked { client_msg_id: None, keeping: None }));
 }
 

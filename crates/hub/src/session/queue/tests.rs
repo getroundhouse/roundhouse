@@ -26,6 +26,7 @@ pub(in super::super) fn ended(outcome: TurnOutcome) -> EventBody {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     }
 }
 

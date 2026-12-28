@@ -132,7 +132,7 @@ impl TurnError {
 
     pub(super) fn event(self, subagent: Option<SubagentId>) -> EventBody {
         match self {
-            Self::Request(failure) => EventBody::RequestFailed { subagent, failure, again: None },
+            Self::Request(failure) => EventBody::RequestFailed { subagent, failure, again: None, tries: Vec::new() },
             Self::Other(message) => EventBody::Notice { level: NoticeLevel::Error, message, subagent },
         }
     }

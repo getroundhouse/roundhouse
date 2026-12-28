@@ -94,6 +94,7 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
             only_compacted,
             request_failed,
             result,
+            reply,
         } => Body::TurnEnded {
             outcome: *outcome,
             errors: errors.clone(),
@@ -107,9 +108,10 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
             only_compacted: *only_compacted,
             request_failed: *request_failed,
             result: result.clone(),
+            reply: reply.clone(),
         },
-        EventBody::RequestFailed { failure, again, .. } => {
-            Body::RequestFailed { failure: failure.clone(), again: *again }
+        EventBody::RequestFailed { failure, again, tries, .. } => {
+            Body::RequestFailed { failure: failure.clone(), again: *again, tries: tries.clone() }
         }
         EventBody::CommandAsked { id, on, command } => command::asked(id, on, command),
         EventBody::ApprovalRequested { approval_id, request, about, asked_by } => Body::ApprovalRequested {
@@ -127,7 +129,7 @@ pub(super) fn body(event: &EventBody, member: usize) -> Body {
             Body::AgentExited { reason: *reason, code: *code, signal: *signal, stderr_tail: stderr_tail.clone() }
         }
         EventBody::Notice { level, message, .. } => Body::Notice { level: *level, message: message.clone() },
-        EventBody::AgentMode { mode } => Body::AgentMode { mode: *mode },
+        EventBody::AgentMode { mode, from } => Body::AgentMode { mode: *mode, from: *from },
 
         EventBody::AgentCompacting { written_chars } => Body::AgentCompacting { written_chars: *written_chars },
         EventBody::CompactionAsked { client_msg_id, keeping } => {

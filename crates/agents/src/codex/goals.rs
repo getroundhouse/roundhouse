@@ -52,6 +52,7 @@ impl From<ThreadGoal> for Goal {
             used_seconds: goal.time_used_seconds,
             turns: None,
             reply: None,
+            blocked_at: None,
         }
     }
 }

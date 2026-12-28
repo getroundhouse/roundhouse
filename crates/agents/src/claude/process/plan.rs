@@ -59,7 +59,7 @@ pub(super) async fn start_in(
 /// Its report of going into plan mode isn't passed on, since to the person it started there. A turn starting in any
 /// other mode means it took a prompt first and may use a tool with full access, so it's stopped rather than passed on.
 pub(super) async fn passed_on(shared: &Shared, output: &mpsc::Sender<AgentOutput>, event: &EventBody) -> bool {
-    if let EventBody::AgentMode { mode } = event {
+    if let EventBody::AgentMode { mode, .. } = event {
         return !(shared.entering_plan.swap(false, Ordering::SeqCst) && mode.plan);
     }
     let EventBody::AgentInit { mode: started_in, .. } = event else { return true };

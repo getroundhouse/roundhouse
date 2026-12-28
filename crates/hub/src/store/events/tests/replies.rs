@@ -1,11 +1,16 @@
-use protocol::event::TurnOutcome;
+use protocol::capability::conversation::HistoryFormat;
+use protocol::event::{EventBody, TurnOutcome};
+use protocol::fixtures::events::user_prompt;
+use protocol::fixtures::{conversation_opened, request_failed, turn_ended};
+use protocol::model::AgentKind;
 use protocol::model::SessionStatus::{Idle, Interrupted, Running};
 
+use super::earlier::{picked_up, refused};
 use super::{change, session};
-use crate::store::TurnEdge;
 use crate::store::older::store_from_before;
 use crate::store::schema::BEFORE_REPOSITORIES;
 use crate::store::tests::{idle_session, store_with_session};
+use crate::store::{StatusChange, TurnEdge};
 
 #[test]
 fn the_reply_says_how_its_turn_ended_until_the_next_turn_ends() {
@@ -26,6 +31,50 @@ fn the_reply_says_how_its_turn_ended_until_the_next_turn_ends() {
     assert!(!started.turn_failed(), "but a turn has started since");
     change(&store, Idle, TurnEdge::Ends(None));
     assert_eq!(session(&store).reply_outcome, None, "a turn that ended without saying how");
+}
+
+#[test]
+fn a_failed_request_can_be_tried_again_until_something_is_sent_or_another_turn_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let append = |body: &EventBody, status, turn| {
+        let change = StatusChange { status, turn, background_tasks: None };
+        store.append(&"s".into(), None, body, None, None, Some(change.into())).unwrap().event.seq
+    };
+    let fail = || {
+        append(&user_prompt("Fix it"), Running, TurnEdge::Starts);
+        let failed = append(&request_failed("limited", None), Running, TurnEdge::Neither);
+        append(&request_failed("limited", Some("child")), Running, TurnEdge::Neither);
+        assert_eq!(session(&store).retry, None, "the turn is still going");
+        append(&refused(), Idle, TurnEdge::Ends(Some(TurnOutcome::Error)));
+        assert_eq!(session(&store).retry, Some(failed), "not the subagent's");
+    };
+
+    let switched = EventBody::AgentChanged {
+        from: AgentKind::Claude,
+        to: AgentKind::Codex,
+        from_name: "Claude".into(),
+        to_name: "Codex".into(),
+        history: HistoryFormat::Messages,
+    };
+    let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
+    for sent in [user_prompt("Try Sonnet"), switched, compact] {
+        fail();
+        let before = session(&store).rev;
+        append(&conversation_opened("thread".into()), Idle, TurnEdge::Neither);
+        assert!(session(&store).retry.is_some(), "restarting sent nothing");
+        store.append(&"s".into(), None, &sent, None, None, None).unwrap();
+        let after = session(&store);
+        assert_eq!(after.retry, None, "{sent:?}");
+        assert!(after.rev > before);
+    }
+
+    fail();
+    append(&picked_up("build"), Running, TurnEdge::Starts);
+    assert_eq!(session(&store).retry, None, "the agent went on by itself");
+    let ended = turn_ended(TurnOutcome::Error);
+    append(&ended, Idle, TurnEdge::Ends(Some(TurnOutcome::Error)));
+    assert_eq!(session(&store).retry, None, "a turn that failed some other way, after one that failed on a request");
 }
 
 #[test]

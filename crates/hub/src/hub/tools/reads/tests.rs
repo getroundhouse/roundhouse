@@ -206,6 +206,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     let failure = |message: &str, subagent| EventBody::RequestFailed {
         subagent,
         again: None,
+        tries: Vec::new(),
         failure: RequestFailure {
             http_status: None,
             message: message.into(),

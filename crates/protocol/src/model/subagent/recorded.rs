@@ -164,7 +164,7 @@ fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'
         }
         (again.status, again.in_background, again.started_at_ms) =
             (SubagentStatus::Working, in_background, event.ts_ms);
-        (again.ended_at_ms, again.report) = (None, None);
+        (again.ended_at_ms, again.report, again.report_repeats) = (None, None, Vec::new());
         return Some(again);
     }
     if held.iter().any(|it| it.call == *call) {
@@ -187,6 +187,7 @@ fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'
         lately: None,
         report: None,
         rev: Rev::default(),
+        report_repeats: Vec::new(),
     });
     held.last_mut()
 }

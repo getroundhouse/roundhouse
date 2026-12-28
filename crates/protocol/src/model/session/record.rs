@@ -194,6 +194,10 @@ pub struct Session {
     #[serde(default)]
     #[n(37)]
     pub title_source: TitleSource,
+    /// The failed request the newest turn ended on, until anything is sent or another turn starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(38)]
+    pub retry: Option<Seq>,
 }
 
 /// What keeps a chat from switching agents, as far as the hub's session record says.

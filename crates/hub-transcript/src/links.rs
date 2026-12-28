@@ -21,7 +21,8 @@ pub enum Role {
     Request,
     Denial,
     Goal,
-    Repeat,
+    /// The source is the failed request whose card says this.
+    SaidIn,
     Answer,
     Command,
 }

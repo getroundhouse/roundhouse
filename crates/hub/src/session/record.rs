@@ -335,7 +335,7 @@ impl Admitted {
 
 /// If it's the agent saying it changed mode, or confirming a change.
 fn mode_said(body: &EventBody) -> Option<ApprovalMode> {
-    let EventBody::AgentMode { mode } = body else { return None };
+    let EventBody::AgentMode { mode, .. } = body else { return None };
     Some(*mode)
 }
 

@@ -221,6 +221,7 @@ pub(super) async fn record_compacted_end(
                 reroutes: Vec::new(),
                 only_compacted,
                 request_failed: false,
+                reply: None,
             },
             raw,
         )

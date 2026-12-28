@@ -119,7 +119,7 @@ pub(super) fn included(item: &Item, through: Seq) -> bool {
         && item.reply.as_ref().is_none_or(|reply| reply.source.seq <= through)
         && item.invocations.last().is_none_or(|turn| turn.end.unwrap_or(turn.start).seq <= through)
         && item.dropped.is_none_or(|seq| seq <= through)
-        && item.repeated_by.is_none()
+        && item.said_in.is_none()
         && item.paired.is_none()
         && item.delivery != Delivery::Waiting
 }

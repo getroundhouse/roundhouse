@@ -1,7 +1,7 @@
 //! How what names a subagent is written, which stays as it was stored, whatever the field is called in Rust.
 
 use protocol::event::EventBody;
-use protocol::model::{RecordKey, Rev, SessionId, Subagent, SubagentId};
+use protocol::model::{RecordKey, Rev, Seq, SessionId, Subagent, SubagentId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::{fixtures, frame};
 
@@ -77,6 +77,8 @@ fn a_subagents_record_keeps_its_form_and_one_without_its_id_or_revision_doesnt_r
     );
 
     keeps_its_form(&record, line);
+    let reported = Subagent { report_repeats: vec![Seq::new(4), Seq::new(5)], ..record.clone() };
+    keeps_its_form(&reported, &line.replace(r#""rev":2}"#, r#""rev":2,"report_repeats":[4,5]}"#));
     for left_out in [r#""id":"task_1","#, r#","rev":2"#] {
         assert!(frame::decode::<Subagent>(line.replace(left_out, "").as_bytes()).is_err(), "without {left_out}");
     }

@@ -39,7 +39,7 @@ fn modes_logged(hub: &Hub, chat: &SessionId) -> Vec<ApprovalMode> {
 fn mode_events(hub: &Hub, chat: &SessionId) -> Vec<(ApprovalMode, i64)> {
     let log = hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap();
     let mode = |event: protocol::event::SessionEvent| {
-        let EventBody::AgentMode { mode } = event.body else { return None };
+        let EventBody::AgentMode { mode, .. } = event.body else { return None };
         Some((mode, event.seq.get().cast_signed()))
     };
     log.into_iter().filter_map(mode).collect()

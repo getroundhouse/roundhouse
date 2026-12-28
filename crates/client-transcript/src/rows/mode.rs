@@ -2,8 +2,8 @@ use protocol::capability::approvals::ApprovalMode;
 
 /// Every agent has full access unless it's planning, so going to full access is leaving plan mode, unless the agent was
 /// in some other mode.
-pub(super) fn mode_change(before: Option<ApprovalMode>, mode: ApprovalMode) -> &'static str {
-    let in_another_mode = before.is_some_and(|before| !before.plan && !before.is_full_access());
+pub(super) fn mode_change(from: Option<ApprovalMode>, mode: ApprovalMode) -> &'static str {
+    let in_another_mode = from.is_some_and(|from| !from.plan && !from.is_full_access());
     if mode.plan {
         "Plan mode on"
     } else if mode.is_full_access() && in_another_mode {
@@ -28,7 +28,7 @@ mod tests {
 
         assert_eq!(mode_change(None, plan), "Plan mode on");
         assert_eq!(mode_change(Some(plan), full), "Plan mode off");
-        assert_eq!(mode_change(None, full), "Plan mode off", "what it changed from isn't loaded");
+        assert_eq!(mode_change(None, full), "Plan mode off", "the agent hadn't said what mode it was in");
         assert_eq!(mode_change(Some(unknown), full), "Full access on");
         assert_eq!(mode_change(Some(full), unknown), "Approval mode changed");
     }

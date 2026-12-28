@@ -6,7 +6,7 @@ use client_core::session_log::{PromptState, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
-use protocol::capability::approvals::{ApprovalMode, Asks, Decision};
+use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::Question;
 use protocol::client::reader::{Background, Body, Delivery, Field, Item};
 use protocol::model::{Proposal, ProposalId, RevisionNumber, Seq};
@@ -15,9 +15,8 @@ use reply::{Answer, Reply};
 use settled::Settled;
 use subagent::{Names, Subagent};
 
-use super::failures::Failures;
 use super::heard::{self, Heard};
-use super::{nearby, reply, settled, subagent};
+use super::{Tries, reply, settled, subagent};
 use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
@@ -26,10 +25,7 @@ use crate::rows::answered::{ChatAnswers, Outcome};
 use crate::rows::computer::Review;
 use crate::rows::recorded::Recorded;
 use crate::rows::{RetryControls, retry_controls};
-use crate::transcript::{AtWork, IdleCache, Model, ProposalCall};
-
-/// How far a turn looks for its start and the last reply it ended on, in rows.
-pub(crate) const NEAR: usize = 64;
+use crate::transcript::{IdleCache, Model, ProposalCall};
 
 pub(in super::super) struct Around<'a> {
     pub(in super::super) blocks: Vec<BlockAround<'a>>,
@@ -50,13 +46,13 @@ pub(in super::super) struct Around<'a> {
     pub(in super::super) agent: Option<SharedString>,
     /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
     pub(in super::super) cache: Option<IdleCache>,
-    pub(in super::super) mode_before: Option<ApprovalMode>,
     pub(in super::super) open: bool,
     /// For a command on a connected computer that the person is being asked about.
     pub(in super::super) review: Option<Review>,
     /// The controls on the one failed request that's still actionable.
     pub(in super::super) retry: Option<RetryControls>,
-    pub(in super::super) failures: Failures,
+    /// For a failed request.
+    pub(in super::super) tries: Option<Tries<'a>>,
     /// For a turn's end, the reply it ended on, which its line says. `None` for one drawn as written.
     pub(in super::super) heard: Option<Heard>,
     pub(in super::super) tool_servers: ToolServerNames,
@@ -129,16 +125,6 @@ pub(in super::super) struct BlockAround<'a> {
     pub(in super::super) unheard_from: Option<usize>,
 }
 
-/// The one the newest turn ended on, while the record says that turn failed, no turn has started since, and nothing has
-/// been sent, which Retry would only repeat. The record comes apart from the chat's events, so a prompt recorded past
-/// the turn's end takes Retry away too, and a second press can't send it again.
-pub(crate) fn retry_at(log: &SessionLog, at_work: &AtWork) -> Option<Seq> {
-    if !at_work.failed || log.has_prompts_waiting() || nearby::moved_on_after(log, at_work.reply_seq) {
-        return None;
-    }
-    nearby::failed_request_ending(log, at_work.reply_seq)
-}
-
 impl<'a> Around<'a> {
     pub(in super::super) fn read(log: &SessionLog, m: &Model, message: Recorded<'a>) -> Self {
         let item = message.first;
@@ -172,17 +158,13 @@ impl<'a> Around<'a> {
                 |kind| m.records.agents().of(kind).map(|agent| SharedString::from(agent.name.clone())),
             ),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
-            mode_before: None,
             open: false,
             review: None,
             retry: (m.retry_at == Some(seq)).then(|| retry_controls(seq.get()).allow_fresh(!m.fresh_unavailable)),
-            failures: if m.alone.is_some() { Failures::Unrelated } else { Failures::read(log, &m.folds, item) },
+            tries: Tries::of(item, &m.folds),
             heard,
             tool_servers: m.tool_servers.clone(),
         };
-        if let Body::AgentMode { .. } = body {
-            around.mode_before = nearby::mode_before(log, item);
-        }
         if matches!(body, Body::AgentCompacted { .. } | Body::GoalBlocked { .. }) {
             around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
         }

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::EndedTask;
 use crate::model::Seq;
 
 #[rrpc::message]
@@ -60,4 +61,40 @@ pub struct Again {
     /// This one included, so 2 or more.
     #[n(2)]
     pub times: u32,
+}
+
+/// What a failed request was a try at. Its card says one for each time the same failure came in a row.
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Try {
+    /// The event that says so.
+    #[n(1)]
+    pub from: Seq,
+    #[n(2)]
+    pub started: Started,
+    /// For one partway through a turn, when the agent was last at work before it failed.
+    #[n(3)]
+    pub at_ms: i64,
+}
+
+#[rrpc::message(open)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum Started {
+    #[n(1)]
+    Tasks {
+        #[n(1)]
+        ended: Vec<EndedTask>,
+    },
+    #[n(2)]
+    Prompt,
+    /// The agent was partway through its turn when it was refused.
+    #[n(3)]
+    Partway,
+    /// For a reason the chat says nothing more of.
+    #[n(4)]
+    ByItself,
+    #[serde(other)]
+    #[n(5)]
+    Unknown,
 }

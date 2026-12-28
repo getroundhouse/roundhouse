@@ -19,7 +19,7 @@ fn fail_rate_limit(turn: &mut AgentTurn) {
 
 fn fail(turn: &mut AgentTurn, kind: FailureKind, message: &str, resets_at_ms: Option<i64>) {
     let failure = RequestFailure { http_status: None, kind, message: message.into(), resets_at_ms };
-    turn.event(EventBody::RequestFailed { subagent: None, failure, again: None });
+    turn.event(EventBody::RequestFailed { subagent: None, failure, again: None, tries: Vec::new() });
     turn.end_with(EventBody::TurnEnded {
         outcome: TurnOutcome::Error,
         result: Some(message.into()),
@@ -33,6 +33,7 @@ fn fail(turn: &mut AgentTurn, kind: FailureKind, message: &str, resets_at_ms: Op
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: true,
+        reply: None,
     });
 }
 

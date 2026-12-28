@@ -46,7 +46,7 @@ fn custom(server: &Server, choices: Vec<ModelChoice>) {
 }
 
 async fn start(server: &Server, args: Value) -> Session {
-    let answer = read(server, "start_chat", &args).await;
+    let answer = Box::pin(read(server, "start_chat", &args)).await;
     let Link::Session(id) = answer["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
     assert_eq!(answer, json!({"chat":answer["chat"],"following":false}));
     server.hub.store.get_session(&id).unwrap().session

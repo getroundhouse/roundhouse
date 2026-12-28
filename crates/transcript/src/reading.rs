@@ -48,7 +48,7 @@ pub(crate) type Emit<'a> = dyn FnMut(Part, &[Fold], &str, bool) + 'a;
 /// The callback gets the folds to open, outermost first, and whether the text is Markdown.
 /// A proposal's record supplies the title of its answer. The caller skips calls that made proposals.
 pub fn visit(item: &Item, title: Option<&str>, output: Option<&str>, structured: bool, emit: &mut Emit<'_>) {
-    if item.paired.is_some() || item.repeated_by.is_some() {
+    if item.paired.is_some() || item.said_in.is_some() {
         return;
     }
     if let Some(block) = item.block() {

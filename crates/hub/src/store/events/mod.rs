@@ -17,6 +17,7 @@ mod change;
 mod commands;
 mod conversation;
 mod diagnostics;
+pub(super) mod earlier;
 mod goals;
 mod history;
 pub(super) mod links;

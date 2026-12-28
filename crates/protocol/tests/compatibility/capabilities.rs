@@ -65,7 +65,7 @@ fn the_mode_an_agent_reports_keeps_its_form() {
 
     let changed = json!({"type":"agent_mode","mode":{"unasked":"everything","beyond":"asks"}});
     let read: EventBody = serde_json::from_value(changed.clone()).unwrap();
-    assert_eq!(read, EventBody::AgentMode { mode: protocol::fixtures::full_access() });
+    assert_eq!(read, EventBody::AgentMode { mode: protocol::fixtures::full_access(), from: None });
     assert_eq!(serde_json::to_value(&read).unwrap(), changed);
 }
 
@@ -170,6 +170,7 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
         used_seconds: Some(5),
         turns: None,
         reply: None,
+        blocked_at: None,
     };
     let target = goal.target();
     let expected = json!({"created_at":17,"objective":"Test","status":"paused"});

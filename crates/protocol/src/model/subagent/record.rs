@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::attachment::Attachment;
 use crate::event::{Denied, TaskOutcome};
-use crate::model::{ModelName, Rev, SessionId, SubagentId, ToolUseId};
+use crate::model::{ModelName, Rev, Seq, SessionId, SubagentId, ToolUseId};
 
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -55,6 +55,11 @@ pub struct Subagent {
     pub report: Option<String>,
     #[n(16)]
     pub rev: Rev,
+    /// The events that say only what the report says again. Emptied when it starts again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(17)]
+    #[cbor(default)]
+    pub report_repeats: Vec<Seq>,
 }
 
 #[rrpc::message(open)]

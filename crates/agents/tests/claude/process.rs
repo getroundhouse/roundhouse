@@ -214,7 +214,7 @@ printf '{{"type":"system","subtype":"init","session_id":"s","permissionMode":"pl
         .await
         .into_iter()
         .filter_map(|item| match item {
-            AgentOutput::Event { body: EventBody::AgentMode { mode }, .. } => Some(mode),
+            AgentOutput::Event { body: EventBody::AgentMode { mode, from: None }, .. } => Some(mode),
             _ => None,
         })
         .collect();

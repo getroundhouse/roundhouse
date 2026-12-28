@@ -253,6 +253,7 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
         reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
+        reply: None,
     };
     let mut compacted = failed.clone();
     let EventBody::TurnEnded { only_compacted, .. } = &mut compacted else { panic!() };

@@ -197,7 +197,7 @@ async fn mode_switches_swap_skip_permissions_flag_stop_background_tasks_and_keep
                 matches!(&body, EventBody::ToolCallDropped { tool_use_id } if tool_use_id.as_str() == "bg-swap");
             saw_stopped |=
                 matches!(&body, EventBody::AgentTasks { tasks, stopped } if tasks.is_empty() && stopped.len() == 1);
-            if matches!(body, EventBody::AgentMode { mode } if mode.plan) {
+            if matches!(body, EventBody::AgentMode { mode, .. } if mode.plan) {
                 break;
             }
         }
