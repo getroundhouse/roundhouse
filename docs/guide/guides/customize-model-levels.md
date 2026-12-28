@@ -2,11 +2,13 @@
 
 On desktop, choose which models each level uses, how fast they run and which level to start new workspaces on. Your choices apply across projects on the same hub.
 
-![Model settings with four choices at level 4](../../spec/screens/model-settings.png)
+![Model settings with three choices at level 4](../../spec/screens/model-settings.png)
+
+Models lists choices from the agents you’ve connected. When you connect another agent, its choices appear in their places in the order.
 
 ## Choose a starting level
 
-Open **Settings → Agents → Models** and select **New workspaces**. The menu shows the first choice at each level. Choose the level you want to start with.
+Open **Settings → Models** and select **New workspaces**. The menu shows the first choice at each level. Choose the level you want to start with.
 
 To preview which models are available on a particular machine, open the model picker in a chat or a new workspace and select **Manage models…**. The **New workspaces** menu now shows what each level would use on that machine.
 
@@ -16,7 +18,7 @@ You can still [choose any available model](choose-a-model.md) in the composer. C
 
 Choose a level on the left. Drag the models on the right into the order you prefer. To move a model straight to the top, open its **…** menu and choose **Make default**. Roundhouse skips unavailable choices and keeps their place.
 
-For example, put Fable Medium above Astra High at level 4. When you choose 4, Roundhouse tries Fable first. If the account you’re using can’t run Fable, Roundhouse tries Astra next.
+For example, put Opus High above Astra High at level 4. When you choose 4, Roundhouse tries Opus first. If the account you’re using can’t run Opus, Roundhouse tries Astra next.
 
 Existing chats keep their selected model, including on the next turn. To use the new order in a chat, click the level number again in the composer. Queued prompts keep their original choices.
 

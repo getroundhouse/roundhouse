@@ -66,6 +66,7 @@ mod turn_screens;
 mod typed_chats;
 mod unseen_screens;
 mod update_screens;
+mod voice_settings_screens;
 mod workspace_screens;
 mod worktree;
 mod worlds;

@@ -22,13 +22,13 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 
 | | Choices |
 |---|---|
-| **Claude models** | The models your Claude Code CLI and account offer |
+| **Claude models** | The models your Claude Code CLI and account offer. On Claude Pro, Fable shows once you [turn on models that need usage credits](../settings.md#agents) |
 | **Codex models** | The models your ChatGPT plan or Codex CLI offers |
 | **Antigravity models** | The models your Antigravity sign-in offers (Google account or Gemini API key) |
 | **Effort** | How hard the model thinks, where the model offers a choice |
 | **Speed** | Standard and any other speeds offered for this model and account |
 
-- **A new desktop workspace uses your [starting level](../../guides/customize-model-levels.md).** Roundhouse checks the selected provider’s model lists and connected accounts. The recommended scale starts at level 4 and tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
+- **A new desktop workspace uses your [starting level](../../guides/customize-model-levels.md).** Roundhouse checks the selected provider’s model lists and connected accounts. The recommended scale starts at level 4 and tries Astra High, Opus High and Neon High in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
 - **Unconfigured agents are hidden until you sign in.** Connect an account in **Settings → Agents**, or sign in to the agent's CLI on the hub machine, to make it available.
 - **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
 - **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.6** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.

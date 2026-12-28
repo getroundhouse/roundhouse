@@ -1,4 +1,4 @@
-use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Speed, Stage};
 use protocol::client::HubNotice;
 use protocol::model::{
     ModelList, ModelListKey, ModelLookup, ModelName, ModelService, Observation, ObservationKey, Observed, RecordKey,
@@ -34,6 +34,7 @@ fn catalog() -> ModelCatalog {
         context_tokens: None,
         price: None,
         stage: Stage::Current,
+        credit_plans: Vec::new(),
     };
     ModelCatalog { offered: vec![offer], default_model: Some(ModelName::named("orchard")) }
 }
@@ -44,6 +45,33 @@ fn list() -> ModelList {
 
 const KEY: &str = r#""source":"preflight","agent":"codex","provider":"local","account":null"#;
 const CATALOG: &str = r#""catalog":{"offered":[{"model":"orchard","label":"Orchard","efforts":["low",{"id":"deep","label":"Deep"}],"default_effort":"low","speeds":[],"inputs":[],"stage":"current"}],"default_model":"orchard"}"#;
+
+/// A worker can be older than the hub it lists models for.
+#[test]
+fn an_offer_from_before_credit_plans_reads_as_having_none() {
+    #[rrpc::message]
+    struct OlderOffer {
+        #[n(1)]
+        model: ModelName,
+        #[n(2)]
+        label: String,
+        #[n(5)]
+        efforts: Vec<EffortOffer>,
+        #[n(6)]
+        default_effort: Option<Effort>,
+        #[n(7)]
+        speeds: Vec<Speed>,
+        #[n(8)]
+        inputs: Vec<Input>,
+        #[n(11)]
+        stage: Stage,
+    }
+    let offer = catalog().offered.remove(0);
+    let ModelOffer { model, label, efforts, default_effort, speeds, inputs, stage, .. } = offer.clone();
+    let older = OlderOffer { model, label, efforts, default_effort, speeds, inputs, stage };
+
+    assert_eq!(rrpc::decode(&rrpc::encode(older).unwrap()), Ok(offer));
+}
 
 #[test]
 fn a_list_keeps_its_form_as_a_notice_and_a_removal() {

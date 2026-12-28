@@ -13,12 +13,12 @@ use protocol::worker::preflight::ModelDiscoveryRequest;
 
 use super::super::Hub;
 use super::super::observations::ProviderDeclared;
-use super::catalog::ModelSource;
+use super::catalog::{ModelSource, leave_out_credit_models};
 use super::ephemeral::EphemeralSlot;
 use super::lookup;
 use crate::incoming::Endpoint;
 use crate::session::ChatSettings;
-use crate::store::SessionLogin;
+use crate::store::{SessionLogin, Store};
 
 /// Result of probing an agent's credentials and model catalog through preflight or a direct service call.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,7 +174,11 @@ impl Hub {
             return Ok((offer.description, catalog));
         }
         let observations = self.holding_observations().await;
-        let catalog = self.model_catalog(self.model_lookup(agent, context).await?, observations).await?;
+        let key = self.model_lookup(agent, context).await?;
+        let mut catalog = self.model_catalog(key.clone(), observations).await?;
+        if !self.blocking(Store::usage_credit_models).await? {
+            leave_out_credit_models(&mut catalog, &key, &self.blocking(Store::ambient_logins).await?);
+        }
         if catalog.offered.is_empty() {
             return Err(ApiError::new(ErrorCode::Unavailable, "the agent offered no models for this login"));
         }

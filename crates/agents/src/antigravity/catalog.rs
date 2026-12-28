@@ -179,6 +179,7 @@ async fn read(
             context_tokens: None,
             price: None,
             stage: Stage::Current,
+            credit_plans: Vec::new(),
         });
     }
 

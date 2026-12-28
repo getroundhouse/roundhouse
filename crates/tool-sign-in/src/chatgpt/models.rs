@@ -117,6 +117,7 @@ impl Model {
                 context_tokens: self.context_window,
                 price: None,
                 stage: Stage::Current,
+                credit_plans: Vec::new(),
             }
             .with_codex_tiers(self.service_tiers),
         )

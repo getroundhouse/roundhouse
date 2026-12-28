@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use protocol::client::listed::SessionRecords;
 use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
 use protocol::model_scale::ModelPreferences;
@@ -11,6 +9,7 @@ use super::github_accounts::github_accounts;
 use super::github_apps::github_apps;
 use super::github_sign_ins::github_sign_ins;
 use super::hub_settings::hub_settings;
+use super::machine_info::AmbientLogins;
 use super::new_workspace_draft::new_workspace_draft;
 use super::proposals::proposals_of;
 use super::replies_heard::replies_heard_of;
@@ -25,7 +24,8 @@ pub(crate) struct CatalogSnapshot {
     pub(crate) through: Rev,
     pub(crate) accounts: Vec<Account>,
     pub(crate) preferences: ModelPreferences,
-    pub(crate) ambient_logins: HashMap<(ProviderName, AgentKind), bool>,
+    pub(crate) ambient_logins: AmbientLogins,
+    pub(crate) usage_credit_models: bool,
 }
 
 impl Store {
@@ -36,7 +36,8 @@ impl Store {
             through: current_rev(&tx)?,
             accounts: accounts(&tx, Some(scan))?,
             preferences: super::model_preferences::preferences(&tx)?,
-            ambient_logins: super::machine_info::provider_ambient_logins(&tx)?,
+            ambient_logins: super::machine_info::ambient_logins(&tx)?,
+            usage_credit_models: super::hub_settings::usage_credit_models(&tx)?,
         };
         tx.commit()?;
         Ok(snapshot)

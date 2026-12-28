@@ -58,14 +58,15 @@ fn cancelled_list_registrations_never_start_sql_when_the_reader_becomes_free() {
         let mut observed = Vec::new();
 
         let lists = [
-            "Projects.summaries",
-            "Providers.configurations",
-            "HubSwitches.current",
-            "Sidebar.current",
-            "AgentCatalog.current",
-            "AccountLimits.heard",
+            ("Projects.summaries", 1),
+            ("Providers.configurations", 1),
+            ("HubSwitches.current", 1),
+            ("Sidebar.current", 1),
+            // The revision and a setting, in one transaction.
+            ("AgentCatalog.current", 2),
+            ("AccountLimits.heard", 1),
         ];
-        for name in lists {
+        for (name, counted) in lists {
             {
                 let _held = hold_reader(hub.store());
                 let mut call = std::pin::pin!(opening(&router, name));
@@ -76,7 +77,7 @@ fn cancelled_list_registrations_never_start_sql_when_the_reader_becomes_free() {
             tokio::task::spawn_blocking(|| ()).await.unwrap();
             observed.push((name, reads.swap(0, Ordering::Relaxed)));
             assert!(matches!(opening(&router, name).await.unwrap(), Response::Feed { next: Some(_), .. }));
-            assert_eq!(reads.swap(0, Ordering::Relaxed), 1, "{name}");
+            assert_eq!(reads.swap(0, Ordering::Relaxed), counted, "{name}");
         }
 
         assert!(observed.iter().all(|(_, n)| *n == 0), "{observed:?}");

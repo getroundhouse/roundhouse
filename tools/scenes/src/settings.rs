@@ -87,6 +87,7 @@ impl Render for Logins {
             page: &self.page,
             local: true,
             skip_checks: Some(false),
+            credit_models: Some(false),
             codex_apps: Some(false),
             now_ms: NOW_MS,
             disabled: false,

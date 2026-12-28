@@ -42,6 +42,7 @@ pub fn models() -> protocol::capability::settings::ModelCatalog {
                 context_tokens: None,
                 price: None,
                 stage: Stage::Current,
+                credit_plans: Vec::new(),
             })
             .collect(),
     }
@@ -82,6 +83,7 @@ pub fn antigravity_models() -> protocol::capability::settings::ModelCatalog {
                 context_tokens: None,
                 price: None,
                 stage: Stage::Current,
+                credit_plans: Vec::new(),
             })
             .collect(),
     }

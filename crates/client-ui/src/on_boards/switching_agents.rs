@@ -60,6 +60,7 @@ fn agent(
             context_tokens: None,
             price: None,
             stage: Stage::Current,
+            credit_plans: Vec::new(),
         })
         .collect();
     let description = AgentDescription {

@@ -20,6 +20,31 @@ impl List<'_> {
         self.hub.iter().copied().find(|a| self.is_default(a))
     }
 
+    fn switches(&self) -> impl Iterator<Item = SwitchRow> + use<> {
+        let credit_models = self.credit_models.map(|enabled| SwitchRow {
+            id: "credit-models",
+            title: "Use models that need usage credits",
+            note: "Claude Pro runs some models, such as Fable, only on usage credits. Each turn with one spends them without asking.",
+            enabled,
+            action: AgentAction::CreditModels,
+        });
+        let skip_checks = self.skip_checks.map(|enabled| SwitchRow {
+            id: "skip-checks",
+            title: "Skip Claude’s safety checks",
+            note: "With full access, Claude can run commands it flags as potentially destructive without asking.",
+            enabled,
+            action: AgentAction::SkipChecks,
+        });
+        let codex_apps = self.codex_apps.map(|enabled| SwitchRow {
+            id: "codex-apps",
+            title: "Allow Codex apps",
+            note: "Let Codex chats on a machine login use ChatGPT’s hosted apps. In full access, Codex calls them without asking. Takes effect on the next start.",
+            enabled,
+            action: AgentAction::CodexApps,
+        });
+        [credit_models, skip_checks, codex_apps].into_iter().flatten()
+    }
+
     fn label(&self, view: &Agents<'_>) -> (String, bool) {
         match self.default {
             Some(d) if d.automatic => ("Automatic".into(), false),
@@ -87,31 +112,8 @@ impl Agents<'_> {
                 cx,
             ));
         }
-        if let Some(enabled) = list.skip_checks {
-            fields = fields.child(self.switch(
-                SwitchRow {
-                    id: "skip-checks",
-                    title: "Skip Claude’s safety checks",
-                    note: "With full access, Claude can run commands it flags as potentially destructive without asking.",
-                    enabled,
-                    action: AgentAction::SkipChecks,
-                },
-                window,
-                cx,
-            ));
-        }
-        if let Some(enabled) = list.codex_apps {
-            fields = fields.child(self.switch(
-                SwitchRow {
-                    id: "codex-apps",
-                    title: "Allow Codex apps",
-                    note: "Let Codex chats on a machine login use ChatGPT’s hosted apps. In full access, Codex calls them without asking. Takes effect on the next start.",
-                    enabled,
-                    action: AgentAction::CodexApps,
-                },
-                window,
-                cx,
-            ));
+        for row in list.switches() {
+            fields = fields.child(self.switch(row, window, cx));
         }
         v_flex().gap(Space::XLarge).child(title).child(fields)
     }

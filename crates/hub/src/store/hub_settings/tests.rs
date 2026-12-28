@@ -78,6 +78,22 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     }
 }
 
+/// Client 6's settings can't say whether it's on.
+#[test]
+fn models_that_need_usage_credits_wait_for_someone_to_turn_them_on_which_the_store_remembers() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let at_first = store.preferences().unwrap();
+    assert!(!at_first.usage_credit_models);
+
+    let on = store.seed_switch(Switch::UsageCreditModels, true).unwrap();
+
+    assert!(on.rev > at_first.settings.rev, "{} isn't past {}", on.rev, at_first.settings.rev);
+    assert_eq!(HubSettings { rev: on.rev, ..at_first.settings }, on, "only it changed");
+    drop(store);
+    assert!(reopened(dir.path()).preferences().unwrap().usage_credit_models);
+}
+
 #[test]
 fn the_public_address_starts_off_new_or_updated_and_is_remembered() {
     let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

@@ -3,8 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Sandbox;
-use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::{ApiError, ErrorCode};
+use protocol::fixtures::offer;
 use protocol::model::{AccountSource, AgentKind, ModelName, Session, SessionStatus};
 use test_hub::TestHub;
 
@@ -160,62 +161,32 @@ fn codex_hub() -> TestHub {
 }
 
 fn codex_models() -> ModelCatalog {
-    let offer = |model, label: &str, efforts: Vec<Effort>, default| ModelOffer {
-        model: ModelName::named(model),
-        label: label.into(),
-        description: None,
-        model_provider: None,
-        efforts: efforts.into_iter().map(EffortOffer::Id).collect(),
-        default_effort: Some(default),
-        resolved_model: None,
-        speed_info: None,
-        speeds: Vec::new(),
-        inputs: Vec::new(),
-        context_tokens: None,
-        price: None,
-        stage: Stage::Current,
-    };
     ModelCatalog {
         default_model: Some(ModelName::named("orchard")),
         offered: vec![
-            offer("orchard", "Orchard", vec![Effort::Low, Effort::parse("deep").unwrap()], Effort::Low),
-            offer("meadow", "Meadow", vec![Effort::Medium], Effort::Medium),
+            offer("orchard", "Orchard", &[Effort::Low, Effort::parse("deep").unwrap()], Effort::Low),
+            offer("meadow", "Meadow", &[Effort::Medium], Effort::Medium),
         ],
     }
 }
 
 fn antigravity_models() -> ModelCatalog {
-    let offer = |model, label: &str, efforts: Vec<Effort>, default| ModelOffer {
-        model: ModelName::named(model),
-        label: label.into(),
-        description: None,
-        model_provider: None,
-        efforts: efforts.into_iter().map(EffortOffer::Id).collect(),
-        default_effort: Some(default),
-        resolved_model: None,
-        speed_info: None,
-        speeds: Vec::new(),
-        inputs: Vec::new(),
-        context_tokens: None,
-        price: None,
-        stage: Stage::Current,
-    };
     ModelCatalog {
         default_model: Some(ModelName::named("gemini-4-neon")),
         offered: vec![
             offer(
                 "gemini-4-neon",
                 "Gemini 4 Neon",
-                vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
+                &[Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
                 Effort::High,
             ),
             offer(
                 "gemini-4-hydrogen",
                 "Gemini 4 Hydrogen",
-                vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
+                &[Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
                 Effort::High,
             ),
-            offer("gemini-4-argon", "Gemini 4 Argon", vec![Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+            offer("gemini-4-argon", "Gemini 4 Argon", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
         ],
     }
 }
@@ -236,7 +207,11 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
     });
     hub.wire().omit_model_records();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the model from the machine's list", |ui| ui.texts_shown().contains("Orchard"));
+    let listed = |ui: &mut Ui<'_>| {
+        let shown = ui.texts_shown();
+        shown.contains("Orchard") && !shown.contains("Loading models…")
+    };
+    ui.wait("the model from the machine's list", listed);
 
     hub.update_session(&chat, |s| {
         s.account_source = Some(AccountSource::Ambient);
@@ -246,13 +221,13 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
     ui.wait("the machine's account", |ui| {
         ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.account.is_some()))
     });
-    assert!(ui.has("model-picker") && ui.texts_shown().contains("Orchard"), "{}", ui.texts_shown());
+    assert!(ui.has("model-picker") && listed(&mut ui), "{}", ui.texts_shown());
 
     // Switching to an unknown hub account stops showing the ambient catalog; switching back restores it immediately.
     hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Hub));
-    ui.wait("ambient label withdrawn for hub account", |ui| !ui.texts_shown().contains("Orchard"));
+    ui.wait("the ambient catalog withdrawn for the hub account", |ui| ui.texts_shown().contains("Loading models…"));
     hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Ambient));
-    ui.wait("the machine's offer restored", |ui| ui.texts_shown().contains("Orchard") && !ui.has("load-models"));
+    ui.wait("the machine's offer restored", |ui| listed(ui) && !ui.has("load-models"));
 }
 
 #[gpui_kit::test]

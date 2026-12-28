@@ -14,6 +14,7 @@ pub(super) struct Switches {
     pub browser: Option<Preference>,
     pub updates: Option<Preference>,
     pub skip_checks: Option<Preference>,
+    pub credit_models: Option<Preference>,
     pub codex_apps: Option<Preference>,
     pub local_github: Option<Preference>,
     /// Settings has no switch for it yet.
@@ -57,6 +58,7 @@ pub(super) fn switches(
         browser: control(Switch::Browser),
         updates: control(Switch::AutomaticUpdates),
         skip_checks: control(Switch::AllowAskedInFullAccess),
+        credit_models: control(Switch::UsageCreditModels),
         codex_apps: control(Switch::CodexApps),
         local_github: control(Switch::LocalProjectGithub),
         computer_use: values.computer_on == Some(true),

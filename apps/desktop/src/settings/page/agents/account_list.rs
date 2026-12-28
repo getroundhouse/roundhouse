@@ -14,7 +14,7 @@ use protocol::model::AgentKind;
 use super::super::hub_lists::{Preference, Switches};
 use super::super::panel::Closes;
 use super::super::screens::{AccountForm, AgentAction, AgentPage, Agents, Login, MachineLogin, ProviderPage};
-use super::super::{Asking, Body, ModelPage, OfHub, Page, PageId, Within};
+use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::choosing::Choice;
 use super::kept::{Form, Kept, To};
 use super::{row, words};
@@ -22,6 +22,7 @@ use super::{row, words};
 pub(in super::super) fn page(hub: &OfHub, switches: Option<&Switches>) -> Page {
     let preferences = Preferences {
         skip_checks: switches.and_then(|s| s.skip_checks.clone()),
+        credit_models: switches.and_then(|s| s.credit_models.clone()),
         codex_apps: switches.and_then(|s| s.codex_apps.clone()),
     };
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
@@ -41,17 +42,18 @@ pub(in super::super) fn page(hub: &OfHub, switches: Option<&Switches>) -> Page {
 #[derive(Clone)]
 struct Preferences {
     skip_checks: Option<Preference>,
+    credit_models: Option<Preference>,
     codex_apps: Option<Preference>,
 }
 
 impl Preferences {
-    fn status<'a>(&self, agent: AgentKind, cx: &'a App) -> Option<&'a client_core::CommandStatus> {
-        let preference = match agent {
-            AgentKind::Claude => self.skip_checks.as_ref(),
-            AgentKind::Codex => self.codex_apps.as_ref(),
-            AgentKind::Antigravity | AgentKind::Unknown => None,
+    fn statuses<'a>(&self, agent: AgentKind, cx: &'a App) -> impl Iterator<Item = &'a client_core::CommandStatus> {
+        let preferences = match agent {
+            AgentKind::Claude => [self.skip_checks.as_ref(), self.credit_models.as_ref()],
+            AgentKind::Codex => [self.codex_apps.as_ref(), None],
+            AgentKind::Antigravity | AgentKind::Unknown => [None, None],
         };
-        preference.map(|p| p.save.status(cx))
+        preferences.map(|p| p.map(|p| p.save.status(cx))).into_iter().flatten()
     }
 }
 
@@ -65,9 +67,6 @@ struct AgentsPage {
 
 impl RenderOnce for AgentsPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if let Some(PageId::Models(page)) = self.within.chosen.read(cx).clone() {
-            return page.draw(&self.within, &self.records, self.asking.is_some(), window, cx);
-        }
         let key = format!("agents-{}", self.within.chosen.entity_id());
         let machine = self.within.machine_info("agents", window, cx);
         let kept = window.use_keyed_state(key, cx, |_, cx| Kept::new(cx));
@@ -93,11 +92,11 @@ impl RenderOnce for AgentsPage {
                 .unwrap_or_else(|| records.agents().for_new_chat());
             let info = machine.query.read(cx).ready();
             let (form, mut error, mut busy) = state.form(machine.error(cx), cx);
-            if state.page == AgentPage::Settings
-                && let Some(status) = self.preferences.status(agent, cx)
-            {
-                busy |= status.is_waiting();
-                error = status.failure().map(str::to_owned).or(error);
+            if state.page == AgentPage::Settings {
+                for status in self.preferences.statuses(agent, cx) {
+                    busy |= status.is_waiting();
+                    error = status.failure().map(str::to_owned).or(error);
+                }
             }
             let page = page_holder(&kept, state, form.as_ref(), &self.within);
             let view = Agents {
@@ -110,6 +109,7 @@ impl RenderOnce for AgentsPage {
                 page: &state.page,
                 local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
                 skip_checks: info.and(self.preferences.skip_checks.as_ref()).map(|s| s.on),
+                credit_models: info.and(self.preferences.credit_models.as_ref()).map(|s| s.on),
                 codex_apps: self.preferences.codex_apps.as_ref().map(|s| s.on),
                 now_ms,
                 disabled: !state.can_ask() || busy,
@@ -120,7 +120,6 @@ impl RenderOnce for AgentsPage {
                 .children(error.map(|why| super::super::panel::refusal(area, why, window, cx)))
                 .child(view.draw(self.within.width, form, window, cx))
         })
-        .into_any_element()
     }
 }
 
@@ -252,13 +251,13 @@ impl Kept {
                 }
                 self.page = page;
             }
-            AgentAction::Models => within.show_page(PageId::Models(ModelPage::All), window, cx),
             AgentAction::Installation(kind) => {
                 within.open_provider(ProviderPage::Installations(Some(kind)), window, cx);
             }
             AgentAction::ChooseDefault(id) => self.choose_default(agent, Choice::Account(id), cx),
             AgentAction::Automatic => self.choose_default(agent, Choice::Automatic, cx),
             AgentAction::SkipChecks(on) => set_switch(AgentKind::Claude, preferences.skip_checks.as_ref(), on, cx),
+            AgentAction::CreditModels(on) => set_switch(AgentKind::Claude, preferences.credit_models.as_ref(), on, cx),
             AgentAction::CodexApps(on) => set_switch(AgentKind::Codex, preferences.codex_apps.as_ref(), on, cx),
             AgentAction::Renew(id) => {
                 if let Some(account) = records.account(&id) {

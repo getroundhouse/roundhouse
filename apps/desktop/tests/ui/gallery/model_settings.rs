@@ -7,8 +7,10 @@ use spec_screens::{DESKTOP, report};
 
 use super::headless;
 
-pub(super) const CASES: [(&str, Example); 24] = [
+pub(super) const CASES: [(&str, Example); 26] = [
     ("model-settings", Example::StartRow),
+    ("model-settings-only-claude", Example::OnlyClaude),
+    ("model-settings-no-agents", Example::NoAgents),
     ("model-settings-start", Example::StartRowMenu),
     ("model-settings-global", Example::GlobalMenu),
     ("model-settings-empty", Example::Empty),

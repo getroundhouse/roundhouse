@@ -98,7 +98,7 @@ impl Editor {
             .children(rows.iter().enumerate().map(|(i, row)| self.speed_line(i, row, w, cx)));
         v_flex()
             .gap(Space::XLarge)
-            .child(Self::title("Models", "Model speeds", w, cx))
+            .child(Self::title_under("Model speeds", w, cx))
             .child(copy("Usual speed at every effort", "You can still change speed in the composer.", w, cx))
             .child(h_flex().gap(Space::Medium).child(grow().child(search)).child(filter))
             .child(table)

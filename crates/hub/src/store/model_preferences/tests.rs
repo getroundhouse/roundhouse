@@ -25,9 +25,8 @@ fn default_scale_agrees_with_the_review_tool_including_priority() {
             let (agent, model) = match (choice.agent, choice.model.as_str()) {
                 (AgentKind::Codex, "gpt-6.2-sol") => ("Codex", "GPT-6.2 Sol"),
                 (AgentKind::Codex, "gpt-6.3-astra") => ("Codex", "GPT-6.3 Astra"),
-                (AgentKind::Claude, "sonnet") => ("Claude Code", "Claude Sonnet 5.5"),
-                (AgentKind::Claude, "opus") => ("Claude Code", "Claude Opus 5.5"),
-                (AgentKind::Claude, "fable") => ("Claude Code", "Claude Fable 5.2"),
+                (AgentKind::Claude, "sonnet") => ("Claude Code", "Claude Sonnet 5.6"),
+                (AgentKind::Claude, "opus") => ("Claude Code", "Claude Opus 5.6"),
                 (AgentKind::Antigravity, "gemini-helium") => ("Antigravity", "Gemini Helium"),
                 (AgentKind::Antigravity, "gemini-4-neon") => ("Antigravity", "Gemini 4 Neon"),
                 _ => panic!("unreviewed choice {choice:?}"),
@@ -69,15 +68,12 @@ fn the_default_resolves_in_priority_order_for_every_agent_subset() {
         let picked = prefs.resolve(prefs.start_level_id, available);
         let expected = match mask {
             1 | 3 | 5 | 7 => Some(("gpt-6.3-astra", Effort::High)),
-            2 | 6 => Some(("fable", Effort::Medium)),
+            2 | 6 => Some(("opus", Effort::High)),
             4 => Some(("gemini-4-neon", Effort::High)),
             _ => None,
         };
         assert_eq!(picked.as_ref().map(|p| (p.model.as_str(), p.effort.clone())), expected);
     }
-    let only_opus = offering(&["opus"]);
-    let last = prefs.resolve(prefs.start_level_id, |a| (a == AgentKind::Claude).then_some(&only_opus)).unwrap();
-    assert_eq!((last.model.as_str(), last.effort), ("opus", Effort::Xhigh));
 }
 
 #[test]

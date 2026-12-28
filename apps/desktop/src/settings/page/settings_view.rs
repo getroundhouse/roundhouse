@@ -256,6 +256,7 @@ pub(super) fn sections(
     let mut pages = vec![
         general::hub(hub.asking.is_some(), switches.as_ref()),
         agents::page(hub, switches.as_ref()),
+        super::models::page(hub),
         git::page(hub),
         providers::page(hub, switches.and_then(|s| s.local_github)),
     ];

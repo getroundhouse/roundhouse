@@ -84,7 +84,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let notes = files.path().join("notes.txt");
     std::fs::write(&notes, "the first line\n").unwrap();
     open_with_models(&mut ui);
-    let starting = (ModelName::named("fable"), Effort::Medium);
+    let starting = (ModelName::named("opus"), Effort::High);
     ui.wait("level 4 with only Claude available", |ui| chosen(ui) == starting);
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
@@ -305,14 +305,14 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     open_with_models(&mut ui);
     ui.input("Check");
     ui.press("alt-secondary-left");
-    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::High));
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::Medium));
     ui.press("alt-secondary-right");
-    assert_eq!(chosen(&ui), (ModelName::named("fable"), Effort::Medium));
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::High));
     ui.press("secondary-1");
     ui.press("alt-secondary-left");
-    assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
+    assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::Medium));
     ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
-    assert_eq!(chosen(&ui), (ModelName::named("fable"), Effort::Medium));
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::High));
     assert_eq!(ui.dialog_text(), "Check");
     ui.press("secondary-j");
     ui.input("medium opus");
@@ -324,7 +324,7 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     ui.click("manage-models");
     ui.wait("Models in Settings", |ui| ui.has("model-start"));
     ui.click("model-start");
-    assert_eq!(ui.label(("start-at-level", 3usize)).as_deref(), Some("Level 4, Fable Medium"));
+    assert_eq!(ui.label(("start-at-level", 3usize)).as_deref(), Some("Level 4, Opus High"));
     ui.click(("start-at-level", 0usize));
     ui.wait("the saved starting level", |ui| ui.label("model-start").as_deref() == Some("New workspaces, Level 1"));
     ui.click("settings-back");
@@ -332,7 +332,7 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     ui.wait("the kept prompt", |ui| ui.dialog_text() == "Check these changes");
     assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::Medium));
     ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
-    ui.wait("the new starting level", |ui| chosen(ui) == (ModelName::named("sonnet"), Effort::High));
+    ui.wait("the new starting level", |ui| chosen(ui) == (ModelName::named("sonnet"), Effort::Medium));
     assert_eq!(ui.dialog_text(), "Check these changes");
     assert!(ui.view().records().workspaces().is_empty());
 }

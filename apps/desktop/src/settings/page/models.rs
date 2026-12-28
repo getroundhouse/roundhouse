@@ -3,18 +3,48 @@ use std::sync::Arc;
 use client_core::records::Snapshot;
 use client_core::{ClientError, refusals};
 use client_ui::model_selection::Choices;
-use client_ui::model_selection::settings::{Editor, Event, Preview};
+use client_ui::model_selection::settings::{Editor, Preview, SavePreferences};
 use client_ui::use_subscription;
+use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Subscription, Window, div,
+    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Subscription, Window, div,
 };
 use protocol::client::agent_catalog::{AgentCatalogClient, Catalog};
 use protocol::model::{ProviderName, SessionId};
 use protocol::model_scale::ScaleLevelId;
 
 use super::panel::Closes;
-use super::{PageId, Within, layout};
+use super::{Body, OfHub, Page, PageId, Within, layout};
+
+const ABOUT: &str = "Intelligence levels and the models at each, by agent and effort. The level new workspaces start \
+                     at, the default model and model speeds.";
+
+pub(super) fn page(hub: &OfHub) -> Page {
+    let (records, enabled) = (hub.records.clone(), hub.asking.is_some());
+    let draw = Box::new(move |within: &Within| {
+        ModelsPage { records: records.clone(), enabled, within: within.clone() }.into_any_element()
+    });
+    let body = Body::Own { about: ABOUT, draw };
+    Page { id: PageId::Models(ModelPage::All), name: "Models".into(), icon: Lucide::Brain, body }
+}
+
+#[derive(IntoElement)]
+struct ModelsPage {
+    records: Snapshot,
+    enabled: bool,
+    within: Within,
+}
+
+impl RenderOnce for ModelsPage {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let page = match self.within.chosen.read(cx) {
+            Some(PageId::Models(page)) => page.clone(),
+            _ => ModelPage::All,
+        };
+        page.draw(&self.within, &self.records, self.enabled, window, cx)
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum ModelPage {
@@ -60,7 +90,7 @@ impl ModelPage {
         Preview { workspace: Some((name, workspace)), chat }
     }
 
-    pub(super) fn draw(
+    fn draw(
         &self,
         within: &Within,
         records: &Snapshot,
@@ -68,16 +98,6 @@ impl ModelPage {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let chosen = within.chosen.clone();
-        let focus = within.focus.clone();
-        let back = move |window: &mut Window, cx: &mut App| {
-            chosen.update(cx, |page, cx| {
-                *page = Some(PageId::Agents);
-                cx.notify();
-            });
-            window.focus(&focus, cx);
-        };
-        within.open_panel.drawn(&Closes::new(back.clone()));
         if !enabled {
             return div().child("Waiting for the hub…").into_any_element();
         }
@@ -96,7 +116,7 @@ impl ModelPage {
         let preview = self.preview(within, records, &catalog, window, cx);
         let state = window.use_keyed_state(format!("models-{owner}"), cx, |window, cx| {
             let editor = Editor::open(catalog.clone(), preview.clone(), level, width, window, cx)?;
-            let events = listen(&editor, back, window, cx);
+            let events = listen(&editor, cx);
             // When a search field disappears, Escape should still reach the page underneath it.
             let focus = cx.focus_handle();
             let refocus = cx.on_focus_lost(window, |kept, w, cx| {
@@ -115,34 +135,24 @@ impl ModelPage {
         });
         let Some((editor, focus)) = form else { return div().child("Model settings unavailable.").into_any_element() };
         editor.update(cx, |t, cx| t.update(catalog, preview, width, cx));
-        let target = editor.clone();
-        within.open_panel.drawn(&Closes::new(move |_, cx| target.update(cx, Editor::back)));
+        if editor.read(cx).can_go_back() {
+            let target = editor.clone();
+            within.open_panel.drawn(&Closes::new(move |_, cx| target.update(cx, Editor::back)));
+        }
         layout::page(layout::FORM).track_focus(&focus).child(editor).into_any_element()
     }
 }
 
-fn listen(
-    editor: &Entity<Editor>,
-    back: impl Fn(&mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut Context<Option<Kept>>,
-) -> Subscription {
-    cx.subscribe_in(editor, window, move |kept, editor, event, window, cx| {
+fn listen(editor: &Entity<Editor>, cx: &mut Context<Option<Kept>>) -> Subscription {
+    cx.subscribe(editor, |kept, editor, SavePreferences(prefs), cx| {
         let Some(Kept { api, .. }) = kept else { return };
         let editor = editor.downgrade();
-        match event {
-            Event::Save(prefs) => {
-                let save = api.save_preferences(prefs.clone()).enqueue().unwrap_or_else(rrpc::CommandReply::failed);
-                cx.spawn(async move |_, cx| {
-                    let result = save
-                        .await
-                        .map(|prefs| prefs.rev)
-                        .map_err(|e| refusals::couldnt("save model settings", &e.into()));
-                    let _ = editor.update(cx, |t, cx| t.saved(result, cx));
-                })
-                .detach();
-            }
-            Event::Back => back(window, cx),
-        }
+        let save = api.save_preferences(prefs.clone()).enqueue().unwrap_or_else(rrpc::CommandReply::failed);
+        cx.spawn(async move |_, cx| {
+            let result =
+                save.await.map(|prefs| prefs.rev).map_err(|e| refusals::couldnt("save model settings", &e.into()));
+            let _ = editor.update(cx, |t, cx| t.saved(result, cx));
+        })
+        .detach();
     })
 }

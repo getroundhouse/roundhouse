@@ -192,6 +192,7 @@ fn to_offer(model: ModelName, entry: RawModel) -> ModelOffer {
     let default_effort = default_effort_for(&efforts);
     let label = if entry.display_name.is_empty() { entry.value } else { entry.display_name };
     let resolved_model = entry.resolved_model.and_then(|raw| ModelName::try_from(raw).ok()).filter(|id| id != &model);
+    let credit_plans = credit_plans(resolved_model.as_ref().unwrap_or(&model));
     ModelOffer {
         model,
         label,
@@ -206,7 +207,14 @@ fn to_offer(model: ModelName, entry: RawModel) -> ModelOffer {
         context_tokens: None,
         price: None,
         stage: Stage::Current,
+        credit_plans,
     }
+}
+
+/// The CLI lists Fable for every plan. A standard Team seat needs credits for it too, but the CLI names its plan as it
+/// does a premium seat's, which includes Fable.
+fn credit_plans(version: &ModelName) -> Vec<String> {
+    if version.family_label().starts_with("Fable") { vec!["Pro".into()] } else { Vec::new() }
 }
 
 fn default_effort_for(efforts: &[EffortOffer]) -> Option<Effort> {

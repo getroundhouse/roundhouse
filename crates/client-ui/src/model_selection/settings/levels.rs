@@ -13,12 +13,13 @@ impl Editor {
     pub(super) fn level_list(&self, w: &Window, cx: &Context<Self>) -> Div {
         let rows = self.prefs.levels.iter().enumerate().map(|(i, level)| {
             let selected = level.id == self.selected && !self.narrow();
-            let first = &level.choices[0];
-            let name = self.all.model(first);
-            let effort = self.all.effort(first);
+            let first = self.all.default_at(level);
+            let name = first.map_or_else(|| "No model".to_owned(), |c| self.all.model(c));
+            let effort = first.and_then(|c| self.all.effort(c));
+            let others = self.all.shown(level).count().saturating_sub(1);
             let id = level.id;
             look::list_row(("edit-level", i), RowSize::Large)
-                .listed(format!("Level {}, {}", i + 1, self.all.title(first)))
+                .listed(format!("Level {}, {}", i + 1, self.all.default_title(level)))
                 .chosen(selected)
                 .child(number(i + 1, selected, w, cx))
                 .child(
@@ -28,7 +29,7 @@ impl Editor {
                         .child(label(name, w).truncate())
                         .children(effort.map(|e| detail(e, w, cx).truncate())),
                 )
-                .when(level.choices.len() > 1, |v| v.child(detail(format!("+{}", level.choices.len() - 1), w, cx)))
+                .when(others > 0, |v| v.child(detail(format!("+{others}"), w, cx)))
                 .when(self.narrow(), |v| v.child(icon(Glyph::ChevronRight, w)))
                 .on_click(cx.listener(move |t, _, _, cx| {
                     t.selected = id;
@@ -96,7 +97,7 @@ impl Editor {
                     .prefs
                     .resolve(id, |a| choices.models(a))
                     .and_then(|p| level.choices.iter().find(|c| c.matches(&p))),
-                None => level.choices.first(),
+                None => self.all.default_at(level),
             };
             let name = choice.map_or_else(|| "Unavailable".into(), |c| self.all.title(c));
             look::list_row(("start-at-level", i), RowSize::Regular)

@@ -8,12 +8,9 @@ use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevelId};
 
 use super::super::{Choices, Picker};
 
-pub enum Event {
-    Save(ModelPreferences),
-    Back,
-}
+pub struct SavePreferences(pub ModelPreferences);
 
-impl EventEmitter<Event> for Editor {}
+impl EventEmitter<SavePreferences> for Editor {}
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Preview {
@@ -179,12 +176,19 @@ impl Editor {
         cx.notify();
     }
 
+    /// Whether something is open over the levels. A wide page shows the open level beside them.
+    pub fn can_go_back(&self) -> bool {
+        match self.page {
+            Page::Levels => false,
+            Page::Detail => self.narrow(),
+            Page::Assign(..) | Page::Length(_) | Page::Speeds => true,
+        }
+    }
+
     pub fn back(&mut self, cx: &mut Context<Self>) {
         match self.page {
-            Page::Levels => cx.emit(Event::Back),
-            Page::Detail if !self.narrow() => cx.emit(Event::Back),
             Page::Assign(..) | Page::Length(_) => self.show(Page::Detail, cx),
-            Page::Detail | Page::Speeds => self.show(Page::Levels, cx),
+            Page::Levels | Page::Detail | Page::Speeds => self.show(Page::Levels, cx),
         }
     }
 
@@ -208,7 +212,7 @@ impl Editor {
         }
         self.save = Save::Sending(prefs.rev);
         self.error = None;
-        cx.emit(Event::Save(prefs));
+        cx.emit(SavePreferences(prefs));
         cx.notify();
     }
 }

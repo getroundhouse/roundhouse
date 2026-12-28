@@ -40,7 +40,8 @@ pub(crate) fn described() -> AgentDescription {
 }
 
 pub(crate) fn described_models() -> ModelCatalog {
-    let sonnet = protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::Low, Effort::High], Effort::High);
+    let sonnet =
+        protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::Low, Effort::Medium, Effort::High], Effort::High);
     ModelCatalog { offered: vec![sonnet], default_model: None }
 }
 

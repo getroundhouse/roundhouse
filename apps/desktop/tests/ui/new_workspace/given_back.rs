@@ -133,9 +133,9 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    ui.wait("Fable at Medium", |ui| {
+    ui.wait("Opus at High", |ui| {
         ui.cx.read_entity(&ui.dialog(), |d, _| d.chosen())
-            == Some((protocol::model::ModelName::named("fable"), Effort::Medium))
+            == Some((protocol::model::ModelName::named("opus"), Effort::High))
     });
     ui.paste(copied(files.path(), 1));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["file-0.txt"]);
@@ -146,7 +146,7 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     ui.click(sidebar_row(&first));
     // The catalog changed after the original choice was validated. Never rerank a submitted prompt.
     for offer in &mut models.offered {
-        offer.efforts.retain(|effort| effort.id() != &Effort::Medium);
+        offer.efforts.retain(|effort| effort.id() != &Effort::High);
     }
     hub.offer_models(AgentKind::Claude, &models);
     making.release();

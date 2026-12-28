@@ -43,6 +43,7 @@ fn update(writer: &mut Connection, change: Preference) -> Result<Preferences, St
                 Switch::CodexApps => "codex_apps_on",
                 Switch::AutomaticUpdates => "auto_update",
                 Switch::LocalProjectGithub => "local_project_github",
+                Switch::UsageCreditModels => "usage_credit_models",
             };
             tx.execute(&format!("UPDATE hub_settings SET {column} = ?1 WHERE {column} != ?1"), [on])?;
         }

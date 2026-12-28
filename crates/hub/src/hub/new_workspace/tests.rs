@@ -176,7 +176,7 @@ async fn with_nothing_typed_the_workspace_and_its_chat_are_made_and_nothing_is_s
 async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_composer_with_its_file() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _asked) = hub_with_stand_in_workers(dir.path());
-    let made_of = NewWorkspaceDraftToKeep { effort: Some(Effort::Medium), ..kept_in_the_dialog(&hub).await };
+    let made_of = NewWorkspaceDraftToKeep { effort: Some(Effort::Max), ..kept_in_the_dialog(&hub).await };
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
 
     let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
@@ -334,7 +334,7 @@ async fn a_fresh_dialog_uses_the_first_available_choice_and_retries_keep_it() {
     let draft = in_the_repo(&[]);
     let first = hub.new_workspace_create(draft.clone(), "make".into(), None).await.unwrap();
     assert_eq!(first.session.model.as_str(), "sonnet");
-    assert_eq!(first.session.effort, Effort::High);
+    assert_eq!(first.session.effort, Effort::Medium);
     saved.start_level_id = ScaleLevelId(4);
     hub.store.save_model_preferences(saved, None, || Ok(())).unwrap();
     let retry = hub.new_workspace_create(draft, "make".into(), None).await.unwrap();

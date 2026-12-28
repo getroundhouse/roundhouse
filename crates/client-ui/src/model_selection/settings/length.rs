@@ -50,7 +50,8 @@ impl Editor {
                 t.save(next, cx);
             }));
         let head = if form.removing {
-            let names = self.prefs.levels[form.index].choices.iter().map(|c| self.all.title(c)).collect::<Vec<_>>();
+            let level = &self.prefs.levels[form.index];
+            let names = self.all.shown(level).map(|i| self.all.title(&level.choices[i])).collect::<Vec<_>>();
             copy(
                 "Leaving the scale",
                 format!("{} will still appear in Models when available.", names.join(", ")),
@@ -62,7 +63,7 @@ impl Editor {
         };
         v_flex()
             .gap(Space::XLarge)
-            .child(Self::title("Models", title, w, cx))
+            .child(Self::title_under(title, w, cx))
             .child(head)
             .when(form.removing || form.choice.is_some(), |v| v.child(self.renumbered(&next.levels, w, cx)))
             .child(self.replacement(form, &next, w, cx))
@@ -119,7 +120,7 @@ impl Editor {
         let mut options = Vec::new();
         let mut value = "Choose a level…".to_owned();
         for (i, l) in next.levels.iter().enumerate() {
-            let title = format!("Level {} · {}", i + 1, self.all.title(&l.choices[0]));
+            let title = format!("Level {} · {}", i + 1, self.all.default_title(l));
             let chosen = form.start == Some(l.id);
             if chosen {
                 value.clone_from(&title);
@@ -166,7 +167,7 @@ impl Editor {
             .child(detail("Level", w, cx).w(px(64.0)))
             .child(detail("Now", w, cx).flex_1())
             .child(detail("After this change", w, cx).flex_1());
-        let title = |l: Option<&ScaleLevel>| l.map_or_else(|| "—".to_owned(), |l| self.all.title(&l.choices[0]));
+        let title = |l: Option<&ScaleLevel>| l.map_or_else(|| "—".to_owned(), |l| self.all.default_title(l));
         let rows = (0..old.len().max(next.len())).filter(|&i| old.get(i) != next.get(i)).map(|i| {
             h_flex()
                 .line_under(cx)

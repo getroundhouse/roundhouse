@@ -46,7 +46,8 @@ impl Hub {
             | Switch::AllowAskedInFullAccess
             | Switch::Computer
             | Switch::CodexApps
-            | Switch::LocalProjectGithub => true,
+            | Switch::LocalProjectGithub
+            | Switch::UsageCreditModels => true,
         }
     }
 
@@ -65,8 +66,9 @@ impl Hub {
     }
 
     pub(crate) async fn switches(&self, scan: Scan) -> Result<Switches, ApiError> {
-        let settings = self.blocking(move |store| store.hub_settings_for(&scan)).await?;
-        Ok(Switches::from(&self.as_clients_see(settings)))
+        let saved = self.blocking(move |store| store.preferences_for(&scan)).await?;
+        let usage_credit_models = Some(saved.usage_credit_models);
+        Ok(Switches { usage_credit_models, ..Switches::from(&self.as_clients_see(saved.settings)) })
     }
 
     pub(crate) async fn set_switch(
@@ -121,6 +123,9 @@ impl Hub {
             hub.carry_out(&saved);
             hub.tell_settings(saved.settings);
             hub.switch_changes.send_replace(());
+            if matches!(change, Preference::Switch(Switch::UsageCreditModels, _)) {
+                hub.model_lists.notify_catalog_changed();
+            }
             // Even an explicit On that left the row unchanged wakes the update check.
             if matches!(change, Preference::Switch(Switch::AutomaticUpdates, true)) {
                 hub.updates.clients.look_again();

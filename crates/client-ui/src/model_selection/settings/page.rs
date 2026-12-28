@@ -8,6 +8,7 @@ use look::{
     BadgeKind, ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, Side, Space, Type, Typeset as _,
 };
 
+use super::super::EmptyControl;
 use super::super::picker::{detail, grow};
 use super::changes::restored;
 use super::{Editor, Page};
@@ -33,10 +34,19 @@ impl Render for Editor {
             Page::Length(change) => return page.child(self.length_form(change, w, cx)),
             Page::Detail | Page::Assign(..) if self.narrow() => {
                 return page
-                    .child(Self::title("Models", format!("Level {}", self.at() + 1), w, cx))
+                    .child(Self::title_under(format!("Level {}", self.at() + 1), w, cx))
                     .child(self.body(w, cx));
             }
             Page::Levels | Page::Detail | Page::Assign(..) => {}
+        }
+        let page = page.child(Self::title("Models", w));
+        let waiting = match self.all.empty_state() {
+            EmptyControl::Choose => None,
+            EmptyControl::Loading => Some("Loading models…"),
+            EmptyControl::NoAgents => Some("Connect an account in Agents to choose its models."),
+        };
+        if let Some(waiting) = waiting {
+            return page.child(look::nothing_to_show(waiting));
         }
         let levels = self.level_list(w, cx);
         let columns = if self.narrow() {
@@ -48,10 +58,7 @@ impl Render for Editor {
                 .child(levels.flex_none().w(px(226.0)).pr(Space::Large).line_right(cx))
                 .child(self.body(w, cx).flex_1().min_w_0())
         };
-        page.child(Self::title("Agents", "Models", w, cx))
-            .child(self.header(w, cx).pb(Space::Large).line_under(cx))
-            .child(columns)
-            .child(self.speed_link(w, cx))
+        page.child(self.header(w, cx).pb(Space::Large).line_under(cx)).child(columns).child(self.speed_link(w, cx))
     }
 }
 
@@ -60,12 +67,17 @@ impl Editor {
         if let Page::Assign(picker, _) = &self.page { v_flex().child(picker.clone()) } else { self.model_rows(w, cx) }
     }
 
-    pub(super) fn title(back: &'static str, title: impl Into<SharedString>, w: &Window, cx: &Context<Self>) -> Div {
-        let button = look::button("models-back", ButtonKind::Quiet, ControlSize::Small, back)
+    fn title(title: impl Into<SharedString>, w: &Window) -> Div {
+        div().typeset(Type::PageTitle, w).child(title.into())
+    }
+
+    /// For what opens over the levels, with the way back to them.
+    pub(super) fn title_under(title: impl Into<SharedString>, w: &Window, cx: &Context<Self>) -> Div {
+        let button = look::button("models-back", ButtonKind::Quiet, ControlSize::Small, "Models")
             .stands_out(&[Side::Left])
             .after(icon(Glyph::ChevronRight, w))
             .on_click(cx.listener(|t, _, _, cx| t.back(cx)));
-        h_flex().gap(Space::Small).child(button).child(div().typeset(Type::PageTitle, w).child(title.into()))
+        h_flex().gap(Space::Small).child(button).child(Self::title(title, w))
     }
 
     fn header(&self, w: &Window, cx: &Context<Self>) -> Div {
