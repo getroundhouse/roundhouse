@@ -195,8 +195,7 @@ impl Links {
 
     /// Forgets the instance's worker and closes its connection.
     pub(super) fn retire(&self, instance: &InstanceId) {
-        let retired = self.instances.lock().as_mut().and_then(|instances| instances.remove(instance));
-        if let Some(worker) = retired {
+        if let Some(worker) = self.remove(instance) {
             worker.disconnect();
         }
     }
@@ -209,9 +208,7 @@ impl Links {
         instances
     }
 
-    #[cfg(test)]
-    pub(super) fn last_start(&self, instance: &InstanceId) -> InstanceWorker {
-        let start = self.of(instance, |worker| worker.start.clone()).flatten();
-        InstanceWorker { start, ..InstanceWorker::default() }
+    pub(super) fn remove(&self, instance: &InstanceId) -> Option<InstanceWorker> {
+        self.instances.lock().as_mut()?.remove(instance)
     }
 }

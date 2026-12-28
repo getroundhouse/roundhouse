@@ -64,6 +64,7 @@ impl Drop for TestHub {
         if let Some(watcher) = self.catalog_watcher.lock().take() {
             watcher.abort();
         }
+        self.scripted.finish();
         runtime::block_on(self.hub.stop());
         let broken = self.broken_laws();
         self.connections.hang_up();

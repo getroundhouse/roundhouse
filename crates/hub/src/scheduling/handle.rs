@@ -4,7 +4,9 @@ use hub_scheduling::{Refusal, SessionView, Submission};
 use protocol::attachment::Attachment;
 use protocol::client::ApiError;
 use protocol::model::{AccountId, AgentKind, ClientMessageId, SessionId, StoppedBy};
-use protocol::prompt::{ModelSelection, PromptFrom};
+#[cfg(any(test, feature = "testing"))]
+use protocol::prompt::ModelSelection;
+use protocol::prompt::PromptFrom;
 use protocol::worker::sessions::SessionsClient;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 

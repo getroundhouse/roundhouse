@@ -27,6 +27,7 @@ pub type TitleHook = Arc<dyn Fn(&TitleFor) -> Result<TitleReply, ApiError> + Sen
 pub struct ScriptedAgents(Arc<Mutex<Script>>);
 
 struct Script {
+    finished: bool,
     running: HashMap<SessionId, Weak<Run>>,
     /// Every prompt each chat's agents took, which outlasts a run as a CLI's own record of the conversation does.
     history: HashMap<SessionId, Arc<Mutex<Vec<String>>>>,
@@ -58,6 +59,7 @@ impl ScriptedAgents {
     /// They start, and never answer a prompt.
     pub fn silent() -> Self {
         Self(Arc::new(Mutex::new(Script {
+            finished: false,
             running: HashMap::new(),
             history: HashMap::new(),
             attachments: HashMap::new(),
@@ -127,6 +129,18 @@ impl ScriptedAgents {
         self.running(session).inspect(|run| run.say(AgentOutput::Report(report))).is_some()
     }
 
+    /// Ends even agents scripted never to answer, including any still starting as the test ends.
+    pub fn finish(&self) {
+        let running = {
+            let mut script = self.0.lock();
+            script.finished = true;
+            std::mem::take(&mut script.running)
+        };
+        for run in running.into_values().filter_map(|run| run.upgrade()) {
+            run.abandon();
+        }
+    }
+
     /// Once the sessions have published everything their agents have said so far.
     pub(crate) async fn published(&self) {
         let runs: Vec<_> = self.0.lock().running.values().filter_map(Weak::upgrade).collect();
@@ -165,7 +179,11 @@ impl ScriptedAgents {
         script.claimed.insert(id, capabilities.clone());
         let history = script.history.entry(session.clone()).or_default().clone();
         let run = Run::start(self.clone(), launched, capabilities, history);
-        script.running.insert(session, Arc::downgrade(&run));
+        if script.finished {
+            run.abandon();
+        } else {
+            script.running.insert(session, Arc::downgrade(&run));
+        }
         run
     }
 }

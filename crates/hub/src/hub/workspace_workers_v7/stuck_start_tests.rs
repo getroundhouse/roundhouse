@@ -47,7 +47,7 @@ pub(super) fn also_on(hub: &Hub, machines: Arc<dyn Provider>) -> Workspace {
 
 /// As a hub that's stopping has it, while the hub goes on.
 fn last(hub: &Hub, workspace: &Workspace) -> InstanceWorker {
-    hub.worker_v7.last_start(&workspace.instance_id)
+    hub.worker_v7.remove(&workspace.instance_id).unwrap()
 }
 
 #[tokio::test]

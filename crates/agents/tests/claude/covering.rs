@@ -30,11 +30,13 @@ async fn what_was_said_out_loud_and_not_answered_in_time_gets_a_line_until_the_a
         r#"
 case "$*" in
 *"--model haiku"*)
-    read line
+    read -r line
     printf '{{"type":"result","subtype":"success","is_error":false,"result":"Hold on, one sec."}}\n' ;;
 *)
     printf '{{"type":"system","subtype":"init","session_id":"s"}}\n'
-    read line
+    while read -r line; do
+        case "$line" in *'"type":"user"'*) break ;; esac
+    done
     uuid=$(printf '%s' "$line" | sed 's/.*"uuid":"\([^"]*\)".*/\1/')
     printf '{{"type":"command_lifecycle","state":"started","command_uuid":"%s","uuid":"u","session_id":"s"}}\n' "$uuid"
     until [ -f '{gate}' ]; do sleep 0.05; done

@@ -112,7 +112,7 @@ async fn only_the_same_workers_word_can_make_an_uncertain_prompt_safe_to_resend(
         bench.send("d").await;
         let mut bench = bench.back(Back::RestartedToANewWorker).await;
         assert_eq!(bench.delivery().await.id.as_str(), if answers { "b" } else { "d" });
-        assert_eq!(bench.view().unconfirmed.is_empty(), answers);
+        assert_eq!(bench.caught_up().await.unconfirmed.is_empty(), answers);
     }
 }
 

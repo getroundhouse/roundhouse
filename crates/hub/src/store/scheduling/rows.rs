@@ -7,8 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use super::super::approvals::open_on;
 use super::super::archive_after_turn::cancel_for_chat;
 use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, required_json_at, seq_column, seq_of,
-    text_at, text_of,
+    ByColumn, Columns, OneValue, StoreError, columns, json_at, required_json_at, seq_column, seq_of, text_at, text_of,
 };
 use crate::scheduling::{Conversation, Hold, PromptRecord, SavedSession, SessionControl, Unconfirmed};
 
@@ -39,14 +38,6 @@ columns! {
 
 columns! {
     struct HoldColumns { workspace = "w.id", closed = "c.closed_at_ms IS NOT NULL", status = "w.status", setup = "w.setup" }
-}
-
-impl Store {
-    pub(crate) fn saved_session(&self, session: &SessionId) -> Result<SavedSession, StoreError> {
-        let mut conn = lock(&self.reader);
-        let tx = conn.transaction()?;
-        read_session(&tx, session)
-    }
 }
 
 /// A chat with nothing recorded is as it was when it opened.

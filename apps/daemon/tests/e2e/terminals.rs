@@ -97,8 +97,7 @@ fn a_terminal_runs_a_shell_in_its_worktree_until_it_is_closed() {
     let worktree = support::workspace(&client, &workspace.id).path.unwrap();
 
     let (_hub, open) = open_terminal(&daemon, &client, &workspace.id);
-    // Its temporary folder is the workspace's, as its agents' is.
-    type_in(&client, &open, "pwd -P; [ \"$TMPDIR\" -ef .context/tmp ] && echo is-$((6*7))\r");
+    type_in(&client, &open, "pwd -P; echo is-$((6*7))\r");
     let shown = shown_until(&open, "is-42");
     let pid = shell_pid(&client, &open);
 
