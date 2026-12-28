@@ -15,9 +15,9 @@ use crate::store::events::tests::earlier::{again, picked_up, refused};
 use crate::store::tests::store_with_session;
 use crate::store::{Store, StoreError};
 
-fn older_chat(path: &Path, events: usize) -> Result<Connection, StoreError> {
+pub(super) fn older_chat(path: &Path, before: usize, events: usize) -> Result<Connection, StoreError> {
     let mut db = open_connection(path)?;
-    migrate_to(&mut db, None, BEFORE_EARLIER_FACTS)?;
+    migrate_to(&mut db, None, before)?;
     db.execute_batch(&format!(
         "INSERT INTO projects (id,name,created_at_ms) VALUES ('p','site',0);
          INSERT INTO repositories (id,project_id,position,name,path) VALUES ('r','p',0,'web','/web');
@@ -53,7 +53,7 @@ fn an_upgrade_says_of_older_events_what_it_would_say_as_it_recorded_them() -> Re
     let live = store_with_session(dir.path());
     live.seed_events(&chat, &(1..).zip(bodies.iter().cloned()).collect::<Vec<_>>())?;
     {
-        let mut db = older_chat(&path, bodies.len())?;
+        let mut db = older_chat(&path, BEFORE_EARLIER_FACTS, bodies.len())?;
         db.execute_batch("INSERT INTO replies_heard (session_id,message,ending) VALUES ('s','m1','{}');")?;
         let tx = db.transaction()?;
         for (seq, body) in (1..).zip(&bodies) {
@@ -87,7 +87,7 @@ fn an_upgrade_finds_the_words_older_reports_repeat() -> Result<(), StoreError> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("older.db");
     {
-        let db = older_chat(&path, 2)?;
+        let db = older_chat(&path, BEFORE_EARLIER_FACTS, 2)?;
         for (seq, id, words) in [(1, "m1", "Looking."), (2, "m2", "They're in tests/.")] {
             db.execute(
                 "INSERT INTO events(session_id,seq,place,kind,body,ts_ms,subagent)

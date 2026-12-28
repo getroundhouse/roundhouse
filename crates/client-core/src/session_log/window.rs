@@ -12,15 +12,6 @@ use super::log::Fill;
 use super::{Position, SessionLog};
 
 impl SessionLog {
-    /// A page in display order, including any gaps left by filtering.
-    pub fn from_items(document: &Document, items: Vec<Item>) -> Self {
-        let mut log = Self::new(items.last().map_or_default(|i| i.order.position));
-        log.window = Some(Window::LATEST);
-        log.fill = Fill::Complete;
-        log.install(document, items.into_iter().map(Arc::new).collect());
-        log
-    }
-
     pub fn window(&self) -> Option<Window> {
         self.window
     }
@@ -161,7 +152,7 @@ impl SessionLog {
             Window::At { before, after, .. } | Window::Around { before, after, .. } => before + after + 1,
         };
         let missing = matches!(change, Change::Missing);
-        let (items, writing, complete) = match change {
+        let (items, groups, writing, complete) = match change {
             Change::Writing(writing) => {
                 self.writing(writing, through);
                 return Ok(true);
@@ -171,11 +162,13 @@ impl SessionLog {
                 self.progress(through);
                 return Ok(true);
             }
-            Change::Missing => (Vec::new(), None, true),
-            Change::Replace { newest, writing, complete } => {
-                (newest.into_iter().map(Arc::new).collect(), writing, complete)
+            Change::Missing => (Vec::new(), Vec::new(), None, true),
+            Change::Replace { newest, writing, complete, groups } => {
+                (newest.into_iter().map(Arc::new).collect(), groups, writing, complete)
             }
-            Change::Patch { order, changed, writing, complete } => (self.patch(order, changed)?, writing, complete),
+            Change::Patch { order, changed, writing, complete, groups } => {
+                (self.patch(order, changed)?, groups, writing, complete)
+            }
         };
         let mut ids = HashSet::new();
         if items.len() > limit as usize
@@ -195,11 +188,12 @@ impl SessionLog {
         };
         self.writing(writing, through);
         self.install(document, items);
+        self.groups = groups.into();
         self.retire_pending();
         Ok(true)
     }
 
-    fn install(&mut self, document: &Document, items: Vec<Arc<Item>>) {
+    pub(super) fn install(&mut self, document: &Document, items: Vec<Arc<Item>>) {
         let provisional = document.child.is_none() && !self.outline_ready();
         for item in &items {
             if unchanged(self.items(), item) {

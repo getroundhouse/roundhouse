@@ -49,6 +49,15 @@ pub fn is_question_tool(name: &str) -> bool {
     matches!(name, ASK_QUESTION | WITHDRAW_QUESTION)
 }
 
+pub const PROPOSE: &str = "propose";
+pub const REVISE_PROPOSAL: &str = "revise_proposal";
+pub const WITHDRAW_PROPOSAL: &str = "withdraw_proposal";
+
+/// Those that change a proposal of the agent that calls them.
+pub fn is_proposal_tool(name: &str) -> bool {
+    matches!(name, PROPOSE | REVISE_PROPOSAL | WITHDRAW_PROPOSAL)
+}
+
 pub const UPDATE_PROJECT: &str = "update_project";
 
 /// One authenticated POST to the built-in `roundhouse` server. The worker forwards only the MCP headers.

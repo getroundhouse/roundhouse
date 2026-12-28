@@ -58,6 +58,14 @@ fn find_reveals_the_nested_output_in_a_long_group(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_long_group_says_how_many_calls_it_has_before_they_all_load(cx: &mut TestAppContext) {
+    let events = (0..700).map(|i| command(&format!("m{i}"), &format!("call-{i}"), "git status", None)).collect();
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("all seven hundred", |ui| ui.label("calls/event/1/0").as_deref() == Some("Run, 700 calls"));
+}
+
+#[gpui_kit::test]
 fn the_third_call_collapses_the_run_and_the_fourth_keeps_it_open(cx: &mut TestAppContext) {
     let (hub, mut ui) = crate::support::scripted_workspace(cx);
     let (third, fourth) = (hub.gate(), hub.gate());

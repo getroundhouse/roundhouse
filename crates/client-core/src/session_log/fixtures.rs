@@ -6,15 +6,28 @@ use std::sync::Arc;
 
 use hub_transcript::reader::{Input, Link, apply, full_item, member_count};
 use hub_transcript::{Role, placement};
-use protocol::client::reader::{Body, Delivery, Item, ItemId, Order, Request};
+use protocol::client::reader::{Body, Delivery, Document, Item, ItemId, Order, Request};
+use protocol::client::window::{CallGroup, Window};
 use protocol::event::{About, ContentBlock, EventBody, SessionEvent};
 use protocol::model::{PromptFrom, Seq, SettledAt, Settlement, ToolUseId};
+use transcript::calls::repeated::{Groups, in_group};
 
+use super::log::Fill;
 use super::{Position, SessionLog};
 
 pub const MAX_LOADED_EVENTS: usize = 2000;
 
 impl SessionLog {
+    /// A page in display order, including any gaps left by filtering.
+    pub fn from_items(document: &Document, items: Vec<Item>) -> Self {
+        let mut log = Self::new(items.last().map_or_default(|i| i.order.position));
+        log.window = Some(Window::LATEST);
+        log.fill = Fill::Complete;
+        log.install(document, items.into_iter().map(Arc::new).collect());
+        log.find_groups();
+        log
+    }
+
     /// Supply the events of one document, in recording order.
     pub fn apply_event(&mut self, event: impl Borrow<SessionEvent>) {
         let event = event.borrow();
@@ -53,6 +66,23 @@ impl SessionLog {
         }
         let items = Arc::make_mut(&mut self.items).edit();
         items.drain(..items.len().saturating_sub(MAX_LOADED_EVENTS));
+        self.find_groups();
+    }
+
+    /// As a hub that has more of the chat says them.
+    #[must_use]
+    pub fn with_groups(self, groups: Vec<CallGroup>) -> Self {
+        Self { groups: groups.into(), ..self }
+    }
+
+    /// As the hub would of these items.
+    fn find_groups(&mut self) {
+        let (Some(first), Some(last)) = (self.items().first(), self.items().last()) else { return };
+        let mut groups = Groups::within(first.order..=last.order);
+        for item in self.items() {
+            let _ = groups.push(item.order, in_group(item));
+        }
+        self.groups = groups.finish().into();
     }
 
     fn settle_fixture(&mut self, seq: Seq, at: SettledAt) {

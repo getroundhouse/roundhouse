@@ -1,16 +1,8 @@
-use protocol::capability::calls::Call;
-use protocol::client::reader::{Body, Delivery, Field, INLINE_COMMAND, Item, Partial};
+use protocol::client::reader::{Body, Delivery, Field, Item, Partial};
 use protocol::event::{ContentBlock, ExitReason, TurnOutcome};
 use protocol::find::Needle;
 
 use crate::{Fold, Part, markdown, tools};
-
-/// A restored command keeps the same presentation as its preview and its Find passages.
-pub fn chunked(item: &Item) -> bool {
-    item.command_output()
-        && (item.partials.iter().any(|part| part.field == Field::Output)
-            || item.text(Field::Output).is_some_and(|s| s.len() > INLINE_COMMAND))
-}
 
 #[derive(Default)]
 pub struct Count<'a> {
@@ -130,12 +122,6 @@ fn content(item: &Item, block: &ContentBlock, output: Option<&str>, structured: 
         }
         ContentBlock::Image { .. } | ContentBlock::Unknown => {}
     }
-}
-
-/// Questions and plans appear with their approvals. Todos appear above the composer.
-pub fn visible_call(block: &ContentBlock) -> Option<&Call> {
-    let ContentBlock::Call { call, .. } = block else { return None };
-    (!matches!(call, Call::Questions | Call::Plan | Call::Todos(_))).then_some(call)
 }
 
 pub fn exit_output(reason: ExitReason, stderr_tail: &[String]) -> Option<&str> {

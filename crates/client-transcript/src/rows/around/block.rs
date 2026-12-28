@@ -20,8 +20,8 @@ impl<'a> BlockAround<'a> {
         item: Option<&'a Item>,
     ) -> Self {
         let fold = Fold::of(block);
-        let group = m.groups.member(&key).map(|member| {
-            let open = m.folds.is_open(member.key(), Fold::Calls);
+        let group = item.and_then(|item| m.call_groups.member(item)).map(|member| {
+            let open = m.folds.is_open(&member.key(), Fold::Calls);
             (member, open)
         });
         let open = m.folds.is_open(&key, fold);

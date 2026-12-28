@@ -105,6 +105,7 @@ fn insert_one(
     ])?;
     encoded.write(tx, session_id, seq)?;
     super::positions::index(tx, session_id, seq, place, subagent, body)?;
+    super::groups::note(tx, session_id, seq)?;
     let _ = note_sent(tx, session_id, ts_ms, None, body, None)?;
     let _ = note_prompts(tx, session_id, (seq, ts_ms), body)?;
     let _ = note_approvals(tx, session_id, seq, body)?;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
-use protocol::client::reader::{Body, Delivery, Document, Field, Item, Part, Partial, Writing};
+use protocol::client::reader::{Body, Delivery, Document, Field, Item, Order, Part, Partial, Writing};
 use protocol::client::window::{Change, Delta, Filter, INITIAL_ITEMS, Window};
 use protocol::event::{ContentBlock, NoticeLevel};
 use protocol::fixtures::item;
@@ -29,7 +29,11 @@ fn update(change: Change, last: u64) -> Delta {
 }
 
 fn replacement(newest: Vec<Item>, last: u64) -> Delta {
-    update(Change::Replace { newest, complete: true, writing: None }, last)
+    update(Change::Replace { newest, complete: true, writing: None, groups: Vec::new() }, last)
+}
+
+fn patch(order: Vec<Order>, changed: Vec<Item>) -> Change {
+    Change::Patch { order, changed, writing: None, complete: true, groups: Vec::new() }
 }
 
 fn notice(seq: u64) -> Item {
@@ -85,13 +89,8 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
             block: Some(ContentBlock::Thinking { text: "hi".into() }),
         },
     );
-    let patch = Change::Patch {
-        order: vec![saved.order, first.order, second.order],
-        changed: vec![saved],
-        writing: None,
-        complete: true,
-    };
-    log.deliver(&doc, update(patch, 4)).unwrap();
+    let change = patch(vec![saved.order, first.order, second.order], vec![saved]);
+    log.deliver(&doc, update(change, 4)).unwrap();
     assert!(!before.tail().is_empty());
     assert!(log.tail().is_empty());
     assert_eq!(log.items_at(4).len(), 2);
@@ -100,8 +99,7 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
 
     first.delivery = Delivery::Taken(Seq::new(5));
     second.order.position = Place::new(6);
-    let change =
-        Change::Patch { order: vec![first.order, second.order], changed: vec![first], writing: None, complete: true };
+    let change = patch(vec![first.order, second.order], vec![first]);
     log.deliver(&doc, update(change, 5)).unwrap();
     assert_eq!(log.drawing_seq(Seq::FIRST), Seq::new(5));
     assert_eq!(log.row_of(Seq::new(5)), Some(4));
@@ -126,7 +124,7 @@ fn a_sparse_window_reuses_expanded_items_and_only_marks_new_or_changed_rows() {
     log.take_changes();
 
     let new = notice(31);
-    let change = Change::Patch { order: vec![old, new.order], changed: vec![new], writing: None, complete: true };
+    let change = patch(vec![old, new.order], vec![new]);
     let delta = Delta { earlier: true, ..update(change, 31) };
     log.deliver(&doc, delta.clone()).unwrap();
     assert_eq!(log.take_changes().rows, Some(30..31));
@@ -137,7 +135,7 @@ fn a_sparse_window_reuses_expanded_items_and_only_marks_new_or_changed_rows() {
 
     log.deliver(&doc, delta).unwrap();
     assert_eq!(log.items().len(), 2);
-    let missing = Change::Patch { order: vec![notice(9).order], changed: Vec::new(), writing: None, complete: true };
+    let missing = patch(vec![notice(9).order], Vec::new());
     assert_eq!(log.deliver(&doc, update(missing, 31)), Err(rrpc::Error::Malformed));
     assert_eq!(log.items().len(), 2);
 }
@@ -197,12 +195,7 @@ fn taking_a_dropped_prompt_changes_both_rows_and_replaces_its_settlement_alias()
     moved.order.position = Place::new(4);
     let mut settlement = item(taken, Body::PromptTaken { prompt: moved.order.id.seq });
     settlement.order.position = moved.order.position;
-    let change = Change::Patch {
-        order: vec![between, moved.order, settlement.order],
-        changed: vec![moved, settlement.clone()],
-        writing: None,
-        complete: true,
-    };
+    let change = patch(vec![between, moved.order, settlement.order], vec![moved, settlement.clone()]);
     log.deliver(&doc, Delta { through: taken, ..update(change, 4) }).unwrap();
     assert_eq!(log.take_changes().rows, Some(1..4));
     assert_eq!(log.row_of(Seq::new(11)), None);
@@ -271,14 +264,17 @@ fn later_batches_fill_both_sides_without_hiding_the_first_batch() {
         window,
         earlier: true,
         later: true,
-        ..update(Change::Replace { newest: vec![middle.clone()], complete: false, writing: None }, 5)
+        ..update(
+            Change::Replace { newest: vec![middle.clone()], complete: false, writing: None, groups: Vec::new() },
+            5,
+        )
     };
     log.deliver(&doc, initial).unwrap();
     assert!(!log.complete());
     assert_eq!(log.loaded_rows(), vec![2..3]);
     let (earlier, later) = (notice(2), notice(4));
     let order = vec![earlier.order, middle.order, later.order];
-    let change = Change::Patch { order, changed: vec![later, earlier], writing: None, complete: true };
+    let change = patch(order, vec![later, earlier]);
     log.deliver(&doc, Delta { window, earlier: true, later: true, ..update(change, 5) }).unwrap();
     assert_eq!(log.items().iter().map(|item| item.order.id.seq.get()).collect::<Vec<_>>(), [2, 3, 4]);
     assert_eq!(log.loaded_rows(), vec![1..4]);
@@ -315,9 +311,8 @@ fn a_question_on_an_older_page_redraws_when_the_answer_changes_elsewhere() {
     log.deliver(&doc, Delta { window, later: true, ..replacement(vec![first], 1000) }).unwrap();
     log.take_changes();
 
-    let patch = |log: &mut SessionLog, seq, item: Item| {
-        let change =
-            Change::Patch { order: vec![item.order], changed: vec![item.clone()], writing: None, complete: true };
+    let show = |log: &mut SessionLog, seq, item: Item| {
+        let change = patch(vec![item.order], vec![item.clone()]);
         log.deliver(&doc, Delta { window, later: true, ..update(change, seq) }).unwrap();
         assert_eq!(log.take_changes().rows, Some(0..1));
         assert_eq!(log.item_at(0), Some(&item));
@@ -330,9 +325,9 @@ fn a_question_on_an_older_page_redraws_when_the_answer_changes_elsewhere() {
             answers: vec![protocol::capability::asking::QuestionAnswer::default()],
         },
     }));
-    patch(&mut log, 1001, question(Delivery::Waiting, reply.clone(), None));
-    patch(&mut log, 1002, question(Delivery::Dropped(Seq::new(1002)), None, None));
+    show(&mut log, 1001, question(Delivery::Waiting, reply.clone(), None));
+    show(&mut log, 1002, question(Delivery::Dropped(Seq::new(1002)), None, None));
     let mut withdrawn = log.clone();
-    patch(&mut withdrawn, 1003, question(Delivery::Unreported, None, Some("Found it.".into())));
-    patch(&mut log, 1003, question(Delivery::Taken(Seq::new(1003)), reply, None));
+    show(&mut withdrawn, 1003, question(Delivery::Unreported, None, Some("Found it.".into())));
+    show(&mut log, 1003, question(Delivery::Taken(Seq::new(1003)), reply, None));
 }

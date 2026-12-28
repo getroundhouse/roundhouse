@@ -216,7 +216,7 @@ impl Stream {
         );
         item.order.position = Place::new(place);
         item.place = item.order.position;
-        let change = Change::Replace { newest: vec![item], writing: None, complete: true };
+        let change = Change::Replace { newest: vec![item], writing: None, complete: true, groups: Vec::new() };
         let delta = Delta {
             through: Seq::new(through),
             window,

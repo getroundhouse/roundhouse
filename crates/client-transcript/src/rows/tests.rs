@@ -15,7 +15,7 @@ use protocol::model::{Place, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::around::{Around, Asked, Settled};
-use super::repeated::Groups;
+use super::repeated::CallGroups;
 use super::{found_in_row, key_of};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -105,44 +105,16 @@ fn a_window_starting_inside_a_message_uses_original_members_and_only_linked_resu
 }
 
 #[test]
-fn repeated_calls_group_across_covered_diagnostic_history() {
-    let calls = [1, 500, 100_000].map(|seq| {
-        let mut call = command(seq, 0);
-        let Body::Assistant { message_id, .. } = &mut call.body else { unreachable!() };
-        *message_id = Some(format!("message-{seq}").into());
-        call
-    });
-    let log = window(calls.into());
-    let groups = Groups::read(&log, |_| false);
-    let last = groups.member(&ItemKey::Block("message-100000".into(), 5)).unwrap();
-    assert_eq!(last.key(), &ItemKey::Block("message-1".into(), 5));
-}
-
-#[test]
 fn a_dropped_call_breaks_only_its_group_even_when_the_agent_reuses_ids() {
     let mut calls: Vec<_> = (0..7).map(|i| command(1, i)).collect();
     calls[3].dropped = Some(Seq::new(500));
     let log = window(calls);
-    let groups = Groups::read(&log, |_| false);
-    let group = |index| groups.member(&ItemKey::Block("message".into(), index)).map(|member| member.key().clone());
-    assert_eq!(group(7), Some(ItemKey::Block("message".into(), 5)));
-    assert_eq!(group(8), None);
-    assert_eq!(group(9), Some(ItemKey::Block("message".into(), 9)));
+    let groups = CallGroups::of(&log);
+    let group = |index: usize| groups.member(&log.items()[index]).map(|member| member.key());
+    assert_eq!(group(2), Some(ItemKey::Event(Seq::FIRST, 0)));
+    assert_eq!(group(3), None);
+    assert_eq!(group(4), Some(ItemKey::Event(Seq::FIRST, 4)));
     assert!(matches!(around(&log, &Model::default(), 1).blocks[3].reply, super::around::Reply::Dropped));
-}
-
-#[test]
-fn a_search_with_paged_output_groups_with_commands_as_it_is_drawn() {
-    let mut call = search(2);
-    let key = key_of(&call);
-    let grouped = |item| {
-        let log = window(vec![command(1, 0), command(1, 1), item]);
-        Groups::read(&log, |_| false).member(&key).is_some()
-    };
-
-    assert!(!grouped(call.clone()));
-    call.partials.push(Partial { field: Field::Output, version: Seq::new(80), bytes: 100_000 });
-    assert!(grouped(call));
 }
 
 #[test]

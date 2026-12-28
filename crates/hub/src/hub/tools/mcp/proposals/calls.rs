@@ -1,5 +1,8 @@
 use protocol::model::RevisionNumber;
-use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
+use protocol::worker::{
+    PROPOSE, ProposalRecord, Propose, REVISE_PROPOSAL as REVISE, ReadProposal, Revise, WITHDRAW_PROPOSAL as WITHDRAW,
+    Withdraw,
+};
 use serde_json::{Map, Value, json};
 
 use super::super::{Called, Caller, call_of, key_of};
@@ -7,9 +10,6 @@ use super::described::{describe, receipt};
 use super::input::{proposal_id, proposed, revise_schema, revised, schema};
 use super::{answering, media, output};
 
-pub(in crate::hub::tools::mcp) const PROPOSE: &str = "propose";
-pub(in crate::hub::tools::mcp) const REVISE: &str = "revise_proposal";
-pub(in crate::hub::tools::mcp) const WITHDRAW: &str = "withdraw_proposal";
 pub(in crate::hub::tools::mcp) const GET: &str = "get_proposal";
 
 /// *Unconfirmed:* the words.

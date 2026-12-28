@@ -120,4 +120,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::earlier::describe),
     Sql(include_str!("retry.sql")),
     Rust(super::reports::find_repeated),
+    Rust(super::call_groups::note),
 ];

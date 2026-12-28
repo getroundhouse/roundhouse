@@ -17,6 +17,7 @@ pub mod patch;
 mod plain;
 mod receipts;
 mod remote_command;
+pub mod repeated;
 mod returned;
 mod search;
 pub mod subagents;

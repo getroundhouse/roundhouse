@@ -115,7 +115,7 @@ fn replace(log: &mut SessionLog, newest: Vec<Item>) {
         last: Place::new(600),
         earlier: true,
         later: false,
-        change: Change::Replace { newest, complete: true, writing: None },
+        change: Change::Replace { newest, complete: true, writing: None, groups: Vec::new() },
     };
     log.deliver(&doc, delta).unwrap();
 }

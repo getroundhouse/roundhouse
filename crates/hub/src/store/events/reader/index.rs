@@ -1,7 +1,7 @@
 use protocol::client::reader::{Document, ItemId, Order};
 use protocol::client::window::Filter;
 use protocol::model::{Place, Seq, SubagentId};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::store::{ByColumn, Columns, columns, place_column, place_of, seq_of};
 
@@ -112,6 +112,11 @@ impl<'a> View<'a> {
             })
             .optional()?
             .ok_or(ReaderError::Missing)
+    }
+
+    pub(super) fn entries(&self, from: &str, params: impl Params) -> rusqlite::Result<Vec<Entry>> {
+        let mut select = self.db.prepare_cached(&format!("SELECT DISTINCT {} FROM {from}", Key::LIST))?;
+        select.query_map(params, |row| self.entry(row))?.collect()
     }
 
     fn ordered_items(&self) -> &'static str {

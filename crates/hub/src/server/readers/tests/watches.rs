@@ -1,12 +1,12 @@
 use std::task::{Poll, Waker};
 use std::time::Instant;
 
-use protocol::client::reader::{Document, ItemId};
+use protocol::client::reader::{Document, ItemId, Order};
 use protocol::client::transcripts::{Transcripts, TranscriptsClient};
 use protocol::client::v7::ClientToHub;
-use protocol::client::window::{Change, Delta, Filter, INITIAL_ITEMS, MAX_SIDE, ReaderId, Snapshot, Window};
-use protocol::fixtures::events::{taken, text, user_prompt, within};
-use protocol::model::{RunId, Seq};
+use protocol::client::window::{CallGroup, Change, Delta, Filter, INITIAL_ITEMS, MAX_SIDE, ReaderId, Snapshot, Window};
+use protocol::fixtures::events::{command, taken, text, user_prompt, within};
+use protocol::model::{Place, RunId, Seq};
 use rrpc::{Context, Delivery, Error, Source, Update};
 
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
@@ -173,7 +173,7 @@ async fn continuous_writing_shares_deliveries_with_history() {
                 assert_eq!(n % 2, 0);
                 (saved, current, false)
             }
-            Change::Replace { newest, writing, complete } => {
+            Change::Replace { newest, writing, complete, .. } => {
                 assert_eq!(n, 1);
                 assert_eq!(newest.last().unwrap().order.id.seq, opening.through);
                 (newest.len(), writing, complete)
@@ -235,6 +235,30 @@ async fn short_saves_move_waiting_prompts_without_resending_their_bodies() {
     assert_eq!(order.len(), capacity);
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0].order.id.seq, prompt);
+}
+
+#[tokio::test]
+async fn a_reader_at_one_call_hears_its_group_grow() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let call = |n: i64| command(&format!("m{n}"), &format!("c{n}"), "make", None);
+    hub.store().seed_events(&document().chat, &[1, 2, 3].map(|n| (n, call(n)))).unwrap();
+    let client = hub.updates.clients.connection();
+    let (service, _revoke) = revocable_service(hub.clone(), &client);
+    let (_, mut anchored) = open(&service, anchor(2), None).await;
+    let Change::Replace { newest, groups, .. } = next(&mut anchored).await.change else { panic!() };
+    let at = newest[0].order;
+    let group = |last: u64, calls| {
+        let id = |seq| ItemId { seq: Seq::new(seq), member: 0 };
+        let last = Order { position: Place::new(last), id: id(last) };
+        CallGroup { first: id(1), head: at, last, calls }
+    };
+    assert_eq!(groups, [group(3, 3)]);
+
+    let live = hub.live_session(&document().chat).await.unwrap();
+    live.record(Origin::Hub, call(4), None).await.unwrap();
+    let Change::Patch { order, changed, groups, .. } = next(&mut anchored).await.change else { panic!() };
+    assert_eq!((order, changed, groups), (vec![at], vec![], vec![group(4, 4)]));
 }
 
 async fn filled(source: &mut Source) -> usize {

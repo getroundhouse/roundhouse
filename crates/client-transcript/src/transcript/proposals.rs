@@ -38,7 +38,6 @@ impl Transcript {
             let mut m = self.model.borrow_mut();
             m.proposals = by_call;
             m.proposals_by_id = by_id;
-            m.regroup(&self.log, 0, &self.list);
         }
         self.find_changed();
         for seq in rows {

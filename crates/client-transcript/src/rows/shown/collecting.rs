@@ -46,8 +46,8 @@ pub(crate) fn in_message(item: &Item, m: &Model, needle: &dyn find::Pattern) -> 
             return;
         }
         let mut opens = Vec::new();
-        if let Some(member) = m.groups.member(&key) {
-            opens.push((member.key().clone(), Fold::Calls));
+        if let Some(member) = m.call_groups.member(item) {
+            opens.push((member.key(), Fold::Calls));
         }
         opens.extend(folds.iter().map(|fold| (key.clone(), *fold)));
         found.push(Found { id: (key.clone(), part), matches, opens });

@@ -1,5 +1,6 @@
 mod approval;
 mod batch;
+pub(in crate::store) mod groups;
 mod index;
 mod metadata;
 mod passage;

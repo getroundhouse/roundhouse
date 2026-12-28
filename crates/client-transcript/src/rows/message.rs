@@ -36,7 +36,7 @@ pub(super) fn draw(
                 continue;
             }
             if let Some(line) = render_block(&toggle, block, drawing, window, cx) {
-                rendered.push((member.child(line, window, cx).into_any_element(), member.last()));
+                rendered.push((member.child(line, window, cx).into_any_element(), member.is_last()));
             }
         } else if let Some(line) = render_block(&toggle, block, drawing, window, cx) {
             rendered.push((line, true));

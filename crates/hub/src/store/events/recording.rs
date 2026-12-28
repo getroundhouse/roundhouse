@@ -132,6 +132,7 @@ fn insert_event(
     )?;
     encoded.write(tx, session_id, seq)?;
     super::positions::index(tx, session_id, seq, place, subagent, body)?;
+    super::groups::note(tx, session_id, seq)?;
     Ok(SessionEvent {
         answered_by: None,
         session_id: session_id.clone(),

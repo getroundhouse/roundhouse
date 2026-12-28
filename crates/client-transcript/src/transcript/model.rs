@@ -19,7 +19,7 @@ use crate::TranscriptList;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
-use crate::rows::repeated::Groups;
+use crate::rows::repeated::CallGroups;
 
 pub(crate) struct Model {
     /// `None` until the hub has described it, and for a kind it doesn't describe or this build can't name.
@@ -30,7 +30,7 @@ pub(crate) struct Model {
     pub folds: Folds,
     pub diagnostics: Option<crate::diagnostics::Timeline>,
     pub(crate) outputs: crate::rows::Outputs,
-    pub groups: Groups,
+    pub call_groups: CallGroups,
     /// From the first time a row drew each.
     pub pictures: HashMap<AttachmentId, Loaded>,
     pub at_work: AtWork,
@@ -70,11 +70,11 @@ type DrawnChips = HashMap<(Seq, Subject), Option<LiveChip>>;
 
 impl Model {
     pub(crate) fn update_rows(&mut self, before: &SessionLog, log: &SessionLog, list: &TranscriptList) {
+        self.call_groups.update(log, |rows| list.out_of_date(rows));
         // Streaming the tail shares the recorded items with the last frame.
         if std::ptr::eq(before.items(), log.items()) {
             return;
         }
-        self.regroup(log, Groups::unchanged_prefix(before, log), list);
         if let Some(timeline) = &mut self.diagnostics {
             timeline.update(log);
         }
@@ -105,7 +105,7 @@ impl Model {
             folds: Folds::default(),
             diagnostics: None,
             outputs: crate::rows::Outputs::default(),
-            groups: Groups::default(),
+            call_groups: CallGroups::default(),
             pictures: HashMap::new(),
             at_work,
             retry_at: None,
