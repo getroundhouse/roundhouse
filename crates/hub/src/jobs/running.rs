@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, oneshot, watch};
 use tokio::task::AbortHandle;
 
 use super::JobKind;
@@ -140,11 +140,19 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         }
         let run = asked.begin(&key);
         let (work, called_off) = (run.work.abort_handle(), run.called_off.clone());
-        // The supervisor takes the key off the table as it ends, which it can't before this lock is let go of, so the
-        // key is always on the table first.
-        let supervisor =
-            tokio::spawn(supervise(Leaves::new(self.running.clone(), Arc::clone(&self.freed), key.clone()), run));
-        running.insert(key, Running { kind, work, supervisor: supervisor.abort_handle(), called_off, again: None });
+        // A closed runtime can drop the supervisor inside `spawn`. Hand it `Leaves` only after unlocking,
+        // since dropping `Leaves` takes this same lock to free the key.
+        let (send, receive) = oneshot::channel();
+        let supervisor = tokio::spawn(async move {
+            if let Ok((leaves, run)) = receive.await {
+                supervise(leaves, run).await;
+            }
+        })
+        .abort_handle();
+        running.insert(key.clone(), Running { kind, work, supervisor, called_off, again: None });
+        drop(guard);
+        let leaves = Leaves::new(self.running.clone(), Arc::clone(&self.freed), key);
+        let _ = send.send((leaves, run));
         Ok(())
     }
 
