@@ -162,7 +162,7 @@ impl Repositories {
                     picture: Picture::Mark(picture),
                     name: github.map_or_else(|| repo.name.clone(), ToString::to_string),
                     dim: false,
-                    default: false,
+                    marker: None,
                     how: Some(repo.origin.checkout().unwrap_or("Managed by Roundhouse").to_owned().into()),
                     detail: None,
                     menu: Some(menu),

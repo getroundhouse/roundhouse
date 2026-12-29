@@ -20,7 +20,6 @@ gpui_kit::assets::icon_assets!(
         ListTree,
         Lock,
         QrCode,
-        RotateCcw,
         RotateCcwClock,
         ScrollText,
         ShieldCheck,

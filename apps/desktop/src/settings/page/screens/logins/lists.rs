@@ -145,7 +145,7 @@ impl Agents<'_> {
         let label = h_flex()
             .gap(Space::Small)
             .child(div().emphasis().min_w_0().truncate().child(called.clone()))
-            .children(list.is_default(account).then(super::super::super::lists::default_badge));
+            .children(list.is_default(account).then(client_ui::collections::account_row::default_badge));
         let mut title = v_flex().gap(Space::XSmall).min_w_0().flex_1().child(label);
         if small {
             title = title.child(status.list_label(window, cx).typeset(Type::Detail, window));

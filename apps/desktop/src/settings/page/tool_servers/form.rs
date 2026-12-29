@@ -257,6 +257,9 @@ impl Kept {
 
     /// The name and the URL stay, and what was typed for another way goes.
     pub(super) fn choose(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
+        if self.oauth.checking.is_some() {
+            return;
+        }
         let Some(form) = self.form.as_ref().filter(|form| !form.stands.is_waiting() && form.auth.way() != way) else {
             return;
         };

@@ -1,3 +1,4 @@
+mod button;
 mod card;
 #[cfg(test)]
 mod focus_tests;

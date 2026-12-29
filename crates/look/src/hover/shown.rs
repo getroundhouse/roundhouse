@@ -138,7 +138,7 @@ impl Shown {
         }
     }
 
-    fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.timer = None;
         self.on.card = false;
         // Return focus to the title before its buttons disappear. Escape's focus event belongs to this dismissal.

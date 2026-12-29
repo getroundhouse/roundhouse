@@ -4,7 +4,6 @@ mod directory;
 mod parts;
 mod permissions;
 mod providers;
-mod refusal;
 mod screen;
 
 pub use dialog::{View, problem};

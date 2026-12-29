@@ -104,9 +104,9 @@ Once you've signed in, an agent that was started with the server connects to it 
 
 Closing the card leaves the sign-in running. To start over, choose **Cancel**, then **Sign in** on the same row. You can also finish signing in from [MCP servers in project settings](settings.md#sign-in). The account applies to all chats in this project.
 
-If **Sign in** is dimmed, hover over it to see whether another project has a sign-in open. Finish or cancel that sign-in before starting another on the same hub in this window.
+If **Sign in** is dimmed, hover over it to see why. Finish or cancel any sign-in already open in this project. You can still sign in from another project.
 
-If the sign-in fails, the reason appears under the server name. Choose **Sign in** to try again.
+If the sign-in fails, the reason appears under the server name. Choose **Sign in** to try again. To review a change you started in Settings, return to the project’s **MCP servers** page.
 
 An agent lists its servers when it starts a turn. Until then, the card says `Server list not known yet`. Antigravity never says, so only the hub's servers are listed there.
 

@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, px, size};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
@@ -93,31 +92,18 @@ fn a_toast_leaves_send_clear_and_pauses_while_the_pointer_is_over_it(cx: &mut Te
     assert_eq!(hub.asked().count("Workspaces.archive"), 2);
 }
 
-fn tab_to(ui: &mut Ui<'_>, id: &ElementId) {
-    ui.bring_to_front();
-    for _ in 0..80 {
-        ui.press("tab");
-        if ui.cx.update_window(ui.handle, |_, window, _| window.try_find(id.clone()).and_then(|e| e.focused())).unwrap()
-            == Some(true)
-        {
-            return;
-        }
-    }
-    panic!("{id:?} was never reached by Tab");
-}
-
 #[gpui_kit::test]
 fn keyboard_focus_keeps_the_toast_and_opens_the_warning_without_switching_chats(cx: &mut TestAppContext) {
     let (hub, mut ui, [going, showing]) = workspaces(cx, ["alder", "aspen"]);
     refuse(&hub);
     fail(&mut ui, &going);
     ui.hover("send");
-    tab_to(&mut ui, &"dismiss".into());
+    ui.tab_to(&"dismiss".into());
     ui.cx.executor().advance_clock(Duration::from_secs(7));
     assert!(ui.has(toast(&going)));
     ui.press("enter");
     assert!(!ui.has(toast(&going)));
-    tab_to(&mut ui, &warning(&going));
+    ui.tab_to(&warning(&going));
     ui.press("enter");
     assert!(ui.has("retry"));
     ui.press("escape");

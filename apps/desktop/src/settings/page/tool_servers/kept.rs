@@ -27,7 +27,6 @@ impl Kept {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe_in(&signing_in, window, |kept, _, window, cx| kept.follow_sign_in(window, cx)).detach();
-        cx.defer_in(window, Self::follow_sign_in);
         Self {
             signing_in,
             asking: None,

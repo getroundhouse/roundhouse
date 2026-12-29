@@ -1,4 +1,5 @@
 //! Rows and tables shared by Settings and its dialogs.
+pub mod account_row;
 mod cells;
 mod logins;
 mod machines;

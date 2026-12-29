@@ -8,8 +8,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{
-    Banner, BannerKind, Button, ButtonKind, CardKind, CardWidth, ControlSize, Dialog, DialogWidth, Field, FieldKind,
-    FieldNote, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _,
+    Button, ButtonKind, CardKind, CardWidth, ControlSize, Dialog, DialogWidth, Field, FieldKind, FieldNote, IconSize,
+    IconSizing as _, RowSize, Space, Type, Typeset as _,
 };
 
 pub const PROMPT: &str = "Search services or paste a server URL";
@@ -48,7 +48,7 @@ impl Catalog<'_> {
             .child(chevron)
     }
 
-    pub fn connect(&self, service: &Service, edit: impl Fn(&mut Window, &mut App) + 'static) -> Dialog {
+    pub fn connect(&self, service: &Service, checking: bool, edit: impl Fn(&mut Window, &mut App) + 'static) -> Dialog {
         let (window, cx) = (self.window, self.cx);
         let title = h_flex().gap(Space::Small).child(div().emphasis().child(service.project_name())).child(detail(
             service.description,
@@ -57,6 +57,7 @@ impl Catalog<'_> {
         ));
         let server = v_flex().flex_1().min_w_0().child(title).child(detail(service.url, window, cx));
         let edit = look::button("catalog-edit", ButtonKind::Outlined, ControlSize::Regular, "Edit…")
+            .off(checking)
             .on_click(move |_, window, cx| edit(window, cx));
         let details = h_flex().gap(Space::Medium).child(self.icon(service)).child(server).child(edit);
         look::dialog(format!("Add {} to {}", service.name, self.project))
@@ -170,6 +171,10 @@ pub fn oauth_settings() -> Button {
     look::button("oauth-settings", ButtonKind::Borderless, ControlSize::Regular, "OAuth settings…")
 }
 
+pub fn checking() -> Button {
+    look::button("mcp-panel-go", ButtonKind::Main, ControlSize::Regular, "Checking…").off(true)
+}
+
 pub fn submit(action: Does, retry: bool) -> Button {
     let label = match action {
         _ if retry => "Try again",
@@ -178,38 +183,4 @@ pub fn submit(action: Does, retry: bool) -> Button {
         Does::Save => "Save",
     };
     look::button("mcp-panel-go", ButtonKind::Main, ControlSize::Regular, label)
-}
-
-pub fn progress(said: String, back_to_setup: bool, cancel: impl Fn(&mut Window, &mut App) + 'static) -> Banner {
-    let text = div().id("mcp-panel-says").role(Role::Status).aria_label(said.clone()).child(said).test_support();
-    let label = if back_to_setup { "Back to setup" } else { "Cancel" };
-    let stop = look::button("mcp-cancel", ButtonKind::Quiet, ControlSize::Small, label);
-    look::banner(BannerKind::Note).child(text).answer(stop.on_click(move |_, window, cx| cancel(window, cx)))
-}
-
-pub struct Approval<'a> {
-    pub project: &'a str,
-    pub name: &'a str,
-    pub host: &'a str,
-    pub page: &'a str,
-    pub action: Does,
-    pub back_to_setup: bool,
-}
-
-impl Approval<'_> {
-    pub fn banner(
-        self,
-        cancel: impl Fn(&mut Window, &mut App) + 'static,
-        reopen: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Banner {
-        let Self { project, name, host, page, action, back_to_setup } = self;
-        let action = match action {
-            Does::Add => "adding it to",
-            Does::SignIn => "signing in for",
-            Does::Save => "saving it for",
-        };
-        let said = format!("Approve {name} at {page} for {host} to finish {action} {project}.");
-        let open = look::button("mcp-open-page", ButtonKind::Borderless, ControlSize::Small, "Reopen browser");
-        progress(said, back_to_setup, cancel).answer(open.on_click(move |_, window, cx| reopen(window, cx)))
-    }
 }

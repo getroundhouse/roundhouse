@@ -15,7 +15,7 @@ Choose a service by name or paste a server URL. You add one server at a time to 
 ## Choose how much access to request
 
 > [!NOTE]
-> The permission controls and **Back to setup** need a desktop app and hub connected over Client 7. If **OAuth settings** is missing, update both.
+> The permission controls need a desktop app and hub connected over Client 7. If **OAuth settings** is missing, update both.
 
 For a new connection, Roundhouse selects all the permissions the MCP server lists, including any write access. It also includes any other permissions the server requires. If the server names none, the service chooses its defaults.
 
@@ -25,11 +25,12 @@ When you sign in again, Roundhouse starts with the permissions you previously gr
 
 ## If the service refuses access
 
-Check the message in your browser. Some services show the reason only there. If Roundhouse is still waiting, click **Back to setup** in **MCP servers**. This ends the attempt and returns you to **OAuth settings** with your entries intact.
+Check the message in your browser. Some services show the reason only there. If the server row still says **Waiting for approval**, click it to reopen the page.
 
-When the service sends a reason back to Roundhouse, **OAuth settings** reopens with your choices intact.
+If the service sent a refusal, click the warning in the server row to see what happened. To change your entries, open the row’s **…** menu and choose **Back to setup**. Your choices are still there.
 
-- If the service rejects the permissions, click **Edit** beside permissions. Clear any optional permission the service says it won’t allow, then click **Done** and **Sign in**.
+- If the service rejects the permissions you requested, choose **Edit permissions**. Clear any optional permissions the service won’t allow. Click **Done**, then sign in again.
+- If you see **Review settings**, check the client and permissions before trying again.
 - If the service declines without saying why, check the account in your browser when you try again.
 - If you see a service’s own error code, such as Google’s `admin_policy_enforced`, look it up in the service’s documentation. If your organization blocks the app or a required permission, give the code to your administrator when you ask for access.
 

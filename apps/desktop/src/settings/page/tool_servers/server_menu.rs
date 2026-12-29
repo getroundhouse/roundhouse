@@ -11,8 +11,8 @@ pub(super) fn menu(drawing: &Drawing<'_>, server: &ToolServer, cx: &App) -> AnyE
     let (kept, server) = (drawing.kept.clone(), server.clone());
     let id = SharedString::from(format!("mcp-more-{}", server.id));
     let name = server.name.clone();
-    let busy = kept.read(cx).signing_in.read(cx).blocking().is_some();
-    let here = kept.read(cx).signing_in_here(cx).is_some();
+    let busy = kept.read(cx).signing_in.read(cx).blocking(&drawing.project.id).is_some();
+
     account_row::menu(id, name.as_str(), !drawing.can_ask(cx), move |menu: look::Menu, _, _| {
         let item = |label: &'static str, act: Act| {
             let (kept, server) = (kept.clone(), server.clone());
@@ -25,10 +25,10 @@ pub(super) fn menu(drawing: &Drawing<'_>, server: &ToolServer, cx: &App) -> AnyE
         };
         let menu = match server.auth {
             ToolServerAuth::SignIn { .. } | ToolServerAuth::Key { .. } | ToolServerAuth::Neither => {
-                menu.row(item("Edit…", Kept::open_edit).off(here)).separator()
+                menu.row(item("Edit…", Kept::open_edit).off(busy)).separator()
             }
             ToolServerAuth::Unknown => menu,
         };
-        menu.row(item("Remove…", Kept::ask_to_remove).off(here).removes())
+        menu.row(item("Remove…", Kept::ask_to_remove).off(busy).removes())
     })
 }

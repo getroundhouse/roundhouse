@@ -60,7 +60,7 @@ impl Example {
         }
     }
 
-    pub(super) fn draft(self) -> Draft {
+    pub(in crate::on_boards) fn draft(self) -> Draft {
         let (name, host, issuer, offered, selected) = match self {
             Self::Drive => ("Drive", "drivemcp.googleapis.com/mcp/v1", GOOGLE, DRIVE_SCOPES, &DRIVE_SCOPES[..1]),
             Self::Gmail | Self::Existing => {

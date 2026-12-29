@@ -64,14 +64,14 @@ fn local() -> Part {
                 stack().width(536).pad(Space::Large).fill(Color::pane()).gap(Space::Medium).of([
                     across().gap(Space::Small).of([
                         icon(Lucide::TriangleAlert).size(IconSize::Regular).ink(Color::warning()),
-                        text("Sign-in timed out. Gmail wasn’t added.").typeset(Type::Body).ink(Color::text()),
+                        text("Roundhouse couldn’t reach the service.").typeset(Type::Body).ink(Color::text()),
                     ]),
                     across().justify(Justify::End).gap(Space::Small).of([
                         frame("back", look::button("back", ButtonKind::Quiet, ControlSize::Regular, "Back")),
                         frame("again", look::button("again", ButtonKind::Main, ControlSize::Regular, "Try again")),
                     ]),
                 ]),
-                says("This sign-in expired. If a timeout leaves delivery uncertain, check what happened before offering another attempt.").width(398),
+                says("The check failed before approval. After the browser opens, keep any failure in the server row.").width(398),
             ])]),
         ]),
     ])

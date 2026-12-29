@@ -44,7 +44,3 @@ pub(super) fn said_in_the_list(
         .child(said)
         .test_support()
 }
-
-pub(super) fn default_badge() -> look::Badge {
-    look::badge(look::BadgeKind::Plain, "Default")
-}

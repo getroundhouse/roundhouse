@@ -7,8 +7,8 @@ use client_core::tool_server_edits::{Sent, Typed, TypedAuth};
 use client_core::tool_servers::{SignIn, SignInStands};
 use client_core::tool_sign_ins::NoPage;
 use gpui_kit::{SharedString, Task};
-use protocol::client::tool_sign_ins::{ToolSignInReturned, ToolSignInTo};
-use protocol::model::{Project, ProjectId, ToolServer, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId};
+use protocol::client::tool_sign_ins::{SIGN_IN_WAITS, ToolSignInReturned, ToolSignInTo};
+use protocol::model::{ProjectId, ToolServer, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId};
 
 use super::page::SignInPage;
 use crate::loopback::Bound;
@@ -21,6 +21,10 @@ pub(crate) struct UnderWay {
 }
 
 impl UnderWay {
+    pub(crate) fn id(&self) -> &ToolSignInId {
+        &self.id
+    }
+
     pub(crate) fn to(&self) -> &SignInTo {
         &self.to
     }
@@ -35,27 +39,20 @@ impl UnderWay {
     }
 
     fn saved_id(&self) -> Option<&ToolServerId> {
-        match &self.to {
-            SignInTo::New(_) => None,
-            SignInTo::Again { id, .. } => Some(id),
-            SignInTo::Edited(edited) => Some(&edited.was.id),
-        }
+        (!matches!(self.to, SignInTo::New(_))).then(|| self.to.server_id())
     }
 
-    pub(crate) fn project<'a>(&self, records: &'a Snapshot) -> Option<&'a Project> {
-        if let SignInTo::New(new) = &self.to {
-            return records.project(&new.project);
-        }
-        let server = records.tool_server(self.saved_id()?)?;
-        records.projects().iter().find(|project| project.has_tool_server(&server.id))
+    pub(super) fn belongs_to(&self, project: &ProjectId, records: &Snapshot) -> bool {
+        records.project(project).is_some_and(|p| {
+            self.saved_id().is_none_or(|id| p.has_tool_server(id) && records.tool_server(id).is_some())
+        })
     }
 
-    pub(crate) fn why_wait(&self, records: &Snapshot) -> SharedString {
-        let project = self.project(records).map_or("the other project", |project| project.name.as_str());
+    pub(crate) fn why_wait(&self) -> SharedString {
         if self.stands.may_wait() {
-            format!("Finish or cancel the sign-in for {project} first.").into()
+            "Finish or cancel the current sign-in first.".into()
         } else {
-            format!("Return to MCP servers in {project} to review the failed sign-in.").into()
+            "Return to MCP servers to review the failed sign-in.".into()
         }
     }
 
@@ -68,7 +65,10 @@ impl UnderWay {
             }
             Stands::Waiting(_) => SignInStands::UnderWay { id: self.id.clone(), can_reopen: true },
             Stands::NoWay(no_page) => SignInStands::CameToNothing(no_page.why().to_string()),
-            Stands::Failed(why) => SignInStands::CameToNothing(why.clone()),
+            Stands::TimedOut => SignInStands::CameToNothing(super::words::timed_out(SIGN_IN_WAITS)),
+            Stands::Review(why) | Stands::Permissions(why) | Stands::Failed(why) => {
+                SignInStands::CameToNothing(why.clone())
+            }
         };
         Some(SignIn { to: id.clone(), stands })
     }
@@ -112,14 +112,20 @@ impl SignInTo {
         }
     }
 
-    /// The URL's host, or all of what was typed where that isn't a URL, which the hub refuses.
-    pub(crate) fn host(&self) -> String {
-        let typed = match self {
-            SignInTo::New(new) => &new.url,
-            SignInTo::Again { url, .. } => return url.host().to_string(),
-            SignInTo::Edited(edited) => &edited.url,
-        };
-        ToolServerUrl::typed(typed).map_or_else(|_| typed.clone(), |url| url.host().to_string())
+    pub(crate) fn server_id(&self) -> &ToolServerId {
+        match self {
+            Self::New(new) => &new.id,
+            Self::Again { id, .. } => id,
+            Self::Edited(edited) => &edited.was.id,
+        }
+    }
+
+    pub(crate) fn url(&self) -> Option<ToolServerUrl> {
+        match self {
+            Self::New(new) => ToolServerUrl::typed(&new.url).ok(),
+            Self::Again { url, .. } => Some(url.clone()),
+            Self::Edited(edited) => ToolServerUrl::typed(&edited.url).ok(),
+        }
     }
 
     pub(super) fn asked(&self) -> ToolSignInTo {
@@ -148,13 +154,18 @@ pub(crate) enum Stands {
     Finishing(Finishing),
     NoWay(NoPage),
     Failed(String),
+    TimedOut,
+    Review(String),
+    Permissions(String),
 }
 
 impl Stands {
-    pub(super) fn may_wait(&self) -> bool {
+    pub(crate) fn may_wait(&self) -> bool {
         match self {
             Stands::Starting(_) | Stands::Waiting(_) | Stands::Finishing(_) => true,
-            Stands::NoWay(_) | Stands::Failed(_) => false,
+            Stands::NoWay(_) | Stands::Failed(_) | Stands::TimedOut | Stands::Review(_) | Stands::Permissions(_) => {
+                false
+            }
         }
     }
 }

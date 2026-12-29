@@ -108,10 +108,6 @@ pub(super) fn page_opened(ui: &mut Ui<'_>, before: Option<&str>) -> String {
     ui.cx.opened_url().unwrap()
 }
 
-pub(super) fn says(ui: &mut Ui<'_>) -> String {
-    label_of(ui, "mcp-panel-says")
-}
-
 pub(super) fn refused(ui: &mut Ui<'_>) -> String {
     ui.wait("why", |ui| ui.has("mcp-refused"));
     label_of(ui, "mcp-refused")
@@ -134,10 +130,8 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     ui.click("mcp-panel-go");
 
     let page = page_opened(&mut ui, None);
-    let approve =
-        format!("Approve Linear at 127.0.0.1 for {} to finish adding it to roundhouse.", serving.server().host());
-    assert_eq!(says(&mut ui), approve);
-    assert!(ui.off("mcp-add"), "while a panel is open");
+    assert_eq!(label_of(&mut ui, "mcp-open-page"), "Waiting for approval. Reopen approval at 127.0.0.1");
+    assert!(ui.off("mcp-add") && !ui.has("mcp-none-added"));
     let back = sent_back_to(&serving, &page);
     let another = SentBack { to: back.to.clone(), query: "code=a-made-up-code&state=another".to_string() };
     assert_eq!(another.follow().status, 400);
@@ -145,8 +139,11 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     open_settings(&mut ui);
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
-    ui.wait("its panel again", |ui| ui.has("mcp-open-page"));
+    ui.wait("its approval action again", |ui| ui.has("mcp-open-page"));
     assert_eq!(the_hubs(&hub), Vec::<String>::new(), "nothing is added until it's approved");
+    ui.hover("mcp-open-page");
+    ui.cx.executor().advance_clock(look::motion::REST);
+    assert_eq!(label_of(&mut ui, "tooltip-words"), "Reopen approval at 127.0.0.1");
     ui.click("mcp-open-page");
     assert_eq!(ui.cx.opened_url(), Some(page.clone()));
 
@@ -154,10 +151,12 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     ui.click("settings-page-mcp");
     assert!(!ui.has("mcp-open-page"));
     fill_in(&mut ui, "Linear", serving.server().as_str());
-    assert!(ui.off("mcp-panel-go"));
-    assert_eq!(label_of(&mut ui, "mcp-way-says"), "Finish or cancel the sign-in for roundhouse first.");
-    choose(&mut ui, NONE_WAY);
-    assert!(ui.on("mcp-panel-go"));
+    ui.click("mcp-panel-go");
+    let other = page_opened(&mut ui, Some(&page));
+    assert_ne!(redirect_of(&other), redirect_of(&page));
+    ui.click_label("More for Linear");
+    ui.click_menu_item("Back to setup");
+    until_stopped(&other);
     ui.click("mcp-cancel");
     let answered = back.follow();
 
@@ -196,14 +195,16 @@ fn a_chat_cannot_replace_another_projects_sign_in_to_add_the_same_service(cx: &m
         crate::tool_servers::plug_says(ui, "MCP servers, Linear needs you to sign in")
     });
     crate::tool_servers::open_card(&mut ui);
-    assert!(ui.off("mcp-sign-in-linear"));
-    assert!(ui.shows_label("mcp-card", "Sign in to Linear. Finish or cancel the sign-in for roundhouse first."));
-
+    ui.click("mcp-sign-in-linear");
+    ui.wait("the separate sign-in from chat", |ui| ui.has("mcp-end-sign-in") && ui.has("mcp-reopen"));
+    let other = ui.cx.opened_url().unwrap();
+    assert_ne!(redirect_of(&other), redirect_of(&page));
     assert_eq!(sent_back_to(&serving, &page).follow().status, 200);
-    ui.wait("the other account to be available", |ui| ui.on("mcp-sign-in-linear"));
-    assert_eq!(hub.asked().count("tool_sign_in_start"), 1);
-    assert_eq!(hub.asked().count("tool_sign_in_cancel"), 0);
-    assert_eq!(the_hubs(&hub), ["Linear", "Linear"]);
+    ui.wait("the first account to be saved", |_| the_hubs(&hub).len() == 2);
+    assert!(ui.has("mcp-end-sign-in"));
+    ui.click("mcp-end-sign-in");
+    until_stopped(&other);
+    assert_eq!(hub.asked().count("tool_sign_in_start"), 2);
 }
 
 #[gpui_kit::test]
@@ -234,18 +235,18 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.wait_for_commands();
     assert!(!ui.has("mcp-panel") && !ui.has("mcp-refused"));
     fill_in(&mut ui, "Linear", serving.server().as_str());
-    ui.wait("the first project's draft to be ready for review", |ui| {
-        ui.label("mcp-way-says").as_deref() == Some("Return to MCP servers in roundhouse to review the failed sign-in.")
-    });
-    assert!(ui.off("mcp-panel-go"));
+    assert!(ui.on("mcp-panel-go"), "a failed draft belongs to the first project");
     ui.click("mcp-cancel");
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
-    assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");
+    ui.wait("the warning in the first project", |ui| ui.has("mcp-sign-in-details"));
+    assert!(!ui.has("mcp-panel") && ui.on("mcp-add"));
+    ui.click("mcp-sign-in-details");
+    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
     assert_eq!(the_hubs(&hub), Vec::<String>::new());
     until_stopped(&page);
     serving.change(|script| script.person = ToolServerPerson::Approves);
-    ui.click("mcp-panel-go");
+    ui.click("mcp-try-again");
     let again = page_opened(&mut ui, Some(&page));
     sent_back_to(&serving, &again).follow();
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
@@ -296,7 +297,7 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
 }
 
 #[gpui_kit::test]
-fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut TestAppContext) {
+fn a_saved_server_without_a_sign_in_offers_edit_instead_of_retry(cx: &mut TestAppContext) {
     let registered =
         TestHub::start_tool_server(ToolServerScript { client_documents: false, ..ToolServerScript::default() });
     let open = open_to_anyone();
@@ -325,16 +326,18 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
 
         ui.click(more(&id));
         ui.click_menu_item("Sign in again");
-        ui.wait("why", |ui| ui.has("mcp-close"));
-        assert_eq!(says(&mut ui), why);
+        ui.wait("the warning", |ui| ui.has("mcp-sign-in-details"));
+        ui.click("mcp-sign-in-details");
+        assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), why);
         assert!(!ui.has("mcp-refused") && !ui.has("mcp-way-sign-in") && !ui.has("mcp-try-again"));
-        ui.click("mcp-close");
-        assert!(!ui.has("mcp-panel"));
+        assert!(ui.on("mcp-edit"));
+        ui.click("mcp-dismiss");
+        assert!(!ui.has("mcp-sign-in-details"));
     }
 }
 
 #[gpui_kit::test]
-fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &mut TestAppContext) {
+fn back_to_setup_stops_the_listener_and_restores_the_form(cx: &mut TestAppContext) {
     let serving = TestHub::start_tool_server(ToolServerScript::default());
     let hub = project_hub();
     let asked = hub.asked();
@@ -346,9 +349,10 @@ fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &
     let parsed = Url::parse(&redirect).unwrap();
     let at = (parsed.host_str().unwrap().to_string(), parsed.port().unwrap());
 
+    ui.click_label("More for Linear");
+    ui.click_menu_item("Back to setup");
+    assert!(ui.on("mcp-panel-go") && !ui.has("mcp-open-page"));
     ui.click("mcp-cancel");
-
-    assert!(!ui.has("mcp-panel"));
     wait_until("the listener to stop", || std::net::TcpStream::connect(&at).is_err());
     ui.wait("the hub to be told to cancel", |_| asked.count("tool_sign_in_cancel") == 1);
     assert!(ui.on("mcp-add"));
@@ -375,8 +379,9 @@ fn a_server_that_needs_it_is_signed_in_to_again_from_its_menu_and_a_failure_is_t
 
     let page = page_opened(&mut ui, None);
     sent_back_to(&serving, &page).follow();
-    assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");
-    assert!(ui.has("mcp-close"));
+    ui.wait("the warning", |ui| ui.has("mcp-sign-in-details"));
+    ui.click("mcp-sign-in-details");
+    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
     serving.change(|script| script.person = ToolServerPerson::Approves);
     ui.click("mcp-try-again");
     let again = page_opened(&mut ui, Some(&page));

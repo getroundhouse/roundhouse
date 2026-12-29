@@ -17,8 +17,8 @@ impl Kept {
         }
     }
 
-    pub(super) fn oauth_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
-        if self.oauth.saving.is_some() {
+    pub(in super::super) fn oauth_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        if self.oauth.saving.is_some() || self.form.as_ref().is_some_and(|f| f.stands.is_waiting()) {
             return;
         }
         let state = &mut self.oauth;
@@ -67,12 +67,12 @@ impl Kept {
             }
             Action::Replace(client) => stack.push(Screen::Replace { client, secret: field("", "", true, window, cx) }),
             Action::Remove(app) => stack.push(Screen::Remove(app)),
-            Action::Confirm => self.confirm_oauth(window, cx),
+            Action::Confirm => self.confirm_oauth(cx),
         }
         cx.notify();
     }
 
-    fn confirm_oauth(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_oauth(&mut self, cx: &mut Context<Self>) {
         let state = &mut self.oauth;
         let Some(screen) = state.screens.last() else {
             return;
@@ -83,7 +83,7 @@ impl Kept {
         match screen {
             Screen::Settings => {
                 if let Some(draft) = state.draft.clone().filter(client_core::mcp_oauth::Draft::ready) {
-                    self.launch(draft, window, cx);
+                    self.launch(Some(draft), cx);
                 }
             }
             Screen::Details { name, id, secret } => {
