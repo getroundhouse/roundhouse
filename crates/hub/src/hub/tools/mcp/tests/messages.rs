@@ -1,19 +1,22 @@
+use std::sync::Arc;
+
 use protocol::link::Link;
 use protocol::model::{QueuedPrompt, SessionId, StoppedBy};
 use protocol::prompt::PromptFrom;
+use protocol::worker::{AttachmentWrite, ReadToolFiles};
 use serde_json::{Value, json};
 
 use super::support::Server;
 use super::*;
-use crate::attachment_files::FileFor;
+use crate::hub::stand_in_workers::Asked;
 
 /// Another project's chat, which was stopped, so what's queued there stays queued.
-async fn stopped_chat() -> (Server, SessionId, String) {
-    let (server, _asked) = Server::with_log().await;
+async fn stopped_chat() -> (Server, Arc<Asked>, SessionId, String) {
+    let (server, asked) = Server::with_log().await;
     let id = server.foreign_chat().id;
     server.hub.stop_chat(id.clone(), StoppedBy::Person).await.unwrap();
     let link = Link::Session(id.clone()).to_string();
-    (server, id, link)
+    (server, asked, id, link)
 }
 
 fn queued(server: &Server, id: &SessionId) -> Vec<QueuedPrompt> {
@@ -22,10 +25,12 @@ fn queued(server: &Server, id: &SessionId) -> Vec<QueuedPrompt> {
 
 #[tokio::test]
 async fn a_steer_sent_twice_at_once_enters_the_chat_once_with_its_file() {
-    let (server, id, chat) = stopped_chat().await;
+    let (server, asked, id, chat) = stopped_chat().await;
     let args = json!({"chat":chat,"text":"Look at the logs","files":["parser.log"]});
     let send = || server.success("same", "prompt_chat", &args);
+
     let (first, again) = tokio::join!(send(), send());
+
     assert_eq!(first["delivery"], "sent");
     assert_eq!(first, again);
     assert_eq!(server.hub.store.get_session(&id).unwrap().session.title.as_deref(), Some("Look at the logs"));
@@ -36,18 +41,27 @@ async fn a_steer_sent_twice_at_once_enters_the_chat_once_with_its_file() {
         .into_iter()
         .filter_map(|e| {
             let protocol::event::EventBody::UserPrompt { prompt, from, .. } = e.body else { return None };
-            Some((prompt, from))
+            Some((e.seq, prompt, from))
         })
         .collect();
-    let [(prompt, from)] = logged.as_slice() else { panic!("expected one prompt, got {logged:?}") };
+    let [(seq, prompt, from)] = logged.as_slice() else { panic!("expected one prompt, got {logged:?}") };
     assert_eq!(*from, PromptFrom::Session { session: "s".into() });
-    let data = server.hub.file_read(FileFor::Session(id), prompt.files[0].id.clone()).await.unwrap();
-    assert_eq!(data.as_slice(), b"oops");
+    assert_eq!(prompt.text, "Look at the logs");
+    let [file] = prompt.files.as_slice() else { panic!("expected one file, got {:?}", prompt.files) };
+    assert_eq!(file.name, "parser.log");
+
+    // The hub can let go of a non-image as soon as the worker places it.
+    let given = asked.files_given(&id).await;
+    assert_eq!(asked.prompts_given(&id), [*seq]);
+    assert_eq!(asked.requests::<ReadToolFiles>().len(), 1);
+    assert_eq!(asked.requests::<AttachmentWrite>().len(), 1);
+    let path = server.hub.attachment_path(id, file.id.clone()).await.unwrap().unwrap();
+    assert_eq!(given, [(path, b"oops".to_vec())]);
 }
 
 #[tokio::test]
 async fn a_queued_message_can_be_edited_then_removed_and_no_retry_brings_it_back() {
-    let (server, id, chat) = stopped_chat().await;
+    let (server, _, id, chat) = stopped_chat().await;
     let args = json!({"chat":chat,"text":"later","files":["parser.log"],"deliver":"queue","follow":true});
     let first = server.success("q", "prompt_chat", &args).await;
     // No worker has reached the next hub, so asking for the file again would fail.
@@ -79,7 +93,7 @@ async fn a_queued_message_can_be_edited_then_removed_and_no_retry_brings_it_back
 
 #[tokio::test]
 async fn a_queued_message_is_sent_now_once() {
-    let (server, id, chat) = stopped_chat().await;
+    let (server, _, id, chat) = stopped_chat().await;
     let sent = server.success("q", "prompt_chat", &json!({"chat":chat,"text":"first","deliver":"queue"})).await;
     let now = json!({"chat":chat,"queued_prompt_id":sent["queued_prompt_id"],"action":"send_now"});
     server.success("now", "change_chat_queue", &now).await;
@@ -89,7 +103,7 @@ async fn a_queued_message_is_sent_now_once() {
 
 #[tokio::test]
 async fn an_agent_cannot_reach_a_closed_or_missing_chat() {
-    let (server, id, closed) = stopped_chat().await;
+    let (server, _, id, closed) = stopped_chat().await;
     server.success("use", "prompt_chat", &json!({"chat":closed,"text":"Go"})).await;
     server.hub.session_close(id).await.unwrap();
     for chat in [closed, Link::Session("missing".into()).to_string()] {
