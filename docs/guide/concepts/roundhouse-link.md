@@ -27,12 +27,11 @@ The hub requests its address when you turn it on, when the hub starts and once a
 
 | | What | For |
 |---|---|---|
+| **Relays** | Error logs, which can include IP addresses and connection identifiers | 7 days |
 | **Gateway** | Each connection's time, IP address, hub and amount of data | 7 days |
 | **Certificate service** | Each request's time, IP address and hub | 7 days |
 | | The hub's address, when it last asked, its last certificate and order, and whether it's blocked | No end date |
 | | How many new hubs each network has added that day | 2 days |
 | **DNS** | The address and its public key | Until you turn it off |
-
-Relay error logs can include IP addresses and connection identifiers.
 
 Roundhouse controls the address's domain, so it could get a certificate for your hub's address and impersonate it. Certificate Transparency logs would show that certificate.

@@ -31,10 +31,12 @@ locals {
     )
   }
 
-  # Where each of relay/'s files goes on a machine, and its mode.
+  # Where each file goes on a machine, by its path from relay/, and its mode. How long a machine keeps its logs is the
+  # gateway's, since people are told the same of both.
   relay_files = {
-    "iroh-relay.container" = { path = "/etc/containers/systemd/iroh-relay.container", mode = 420 }
-    "updates.toml"         = { path = "/etc/zincati/config.d/55-updates-strategy.toml", mode = 420 }
+    "iroh-relay.container"     = { path = "/etc/containers/systemd/iroh-relay.container", mode = 420 }
+    "updates.toml"             = { path = "/etc/zincati/config.d/55-updates-strategy.toml", mode = 420 }
+    "../gateway/journald.conf" = { path = "/etc/systemd/journald.conf.d/keep-a-week.conf", mode = 420 }
     # NetworkManager reads only a connection no one else can.
     "wired.nmconnection" = { path = "/etc/NetworkManager/system-connections/wired.nmconnection", mode = 384 }
   }
