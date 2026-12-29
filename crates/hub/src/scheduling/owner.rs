@@ -371,7 +371,8 @@ impl Owner {
             if committed.turn_started {
                 self.transcript.turn_started();
             }
-            self.announcer.committed(&hub, committed).await;
+            let link = self.worker.as_ref().and_then(Connection::link).map(|link| link.id);
+            self.announcer.committed(&hub, committed, link).await;
         }
         if let Some(looked) = self.servers.take_looked() {
             let chat = self.announcer.chat().clone();

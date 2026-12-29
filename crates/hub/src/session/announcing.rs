@@ -8,10 +8,11 @@ use tracing::{Instrument as _, error};
 
 use super::cache::{ChatCache, context_changed};
 use super::diagnostics::{log_diagnostic, log_plan_launch};
-use super::limits::RunAccount;
+use super::limits::{ReportedRun, RunAccount};
 use crate::hub::{Hub, Keeper, LimitsTold, SessionContext, SessionGoal, SessionKey, SessionTodos, SessionToolServers};
 use crate::spans;
 use crate::store::{Appended, Committed, QuestionChange};
+use crate::worker_link::WorkerLinkId;
 
 /// Tells clients what a chat's task committed. The task waits for it, so everything is told in the order it was
 /// committed. It never waits for another chat's task, which could be waiting for this one.
@@ -34,7 +35,7 @@ impl Announcer {
         &self.chat
     }
 
-    pub(crate) async fn committed(&mut self, hub: &Arc<Hub>, committed: Committed) {
+    pub(crate) async fn committed(&mut self, hub: &Arc<Hub>, committed: Committed, link: Option<WorkerLinkId>) {
         let Committed { mut events, told: elsewhere, acted, account, replies, reports, archive, .. } = committed;
         for event in &events {
             log_diagnostic(&event.event, self.told.agent);
@@ -56,7 +57,7 @@ impl Announcer {
                 hub.turn_to_title(&self.told, event.answered_by.unwrap_or(self.told.agent), event.seq);
             }
         }
-        self.runs_started(hub, &events).await;
+        self.runs_started(hub, &events, link).await;
         if acted || events.iter().any(|event| event.by_the_person) {
             hub.announce_workspace(&self.chat.workspace_id).await;
         }
@@ -71,7 +72,7 @@ impl Announcer {
         }
         self.tell_subagents(hub, events).await;
         for (run, report) in reports {
-            self.reported(hub, run, report).await;
+            self.reported(hub, run, report, link).await;
         }
         hub.follow_up(elsewhere);
         if let Some(archive) = archive {
@@ -101,12 +102,12 @@ impl Announcer {
     }
 
     /// Once the chat's record says which agent it is.
-    async fn runs_started(&self, hub: &Arc<Hub>, events: &[Appended]) {
+    async fn runs_started(&self, hub: &Arc<Hub>, events: &[Appended], link: Option<WorkerLinkId>) {
         for event in events.iter().map(|appended| &appended.event) {
             if let (EventBody::AgentStarted { login, .. }, Some(run)) = (&event.body, event.run) {
                 log_plan_launch(&self.told, run, login.as_ref());
                 hub.observation_kept_by::<SessionToolServers>(self.chat.clone(), Keeper::Run(run)).await;
-                self.account.started(hub, &self.chat, run, self.told.agent);
+                self.account.started(hub, &self.chat, ReportedRun { id: run, agent: self.told.agent, link });
             }
         }
     }
@@ -165,7 +166,7 @@ impl Announcer {
         }
     }
 
-    async fn reported(&mut self, hub: &Arc<Hub>, run: RunId, report: Report) {
+    async fn reported(&mut self, hub: &Arc<Hub>, run: RunId, report: Report, link: Option<WorkerLinkId>) {
         if let Report::Cache { request } = &report {
             let expired = self.cache(hub).asked(request, hub.now_ms());
             if let Some(expired) = expired {
@@ -175,7 +176,8 @@ impl Announcer {
         }
         if let Report::AccountLimits { limits, complete, gone } = report {
             let told = LimitsTold { limits, complete, gone };
-            return self.account.limits(hub, &self.chat, (run, self.told.agent), told).await;
+            let run = ReportedRun { id: run, agent: self.told.agent, link };
+            return self.account.limits(hub, &self.chat, run, told).await;
         }
         let context = matches!(report, Report::Context { .. });
         hub.agent_reported(&self.chat, run, report).await;
