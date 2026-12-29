@@ -1,6 +1,6 @@
 //! The worker's side of prompt delivery, scripted. It reports what a test says and hands the test each command it gets.
-//! It decides nothing, so a test that gives no answer sees the hub wait for one. All it adds is what a worker owes each
-//! new connection: it takes no more from the last, and says which commands the test has yet to answer.
+//! A new dial fences the previous one. Each processing watch hears which commands the test has yet to answer,
+//! even when the hub reopens a chat on the same dial.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -82,10 +82,8 @@ struct Admitted {
     stop: bool,
     /// Its stream has begun, with what it runs.
     begun: bool,
-    /// The last connection to have opened the stream.
-    connection: u64,
-    /// That one has yet to hear what the worker still has.
-    owed: bool,
+    /// The last dial on which the hub opened a processing watch.
+    watched_on: Option<u64>,
     writing: LiveOutput,
 }
 
@@ -229,12 +227,17 @@ impl State {
         }
         if event == WorkerEvent::Stopped {
             admitted.prompt = None;
-        } else if matches!(event, WorkerEvent::ExecutionChanged(_)) {
-            admitted.begun = true;
         }
-        let owed = admitted.begun && std::mem::take(&mut admitted.owed);
+        let first = !admitted.begun && matches!(event, WorkerEvent::ExecutionChanged(_));
         let published = self.events.publish(SessionsService::events(session.clone()), event)?;
-        if owed { self.say_what_it_has(session) } else { Ok(published) }
+        // A watch can open before the test says what runs. Execution must come first.
+        if first {
+            admitted.begun = true;
+            if admitted.watched_on == Some(self.connection) && self.says_what_it_has {
+                return self.say_what_it_has(session);
+            }
+        }
+        Ok(published)
     }
 
     fn say_what_it_has(&mut self, session: &SessionId) -> rrpc::Result<Cursor> {
@@ -244,13 +247,12 @@ impl State {
     }
 
     fn open(&mut self, session: SessionId, cx: &Context) -> rrpc::Result<EventFeed<WorkerEvent, u64>> {
-        let admitted = self.sessions.entry(session.clone()).or_default();
-        if admitted.connection != self.connection {
-            admitted.connection = self.connection;
-            admitted.owed = self.says_what_it_has;
-        }
-        if admitted.begun && std::mem::take(&mut admitted.owed) {
-            self.say_what_it_has(&session)?;
+        if cx.incremental() {
+            let admitted = self.sessions.entry(session.clone()).or_default();
+            admitted.watched_on = Some(self.connection);
+            if admitted.begun && self.says_what_it_has {
+                self.say_what_it_has(&session)?;
+            }
         }
         self.events.open(SessionsService::events(session), cx)
     }
@@ -308,7 +310,7 @@ impl Sessions for Worker {
         session: SessionId,
     ) -> impl Future<Output = rrpc::Result<Feed<LiveOutput, LiveUpdate>>> + Send {
         let writing = self.state().and_then(|state| {
-            let opened = state.sessions.get(&session).filter(|admitted| admitted.connection == state.connection);
+            let opened = state.sessions.get(&session).filter(|admitted| admitted.watched_on == Some(state.connection));
             opened.map(|admitted| admitted.writing.clone()).ok_or(Error::Unavailable)
         });
         std::future::ready(writing.map(|writing| Feed::new(writing, 0)))
