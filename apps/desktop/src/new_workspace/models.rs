@@ -204,7 +204,9 @@ impl NewWorkspacePane {
 }
 
 impl ModelHost for NewWorkspacePane {
-    const TARGET: Target = Target::Workspace;
+    fn model_target(&self) -> Target {
+        if self.opening.is_some() { Target::Chat } else { Target::Workspace }
+    }
 
     fn can_choose_model(&self) -> bool {
         self.opening.is_none()

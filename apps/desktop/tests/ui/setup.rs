@@ -81,7 +81,8 @@ fn the_first_prompt_keeps_one_setup_line_as_the_agent_starts_and_the_script_runs
     let bubble = ui.shown("bubble/").remove(0);
     let prompt = ui.bounds(bubble);
     let line = ui.bounds("setup-log");
-    assert_eq!(line.top() - prompt.bottom(), look::Space::Large.size());
+    let row = ui.cx.update_window(ui.handle, |_, window, _| look::RowSize::Small.height(window)).unwrap();
+    assert_eq!(line.center().y - prompt.bottom(), look::Space::Large.size() + row / 2.0);
     assert!(ui.shown("prompt-note/").is_empty());
     assert!(!ui.has("working-line"));
     ui.input("Another question");

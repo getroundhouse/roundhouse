@@ -91,6 +91,7 @@ impl RenderOnce for Setup {
             }
         } else {
             h_flex()
+                .h(look::RowSize::Small.height(window))
                 .gap(Space::Small)
                 .child(Icon::new(IconName::TriangleAlert).sized(IconSize::Large, window).text_color(colors.warning))
                 .child(div().typeset(Type::Body, window).text_color(colors.text).child(label))

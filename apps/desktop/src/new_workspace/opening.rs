@@ -6,10 +6,11 @@ use gpui_kit::{
     App, Bounds, Context, Div, Entity, ParentElement as _, Pixels, SharedString, Styled as _, TextRun, Window, div,
     font, point, px, size,
 };
-use look::{Lined as _, Signal, Space, Type, Typeset as _};
+use look::{Lined as _, Space, Type, Typeset as _};
 
 use super::{NewWorkspacePane, Request};
 use crate::attached::Attachments;
+use crate::sides::{self, Side};
 
 /// The first message is only a preview. Nothing here is appended to the transcript.
 pub(super) struct Opening {
@@ -80,20 +81,16 @@ impl NewWorkspacePane {
 }
 
 impl Opening {
-    pub(super) fn draw(&self, page: StartPane, width: Pixels, window: &mut Window, cx: &App) -> StartPane {
+    pub(super) fn draw(&self, page: StartPane, window: &mut Window, cx: &App) -> StartPane {
         let flight = self.lift.frame(window, cx);
-        let bar = look::BarSize::Regular.height(window);
-        let strip = || h_flex().w_full().flex_none().h(bar).px(Space::Large).line_under(cx);
-        let title = self.words.lines().find(|line| !line.trim().is_empty()).unwrap_or("New chat");
-        let tab = look::tab("first-chat", title.chars().take(80).collect::<String>(), look::TabWidth::Even)
-            .mark(look::chat_mark(Signal::SettingUp, look::Size::Inline, cx))
-            .showing(true);
-        let chrome = v_flex()
-            .flex_none()
-            .w_full()
-            .opacity(flight.chrome())
-            .child(strip().child("New workspace"))
-            .child(strip().child(tab));
+        let width = sides::between(window, cx);
+        let page = if let Some(files) = Side::Right.shown(cx).filter(|_| !Side::Right.over(cx)) {
+            let panel = div().size_full().line_left(cx).bg(look::colors(cx).sidebar);
+            page.beside(files, panel)
+        } else {
+            page
+        };
+        let chrome = flight.bars(&self.words, window, cx);
         let column = chat_column::width(width);
         let mut body = v_flex().w(column).pt(chat_column::top(window)).gap(chat_column::ROW_GAP);
         if !self.files.is_empty() {
@@ -113,7 +110,7 @@ impl Opening {
         }
         let label = progress("Creating workspace…", window, cx).opacity(flight.progress());
         let body = v_flex().min_h_0().max_h_full().overflow_hidden().justify_end().child(body.flex_none().child(label));
-        let chat = v_flex().size_full().items_center().child(chrome).child(body);
+        let chat = v_flex().w(width).h_full().items_center().child(chrome).child(body);
         page.starting(flight, self.from.origin.y, chat)
     }
 

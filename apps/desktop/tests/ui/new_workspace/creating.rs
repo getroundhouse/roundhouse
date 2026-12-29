@@ -275,11 +275,17 @@ fn the_prompt_lands_where_the_chat_draws_it_even_in_a_narrow_window(cx: &mut Tes
     ui.play(look::motion::LIFT);
     let preview = ui.bounds("lifting-prompt");
     making.release();
-    ui.wait("the first prompt before the sidebar slides in", |ui| ui.shown("bubble/").len() == 1);
-    let bubble = ui.shown("bubble/").remove(0);
-    let landed = ui.bounds(bubble);
-    assert_eq!(preview.top(), landed.top());
-    assert_eq!(preview.right(), landed.right());
+    ui.wait("the first prompt in the chat", |ui| ui.shown("bubble/").len() == 1);
+    for step in 0..=1 {
+        if step > 0 {
+            ui.play(look::motion::PANEL);
+        }
+        let bubble = ui.shown("bubble/").remove(0);
+        let landed = ui.bounds(bubble);
+        assert_eq!(preview.top(), landed.top());
+        assert_eq!(preview.right(), landed.right());
+        assert_eq!(preview.bottom(), landed.bottom());
+    }
 }
 
 #[gpui_kit::test]

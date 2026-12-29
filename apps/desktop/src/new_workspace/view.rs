@@ -20,7 +20,7 @@ impl Render for NewWorkspacePane {
         let mut page = StartPane::new(body).destination(header);
         let width = if self.pane.size.width > px(0.0) { self.pane.size.width } else { window.viewport_size().width };
         if let Some(opening) = &self.opening {
-            page = opening.draw(page, width, window, cx);
+            page = opening.draw(page, window, cx);
         } else if let Some(message) = &self.failure {
             let retry =
                 look::button("retry-create", look::ButtonKind::Borderless, look::ControlSize::Regular, "Try again")

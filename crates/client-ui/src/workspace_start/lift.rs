@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::{App, Bounds, Pixels, Window, point, px, size};
-use look::motion::{LIFT, lift};
+use look::motion::{LIFT, OPENS, lift};
 
 /// Capture the start once, even when the hub answers before the first frame.
 #[derive(Clone, Copy)]
@@ -15,7 +15,7 @@ impl Lift {
     pub fn frame(self, window: &mut Window, cx: &App) -> Flight {
         let elapsed = cx.background_executor().now().saturating_duration_since(self.0);
         let frame = Flight::at(elapsed, cx.reduce_motion());
-        if frame.moving() {
+        if frame.elapsed < frame.landing() + OPENS {
             window.request_animation_frame();
         }
         frame
@@ -43,8 +43,12 @@ impl Flight {
         Self { elapsed, reduced }
     }
 
+    fn landing(self) -> Duration {
+        if self.reduced { Self::REVEAL } else { LIFT }
+    }
+
     pub fn moving(self) -> bool {
-        self.elapsed < if self.reduced { Self::REVEAL } else { LIFT }
+        self.elapsed < self.landing()
     }
 
     fn share(self, start_ms: u64, end: Duration) -> f32 {
@@ -72,12 +76,14 @@ impl Flight {
         1.0 - self.fade(0, Duration::from_millis(if self.reduced { 140 } else { 66 }))
     }
 
-    pub fn chrome(self) -> f32 {
+    pub(super) fn chrome(self) -> f32 {
         self.fade(0, Duration::from_millis(155))
     }
 
+    /// A ready chat takes over at landing. Only show creation progress if we're still waiting then.
     pub fn progress(self) -> f32 {
-        if self.reduced { self.fade(0, Duration::from_millis(152)) } else { self.fade(194, LIFT) }
+        let waiting = self.elapsed.saturating_sub(self.landing());
+        gpui_kit::base::animation::ease_out_cubic((waiting.as_secs_f32() / OPENS.as_secs_f32()).min(1.0))
     }
 
     pub fn pending(self) -> f32 {
@@ -147,6 +153,17 @@ mod tests {
             assert!((end.wider() - 1.0).abs() < f32::EPSILON);
             assert!((end.pending() - 0.6).abs() < f32::EPSILON);
             assert_eq!(end.place(Part::Image, from, to, false).0, to);
+        }
+    }
+
+    #[test]
+    fn the_creating_label_waits_for_landing_without_holding_up_the_chat() {
+        for reduced in [false, true] {
+            let land = Flight::at(Duration::ZERO, reduced).landing();
+            let ready = Flight::at(land, reduced);
+            assert!(!ready.moving());
+            assert!(ready.progress().abs() < f32::EPSILON);
+            assert!((Flight::at(land + OPENS, reduced).progress() - 1.0).abs() < f32::EPSILON);
         }
     }
 

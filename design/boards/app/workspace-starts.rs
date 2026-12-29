@@ -35,7 +35,7 @@ pub fn workspace_starts() -> Board {
             ]),
         ]),
         section("Lift into the chat").id("lift").of([
-            says("Keep the composer focused. Slide it down, then widen it as the first prompt lifts into the chat. Finish together over LIFT. Select the new row immediately and keep that row as the hub fills it in. If the person leaves, stay where they went."),
+            says("Keep the composer focused. Move it down and fit it to the chat as the first prompt lifts into place. Finish together over LIFT. Select the new row immediately and keep that row as the hub fills it in. If the person leaves, stay where they went."),
             says("Leave the same space below the tabs as between chat events. The first prompt and a setup line on its own start at the same height."),
             across().gap(Space::XLarge).of([
                 part("Partway through Lift").of([window("lift-frame", StartView::Lifting)]),
@@ -43,10 +43,12 @@ pub fn workspace_starts() -> Board {
                 part("A separate draft during setup").of([window("followup", StartView::Setup)]),
             ]),
             says("Carry words that keep their line breaks. Enlarge images into their previews. When file chips move below images, fade them in there. If the draft scrolls or clips, reveal the prompt in place with its last lines visible. Reduce Motion puts everything in place at once and keeps the fades."),
-            says("Keep the prompt dim until the agent takes it. Replace the preview with the chat as soon as it can show the same work. Finish Lift at the width of the draft. If the files sidebar is open, slide it in over PANEL as the chat takes over. Leave a closed or folded sidebar alone."),
+            says("Lay out the tab and prompt at their final width from the start. Slide the files sidebar in during LIFT. Leave a closed or folded sidebar alone. Keep the prompt dim until the agent takes it."),
+            part("With the files sidebar open").of([scene("creating-workspace").window()]),
+            says("Reserve the header and the tab’s close button. As soon as the chat can show the same work, fade in the workspace details and sidebar contents over PANEL. Keep the prompt, status and composer in place."),
         ]),
         section("From creation to the first turn").id("setup").of([
-            says("Use one line under the waiting prompts, or at the start of an empty chat. Change Creating workspace… to Running setup… in place. Once setup finishes, the agent’s usual working line takes over. Skip straight to it when setup has already finished."),
+            says("Use one row at the height of the agent timer under the waiting prompts, or at the start of an empty chat. Fade in Creating workspace… over OPENS only if creation is still in progress after Lift. Change to Running setup… in place. Once setup finishes, the agent’s usual working line takes over. Skip straight to it when setup has already finished."),
             says("Keep both actions beside the status so they’re easy to find if the script stalls. View log opens the output under the line. Skip setup stops the script and lets waiting prompts through. Stop withdraws this chat’s waiting prompts and leaves setup running."),
             across().gap(Space::XLarge).of([
                 part("Waiting for the setup attempt").of([status("identifying", SetupState::Identifying, None)]),
