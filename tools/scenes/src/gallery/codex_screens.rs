@@ -2,7 +2,7 @@ use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, ModelName, Rev, Title};
 use test_hub::TestHub;
 
-use super::frame::{Frame, TABS_MENU};
+use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{converse, sidebar};
@@ -194,11 +194,5 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Click("filter-agents"),
             Step::ClickItem("Antigravity"),
         ],
-    },
-    Screen {
-        name: "new-chat-agents",
-        hub: Some(offered),
-        frame: TABS_MENU,
-        steps: &[Step::Select(FOCUS), Step::Click("new-tab")],
     },
 ];

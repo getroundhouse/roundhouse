@@ -11,11 +11,9 @@ use test_hub::TestHub;
 
 use crate::support::Ui;
 
-/// What it's left on is what the next chat the keyboard opens keeps.
 struct Choosing {
     agent: AgentKind,
-    item: &'static str,
-    starts_on: (&'static str, Effort),
+    first_model: Picked,
     picked: Vec<Picked>,
     left_on: (&'static str, Effort),
 }
@@ -31,8 +29,7 @@ fn cases() -> [Choosing; 2] {
     [
         Choosing {
             agent: AgentKind::Codex,
-            item: "New Codex chat",
-            starts_on: ("orchard", Effort::Low),
+            first_model: picked("Orchard", Some("orchard"), Some(Effort::Low)),
             picked: vec![
                 picked("deep", None, Effort::parse("deep")),
                 // Its supported default effort.
@@ -42,8 +39,7 @@ fn cases() -> [Choosing; 2] {
         },
         Choosing {
             agent: AgentKind::Antigravity,
-            item: "New Antigravity chat",
-            starts_on: ("gemini-4-neon", Effort::High),
+            first_model: picked("Gemini 4 Neon", Some("gemini-4-neon"), Some(Effort::High)),
             picked: vec![
                 picked("Gemini 4 Hydrogen", Some("gemini-4-hydrogen"), None),
                 picked("Extra high", None, Some(Effort::Xhigh)),
@@ -59,7 +55,7 @@ fn on(session: &Session) -> (AgentKind, &str, Effort) {
 }
 
 #[gpui_kit::test]
-fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx: &mut TestAppContext) {
+fn new_chat_from_the_menu_and_keyboard_keeps_the_composers_agent_model_and_effort(cx: &mut TestAppContext) {
     let hub = codex_hub();
     let project = hub.project("signals");
     hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
@@ -72,34 +68,29 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
     let (_dir, source) = crate::support::direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.wait("the workspace", |ui| ui.transcript().is_some());
-    let claude = ui.active_chat();
 
     for case in cases() {
         let agent = case.agent;
-        let before = (ui.open_chats().len(), ui.active_chat());
-        ui.pick_item("new-tab", case.item);
-        // The error bar's text isn't among what the window says it shows, so a chat the hub refused says why here.
-        ui.wait_saying(
-            &format!("{agent:?}: the new chat"),
-            |ui| ui.open_chats().len() == before.0 + 1 && ui.active_chat() != before.1,
-            |ui| format!("the app's error is {:?}", ui.view().latest_error()),
-        );
+        pick(&mut ui, &case.first_model, agent);
+        let previous = ui.active_chat();
+        let selection = test_hub::listed_session(&client, &previous).composer_selection();
+
+        ui.click("new-tab");
+        assert_eq!(ui.labels_in(crate::support::MENU), ["New chat", "New terminal"]);
+        ui.click_menu_item("New chat");
+        ui.wait("the new chat", |ui| ui.active_chat() != previous && ui.transcript().is_some());
         let chosen = ui.active_chat();
-        let (model, effort) = case.starts_on;
-        assert_eq!(on(&test_hub::listed_session(&client, &chosen)), (agent, model, effort), "{agent:?}: the new chat");
-        assert_eq!(
-            test_hub::listed_session(&client, &claude).agent,
-            AgentKind::Claude,
-            "{agent:?}: the first chat's kept"
-        );
+        assert_eq!(test_hub::listed_session(&client, &chosen).composer_selection(), selection);
         for picked in &case.picked {
             pick(&mut ui, picked, agent);
         }
+        assert_eq!(test_hub::listed_session(&client, &previous).composer_selection(), selection);
 
+        let before = ui.open_chats().len();
         ui.press("secondary-t");
 
         ui.wait(&format!("{agent:?}: another chat"), |ui| {
-            ui.open_chats().len() == before.0 + 2 && ui.active_chat() != chosen
+            ui.open_chats().len() == before + 1 && ui.active_chat() != chosen
         });
         let (model, effort) = case.left_on;
         let next = test_hub::listed_session(&client, &ui.active_chat());
@@ -149,7 +140,8 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
         ui.cx.read_entity(&pane, |p, _| {
             p.session().is_some_and(|s| {
                 let s = s.composer_selection();
-                picked.model.is_none_or(|model| s.model.as_str() == model)
+                s.agent == agent
+                    && picked.model.is_none_or(|model| s.model.as_str() == model)
                     && picked.effort.as_ref().is_none_or(|effort| &s.effort == effort)
             })
         })

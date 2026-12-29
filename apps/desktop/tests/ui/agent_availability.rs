@@ -5,7 +5,7 @@ use test_hub::{PreflightAnswer, TestHub};
 use crate::support::Ui;
 
 #[gpui_kit::test]
-fn unconfigured_agents_are_hidden_from_pickers_levels_and_new_tab_menu(cx: &mut TestAppContext) {
+fn unconfigured_agents_are_hidden_from_pickers_and_levels(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
     hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.on_preflight_answer(|agent, _, _| match agent {
@@ -18,15 +18,6 @@ fn unconfigured_agents_are_hidden_from_pickers_levels_and_new_tab_menu(cx: &mut 
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace and catalog", |ui| ui.transcript().is_some() && ui.has(("current-model-level", 5usize)));
 
-    // Only Claude is configured, so + shows a single New chat row rather than per-agent rows.
-    ui.click("new-tab");
-    ui.wait("the new-tab menu", |ui| ui.texts_shown().contains("New chat"));
-    let menu = ui.texts_shown();
-    assert!(!menu.contains("New Codex chat"), "{menu}");
-    assert!(!menu.contains("New Antigravity chat"), "{menu}");
-    ui.press("escape");
-
-    // New Workspace model picker hides unconfigured agents from both Levels and Models/filter.
     ui.open_new_workspace();
     ui.wait("Claude level 4", |ui| ui.has(("model-level", 4usize)));
     ui.click("new-workspace-model");

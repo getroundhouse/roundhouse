@@ -4,7 +4,7 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 ## Choose the agent
 
-**New workspace** and the model picker show only agents configured for the workspace's provider, with either a connected account or a sign-in on that machine. In an existing workspace, the `+` beside the chat tabs offers a new chat for each configured agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
+**New workspace** and the model picker show only agents configured for the workspace's provider, with either a connected account or a sign-in on that machine. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md). You can do this before your first prompt or while the current agent works.
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with when more than one agent is configured for that provider. In a chat, tap the workspace's name at the top for a new chat with each configured agent.
 
@@ -34,7 +34,7 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 - **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.6** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
 - **Each prompt keeps its agent, model, effort and requested speed.** Claude Code can change effort when you [steer](../../guides/steer-or-queue.md#steer). For other changes during a turn, [queue the prompt](../../guides/steer-or-queue.md#queue).
-- **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.
+- **A new chat with the selected agent keeps the model and effort shown in the picker.** On iPhone and iPad, starting a chat with a different agent uses that agent’s defaults.
 - **For Claude, sending a prompt to another model writes the conversation to the prompt cache again,** and the picker says how much before you switch. See [Context, compacting and the cache](context-compacting-and-the-cache.md).
 
 ## Approval modes
