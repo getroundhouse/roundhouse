@@ -77,7 +77,9 @@ impl ConnectionFailure {
             _ if error.is_unauthorized() => Self::Revoked,
             ClientError::NoKey(detail) => Self::NoKey(detail.clone()),
             ClientError::Unexpected(detail) => Self::RemoteOther(detail.clone()),
-            ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) => Self::RemoteOther(error.to_string()),
+            ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) | ClientError::DidntStart(_) => {
+                Self::RemoteOther(error.to_string())
+            }
         }
     }
 

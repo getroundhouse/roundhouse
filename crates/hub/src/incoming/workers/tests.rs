@@ -31,8 +31,8 @@ async fn older(incoming: &Incoming) -> Connection {
 
 fn over(dir: &std::path::Path, relays: Relays) -> (Arc<Endpoints>, Incoming) {
     let store = Arc::new(store_with_chat(dir));
-    let endpoints = Arc::new(Endpoints::new(dir, &dir.join("clients"), relays, EndpointPorts::PRODUCT, store));
-    let incoming = Incoming::Network(Arc::clone(&endpoints));
+    let endpoints = Arc::new(Endpoints::new(dir, &dir.join("clients"), relays, EndpointPorts::PRODUCT));
+    let incoming = Incoming::network(&endpoints, store);
     (endpoints, incoming)
 }
 
@@ -102,9 +102,8 @@ async fn an_instance_the_hub_has_no_record_of_gets_no_ticket() {
 async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records() {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(store_with_chat(dir.path()));
-    let endpoints =
-        Endpoints::new(dir.path(), &dir.path().join("clients"), Relays::None, EndpointPorts::PRODUCT, store.clone());
-    let incoming = Incoming::Network(Arc::new(endpoints));
+    let endpoints = Endpoints::new(dir.path(), &dir.path().join("clients"), Relays::None, EndpointPorts::PRODUCT);
+    let incoming = Incoming::network(&Arc::new(endpoints), store.clone());
 
     let before = store.providers_with_dialing_workers().unwrap();
     incoming.worker_ticket(&"w".into(), Endpoint::Loopback).await.unwrap();

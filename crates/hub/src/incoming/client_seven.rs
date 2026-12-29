@@ -47,9 +47,9 @@ impl Listener {
         protocols: &'static [ClientProtocol],
     ) -> Self {
         let endpoints = match &hub.incoming {
-            Incoming::Network(endpoints) => endpoints.clone(),
+            Incoming::Network { endpoints, .. } => endpoints.clone(),
             // Its workers dial in memory, but a client still needs a network.
-            Incoming::InMemory { .. } => Arc::new(Endpoints::in_dir(dir, hub.store().clone())),
+            Incoming::InMemory { .. } => Arc::new(Endpoints::in_dir(dir)),
         };
         let clients = Clients { protocols, list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing: false };
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();

@@ -26,6 +26,7 @@ pub trait ClientToHub:
     + crate::client::telemetry::Telemetry
     + crate::client::updates::HubUpdates
     + crate::client::sidebar::Sidebar
+    + crate::client::startup::HubStartup
     + crate::client::roundhouse_link::RoundhouseLink
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
@@ -80,6 +81,11 @@ mod tests {
         let spec = ClientToHub::spec();
         assert_eq!(spec.method("Hub.system_permissions").unwrap().kind, rrpc::Kind::State);
         assert_eq!(spec.method("Hub.refresh_system_permissions").unwrap().kind, rrpc::Kind::Command);
+    }
+
+    #[test]
+    fn a_starting_hub_says_how_far_it_has_got_in_one_read() {
+        assert_eq!(ClientToHub::spec().method("HubStartup.current").unwrap().kind, rrpc::Kind::State);
     }
 
     #[test]

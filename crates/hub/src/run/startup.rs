@@ -14,18 +14,19 @@ use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
+use super::opening::{Opened, open_while_telling};
 use super::public_entrance::relays_for_gateway;
 use super::shutdown::{Serving, asked_to_go, shut_down};
 use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
-use crate::hub::{AgentOffer, Hub, HubDirs, LeftAtWork, UpdateFeed};
+use crate::hub::{AgentOffer, Hub, HubDirs, UpdateFeed};
 use crate::incoming::{Endpoint, Endpoints};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::{Making, ProviderSet};
 use crate::published_providers::{ProviderChannel, PublishedProviders};
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::remote::machine::PermissionCheck;
-use crate::store::{RecordedInstance, Store, StoreError};
+use crate::store::Store;
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
@@ -64,33 +65,6 @@ pub struct HubConfig {
     pub github: GithubConfig,
     /// Given, so a test's hub reads a listing the test serves, and never Google's.
     pub browser_builds: BrowserBuilds,
-}
-
-pub(super) struct LeftHalfDone {
-    /// Destroyed before anything new is made.
-    pub(super) instances: Vec<RecordedInstance>,
-}
-
-/// Settle work only the previous hub could finish before reconnecting workers or serving clients.
-pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
-    end_unfinished_commands(store)?;
-    store.end_waiting_github_sign_ins()?;
-    for workspace in store.take_unfinished_workspaces()? {
-        warn!(
-            name: "workspace.half_made_discarded",
-            workspace_id = %workspace.id,
-            "Discarding a workspace left half-made by the last run"
-        );
-    }
-    Ok(LeftHalfDone { instances: store.take_unfinished_instances()? })
-}
-
-/// The previous hub was the only one watching them. One an agent asks about again goes on from here.
-fn end_unfinished_commands(store: &Store) -> Result<(), StoreError> {
-    for (id, ended) in store.ends_of_unfinished_commands()? {
-        store.record_command(&mut crate::store::Schedule::new(id), &ended)?;
-    }
-    Ok(())
 }
 
 /// Letting go of it stops the store writing first, since a new hub can take the lock at once and copy and migrate the
@@ -232,25 +206,23 @@ pub async fn run(
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
     let lock_file = take_lock(paths).await?;
 
-    let store = open_store(paths)?;
+    // Before the database is opened, since updating it can take minutes.
+    let gateway_relays = relays_for_gateway(&config.relays);
+    let (relays, ports) = (config.relays.clone(), config.endpoint_ports.clone());
+    let endpoints = Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, ports));
+    listen_for_clients(&endpoints).await?;
+    // On failure the lock is held until the clients have heard why, so none takes this hub for gone and starts another.
+    let Opened { store, unfinished, left_at_work, settings } = open_while_telling(paths, &endpoints).await?;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
-    let unfinished = recover(&store).map_err(HubError::Recover)?;
-    let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
-    let settings = store.preferences().map_err(HubError::OpenDatabase)?;
 
     // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
     // profile within its own time limit.
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), worker_exe, path.as_deref()).await;
     let providers = load_providers(&config, &machine, &store)?;
     let permissions = config.mac_start.map(|started| PermissionCheck { started, checker: worker_exe.clone() });
-    let HubConfig {
-        build, paths, start, agents, timers, github, update_feed, relays, watchers, endpoint_ports, ..
-    } = config;
+    let HubConfig { build, paths, start, agents, timers, github, update_feed, watchers, .. } = config;
     let browser = config.browser_builds.kept_in(paths.browser_dir.clone());
     let github = Github::new(github);
-    let gateway_relays = relays_for_gateway(&relays);
-    let endpoints =
-        Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
     let hub = Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, &timers);
     let issuer = Arc::new(Issuer::in_dir(&paths.data_dir));
@@ -285,7 +257,7 @@ pub async fn run(
     serving.spawn(hub.tell_of_what_workers_are_sent());
     hub.listen_if_paired().await;
 
-    let accept = serve_clients_that_dial(&hub, &endpoints).await?;
+    let accept = endpoints.serve_clients(hub.clone()).ok_or_else(already_serving)?;
     info!(name: "hub.listening", pid = std::process::id(), "Hub listening");
     tokio::spawn(hub.clone().settle_providers(unfinished.instances));
     serving.spawn(hub.clone().recover_workspaces());
@@ -299,15 +271,16 @@ pub async fn run(
     Ok(shut_down(&hub, &endpoints, lock, state, signalled).await)
 }
 
-/// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint
-/// admits by its key. It's the only way a client reaches the hub, so a hub that can't bind it doesn't start.
-async fn serve_clients_that_dial(
-    hub: &Arc<Hub>,
-    endpoints: &Endpoints,
-) -> Result<tokio::task::JoinHandle<()>, HubError> {
-    let failed = |why: String| HubError::io("binding the endpoint clients dial", std::io::Error::other(why));
-    endpoints.listen(Endpoint::Loopback).await.map_err(|e| failed(e.message))?;
-    endpoints.serve_clients(hub.clone()).ok_or_else(|| failed("its clients were already being served".to_string()))
+/// Binds the hub's loopback endpoint, which the clients on its machine dial. It's the only way a client reaches the
+/// hub, so a hub that can't bind it doesn't start.
+async fn listen_for_clients(endpoints: &Endpoints) -> Result<(), HubError> {
+    let listening = endpoints.listen(Endpoint::Loopback).await;
+    listening.map_err(|e| HubError::io("binding the endpoint clients dial", std::io::Error::other(e.message)))?;
+    Ok(())
+}
+
+fn already_serving() -> HubError {
+    HubError::io("serving clients", std::io::Error::other("they were already being served"))
 }
 
 async fn read_machine_environment(
@@ -370,14 +343,4 @@ fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build, pa
         }
         None => {}
     }
-}
-
-fn open_store(paths: &Paths) -> Result<Arc<Store>, HubError> {
-    // Made here so it has its mode before SQLite opens it, which gives its -wal and -shm files the same one.
-    private_files::file_options()
-        .create(true)
-        .append(true)
-        .open(&paths.database)
-        .map_err(|e| HubError::io(format!("creating {}", paths.database.display()), e))?;
-    Ok(Arc::new(Store::open(&paths.database, &paths.backups_dir).map_err(HubError::OpenDatabase)?))
 }

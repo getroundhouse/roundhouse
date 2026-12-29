@@ -8,6 +8,7 @@ use update_feed::{FLOOR, Floor};
 use super::super::backup::back_up;
 use super::super::{OneValue, StoreError};
 use super::migrations;
+use super::progress::Progress;
 
 /// Each runs in its own transaction, which commits only once it's done, so one that fails part way leaves the database
 /// as the step before left it.
@@ -15,6 +16,8 @@ use super::migrations;
 pub(super) enum Migration {
     Sql(&'static str),
     Rust(fn(&rusqlite::Transaction<'_>) -> Result<(), StoreError>),
+    /// Reads a table that grows with every chat, which takes minutes for a large database, so it says how far it's got.
+    Walk(fn(&rusqlite::Transaction<'_>, &mut Progress<'_>) -> Result<(), StoreError>),
 }
 
 pub(crate) fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
@@ -75,14 +78,24 @@ pub(super) const KNOWN: usize = STARTS_AT.migrations + MIGRATIONS.len();
 /// One that an older build wrote is copied into `backups_dir` first, since a build from before a migration can't open
 /// what it leaves. `None` for a store that keeps no copies of itself, as one in memory, which no build opens again.
 pub(crate) fn migrate(conn: &mut Connection, backups_dir: Option<&Path>) -> Result<(), StoreError> {
-    migrate_through(conn, backups_dir, MIGRATIONS)
+    migrate_telling(conn, backups_dir, &mut |_| {})
+}
+
+/// Tells how much of the update is done as a percentage, from before the copy is made. A database with nothing to run
+/// tells nothing.
+pub(crate) fn migrate_telling(
+    conn: &mut Connection,
+    backups_dir: Option<&Path>,
+    tell: &mut dyn FnMut(u8),
+) -> Result<(), StoreError> {
+    migrate_through(conn, backups_dir, MIGRATIONS, tell)
 }
 
 /// Runs the migrations until `target` have run, counting the floor's. It can't make a database older than the floor.
 #[cfg(test)]
 pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: Option<&Path>, target: usize) -> Result<(), StoreError> {
     let since = target.checked_sub(STARTS_AT.migrations).expect("a database at the floor or newer");
-    migrate_through(conn, backups_dir, &MIGRATIONS[..since])
+    migrate_through(conn, backups_dir, &MIGRATIONS[..since], &mut |_| {})
 }
 
 /// Makes a new database at the floor, then runs those of `since` it hasn't run, so a test can stop short of this
@@ -91,6 +104,7 @@ pub(super) fn migrate_through(
     conn: &mut Connection,
     backups_dir: Option<&Path>,
     since: &[Migration],
+    tell: &mut dyn FnMut(u8),
 ) -> Result<(), StoreError> {
     let Floor { release, migrations: at_floor } = STARTS_AT;
     let known = at_floor + since.len();
@@ -101,6 +115,11 @@ pub(super) fn migrate_through(
     // A new database holds nothing, so it isn't older than the floor.
     if (1..at_floor).contains(&version) {
         return Err(StoreError::TooOld { found: version, release, migrations: at_floor });
+    }
+    let pending = since.get(version.saturating_sub(at_floor)..).unwrap_or_default();
+    let mut progress = Progress::over(pending, tell);
+    if !pending.is_empty() {
+        progress.at(0, 1);
     }
     // Only a database that holds something and is about to change, in a store that keeps copies, gets one. If the
     // copy fails, such as on a full disk, the hub doesn't start rather than migrate without one: any update can bring
@@ -124,14 +143,17 @@ pub(super) fn migrate_through(
         tx.pragma_update(None, "user_version", at_floor)?;
         tx.commit()?;
     }
-    for (reached, migration) in (at_floor + 1..).zip(since).skip(version.saturating_sub(at_floor)) {
+    for (reached, migration) in (known - pending.len() + 1..).zip(pending) {
+        progress.starts(migration);
         let tx = conn.transaction()?;
         match migration {
             Migration::Sql(sql) => tx.execute_batch(sql)?,
             Migration::Rust(migrate) => migrate(&tx)?,
+            Migration::Walk(migrate) => migrate(&tx, &mut progress)?,
         }
         tx.pragma_update(None, "user_version", reached)?;
         tx.commit()?;
+        progress.at(1, 1);
     }
     Ok(())
 }

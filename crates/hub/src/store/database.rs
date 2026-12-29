@@ -7,7 +7,7 @@ use parking_lot::{Mutex, MutexGuard};
 use protocol::event::ChatEvent;
 use protocol::model::{Account, Place, Rev, Seq, SubagentId};
 use rusqlite::{Connection, Row, Transaction};
-use schema::{Database, migrate, open_connection};
+use schema::{Database, migrate_telling, open_connection};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -243,8 +243,13 @@ pub(super) fn json_at<T: DeserializeOwned>(row: &Row<'_>, column: impl At) -> ru
 impl Store {
     /// Opens the database at `path`, migrating it if it's older, and saving a copy in `backups_dir` before it does.
     pub fn open(path: &Path, backups_dir: &Path) -> Result<Self, StoreError> {
+        Self::open_telling(path, backups_dir, &mut |_| {})
+    }
+
+    /// Tells what percentage of the migrations has run, as it changes.
+    pub(crate) fn open_telling(path: &Path, backups_dir: &Path, tell: &mut dyn FnMut(u8)) -> Result<Self, StoreError> {
         let mut writer = open_connection(path)?;
-        migrate(&mut writer, Some(backups_dir))?;
+        migrate_telling(&mut writer, Some(backups_dir), tell)?;
         let reader = open_connection(path)?;
         let finder = open_connection(path)?;
         Ok(Self {

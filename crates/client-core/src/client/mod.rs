@@ -61,7 +61,7 @@ pub use feed::RecordsFeed;
 pub(crate) use follow::Carried;
 pub use follow::FollowError;
 pub use github_account::new_github_sign_in_id;
-pub use introduction::{ControlConnection, Introduction, Serves};
+pub use introduction::{ControlConnection, HearsStart, Introduction, Serves};
 pub use lifecycle::{Restart, restart_hub};
 pub(crate) use lines::Place;
 pub use older_side::OlderSide;

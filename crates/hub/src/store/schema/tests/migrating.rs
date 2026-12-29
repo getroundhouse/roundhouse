@@ -134,7 +134,9 @@ fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
     let _current = older_database(&path, &backups, KNOWN);
     let update = [MIGRATIONS, &[Migration::Sql("CREATE TABLE fifth (a)"), Migration::Sql("NOT SQL")]].concat();
 
-    let attempts = Vec::from_fn(4, |_| migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update));
+    let attempts = Vec::from_fn(4, |_| {
+        migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update, &mut |_| {})
+    });
 
     assert!(attempts.iter().all(|attempt| matches!(attempt, Err(StoreError::Database(_)))), "got {attempts:?}");
     let mut versions: Vec<usize> = files_in(&backups)
@@ -177,11 +179,11 @@ fn a_migration_in_rust_runs_in_its_place_and_one_that_fails_changes_nothing() {
     let name = |conn: &Connection| conn.query_row("SELECT name FROM projects", [], OneValue::read::<String>).unwrap();
 
     let failed = [MIGRATIONS, &[Migration::Rust(failing)]].concat();
-    let result = migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &failed);
+    let result = migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &failed, &mut |_| {});
     let after_failing =
         (schema_version(&open_connection(&path).unwrap()).unwrap(), name(&open_connection(&path).unwrap()));
     let update = [MIGRATIONS, &[Migration::Rust(renaming), Migration::Sql("CREATE TABLE after (a)")]].concat();
-    migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update).unwrap();
+    migrate_through(&mut open_connection(&path).unwrap(), Some(&backups), &update, &mut |_| {}).unwrap();
 
     assert!(matches!(result, Err(StoreError::NotFound { .. })), "got {result:?}");
     assert_eq!(after_failing, (KNOWN, "repo".to_string()), "nothing it changed is kept");
@@ -291,4 +293,31 @@ fn workspace_scripts_start_empty_even_when_two_providers_had_the_same_commands()
     };
     assert_eq!(settings("local"), "{}");
     assert_eq!(settings("vm"), r#"{"image":"build","preset":"large","preferred":true}"#);
+}
+
+/// Says it's half done between two quick migrations.
+#[expect(clippy::unnecessary_wraps, reason = "every migration returns one")]
+fn walking(_: &rusqlite::Transaction<'_>, progress: &mut Progress<'_>) -> Result<(), StoreError> {
+    progress.at(1, 2);
+    progress.at(1, 4);
+    Ok(())
+}
+
+#[test]
+fn an_update_tells_how_far_it_has_got_and_nearly_all_of_it_is_the_slow_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hub.db");
+    let backups = dir.path().join("backups");
+    let _current = older_database(&path, &backups, KNOWN);
+    let quick = Migration::Sql("SELECT 1");
+    let update = [MIGRATIONS, &[quick, Migration::Walk(walking), quick]].concat();
+    let told = |update: &[Migration]| {
+        let mut told = Vec::new();
+        let mut conn = open_connection(&path).unwrap();
+        migrate_through(&mut conn, Some(&backups), update, &mut |percent| told.push(percent)).unwrap();
+        told
+    };
+
+    assert_eq!(told(&update), [0, 50, 99, 100]);
+    assert_eq!(told(&update), Vec::<u8>::new(), "with nothing to update");
 }

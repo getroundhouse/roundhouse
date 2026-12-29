@@ -22,7 +22,8 @@ impl Channel {
         Self { negotiated, endpoint, runtime, hub_runs }
     }
 
-    /// Admit 7 with a status read before opening any required control stream.
+    /// Admit 7 with a status read before opening any required control stream. A hub that's still starting is waited
+    /// for, however long past `deadline` that takes.
     pub fn connect(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
         // Admission can fail before a Link owns the endpoint. Give the last endpoint time to
         // deliver the close, even when nothing else holds it after this dial.
@@ -38,12 +39,9 @@ impl Channel {
         let serves = introduction.serves.as_ref().map(|serves| serves.on(self.endpoint.key().into()));
         let app = v7::Application::start(&self.runtime, wire.clone(), send, serves)?;
         let channel = app.channel();
-        let status = block_on(&self.runtime, v7::admit(channel.status(), deadline))?.map_err(|error| {
-            if error == rrpc::Error::Disconnected && refused_by_key(&self.runtime, &wire) {
-                not_paired()
-            } else {
-                error.into()
-            }
+        let admitting = v7::admit(&channel, introduction.starting.as_ref(), deadline);
+        let (status, deadline) = block_on(&self.runtime, admitting)?.map_err(|error| {
+            if error.is_disconnected() && refused_by_key(&self.runtime, &wire) { not_paired() } else { error }
         })?;
         let version = status.reading.hub_version;
 

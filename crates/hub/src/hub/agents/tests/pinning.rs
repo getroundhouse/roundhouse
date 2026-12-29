@@ -94,7 +94,7 @@ pub(super) fn hub_with_offers(
     let extra = extra.into_iter().map(|provider| (provider, Some("microsandbox"))).collect();
     let providers = ProviderSet::from_providers(local, extra);
     let dirs = HubDirs::in_dir(dir);
-    let endpoints = Arc::new(Endpoints::in_dir(&dirs.data, Arc::clone(&store)));
+    let endpoints = Arc::new(Endpoints::in_dir(&dirs.data));
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     let machine = MachineEnvironment::only(&[]);
     Arc::new(Hub::new(

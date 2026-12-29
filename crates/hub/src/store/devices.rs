@@ -1,5 +1,8 @@
+use std::path::Path;
+
 use rusqlite::params;
 
+use super::schema::Database;
 use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
 
 columns! {
@@ -13,6 +16,15 @@ pub(crate) struct PairedTimes {
     pub(crate) paired_at_ms: i64,
     pub(crate) last_seen_ms: i64,
 }
+
+/// Whether any client had paired when the last hub left the database at `path`, which may still need updating. One that
+/// can't be read has none.
+pub(crate) fn paired_before(path: &Path) -> bool {
+    let paired = || Database::File(path.to_path_buf()).read_only()?.query_row(ANY_PAIRED, [], OneValue::read);
+    paired().unwrap_or(false)
+}
+
+const ANY_PAIRED: &str = "SELECT EXISTS (SELECT 1 FROM paired_devices)";
 
 impl Store {
     /// Notes that the client with this key paired, as `paired_devices` says. One that pairs again keeps when it first
@@ -47,7 +59,7 @@ impl Store {
     /// Whether any client has paired and not been revoked since, which is what a hub reaches its relay for as it
     /// starts.
     pub(crate) fn has_paired_devices(&self) -> Result<bool, StoreError> {
-        Ok(lock(&self.reader).query_row("SELECT EXISTS (SELECT 1 FROM paired_devices)", [], OneValue::read)?)
+        Ok(lock(&self.reader).query_row(ANY_PAIRED, [], OneValue::read)?)
     }
 
     pub(crate) fn remove_paired_device(&self, key: &str) -> Result<bool, StoreError> {
