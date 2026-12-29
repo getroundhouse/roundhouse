@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Instant;
 
+pub(crate) use client_ui::chat_column::EDGE;
 use element::ListElement;
 use gpui_kit::base::motion::transition;
 use gpui_kit::base::{ScrollBounce, ScrollbarHandle};
@@ -25,9 +26,6 @@ use crate::scroll_area::hears_the_wheel;
 use crate::selection::{Scrolled, Scroller, Selection};
 use crate::texts::Of;
 use crate::transcript::Transcript;
-
-/// The space above the first row and below the last.
-pub(crate) const EDGE: look::Space = look::Space::Small;
 
 /// How far the button back to the latest row rests above what's under the chat, such as the composer.
 const LATEST_BUTTON_ROOM: look::Space = look::Space::Small;
@@ -103,7 +101,7 @@ impl TranscriptList {
         self.state.borrow_mut().go_to_row(row);
     }
 
-    /// Leaves the same space above the row as at the start of the chat.
+    /// Leaves room above the jump target.
     pub(crate) fn go_to_row_with_margin(&self, row: usize) {
         self.state.borrow_mut().go_to_row_with_margin(row, EDGE.size());
     }
@@ -225,9 +223,9 @@ impl TranscriptList {
             let content = row(ix, window, cx)?;
             let spaced = div()
                 .w_full()
-                .when(ix == 0, |d| d.pt(EDGE))
+                .when(ix == 0, |d| d.pt(client_ui::chat_column::top(window)))
                 .when(ix + 1 == rows, |d| d.pb(EDGE))
-                .child(div().w_full().min_w_0().px(look::Space::Medium).child(content));
+                .child(div().w_full().min_w_0().px(client_ui::chat_column::OUTLINE).child(content));
             Some(spaced.into_any_element())
         };
         let element = ListElement {

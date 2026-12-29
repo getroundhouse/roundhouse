@@ -9,11 +9,11 @@ use client_ui::references::Links;
 use client_ui::{CommandHandle, SubscriptionHandle};
 use conversation::Conversations;
 use file_tab::FileTab;
-use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
+use gpui_kit::{AnyWindowHandle, Context, Entity, SharedString, Subscription, Task, Window};
 use protocol::attachment::Attachment;
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::workspaces::{SetupProgress, WorkspacesClient};
-use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
+use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace};
 use reading::Reading;
 
 use super::{OfHub, attaching, closed, composer, file_tab, proposal_tab, queue, reading, subagent_tab, terminals};
@@ -144,7 +144,7 @@ pub struct WorkspacePane {
     pub(super) terminals: terminals::Terminals,
     pub(super) proposals: proposal_tab::Proposals,
     pub(super) running_setup: SubscriptionHandle<SetupProgress>,
-    pub setup_log: Option<String>,
+    pub setup_log: Option<SharedString>,
     pub(super) setup_log_refresh: Option<Task<()>>,
     pub(super) cache_clock: Option<Task<()>>,
     /// Whether a new connection may have changed what the pane shows, until [`Self::catch_up`] reads it again.
@@ -339,10 +339,7 @@ impl WorkspacePane {
         if changes.workspace(&id) {
             self.tell_review_whether_readable(cx);
             self.file_tab_follows(cx);
-            // Picks up the last lines of the log once setup has finished, while there's a worktree to read it from.
-            if self.setup_log.is_some() && self.workspace().status == WorkspaceStatus::Ready {
-                self.load_setup_log(cx);
-            }
+            self.setup_changed(earlier.workspace().setup, cx);
         }
         if changes.sessions(&id) {
             self.set_sessions(&earlier, cx);

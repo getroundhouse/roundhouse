@@ -31,9 +31,20 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "first-run", hub: Some(TestHub::new), frame: Frame::Layout, steps: &[] },
     Screen {
         name: "setup-failed",
-        hub: Some(setup_failed),
-        frame: Frame::Around(Part::Region(Region::SetupLog), &[Part::Region(Region::Composer)]),
+        hub: Some(|| setup_failed(Vec::new())),
+        frame: Frame::Transcript(&[Part::Region(Region::SetupLog)]),
         steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
+    },
+    Screen {
+        name: "setup-failed-with-prompt",
+        hub: Some(|| {
+            setup_failed(chats::answered(
+                "Keep the PR badge visible in a narrow sidebar.",
+                "The name can now shrink to make room for the badge.",
+            ))
+        }),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
     },
     Screen { name: "conversation", hub: Some(conversation), frame: Frame::Layout, steps: &[Step::Select(FOCUS)] },
     Screen {

@@ -174,7 +174,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "setting-up",
         hub: Some(setting_up),
-        frame: Frame::Around(Part::Region(Region::SetupLog), &[Part::Region(Region::Composer)]),
+        frame: Frame::Transcript(&[Part::Region(Region::SetupLog)]),
         steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
     },
     Screen {

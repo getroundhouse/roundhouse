@@ -17,10 +17,6 @@ use crate::find::{FindLook, Part};
 use crate::item_key::ItemKey;
 use crate::texts::{TextAt, Written};
 
-/// As a share of the column. What was asked sits at the right, so it stands apart from the agent's work, which starts
-/// at the left.
-const WIDEST_SHARE: f32 = 0.8;
-
 const GROUP: &str = "prompt";
 
 /// A prompt, drawn at the end of the chat while the agent hasn't read it, and then in the row of the event that settled
@@ -131,7 +127,7 @@ pub(crate) fn sent_by(chip: look::Chip, window: &Window, cx: &App) -> Div {
 
 /// No wider than most of the column.
 pub(crate) fn narrowed(bubble: impl IntoElement) -> Div {
-    v_flex().relative().max_w(relative(WIDEST_SHARE)).child(bubble)
+    v_flex().relative().max_w(relative(client_ui::chat_column::PROMPT_SHARE)).child(bubble)
 }
 
 /// A prompt's row, which holds it at the column's right.

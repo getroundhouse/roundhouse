@@ -14,7 +14,6 @@ pub(crate) enum FirstIssue {
 }
 
 impl WorkspacePane {
-    #[cfg(any(test, feature = "testing"))]
     pub fn starting_chat(&self) -> bool {
         self.start.is_some()
     }
@@ -71,17 +70,21 @@ impl WorkspacePane {
         }
     }
 
-    pub(super) fn opening(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<NewWorkspacePane>> {
-        let page = self.start.as_ref()?.page.clone();
+    /// Decide before the window fits either sidebar, so the chat starts at the width the preview ended at.
+    pub(crate) fn open_when_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(start) = &self.start else { return };
+        let page = start.page.read(cx);
         let waiting = self.transcript().is_some_and(|transcript| {
             let chat = transcript.read(cx);
             !chat.current_window() && !chat.log().missing() && self.hub == composer::Hub::Here
         });
-        if page.read(cx).taking_input(cx) || page.read(cx).lifting(window, cx) || waiting {
-            return Some(page);
+        if page.taking_input(cx) || page.lifting(window, cx) || waiting {
+            return;
         }
         self.finish_start(window, cx);
-        None
+        if self.lists_changes() {
+            crate::sides::Side::Right.slide_in(cx);
+        }
     }
 
     fn finish_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {

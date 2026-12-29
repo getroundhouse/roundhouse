@@ -37,7 +37,7 @@ pub(super) fn stopping(tx: &Connection, id: &WorkspaceId) -> Result<bool, StoreE
 
 /// Says it once in each chat, since every prompt after the first would say the same.
 pub(super) fn warn_if_setup_failed(tx: &Commit<'_>, chat: &SessionId, now: i64) -> Result<(), StoreError> {
-    let warning = "This workspace's setup didn't finish, so the agent may find things missing.";
+    let warning = protocol::event::SETUP_WARNING;
     let failed = "SELECT 1 FROM chats c JOIN workspaces w ON w.id = c.workspace_id
          WHERE c.id = ?1 AND json_extract(w.setup, '$.state') = 'failed' AND NOT EXISTS (
              SELECT 1 FROM events WHERE session_id = ?1 AND kind = 'notice' AND json_extract(body, '$.message') = ?2)";

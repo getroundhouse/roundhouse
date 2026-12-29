@@ -70,5 +70,5 @@ pub use tools::{EditPreview, edit_preview};
 pub(crate) use turn_end::{Times, TurnCard};
 
 mod rendering;
-pub(crate) use rendering::{Item, RULE_ICON, Shared, list_row_of, render_row};
+pub(crate) use rendering::{RULE_ICON, Shared, list_row_of, render_row};
 use rendering::{colored_line, empty, marked_line, muted_line, render_item, row, rule_across, rule_middle, rule_row};

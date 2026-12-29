@@ -7,6 +7,7 @@ mod approval;
 pub mod attached;
 mod attachment_failure;
 pub mod build_history;
+pub mod chat_column;
 pub mod chatgpt;
 pub mod collections;
 mod command;

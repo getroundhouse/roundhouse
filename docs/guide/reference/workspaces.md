@@ -49,10 +49,11 @@ Setup runs in the background once the worktree exists.
 2. It runs the repository's `setup` script.
 
 - **A prompt sent meanwhile is recorded at once,** and delivered when setup finishes.
-- **Skip setup**, above the composer, stops the script. Once it has stopped, prompts waiting for setup are delivered. The agent may find things missing.
-- **A failure warns, and never blocks.** Waiting prompts are delivered, and each chat says once that setup didn't finish.
+- **View log** beside **Running setup…** in the chat shows the script's output.
+- **Skip setup** stops the script. Once it has stopped, prompts waiting for setup are delivered. The agent may find things missing.
+- **Setup failed** appears in the chat if the script returns an error. The agent still gets the waiting prompts. **Run again** retries setup without resending them.
 - **Stopping a chat leaves setup running.** It withdraws only that chat's prompts.
-- **Setup carries on if the hub restarts or loses its connection to the workspace's machine.** If the worker running the script goes too, the line above the composer says `Setup didn't finish`, with **Run again**.
+- **Setup carries on if the hub restarts or loses its connection to the workspace's machine.** If the worker running the script goes too, the chat shows **Setup didn’t finish** with **Run again**. You'll see the same line if you skip setup.
 - **Restoring a workspace runs it again.**
 
 [Repository settings](repository-settings.md) says where the script and the patterns go.

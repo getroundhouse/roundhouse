@@ -338,11 +338,11 @@ pub(in super::super) fn diff() -> TestHub {
     hub
 }
 
-pub(in super::super) fn setup_failed() -> TestHub {
+pub(in super::super) fn setup_failed(events: Vec<protocol::event::EventBody>) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     hub.update_workspace(&focus, |ws| ws.setup = SetupStatus::Failed { code: Some(1) });
-    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.chat(&focus, SessionStatus::Idle, events);
     hub.set_setup_log(&focus, chats::SETUP_LOG);
     hub
 }

@@ -216,7 +216,7 @@ impl WorkspacePane {
     }
 
     pub(crate) fn lists_changes(&self) -> bool {
-        self.diff.is_some()
+        self.start.is_none() && self.diff.is_some()
     }
 
     /// `None` while none of it shows, or there's nothing to show in it yet.

@@ -22,35 +22,35 @@ pub fn failures() -> Board {
         )
         .name("Dictation's model, or the voice, that couldn't be downloaded"),
         section("In the chat").id("chat").of([
-            says("Five, in the order a turn could meet them."),
+            says("Five in a turn and one during workspace setup."),
             grid(2).gap(Space::XXLarge).of([
                 case(
                     "retrying",
                     "1 · Trying a request again",
                     "Nothing has failed yet: the agent's request is being tried again.",
                     "Muted words on the working line, with no colour, no icon and nothing to press.",
-                    scene("retrying").window().ring(608, 265, 320, 20),
+                    scene("retrying").window().ring(608, 273, 320, 20),
                 ),
                 case(
                     "call",
                     "2 · A call failed",
                     "One step failed and the agent went on. Here it happens twice in one turn.",
                     "A red line under the call: the crossed circle, Error, and the start of why. Here each is open, with all of why under it.",
-                    scene("tool-failures").window().ring(608, 182, 850, 114).ring(608, 512, 850, 114),
+                    scene("tool-failures").window().ring(608, 190, 850, 114).ring(608, 526, 850, 114),
                 ),
                 case(
                     "compaction",
                     "3 · A compaction failed",
                     "One step failed, and the chat can go on.",
                     "Red words alone, after the turn's end, with no icon and nothing to press.",
-                    scene("compaction-failed").window().ring(608, 629, 462, 22),
+                    scene("compaction-failed").window().ring(608, 637, 462, 22),
                 ),
                 case(
                     "request",
                     "4 · A request failed",
                     "The agent stopped short and waits on you.",
                     "A red card where it stopped: the crossed circle, what failed, why, and Retry.",
-                    scene("request-failed").window().ring(608, 338, 850, 104),
+                    scene("request-failed").window().ring(608, 346, 850, 104),
                 ),
                 case(
                     "six",
@@ -59,18 +59,18 @@ pub fn failures() -> Board {
                     "The same red card, with a count beside its heading and a line for each try.",
                     scene("request-failed-six-times").window().ring(608, 428, 850, 238),
                 ),
-            ]),
-        ]),
-        section("Outside the chat").id("outside").of([
-            says("Four: over the composer, in a dialog and twice in Settings."),
-            grid(2).gap(Space::XXLarge).of([
                 case(
                     "setup",
                     "6 · Setup failed",
-                    "The workspace was made, and may be missing things.",
-                    "An amber banner over the composer, with the warning sign, Hide log and Run again.",
-                    scene("setup-failed").window().ring(290, 658, 598, 32),
+                    "The agent can start, but it may be missing files or tools.",
+                    "An amber warning sign on the setup line, with Hide log and Run again.",
+                    scene("setup-failed").window().ring(318, 96, 270, 24),
                 ),
+            ]),
+        ]),
+        section("Outside the chat").id("outside").of([
+            says("Three, one in a dialog and two in Settings."),
+            grid(2).gap(Space::XXLarge).of([
                 case(
                     "add",
                     "7 · Add project refused",

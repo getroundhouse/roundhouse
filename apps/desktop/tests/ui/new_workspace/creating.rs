@@ -1,7 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::{
-    AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, Focusable as _, SharedString, TestAppContext,
+    AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, Focusable as _, SharedString, TestAppContext, px,
+    size,
 };
 use protocol::event::EventBody;
 use protocol::model::{SessionStatus, WorkspaceId};
@@ -257,6 +258,26 @@ fn return_never_creates_an_empty_workspace(cx: &mut TestAppContext) {
     ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(0);
     assert!(prompts(&ui).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_prompt_lands_where_the_chat_draws_it_even_in_a_narrow_window(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    let making = hub.hold_worker().of::<PrepareWorkspace>();
+    ui.cx.simulate_window_resize(ui.handle, size(px(950.0), px(800.0)));
+    ui.frame();
+    ui.open_new_workspace();
+    ui.allow_motion();
+    ui.input("Keep the badge visible on a narrow screen");
+    ui.press("enter");
+    ui.play(look::motion::LIFT);
+    let preview = ui.bounds("lifting-prompt");
+    making.release();
+    ui.wait("the first prompt before the sidebar slides in", |ui| ui.shown("bubble/").len() == 1);
+    let bubble = ui.shown("bubble/").remove(0);
+    let landed = ui.bounds(bubble);
+    assert_eq!(preview.top(), landed.top());
+    assert_eq!(preview.right(), landed.right());
 }
 
 #[gpui_kit::test]

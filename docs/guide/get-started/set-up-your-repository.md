@@ -52,13 +52,17 @@ Only files git ignores are copied, since the worktree already has everything git
 
 ## Skip setup
 
-Prompts you send while setup runs wait for it. To go ahead without it, click **Skip setup** above the composer. Roundhouse stops the script, then delivers the waiting prompts. The agent may find things missing.
+While **Running setup…** appears in the chat, click **View log** beside it to see the script's output.
+
+To go ahead without finishing setup, click **Skip setup**. Roundhouse stops the script, then delivers the waiting prompts. The agent may find things missing.
 
 The composer's Stop is separate. It withdraws the chat's waiting prompts and leaves setup running.
 
 ## When setup fails
 
-A failed setup warns, and never blocks. The workspace is still made, the agent still gets your prompt, and the chat shows the script's log.
+If the script fails, the agent still gets your prompt. Click **View log** beside **Setup failed** to see what went wrong. The agent may be missing files or tools.
+
+Once you've fixed the problem, click **Run again**. This runs setup without resending your prompt. The line disappears when setup succeeds.
 
 ![A new workspace whose setup script failed, with its log open](../../spec/screens/setup-failed.png)
 

@@ -30,9 +30,8 @@ fn banner(kind: BannerKind) -> AnyElement {
             .child("Couldn't move the chat: the hub is older than this app")
             .answer(small("dismiss", "Dismiss")),
         BannerKind::Warning => look::banner(kind)
-            .child("Setup failed, so the agent may find things missing.")
-            .answer(small("log", "View log"))
-            .answer(small("again", "Run again")),
+            .child("The project’s GitHub account can't push to railworks/roundhouse.")
+            .answer(small("open-settings", "Open Settings")),
         BannerKind::Note => look::banner(kind).child("There are so many files that some aren't shown"),
     };
     div().id(places::id(KIND, &name)).test_support().child(drawn).into_any_element()

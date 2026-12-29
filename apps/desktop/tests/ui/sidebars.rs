@@ -154,6 +154,43 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
 }
 
 #[gpui_kit::test]
+fn the_changes_slide_in_after_the_first_prompt_lands(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    hub.project("signals");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
+    ui.open_new_workspace();
+    ui.allow_motion();
+    ui.input("Find the badges");
+    ui.press("enter");
+    ui.wait_for_a_new_workspace(0);
+    assert!(!ui.has(RIGHT_EDGE), "the chat starts at the width of the preview");
+    let before = ui.bounds("composer");
+    slide_on(&mut ui, 0.5);
+    let part = right_shown(&mut ui);
+    assert!(px(0.0) < part && part < RIGHT_USUALLY, "partway open: {part:?}");
+    let during = ui.bounds("composer");
+    slide_on(&mut ui, 0.5);
+    assert_eq!(right_shown(&mut ui), RIGHT_USUALLY);
+    assert!(before.right() > during.right() && during.right() > ui.bounds("composer").right());
+}
+
+#[gpui_kit::test]
+fn a_new_workspace_respects_reduce_motion_and_keeps_a_hidden_sidebar_closed(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    hub.project("signals");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
+    ui.new_workspace();
+    assert_eq!(right_shown(&mut ui), RIGHT_USUALLY, "already open under Reduce Motion");
+    ui.click("toggle-diff");
+    ui.allow_motion();
+    ui.new_workspace();
+    slide_on(&mut ui, 1.0);
+    assert!(!ui.has(RIGHT_EDGE), "the second workspace keeps the sidebar hidden");
+}
+
+#[gpui_kit::test]
 fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
     ui.allow_motion();

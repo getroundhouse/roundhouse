@@ -1,5 +1,6 @@
 use board::prelude::*;
 use client_ui::on_boards::StartView;
+use client_ui::workspace_start::{SetupState, setup};
 
 fn window(id: &'static str, view: StartView) -> Part {
     holder(id, client_ui::on_boards::workspace_start(view)).of([
@@ -8,6 +9,10 @@ fn window(id: &'static str, view: StartView) -> Part {
         scene("sidebar-on-home").cut(0, 291, 289, 308),
         scene("sidebar-on-home").cut(0, 815, 289, 45),
     ])
+}
+
+fn status(id: &'static str, state: SetupState, log: Option<&'static str>) -> Part {
+    stack().width(304).fill(Color::pane()).ink(Color::text()).of([frame(id, setup(state, log.map(Into::into)))])
 }
 
 pub fn workspace_starts() -> Board {
@@ -31,13 +36,40 @@ pub fn workspace_starts() -> Board {
         ]),
         section("Lift into the chat").id("lift").of([
             says("Keep the composer focused. Slide it down, then widen it as the first prompt lifts into the chat. Finish together over LIFT. Select the new row immediately and keep that row as the hub fills it in. If the person leaves, stay where they went."),
+            says("Leave the same space below the tabs as between chat events. The first prompt and a setup line on its own start at the same height."),
             across().gap(Space::XLarge).of([
                 part("Partway through Lift").of([window("lift-frame", StartView::Lifting)]),
                 part("Waiting for the worktree").of([window("creating", StartView::Creating)]),
                 part("A separate draft during setup").of([window("followup", StartView::Setup)]),
             ]),
             says("Carry words that keep their line breaks. Enlarge images into their previews. When file chips move below images, fade them in there. If the draft scrolls or clips, reveal the prompt in place with its last lines visible. Reduce Motion puts everything in place at once and keeps the fades."),
-            says("Keep the prompt dim until the agent takes it. Replace the preview with the chat as soon as it can show the same work. Setup and delivery follow the chat’s usual rules."),
+            says("Keep the prompt dim until the agent takes it. Replace the preview with the chat as soon as it can show the same work. Finish Lift at the width of the draft. If the files sidebar is open, slide it in over PANEL as the chat takes over. Leave a closed or folded sidebar alone."),
+        ]),
+        section("From creation to the first turn").id("setup").of([
+            says("Use one line under the waiting prompts, or at the start of an empty chat. Change Creating workspace… to Running setup… in place. Once setup finishes, the agent’s usual working line takes over. Skip straight to it when setup has already finished."),
+            says("Keep both actions beside the status so they’re easy to find if the script stalls. View log opens the output under the line. Skip setup stops the script and lets waiting prompts through. Stop withdraws this chat’s waiting prompts and leaves setup running."),
+            across().gap(Space::XLarge).of([
+                part("Waiting for the setup attempt").of([status("identifying", SetupState::Identifying, None)]),
+                part("Watching the script").of([status(
+                    "log",
+                    SetupState::Running,
+                    Some("Copying .env.local\n$ npm install\nadded 1,204 packages in 38s\n$ npm run build"),
+                )]),
+                part("Waiting for the script to stop").of([status("skipping", SetupState::Skipping, None)]),
+            ]),
+        ]),
+        section("When setup fails").id("failure").of([
+            says("Keep the warning in the same place. The workspace stays usable and the agent can continue. Show the consequence with the log. A skipped or interrupted script can leave the same record, so only say it failed when it returned an error."),
+            across().gap(Space::XLarge).of([
+                part("The script returned an error").of([status("failed", SetupState::Failed, None)]),
+                part("Skipped or interrupted").of([status("incomplete", SetupState::Incomplete, None)]),
+                part("The log is open").of([status(
+                    "failure-log",
+                    SetupState::Failed,
+                    Some("$ pnpm install --frozen-lockfile\nERR_PNPM_OUTDATED_LOCKFILE\npnpm-lock.yaml is out of date with package.json\nProcess exited with code 1"),
+                )]),
+            ]),
+            says("Show the warning once, under the first prompt and before the agent’s reply, or at the start of an empty chat. Run again restarts setup in place. Keep the draft and the agent’s work. Clear the warning and controls on success."),
         ]),
         section("Start without a prompt").id("empty").of([
             says("Move the composer into place and leave the chat empty. The person can open files or a terminal as soon as the workspace is ready."),
