@@ -1,4 +1,4 @@
-use certificate_function::{AuthorityError, respond};
+use certificate_function::{Stopped, respond};
 use lambda_http::http::StatusCode;
 use lambda_http::request::RequestContext;
 use lambda_http::{Body, Request, RequestExt as _, Response};
@@ -37,7 +37,7 @@ async fn a_hub_reads_the_answer_from_the_body() {
 #[tokio::test]
 async fn a_failure_says_nothing_of_why() {
     let function = function();
-    *function.authority.refuses.lock() = Some(AuthorityError::Failed(anyhow::anyhow!("a secret")));
+    *function.authority.refuses.lock() = Some(Stopped::Failed(anyhow::anyhow!("a secret")));
 
     let failed = respond(&function, signed(&Hub::new(1).signed(on(b"request"))), NOW).await;
 

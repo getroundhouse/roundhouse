@@ -38,6 +38,8 @@ impl<T: Table, D: Dns, A: Authority> Function<T, D, A> {
                 if self.table.count_new_hub(Network::of(from), Day::at(now_ms)).await? > NEW_HUBS_A_DAY {
                     return Err(Refusal::TooManyNewHubs.into());
                 }
+                // An alarm counts these, since Let's Encrypt limits how many new hubs can have certificates.
+                info!(name: "certificate_function.new_hub", %hub, "A new hub asked for an address");
             }
             (Address::On { .. }, Some(known)) if known.blocked => return Err(Refusal::Blocked.into()),
             (Address::On { .. } | Address::Off, Some(_)) => {}

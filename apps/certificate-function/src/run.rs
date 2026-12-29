@@ -1,6 +1,7 @@
 use std::convert::Infallible;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use anyhow::Context as _;
 use aws_config::BehaviorVersion;
 use instant_acme::Account;
 use lambda_http::service_fn;
@@ -14,38 +15,23 @@ use crate::{Function, LetsEncrypt, respond};
 /// nothing can turn on more.
 const LOGGED: &str = "off,certificate_function=info,telemetry_sdk=info";
 
-pub struct Settings {
-    /// The domain hubs' names are under.
-    pub domain: String,
-    /// The hostname of the gateway that hubs' names lead to.
-    pub gateway: String,
-    /// The ID of the domain's Route 53 zone.
-    pub zone: String,
-    /// The name of the table in `DynamoDB`.
-    pub table: String,
-    /// The Let's Encrypt account, as `LetsEncrypt` takes it.
-    pub acme_account: String,
-}
-
 /// Answers requests until Lambda ends the process.
-pub fn run(settings: Settings) -> anyhow::Result<()> {
+pub fn run() -> anyhow::Result<()> {
     Telemetry::new("certificate-function", Some(LOGGED)).json_to(std::io::stdout).start()?;
     // Lambda gives each process one request at a time.
-    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(serve(settings))
+    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(serve())
 }
 
-async fn serve(settings: Settings) -> anyhow::Result<()> {
+async fn serve() -> anyhow::Result<()> {
+    let set = |name: &str| std::env::var(name).with_context(|| format!("reading {name}"));
+    let domain = set("DOMAIN")?;
     let aws = aws_config::load_defaults(BehaviorVersion::latest()).await;
     let function = Function {
-        table: Dynamo { client: aws_sdk_dynamodb::Client::new(&aws), table: settings.table },
-        dns: Route53 {
-            client: aws_sdk_route53::Client::new(&aws),
-            zone: settings.zone,
-            domain: settings.domain.clone(),
-        },
-        authority: LetsEncrypt::new(settings.acme_account, Account::builder),
-        domain: settings.domain,
-        gateway: settings.gateway,
+        table: Dynamo { client: aws_sdk_dynamodb::Client::new(&aws), table: set("TABLE")? },
+        dns: Route53 { client: aws_sdk_route53::Client::new(&aws), zone: set("ZONE")?, domain: domain.clone() },
+        authority: LetsEncrypt::new(set("ACME_ACCOUNT")?, Account::builder),
+        domain,
+        gateway: set("GATEWAY")?,
     };
     let function = &function;
     lambda_http::run(service_fn(async |request| Ok::<_, Infallible>(respond(function, request, now_ms()).await)))

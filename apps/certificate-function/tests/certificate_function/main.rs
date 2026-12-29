@@ -3,7 +3,6 @@
 
 mod acme;
 mod api_gateway;
-mod counted;
 mod lets_encrypt;
 mod refusing;
 mod stand_ins;

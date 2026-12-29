@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::IpAddr;
 
 use certificate_function::{
-    Authority, AuthorityError, CertificateId, ChangeId, Day, Dns, Function, Issued, Known, Network, Order, OrderUrl,
-    Progress, Record, Table, Value,
+    Authority, ChangeId, Day, Dns, Function, Known, Network, Order, OrderUrl, Progress, Record, Stopped, Table, Value,
 };
 use iroh_base::SecretKey;
 use parking_lot::Mutex;
@@ -106,11 +105,6 @@ impl Table for StandInTable {
         Ok(())
     }
 
-    async fn save_certificate(&self, hub: HubName, id: &CertificateId) -> anyhow::Result<()> {
-        self.change(hub, |known| known.certificate = Some(id.clone()));
-        Ok(())
-    }
-
     async fn count_new_hub(&self, from: Network, day: Day) -> anyhow::Result<u32> {
         let mut new_hubs = self.new_hubs.lock();
         let count = new_hubs.entry((from, day)).or_default();
@@ -152,12 +146,11 @@ pub(crate) fn proofs(order: &str) -> Vec<String> {
 pub(crate) struct StandInAuthority {
     pub(crate) orders: Mutex<Vec<StandInOrder>>,
     /// What it answers the next order or certificate request with instead.
-    pub(crate) refuses: Mutex<Option<AuthorityError>>,
+    pub(crate) refuses: Mutex<Option<Stopped>>,
 }
 
 pub(crate) struct StandInOrder {
     pub(crate) hostnames: Vec<String>,
-    pub(crate) replaces: Option<CertificateId>,
     /// Each time it's asked, the next of these until the last, which stays.
     pub(crate) progress: VecDeque<Progress>,
     pub(crate) finished_with: Option<CertificateRequest>,
@@ -168,38 +161,37 @@ impl StandInAuthority {
         act(&mut self.orders.lock()[order.0.parse::<usize>().unwrap()])
     }
 
-    fn refused(&self) -> Result<(), AuthorityError> {
+    fn refused(&self) -> Result<(), Stopped> {
         self.refuses.lock().take().map_or(Ok(()), Err)
     }
 }
 
 #[expect(clippy::unused_async_trait_impl, reason = "it has its answers in memory")]
 impl Authority for StandInAuthority {
-    async fn order(&self, hostnames: &[String], replaces: Option<&CertificateId>) -> Result<OrderUrl, AuthorityError> {
+    async fn order(&self, hostnames: &[String]) -> Result<OrderUrl, Stopped> {
         self.refused()?;
         let mut orders = self.orders.lock();
         let url = OrderUrl(orders.len().to_string());
         orders.push(StandInOrder {
             hostnames: hostnames.to_vec(),
-            replaces: replaces.cloned(),
             progress: [Progress::NeedsRecord(proofs(&url.0))].into(),
             finished_with: None,
         });
         Ok(url)
     }
 
-    async fn progress(&self, order: &OrderUrl) -> Result<Progress, AuthorityError> {
+    async fn progress(&self, order: &OrderUrl) -> Result<Progress, Stopped> {
         Ok(self.with(order, |order| {
             if order.progress.len() > 1 { order.progress.pop_front().unwrap() } else { order.progress[0].clone() }
         }))
     }
 
-    async fn record_is_there(&self, order: &OrderUrl) -> Result<(), AuthorityError> {
+    async fn record_is_there(&self, order: &OrderUrl) -> Result<(), Stopped> {
         self.with(order, |order| order.progress = [Progress::Waiting, Progress::Ready].into());
         Ok(())
     }
 
-    async fn finish(&self, order: &OrderUrl, request: &CertificateRequest) -> Result<(), AuthorityError> {
+    async fn finish(&self, order: &OrderUrl, request: &CertificateRequest) -> Result<(), Stopped> {
         self.refused()?;
         self.with(order, |order| {
             order.finished_with = Some(request.clone());
@@ -208,7 +200,7 @@ impl Authority for StandInAuthority {
         Ok(())
     }
 
-    async fn certificate(&self, order: &OrderUrl) -> Result<Issued, AuthorityError> {
-        Ok(Issued { chain: format!("chain {}", order.0), id: CertificateId(format!("certificate {}", order.0)) })
+    async fn certificate(&self, order: &OrderUrl) -> Result<String, Stopped> {
+        Ok(format!("chain {}", order.0))
     }
 }

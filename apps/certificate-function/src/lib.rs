@@ -16,12 +16,13 @@ mod run;
 mod stopped;
 mod table;
 
-pub use authority::{Authority, AuthorityError, CertificateId, Issued, OrderUrl, Progress};
+pub use authority::{Authority, OrderUrl, Progress};
 pub use certificates::{AFTER_A_FAILURE_MS, AFTER_AN_ORDER_MS};
 pub use dns::{ChangeId, Dns, Record, Value};
 pub use function::Function;
 pub use http::respond;
 pub use lets_encrypt::LetsEncrypt;
 pub use network::{Day, NEW_HUBS_A_DAY, Network};
-pub use run::{Settings, run};
+pub use run::run;
+pub use stopped::Stopped;
 pub use table::{Known, Order, RequestHash, Table};

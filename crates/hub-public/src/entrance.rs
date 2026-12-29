@@ -10,6 +10,7 @@ use connection_iroh::{
 };
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming as Body};
+use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
@@ -23,8 +24,10 @@ use tokio_rustls::TlsAcceptor;
 use tracing::{debug, warn};
 
 use crate::hello;
-use crate::oidc::Files;
+use crate::oidc::{self, Files};
 use crate::own_names::{Named, OwnNames};
+
+const JSON: &str = "application/json";
 
 /// The hub limits connections itself, since anyone can dial it without the gateway.
 #[derive(Clone, Copy)]
@@ -161,15 +164,20 @@ impl Site {
     }
 
     fn respond(&self, named: Option<Named>, request: &Request<Body>) -> Response<Full<Bytes>> {
-        let answer = match named {
-            Some(Named::Address) => hello::is_asked_for(request).then(|| hello::shown(self.hello.clone())),
-            Some(Named::Oidc) => self.oidc.answer(request),
-            None => None,
+        let (kind, file) = match (named, request.uri().path()) {
+            (Some(Named::Address), "/") => ("text/html; charset=utf-8", &self.hello),
+            (Some(Named::Oidc), oidc::DISCOVERY) => (JSON, &self.oidc.discovery),
+            (Some(Named::Oidc), oidc::KEYS) => (JSON, &self.oidc.keys),
+            _ => {
+                let mut response = Response::new(Full::default());
+                *response.status_mut() = StatusCode::NOT_FOUND;
+                return response;
+            }
         };
-        answer.unwrap_or_else(|| {
-            let mut response = Response::new(Full::default());
-            *response.status_mut() = StatusCode::NOT_FOUND;
-            response
-        })
+        let mut response = Response::new(Full::new(file.clone()));
+        let headers = response.headers_mut();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+        headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(hello::POLICY));
+        response
     }
 }

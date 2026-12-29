@@ -242,9 +242,9 @@ impl Keeper {
         self.close().await;
         self.address.say(PublicAddressStanding::Off);
         match self.registered(Registration::turn_off).await {
-            Ok(ask_again) => {
+            Ok(()) => {
                 self.in_dns = None;
-                Round { ask_again, stuck: None }
+                Round { ask_again: None, stuck: None }
             }
             Err(error) => Round { ask_again: None, stuck: Some(error) },
         }

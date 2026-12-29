@@ -114,23 +114,8 @@ fn a_hub_asks_to_turn_off_until_its_done_even_if_turning_on_failed() {
     asking.hub().turn_off().unwrap_err();
 
     asking.function.now_says(Says::Done);
-    asking.clock.set(NOW + 60_000);
-    assert_eq!(asking.hub().turn_off().unwrap(), None);
-    assert_eq!(asking.hub().turn_off().unwrap(), None);
-
-    assert_eq!(asking.function.addresses()[1..], [Address::Off, Address::Off]);
-}
-
-#[test]
-fn a_hub_asks_to_turn_off_again_once_an_earlier_request_cant_put_its_records_back() {
-    let asking = Asking::new(Says::Done);
-    asking.hub().turn_on().unwrap();
-
-    asking.clock.set(NOW + 59_000);
-    assert_eq!(asking.hub().turn_off().unwrap(), Some(Duration::from_secs(1)));
-    asking.clock.set(NOW + 60_000);
-    assert_eq!(asking.hub().turn_off().unwrap(), None);
-    assert_eq!(asking.hub().turn_off().unwrap(), None);
+    asking.hub().turn_off().unwrap();
+    asking.hub().turn_off().unwrap();
 
     assert_eq!(asking.function.addresses()[1..], [Address::Off, Address::Off]);
 }

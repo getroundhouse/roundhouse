@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
-use certificate_function::{AFTER_A_FAILURE_MS, AFTER_AN_ORDER_MS, CertificateId, Progress, Value};
+use certificate_function::{AFTER_A_FAILURE_MS, AFTER_AN_ORDER_MS, Progress, Value};
 use iroh_base::SecretKey;
 use public_address::{Address, Answer, CertificateRequest, HubName};
+use telemetry_sdk::testing::Logs;
 
 use crate::stand_ins::{Hub, ON_WITHOUT_A_CERTIFICATE, StandInFunction, function, on, proofs};
 
@@ -53,7 +54,6 @@ async fn a_hub_asks_until_it_has_its_certificate() {
     assert_eq!(orders.len(), 1);
     let own = format!("{}.hubs.example", hub.name());
     assert_eq!(orders[0].hostnames, [own.clone(), format!("*.{own}")]);
-    assert_eq!(orders[0].replaces, None);
     assert_eq!(orders[0].finished_with, Some(CertificateRequest(b"request".to_vec())));
 }
 
@@ -73,7 +73,7 @@ async fn lets_encrypt_looks_for_the_record_only_once_every_server_has_it() {
 }
 
 #[tokio::test]
-async fn the_same_request_gets_the_same_certificate_and_another_replaces_it() {
+async fn the_same_request_gets_the_same_certificate_and_another_gets_the_next() {
     let function = function();
     let mut hub = Hub::new(1);
     let first = hub.asks_until_answered(&function, on(b"request")).await;
@@ -84,7 +84,6 @@ async fn the_same_request_gets_the_same_certificate_and_another_replaces_it() {
     hub.now_ms += AFTER_AN_ORDER_MS;
 
     assert_eq!(hub.asks_until_answered(&function, on(b"renewal")).await, certificate("chain 1"));
-    assert_eq!(function.authority.orders.lock()[1].replaces, Some(CertificateId("certificate 0".to_owned())));
 }
 
 #[tokio::test]
@@ -134,4 +133,18 @@ async fn turning_off_an_address_that_was_never_on_leaves_nothing_behind() {
     assert_eq!(Hub::new(1).asks(&function, Address::Off).await, DONE);
 
     assert!(function.table.hubs.lock().is_empty());
+}
+
+/// The alarm in `infra/certificate-function.tf` counts these lines.
+#[tokio::test]
+async fn a_hub_is_logged_as_new_only_the_first_time_it_asks() {
+    let logs = Logs::capture();
+    let function = function();
+    let mut hub = Hub::new(1);
+
+    hub.asks_until_answered(&function, on(b"request")).await;
+    hub.asks(&function, Address::Off).await;
+    hub.asks(&function, ON_WITHOUT_A_CERTIFICATE).await;
+
+    assert_eq!(logs.text().matches("certificate_function.new_hub").count(), 1);
 }
