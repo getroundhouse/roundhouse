@@ -6,7 +6,7 @@ use std::path::Path;
 use distributions::Target;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
-use serde_json::Value;
+use serde_json::{Value, json};
 use update_feed::UpdateFeedKey;
 
 use super::Run;
@@ -29,11 +29,17 @@ pub(super) fn package_name(target: Target, version: &str, kind: &str) -> String 
 
 pub(super) fn asset(path: &Path, version: &str, kind: &str, content: &str) -> anyhow::Result<Value> {
     write(path, content.as_bytes())?;
-    let mut asset = described(path)?;
-    asset["PackageId"] = "Roundhouse".into();
-    asset["Version"] = version.into();
-    asset["Type"] = kind.into();
-    Ok(asset)
+    let file = described(path)?;
+    // Match Velopack's field order. The Linux installer finds each package by its opening PackageId.
+    Ok(json!({
+        "PackageId": "Roundhouse",
+        "Version": version,
+        "Type": kind,
+        "FileName": file["FileName"],
+        "SHA1": file["SHA1"],
+        "SHA256": file["SHA256"],
+        "Size": file["Size"],
+    }))
 }
 
 pub(super) fn pack(run: &Run, version: &str, made_by: u32) -> anyhow::Result<()> {
