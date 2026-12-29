@@ -10,6 +10,7 @@ license.workspace = true
 path = "src/lib.rs"
 
 [dev-dependencies]
+cargo-platform.workspace = true
 third-party-sync.workspace = true
 memchr.workspace = true
 proc-macro2.workspace = true
