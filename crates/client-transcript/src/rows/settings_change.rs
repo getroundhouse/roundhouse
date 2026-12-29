@@ -111,7 +111,7 @@ fn setting(change: SettingsChange, window: &Window, cx: &App) -> Setting {
             verb: "Save and rebuild",
             page: "Machines",
         },
-        SettingsChange::Aws { hub, project, before, after } => Setting {
+        SettingsChange::Aws { project, before, after, .. } => Setting {
             icon: IconName::Cloud,
             question: format!("Set the AWS role for {project}?").into(),
             details: vec![
@@ -125,7 +125,7 @@ fn setting(change: SettingsChange, window: &Window, cx: &App) -> Setting {
                 replacing("IAM role", after.arn, was, window, cx)
             }),
             effect: format!(
-                "Every agent in {project} can use the role, except on Local while it’s set to use {hub}’s AWS login.\nRoundhouse can’t see what the role allows. Its policies are in IAM."
+                "Every agent in {project} can use the role, except on Local while it’s set to use the machine login.\nRoundhouse can’t see what the role allows. Its policies are in IAM."
             )
             .into(),
             owner: Owner::Project(project),

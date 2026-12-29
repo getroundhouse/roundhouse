@@ -249,7 +249,7 @@ In a project’s **Machines** settings, choose a provider to override the hub de
 Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on-every-provider) under the project to set the setup and archive scripts for all its providers.
 
 - On **Local → General**, [Storage folder](../guides/choose-local-storage.md) sets where Local keeps new workspaces and managed clones for every project on the hub. Existing files stay where they are.
-- On **Local → Credentials**, choose the hub computer’s login or each project’s for new and restarted local workspaces, separately for [GitHub](../concepts/who-agents-are-on-github.md#github-access-on-local) and [AWS](../guides/give-agents-access-to-aws.md#local).
+- On **Local → Credentials**, choose the machine login or each project’s for new and restarted local workspaces, separately for [GitHub](../concepts/who-agents-are-on-github.md#github-access-on-local) and [AWS](../guides/give-agents-access-to-aws.md#local).
 - On **Local → Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
 - Other providers declare whether Roundhouse supplies the project’s GitHub credentials to their workers.
 

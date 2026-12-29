@@ -17,7 +17,7 @@ fn credentials() -> Part {
 
 fn local() -> Part {
     section("On Local").id("local").of([
-        says("Local workspaces use the machine’s AWS login until you choose Project roles, next to the same choice for GitHub. Projects without a role keep the machine’s login. If a role stops working, workspaces using it get an error, never the machine’s login."),
+        says("Local workspaces use the machine login until you choose Project roles, next to the same choice for GitHub. Projects without a role keep the machine login. If a role stops working, workspaces using it get an error, never the machine login."),
         window("Local’s Credentials tab", "local-credentials", "settings-local-project-roles"),
     ])
 }

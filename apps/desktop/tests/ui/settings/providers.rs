@@ -251,7 +251,6 @@ fn local_uses_the_machines_logins_until_someone_chooses_projects(cx: &mut TestAp
     ui.click("local-credentials");
     ui.wait("the machine's logins", |ui| ui.has("local-github-machine") && ui.has("local-aws-machine"));
     assert_eq!(saved(), (Some(false), Some(false)));
-    let machine = ui.label("local-aws").unwrap().replace("AWS: ", "");
 
     ui.pick_item("local-aws", "Project roles");
     ui.wait("project roles", |ui| ui.has("local-aws-project") && ui.on("local-aws"));
@@ -261,7 +260,7 @@ fn local_uses_the_machines_logins_until_someone_chooses_projects(cx: &mut TestAp
     assert_eq!(saved(), (Some(true), Some(true)));
 
     hub.wire().respond_seven("HubSwitches.set", protocol::client::switches::SetOutcome::Unavailable);
-    ui.pick_item("local-aws", &machine);
+    ui.pick_item("local-aws", "Machine login");
     ui.wait("the refusal", |ui| ui.has("local-aws-refused") && ui.on("local-aws"));
     assert!(ui.has("local-aws-project") && !ui.has("local-github-refused"));
 }

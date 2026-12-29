@@ -53,9 +53,9 @@ To share a role between projects, list each one's `sub`. To trust every project 
 
 ## Local
 
-Workspaces on **Local** use the machine's AWS login. To use each project's role there instead, open **Settings → Machine providers → Local → Credentials** and choose **Project roles** for **AWS**. The change applies when workspaces start or restart.
+Workspaces on **Local** use the AWS login on the hub's machine. To use each project's role there instead, open **Settings → Machine providers → Local → Credentials** and choose **Project roles** for **AWS**. The change applies when workspaces start or restart.
 
-Projects without a role keep the machine's login. In a project with one, agents see only that role, so a profile from the machine, such as `--profile staging`, doesn't work.
+Projects without a role keep the machine login. In a project with one, agents see only that role, so a profile from the machine, such as `--profile staging`, doesn't work.
 
 ![Local using each project’s AWS role](../../spec/screens/settings-local-project-roles.png)
 
