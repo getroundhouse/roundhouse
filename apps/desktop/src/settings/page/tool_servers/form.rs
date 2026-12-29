@@ -201,14 +201,17 @@ impl Kept {
 
     pub(super) fn pick(&mut self, service: &'static Service, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.form.as_mut() else { return };
+        let names = self.records.tool_servers_in(&self.project).map(|server| &server.name);
+        let name = service.suggested_name(names);
+        let numbered = name != service.project_name();
         let query = form.url.value(cx);
         form.page = Page::Connect { service, query };
         form.auth = AuthFields::SignIn;
         form.stands = FormStands::Open;
         form.url.input.update(cx, |input, cx| input.set_value(service.url, window, cx));
-        form.name.input.update(cx, |input, cx| input.set_value(service.project_name(), window, cx));
+        form.name.input.update(cx, |input, cx| input.set_value(name, window, cx));
         self.oauth.reset();
-        if self.form.as_ref().is_some_and(|form| self.conflict(form, cx).is_some()) {
+        if numbered {
             self.edit_details(window, cx);
         }
         cx.notify();

@@ -4,9 +4,9 @@ use client_ui::mcp_catalog::{self, Catalog, PERMISSIONS};
 use client_ui::mcp_oauth::problem;
 use gpui_kit::{
     App, Entity, InteractiveElement as _, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    TestSupportExt as _, Window, div,
+    TestSupportExt as _, Window,
 };
-use look::{BannerKind, ButtonKind, ControlSize, Dialog, DialogWidth};
+use look::{ButtonKind, ControlSize, Dialog, DialogWidth, FieldNote};
 use protocol::model::ToolServerUrl;
 
 use super::super::field::{Field, setting_field};
@@ -53,6 +53,7 @@ fn setup(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> Dialog 
             let pick = kept.clone();
             let input = mcp_catalog::search_field(&form.url.input)
                 .off(form.stands.is_waiting() || page.oauth.checking.is_some());
+            let input = if form.has_details() { address(input, &form.url.value(cx)) } else { input };
             let dialog = catalog.browse(input, found, move |service, window, cx| {
                 pick.update(cx, |page, cx| page.pick(service, window, cx));
             });
@@ -110,6 +111,10 @@ fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, cx: &App) -> Di
     })
 }
 
+fn address(input: look::Field, url: &str) -> look::Field {
+    if ToolServerUrl::looks_keyed(url) { input.note(FieldNote::Warning(words::LOOKS_KEYED.into())) } else { input }
+}
+
 fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::IntoElement + use<> {
     let page = kept.read(cx);
     let off = form.stands.is_waiting() || page.oauth.checking.is_some();
@@ -122,28 +127,11 @@ fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl g
     } else {
         setting_field("Name", "mcp-name", &form.name.input)
     };
-    let mut fields = mcp_catalog::fields(name.off(off));
-    if let Some(name) = page.conflict(form, cx) {
-        fields = fields.child(problem(
-            "mcp-conflict",
-            format!("{} already has a server called {name}. Choose another name for this account.", page.project.name),
-        ));
-    }
+    let mut fields = mcp_catalog::fields(name.off(off), page.conflict(form, cx));
     let url = form.url.value(cx);
     if !custom {
-        fields = fields.child(field("URL", "mcp-url", &form.url));
-    }
-    if ToolServerUrl::looks_keyed(&url) {
-        fields = fields.child(
-            look::banner(BannerKind::Warning).child(
-                div()
-                    .id("mcp-url-says")
-                    .role(Role::Status)
-                    .aria_label(words::LOOKS_KEYED)
-                    .child(words::LOOKS_KEYED)
-                    .test_support(),
-            ),
-        );
+        let input = setting_field("URL", "mcp-url", &form.url.input).off(off);
+        fields = fields.child(mcp_catalog::labelled("URL", address(input, &url)));
     }
     let choose = kept.clone();
     fields = fields.child(mcp_catalog::authentication(form.auth.way(), move |way, window, cx| {

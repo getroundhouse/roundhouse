@@ -13,6 +13,7 @@ use super::tool_sign_in::{
 };
 use crate::support::Ui;
 
+const URL_WARNING: &str = "Every app on this hub can see this URL.";
 const ANOTHER_SIGN_IN: &str = "That's another server, so you sign in to it. Nothing changes until you have.";
 
 pub(super) fn edit(ui: &mut Ui<'_>, id: &ToolServerId) {
@@ -71,7 +72,13 @@ fn editing_a_server_checks_its_name_and_preserves_concurrent_changes(cx: &mut Te
     assert!(!ui.has("mcp-conflict"), "the same URL can serve two accounts");
     type_in(&mut ui, "mcp-name", "Docs");
     assert!(ui.has("mcp-conflict") && ui.off("mcp-panel-go"));
+    type_in(&mut ui, "mcp-name", "Docs!");
+    type_in(&mut ui, "mcp-url", &format!("{url}?searchApiKey=made-up-0123456789"));
+    let shown = ui.texts_shown();
+    assert!(shown.contains("Agents read this as “Docs”.") && shown.contains(URL_WARNING));
+    assert!(ui.off("mcp-panel-go"));
     type_in(&mut ui, "mcp-name", "Northwind runbooks");
+    assert!(!ui.has("mcp-conflict") && ui.texts_shown().contains(URL_WARNING));
     type_in(&mut ui, "mcp-url", &format!("{url}?tools=a"));
     save(&mut ui);
 
@@ -270,17 +277,18 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     let base_url = serving.server();
     let base = base_url.as_str();
     let keyed = format!("{base}?searchApiKey=made-up-0123456789");
-    let warning = "This looks like it has a key in it. Every app on this hub can see the URL. If the server takes a key \
-                   in a header, use Key.";
     let hub = super::tool_sign_in::project_hub();
     let asked = hub.asked();
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Search", base);
-    assert!(!ui.has("mcp-url-says"));
+    assert!(!ui.texts_shown().contains(URL_WARNING));
 
     type_in(&mut ui, "mcp-url", &keyed);
-
-    assert_eq!(label_of(&mut ui, "mcp-url-says"), warning);
+    assert!(ui.texts_shown().contains(URL_WARNING));
+    type_in(&mut ui, "mcp-url", base);
+    assert!(!ui.texts_shown().contains(URL_WARNING));
+    type_in(&mut ui, "mcp-url", &keyed);
+    assert!(ui.texts_shown().contains(URL_WARNING));
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     ui.wait("the Search row", |ui| {
@@ -289,7 +297,7 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     assert_eq!(asked.count("tool_server_save"), 1);
     let search = named(&ui, "Search").unwrap();
     edit(&mut ui, &search.id);
-    assert_eq!(label_of(&mut ui, "mcp-url-says"), warning);
+    assert!(ui.texts_shown().contains(URL_WARNING));
     save(&mut ui);
     assert_eq!(asked.count("tool_server_save"), 2);
     assert_eq!(url_of(&ui, "Search"), keyed);

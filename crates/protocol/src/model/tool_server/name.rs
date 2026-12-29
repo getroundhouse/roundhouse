@@ -75,7 +75,7 @@ impl ToolServerName {
         if is_the_workers(&taken) { format!("{taken}{BESIDE_THE_WORKERS}").into() } else { taken.into() }
     }
 
-    fn taken(&self) -> String {
+    fn ascii_name(&self) -> String {
         let mut taken = String::with_capacity(self.0.len());
         for c in self.0.chars() {
             if c.is_ascii_alphanumeric() || c == '-' {
@@ -84,8 +84,18 @@ impl ToolServerName {
                 taken.push('_');
             }
         }
+        taken
+    }
+
+    /// The cut happens after replacing punctuation, so counting the characters typed can mislead.
+    pub fn shortened_at(&self) -> Option<usize> {
+        (self.ascii_name().trim_matches(['_', '-']).len() > MOST_FOR_AGENTS).then_some(MOST_FOR_AGENTS)
+    }
+
+    fn taken(&self) -> String {
         let at_an_end = ['_', '-'];
-        let taken = taken.trim_matches(at_an_end);
+        let ascii = self.ascii_name();
+        let taken = ascii.trim_matches(at_an_end);
         // All ASCII, so any byte is the end of a character.
         let taken = taken[..taken.len().min(MOST_FOR_AGENTS)].trim_end_matches(at_an_end);
         if taken.is_empty() { NOTHING_TO_TAKE } else { taken }.to_owned()

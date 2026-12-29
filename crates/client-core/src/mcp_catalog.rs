@@ -1,4 +1,4 @@
-use protocol::model::ToolServerUrl;
+use protocol::model::{ToolServerName, ToolServerUrl};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Service {
@@ -41,6 +41,21 @@ impl Service {
     pub fn project_name(&self) -> &'static str {
         self.name.strip_prefix("Google ").unwrap_or(self.name)
     }
+
+    /// Only for the initial value. A later conflict leaves the person's entry in place.
+    pub fn suggested_name<'a>(&self, names: impl Iterator<Item = &'a ToolServerName>) -> String {
+        let names: Vec<_> = names.collect();
+        let default = self.project_name();
+        // One more candidate than servers is enough. If a future catalog name loses its number
+        // when shortened for agents, let the form explain the conflict.
+        std::iter::once(default.to_owned())
+            .chain((2..=names.len() + 1).map(|number| format!("{default} {number}")))
+            .find(|name| {
+                ToolServerName::typed(name)
+                    .is_ok_and(|candidate| !names.iter().any(|used| candidate.is_same_for_agents(used)))
+            })
+            .unwrap_or_else(|| default.to_owned())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -67,6 +82,21 @@ pub fn search(text: &str) -> Search {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_account_gets_the_first_free_name_as_agents_see_it() {
+        let names = ["Drive 4", "drive", "DRIVE__2"].map(|name| ToolServerName::typed(name).unwrap());
+        assert_eq!(DRIVE.suggested_name(names[..1].iter()), "Drive");
+        assert_eq!(DRIVE.suggested_name(names[..2].iter()), "Drive 2");
+        assert_eq!(DRIVE.suggested_name(names.iter()), "Drive 3");
+
+        for service in SERVICES {
+            let first = ToolServerName::typed(service.project_name()).unwrap();
+            let next = service.suggested_name([&first].into_iter());
+            assert_eq!(next, format!("{} 2", service.project_name()));
+            assert!(!first.is_same_for_agents(&ToolServerName::typed(&next).unwrap()));
+        }
+    }
 
     #[test]
     fn search_by_name_or_host_but_match_an_address_only_in_full() {

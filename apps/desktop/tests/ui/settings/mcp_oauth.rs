@@ -46,9 +46,14 @@ fn a_registration_is_saved_on_approval_retained_when_unused_and_removed_on_confi
     ui.wait("ready to edit", |ui| ui.on("mcp-add"));
     ui.click("mcp-add");
     ui.click("Google Drive");
+    assert!(ui.on("mcp-panel-go"), "another Drive account starts with a free name");
+    let url = ui.bounds("mcp-url");
+    ui.press("secondary-right");
+    ui.press("backspace");
     assert!(ui.has("mcp-conflict") && ui.off("mcp-panel-go"));
+    assert_eq!(ui.bounds("mcp-url"), url, "a short correction leaves the form in place");
     type_in(&mut ui, "mcp-name", "Drive Personal");
-    assert!(ui.on("mcp-panel-go"));
+    assert!(!ui.has("mcp-conflict") && ui.on("mcp-panel-go"));
     ui.click("mcp-cancel");
     ui.click(more(&server));
     ui.click_menu_item("Edit…");

@@ -9,4 +9,4 @@ mod words;
 
 pub use edit::{Edit, Sent};
 pub use typed::{Does, Typed, TypedAuth, Way};
-pub use words::{SIGN_IN_TO_SAVE, key_says, way_says};
+pub use words::{NameConflict, SIGN_IN_TO_SAVE, key_says, name_conflict, way_says};

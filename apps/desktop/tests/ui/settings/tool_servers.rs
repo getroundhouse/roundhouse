@@ -75,7 +75,7 @@ fn a_server_is_added_with_a_key_only_the_hub_keeps_or_with_neither_and_a_name_th
     ui.paste_text(KEY);
     assert!(ui.off("mcp-panel-go"), "the name as agents see it is taken");
     ui.press("enter");
-    assert!(label_of(&mut ui, "mcp-conflict").contains("roundhouse already has a server called Linear"));
+    assert!(ui.has("mcp-conflict") && ui.texts_shown().contains("Name taken"));
     assert!(serving.asked().is_empty(), "a name that's taken: nothing is asked");
     assert_eq!(the_hubs(&hub), ["Linear"], "a name that's taken: nothing is added");
 
