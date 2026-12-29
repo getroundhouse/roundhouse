@@ -22,7 +22,6 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
         workspaces_root: dir.join("workspaces"),
         clones_dir: dir.join("clones"),
         worker_logs_dir: dir.join("worker-logs"),
-        environment: process::Environment::NONE,
         hub_address_file: None,
     }))
 }

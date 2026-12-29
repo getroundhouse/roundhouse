@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -26,8 +27,6 @@ pub struct LocalConfig {
     pub workspaces_root: PathBuf,
     pub clones_dir: PathBuf,
     pub worker_logs_dir: PathBuf,
-    /// Given over what a worker inherits from the hub.
-    pub environment: Environment,
     /// Read by a worker once a dial has failed, to find a hub that came back on another port. `None` for a worker that
     /// dials another endpoint.
     pub hub_address_file: Option<PathBuf>,
@@ -39,21 +38,31 @@ pub struct LocalFolders {
 }
 
 type Storage = dyn Fn(&InstanceId) -> Result<Option<LocalFolders>, ProviderError> + Send + Sync;
+type GivenEnvironment = dyn Fn() -> Pin<Box<dyn Future<Output = Environment> + Send>> + Send + Sync;
 
 pub struct LocalProvider {
     storage: Option<std::sync::Arc<Storage>>,
+    environment: Option<std::sync::Arc<GivenEnvironment>>,
     dropped: Dropped,
     pub(super) config: LocalConfig,
 }
 
 impl LocalProvider {
     pub fn new(config: LocalConfig) -> Self {
-        Self { config, storage: None, dropped: Dropped::default() }
+        Self { config, storage: None, environment: None, dropped: Dropped::default() }
     }
 
     #[must_use]
     pub fn with_storage(mut self, storage: std::sync::Arc<Storage>) -> Self {
         self.storage = Some(storage);
+        self
+    }
+
+    /// Asked as each worker starts for what to give it over what it inherits from the hub. Without it, a worker only
+    /// inherits.
+    #[must_use]
+    pub fn with_environment(mut self, environment: std::sync::Arc<GivenEnvironment>) -> Self {
+        self.environment = Some(environment);
         self
     }
 
@@ -258,7 +267,12 @@ impl Provider for LocalProvider {
         } else {
             None
         };
-        super::starting::start_dialing(&self.config, &self.dropped, folders, instance_id, &dir, ticket).await
+        let environment = match &self.environment {
+            Some(environment) => environment().await,
+            None => Environment::NONE,
+        };
+        super::starting::start_dialing(&self.config, &self.dropped, folders, &environment, instance_id, &dir, ticket)
+            .await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {

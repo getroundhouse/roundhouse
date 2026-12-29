@@ -210,7 +210,6 @@ async fn main() {
         workspaces_root: args.workspaces_root,
         clones_dir: args.clones,
         worker_logs_dir: args.instances,
-        environment: process::Environment::NONE,
         hub_address_file: None,
     });
     let environment = WorkerEnvironment {

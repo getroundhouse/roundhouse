@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
+use process::Environment;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -15,6 +16,7 @@ pub(super) async fn start_dialing(
     config: &LocalConfig,
     dropped: &Dropped,
     folders: Option<super::LocalFolders>,
+    environment: &Environment,
     instance_id: &InstanceId,
     state_dir: &Path,
     ticket: &WorkerTicket,
@@ -29,7 +31,7 @@ pub(super) async fn start_dialing(
     if let Some(file) = &config.hub_address_file {
         command.arg("--hub-address-file").arg(file);
     }
-    config.environment.apply(command.as_std_mut());
+    environment.apply(command.as_std_mut());
     let (workspaces, clones) = match &folders {
         Some(folders) => (&folders.workspaces, &folders.clones),
         None => (&config.workspaces_root, &config.clones_dir),

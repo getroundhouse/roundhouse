@@ -1,7 +1,7 @@
 //! Started as a terminal app starts one: interactive, and as a login shell.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -25,13 +25,14 @@ pub(super) const PATH_MARKER: &str = "__ROUNDHOUSE_LOGIN_PATH__";
 /// `PWD` would otherwise give everything the hub starts the folder the shell started in.
 const THE_SHELLS_OWN: [&str; 4] = ["PWD", "OLDPWD", "SHLVL", "_"];
 
-pub(crate) struct LoginShell<'a> {
-    pub(crate) shell: &'a str,
+#[derive(Clone)]
+pub(crate) struct LoginShell {
+    pub(crate) shell: String,
     /// Where it starts, so an rc file that acts on the folder it's in gives the same answer wherever the hub was
     /// started.
-    pub(crate) home: Option<&'a Path>,
+    pub(crate) home: Option<PathBuf>,
     /// Nothing in the product, and in a test, the test's whole environment in place of what the shell inherits.
-    pub(crate) given: &'a Environment,
+    pub(crate) given: Environment,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,7 +45,7 @@ pub(super) enum Unread {
     Unsaid,
 }
 
-impl LoginShell<'_> {
+impl LoginShell {
     /// Runs `printer`, the daemon, so reading it rests on nothing the machine provides, such as an `env` that takes
     /// `-0`.
     pub(super) async fn environment(&self, printer: &Path, until: Instant) -> Result<Vars, Unread> {
@@ -58,7 +59,7 @@ impl LoginShell<'_> {
     /// `printenv` prints it, since every shell can run that, fish too, where `$PATH` expands to a list.
     pub(super) async fn path(&self, until: Instant) -> Result<String, Unread> {
         let script = format!("printf '{PATH_MARKER}'; printenv PATH; printf '{PATH_MARKER}'");
-        let said = self.ask(&script, self.given, until, |seen| marked_path(seen).is_some()).await?;
+        let said = self.ask(&script, &self.given, until, |seen| marked_path(seen).is_some()).await?;
         marked_path(&said).ok_or(Unread::Unsaid)
     }
 
@@ -69,14 +70,14 @@ impl LoginShell<'_> {
         until: Instant,
         said: impl Fn(&[u8]) -> bool,
     ) -> Result<Vec<u8>, Unread> {
-        let mut command = Command::new(self.shell);
+        let mut command = Command::new(&self.shell);
         command
             .args(["-i", "-l", "-c", script])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        if let Some(home) = self.home {
+        if let Some(home) = &self.home {
             command.current_dir(home);
         }
         given.apply(command.as_std_mut());

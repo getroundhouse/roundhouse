@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Relays};
 use process::ProcessRecord;
@@ -42,9 +43,12 @@ impl Local {
             workspaces_root: dir.path().join("workspaces"),
             clones_dir: dir.path().join("clones"),
             worker_logs_dir: dir.path().join("logs"),
-            environment: environment.given(),
             hub_address_file: None,
-        });
+        })
+        .with_environment(Arc::new(move || {
+            let given = environment.given();
+            Box::pin(async move { given })
+        }));
         let id = InstanceId::from("i");
         provider.create(&id, None, None).await.unwrap();
         Self { dir, provider, id, ticket, _hub: hub }
