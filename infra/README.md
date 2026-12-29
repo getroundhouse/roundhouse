@@ -17,6 +17,7 @@ Under **Settings → Actions → Policies**, allow `pull_request_target` only fo
 | `runs-on.tf` | RunsOn's stack, and the VPC its runners start in |
 | `state.tf` | The bucket this root's state is kept in |
 | `ci-image.tf` | The role `.github/workflows/linux-image.yml` builds the runners' image with, and GitHub's OIDC provider it trusts |
+| `agents.tf` | The role agents on this project use AWS with, and the hub whose OIDC it trusts |
 | `quotas.tf` | Service Quotas' notice when a quota nears its limit, and the Region notifications are stored in |
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
 | `vultr.tf` | The provider for the relay's and the gateway's machines, with the API key from `secrets.enc.yaml` |
@@ -27,7 +28,7 @@ Under **Settings → Actions → Policies**, allow `pull_request_target` only fo
 | `certificate-function.tf` | The function hubs call for their DNS records and certificates, its hostname, table, permissions and alarms, and the CAA records, as `certificate-function/README.md` says |
 | `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
 | `alerts.tf` | The topics alarms email the address alerts go to through, one in each region with alarms |
-| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's and the gateway's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
+| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's and the gateway's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, the public address of the hub `agents.tf` trusts, and the workflows' secrets, encrypted with SOPS |
 | `.sops.yaml` | The key SOPS encrypts a new file with |
 | `../.github/runs-on.yml` | The runners a job's label can name |
 
