@@ -18,10 +18,14 @@ const ENDED: [&str; 3] = ["run 1 exited as asked", "b unconfirmed", "idle, ready
 /// Its agent has been sent `b`.
 async fn sent() -> SlowChat {
     let mut slow = SlowChat::idle(Ok(())).await;
+    send_b(&mut slow).await;
+    slow
+}
+
+async fn send_b(slow: &mut SlowChat) {
     slow.chat.deliver("b", 2);
     waiting::task::for_signal("the agent to be sent it", slow.offered.notified()).await;
     slow.has_said_nothing().await;
-    slow
 }
 
 fn makes_of_b(outcome: HandoffOutcome) -> AgentOutput {
@@ -155,6 +159,26 @@ async fn a_stop_hears_a_late_answer_or_reports_uncertainty_after_exit() {
             assert_eq!(read, [&ENDED[..], &["stopped"]].concat());
         }
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stop_ends_the_run_mid_turn_when_the_agent_never_answers_a_steer() {
+    let mut slow = SlowChat::idle(Ok(())).await;
+    slow.is_doing(Activity::Running(None)).await;
+    slow.chat.until("running ?, ready, run 1").await;
+    send_b(&mut slow).await;
+
+    slow.chat.hub.stop().unwrap();
+    slow.call_runs_out().await;
+    assert_eq!(slow.chat.until("terminating, run 1").await, ["b unsettled", "terminating, run 1"]);
+    is_outstanding(&slow);
+    slow.exit(true).await;
+
+    assert_eq!(
+        slow.chat.until("stopped").await,
+        ["run 1 exited as asked mid-turn", "b unconfirmed", "idle, ready", "stopped"]
+    );
+    assert!(!notified(&slow.asked_to_cancel));
 }
 
 #[tokio::test(start_paused = true)]

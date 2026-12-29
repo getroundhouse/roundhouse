@@ -1,40 +1,13 @@
 #![cfg(test)]
 
-use client_core::Connection;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId};
+use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::model::{Seq, SessionStatus};
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, TestDaemon, assistant_text, read_all, signal, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, assistant_text, read_all, wait_for_status, wait_for_turn_end};
 
 fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Option<Seq> {
     events.iter().find(|e| wanted(&e.body)).map(|e| e.seq)
-}
-
-/// Returns once the agent has read the prompt, which it hasn't taken yet. Recording it isn't enough, since the hub
-/// delivers it after, and an agent that went away first would have it delivered to the one that replaces it.
-fn waiting_prompt(daemon: &TestDaemon, client: &Connection, session_id: &SessionId) -> Seq {
-    client.session_prompt(session_id, "hang", None).unwrap();
-    wait_for_tool(client, session_id);
-    let steered = client.session_prompt(session_id, "say:never", None).unwrap();
-    wait_for_read(daemon, "say:never");
-    steered
-}
-
-/// The fake agent notes the prompt as it says it queued it, which the adapter doesn't record.
-fn wait_for_read(daemon: &TestDaemon, text: &str) {
-    let read = daemon.agent_state().join("read-prompts");
-    wait_until("the agent to read the prompt", || {
-        std::fs::read_to_string(&read).is_ok_and(|read| read.lines().any(|line| line == text))
-    });
-}
-
-fn wait_for_unconfirmed(client: &Connection, session_id: &SessionId, prompt: Seq) {
-    wait_until("the prompt to be shown as unconfirmed", || {
-        read_all(client, session_id)
-            .iter()
-            .any(|e| matches!(e.body, EventBody::PromptUnconfirmed { prompt: p, withdrawn: false } if p == prompt))
-    });
 }
 
 #[test]
@@ -65,41 +38,66 @@ fn a_prompt_sent_mid_turn_joins_that_turn_once_the_running_tool_has_finished() {
 }
 
 #[test]
-fn stopping_drops_a_prompt_the_agent_hadnt_taken() {
+fn stopping_drops_a_prompt_before_handoff() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_for_tool(&client, &session.id);
+    let (_, session) = daemon.workspace_planning(&client);
+    client.session_prompt(&session.id, "tool:echo x", None).unwrap();
+    // The approval request alone can arrive before the hub learns the agent cannot take input.
+    wait_for_status(&client, &session.id, SessionStatus::WaitingApproval);
     let steered = client.session_prompt(&session.id, "say:never", None).unwrap();
 
     client.session_cancel(&session.id).unwrap();
 
     let events = wait_for_turn_end(&client, &session.id, 1);
-    let dropped = position(&events, |b| matches!(b, EventBody::PromptDropped { prompt } if *prompt == steered));
-    assert!(dropped.is_some(), "{events:#?}");
-    assert!(position(&events, |b| matches!(b, EventBody::PromptTaken { prompt } if *prompt == steered)).is_none());
+    assert!(events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. })));
+    assert_eq!(outcomes(&events, steered), [&EventBody::PromptDropped { prompt: steered }]);
     assert!(!assistant_text(&events).contains("never"));
-}
-
-fn agent_pid(client: &Connection, session_id: &SessionId) -> u32 {
-    read_all(client, session_id)
-        .iter()
-        .find_map(|e| match e.body {
-            EventBody::AgentStarted { pid, .. } => Some(pid),
-            _ => None,
-        })
-        .unwrap()
 }
 
 #[test]
 fn a_prompt_the_agent_had_read_but_not_taken_when_it_died_is_unconfirmed() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let steered = waiting_prompt(&daemon, &client, &session.id);
+    for withdrawn in [false, true] {
+        let daemon = TestDaemon::start();
+        let client = daemon.client();
+        let (_, session) = daemon.workspace(&client);
+        let tool = Gate::new(&daemon, "tool");
+        client.session_prompt(&session.id, &format!("hang-until:{tool}; crash:3"), None).unwrap();
+        wait_for_tool(&client, &session.id);
+        let steered = client.session_prompt(&session.id, "say:never", None).unwrap();
+        tool.wait_for_a_prompt();
 
-    signal(agent_pid(&client, &session.id), libc::SIGKILL);
+        if withdrawn {
+            client.session_cancel(&session.id).unwrap();
+        }
+        // Exit without answering the steer. The worker tests advance a paused clock to force the exit.
+        tool.open();
+        let status = if withdrawn { SessionStatus::Idle } else { SessionStatus::Interrupted };
+        wait_for_status(&client, &session.id, status);
 
-    wait_for_unconfirmed(&client, &session.id, steered);
+        let events = read_all(&client, &session.id);
+        assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { .. })));
+        assert!(!events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
+        let unconfirmed = EventBody::PromptUnconfirmed { prompt: steered, withdrawn };
+        assert_eq!(outcomes(&events, steered), [&unconfirmed]);
+
+        client.session_prompt(&session.id, "say:after", None).unwrap();
+        let events = wait_for_turn_end(&client, &session.id, 1);
+        assert_eq!(outcomes(&events, steered), [&unconfirmed]);
+        assert_eq!(assistant_text(&events), "after");
+        let read = std::fs::read_to_string(daemon.agent_state().join("read-prompts")).unwrap();
+        assert_eq!(read.lines().filter(|line| *line == "say:never").count(), 1, "{read}");
+    }
+}
+
+fn outcomes(events: &[SessionEvent], of: Seq) -> Vec<&EventBody> {
+    events
+        .iter()
+        .filter_map(|e| match e.body {
+            EventBody::PromptTaken { prompt }
+            | EventBody::PromptDropped { prompt }
+            | EventBody::PromptUnconfirmed { prompt, .. } => (prompt == of).then_some(&e.body),
+            _ => None,
+        })
+        .collect()
 }
