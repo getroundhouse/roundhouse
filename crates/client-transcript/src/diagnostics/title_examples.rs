@@ -11,12 +11,10 @@ use super::titles::TitleCheck;
 #[derive(Clone, Copy)]
 pub enum TitleExample {
     Initial,
-    Supplied {
-        workspace: bool,
-    },
-    Kept {
-        open: bool,
-    },
+    SuppliedChat,
+    SuppliedWorkspace,
+    Kept,
+    KeptOpen,
     Changed,
     Problems,
     #[cfg(any(feature = "testing", test))]
@@ -42,25 +40,21 @@ impl TitleExample {
         };
         let run = Some(RunId::new(7));
         match self {
-            Self::Supplied { workspace } => {
+            Self::SuppliedChat | Self::SuppliedWorkspace => {
+                let workspace = matches!(self, Self::SuppliedWorkspace);
                 let Some(title) = Title::tidied("Migration tests") else { return Vec::new() };
                 let chat = ChatTitleCheck::supplied(AgentKind::Codex, title, workspace);
                 vec![draw(2, (9, 5, 14), None, TitleCheck::Chat(&chat), true)]
             }
             Self::Initial => vec![draw(5, (9, 5, 14), None, TitleCheck::Chat(&initial()), true)],
-            Self::Kept { open } => vec![draw(482, (10, 14, 23), run, TitleCheck::Chat(&kept()), open)],
-            Self::Changed => {
-                let workspace = WorkspaceTitleCheck {
-                    check: check(Outcome::Changed, 920),
-                    changed_titles: 2,
-                    chats: Some(3),
-                    summaries: Some(2),
-                };
-                vec![
-                    draw(516, (10, 27, 11), run, TitleCheck::Chat(&changed()), true),
-                    draw(517, (10, 27, 27), None, TitleCheck::Workspace(&workspace), true),
-                ]
+            Self::Kept | Self::KeptOpen => {
+                let open = matches!(self, Self::KeptOpen);
+                vec![draw(482, (10, 14, 23), run, TitleCheck::Chat(&kept()), open)]
             }
+            Self::Changed => vec![
+                draw(516, (10, 27, 11), run, TitleCheck::Chat(&changed()), true),
+                draw(517, (10, 27, 27), None, TitleCheck::Workspace(&changed_workspace()), true),
+            ],
             Self::Problems => [
                 (868, (11, 1, 8), Outcome::Skipped, Reason::Manual),
                 (874, (11, 3, 27), Outcome::Skipped, Reason::NoModel),
@@ -144,6 +138,10 @@ fn changed() -> ChatTitleCheck {
         }),
         ..kept()
     }
+}
+
+fn changed_workspace() -> WorkspaceTitleCheck {
+    WorkspaceTitleCheck { check: check(Outcome::Changed, 920), changed_titles: 2, chats: Some(3), summaries: Some(2) }
 }
 
 fn stopped(seq: u64, outcome: Outcome, reason: Reason) -> ChatTitleCheck {

@@ -14,12 +14,6 @@ pub enum DiagnosticView {
     Shown,
     Evidence,
     Reconnected,
-    FirstTitle,
-    SuppliedTitle,
-    TitleKept,
-    TitleDetails,
-    TitlesChanged,
-    TitleProblems,
 }
 
 fn line(
@@ -89,59 +83,43 @@ fn reconnected(window: &Window, cx: &App) -> Div {
         .child("The tests passed.")
 }
 
-fn first_title(window: &Window, cx: &App) -> Div {
-    v_flex()
-        .w_full()
-        .gap(Space::Small)
-        .typeset(Type::Body, window)
-        .child(diagnostics::bar(|_| {}, window, cx))
-        .child(super::yours("Investigate https://github.com/example/project/issues/15"))
-        .children(TitleExample::Initial.rows(window, cx))
-}
-
-fn kept(open: bool, window: &Window, cx: &App) -> Div {
-    v_flex()
-        .w_full()
-        .gap(Space::Medium)
-        .typeset(Type::Body, window)
-        .child(diagnostics::bar(|_| {}, window, cx))
-        .child(super::yours("Can you test the expired sign-in links?"))
-        .child("All 12 sign-in tests passed, including the expired link case.")
-        .child(
-            v_flex()
-                .gap(Space::XSmall)
-                .child(line("10:14:22", "Turn ended", "Success", false, window, cx))
-                .children(TitleExample::Kept { open }.rows(window, cx)),
-        )
-}
-
-fn changed(window: &Window, cx: &App) -> Div {
-    v_flex()
-        .w_full()
-        .typeset(Type::Body, window)
-        .gap(Space::Small)
-        .child(diagnostics::bar(|_| {}, window, cx))
-        .child(line("10:27:10", "Turn ended", "Success", false, window, cx))
-        .children(TitleExample::Changed.rows(window, cx))
-}
-
-fn problems(window: &Window, cx: &App) -> Div {
-    v_flex().w_full().typeset(Type::Body, window).gap(Space::Small).children(TitleExample::Problems.rows(window, cx))
+pub fn title_diagnostics(view: TitleExample) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let thread = v_flex().w_full().typeset(Type::Body, window);
+        let rows = view.rows(window, cx);
+        let thread = match view {
+            TitleExample::Initial => thread
+                .gap(Space::Small)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(super::yours("Investigate https://github.com/example/project/issues/15"))
+                .children(rows),
+            TitleExample::Kept | TitleExample::KeptOpen => thread
+                .gap(Space::Medium)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(super::yours("Can you test the expired sign-in links?"))
+                .child("All 12 sign-in tests passed, including the expired link case.")
+                .child(
+                    v_flex()
+                        .gap(Space::XSmall)
+                        .child(line("10:14:22", "Turn ended", "Success", false, window, cx))
+                        .children(rows),
+                ),
+            TitleExample::Changed => thread
+                .gap(Space::Small)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(line("10:27:10", "Turn ended", "Success", false, window, cx))
+                .children(rows),
+            TitleExample::SuppliedChat | TitleExample::SuppliedWorkspace => thread.children(rows),
+            TitleExample::Problems => thread.gap(Space::Small).children(rows),
+            #[cfg(any(feature = "testing", test))]
+            TitleExample::First | TitleExample::Long | TitleExample::Skipped => thread.gap(Space::Small).children(rows),
+        };
+        thread.into_any_element()
+    })
 }
 
 pub fn diagnostics(view: DiagnosticView) -> Undecided {
     Undecided::new(move |window, cx| match view {
-        DiagnosticView::SuppliedTitle => v_flex()
-            .w_full()
-            .typeset(Type::Body, window)
-            .children(TitleExample::Supplied { workspace: true }.rows(window, cx))
-            .into_any_element(),
-        DiagnosticView::FirstTitle => first_title(window, cx).into_any_element(),
-        DiagnosticView::TitleKept | DiagnosticView::TitleDetails => {
-            kept(view == DiagnosticView::TitleDetails, window, cx).into_any_element()
-        }
-        DiagnosticView::TitlesChanged => changed(window, cx).into_any_element(),
-        DiagnosticView::TitleProblems => problems(window, cx).into_any_element(),
         DiagnosticView::Reconnected => reconnected(window, cx).into_any_element(),
         DiagnosticView::Hidden | DiagnosticView::Shown | DiagnosticView::Evidence => {
             incident(view, window, cx).into_any_element()
