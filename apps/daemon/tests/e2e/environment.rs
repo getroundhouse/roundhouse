@@ -103,6 +103,12 @@ fn what_the_test_daemon_starts_has_the_profiles_environment_and_no_parent_claude
     {
         assert!(has_before(path.unwrap(), &profiles, process::testing::logged_out_gh()), "{whose}'s PATH");
     }
+
+    std::fs::write(home.path().join(".profile"), "export FROM_PROFILE=edited\n").unwrap();
+    let (next, _) = daemon.workspace(&client);
+    assert_eq!(wait_for_setup(&client, &next.id), SetupStatus::Succeeded);
+    let script = std::fs::read_to_string(PathBuf::from(next.path.unwrap()).join("setup-env.txt")).unwrap();
+    assert!(script.lines().any(|line| line == "FROM_PROFILE=edited"), "the next workspace's: {script}");
 }
 
 fn has_before(path: &str, first: &Path, then: &Path) -> bool {

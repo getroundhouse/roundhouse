@@ -45,7 +45,6 @@ async fn reading_does_not_wait_for_a_stream_something_else_is_holding_open() {
 mod login_shell {
     use std::path::{Path, PathBuf};
 
-    use process::Environment;
     use process::testing::{WholeEnvironment, login_shell};
 
     use super::super::login_shell::deadline;
@@ -71,26 +70,25 @@ mod login_shell {
         printer
     }
 
-    fn hubs(home: &Path) -> Environment {
-        WholeEnvironment::for_a_test(home).set("SET_FOR_THE_HUB", "the hub's").given()
+    fn login(home: &Path, shell: String) -> LoginShell {
+        let given = WholeEnvironment::for_a_test(home).set("SET_FOR_THE_HUB", "the hub's").given();
+        LoginShell { shell, home: Some(home.to_owned()), given }
     }
 
     /// The profile's `PATH` entry comes before the hub's.
     #[tokio::test]
     async fn the_login_shell_builds_on_the_hubs_environment() {
         let home = home();
-        let given = hubs(home.path());
-        let shell = login_shell().display().to_string();
-        let login = LoginShell { shell: &shell, home: Some(home.path()), given: &given };
-        // The test's `PATH`, which `hubs` keeps.
+        let login = login(home.path(), login_shell().display().to_string());
+        // The test's `PATH`, which `login` keeps.
         let hubs_path = std::env::var("PATH").unwrap();
 
-        let machine = MachineEnvironment::read(Some(&login), &printer(home.path()), Some(&hubs_path)).await;
+        let machine = MachineEnvironment::read(Some(login), &printer(home.path()), Some(&hubs_path)).await;
 
-        assert_eq!(machine.get("BUILT_ON"), Some("the hub's, then the profile"));
+        assert_eq!(machine.get("BUILT_ON").as_deref(), Some("the hub's, then the profile"));
         let started_in = machine.get("STARTED_IN").map(|dir| std::fs::canonicalize(dir).unwrap());
         assert_eq!(started_in, Some(std::fs::canonicalize(home.path()).unwrap()));
-        let entries: Vec<PathBuf> = std::env::split_paths(machine.get("PATH").unwrap()).collect();
+        let entries: Vec<PathBuf> = std::env::split_paths(&machine.get("PATH").unwrap()).collect();
         let at = |entry: &Path| entries.iter().position(|its| its == entry);
         let hubs_first = std::env::split_paths(&hubs_path).next().unwrap();
         let (profiles, hubs) = (at(&home.path().join("profile-bin")), at(&hubs_first));
@@ -104,20 +102,44 @@ mod login_shell {
     #[tokio::test]
     async fn a_shell_that_cant_run_the_daemon_still_gives_its_path() {
         let home = home();
-        let given = hubs(home.path());
-        let shell = login_shell().display().to_string();
-        let login = LoginShell { shell: &shell, home: Some(home.path()), given: &given };
-        let unstarted = LoginShell { shell: "/no/such/shell", ..login };
+        let unstarted = login(home.path(), "/no/such/shell".to_string());
+        let login = login(home.path(), login_shell().display().to_string());
         let nowhere = home.path().join("no-printer-here");
 
-        let ran = MachineEnvironment::read(Some(&login), &nowhere, Some("/hub/bin")).await;
-        let didnt = MachineEnvironment::read(Some(&unstarted), &nowhere, Some("/hub/bin")).await;
+        let ran = MachineEnvironment::read(Some(login), &nowhere, Some("/hub/bin")).await;
+        let didnt = MachineEnvironment::read(Some(unstarted), &nowhere, Some("/hub/bin")).await;
 
         let path = ran.get("PATH").unwrap();
         let profiles = home.path().join("profile-bin");
         assert!(path.starts_with(profiles.to_str().unwrap()) && path.ends_with(":/hub/bin"), "{path}");
         assert_eq!(ran.get("BUILT_ON"), None);
-        assert_eq!(didnt.get("PATH"), Some("/hub/bin"));
+        assert_eq!(didnt.get("PATH").as_deref(), Some("/hub/bin"));
+    }
+
+    /// A clone has each reading too, as what runs `gh` does.
+    #[tokio::test]
+    async fn reading_again_takes_in_an_edited_profile_and_keeps_what_a_broken_one_cant_say() {
+        let home = home();
+        let write = |profile: &str| std::fs::write(home.path().join(".profile"), profile).unwrap();
+        let login = login(home.path(), login_shell().display().to_string());
+        let printer = printer(home.path());
+        let machine = MachineEnvironment::read(Some(login), &printer, Some("/hub/bin")).await;
+        let clone = machine.clone();
+        let has = |name: &str| clone.get(name).unwrap_or_default();
+
+        write("export PATH=/edited/bin\nexport BUILT_ON=edited\n");
+        machine.read_again().await;
+        assert_eq!((has("BUILT_ON"), has("PATH")), ("edited".into(), "/edited/bin:/hub/bin".into()));
+        assert_eq!(clone.get("STARTED_IN"), None, "the profile no longer exports it");
+
+        write("exit 1\n");
+        machine.read_again().await;
+        assert_eq!((has("BUILT_ON"), has("PATH")), ("edited".into(), "/edited/bin:/hub/bin".into()));
+
+        write("export PATH=/usr/bin:/bin\nexport BUILT_ON=unsaid\n");
+        std::fs::remove_file(&printer).unwrap();
+        machine.read_again().await;
+        assert_eq!((has("BUILT_ON"), has("PATH")), ("edited".into(), "/usr/bin:/bin:/hub/bin".into()));
     }
 
     /// Fish quotes a path with a space its own way, which the stand-in doesn't cover. It runs in a home the test
@@ -126,8 +148,7 @@ mod login_shell {
     async fn the_users_login_shell_runs_the_daemon_by_a_path_with_a_space() {
         let home = tempfile::tempdir().unwrap();
         let shell = process::home_and_shell().shell.unwrap_or_else(|| "/bin/sh".to_string());
-        let given = hubs(home.path());
-        let login = LoginShell { shell: &shell, home: Some(home.path()), given: &given };
+        let login = login(home.path(), shell.clone());
 
         let read = login.environment(&printer(home.path()), deadline()).await.unwrap();
 

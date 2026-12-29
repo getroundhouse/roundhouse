@@ -144,7 +144,6 @@ fn provider_running(dir: &Path, worker_exe: PathBuf) -> LocalProvider {
         workspaces_root: dir.join("workspaces"),
         clones_dir: dir.join("clones"),
         worker_logs_dir: dir.join("worker-logs"),
-        environment: process::Environment::NONE.with("GIVEN", "the machine's"),
         hub_address_file: Some(dir.join("loopback-worker-address.json")),
     })
 }
@@ -177,6 +176,7 @@ async fn every_request_is_safe_to_repeat() {
 
 #[tokio::test]
 async fn a_worker_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
+    let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let dir = tempfile::tempdir().unwrap();
     let said = dir.path().join("said");
     let exe = dir.path().join("roundhoused");
@@ -185,7 +185,10 @@ async fn a_worker_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
         said.display()
     );
     process::testing::write_program(&exe, script).unwrap();
-    let provider = provider_running(dir.path(), exe);
+    let provider = provider_running(dir.path(), exe).with_environment(std::sync::Arc::new(move || {
+        let start = starts.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        Box::pin(async move { process::Environment::NONE.with("GIVEN", format!("for start {start}")) })
+    }));
     let id: InstanceId = "i".into();
     provider.create(&id, None, None).await.unwrap();
     let ticket = WorkerTicket::from("the-secret-ticket".to_string());
@@ -203,7 +206,10 @@ async fn a_worker_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
     let log = dir.path().join("worker-logs/i.log");
     assert_eq!(after("--log"), Some(log.to_str().unwrap()));
     assert_eq!(std::fs::read_to_string(said.with_extension("stdin")).unwrap(), "the-secret-ticket\n");
-    assert_eq!(std::fs::read_to_string(said.with_extension("env")).unwrap(), "the machine's");
+    assert_eq!(std::fs::read_to_string(said.with_extension("env")).unwrap(), "for start 1");
+
+    provider.start(&id, &WorkerBuilds::default(), &ticket).await.unwrap();
+    assert_eq!(std::fs::read_to_string(said.with_extension("env")).unwrap(), "for start 2", "asked at each start");
 }
 
 #[tokio::test]

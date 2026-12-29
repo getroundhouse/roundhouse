@@ -172,6 +172,7 @@ fn load_providers(
     store.local_defaults(&workspaces).map_err(HubError::OpenDatabase)?;
     let storage = store.clone();
     let legacy = paths.clones_dir.clone();
+    let for_workers = machine.clone();
     let local: Arc<dyn Provider> = Arc::new(
         LocalProvider::new(LocalConfig {
             worker_exe: config.worker_exe.clone(),
@@ -179,10 +180,16 @@ fn load_providers(
             workspaces_root: paths.workspaces_root.clone(),
             clones_dir: paths.clones_dir.clone(),
             worker_logs_dir: paths.worker_logs_dir.clone(),
-            environment: machine.given(),
             hub_address_file: Some(paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE)),
         })
-        .with_storage(Arc::new(move |id| crate::local_storage::for_worker(&storage, id, &legacy))),
+        .with_storage(Arc::new(move |id| crate::local_storage::for_worker(&storage, id, &legacy)))
+        .with_environment(Arc::new(move || {
+            let machine = for_workers.clone();
+            Box::pin(async move {
+                machine.read_again().await;
+                machine.given()
+            })
+        })),
     );
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
     let channel = ProviderChannel::for_hub(config.start, store, &paths.data_dir);
@@ -311,8 +318,8 @@ async fn read_machine_environment(
 ) -> MachineEnvironment {
     // Nothing beyond the hub's own environment, which the shell inherits.
     let given = Environment::NONE;
-    let login = shell.map(|shell| LoginShell { shell, home, given: &given });
-    MachineEnvironment::read(login.as_ref(), printer, path).await
+    let login = shell.map(|shell| LoginShell { shell: shell.to_owned(), home: home.map(Path::to_owned), given });
+    MachineEnvironment::read(login, printer, path).await
 }
 
 fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet<()>) {
