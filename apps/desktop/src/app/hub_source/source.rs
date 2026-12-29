@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, FollowError, Introduction, Restart, Serves};
+use client_core::{ClientError, Connection, FollowError, HearsStart, Introduction, Restart, Serves};
 use client_dial::PairedHub;
 use client_endpoint::Route;
 use computer_host::Host;
@@ -32,6 +32,7 @@ pub struct HubSource {
     pub build_version: &'static str,
     pub stopped: Stopped,
     pub(in super::super) starting: Option<flume::Sender<bool>>,
+    pub(in super::super) hears_start: Option<HearsStart>,
 }
 
 type DirectConnect = Arc<dyn Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync>;
@@ -70,13 +71,6 @@ impl Stopped {
     pub(crate) fn is_held(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
-}
-
-/// Connects to a paired hub by this app's key.
-fn connect_remote(runtime: &Handle, hub: &PairedHub, serves: Option<Serves>) -> Result<Connection, ClientError> {
-    let key = local_hub::paired_key()?;
-    let introduction = Introduction::on("desktop", "desktop").serving(serves);
-    client_dial::connect_as(runtime, hub, &key, Route::Any, introduction)
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
@@ -129,6 +123,7 @@ impl HubSource {
             build_version,
             stopped: Stopped::default(),
             starting: None,
+            hears_start: None,
         }
     }
 
@@ -151,6 +146,7 @@ impl HubSource {
             build_version,
             stopped: Stopped::default(),
             starting: None,
+            hears_start: None,
         }
     }
 
@@ -213,10 +209,18 @@ impl HubSource {
         }
     }
 
+    fn introduction(&self, device_name: impl Into<String>) -> Introduction {
+        let introduction = Introduction::on("desktop", device_name).serving(self.serves());
+        Introduction { starting: self.hears_start.clone(), ..introduction }
+    }
+
     /// Stay connected while the hub finishes a setup script, a request or a prompt handoff.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Ok((connect_remote(&self.runtime, remote, self.serves())?, None));
+            // By this app's key.
+            let key = local_hub::paired_key()?;
+            let introduction = self.introduction("desktop");
+            return Ok((client_dial::connect_as(&self.runtime, remote, &key, Route::Any, introduction)?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
@@ -230,7 +234,7 @@ impl HubSource {
     /// Says in its hello what this computer is called. The hub knows it as the device its key is, which a chat's
     /// conversation is on.
     fn connect_or_start(&self) -> Result<Connection, ConnectError> {
-        let introduction = Introduction::on("desktop", self.device_name.read()).serving(self.serves());
+        let introduction = self.introduction(self.device_name.read());
         match &self.local {
             LocalTransport::Direct(connect) => connect(&introduction).map_err(ConnectError::Client),
             LocalTransport::Daemon(daemon) => {

@@ -1,4 +1,5 @@
 use desktop::app::ConnectionStage;
+use protocol::client::startup::StartupFailure;
 use protocol::client::updates::{Check, Reading, UpdateAttempt};
 use test_hub::TestHub;
 
@@ -12,6 +13,7 @@ const STUDIO: Step = Step::OnAPairedHub("Studio");
 const CHAT: Step = Step::Select(FOCUS);
 const RECONNECT: Step = Step::Connecting(ConnectionStage::Connecting, None);
 const HIDE: Step = Step::Click("toggle-sidebar");
+const UPDATED: Step = Step::HubUpdated(43, None);
 
 const fn window(name: &'static str, hub: Option<fn() -> TestHub>, steps: &'static [Step]) -> Screen {
     Screen { name, hub, frame: Frame::Layout, steps }
@@ -19,6 +21,12 @@ const fn window(name: &'static str, hub: Option<fn() -> TestHub>, steps: &'stati
 
 pub(super) const SCREENS: &[Screen] = &[
     window("hub-starting", None, &[Step::Connecting(ConnectionStage::Starting, Some("1.0.1"))]),
+    window("hub-updating", None, &[Step::HubUpdated(43, Some("1.0.1"))]),
+    window(
+        "hub-updating-hidden",
+        Some(conversation),
+        &[CHAT, HIDE, UPDATED, Step::Click("compact-hub"), Step::Point("workspace-title")],
+    ),
     window("hub-loading", None, &[Step::Connecting(ConnectionStage::Loading, Some("1.0.1"))]),
     window("hub-connecting", None, &[Step::Connecting(ConnectionStage::Connecting, Some("1.0.1"))]),
     window("studio-connecting", None, &[STUDIO, Step::Connecting(ConnectionStage::Connecting, Some("1.0.1"))]),
@@ -33,8 +41,11 @@ pub(super) const SCREENS: &[Screen] = &[
     window("studio-updating", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card")]),
     window("studio-restarting", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), RECONNECT]),
     window("studio-restarting-hidden", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), HIDE, RECONNECT]),
+    window("studio-restarted", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), UPDATED]),
     window("studio-reconnecting", Some(conversation), &[CHAT, STUDIO, RECONNECT]),
     window("studio-reconnecting-hidden", Some(conversation), &[CHAT, STUDIO, HIDE, RECONNECT]),
+    window("hub-disk-full", None, &[Step::HubDidntStart(|| StartupFailure::DiskFull)]),
+    window("hub-too-old", None, &[Step::HubDidntStart(|| StartupFailure::TooOld { release: "1.0".to_owned() })]),
     window("studio-offline", Some(conversation), &[CHAT, Step::Offline]),
     window("studio-current", Some(conversation), &[CHAT, STUDIO]),
 ];

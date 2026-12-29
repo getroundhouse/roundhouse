@@ -5,14 +5,16 @@ use client_core::link::{Link, LinkState};
 use gpui_kit::{Context, Task};
 use protocol::client::HubStatus;
 
-use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source, progress};
+use super::progress::{ConnectionStage, Progress};
+use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source};
 
 impl AppView {
     pub(super) fn start_link(
         hub: &mut HubSource,
         cx: &mut Context<Self>,
-    ) -> (Link<HubSource>, client_core::Hub, Task<()>) {
-        let starting = progress::Progress::watch_start(hub, cx);
+    ) -> (Progress, Link<HubSource>, client_core::Hub, Task<()>) {
+        let progress = Progress::start(hub, cx);
+        let starting = Progress::watch_start(hub, cx);
         let link = Link::start(hub.clone());
         let linked = link.hub();
         super::quitting::wait_for(&linked, cx);
@@ -25,7 +27,7 @@ impl AppView {
                 }
             }
         });
-        (link, linked, following)
+        (progress, link, linked, following)
     }
 
     /// Skip backoff, or reconnect when a workspace read failed on an otherwise healthy connection.
@@ -76,7 +78,7 @@ impl AppView {
                 self.set_linking(failed, cx);
             }
         } else {
-            self.progress.stage = progress::ConnectionStage::Loading;
+            self.progress.stage = ConnectionStage::Loading;
         }
         cx.notify();
         true
@@ -91,21 +93,24 @@ impl AppView {
         if let Some(status) = connected {
             self.connected(status.as_ref(), cx);
         }
+        if !matches!(state, LinkState::Connecting(_)) {
+            self.progress.forget_hub_start(cx);
+        }
         // Keep the previous page until the directory can restore the selection.
         if state.is_ready() && self.waiting_for_directory(cx) {
             return;
         }
         match &state {
-            LinkState::CatchingUp => self.progress.stage = progress::ConnectionStage::Loading,
-            LinkState::Connecting(_) if matches!(self.progress.stage, progress::ConnectionStage::Starting) => {}
+            LinkState::CatchingUp => self.progress.stage = ConnectionStage::Loading,
+            LinkState::Connecting(_) if matches!(self.progress.stage, ConnectionStage::Starting) => {}
             LinkState::Ready | LinkState::Connecting(_) | LinkState::Stopped(_) | LinkState::Waiting(_) => {
-                self.progress.stage = progress::ConnectionStage::Connecting;
+                self.progress.stage = ConnectionStage::Connecting;
             }
         }
         if !state.is_connected() {
             self.forget_the_hub(cx);
         }
-        if failed_to_start(&state) {
+        if self.hub.remote.is_none() && failed_to_start(&state) {
             crate::updates::keep_without_the_hub(self.hub.build_version, cx);
         }
         let next =
@@ -198,11 +203,14 @@ fn shown(state: LinkState<Unconnected>, late: bool) -> Option<Linking> {
     })
 }
 
-/// A paired hub's failure says nothing of this computer's hub, and a connection that went is tried again by itself.
+/// Of this computer's hub. A connection that went is tried again by itself.
 fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
     matches!(
         state,
-        LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped(StoppedHub::Own))
+        LinkState::Stopped(
+            Unconnected::Failed(ConnectionFailure::Local(_) | ConnectionFailure::DidntStart(_))
+                | Unconnected::Stopped(StoppedHub::Own)
+        )
     )
 }
 

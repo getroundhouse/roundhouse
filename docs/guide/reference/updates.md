@@ -54,6 +54,16 @@ Restarting to update loses nothing that's reached the hub: what's typed and atta
 
 If the hub hasn't confirmed a save, Roundhouse asks before restarting. Choose `Keep working` to give the save more time. Choosing `Restart` can lose the unsaved changes.
 
+## When the app says Updating hub
+
+Some updates change how the hub stores your workspaces and chats. The hub can't do anything else until that's done, which can take minutes for one that holds a lot. The app shows how far it has got, then opens your last workspace.
+
+![The app while the hub on this Mac updates](../../spec/screens/hub-updating.png)
+
+If the hub's computer runs out of disk space, the app says so. Free some up and choose **Try again**, which carries on from the last step that finished. Nothing is lost.
+
+If the hub is from a version too old to update directly, the app names the release to install and open first.
+
 ## Checking by hand
 
 Choose **Check for updates** in **App settings → Updates**. You can also check from the question mark at the bottom of the sidebar, the app menu on Mac or Help on Windows and Linux. Otherwise the app looks when it opens, and every 10 minutes. If nothing is newer, `Up to date` shows at the bottom of the sidebar, in the build's place, for a few seconds. A newer version shows as its card, and a problem as [below](#problems).
@@ -68,7 +78,7 @@ If the update is stuck, choose **Restart now**. Roundhouse asks before stopping 
 
 ## A hub installed as a service
 
-A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) updates itself once nobody is using the app or a command with it. It looks for a newer release as it starts, and every 10 minutes. Where it runs workspaces on another provider's machines, it takes a release only once that release's worker is published for them, which can be some minutes after the release. While someone is using it, the card says `Hub update ready`, and `Update hub` updates it at once. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` during the download and `Reconnecting` while the hub restarts. Your workspace stays open. You can keep typing and [send when the hub is back](../guides/connect-another-hub.md#when-it-cannot-connect).
+A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) updates itself once nobody is using the app or a command with it. It looks for a newer release as it starts, and every 10 minutes. Where it runs workspaces on another provider's machines, it takes a release only once that release's worker is published for them, which can be some minutes after the release. While someone is using it, the card says `Hub update ready`, and `Update hub` updates it at once. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` during the download and `Reconnecting` while the hub restarts, then shows how far the hub has got if the update [changes how it stores things](#when-the-app-says-updating-hub). Your workspace stays open. You can keep typing and [send when the hub is back](../guides/connect-another-hub.md#when-it-cannot-connect).
 
 ![The card once a hub on another machine has found a newer release](../../spec/screens/hub-update-ready.png)
 

@@ -6,6 +6,7 @@ use gpui_kit::TestAppContext;
 use mobile::MobileApp;
 use protocol::client::chat_lists::ChatList;
 use protocol::client::chats::{ChatRefusal, ChatsClient};
+use protocol::client::startup::Startup;
 use protocol::fixtures::chat_row;
 use protocol::model::{ChatId, Title};
 use test_hub::events::{first_turn, text, user_prompt};
@@ -125,4 +126,25 @@ fn a_message_waits_while_its_chat_cant_be_read_or_another_is_opening(cx: &mut Te
     opening.let_go();
     phone.wait("the other chat", |phone| phone.chat_shown().as_ref() == Some(&other));
     assert_eq!(phone.typed(), "");
+}
+
+#[gpui_kit::test]
+fn a_hub_that_s_updating_shows_how_far_it_has_got_until_it_can_show_its_workspaces(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let (finish, finished) = flume::bounded::<()>(1);
+    let dial = hub.connector_with_seven();
+    let mut phone = Phone::open_connecting(cx, move |introduction| {
+        introduction.starting.as_ref().unwrap().hear(&Startup::UpdatingDatabase { percent: 43 });
+        let _ = finished.recv();
+        dial(introduction)
+    });
+    let updating = |phone: &mut Phone<'_>| phone.has_control("Updating hub") && phone.has("connection-stage");
+    phone.wait("the update", updating);
+    finish.send(()).unwrap();
+
+    let row = gpui_kit::ElementId::Name(format!("workspace-{workspace}").into());
+    phone.wait("the workspaces", |phone| phone.has(row.clone()) && phone.is_connected());
+    assert!(!phone.has("connection-stage"));
 }

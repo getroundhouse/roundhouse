@@ -80,6 +80,7 @@ pub(crate) fn icon_button(id: impl Into<ElementId>, icon: IconName, label: &'sta
 pub(crate) fn connection(state: &LinkState) -> SharedString {
     match state {
         LinkState::Connecting => "Connecting…".into(),
+        LinkState::Updating { percent } => format!("Updating · {percent}%").into(),
         LinkState::Ready => "Connected".into(),
         LinkState::Unreachable(_) => "Can't reach it. Trying again".into(),
         LinkState::HubOlder(_) => "Can't connect. Trying again".into(),

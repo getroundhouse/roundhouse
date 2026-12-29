@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use gpui_kit::{Context, Global, Task};
+use client_core::link::LinkState;
+use client_ui::HubStart;
+use gpui_kit::{App, Context, Entity, Global, SharedString, Subscription, Task};
 
 use super::{AppView, ConnectionFailure, HubSource, Linking, Updating};
 
@@ -41,18 +43,29 @@ enum Delay {
     Elapsed,
 }
 
-#[derive(Default)]
 pub(super) struct Progress {
     pub(super) installed: Option<String>,
     pub(super) stage: ConnectionStage,
     pub(super) updating: bool,
     pub(super) opened: bool,
     delay: Delay,
+    hub_start: Entity<HubStart>,
+    _hub_start_changed: Subscription,
 }
 
 impl Progress {
-    pub(super) fn start(hub: &HubSource, cx: &mut Context<AppView>) -> Self {
-        let mut progress = Self::default();
+    pub(super) fn start(hub: &mut HubSource, cx: &mut Context<AppView>) -> Self {
+        let (hub_start, hears) = HubStart::heard_by(cx);
+        hub.hears_start = Some(hears);
+        let mut progress = Self {
+            installed: None,
+            stage: ConnectionStage::default(),
+            updating: false,
+            opened: false,
+            delay: Delay::default(),
+            _hub_start_changed: cx.observe(&hub_start, |view, _, cx| view.hub_start_changed(cx)),
+            hub_start,
+        };
         if cx.has_global::<Installed>() && crate::settings::get(cx).selected_hub.as_ref() == hub.hub_key() {
             progress.installed = Some(cx.remove_global::<Installed>().0);
         }
@@ -69,7 +82,7 @@ impl Progress {
         Some(cx.spawn(async move |this, cx| {
             while let Ok(starting) = starting.recv_async().await {
                 let changed = this.update(cx, |view, cx| {
-                    if matches!(view.link.state(), client_core::link::LinkState::Connecting(_)) {
+                    if matches!(view.link.state(), LinkState::Connecting(_)) {
                         view.progress.stage =
                             if starting { ConnectionStage::Starting } else { ConnectionStage::Connecting };
                     }
@@ -86,6 +99,15 @@ impl Progress {
         matches!(self.delay, Delay::Elapsed)
     }
 
+    /// How far the hub's update has got, as a percentage, while the app waits for it.
+    pub(super) fn hub_updated(&self, cx: &App) -> Option<u8> {
+        self.hub_start.read(cx).updated()
+    }
+
+    pub(super) fn forget_hub_start(&self, cx: &mut Context<AppView>) {
+        self.hub_start.update(cx, HubStart::forget);
+    }
+
     pub(super) fn change(&mut self, linking: &Linking, cx: &mut Context<AppView>) {
         if !matches!(linking, Linking::Connecting | Linking::Failed(ConnectionFailure::Unreachable)) {
             self.opened |= matches!(linking, Linking::Ready);
@@ -98,8 +120,12 @@ impl Progress {
         if !matches!(self.delay, Delay::Idle) {
             return;
         }
-        let reveal = self.opened.then(|| cx.background_executor().timer(REVEAL_AFTER));
-        let deadline = cx.background_executor().timer(WARN_AFTER);
+        self.wait(false, cx);
+    }
+
+    fn wait(&mut self, revealed: bool, cx: &mut Context<AppView>) {
+        let reveal = (self.opened && !revealed).then(|| cx.background_executor().timer(REVEAL_AFTER));
+        let mut deadline = cx.background_executor().timer(WARN_AFTER);
         let timer = cx.spawn(async move |this, cx| {
             if let Some(reveal) = reveal {
                 reveal.await;
@@ -110,15 +136,15 @@ impl Progress {
                     }
                 });
             }
-            deadline.await;
-            let _ = this.update(cx, |view, cx| {
-                if view.following.is_some() {
-                    view.progress.delay = Delay::Elapsed;
-                    view.link_changed(cx);
+            loop {
+                deadline.await;
+                match this.update(cx, AppView::is_late) {
+                    Ok(false) => deadline = cx.background_executor().timer(WARN_AFTER),
+                    Ok(true) | Err(_) => return,
                 }
-            });
+            }
         });
-        self.delay = Delay::Quiet { revealed: false, _timer: timer };
+        self.delay = Delay::Quiet { revealed, _timer: timer };
     }
 }
 
@@ -130,7 +156,47 @@ pub(crate) enum HubSignal {
 }
 
 impl AppView {
-    pub(crate) fn switcher_status(&self, cx: &gpui_kit::App) -> Option<(&'static str, HubSignal)> {
+    /// A hub that's saying how its start goes isn't out of reach, however long that takes.
+    fn is_late(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.progress.hub_start.read(cx).is_going() {
+            return false;
+        }
+        if self.following.is_some() {
+            self.progress.delay = Delay::Elapsed;
+            self.link_changed(cx);
+        }
+        true
+    }
+
+    fn hub_start_changed(&mut self, cx: &mut Context<Self>) {
+        // The last steps can arrive after the connection they were heard on has been made or has gone.
+        if self.following.is_some() && !matches!(self.link.state(), LinkState::Connecting(_)) {
+            return self.progress.forget_hub_start(cx);
+        }
+        let start = self.progress.hub_start.read(cx);
+        let (is_going, updated) = (start.is_going(), start.updated());
+        self.progress.updating |= updated.is_some();
+        if is_going && self.progress.late() {
+            self.progress.wait(true, cx);
+            self.link_changed(cx);
+        }
+        cx.notify();
+    }
+
+    /// The switcher's status, with how far a hub's update has got where there's room to say.
+    pub(crate) fn detailed_status(&self, cx: &App) -> Option<(SharedString, HubSignal)> {
+        let (status, signal) = self.switcher_status(cx)?;
+        Some((self.with_progress(status, cx), signal))
+    }
+
+    fn with_progress(&self, status: &'static str, cx: &App) -> SharedString {
+        match self.progress.hub_updated(cx) {
+            Some(percent) if self.reconnecting_after_update() => format!("{status}, {percent}%").into(),
+            Some(_) | None => status.into(),
+        }
+    }
+
+    pub(crate) fn switcher_status(&self, cx: &App) -> Option<(&'static str, HubSignal)> {
         match &self.linking {
             Linking::Connecting if self.preparing_restart() => None,
             Linking::Connecting if self.progress.updating => Some(("Updating", HubSignal::Working)),
@@ -156,7 +222,7 @@ impl AppView {
     }
 
     /// Brief disconnects should not move the title. The full switcher already has room for progress.
-    pub(crate) fn corner_status(&self, cx: &gpui_kit::App) -> Option<(&'static str, HubSignal)> {
+    pub(crate) fn corner_status(&self, cx: &App) -> Option<(SharedString, HubSignal)> {
         if !self.linking.keeps_page() {
             return None;
         }
@@ -166,7 +232,7 @@ impl AppView {
         {
             return None;
         }
-        self.switcher_status(cx)
+        self.detailed_status(cx)
     }
 }
 
@@ -178,5 +244,16 @@ impl AppView {
         self.show_connecting(cx);
         self.progress.stage = stage;
         self.progress.installed = installed.map(str::to_owned);
+    }
+
+    pub fn hears_hub_start(&self, cx: &App) -> bool {
+        self.progress.hub_start.read(cx).is_going()
+    }
+
+    /// Holds a hub's update at `percent`, over whatever page is open.
+    pub fn show_hub_updated(&mut self, percent: u8, installed: Option<&str>, cx: &mut Context<Self>) {
+        self.show_connecting_stage(ConnectionStage::Connecting, installed, cx);
+        self.progress.updating = true;
+        self.progress.hub_start.update(cx, |start, cx| start.show_update(percent, cx));
     }
 }

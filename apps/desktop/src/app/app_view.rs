@@ -159,9 +159,9 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (link, linked, following) = Self::start_link(&mut hub, cx);
+        let (progress, link, linked, following) = Self::start_link(&mut hub, cx);
         Self {
-            progress: super::progress::Progress::start(&hub, cx),
+            progress,
             focus: Self::observe_window(window, cx),
             _background: Self::follow_hub(&linked, hub.remote.is_none(), cx),
             hub,

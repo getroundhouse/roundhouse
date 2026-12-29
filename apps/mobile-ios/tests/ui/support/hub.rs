@@ -18,6 +18,19 @@ impl<'a> Phone<'a> {
         Phone::open_on_kept(cx, hub, &[paired()], Preferences::in_memory(), |_| true)
     }
 
+    /// Opens the phone paired to one hub, which it connects to through `connect`.
+    pub(crate) fn open_connecting(
+        cx: &'a mut TestAppContext,
+        connect: impl Fn(&Introduction) -> client_core::Result<client_core::Connection> + Send + Sync + 'static,
+    ) -> Phone<'a> {
+        let vault = Arc::new(MemoryVault::default());
+        vault.keep(paired());
+        let connect = move |_: &PairedHub, introduction: Introduction| connect(&introduction);
+        Phone::opening(cx, vault, Preferences::in_memory(), |startup, options, cx| {
+            mobile::open_window_connecting(startup, connect, options, cx)
+        })
+    }
+
     /// Opens the phone paired to two hubs, [`paired`] shown and [`den`] after it. The phone reaches the one shown only
     /// once `first_reachable` is set.
     pub(crate) fn open_on_paired_twice(
@@ -45,11 +58,11 @@ impl<'a> Phone<'a> {
             vault.keep(paired.clone());
         }
         let connector = hub.connector_with_seven();
-        let connect = move |paired: &PairedHub| {
+        let connect = move |paired: &PairedHub, introduction: Introduction| {
             if !reaches(paired) {
                 return Err(rrpc::Error::Timeout.into());
             }
-            connector(&Introduction::from("roundhouse-ios"))
+            connector(&introduction)
         };
         Phone::opening(cx, vault, preferences, |startup, options, cx| {
             mobile::open_window_connecting(startup, connect, options, cx)

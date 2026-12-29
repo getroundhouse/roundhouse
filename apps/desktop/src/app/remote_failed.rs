@@ -1,5 +1,5 @@
 use client_core::OlderSide;
-use client_ui::needs_updating;
+use client_ui::{CouldntStart, needs_updating};
 use gpui_kit::{AnyElement, Context, IntoElement as _};
 
 use super::view::{switch_to_local, try_again};
@@ -90,6 +90,10 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
             then: Then::TryAgain,
         },
         ConnectionFailure::RemoteProtocolBreak(older) => across_a_break(hub_name, app, older, own),
+        ConnectionFailure::DidntStart(why) => {
+            let CouldntStart { heading, says } = client_ui::couldnt_start(hub_name, Some(hub_name), why);
+            Failed { heading, says, then: Then::TryAgain }
+        }
         ConnectionFailure::RemoteOther(detail) | ConnectionFailure::Local(detail) => {
             Failed { heading: format!("Couldn’t connect to {hub_name}"), says: detail.clone(), then: Then::TryAgain }
         }

@@ -7,6 +7,7 @@ use gpui_kit::{
 };
 use look::{AppIconSize, AppIconStyle, Hand as _, Typeset as _};
 
+use super::download::Lights;
 use super::update_details::{Details, Shown};
 use crate::app::{AppView, BuildLine, UpdateQuestion, Updating};
 use crate::waiting_line::waiting_line;
@@ -21,7 +22,10 @@ pub(super) fn update_card(
 ) -> Option<AnyElement> {
     let question = app.update_question.as_ref().filter(|q| matches!(q, UpdateQuestion::Restart { .. }));
     if app.reconnecting_after_update() && !app.preparing_restart() && question.is_none() {
-        let about = card_text("Updating hub", "Reconnecting", window, cx);
+        let about = match app.hub_updated(cx) {
+            Some((percent, release)) => updating_card(percent, release.as_deref(), window, cx),
+            None => card_text("Updating hub", "Reconnecting", window, cx),
+        };
         return Some(UpdateCard { about, details: None, action: None }.into_any_element());
     }
     let (about, action) = match line.update.as_ref()? {
@@ -71,6 +75,18 @@ fn card_text(title: &str, detail: impl IntoElement, window: &Window, cx: &App) -
         .min_w_0()
         .child(div().typeset(look::Type::Body, window).emphasis().child(title.to_string()))
         .child(div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(detail))
+}
+
+/// The hub is back and says how far it has got, though it can't do anything else yet.
+fn updating_card(percent: u8, release: Option<&str>, window: &Window, cx: &App) -> Stateful<Div> {
+    let hub = release.map_or("Roundhouse hub".to_owned(), |release| format!("Roundhouse hub {release}"));
+    let doing = h_flex().justify_between().child(hub).child(format!("{percent}%"));
+    let lights = gpui_kit::base::Progress::new("hub-updated")
+        .value(f32::from(percent))
+        .accessibility_label("Updating hub")
+        .pt(look::Space::Small)
+        .child(Lights(percent));
+    card_text("Updating hub", doing, window, cx).child(lights)
 }
 
 /// The page it opens doesn't exist yet, so it opens nothing, as `docs/spec/updates.md` says.

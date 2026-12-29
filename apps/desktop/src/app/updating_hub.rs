@@ -1,4 +1,4 @@
-use gpui_kit::{Context, Task};
+use gpui_kit::{App, Context, Task};
 use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome};
 use protocol::model::Rev;
 
@@ -26,6 +26,17 @@ impl AppView {
 
     pub(crate) fn reconnecting_after_update(&self) -> bool {
         matches!(self.linking, Linking::Connecting) && self.progress.updating
+    }
+
+    /// How far the hub's update has got, as a percentage, and its release where the hub said which before it restarted.
+    pub(crate) fn hub_updated(&self, cx: &App) -> Option<(u8, Option<String>)> {
+        let percent = self.progress.hub_updated(cx)?;
+        let status = self.updates.current().ok().flatten().map(|s| s.value);
+        let release = match status.as_ref().and_then(|status| status.attempt.as_ref()) {
+            Some(UpdateAttempt::UnderWay { to }) => Some(to.clone()),
+            Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => None,
+        };
+        Some((percent, release))
     }
 
     pub(crate) fn update_hub(&mut self, cx: &mut Context<Self>) {

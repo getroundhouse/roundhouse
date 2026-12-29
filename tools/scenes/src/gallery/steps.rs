@@ -1,6 +1,7 @@
 use client_core::OlderSide;
 use desktop::updates::{Download, Kind};
 use gpui_kit::Pixels;
+use protocol::client::startup::StartupFailure;
 use test_hub::TestHub;
 
 use super::frame::Frame;
@@ -139,6 +140,9 @@ pub enum Step {
     QuitFromMenuBar,
     Quit,
     Connecting(desktop::app::ConnectionStage, Option<&'static str>),
+    /// The hub says its update has got to this percentage, after an app update that installed this version.
+    HubUpdated(u8, Option<&'static str>),
+    HubDidntStart(fn() -> StartupFailure),
     Offline,
     /// Shows an update problem of this kind, with this detail for when the pointer rests on it.
     UpdateProblem(Kind, &'static str),
