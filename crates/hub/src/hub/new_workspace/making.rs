@@ -41,7 +41,7 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "This provider has no base images."));
         }
         let text = format!(
-            "Help set up the base image for this project on provider {:?}. Read get_project for the current script, latest build and repository folders. Check what this project needs and test the commands in this workspace. Use update_project to propose a complete image script with a reason for my approval. It runs once in the parent folder of all the repositories. Keep secrets out of it.",
+            "Help set up the base image for this project on provider {:?}. Read get_project for the current script, latest build and repository folders. Check what this project needs and test the commands in this workspace. Use configure_project to propose a complete image script with a reason for my approval. It runs once in the parent folder of all the repositories. Keep secrets out of it.",
             asked.provider.as_str()
         );
         let draft = NewWorkspaceDraftToKeep {

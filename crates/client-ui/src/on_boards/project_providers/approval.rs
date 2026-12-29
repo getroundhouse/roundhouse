@@ -6,7 +6,7 @@ use look::{ButtonKind, ControlSize, Space, Strength, Type, Typeset as _};
 
 use super::image_script::{BUILD, COMPILER, INSTALL, SIGNALS};
 use super::provider::lines;
-use crate::on_boards::Approval;
+use crate::Approval;
 
 #[derive(Clone, Copy)]
 pub enum ImageChange {
@@ -70,18 +70,14 @@ pub fn project_image_approval(change: ImageChange, reason: Reason) -> Undecided 
     Undecided::new(move |window, cx| {
         let request = Approval {
             icon: Lucide::FilePen,
-            question: change.question(),
-            target: &[
-                ("Project", "roundhouse"),
-                ("Machine provider", "Linux sandbox · Microsandbox"),
-                ("Hub", "Mac Studio"),
-            ],
+            question: change.question().into(),
+            target: vec![("Project", "roundhouse".into()), ("Machine provider", "Linux sandbox · Microsandbox".into())],
             reason: match reason {
-                Reason::InReview => Some(("Why Claude is asking", change.reason())),
+                Reason::InReview => Some(("Why Claude is asking".into(), change.reason().into())),
                 Reason::InChat => None,
             },
-            input: proposed_script(change, window, cx),
-            effect: Some(change.effect()),
+            input: Some(proposed_script(change, window, cx)),
+            effect: Some(change.effect().into()),
             controls: confirm(change.action(), window, cx),
         };
         match reason {
@@ -134,7 +130,7 @@ fn confirm(verb: &'static str, window: &Window, cx: &App) -> Div {
     let once = div()
         .typeset(Type::Detail, window)
         .text_color(look::colors(cx).text_muted)
-        .child("Agents must ask again to change this script.");
+        .child("You can change it in Machines.");
     h_flex()
         .gap(Space::Small)
         .child(once)

@@ -54,6 +54,7 @@ mod quit_screens;
 mod reference_screens;
 mod restart_screens;
 mod screens;
+mod settings_change_chats;
 mod settings_screens;
 mod sidebar_screens;
 mod steps;

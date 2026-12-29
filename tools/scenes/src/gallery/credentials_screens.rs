@@ -100,9 +100,13 @@ fn no_role() -> TestHub {
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
+pub(super) fn role(name: &str) -> AwsRole {
+    let region = "us-west-2".to_owned().try_into().unwrap();
+    AwsRole { arn: format!("arn:aws:iam::111122223333:role/{name}"), region }
+}
+
 fn with_role(hub: TestHub) -> TestHub {
-    let role = AwsRole { arn: ROLE.into(), region: "us-west-2".to_owned().try_into().unwrap() };
-    hub.set_aws_role(&"repo-1".into(), Some(role));
+    hub.set_aws_role(&"repo-1".into(), Some(role("roundhouse-agents")));
     hub
 }
 

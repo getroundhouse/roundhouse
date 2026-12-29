@@ -336,3 +336,36 @@ fn a_delayed_workspace_count_does_not_block_the_save_or_follow_the_person_to_ano
     assert!(!ui.has("provider-github"));
     assert!(!ui.has("apply-github-now"));
 }
+
+#[gpui_kit::test]
+fn an_agent_can_be_asked_to_set_up_a_role_or_fix_one_in_a_draft_added_to_whats_typed_once(cx: &mut TestAppContext) {
+    let (hub, project) = hub();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.open_new_workspace();
+    ui.input("After the release.");
+    let open_aws = |ui: &mut Ui<'_>| {
+        open_settings(ui);
+        ui.click(format!("settings-page-project-{project}"));
+        ui.click("project-credentials");
+        ui.click(AWS);
+    };
+
+    for _ in 0..2 {
+        open_aws(&mut ui);
+        ui.wait("the offer to set it up", |ui| ui.on("set-up-aws"));
+        ui.click("set-up-aws");
+        ui.wait("New workspace in place of Settings", |ui| !ui.has("settings-back"));
+        let draft = ui.dialog_text();
+        assert!(draft.starts_with("After the release.\n\nSet up AWS access"), "{draft}");
+        assert_eq!(draft.matches("Set up AWS access").count(), 1);
+    }
+    ui.input("to read logs.");
+    assert!(ui.dialog_text().ends_with("Agents need to read logs."));
+    assert!(hub.workspaces().is_empty(), "a workspace was made before the person sent the draft");
+
+    hub.set_aws_role(&project, Some(aws_role("Deploy")));
+    open_aws(&mut ui);
+    ui.wait("the offer to fix it", |ui| ui.on("fix-aws"));
+    ui.click("fix-aws");
+    ui.wait("the fix in the draft", |ui| ui.dialog_text().contains("AWS refuses this project’s role."));
+}

@@ -2,7 +2,7 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Called, Caller, computers, controls, diff_comments, follows, messages, project, proposals, pull_request,
+    Called, Caller, computers, controls, diff_comments, follows, hub, messages, project, proposals, pull_request,
     pull_requests, questions, reads, workspaces,
 };
 
@@ -18,7 +18,8 @@ pub(super) fn listed(reading: Value, can_ask: bool) -> Vec<Value> {
     }
     tools.push(questions::answering());
     tools.push(project::definition());
-    tools.push(project::change());
+    tools.push(project::changing());
+    tools.extend(hub::definitions());
     tools.extend(reads::definitions());
     tools.push(workspaces::definition());
     tools.push(workspaces::chat::definition());
@@ -45,7 +46,10 @@ pub(super) enum Tool {
     WithdrawQuestion,
     AnswerQuestion,
     GetProject,
+    ConfigureProject,
     UpdateProject,
+    GetHub,
+    ConfigureHub,
     StartWorkspace,
     StartChat,
     PromptChat,
@@ -75,7 +79,10 @@ impl Tool {
             protocol::worker::WITHDRAW_QUESTION => Some(Tool::WithdrawQuestion),
             questions::ANSWER => Some(Tool::AnswerQuestion),
             proposals::ANSWER => Some(Tool::AnswerProposal),
-            project::UPDATE => Some(Tool::UpdateProject),
+            project::CONFIGURE => Some(Tool::ConfigureProject),
+            project::FORMERLY => Some(Tool::UpdateProject),
+            hub::GET => Some(Tool::GetHub),
+            hub::CONFIGURE => Some(Tool::ConfigureHub),
             project::NAME => Some(Tool::GetProject),
             workspaces::chat::NAME => Some(Tool::StartChat),
             workspaces::START => Some(Tool::StartWorkspace),
@@ -107,7 +114,10 @@ impl Tool {
             Tool::AnswerProposal => messages::answer(proposals::answer(caller, params).await),
             Tool::Control(control) => control.call(caller, params).await,
             Tool::Read(read) => read.call(caller, params).await,
-            Tool::UpdateProject => project::update(caller, params).await,
+            Tool::ConfigureProject => project::configure(caller, params).await,
+            Tool::UpdateProject => project::renamed(),
+            Tool::GetHub => hub::get(caller).await,
+            Tool::ConfigureHub => hub::configure(caller, params).await,
             Tool::GetProject => project::call(caller).await,
             Tool::PromptChat => messages::answer(messages::prompt(caller, params).await),
             Tool::ChangeChatQueue => messages::answer(messages::change(caller, params).await),

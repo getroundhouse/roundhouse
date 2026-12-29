@@ -151,6 +151,10 @@ pub(super) struct Working {
 impl Working {
     pub(super) async fn new() -> Self {
         let (server, asked) = Server::with_log().await;
+        Self::on(server, asked).await
+    }
+
+    pub(super) async fn on(server: Server, asked: Arc<Asked>) -> Self {
         let hub = &server.hub;
         hub.store.add_project(&"second".into(), &"repo-second".into(), "second", "/second", 0).unwrap();
         let workspace = hub.workspace_create("second".into(), None, None, None).await.unwrap();

@@ -3,10 +3,12 @@ use protocol::mcp::{Called, Code, RpcError, call_of};
 
 mod caller;
 mod computers;
+mod configure;
 mod controls;
 mod diff_comments;
 mod files;
 mod follows;
+mod hub;
 mod instructions;
 mod messages;
 mod project;

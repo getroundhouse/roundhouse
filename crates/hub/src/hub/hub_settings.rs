@@ -121,20 +121,35 @@ impl Hub {
                 Ok(saved) => saved,
                 Err(error) => return Ok(Err(error)),
             };
-            hub.carry_out(&saved);
-            hub.tell_settings(saved.settings);
-            hub.switch_changes.send_replace(());
-            if matches!(change, Preference::Switch(Switch::UsageCreditModels, _)) {
-                hub.model_lists.notify_catalog_changed();
-            }
-            // Even an explicit On that left the row unchanged wakes the update check.
-            if matches!(change, Preference::Switch(Switch::AutomaticUpdates, true)) {
-                hub.updates.clients.look_again();
-            }
+            hub.publish_preferences(saved, change);
             Ok(access.authorize())
         })
         .await
         .map_err(|_| rrpc::Error::Internal)?
+    }
+
+    /// For a change a person approved in a chat. `false` if it's that way already.
+    pub(super) async fn turn_approved_switch(self: &Arc<Self>, setting: Switch, on: bool) -> Result<bool, ApiError> {
+        let hub = self.clone();
+        off_thread(move || -> Result<_, StoreError> {
+            let _order = hub.configuring.lock();
+            let saved = hub.store.turn(setting, on)?;
+            Ok(saved.map(|saved| hub.publish_preferences(saved, Preference::Switch(setting, on))).is_some())
+        })
+        .await
+    }
+
+    fn publish_preferences(&self, saved: Preferences, change: Preference) {
+        self.carry_out(&saved);
+        self.tell_settings(saved.settings);
+        self.switch_changes.send_replace(());
+        if matches!(change, Preference::Switch(Switch::UsageCreditModels, _)) {
+            self.model_lists.notify_catalog_changed();
+        }
+        // Even an explicit On that left the row unchanged wakes the update check.
+        if matches!(change, Preference::Switch(Switch::AutomaticUpdates, true)) {
+            self.updates.clients.look_again();
+        }
     }
 
     #[cfg(test)]

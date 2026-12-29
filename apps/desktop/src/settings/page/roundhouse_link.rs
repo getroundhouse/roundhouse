@@ -133,14 +133,7 @@ pub(super) fn public_address(setting: &Setting, row: &PublicAddress, window: &Wi
 
 impl Followed {
     fn hostname(&self) -> Option<&str> {
-        match &self.status.as_ref()?.standing {
-            PublicAddressStanding::On { hostname } | PublicAddressStanding::Unreachable { hostname } => Some(hostname),
-            PublicAddressStanding::Off
-            | PublicAddressStanding::TurningOn
-            | PublicAddressStanding::NoCertificate { .. }
-            | PublicAddressStanding::Blocked
-            | PublicAddressStanding::Unknown => None,
-        }
+        self.status.as_ref()?.standing.hostname()
     }
 
     fn is_broken(&self) -> bool {

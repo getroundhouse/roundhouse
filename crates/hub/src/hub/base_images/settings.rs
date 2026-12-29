@@ -4,9 +4,11 @@ use protocol::client::machines::{ChangeMachine, MachineChange};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{MachineSettings, Project, ProjectId, ProviderName};
 use protocol::provider::{Capabilities, Feature};
+use providers::Provider;
 use tracing::warn;
 
 use super::super::Hub;
+use super::gates::Building;
 use crate::error::provider_failed;
 
 impl Hub {
@@ -53,11 +55,7 @@ impl Hub {
             self.apply_machine_change(request).await?;
             return self.publish_project(&project).await;
         }
-        let mut gate = self
-            .base_image_gates
-            .of(&project, &name)
-            .try_lock_owned()
-            .map_err(|_| ApiError::new(ErrorCode::Conflict, "An image is already building on this provider."))?;
+        let gate = self.no_image_builds(&project, &name)?;
         provider.environment().await.map_err(|error| provider_failed(&error))?;
         let old = self.machine_settings(&project, &name).await?;
         let mut request = request;
@@ -89,19 +87,63 @@ impl Hub {
         }
         let saved = self.publish_project(&project).await?;
         if let Some(reason) = reason {
-            let hub = Arc::clone(self);
-            tokio::spawn(async move {
-                let result = hub.build_base_image(&project, &name, &provider, reason).await;
-                *gate = result.is_err().then(|| hub.now_ms());
-                if result.is_ok() {
-                    hub.destroy_base_images_past_keeping(&project, &name, provider.as_ref()).await;
-                }
-                drop(gate);
-                hub.publish_finished_build(&project).await;
-            });
+            self.build_after_a_change(gate, (project, name), provider, reason);
         }
         Ok(saved)
     }
+
+    /// Until the guard is dropped, no image starts building for the project on this provider.
+    pub(in super::super) fn no_image_builds(
+        &self,
+        project: &ProjectId,
+        name: &ProviderName,
+    ) -> Result<Building, ApiError> {
+        let gate = self.base_image_gates.of(project, name).try_lock_owned();
+        gate.map_err(|_| ApiError::new(ErrorCode::Conflict, "An image is already building on this provider."))
+    }
+
+    /// For a script a person approved in a chat, which is built next. `false` if the script isn't `before` any more.
+    pub(in super::super) async fn save_approved_image_script(
+        self: &Arc<Self>,
+        project: ProjectId,
+        name: ProviderName,
+        (before, after): (String, String),
+    ) -> Result<bool, ApiError> {
+        let provider = self.project_provider(&project, &name)?;
+        let gate = self.no_image_builds(&project, &name)?;
+        provider.environment().await.map_err(|error| provider_failed(&error))?;
+        let reason = script_changed(&before);
+        let (id, on) = (project.clone(), name.clone());
+        if !self.blocking(move |store| store.save_image_script(&id, &on, (&before, &after))).await? {
+            return Ok(false);
+        }
+        self.publish_project(&project).await?;
+        self.build_after_a_change(gate, (project, name), provider, reason);
+        Ok(true)
+    }
+
+    fn build_after_a_change(
+        self: &Arc<Self>,
+        mut gate: Building,
+        (project, name): (ProjectId, ProviderName),
+        provider: Arc<dyn Provider>,
+        reason: &'static str,
+    ) {
+        let hub = Arc::clone(self);
+        tokio::spawn(async move {
+            let result = hub.build_base_image(&project, &name, &provider, reason).await;
+            *gate = result.is_err().then(|| hub.now_ms());
+            if result.is_ok() {
+                hub.destroy_base_images_past_keeping(&project, &name, provider.as_ref()).await;
+            }
+            drop(gate);
+            hub.publish_finished_build(&project).await;
+        });
+    }
+}
+
+fn script_changed(before: &str) -> &'static str {
+    if before.is_empty() { "Image script added" } else { "Image script changed" }
 }
 
 fn validate(
@@ -136,11 +178,7 @@ fn validate(
                 return Err(invalid("Update Roundhouse to edit workspace scripts on the project."));
             }
             super::super::workspace_scripts::validate_script(&settings.image).map_err(invalid)?;
-            if settings.image == old.image {
-                Ok(None)
-            } else {
-                Ok(Some(if old.image.is_empty() { "Image script added" } else { "Image script changed" }))
-            }
+            if settings.image == old.image { Ok(None) } else { Ok(Some(script_changed(&old.image))) }
         }
         MachineChange::Rebuild if images => Ok(Some("Manual rebuild")),
         MachineChange::RollBack { .. } | MachineChange::DeleteImage { .. } if images => Ok(None),

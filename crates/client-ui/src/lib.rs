@@ -3,6 +3,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod agent_picker;
+mod approval;
 pub mod attached;
 mod attachment_failure;
 pub mod build_history;
@@ -57,6 +58,7 @@ pub mod workspace_start;
 mod writing;
 
 pub use agent_picker::{AgentPicker, ChatChoice};
+pub use approval::Approval;
 pub use command::{CommandHandle, use_command};
 pub use composer::{Composer, PromptLayout};
 pub use composer_tray::{

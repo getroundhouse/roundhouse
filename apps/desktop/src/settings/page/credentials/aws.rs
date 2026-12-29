@@ -11,12 +11,20 @@ use protocol::client::aws::{AwsClient, RoleTest, SaveAwsRole};
 use protocol::model::{AwsRole, ProjectId};
 
 use super::super::field::setting_field;
+use super::super::project::{Manage, ProjectAction};
 use super::super::roundhouse_link::PublicAddress;
 use super::super::{Within, provider_rows, rows};
 use super::page::about;
 use super::role_draft::{Mistake, RoleDraft};
 use super::{address, manual_setup};
 use crate::waiting_line::waiting_line;
+
+/// The person says what access agents need after it.
+const SET_UP: &str =
+    "Set up AWS access for this project. Roundhouse’s get_project tool says what AWS needs. Agents need ";
+
+const FIX: &str =
+    "AWS refuses this project’s role. Roundhouse’s get_project tool says why. Find out what’s wrong and fix it.";
 
 /// As wide as an ARN with a name of a usual length.
 const FIELD: gpui_kit::Pixels = px(400.0);
@@ -32,6 +40,7 @@ pub(super) struct Access {
     address: PublicAddress,
     draft: Entity<RoleDraft>,
     api: AwsClient,
+    connected: bool,
     can_save: bool,
     /// Whether someone opened or closed Manual setup, which opens by itself when AWS refuses the role.
     manual_setup: Entity<Option<bool>>,
@@ -67,6 +76,7 @@ impl Access {
         let saving = draft.read(cx).save.status(cx).is_waiting();
         Some(Self {
             project: project.clone(),
+            connected,
             can_save: connected && is_read && !saving && !draft.read(cx).is_behind(saved),
             is_read,
             role,
@@ -95,11 +105,14 @@ impl Access {
         self.role.is_some() && (address || self.refusal(cx).is_some())
     }
 
-    pub(super) fn draw(self, window: &mut Window, cx: &mut App) -> Div {
+    pub(super) fn draw(self, manage: &Manage, window: &mut Window, cx: &mut App) -> Div {
         let refusal = self.refusal(cx);
         let is_open = self.manual_setup.read(cx).unwrap_or(refusal.is_some());
         let refusal = refusal.map(|why| {
-            rows::problem(why.clone(), window, cx).id("aws-refused").role(Role::Status).aria_label(why).test_support()
+            let line = rows::problem(why.clone(), window, cx).flex_1().min_w_0().id("aws-refused").role(Role::Status);
+            let refused = matches!(self.test.as_ref().map(|test| test.read(cx)), Some(Data::Ready(RoleTest::Fails(_))));
+            let fix = refused.then(|| self.agent("fix-aws", "Fix with an agent", FIX, manage, cx));
+            h_flex().gap(Space::Large).child(line.aria_label(why).test_support()).children(fix)
         });
         let (role, hostname) = (self.role.as_ref(), self.address.hostname());
         let needs = address::needs(&self.address, role.is_some(), window, cx);
@@ -107,7 +120,7 @@ impl Access {
         let (stops_the_role, needed_first) = if role.is_some() { (needs, None) } else { (None, needs) };
         let page = v_flex()
             .gap(Space::Small)
-            .child(self.about(window, cx))
+            .child(self.about(manage, window, cx))
             .children(stops_the_role)
             .children(refusal)
             .child(self.role(window, cx));
@@ -122,10 +135,10 @@ impl Access {
         page.child(v_flex().gap(Space::Medium).pb(Space::Large).line_under(cx).children(needed_first).children(values))
     }
 
-    fn about(&self, window: &Window, cx: &App) -> Div {
+    fn about(&self, manage: &Manage, window: &Window, cx: &App) -> Div {
         let about = about("Agents assume an IAM role, with no static credentials.", window, cx);
         if self.role.is_none() {
-            return about;
+            return about.child(self.agent("set-up-aws", "Set up with an agent", SET_UP, manage, cx));
         }
         let testing = self.test.as_ref().is_some_and(|test| test.is_reading(cx));
         let works = self.test.as_ref().is_some_and(|test| *test.read(cx) == Data::Ready(RoleTest::Works));
@@ -138,6 +151,22 @@ impl Access {
             .map(|(said, line)| line.id("aws-status").role(Role::Status).aria_label(said).test_support().flex_none());
         let test = look::button("test-aws", ButtonKind::Outlined, ControlSize::Regular, "Test connection");
         about.children(status).child(self.tests(test.off(testing || self.test.is_none())))
+    }
+
+    fn agent(
+        &self,
+        id: &'static str,
+        words: &'static str,
+        prompt: &'static str,
+        manage: &Manage,
+        cx: &App,
+    ) -> look::Button {
+        // Save is the main button while there's something to save.
+        let kind = if self.draft.read(cx).is_changed(cx) { ButtonKind::Outlined } else { ButtonKind::Main };
+        let (manage, project) = (manage.clone(), self.project.clone());
+        look::button(id, kind, ControlSize::Regular, words)
+            .off(!self.connected)
+            .on_click(move |_, window, cx| manage(ProjectAction::Draft(project.clone(), prompt), window, cx))
     }
 
     fn tests(&self, button: look::Button) -> look::Button {

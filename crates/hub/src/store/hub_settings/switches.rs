@@ -23,17 +23,24 @@ impl Store {
         authorize: impl FnOnce() -> rrpc::Result<()>,
         change: Preference,
     ) -> Result<rrpc::Result<Preferences>, StoreError> {
-        self.transaction_until(deadline, authorize, |tx| update(tx, change))
+        self.transaction_until(deadline, authorize, |tx| Ok(update(tx, change)?.1))
+    }
+
+    /// `None` if it's that way already.
+    pub(crate) fn turn(&self, setting: Switch, on: bool) -> Result<Option<Preferences>, StoreError> {
+        let (changed, saved) = self.transaction(|tx| update(tx, Preference::Switch(setting, on)))?;
+        Ok(changed.then_some(saved))
     }
 
     #[cfg(test)]
     pub(crate) fn seed_switch(&self, setting: Switch, on: bool) -> Result<HubSettings, StoreError> {
-        Ok(self.transaction(|tx| update(tx, Preference::Switch(setting, on)))?.settings)
+        Ok(self.transaction(|tx| update(tx, Preference::Switch(setting, on)))?.1.settings)
     }
 }
 
-fn update(tx: &Transaction<'_>, change: Preference) -> Result<Preferences, StoreError> {
-    match change {
+/// Whether that changed anything, and what's saved now.
+fn update(tx: &Transaction<'_>, change: Preference) -> Result<(bool, Preferences), StoreError> {
+    let changed = match change {
         Preference::Switch(setting, on) => {
             let column = match setting {
                 Switch::KeepAwake => "keep_awake",
@@ -47,11 +54,11 @@ fn update(tx: &Transaction<'_>, change: Preference) -> Result<Preferences, Store
                 Switch::PublicAddress => "public_address_on",
                 Switch::KeepTitlesUpToDate => "keep_titles_up_to_date",
             };
-            tx.execute(&format!("UPDATE hub_settings SET {column} = ?1 WHERE {column} != ?1"), [on])?;
+            tx.execute(&format!("UPDATE hub_settings SET {column} = ?1 WHERE {column} != ?1"), [on])?
         }
         Preference::UpdateChannel(channel) => {
-            tx.execute("UPDATE hub_settings SET update_channel = ?1 WHERE update_channel != ?1", [text_of(&channel)])?;
+            tx.execute("UPDATE hub_settings SET update_channel = ?1 WHERE update_channel != ?1", [text_of(&channel)])?
         }
-    }
-    Ok(preferences(tx)?)
+    };
+    Ok((changed > 0, preferences(tx)?))
 }

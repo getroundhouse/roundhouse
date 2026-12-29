@@ -24,8 +24,8 @@ impl SessionHandle {
     /// An answer for an agent that can't be reached now is saved instead, and goes to it later. One with a secret in it
     /// isn't, since that's never saved, so the approval stays open.
     pub(crate) async fn decide(&self, approval: ApprovalId, decision: Decision) -> Result<(), ControlError> {
-        if approval.is_project_change() {
-            return Ok(self.decide_project(approval, decision).await?);
+        if approval.is_settings_change() {
+            return Ok(self.decide_change(approval, decision).await?);
         }
         // Earlier clients can only deny. Grants require ComputerAccess.decide.
         if approval.is_for_computer() {

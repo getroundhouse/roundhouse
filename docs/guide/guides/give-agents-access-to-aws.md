@@ -8,7 +8,7 @@ Agents can assume an IAM role through OIDC, with no static credentials. Your hub
 
 ## Set up
 
-Ask an agent:
+Choose **Set up with an agent** in the project's **Credentials** settings, under **AWS**. It drafts a prompt for you to finish. You can also ask in a chat:
 
 ```prompt
 Set up AWS access for this project, with read access to CloudWatch logs and the staging S3 buckets.
@@ -16,7 +16,7 @@ Set up AWS access for this project, with read access to CloudWatch logs and the 
 
 It works in the project's infrastructure code, or uses the `aws` CLI if there isn't any. On **Local** it has your AWS login. Elsewhere it has none yet, so it writes the change for you to apply.
 
-You approve two requests in the chat: turning on the hub's public address, and setting the project's role and region. You can also do both in the project's **Credentials** settings, under **AWS**.
+You approve two requests in the chat: turning on the hub's public address, and setting the project's role and region. You can also do both yourself in **Credentials**.
 
 ## AWS resources
 

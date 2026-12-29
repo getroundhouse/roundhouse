@@ -1,4 +1,4 @@
-use client_ui::on_boards::Approval;
+use client_ui::Approval;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -113,10 +113,10 @@ pub fn command_review(writing: bool) -> Undecided {
     Undecided::new(move |window, cx| {
         Approval {
             icon: Lucide::Terminal,
-            question: "Let Claude run this command?",
-            target: &[],
+            question: "Let Claude run this command?".into(),
+            target: Vec::new(),
             reason: None,
-            input: div().typeset_code(window, cx).child(COMMAND),
+            input: Some(div().typeset_code(window, cx).child(COMMAND)),
             effect: None,
             controls: if writing { feedback(window, cx) } else { actions("Run once", true) },
         }
@@ -165,10 +165,12 @@ impl RenderOnce for ToolReview {
         let request = self.request;
         let (question, icon, action) = request.question();
         let colors = look::colors(cx);
-        let target: &'static [(&str, &str)] = match request {
-            ToolRequest::Issue => &[("MCP server", "GitHub (Northwind)"), ("Tool", "create_issue")],
-            ToolRequest::Subagent => &[("Subagent", "Review lane: correctness"), ("Waiting", "2 more requests")],
-            ToolRequest::Edit | ToolRequest::Patch => &[],
+        let target = match request {
+            ToolRequest::Issue => vec![("MCP server", "GitHub (Northwind)".into()), ("Tool", "create_issue".into())],
+            ToolRequest::Subagent => {
+                vec![("Subagent", "Review lane: correctness".into()), ("Waiting", "2 more requests".into())]
+            }
+            ToolRequest::Edit | ToolRequest::Patch => Vec::new(),
         };
         let note = match request {
             ToolRequest::Subagent => {
@@ -185,10 +187,10 @@ impl RenderOnce for ToolReview {
         let input = v_flex().gap(Space::Small).child(excerpt(self.height).children(self.details)).children(note);
         Approval {
             icon,
-            question,
+            question: question.into(),
             target,
             reason: None,
-            input,
+            input: Some(input),
             effect: None,
             controls: actions(action, !matches!(request, ToolRequest::Patch)),
         }

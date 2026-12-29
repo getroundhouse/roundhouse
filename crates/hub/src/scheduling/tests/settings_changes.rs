@@ -15,7 +15,8 @@ use super::bench::{Bench, another_agent, on, running, starting};
 const ALLOW: Decision = Decision::Allow { remember: Remember::Once };
 
 fn request() -> Request {
-    let call = Call::Mcp { server: "roundhouse".into(), tool: "update_project".into(), input: serde_json::json!({}) };
+    let call =
+        Call::Mcp { server: "roundhouse".into(), tool: "configure_project".into(), input: serde_json::json!({}) };
     Request { asks: Asks::Call { call }, suggested: Vec::new(), always: true, why: Some("Faster starts".into()) }
 }
 
@@ -38,9 +39,9 @@ impl Bench {
 
     /// Returns once the person can see it.
     async fn proposes(&self) -> (ApprovalId, JoinHandle<Result<(), ApiError>>) {
-        let (chat, caller, id) = (self.chat.clone(), self.caller(1), ApprovalId::for_project_change("1"));
+        let (chat, caller, id) = (self.chat.clone(), self.caller(1), ApprovalId::for_settings_change("1"));
         let asked = id.clone();
-        let asking = tokio::spawn(async move { chat.approve_project(caller, asked, request()).await });
+        let asking = tokio::spawn(async move { chat.approve_change(caller, asked, request()).await });
         wait("the change to be asked for", || self.still_open() == 1).await;
         (id, asking)
     }
@@ -131,7 +132,7 @@ async fn a_call_that_beats_its_connection_to_the_chat_waits_for_it() {
 }
 
 #[tokio::test]
-async fn a_project_change_waits_for_one_answer_from_the_person() {
+async fn a_change_to_settings_waits_for_one_answer_from_the_person() {
     let bench = Bench::running_a().await;
     for (decision, message) in
         [(ALLOW, None), (protocol::fixtures::deny(None), Some("The person declined the change. Do not retry it."))]
@@ -139,10 +140,10 @@ async fn a_project_change_waits_for_one_answer_from_the_person() {
         let (id, asking) = bench.proposes().await;
         bench.until("the chat to wait for the person", |view| view.status == ChatStatus::WaitingApproval).await;
         assert_eq!(bench.recorded_status(), SessionStatus::WaitingApproval);
-        let lasting = bench.chat.decide_project(id.clone(), Decision::Unknown).await.unwrap_err();
+        let lasting = bench.chat.decide_change(id.clone(), Decision::Unknown).await.unwrap_err();
         assert_eq!(lasting.code, ErrorCode::InvalidRequest);
 
-        bench.chat.decide_project(id.clone(), decision).await.unwrap();
+        bench.chat.decide_change(id.clone(), decision).await.unwrap();
 
         match message {
             None => for_signal("the change to go ahead", asking).await.unwrap().unwrap(),
@@ -150,12 +151,12 @@ async fn a_project_change_waits_for_one_answer_from_the_person() {
         }
         assert_eq!(bench.still_open(), 0);
         bench.until("the turn to go on", |view| view.status == ChatStatus::Working).await;
-        assert_eq!(bench.chat.decide_project(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
+        assert_eq!(bench.chat.decide_change(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
     }
 }
 
 #[tokio::test]
-async fn losing_the_connection_leaves_a_project_change_to_be_answered() {
+async fn losing_the_connection_leaves_a_change_to_settings_to_be_answered() {
     let mut bench = Bench::running_a().await;
     let (id, asking) = bench.proposes().await;
 
@@ -163,13 +164,13 @@ async fn losing_the_connection_leaves_a_project_change_to_be_answered() {
     assert_eq!(bench.still_open(), 1);
     bench.connect().await;
     bench.caught_up().await;
-    bench.chat.decide_project(id, ALLOW).await.unwrap();
+    bench.chat.decide_change(id, ALLOW).await.unwrap();
 
     for_signal("the change to go ahead", asking).await.unwrap().unwrap();
 }
 
 #[tokio::test]
-async fn a_project_change_ends_with_the_turn_that_asked_for_it() {
+async fn a_change_to_settings_ends_with_the_turn_that_asked_for_it() {
     for case in ["the turn ends", "the agent exits", "another run replaces it", "the person stops it"] {
         let mut bench = Bench::running_a().await;
         let (id, asking) = bench.proposes().await;
@@ -181,21 +182,21 @@ async fn a_project_change_ends_with_the_turn_that_asked_for_it() {
             _ => bench.request_stop().await,
         }
 
-        assert_eq!(refused(asking).await, "The request expired or was cancelled. The script was not saved.", "{case}");
+        assert_eq!(refused(asking).await, "The request expired or was cancelled. Nothing was changed.", "{case}");
         wait("the request to close", || bench.still_open() == 0).await;
-        assert_eq!(bench.chat.decide_project(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict, "{case}");
+        assert_eq!(bench.chat.decide_change(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict, "{case}");
     }
 }
 
 #[tokio::test]
-async fn a_project_change_nobody_waits_for_cant_be_allowed() {
+async fn a_change_to_settings_nobody_waits_for_cant_be_allowed() {
     let bench = Bench::running_a().await;
     let (id, asking) = bench.proposes().await;
 
     asking.abort();
     let _ = asking.await;
 
-    assert_eq!(bench.chat.decide_project(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(bench.chat.decide_change(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
     bench.settled().await;
     assert_eq!(bench.still_open(), 0);
 }
@@ -220,18 +221,18 @@ async fn restarting_withdraws_the_hubs_requests_and_keeps_the_agents_open() {
 
     assert_eq!(bench.store.open_approvals(&"s".into()).unwrap(), [worker]);
     assert_eq!(bench.recorded_status(), SessionStatus::WaitingApproval);
-    assert_eq!(bench.chat.decide_project(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(bench.chat.decide_change(id, ALLOW).await.unwrap_err().code, ErrorCode::Conflict);
 }
 
 #[tokio::test]
-async fn an_agent_between_turns_cant_ask_for_a_project_change() {
+async fn an_agent_between_turns_cant_ask_to_change_settings() {
     let bench = Bench::running_a().await;
     bench.turn_ends(TurnOutcome::Success);
     bench.runs(super::bench::idle());
     bench.settled().await;
 
-    let id = ApprovalId::for_project_change("1");
-    let asked = bench.chat.approve_project(bench.caller(1), id, request()).await;
+    let id = ApprovalId::for_settings_change("1");
+    let asked = bench.chat.approve_change(bench.caller(1), id, request()).await;
 
     assert_eq!(asked.unwrap_err().message, "The agent is no longer working in this chat.");
     assert_eq!(bench.still_open(), 0);

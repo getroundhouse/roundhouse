@@ -20,6 +20,7 @@ mod receipts;
 #[cfg(unix)]
 mod remote_commands;
 mod review;
+mod settings;
 mod sidebar;
 mod support;
 mod telemetry;

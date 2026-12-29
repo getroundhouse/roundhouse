@@ -51,6 +51,19 @@ impl AppView {
         self.open_new_workspace_in(project, None, window, cx);
     }
 
+    pub(crate) fn draft_workspace(
+        &mut self,
+        project: ProjectId,
+        prompt: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_new_workspace(project, window, cx);
+        if let Some(page) = &self.new_workspace {
+            page.update(cx, |page, cx| page.draft(prompt, window, cx));
+        }
+    }
+
     pub(crate) fn open_new_workspace_in(
         &mut self,
         project: ProjectId,

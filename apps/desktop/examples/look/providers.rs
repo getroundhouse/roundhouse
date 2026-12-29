@@ -58,12 +58,11 @@ async fn suggest(mut turn: test_hub::AgentTurn) {
     };
     turn.say("This is a preview. I can propose a script change so you can try the approval flow. The stand-in worker won’t execute any commands.");
     let change = json!({
-        "provider": setup["provider"],
         "revision": setup["revision"],
-        "script": script,
+        "image": { "provider": setup["provider"], "script": script },
         "reason": "Prepare the test binaries so new workspaces can reuse them.",
     });
-    match turn.call_tool("update_project", change).await {
+    match turn.call_tool("configure_project", change).await {
         Ok(_) => turn.say("The hub saved the script and started a simulated build."),
         Err(error) => turn.say(error.message),
     };

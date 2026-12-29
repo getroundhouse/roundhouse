@@ -34,6 +34,10 @@ impl AppView {
                     cx,
                 );
             }
+            A::Draft(id, prompt) => {
+                self.close_settings(window, cx);
+                self.draft_workspace(id, prompt, window, cx);
+            }
             A::Archive(id) => self.ask_project(id, ArchivePrompt::Archive, window, cx),
             A::Delete(id) => self.ask_project(id, ArchivePrompt::DeleteProject, window, cx),
         }

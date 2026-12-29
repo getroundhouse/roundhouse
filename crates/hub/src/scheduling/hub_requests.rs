@@ -9,7 +9,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::computer::{Answer, Asked, ComputerRequest, Refusal};
 use protocol::event::About;
 use protocol::model::{ApprovalId, ClientDevice, CommandId, RunId};
-use protocol::worker::PROJECT_REVIEW;
+use protocol::worker::REVIEW_WITHIN;
 use protocol::worker::sessions::{Execution, Foreground};
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
@@ -67,7 +67,7 @@ struct Waiting {
 }
 
 enum Reply {
-    Project(oneshot::Sender<bool>),
+    Change(oneshot::Sender<bool>),
     Computer(Asked, oneshot::Sender<Answer>),
 }
 
@@ -111,7 +111,7 @@ impl SessionHandle {
         }
         let heard = tokio::select! {
             biased;
-            heard = timeout(PROJECT_REVIEW, answered) => heard.ok().and_then(Result::ok),
+            heard = timeout(REVIEW_WITHIN, answered) => heard.ok().and_then(Result::ok),
             () = gone => None,
         };
         if heard.is_none() {
@@ -178,7 +178,7 @@ impl SessionHandle {
     }
 
     /// Returns once the person allows the change. Dropping this withdraws the request.
-    pub(crate) async fn approve_project(
+    pub(crate) async fn approve_change(
         &self,
         caller: RunCaller,
         id: ApprovalId,
@@ -187,13 +187,13 @@ impl SessionHandle {
         let (answer, answered) = oneshot::channel();
         let opened = self
             .work(move |dispatch, link| {
-                dispatch.propose(caller, id, About::Itself, request, Reply::Project(answer), link)
+                dispatch.propose(caller, id, About::Itself, request, Reply::Change(answer), link)
             })
             .await;
         if !opened? {
             return Err(conflict("The agent is no longer working in this chat."));
         }
-        match timeout(PROJECT_REVIEW, answered).await {
+        match timeout(REVIEW_WITHIN, answered).await {
             Ok(Ok(true)) => Ok(()),
             Ok(Ok(false)) => Err(conflict("The person declined the change. Do not retry it.")),
             Ok(Err(_)) => Err(expired()),
@@ -205,8 +205,8 @@ impl SessionHandle {
         }
     }
 
-    /// The person's answer to one of [`Self::approve_project`]'s requests.
-    pub(crate) async fn decide_project(&self, id: ApprovalId, decision: Decision) -> Result<(), ApiError> {
+    /// The person's answer to one of [`Self::approve_change`]'s requests.
+    pub(crate) async fn decide_change(&self, id: ApprovalId, decision: Decision) -> Result<(), ApiError> {
         let allow = match decision {
             Decision::Allow { remember: Remember::Once } => true,
             Decision::Deny { keep: None, .. } => false,
@@ -219,8 +219,8 @@ impl SessionHandle {
             | Decision::Respond(_)
             | Decision::Unknown => return Err(ApiError::new(ErrorCode::InvalidRequest, "Decide this change once.")),
         };
-        let decided = self.work(move |dispatch, _| dispatch.decide_project(&id, decision, allow)).await;
-        if decided? { Ok(()) } else { Err(conflict("This project change is no longer waiting.")) }
+        let decided = self.work(move |dispatch, _| dispatch.decide_change(&id, decision, allow)).await;
+        if decided? { Ok(()) } else { Err(conflict("This change is no longer waiting.")) }
     }
 }
 
@@ -244,13 +244,13 @@ impl Dispatch {
     }
 
     /// False if it can't be decided any more.
-    fn decide_project(&mut self, id: &ApprovalId, decision: Decision, allow: bool) -> Result<bool, StoreError> {
+    fn decide_change(&mut self, id: &ApprovalId, decision: Decision, allow: bool) -> Result<bool, StoreError> {
         let Some(waiting) = self.callers.requests.get(id) else { return Ok(false) };
         let (run, heard) = (waiting.run, waiting.heard());
         if !heard || !self.in_turn(run)? || !self.store.close_hub_request(&mut self.chat, id, Some(decision))? {
             return Ok(false);
         }
-        if let Some(Reply::Project(answer)) = self.callers.requests.remove(id).and_then(|waiting| waiting.answer) {
+        if let Some(Reply::Change(answer)) = self.callers.requests.remove(id).and_then(|waiting| waiting.answer) {
             let _ = answer.send(allow);
         }
         Ok(true)
@@ -324,7 +324,7 @@ impl Dispatch {
 impl Waiting {
     fn heard(&self) -> bool {
         match &self.answer {
-            Some(Reply::Project(reply)) => !reply.is_closed(),
+            Some(Reply::Change(reply)) => !reply.is_closed(),
             Some(Reply::Computer(_, reply)) => !reply.is_closed(),
             None => false,
         }
@@ -340,5 +340,5 @@ fn conflict(why: &str) -> ApiError {
 }
 
 fn expired() -> ApiError {
-    conflict("The request expired or was cancelled. The script was not saved.")
+    conflict("The request expired or was cancelled. Nothing was changed.")
 }

@@ -134,7 +134,7 @@ fn column_number(number: u64) -> i64 {
 }
 
 impl Store {
-    pub(super) fn transaction<T>(
+    pub(crate) fn transaction<T>(
         &self,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {

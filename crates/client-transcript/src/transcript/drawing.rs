@@ -83,7 +83,7 @@ impl Render for Transcript {
         let in_view = move |visible| find::in_view(finding, visible);
         let rows = self.list.render(id, rows, in_view, room_under, window, cx);
         let bar = self.find_bar(cx);
-        let review = self.review_image(room_under, cx);
+        let review = self.review_change(room_under, cx);
         let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
         // The list and pinned controls both know their positions now. The element takes a single listener.
         let (list, model, goal) = (self.list.clone(), self.model.clone(), self.goal.clone());
@@ -112,15 +112,14 @@ pub(super) fn row_of(log: &SessionLog, rows: usize, of: Of) -> Option<usize> {
 }
 
 impl Transcript {
-    fn review_image(&self, bottom: gpui_kit::Pixels, cx: &mut Context<Self>) -> Option<gpui_kit::Div> {
+    fn review_change(&self, bottom: gpui_kit::Pixels, cx: &mut Context<Self>) -> Option<gpui_kit::Div> {
         let open = self.log.open_requests();
-        let row = open
-            .iter()
-            .filter(|item| crate::rows::image_request(&item.body))
-            .filter_map(|item| Position::of_place(item.order.position).row())
-            .find(|row| !self.list.shows(*row))?;
+        let (row, change) = open.iter().find_map(|item| {
+            let row = Position::of_place(item.order.position).row().filter(|row| !self.list.shows(*row))?;
+            Some((row, crate::rows::settings_change(&item.body)?))
+        })?;
         let colors = look::colors(cx);
-        let action = look::button("review-image", look::ButtonKind::Outlined, look::ControlSize::Regular, "Review")
+        let action = look::button("review-change", look::ButtonKind::Outlined, look::ControlSize::Regular, "Review")
             .on_click(cx.listener(move |t, _, _, cx| {
                 t.request_line(row);
                 t.list.go_to_row(row);
@@ -134,7 +133,7 @@ impl Transcript {
                     .px(look::Space::Large)
                     .py(look::Space::Small)
                     .child(gpui_kit::div().emphasis().text_color(colors.needs_you).child("Approval needed"))
-                    .child("Change image script")
+                    .child(crate::rows::change_named(&change))
                     .child(action),
             ),
         )

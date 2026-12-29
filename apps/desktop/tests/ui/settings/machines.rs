@@ -98,11 +98,10 @@ fn an_ordinary_setup_chat_on_the_chosen_provider_can_only_rebuild_with_a_persons
         turn.say("I can prepare the dependencies when the image builds.");
         let change = json!({
             "revision": image["revision"],
-            "provider": image["provider"],
             "reason": "Build the dependencies once.",
-            "script": "echo ready",
+            "image": { "provider": image["provider"], "script": "echo ready" },
         });
-        turn.call_tool("update_project", change).await.unwrap();
+        turn.call_tool("configure_project", change).await.unwrap();
     });
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
@@ -117,7 +116,7 @@ fn an_ordinary_setup_chat_on_the_chosen_provider_can_only_rebuild_with_a_persons
     });
     let event =
         ui.events().into_iter().find(|event| matches!(event.body, EventBody::ApprovalRequested { .. })).unwrap();
-    let approve = gpui_kit::ElementId::NamedInteger("approve-image".into(), event.seq.get());
+    let approve = gpui_kit::ElementId::NamedInteger("approve-change".into(), event.seq.get());
     ui.wait("the inline approval", |ui| ui.has(approve.clone()));
     assert!(hub.projects()[0].machines.is_empty());
     assert_eq!(hub.projects()[0].images.len(), 1);

@@ -42,7 +42,7 @@ You can also ask in a chat you already have in the project.
 Set up the base image on Linux sandbox so new workspaces can run the tests without building everything from scratch.
 ```
 
-When the agent calls `update_project`, [review the change](review-a-tool-request.md) in the chat. Check the hub, project and provider. You see the reason, the change and what will happen if you allow it. Only you can approve it, even in Full access. Approval covers that change alone.
+When the agent calls `configure_project`, [review the change](review-a-tool-request.md) in the chat. Check the project and provider. You see the reason, the change and what will happen if you allow it. Only you can approve it, even in Full access. Approval covers that change alone.
 
 Choose **Save and rebuild** to add the script. New workspaces can use the first image while the next one builds. If the script fails, the agent can keep working in the same chat.
 

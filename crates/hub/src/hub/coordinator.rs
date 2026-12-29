@@ -77,7 +77,7 @@ pub struct Hub {
     pub(super) chat_writes: crate::retries::Attempts<crate::store::operations::Saved>,
     pub(super) proposal_writes: crate::retries::Attempts<protocol::worker::ProposalRecord>,
     pub(super) follow_writes: crate::retries::Attempts<protocol::worker::FollowAnswer>,
-    pub(super) project_writes: crate::retries::Attempts<()>,
+    pub(super) settings_writes: crate::retries::Attempts<serde_json::Value>,
     pub(super) additions: super::project_add::Additions,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,

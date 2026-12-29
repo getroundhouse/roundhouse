@@ -307,8 +307,8 @@ fn approval(item: &Entry, around: &Around, shared: &Shared, window: &Window, cx:
     if super::computer::is_request(body) {
         return super::computer::card(seq, body, around, shared, window, cx);
     }
-    if super::image_request(body) {
-        return super::project_change::card(seq, body, around.approval_open(), shared, window, cx);
+    if let Some(change) = super::settings_change(body) {
+        return super::settings_change::card(seq, (body, change), around, shared, window, cx);
     }
     plan_card(seq, body, around.approval_open(), shared)
 }
