@@ -26,8 +26,9 @@ enum Scheduler {
     Custom(Schedule),
 }
 
-/// Activity belongs to its connection, which the hub retires on disconnect.
-pub(crate) const UNWAITED_ON_QUIT: &[&str] = &["Connection.set_activity", "AgentCatalog.refresh"];
+/// Activity belongs to its connection, which the hub retires on disconnect. A refresh is for what's on screen.
+pub(crate) const UNWAITED_ON_QUIT: &[&str] =
+    &["Connection.set_activity", "AgentCatalog.refresh", "Hub.refresh_system_permissions"];
 
 /// Only keys proved by the transport identify which cached lists can survive a reconnect.
 #[derive(PartialEq, Eq)]

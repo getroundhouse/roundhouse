@@ -150,7 +150,7 @@ Use disposable identifiers and compare access before and after granting it. Iden
 
 **A preflight can leave the app out of System Settings.** If the test app is missing from Screen Recording, add the responsible app bundle there. On a Mac that had run a hub as a service for weeks, the TCC database had no Screen Recording row for the hub or its launcher. Once the launcher was added there with **+**, `CGPreflightScreenCaptureAccess()` was true in a new worker process. [The desktop app](../../apps/desktop/src/permissions/system/mac.rs) calls `CGRequestScreenCaptureAccess()` when opening that pane. The [computer helper](../../crates/computer-helper/src/screen/macos.rs) checks Accessibility before creating a display.
 
-**The hub checks with a new process each time.** It runs the worker program with [`check-permissions`](../../crates/mac-permissions/src/lib.rs), so macOS counts it as it does an agent and lists the app to add.
+**The hub checks with a new process each time.** It runs the worker program with [`check-permissions`](../../crates/macos-permissions/src/lib.rs), so macOS counts it as it does an agent and lists the app to add.
 
 ### Reading TCC logs
 

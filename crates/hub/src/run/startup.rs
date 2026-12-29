@@ -7,7 +7,7 @@ use hub_public::{Issuer, PublicEntrance};
 use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
-use protocol::client::machines::MacHubStart;
+use protocol::client::system_permissions::MacOsHubStart;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
@@ -49,7 +49,7 @@ pub struct HubConfig {
     pub start: HubStart,
     /// Which app macOS holds its agents' permissions for. `None` on another system, and for a hub run by hand, whose
     /// agents have what the terminal has.
-    pub mac_start: Option<MacHubStart>,
+    pub mac_start: Option<MacOsHubStart>,
     /// A kind with none is one the hub doesn't run.
     pub agents: Vec<AgentOffer>,
     pub timers: Timers,
@@ -335,6 +335,13 @@ fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet
     if watchers.model_catalog {
         serving.spawn(Arc::clone(hub).watch_model_catalogs());
     }
+    serving.spawn({
+        let hub = Arc::clone(hub);
+        // So the first client to show them has more than Unknown to show.
+        async move {
+            hub.system_permissions.refresh().await;
+        }
+    });
     serving.spawn(Arc::clone(hub).look_for_updates());
     serving.spawn(Arc::clone(hub).update_by_itself());
     serving.spawn(Arc::clone(hub).keep_search_warm());

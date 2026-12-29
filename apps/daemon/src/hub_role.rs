@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 use process::run_to_end;
 use protocol::client::HubStart;
-use protocol::client::machines::MacHubStart;
+use protocol::client::system_permissions::MacOsHubStart;
 
 use crate::Config;
 
@@ -13,7 +13,7 @@ const RESTARTING: u8 = 75;
 
 pub(crate) fn run(
     start: HubStart,
-    mac_start: Option<MacHubStart>,
+    mac_start: Option<MacOsHubStart>,
     given: Config,
     metrics: hub::ProcessMetrics,
 ) -> anyhow::Result<ExitCode> {

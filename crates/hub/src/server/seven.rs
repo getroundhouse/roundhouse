@@ -242,24 +242,20 @@ where
             if !(self.allow)(&request).await {
                 return Err(rrpc::Error::Unauthorized);
             }
-            if request.method.kind != rrpc::Kind::Snapshot {
-                let action = (self.intercept)(&request);
-                let mut opening = self.session.client().exchange(request).await?;
-                if matches!(action, SevenAction::RunThenDisconnect) {
-                    return Err(rrpc::Error::Disconnected);
-                }
-                if let (SevenAction::Reply(given), rrpc::Opening::Accepted { initial, through, .. }) =
-                    (action, &mut opening)
-                {
-                    (*initial, *through) = (given, 0);
-                }
-                return Ok(opening);
-            }
             let mut action = (self.intercept)(&request);
             if let SevenAction::After(wait, then) = action {
                 // Spawned, so a test sees a held call even once nothing waits for it.
                 self.executor.spawn(wait).await.map_err(|_| rrpc::Error::Internal)?;
                 action = *then;
+            }
+            if let SevenAction::Reply(given) = &action
+                && request.method.kind != rrpc::Kind::Snapshot
+            {
+                let mut opening = self.session.client().exchange(request).await?;
+                if let rrpc::Opening::Accepted { initial, through, .. } = &mut opening {
+                    (*initial, *through) = (given.clone(), 0);
+                }
+                return Ok(opening);
             }
             match action {
                 SevenAction::Forward => self.session.client().exchange(request).await,

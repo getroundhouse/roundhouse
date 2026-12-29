@@ -85,15 +85,25 @@ fn open() -> (Connection, flume::Receiver<Query>, flume::Receiver<ClientRequest>
     (connection, reads, control)
 }
 
+const REQUIRED: [&str; 4] =
+    ["AgentCatalog.current", "Hub.system_permissions", "HubSwitches.current", "RoundhouseLink.public_address"];
+
+/// Opened together, in any order.
+fn required_reads(calls: &flume::Receiver<Query>) -> [Query; 4] {
+    let mut reads = REQUIRED.map(|_| calls.recv_timeout(waiting::LIMIT).unwrap());
+    reads.sort_by_key(|read| read.request.method.name);
+    assert_eq!(reads.each_ref().map(|read| read.request.method.name), REQUIRED);
+    assert!(reads.iter().all(|read| read.request.watching));
+    reads
+}
+
+/// From a hub with none of the newer reads.
 fn opening_reads(calls: &flume::Receiver<Query>) -> (Query, Query) {
-    let receive = || calls.recv_timeout(waiting::LIMIT).unwrap();
-    let (a, b) = (receive(), receive());
-    let (catalog, watch) = if a.request.watching { (b, a) } else { (a, b) };
-    assert_eq!(catalog.request.method.name, "AgentCatalog.current");
-    assert!(!catalog.request.watching);
-    assert_eq!(watch.request.method.name, "HubSwitches.current");
-    assert!(watch.request.watching);
-    (catalog, watch)
+    let [catalog, system_permissions, switches, public_address] = required_reads(calls);
+    for newer in [system_permissions, public_address] {
+        newer.respond.send(Err(Error::Unsupported)).unwrap();
+    }
+    (catalog, switches)
 }
 
 #[test]
@@ -169,13 +179,14 @@ fn a_late_catalog_cannot_populate_or_stop_a_replacement_connection() {
         let tries = Tries::of(vec![Ok(first.clone()), Ok(second)]);
         let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
         let hub = link.hub();
-        let late = original.recv_timeout(waiting::LIMIT).unwrap();
-        assert_eq!(late.request.method.name, "AgentCatalog.current");
+        let (late, _switches) = opening_reads(&original);
 
         link.connect_now();
         waiting::thread::wait("the first connection stayed open", || first.is_disconnected());
-        late.respond.send(answer).unwrap();
-        let read = replacement.recv_timeout(waiting::LIMIT).unwrap();
+        // Whatever was waiting for it may have gone with the connection.
+        let _ = late.respond.send(answer);
+        let (read, switches) = opening_reads(&replacement);
+        switches.respond.send(Err(Error::Unsupported)).unwrap();
 
         let records = hub.records().unwrap();
         assert!(!hub.caught_up());
@@ -190,15 +201,24 @@ fn a_late_catalog_cannot_populate_or_stop_a_replacement_connection() {
 }
 
 #[test]
-fn a_revoked_device_cannot_become_ready_with_an_empty_catalog() {
-    let (connection, queries, control) = open();
-    let tries = Tries::of(vec![Ok(connection)]);
-    let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
-    let read = queries.recv_timeout(waiting::LIMIT).unwrap();
+fn a_read_that_views_draw_from_at_once_fails_startup_when_it_cant_come() {
+    for held in REQUIRED {
+        for (error, stops) in [(Error::Timeout, false), (Error::Unauthorized, true)] {
+            let (connection, calls, control) = open();
+            let link = Link::start_waiting(Tries::of(vec![Ok(connection)]), Waits::retrying(NEVER, NEVER));
 
-    read.respond.send(Err(Error::Unauthorized)).unwrap();
+            for read in required_reads(&calls) {
+                let refusal = if read.request.method.name == held { error } else { Error::Unsupported };
+                read.respond.send(Err(refusal)).unwrap();
+            }
 
-    waiting::thread::wait("revocation did not stop startup", || matches!(link.state(), LinkState::Stopped(_)));
-    assert!(!link.hub().caught_up());
-    assert!(!control.try_iter().any(|request| request == ClientRequest::AgentList));
+            waiting::thread::wait("startup to fail", || match link.state() {
+                LinkState::Stopped(_) => stops,
+                LinkState::Waiting(_) => !stops,
+                LinkState::Connecting(_) | LinkState::CatchingUp | LinkState::Ready => false,
+            });
+            assert!(!link.hub().caught_up(), "{held}");
+            assert!(!control.try_iter().any(|request| request == ClientRequest::AgentList));
+        }
+    }
 }

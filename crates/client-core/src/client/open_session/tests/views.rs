@@ -73,10 +73,11 @@ impl rrpc::Link for Peer {
 
     fn exchange(&self, request: Request) -> Task<'_, Opening> {
         Box::pin(async move {
-            if request.method.name == "AgentCatalog.current" {
+            assert!(request.watching);
+            // What a connection waits for before it's ready, as an older hub answers.
+            if !["ChatRecords", "Transcripts"].iter().any(|service| request.method.name.starts_with(service)) {
                 return Err(Error::Unsupported);
             }
-            assert!(request.watching);
             if request.method.name == "ChatRecords.current" {
                 let (session_id,): (SessionId,) = rrpc::decode(&request.input)?;
                 if session_id.as_str() == "deleted" {

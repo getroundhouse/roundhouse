@@ -8,7 +8,6 @@ use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
 };
 use hub_source::HubSource;
-use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::projects::ProjectsClient;
 use protocol::client::sidebar::SidebarClient;
 use protocol::client::updates::HubUpdatesClient;
@@ -108,7 +107,6 @@ pub struct AppView {
     pub(super) following: Option<Task<()>>,
     pub update_question: Option<UpdateQuestion>,
     pub(super) updates: SubscriptionHandle<protocol::client::updates::UpdateStatus>,
-    _catalog: client_core::ListWatch<protocol::client::agent_catalog::Catalog>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
     pub(super) restart_delay: Option<Task<()>>,
@@ -155,7 +153,6 @@ impl AppView {
             project_names: None,
             sidebar_data: SubscriptionHandle::new(linked.client::<SidebarClient>().current(), cx),
             updates: SubscriptionHandle::new(linked.client::<HubUpdatesClient>().current(), cx),
-            _catalog: client_core::ListWatch::new(linked.client::<AgentCatalogClient>().current()),
             linked,
             following_drafts: None,
             link,

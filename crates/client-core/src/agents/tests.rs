@@ -26,7 +26,11 @@ fn read_from(answer: ReplyOutcome) -> Result<Agents> {
         }
         answer.take().map_or(Does::HangsUp, |answer| Does::Answers(Box::new(answer)))
     });
-    Agents::read(&client)
+    read(&client)
+}
+
+fn read(client: &crate::Connection) -> Result<Agents> {
+    Agents::said(client.call(admin::AgentList).map(|answer| answer.agents))
 }
 
 #[test]
@@ -55,7 +59,7 @@ fn a_refusal_leaves_an_empty_list_but_losing_access_or_the_connection_fails_the_
 
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |_| Does::HangsUp);
 
-    assert!(Agents::read(&client).is_err());
+    assert!(read(&client).is_err());
 }
 
 #[test]

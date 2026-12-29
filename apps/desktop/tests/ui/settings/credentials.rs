@@ -252,12 +252,8 @@ fn a_role_waits_for_the_hubs_address_which_can_be_turned_on_there(cx: &mut TestA
 fn a_hub_from_before_aws_access_has_only_github(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("notes");
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let connect = hub.connector_allowing(|request| {
-        let known = request.method.name != "RoundhouseLink.public_address";
-        async move { known }
-    });
-    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    hub.wire().omit_seven("RoundhouseLink.public_address");
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-credentials");

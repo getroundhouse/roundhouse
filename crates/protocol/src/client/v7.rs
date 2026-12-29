@@ -75,6 +75,13 @@ mod tests {
     }
 
     #[test]
+    fn a_hubs_system_permissions_are_followed_and_checked_apart() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("Hub.system_permissions").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("Hub.refresh_system_permissions").unwrap().kind, rrpc::Kind::Command);
+    }
+
+    #[test]
     fn the_catalog_streams_agents_and_models_while_refresh_and_attachments_stay_bounded() {
         let spec = ClientToHub::spec();
         assert_eq!(spec.method("AgentCatalog.current").unwrap().kind, rrpc::Kind::State);

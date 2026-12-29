@@ -10,6 +10,8 @@ use protocol::Build;
 use protocol::client::HubStart;
 #[cfg(feature = "testing")]
 use protocol::client::roundhouse_link::{PublicAddressStanding, TurningOnStep};
+#[cfg(feature = "testing")]
+use protocol::client::system_permissions::SystemPermissions;
 use providers::Provider;
 use tool_sign_in::ToolSignIn;
 
@@ -84,6 +86,12 @@ impl Hub {
     pub fn say_of_public_address(&self, standing: PublicAddressStanding, trying: bool) {
         self.public_address.say(standing);
         self.public_address.say_trying(trying);
+    }
+
+    /// As a check on a Mac would find, which an in-memory hub doesn't run.
+    #[cfg(feature = "testing")]
+    pub fn say_of_system_permissions(&self, permissions: Option<SystemPermissions>) {
+        self.system_permissions.say(permissions);
     }
 
     #[cfg(feature = "testing")]

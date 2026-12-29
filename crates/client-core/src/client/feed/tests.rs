@@ -111,7 +111,7 @@ fn retired_update_records_leave_startup_and_later_notices_usable() {
     });
     assert!(feed.snapshot().workspace(&"w".into()).is_some());
     assert!(feed.connected());
-    assert!(client.agent_list().unwrap().is_empty());
+    assert!(client.call(admin::AgentList).unwrap().agents.is_empty());
 }
 
 #[test]

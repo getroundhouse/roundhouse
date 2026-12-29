@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rrpc::{Error, Result};
 
+use super::system_permissions::LastSystemPermissions;
 use crate::model::Rev;
 
 /// Process details and activity at the same sample. Each update replaces the whole reading.
@@ -82,6 +83,15 @@ pub trait Hub {
 
     #[subscription]
     fn status() -> State<HubStatus, HubStatus>;
+
+    /// What the system the hub runs on lets its agents do, as the hub last found it. macOS tells of no change, so a
+    /// client showing it asks for each check with `refresh_system_permissions`.
+    #[subscription]
+    fn system_permissions() -> State<LastSystemPermissions, LastSystemPermissions>;
+
+    /// Checks without asking the person. What it finds is in `system_permissions` by the time this replies.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn refresh_system_permissions() -> Command<()>;
 
     // Each new connection makes a fresh check.
     #[rpc(timeout = RPC_TIMEOUT)]

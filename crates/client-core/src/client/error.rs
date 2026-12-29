@@ -46,6 +46,12 @@ impl ClientError {
         matches!(self, ClientError::Rpc(rrpc::Error::Timeout | rrpc::Error::Disconnected) | ClientError::Io(_))
     }
 
+    /// Whether a connection that got this in place of what it waits for can't be used. Any other refusal is of that one
+    /// thing.
+    pub(crate) fn ends_startup(&self) -> bool {
+        self.is_unauthorized() || self.no_response()
+    }
+
     pub fn is_disconnected(&self) -> bool {
         matches!(self, ClientError::Rpc(rrpc::Error::Disconnected))
     }

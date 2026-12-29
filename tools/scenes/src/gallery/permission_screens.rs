@@ -1,5 +1,5 @@
 use desktop::{Permission, Standing};
-use protocol::client::machines::{MacHubStart, MacPermission, MacPermissions};
+use protocol::client::system_permissions::{MacOsHubStart, MacOsPermission, MacOsPermissions, SystemPermissions};
 use test_hub::TestHub;
 
 use super::frame::Frame;
@@ -35,29 +35,33 @@ pub(super) const SCREENS: &[Screen] = &[
     ),
     page(
         "settings-hub-permissions",
-        || started_by_the_app(MacPermission::Off),
+        || started_by_the_app(MacOsPermission::Off),
         &[SELECT, MENU, BACKGROUND_OFF, OPEN, PAGE],
     ),
     page(
         "settings-hub-permissions-allowed",
-        || started_by_the_app(MacPermission::Allowed),
+        || started_by_the_app(MacOsPermission::Allowed),
         &[SELECT, MENU, BACKGROUND_ALLOWED, OPEN, PAGE],
     ),
-    page("settings-hub-permissions-studio", || service(MacPermission::Off), &[SELECT, STUDIO, OPEN, PAGE]),
-    page("settings-hub-permissions-studio-allowed", || service(MacPermission::Allowed), &[SELECT, STUDIO, OPEN, PAGE]),
+    page("settings-hub-permissions-studio", || service(MacOsPermission::Off), &[SELECT, STUDIO, OPEN, PAGE]),
+    page(
+        "settings-hub-permissions-studio-allowed",
+        || service(MacOsPermission::Allowed),
+        &[SELECT, STUDIO, OPEN, PAGE],
+    ),
 ];
 
-fn started_by_the_app(each: MacPermission) -> TestHub {
-    on_a_mac(scenarios::device(), MacHubStart::Launcher, each)
+fn started_by_the_app(each: MacOsPermission) -> TestHub {
+    on_a_mac(scenarios::device(), MacOsHubStart::Launcher, each)
 }
 
-fn service(each: MacPermission) -> TestHub {
-    on_a_mac(scenarios::updates_itself(), MacHubStart::Service, each)
+fn service(each: MacOsPermission) -> TestHub {
+    on_a_mac(scenarios::updates_itself(), MacOsHubStart::Service, each)
 }
 
-fn on_a_mac(hub: TestHub, started: MacHubStart, each: MacPermission) -> TestHub {
+fn on_a_mac(hub: TestHub, started: MacOsHubStart, each: MacOsPermission) -> TestHub {
     hub.update_hub_settings(|settings| settings.computer_on = Some(true));
-    let said = MacPermissions { started, full_disk_access: each, screen_recording: each, control_other_apps: each };
-    hub.wire().respond_seven("Machines.permissions", Some(said));
+    let said = MacOsPermissions { started, full_disk_access: each, screen_recording: each, control_other_apps: each };
+    hub.hub().say_of_system_permissions(Some(SystemPermissions::MacOs(said)));
     hub
 }

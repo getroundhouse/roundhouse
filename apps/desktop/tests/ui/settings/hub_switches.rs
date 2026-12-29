@@ -22,13 +22,8 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
     switch(ui, KEEP_AWAKE)
 }
 
-fn before_switches_arrive(ui: &mut Ui<'_>) {
-    assert_eq!(keep_awake_switch(ui), (false, false));
-    assert!(!ui.has("keep-up-to-date"));
-    assert!(ui.labelled(BROWSER).is_empty());
-    ui.click("settings-page-hub-updates");
-    assert!(ui.labelled(UPDATE_AUTOMATICALLY).is_empty());
-
+/// Hidden from what Client 6 lists, so only the switches Client 7 follows can show them.
+fn assert_masked(ui: &Ui<'_>) {
     let view = ui.view();
     let masked = view.records().hub_settings().unwrap();
     assert!(masked.keep_awake);
@@ -40,10 +35,6 @@ fn before_switches_arrive(ui: &mut Ui<'_>) {
         masked.allow_asked_in_full_access,
     ];
     assert_eq!(hidden, [None; 5]);
-
-    ui.click("settings-page-agents");
-    ui.wait("the independent machine information", |ui| ui.has("local-installation"));
-    assert!(!ui.has("preferences"));
 }
 
 #[gpui_kit::test]
@@ -126,26 +117,11 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     let hub = TestHub::builder().agents(agents::descriptions()).build_info(test_hub::HubBuild::as_service()).build();
     hub.update_hub_settings(|settings| settings.keep_awake = false);
     hub.wire().mask_switches();
-    let (_dir, source) = support::direct_source(&hub);
-    let gate = waiting::Gate::closed();
-    let held = gate.clone();
-    let connect = hub.connector_allowing(move |request| {
-        let waiting = (request.method.name == "HubSwitches.current").then(|| held.clone());
-        async move {
-            if let Some(gate) = waiting {
-                gate.opened().await;
-            }
-            true
-        }
-    });
-    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    let mut ui = Ui::open_on(cx, &hub);
+    assert_masked(&ui);
     open_settings(&mut ui);
     ui.click("settings-page-hub-general");
-    before_switches_arrive(&mut ui);
-    gate.open();
-    ui.wait("Claude preferences after the switch read", |ui| ui.has("preferences"));
-    ui.click("settings-page-hub-general");
-    ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
+    assert_eq!(keep_awake_switch(&mut ui), (false, true), "what was chosen before the app opened, with no wait");
     flip_switch(&mut ui, &hub, KEEP_AWAKE, &[true], |s| Some(s.keep_awake));
     let saved = std::fs::read_to_string(ui.settings_file()).unwrap_or_default();
     assert!(!saved.contains("keep_awake"), "it's the hub's to keep, not the app's: {saved}");

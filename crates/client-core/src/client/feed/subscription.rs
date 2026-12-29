@@ -1,12 +1,16 @@
+use std::sync::Arc;
+
 use parking_lot::Mutex;
 use protocol::client::HubNotice;
+use protocol::client::admin::AgentList;
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::Subject;
 use protocol::model::{Observation, ObservationKey, RecordKey, WorkspaceId};
 
 use super::super::follow::{FollowError, Following, Reach, Source};
 use super::super::workspace_level::{FollowedWorkspace, Workspaces};
-use super::super::{ChipFeed, ClientError, Connection, Result, Subscription, SubscriptionItem};
+use super::super::{ChipFeed, ClientError, Connection, Lists, Result, Subscription, SubscriptionItem};
+use super::required::Required;
 use crate::Agents;
 use crate::records::{HubRecords, Snapshot};
 
@@ -22,11 +26,14 @@ impl RecordsFeed {
     /// Caught up once the hub has said where its records stand. Every record a reply on `connection` carries is taken
     /// in too, so whoever made the call needn't hand it on.
     pub fn start(connection: &Connection) -> RecordsFeed {
-        RecordsFeed::started(Some(connection))
+        let lists = Arc::new(Mutex::new(Lists::new(Arc::default())));
+        Lists::connected(&lists, connection);
+        RecordsFeed::started(Some(connection), lists)
     }
 
-    /// With no `connection`, it waits for one given to [`RecordsFeed::reconnect`].
-    pub(crate) fn started(connection: Option<&Connection>) -> RecordsFeed {
+    /// With no `connection`, it waits for one given to [`RecordsFeed::reconnect`]. `lists` goes on to each connection
+    /// before this does.
+    pub(crate) fn started(connection: Option<&Connection>, lists: Arc<Mutex<Lists>>) -> RecordsFeed {
         let mut initial = HubRecords::default();
         if let Some(connection) = connection {
             connection.inner.folding.attach(&mut initial);
@@ -34,7 +41,7 @@ impl RecordsFeed {
         let records = Following::unstarted(initial);
         let chips = ChipFeed::start(connection, records.reach());
         let workspaces = Workspaces::start(connection, records.reach());
-        let follow = records.start(connection, || RecordsSource);
+        let follow = records.start(connection, || RecordsSource { lists, required: None });
         let feed = RecordsFeed { follow, chips, workspaces };
         if let Some(connection) = connection {
             connection.inner.folding.reach(&feed.follow);
@@ -92,7 +99,10 @@ impl RecordsFeed {
     }
 }
 
-struct RecordsSource;
+struct RecordsSource {
+    lists: Arc<Mutex<Lists>>,
+    required: Option<Required>,
+}
 
 impl Source for RecordsSource {
     type Held = HubRecords;
@@ -108,9 +118,15 @@ impl Source for RecordsSource {
             }
         };
         let subscription = connection.follow(Subject::Hub).inspect_err(refused)?;
-        // Asked for on each connection, since it may be to another hub, and taken in with the records, so a view that
-        // has a chat's record has what its agent offers.
-        let agents = Agents::read(connection).inspect_err(refused)?;
+        // Taken in with the records on each connection, since it may be to another hub, so a view that has a chat's
+        // record has what its agent offers.
+        let agents = if connection.has_application() {
+            self.required.get_or_insert_with(|| Required::follow(&self.lists)).wait(connection)
+        } else {
+            // Goes at client protocol 7. A connection negotiated on 6 has only the JSON request.
+            Agents::said(connection.call(AgentList).map(|answer| answer.agents))
+        };
+        let agents = agents.inspect_err(refused)?;
         {
             let mut records = held.lock();
             if !connection.inner.folding.owns(&records) {

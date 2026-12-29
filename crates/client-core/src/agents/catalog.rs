@@ -1,6 +1,6 @@
 use protocol::model::{AgentDescription, AgentKind};
 
-use crate::{Connection, Result};
+use crate::Result;
 
 /// Until the hub has described them, a view offers only what a chat already runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -9,12 +9,11 @@ pub struct Agents {
 }
 
 impl Agents {
-    /// An unavailable or unreadable catalog leaves the records usable. A timeout, lost connection or
-    /// revoked access fails startup.
-    pub fn read(connection: &Connection) -> Result<Agents> {
-        match connection.agent_list() {
+    /// None described by a hub that couldn't say.
+    pub(crate) fn said(answer: Result<Vec<AgentDescription>>) -> Result<Agents> {
+        match answer {
             Ok(described) => Ok(Agents { described }),
-            Err(error) if error.is_unauthorized() || error.no_response() => Err(error),
+            Err(error) if error.ends_startup() => Err(error),
             Err(_) => Ok(Agents::default()),
         }
     }

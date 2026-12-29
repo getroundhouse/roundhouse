@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use anyhow::Context as _;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use protocol::client::HubStart;
-use protocol::client::machines::MacHubStart;
+use protocol::client::system_permissions::MacOsHubStart;
 
 use crate::{Config, hub_role, log_file};
 
@@ -72,14 +72,14 @@ fn hub_start(on_demand: bool, service: bool) -> HubStart {
 }
 
 /// Only a Mac's launcher has a hub keep its own log, which tells it from a hub the app started without one.
-fn mac_start(start: HubStart, own_log: bool) -> Option<MacHubStart> {
+fn mac_start(start: HubStart, own_log: bool) -> Option<MacOsHubStart> {
     if !cfg!(target_os = "macos") {
         return None;
     }
     match start {
-        HubStart::OnDemand if own_log => Some(MacHubStart::Launcher),
-        HubStart::OnDemand => Some(MacHubStart::App),
-        HubStart::AsService => Some(MacHubStart::Service),
+        HubStart::OnDemand if own_log => Some(MacOsHubStart::Launcher),
+        HubStart::OnDemand => Some(MacOsHubStart::App),
+        HubStart::AsService => Some(MacOsHubStart::Service),
         HubStart::ByHand => None,
     }
 }

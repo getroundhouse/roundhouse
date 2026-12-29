@@ -1,6 +1,5 @@
-use protocol::client::machines::{
-    ChooseLocalCli, MacPermissions, MachineInfo, Machines, SaveResult, SaveWorkspaceScripts,
-};
+use protocol::client::machines::{ChooseLocalCli, MachineInfo, Machines, SaveResult, SaveWorkspaceScripts};
+use protocol::client::system_permissions::{MacOsPermissions, SystemPermissions};
 use rrpc::{Context, HandlerResult};
 
 use super::rpc::Service;
@@ -11,8 +10,12 @@ impl Machines for Service {
         cx.reply(self.read_until(cx.deadline(), self.hub.machine_info()).await??)
     }
 
-    async fn permissions(&self, cx: Context) -> HandlerResult<Option<MacPermissions>> {
-        cx.reply(self.read_until(cx.deadline(), self.hub.mac_permissions()).await?)
+    async fn permissions(&self, cx: Context) -> HandlerResult<Option<MacOsPermissions>> {
+        let found = self.read_until(cx.deadline(), self.hub.system_permissions.refresh()).await?;
+        cx.reply(match found {
+            Some(SystemPermissions::MacOs(permissions)) => Some(permissions),
+            Some(SystemPermissions::Unknown) | None => None,
+        })
     }
 
     async fn choose_local_cli(&self, cx: Context, choice: ChooseLocalCli) -> HandlerResult<SaveResult> {

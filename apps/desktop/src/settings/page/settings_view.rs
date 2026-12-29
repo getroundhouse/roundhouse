@@ -2,8 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use client_core::records::Snapshot;
-use client_core::{Data, Hub, RecordsFeed};
-use client_ui::QueryHandle;
+use client_core::{Hub, RecordsFeed};
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -17,9 +16,11 @@ use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::aws::AwsClient;
 use protocol::client::github_accounts::GithubLoginsClient;
-use protocol::client::machines::{MacPermissions, MachinesClient};
+use protocol::client::hub::HubClient;
+use protocol::client::machines::MachinesClient;
 use protocol::client::projects::ProjectsClient;
 use protocol::client::providers::ProvidersClient;
+use protocol::client::system_permissions::SystemPermissions;
 use protocol::client::updates::HubUpdatesClient;
 
 use super::navigation::Navigation;
@@ -107,32 +108,23 @@ impl SettingsView {
         window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List)
     }
 
-    fn agents_may(
-        &self,
-        said: &Data<Option<MacPermissions>>,
-        chosen: Option<&PageId>,
-        switches: Option<&hub_lists::Switches>,
-        cx: &App,
-    ) -> Option<Page> {
+    fn agents_may(&self, switches: Option<&hub_lists::Switches>, window: &mut Window, cx: &mut App) -> Option<Page> {
+        let said = hub_permissions::follow(&self.linked.client(), self.chosen.entity_id(), window, cx)?;
         let on_hub = hub_permissions::OnHub {
             another_mac: (!self.here).then_some(self.hub_name.as_str()),
             can_stop: crate::app::can_stop_local_hub(cx),
             computer_use: switches.is_some_and(|switches| switches.computer_use),
-            chosen: chosen == Some(&PageId::HubPermissions),
         };
-        hub_permissions::page(said, &on_hub)
+        match said {
+            SystemPermissions::MacOs(said) => Some(hub_permissions::of_a_mac(said, &on_hub)),
+            SystemPermissions::Unknown => None,
+        }
     }
 
-    fn sections(
-        &self,
-        chosen: Option<&PageId>,
-        permissions: &QueryHandle<Option<MacPermissions>>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Vec<Section> {
+    fn sections(&self, chosen: Option<&PageId>, window: &mut Window, cx: &mut App) -> Vec<Section> {
         let settings = self.chosen.entity_id();
         let switches = hub_lists::switches(&self.linked.client(), settings, window, cx);
-        let agents_may = self.agents_may(permissions.read(cx), chosen, switches.as_ref(), cx);
+        let agents_may = self.agents_may(switches.as_ref(), window, cx);
         let on_it = matches!(chosen, Some(PageId::RoundhouseLink | PageId::Credentials(_)));
         let api = self.linked.client();
         let address = roundhouse_link::follow(&api, switches.as_ref(), settings, on_it, window, cx);
@@ -152,10 +144,9 @@ impl RenderOnce for SettingsView {
         let search = search_field(window, cx);
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let permissions = hub_permissions::read(&self.linked.client(), self.chosen.entity_id(), window, cx);
-        let sections = found(self.sections(chosen.as_ref(), &permissions, window, cx), &search.read(cx).value());
+        let sections = found(self.sections(chosen.as_ref(), window, cx), &search.read(cx).value());
         let shown = shown(&sections, chosen);
-        read_permissions_while_shown(self.chosen.entity_id(), shown.map(|page| &page.id), permissions, window, cx);
+        read_permissions_while_shown(self.chosen.entity_id(), shown.map(|page| &page.id), &self.linked, window, cx);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
         let provider = self.provider_selection(shown, window, cx);
@@ -305,12 +296,13 @@ const PERMISSIONS_AGAIN: Duration = Duration::from_secs(3);
 fn read_permissions_while_shown(
     settings: EntityId,
     shown: Option<&PageId>,
-    of_the_hub: QueryHandle<Option<MacPermissions>>,
+    hub: &Hub,
     window: &mut Window,
     cx: &mut App,
 ) {
     let on_the_hubs = shown == Some(&PageId::HubPermissions);
     if on_the_hubs || shown == Some(&PageId::Permissions) {
+        let hub = hub.clone();
         window.use_keyed_state(format!("permissions-read-{settings}-{on_the_hubs}"), cx, |_, cx| {
             cx.spawn(async move |_, cx| {
                 loop {
@@ -318,7 +310,8 @@ fn read_permissions_while_shown(
                         if in_use(cx) {
                             crate::permissions::read(cx);
                             if on_the_hubs {
-                                of_the_hub.refresh(cx);
+                                // What it finds comes to whoever follows them.
+                                drop(hub.send(|api: HubClient| api.refresh_system_permissions()));
                             }
                         }
                     });

@@ -9,7 +9,7 @@ use client_dial::PairedHub;
 use client_endpoint::{ClientKey, ConnectionError, PairedEndpoint, Route};
 use connection_iroh::Connection as Wire;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
-use protocol::client::admin::ClientInUse;
+use protocol::client::admin::{AgentList, ClientInUse};
 use protocol::client::hub::HubClient;
 use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
@@ -193,7 +193,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
         timeout(WITHIN, pair[1 - lost].closed()).await.unwrap();
         assert!(timeout(WITHIN, status.next()).await.unwrap().is_err());
         assert!(client.is_disconnected());
-        assert!(client.start(Connection::agent_list).recv().await.is_err());
+        assert!(client.start(|c| c.call(AgentList)).recv().await.is_err());
         let late_failure = client.application_failed();
         pair = listener.pair().await;
         client = ready(&window, &mut connections).await;

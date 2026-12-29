@@ -1,5 +1,5 @@
 [package]
-name = "mac-permissions"
+name = "macos-permissions"
 description = "How a Mac's permissions stand for what a hub's agents do, as a worker program the hub starts finds them and the hub reads its answer. It asks the person nothing."
 version.workspace = true
 edition.workspace = true

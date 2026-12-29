@@ -197,32 +197,14 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
         test_hub::listed_session(&client, &session.id).status == SessionStatus::WaitingApproval
     });
 
-    let refused = Arc::new(AtomicBool::new(false));
-    let once = refused.clone();
-    let gate = waiting::Gate::closed();
-    let first = gate.clone();
-    let connect = hub.connector_allowing(move |request| {
-        // The records feed needs a snapshot of the same catalog to connect. Either read can arrive first.
-        let watch = request.method.name == "AgentCatalog.current" && request.watching;
-        let deny = watch && !once.swap(true, Ordering::SeqCst);
-        let first = first.clone();
-        async move {
-            if deny {
-                first.opened().await;
-            }
-            !deny
-        }
-    });
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
-    ui.wait("the transcript while the catalog is pending", |ui| {
-        refused.load(Ordering::SeqCst) && ui.transcript().is_some()
-    });
+    let garbled = hub.wire().garble_seven("AgentCatalog.current");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the transcript without a catalog", |ui| ui.transcript().is_some());
     ui.allow_tool_use();
     ui.wait_idle_with("the tool to run", |text| text.contains("answered"));
     assert!(ran.load(Ordering::SeqCst));
-    gate.open();
-    ui.wait("a refused model list", |ui| ui.texts_shown().contains("Retry"));
+    ui.wait("a failed model list", |ui| ui.texts_shown().contains("Retry"));
+    garbled.store(false, Ordering::Relaxed);
     ui.click("load-models");
     ui.wait("the picker in the same chat", |ui| !ui.has("load-models") && ui.has("model-picker"));
     assert_eq!(ui.active_chat(), session.id);

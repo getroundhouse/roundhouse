@@ -43,6 +43,7 @@ pub mod sessions;
 pub mod sidebar;
 pub mod subscriptions;
 pub mod switches;
+pub mod system_permissions;
 pub mod telemetry;
 pub mod terminals;
 pub mod titles;
