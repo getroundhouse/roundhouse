@@ -78,6 +78,28 @@ All of the following was observed on CLI 2.1.319 with Haiku, except where a row 
 | A one-off call started ahead | At `--effort low`, started and left waiting, it answers in 0.6 to 0.9 s, against 1.6 s when started on demand. Closing its stdin unasked ends it within a second, asking the model nothing. Haiku promised the agent's next step, such as "I'll check the docs right after", until told to end by asking them to wait. Read on 2.1.329 | How the cover line is written, in `agents::claude::process::covering`. Each line comes from a CLI started ahead and asked once, so what it's told never piles up. One is kept ready only while conversation mode is on. A worker that dies leaves none behind, since its stdin closes |
 | Resources | An idle `claude` process used about 305 MB, against 11 MB for the hub and 8 MB for a worker (debug builds) | An idle agent costs far more memory than the hub and worker together |
 
+## Asking a side question
+
+On Claude Code 2.1.347 with a [scripted model](agent-contract-tests.md#claudes-binding), `-p --resume <id> --fork-session --no-session-persistence` in the original directory returned a different session ID. The model received the original prompt, the assistant’s reply and the new question.
+
+The original used Sonnet. A fork on Sonnet and another on Haiku with a replacement system prompt each made one model request. Both used `--tools "" --strict-mcp-config --disable-slash-commands` with hooks disabled and offered no tools.
+
+Only the original transcript remained under the test login’s `projects` directory. The next request on the original omitted both side questions and their answers. This held both when resuming a finished process and between turns of a running stream-json process. The scripted model can’t establish cache reuse.
+
+### Cache reuse on a live account
+
+In a live Claude Code 2.1.347 trial, two Sonnet 5.5 sessions each read a long synthetic log. The private forks used the same instructions at Low effort, with hooks and MCP disabled. Each fork answered a question about the source conversation.
+
+| Tools on source | Tools on Sonnet fork | Cache read tokens | Cache creation tokens |
+|---|---|---|---|
+| None | None | 9,498 | 640 |
+| Read | None | 0 | 10,170 |
+| Read | Read | 10,586 | 673 |
+
+The two forks from the source with Read ran in the order shown. A fork requesting Haiku from the source without tools reported zero cache read tokens. Its model usage listed both Sonnet and Haiku.
+
+**Context can carry over on a cache miss.** Removing the tool affected reuse in this trial. It left the conversation available to the fork. These immediate calls do not establish a hit rate for other tool sets or after a delay.
+
 ## Starting from a transcript file
 
 Claude Code 2.1.351 accepted `--resume <path>.jsonl --fork-session --session-id <new-uuid>` with a synthetic transcript. Each line held a message in Claude's local transcript format, linked to the previous line by `parentUuid`. The first line had a null parent.

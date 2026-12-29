@@ -1,0 +1,4 @@
+{"label": "Claude Sonnet medium (outside start)", "prompts": {"chat": "a13840d0836d57c1227e2cad49629aa8670d10dc578d8b794c15794acdbf8dc0", "workspace": "bfd15113df65688e27f6284055d2b5d51039249c2b1256f3448b41bd77f23ae1"}, "cases": {"workspace-delegated": "582211a1bf96289839b5f2f763d322657161859e6111a3b3150f6dc09db8f0de"}}
+{"case": "workspace-delegated", "step": 1, "raw": "{\"workspace\": \"Sign-in link expiry\"}"}
+{"case": "workspace-delegated", "step": 2, "raw": "{\"workspace\": null}"}
+{"case": "workspace-delegated", "step": 3, "raw": "{\"workspace\": \"Fix early email link expiry\"}"}

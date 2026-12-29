@@ -241,6 +241,39 @@ These trials predate the [current scripted agent contract tests](agent-contract-
 
 A title uses its own ephemeral thread, an empty working directory, a title-only instruction and explicit Luna/Low, with read-only permissions and no approvals. Its thread config disables hooks, apps, plugins, web search and project documents, and the features a title has no use for: questions in default mode, subagents, the browser, the computer and making images. Codex 0.169.0 offers its model the same tools with these on or off, as seen by capturing its requests to a stand-in model, and refuses a call to one that's off, so only a model that asks would show whether a title's thread setting outweighs the process's `-c` that turns questions on. Nothing answers a title's requests, so one that Codex passes on anyway ends the title at once, without one, rather than waiting out its 90 seconds. Config overrides merge tables: setting `mcp_servers` to an empty object does not clear existing servers. Read the effective config and disable each configured server by name instead. The title call uses no worker tool token and changes no config file.
 
+### Wording a short title
+
+In a text-only trial with Codex 0.177.4, GPT-6 Luna and GPT-6.2 Sol at Low each named the same six opening requests in fresh ephemeral threads. Both models led every title with a verb when asked to do so. They did the same when told to prefer the subject and use a verb when it helped. Asking for a short label, with examples of noun phrases and of actions that distinguish similar tasks, produced three verb openings across the twelve titles. One label implied a feature the request didn't mention.
+
+## Asking a side question
+
+On Codex 0.177.4 with the [scripted API](#the-scripted-api), the experimental [`thread/sample`](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/src/protocol/common.rs) took `threadId`, `expectedTurnId` and a text `prompt`. The loaded thread had one completed turn. Naming an older turn after a second finished returned `-32600` without a model request.
+
+- **The model saw the original prompt and reply.** On the same model, the request kept the original input text and `prompt_cache_key`. Overriding `model` from `gpt-6` to `gpt-6-luna` kept the key but changed the prefix and added instructions about the switch. Neither establishes a cache hit.
+- **One request returned the answer in `text`** alongside `sourceTurnId`, `inputTokens`, `cachedInputTokens` and `outputTokens`. A scripted function call returned null text and made no further request.
+- **No turn or item notifications arrived for the samples.** After three samples, `thread/loaded/list` showed one thread and `thread/read` showed one turn. The next ordinary turn included no sample prompt or answer.
+- **An answer can arrive late.** While the scripted model held a sample open, the next ordinary turn completed. Releasing the sample then returned its text with the earlier `sourceTurnId`. Check the turn again before using the answer.
+
+With `thread/fork` and `ephemeral: true`, the client got another thread ID and had to start a turn there. That turn also made one request with the original prompt and reply. The next turn in the original thread omitted the fork’s exchange.
+
+### Cache reuse on a live account
+
+On Codex 0.177.4, a live trial used four saved root threads with synthetic email delivery logs. Each log started with a unique batch ID. Tool servers and web search were off. An ephemeral source failed to sample or fork.
+
+**The same model reused conversation input.** On GPT-6.2 Sol, the first turn reported 8,832 cached tokens out of 17,088 input tokens. The next private sample reported 17,085 out of 17,267. A fresh source with the fork first gave a similar result.
+
+| Check | Cached input tokens | Total input tokens |
+|---|---|---|
+| Sol sample after a High turn, asking at Low | 17,086 | 17,273 |
+| Same thread, sample after the next turn | 17,126 | 17,318 |
+| Sol fork before any sample | 17,087 | 17,252 |
+| GPT-6 Luna sample from Luna | 15,047 | 15,242 |
+| Luna sample from Sol | 0 | 21,343 |
+
+Samples used `thread/sample` with `disableMcp: true` and Low effort. Forks used `thread/fork` with an ephemeral child followed by a turn at Low. The private questions added no turns to the sources. The counts cover immediate checks, with no guarantee after idle time or compaction.
+
+**A cache hit can still use more credits than a short excerpt.** In two more synthetic chats, each of three turns, six samples read 97.6% to 99.6% of their input from cache. The longest Luna sample read 38,833 cached tokens. A fresh Luna request with an excerpt read 3,200. At [Standard rates](https://learn.chatgpt.com/docs/pricing), the sample cost an estimated 0.0106 credits and the excerpt 0.0087. On this account, `account/usage/read` with `threadId` returned no thread estimate, even on a later check. The estimates use reported token counts. The charge against the plan is unknown.
+
 ## Worker tools over MCP
 
 On 0.178.0, a thread connected to an HTTP server advertising [skills](https://modelcontextprotocol.io/extensions/skills/overview) and resources. Codex negotiated `2025-06-18` and listed tools. The app-server's `skills/list` omitted the server's skill. Asking `mcpServer/resource/read` for its `skill://` URI sent `resources/read` and returned the Markdown.
