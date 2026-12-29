@@ -2,7 +2,7 @@ use protocol::client::HubNotice;
 use protocol::client::switches::Switch;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{AgentKind, Title, TitleSource};
+use protocol::model::{AgentKind, SessionId, Title, TitleSource};
 use protocol::prompt::Prompt;
 use protocol::worker::one_off::{CheckTitle, TitleReply};
 use test_worker::WorkerAnswer;
@@ -125,11 +125,16 @@ async fn a_second_generated_tab_schedules_one_workspace_check_using_both_chats()
         let title = r#"{"workspace":"Import and export CSV"}"#.into();
         Some(WorkerAnswer::Now(Ok(TitleReply { title })))
     });
-    named.prompt(&named.chat.id, Prompt::new("Export CSV")).await;
+    // Advancing the clock during either delivery can time out the command and disconnect the worker.
+    let start = async |chat: &SessionId, text: &str| {
+        let prompt = sends(&named.hub, chat, Prompt::new(text)).await;
+        the_agent_says(&named.hub, &named.asked, chat, [EventBody::PromptTaken { prompt }]).await;
+    };
+    start(&named.chat.id, "Export CSV").await;
     named.generated(&named.chat.id).await;
     let second = named.another_chat().await;
     let mut feed = named.hub.subscribe_feed();
-    named.prompt(&second.id, Prompt::new("Import CSV")).await;
+    start(&second.id, "Import CSV").await;
     // The database can already show the title while the hub is still scheduling its timer.
     waiting::task::for_signal("the hub to announce the second title", async {
         loop {
