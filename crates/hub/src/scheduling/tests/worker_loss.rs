@@ -95,6 +95,24 @@ async fn the_next_worker_still_waits_for_the_prompts_files() {
 }
 
 #[tokio::test]
+async fn a_worker_that_refuses_a_prompt_can_still_have_its_last_reports_acknowledged() {
+    let mut bench = Bench::running_a().await;
+    bench.queue("b").await;
+    bench.supersede();
+    bench.ends_its_turn();
+    assert_eq!(bench.lost().await, Lost::Command(Error::Disconnected));
+
+    bench.agent_goes(1);
+    bench.settled().await;
+
+    assert_eq!(exits(&bench), ["agent exited: Requested"]);
+    assert_eq!(bench.saved().handoff, Some("b".into()));
+    assert!(bench.view().stale);
+    bench.connect().await;
+    assert_eq!(bench.delivery().await.id.as_str(), "b");
+}
+
+#[tokio::test]
 async fn only_the_same_workers_word_can_make_an_uncertain_prompt_safe_to_resend() {
     for answers in [false, true] {
         let mut bench = Bench::running_a().await;

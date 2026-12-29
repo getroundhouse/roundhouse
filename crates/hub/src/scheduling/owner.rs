@@ -192,7 +192,8 @@ impl Owner {
             }
             Change::Progress | Change::Workspace(false) => {}
             Change::Workspace(true) => {
-                if let Err(error) = self.dispatch.stop_for_archive(self.worker.as_ref().map(|w| &w.link)) {
+                let link = self.worker.as_ref().and_then(Connection::commands);
+                if let Err(error) = self.dispatch.stop_for_archive(link) {
                     tracing::warn!(name: "workspace.chat_failed", %error, "Couldn’t update the chat");
                 }
             }
@@ -226,7 +227,7 @@ impl Owner {
     /// Whoever is to hear once it has decided again.
     fn asked(&mut self, ask: Ask) -> Option<oneshot::Sender<()>> {
         match ask {
-            Ask::Change(change) => change(&mut self.dispatch, self.worker.as_ref().map(|w| &w.link)),
+            Ask::Change(change) => change(&mut self.dispatch, self.worker.as_ref().and_then(Connection::commands)),
             Ask::Reopen(keep, saved) => {
                 let reopened = self.dispatch.change_closed(false, None);
                 if reopened.is_ok() {
@@ -274,7 +275,7 @@ impl Owner {
     fn finished(&mut self, done: Done) {
         match done {
             Done::Prepared(Wanted { what, selection, link }, login) => {
-                if self.worker.as_ref().is_some_and(|worker| worker.link.id == link) {
+                if self.worker.as_ref().and_then(Connection::commands).is_some_and(|on| on.id == link) {
                     self.dispatch.prepared(what, selection, Some(login));
                 }
             }
@@ -292,14 +293,15 @@ impl Owner {
     /// After each decision, since it says what the chat waits for.
     fn ask_the_hub(&mut self, needs_a_worker: bool, to_prepare: Option<(PreparedFor, ModelSelection, ToPrepare)>) {
         let Some(hub) = self.registration.hub() else { return };
-        if needs_a_worker && self.worker.is_none() {
+        let link = self.worker.as_ref().and_then(Connection::commands);
+        if needs_a_worker && link.is_none() {
             self.errands.want_a_worker(hub.clone(), self.dispatch.chat.id.clone());
         } else {
             self.errands.needs_no_worker();
         }
-        match (to_prepare, &self.worker) {
-            (Some((what, selection, asked)), Some(worker)) => {
-                self.errands.want_prepared(hub, Wanted { what, selection, link: worker.link.id }, asked);
+        match (to_prepare, link) {
+            (Some((what, selection, asked)), Some(link)) => {
+                self.errands.want_prepared(hub, Wanted { what, selection, link: link.id }, asked);
             }
             (Some(_), None) | (None, _) => self.errands.needs_nothing_prepared(),
         }
@@ -307,14 +309,12 @@ impl Owner {
 
     fn disconnect(&mut self, why: Lost) {
         self.dispatch.disconnected();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.lost.send(why);
-        }
+        self.worker = self.worker.take().and_then(|worker| worker.after_loss(why));
     }
 
     fn decide(&mut self) {
         self.look_at_servers();
-        let link = self.worker.as_ref().map(|w| &w.link);
+        let link = self.worker.as_ref().and_then(Connection::commands);
         let mut decided = self.dispatch.decide(link);
         #[cfg(any(test, feature = "testing"))]
         if self.registration.hub().is_none()

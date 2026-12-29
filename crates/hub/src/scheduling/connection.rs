@@ -26,7 +26,7 @@ pub(super) struct Connection {
     pub(super) build: Option<String>,
     /// Those the worker has, as the hub sent them.
     pub(super) tool_servers: Option<watch::Receiver<ServersAsSent>>,
-    pub(super) lost: oneshot::Sender<Lost>,
+    lost: Option<oneshot::Sender<Lost>>,
     delivery: Option<Sent>,
     control: Option<Sent>,
     stop: Option<Sent>,
@@ -48,7 +48,22 @@ impl Connection {
         let hub = hub.map_or_else(Weak::new, Arc::downgrade);
         let opening = Box::pin(link::open(chat.clone(), cursor, link.client.clone(), send, hub));
         let preview = Preview::start(chat, link.client.clone(), transcript);
+        let lost = Some(lost);
         Self { link, opening, records, preview, build, tool_servers, lost, delivery: None, control: None, stop: None }
+    }
+
+    /// Once we've asked for a replacement, no more commands can go on this link.
+    pub(super) fn commands(&self) -> Option<&Link> {
+        self.lost.as_ref().map(|_| &self.link)
+    }
+
+    /// A worker can refuse a command while it waits for acknowledgement of its final reports.
+    /// Keep reading until the stream ends or another connection takes over.
+    pub(super) fn after_loss(mut self, why: Lost) -> Option<Self> {
+        let lost = self.lost.take()?;
+        let _ = lost.send(why);
+        self.tool_servers = None;
+        matches!(why, Lost::Command(_)).then_some(self)
     }
 
     /// The outcome permits another command of this kind. Its predecessor's receipt no longer matters.
