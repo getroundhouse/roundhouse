@@ -136,7 +136,7 @@ fn keep_working_leaves_the_same_save_for_the_next_quit(cx: &mut TestAppContext) 
     e.ui.press("secondary-s");
     e.ui.wait("the first save at the hub", |_| save.held() == 1);
     e.type_at_the_end_of(2, "b");
-    e.ui.leave_unsent_draft(&e.held);
+    let draft = e.ui.leave_unsent_draft(&e.hub);
     choose(&mut e.ui, QUIT.0, QUIT.1);
     e.ui.wait("the question", |ui| ui.asked().is_some());
     let expired = e.ui.cx.read(desktop::shutdown_deadline).unwrap();
@@ -147,7 +147,7 @@ fn keep_working_leaves_the_same_save_for_the_next_quit(cx: &mut TestAppContext) 
     e.ui.press("enter");
     assert_eq!(e.ui.view().quitting, Quitting::No);
     assert_eq!(e.ui.cx.read(desktop::shutdown_deadline), None);
-    e.held.let_go();
+    draft.let_go();
     let flushed = e.ui.view().hub().drafts().flushed();
     e.ui.wait("the draft to finish flushing", |_| flushed.try_recv().is_ok());
 

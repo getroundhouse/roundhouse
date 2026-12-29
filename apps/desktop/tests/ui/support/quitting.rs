@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use desktop::app::Quitting;
 use gpui_kit::{App, Global, VisualTestContext};
-use test_hub::HeldList;
+use protocol::client::ClientRequest;
+use test_hub::{HeldList, TestHub};
 
 use super::Ui;
 use crate::menus::{QUIT, choose};
@@ -35,12 +36,15 @@ impl Ui<'_> {
     }
 
     /// Leave an unsent draft so that an expired Quit asks before losing it.
-    pub(crate) fn leave_unsent_draft(&mut self, held: &HeldList) {
+    pub(crate) fn leave_unsent_draft(&mut self, hub: &TestHub) -> HeldList {
         self.expire_quit_immediately();
         self.open_new_workspace();
-        held.hold();
+        // GPUI runs All files on the test thread. Holding its reply would stop the test from releasing the draft.
+        let save = hub.wire().hold(|request| matches!(request, ClientRequest::NewWorkspaceDraftKeep(_)));
         self.input("half a thought");
         self.press("escape");
+        self.wait("the draft save to reach the wire", |_| save.held() == 1);
+        save
     }
 
     /// Put the app's deadline beyond the test's failure limit so it can't make a missing reply look like success.
