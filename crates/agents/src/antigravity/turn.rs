@@ -10,7 +10,7 @@ use crate::acp::{self, PromptResponse, StopReason};
 use crate::jsonrpc::RpcReply;
 
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
-    handoff::look(shared).await;
+    handoff::look(shared, handoff::Output::Answered(rpc_id)).await;
     let refused = handoff::answered(shared, rpc_id, &reply).await;
     let transcript_len = read_transcript_len(shared).await;
     let (origin, last) = {

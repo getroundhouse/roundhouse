@@ -51,7 +51,7 @@ pub(super) struct Shared {
     /// Those the session was last given, by its launch or by a set, which a resume in a new process gives it again.
     pub(super) tools: Mutex<Option<ToolServers>>,
     pub(super) controls: tokio::sync::Mutex<()>,
-    /// Held from finding out what came of a prompt until that's been said, so each is said once and in order.
+    /// Orders streamed chunks and prompt outcomes across the stdout reader and the transcript watcher.
     pub(super) looking: tokio::sync::Mutex<()>,
     pub(super) execution: crate::execution::Reporter,
     pub(super) run: Run,
