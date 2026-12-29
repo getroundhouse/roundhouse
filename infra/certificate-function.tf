@@ -2,7 +2,7 @@
 
 locals {
   # The build to run, which certificate-function/build.sh prints.
-  certificate_function_version = "3f58935bbab4725c3486abd07c1d0e8968b16abd4744ae1143c628279cc54b23"
+  certificate_function_version = "b80457cb030e922ae66f98b7cd12eb455b3782c3a65f7f515d0eceb7f8441549"
 
   # Hubs of every version call it at this name.
   certificate_function_hostname = "link.${aws_route53_zone.getroundhouse.name}"
@@ -312,7 +312,7 @@ resource "aws_cloudwatch_log_metric_filter" "new_certificates" {
 
   name           = "new-certificates"
   log_group_name = aws_cloudwatch_log_group.certificate_function.name
-  pattern        = "{ ($.event = \"certificate_function.issued\") && ($.fields.renewal IS FALSE) }"
+  pattern        = "{ $.event = \"certificate_function.new_hub\" }"
 
   metric_transformation {
     namespace = "Roundhouse"
@@ -321,7 +321,8 @@ resource "aws_cloudwatch_log_metric_filter" "new_certificates" {
   }
 }
 
-# Let's Encrypt gives the domain 50 a week, not counting renewals, and then new hubs can't turn their addresses on.
+# Let's Encrypt gives the domain 50 a week, not counting renewals, and then new hubs can't turn their addresses on. Each
+# new hub takes one.
 resource "aws_cloudwatch_metric_alarm" "new_certificates" {
   provider = aws.us_west_2
 

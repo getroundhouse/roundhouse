@@ -40,12 +40,12 @@ aws route53 change-resource-record-sets --hosted-zone-id "$zone" --change-batch 
 
 ## Certificates
 
-Let's Encrypt gives the domain 50 new certificates in 7 days, not counting renewals. After that it refuses, and new hubs can't turn their addresses on until some of the 7 days have passed. An alarm emails the address alerts go to at 30. If one network or a few hubs are using them up, their addresses and names are in the logs.
+Let's Encrypt gives the domain 50 new certificates in 7 days, not counting renewals. After that it refuses, and new hubs can't turn their addresses on until some of the 7 days have passed. Each new hub takes one, and an alarm emails the address alerts go to once 30 have asked in 7 days. If one network or a few hubs are using them up, their addresses and names are in the logs.
 
 The domain's CAA records allow only this function's Let's Encrypt account to get certificates, and only by changing DNS. Terraform makes the account and keeps its key in the state. Replacing the account replaces the CAA records with it.
 
 ## Logs
 
-Each signed request leaves a line with the time, the client's IP address and the hub. Orders, certificates and failures have lines too, without the address. People are told that's all it keeps, and only for 7 days, so CloudWatch deletes them after that. The table keeps a network's count of new hubs for two days.
+Each signed request leaves a line with the time, the client's IP address and the hub. New hubs, orders, certificates and failures have lines too, without the address. People are told that's all it keeps, and only for 7 days, so CloudWatch deletes them after that. The table keeps a network's count of new hubs for two days.
 
 A second alarm goes off when 5 requests fail in an hour. The reasons are the lines whose `event` is `certificate_function.failed`.
