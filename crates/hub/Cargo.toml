@@ -33,6 +33,7 @@ base64.workspace = true
 browser.workspace = true
 ring.workspace = true
 async-trait.workspace = true
+aws-sts.workspace = true
 fastrand.workspace = true
 fetching.workspace = true
 # Reads the archive of the release an update goes to.
@@ -65,6 +66,7 @@ url.workspace = true
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
+aws-sts = { workspace = true, features = ["testing"] }
 hub-scheduling = { workspace = true, features = ["testing"] }
 browser = { workspace = true, features = ["testing"] }
 chrome-standin = { workspace = true, features = ["testing"] }
@@ -78,9 +80,11 @@ dunce.workspace = true
 environment-printer = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+http-body-util.workspace = true
 hub-telemetry = { workspace = true, features = ["testing"] }
 hub-endpoint = { workspace = true, features = ["testing"] }
 hub-public = { workspace = true, features = ["testing"] }
+hyper.workspace = true
 local-hub.workspace = true
 telemetry-sdk = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
@@ -91,6 +95,8 @@ tempfile.workspace = true
 test-worker = { workspace = true, features = ["terminals"] }
 # For tests that pause time, so a timeout passes without being waited for.
 tokio = { workspace = true, features = ["test-util"] }
+# Stands in for AWS.
+tool-server-http = { workspace = true, features = ["testing"] }
 waiting.workspace = true
 worker-endpoint.workspace = true
 

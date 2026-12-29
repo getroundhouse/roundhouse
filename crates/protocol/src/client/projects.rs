@@ -8,7 +8,7 @@ use super::Outcome;
 use super::github_repositories::{GithubRepositories, GithubRepositoryList, RepositoryOwners};
 use super::records::{ProjectAdd, ProjectAddition, ProjectFolder, RepositoryStep};
 pub use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{ClientRequestId, ProjectId, Rev};
+use crate::model::{AwsRole, ClientRequestId, ProjectId, Rev};
 
 // A clone can take 30 minutes and one plan can clone several repositories.
 const ADD_TIMEOUT: Duration = Duration::from_mins(60);
@@ -73,6 +73,17 @@ pub struct Summary {
     pub id: ProjectId,
     #[n(2)]
     pub name: String,
+    /// `None` from a hub that can save a role and doesn't list it.
+    #[n(3)]
+    pub aws: Option<ProjectAws>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectAws {
+    /// `None` while AWS is off for the project.
+    #[n(1)]
+    pub role: Option<AwsRole>,
 }
 
 impl Summary {

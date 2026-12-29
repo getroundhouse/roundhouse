@@ -8,7 +8,7 @@ use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::HubStart;
 use protocol::client::aws::{AwsClient, SaveAwsRole};
 use protocol::client::machines::SaveResult;
-use protocol::model::{AgentDescription, AgentKind, AwsRole, LoginDescription, ProjectId, Rev, RunId};
+use protocol::model::{AgentDescription, AgentKind, AwsRole, LoginDescription, ProjectId, RunId};
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
@@ -87,22 +87,10 @@ pub(crate) async fn hub_with_a_worker(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>,
     (hub, link, asked.worker(&w))
 }
 
-pub(crate) fn aws_role(name: &str) -> AwsRole {
-    AwsRole {
-        arn: format!("arn:aws:iam::123456789012:role/{name}"),
-        region: "us-west-2".to_owned().try_into().unwrap(),
-    }
-}
-
 /// As a client does that last read the project at `expected`, or just now.
-pub(crate) async fn save_aws_role(
-    hub: &Arc<Hub>,
-    project: &str,
-    expected: Option<Rev>,
-    role: Option<AwsRole>,
-) -> SaveResult {
+pub(crate) async fn save_aws_role(hub: &Arc<Hub>, project: &str, role: Option<AwsRole>) -> SaveResult {
     let project = ProjectId::from(project);
-    let expected = expected.unwrap_or_else(|| hub.store().get_project(&project).unwrap().rev);
+    let expected = hub.store().aws_role(&project).unwrap();
     let client = AwsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     client.save_role(SaveAwsRole { project, expected, role }).await.unwrap()
 }

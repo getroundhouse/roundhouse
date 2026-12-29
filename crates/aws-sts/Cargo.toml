@@ -1,0 +1,25 @@
+[package]
+name = "aws-sts"
+description = "Exchanging a token the hub signed for a role's session at AWS, by the hub and the worker alike."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# A stand-in for AWS.
+testing = []
+
+[dependencies]
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+percent-encoding.workspace = true
+protocol.workspace = true
+roxmltree.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tool-server-http.workspace = true
+
+[lints]
+workspace = true

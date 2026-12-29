@@ -132,7 +132,7 @@ mod tests {
     }
 
     fn named(name: &str, revision: u64) -> ProjectList {
-        let project = Summary { id: "roundhouse".into(), name: name.into() };
+        let project = Summary { id: "roundhouse".into(), name: name.into(), aws: None };
         ProjectList { through: Rev::new(revision), projects: vec![project] }
     }
 

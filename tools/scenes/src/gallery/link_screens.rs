@@ -8,7 +8,7 @@ use super::worlds::scenarios::conversation_on;
 
 const ADDRESS: &str = "Public address";
 const STATUS: &str = "public-address-status";
-const HOSTNAME: &str = "kx7q3mzn1dyg5b8rcjw4tfeha6uo9s1ikx7q3mzn1dyg5b8rcjw4.hubs.example";
+pub(super) const HOSTNAME: &str = "kx7q3mzn1dyg5b8rcjw4tfeha6uo9s1ikx7q3mzn1dyg5b8rcjw4.hubs.example";
 
 const fn page(name: &'static str, hub: fn() -> TestHub, shows: &'static [Step]) -> Screen {
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps: shows }

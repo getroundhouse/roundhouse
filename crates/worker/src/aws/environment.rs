@@ -2,6 +2,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
+use aws_sts::Sts;
 use credential_command::Listener;
 use process::{Environment, Program};
 use protocol::client::{ApiError, ErrorCode};
@@ -67,7 +68,7 @@ impl Drop for Serving {
 
 impl AwsEnvironment {
     pub(crate) fn new(state_dir: &Path, helper: &AwsCredentialHelper, hub: Arc<HubCalls>) -> Self {
-        Self::exchanging(state_dir, helper, Exchange::new(hub))
+        Self::exchanging(state_dir, helper, Exchange::new(hub, Sts::default()))
     }
 
     pub(super) fn exchanging(state_dir: &Path, helper: &AwsCredentialHelper, exchange: Exchange) -> Self {

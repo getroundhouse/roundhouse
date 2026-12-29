@@ -1,11 +1,11 @@
-//! How a project gets an AWS role, and whose AWS login Local uses.
+//! What an agent asks as it gives a project an AWS role, and whose AWS login Local uses.
 
+mod agent;
 mod approval;
 mod local;
-mod page;
 mod parts;
 mod window;
 
+pub use agent::{AwsAgent, aws_agent};
 pub use approval::{AwsRequest, aws_approval};
-pub use page::{RoleState, Service};
-pub use window::{AwsPage, AwsWindow, aws_window};
+pub use window::{AwsOnLocal, aws_on_local};

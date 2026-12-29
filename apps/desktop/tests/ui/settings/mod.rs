@@ -5,6 +5,7 @@ mod account_rows;
 mod agents;
 mod agents_page;
 mod codex;
+mod credentials;
 mod git;
 mod git_app;
 mod git_app_rows;

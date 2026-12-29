@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use protocol::model::WorkloadToken;
+use protocol::model::{WorkloadToken, aws_trust};
 use public_address::{HubName, NameKeyFailed};
 
 use super::files::Files;
@@ -8,7 +8,6 @@ use super::signing_key::{SigningKey, SigningKeyFailed};
 use super::token::{self, ForAws};
 use crate::DOMAIN;
 use crate::kept::{KeptFailed, KeptFile};
-use crate::own_names::OIDC;
 
 /// Signs the hub's tokens, with the key whose public half its public address shows.
 pub struct Issuer {
@@ -55,6 +54,6 @@ impl Issuer {
 
     /// What AWS knows the hub by. An identity provider someone has made in their account has it, so it can't change.
     fn url(&self, hub: HubName) -> String {
-        format!("https://{OIDC}.{}", hub.hostname(&self.domain))
+        format!("https://{}", aws_trust::provider(&hub.hostname(&self.domain)))
     }
 }

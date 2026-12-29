@@ -30,7 +30,7 @@ fn issuer(dir: &Path) -> Issuer {
 
 fn token(issuer: &Issuer) -> Result<String, NotIssued> {
     let (project, workspace) = (ProjectId::from("p1"), WorkspaceId::from("w1"));
-    let token = issuer.token_for_aws(&ForAws { project: &project, workspace: &workspace, role: ROLE })?;
+    let token = issuer.token_for_aws(&ForAws { project: &project, workspace: Some(&workspace), role: ROLE })?;
     Ok(token.as_str().to_owned())
 }
 

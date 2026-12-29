@@ -30,6 +30,7 @@ members = [
     "crates/hub-endpoint",
     "crates/hub-public",
     "crates/credential-command",
+    "crates/aws-sts",
     "crates/worker-endpoint",
     "crates/worker-session",
     "crates/worker",
@@ -148,6 +149,7 @@ default-members = [
     "crates/hub-endpoint",
     "crates/hub-public",
     "crates/credential-command",
+    "crates/aws-sts",
     "crates/worker-endpoint",
     "crates/worker-session",
     "crates/worker",
@@ -265,6 +267,7 @@ public-address = { path = "crates/public-address" }
 hub-endpoint = { path = "crates/hub-endpoint" }
 hub-public = { path = "crates/hub-public" }
 credential-command = { path = "crates/credential-command" }
+aws-sts = { path = "crates/aws-sts" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
 worker-session = { path = "crates/worker-session" }

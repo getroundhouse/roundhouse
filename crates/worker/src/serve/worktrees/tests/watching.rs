@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::ErrorCode;
+use protocol::fixtures::aws_role;
 use protocol::model::{BranchName, ChangeSummary, Head};
 use protocol::worker::{SummarizeChanges, WatchBranches};
 use rrpc::Error;
@@ -9,7 +10,6 @@ use rrpc::Error;
 use super::super::watches::{Of, Watches};
 use super::super::{remove, watch_branches, watch_changes};
 use super::support::served;
-use crate::aws::tests::support::role;
 use crate::git::tests::run;
 use crate::latest::Following;
 
@@ -89,7 +89,7 @@ async fn what_git_runs_for_a_watch_has_the_projects_aws_role_from_when_its_set()
     let mut summaries = watch_changes(state, changes(&served.own, None)).await;
     next(&mut summaries).await.unwrap();
     assert_eq!(given(), "none");
-    state.aws.set(Some(role("Deploy"))).await.unwrap();
+    state.aws.set(Some(aws_role("Deploy"))).await.unwrap();
     std::fs::write(own.join("changed.txt"), "work\n").unwrap();
     next(&mut summaries).await.unwrap();
 

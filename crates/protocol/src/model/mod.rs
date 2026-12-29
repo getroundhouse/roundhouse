@@ -1,6 +1,7 @@
 mod account;
 mod agent;
 mod aws;
+pub mod aws_trust;
 mod branches;
 mod cache;
 mod changes;

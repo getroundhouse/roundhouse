@@ -2,12 +2,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use aws_sts::Sts;
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::{Response, StatusCode, Uri};
 use parking_lot::Mutex;
 use process::Program;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::fixtures::aws_role;
 use protocol::model::{AwsRole, WorkloadToken};
 use protocol::worker::aws::SignedForAws;
 use tool_server_http::StandIn;
@@ -16,13 +18,6 @@ use super::super::environment::{AwsCredentialHelper, AwsEnvironment};
 use super::super::exchange::Exchange;
 use super::super::print_aws_credentials;
 use crate::tools::stand_in_hub::{Answered, Asked, Hub};
-
-pub(crate) fn role(name: &str) -> AwsRole {
-    AwsRole {
-        arn: format!("arn:aws:iam::123456789012:role/{name}"),
-        region: "us-west-2".to_owned().try_into().unwrap(),
-    }
-}
 
 /// A worker's AWS access, with this standing in for its hub and for AWS.
 pub(super) struct Stage {
@@ -46,14 +41,14 @@ impl Stage {
         let sts = sts.await;
         let at: Uri = format!("http://127.0.0.1:{}/", sts.port).parse().unwrap();
         let helper = AwsCredentialHelper(Program::new("/opt/roundhoused", ["aws-credential", "--"]));
-        let aws = AwsEnvironment::exchanging(dir.path(), &helper, Exchange::with(Arc::new(calls), at));
+        let aws = AwsEnvironment::exchanging(dir.path(), &helper, Exchange::new(Arc::new(calls), Sts::at(at)));
         Self { dir, aws, hub, sts, says }
     }
 
     /// Whose project has the role `name`.
     pub(super) async fn with(name: &str) -> Self {
         let stage = Self::new().await;
-        stage.aws.set(Some(role(name))).await.unwrap();
+        stage.aws.set(Some(aws_role(name))).await.unwrap();
         stage
     }
 

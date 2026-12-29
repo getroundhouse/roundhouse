@@ -8,7 +8,7 @@ use crate::model::{AwsRole, WorkloadToken};
 /// What each process the worker starts after the answer uses AWS as. What's running with a project's role gets its next
 /// credentials for the role last set, and none once the project has no role.
 ///
-/// A worker that can't write its files answers `Unavailable`. What it starts then may have no AWS credentials, but
+/// A worker that can't write its files answers `Internal`. What it starts then may have no AWS credentials, but
 /// doesn't use the machine's.
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]

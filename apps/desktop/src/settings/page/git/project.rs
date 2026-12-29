@@ -86,33 +86,52 @@ fn accounts(records: &Snapshot, default: Option<&GithubAccountId>, cx: &App) -> 
     choices
 }
 
-pub(in super::super) fn row(
-    project: &Project,
-    records: &Snapshot,
-    hub: Option<&Hub>,
-    window: &mut Window,
-    cx: &mut App,
-) -> Div {
-    let state = window.use_keyed_state(format!("project-github-{}", project.id), cx, |_, _| Choice::default());
-    let disabled = hub.is_none() || state.read(cx).saving;
-    let default = records.hub_settings().and_then(|s| s.github.as_ref()?.account.clone());
-    let current = project.github_account.clone();
-    let effective = current.clone().or_else(|| default.clone());
-    let choices = accounts(records, default.as_ref(), cx);
-    let chosen = choices.iter().find(|c| c.id == current);
-    let label = chosen.map_or_else(|| "Unavailable account".into(), |c| format!("{}  ·  {}", c.label, c.method));
-    let note = if current.is_some() && chosen.is_none_or(|c| !c.works) {
-        "This account is unavailable. Choose another or reconnect it in Git."
-    } else if choices.len() == 1 {
-        "Connect an account in Git to use GitHub with this project."
-    } else if effective.is_none() {
-        "Choose an account for this project or set a default in Git."
-    } else {
-        "Use the hub default or choose a different account for agents in this project."
-    };
-    let picker = rows::select("project-github", label).off(disabled || (current.is_none() && choices.len() == 1)).menu(
-        Anchor::TopRight,
-        {
+/// The account a project's agents use, and what else it could be.
+pub(in super::super) struct ProjectLogin {
+    choices: Vec<Account>,
+    default: Option<GithubAccountId>,
+    current: Option<GithubAccountId>,
+}
+
+impl ProjectLogin {
+    pub(in super::super) fn of(project: &Project, records: &Snapshot, cx: &App) -> Self {
+        let default = records.hub_settings().and_then(|s| s.github.as_ref()?.account.clone());
+        let choices = accounts(records, default.as_ref(), cx);
+        Self { choices, default, current: project.github_account.clone() }
+    }
+
+    fn chosen(&self) -> Option<&Account> {
+        self.choices.iter().find(|choice| choice.id == self.current)
+    }
+
+    /// Whether an account chosen for the project can be used. How the hub's default is doing is said in Git.
+    pub(in super::super) fn works(&self) -> bool {
+        self.current.is_none() || self.chosen().is_some_and(|chosen| chosen.works)
+    }
+
+    fn note(&self) -> &'static str {
+        if !self.works() {
+            "This account is unavailable. Choose another or reconnect it in Git."
+        } else if self.choices.len() == 1 {
+            "Connect an account in Git to use GitHub with this project."
+        } else if self.current.is_none() && self.default.is_none() {
+            "Choose an account for this project or set a default in Git."
+        } else {
+            "Used for every repository in this project."
+        }
+    }
+
+    pub(in super::super) fn row(self, project: &Project, hub: Option<&Hub>, window: &mut Window, cx: &mut App) -> Div {
+        let state = window.use_keyed_state(format!("project-github-{}", project.id), cx, |_, _| Choice::default());
+        let disabled = hub.is_none() || state.read(cx).saving;
+        let note = self.note();
+        let label = self
+            .chosen()
+            .map_or_else(|| "Unavailable account".into(), |chosen| format!("{}  ·  {}", chosen.label, chosen.method));
+        let only_one = self.current.is_none() && self.choices.len() == 1;
+        let Self { choices, default, current } = self;
+        let effective = current.clone().or_else(|| default.clone());
+        let picker = rows::select("project-github", label).off(disabled || only_one).menu(Anchor::TopRight, {
             let (project, hub, state) = (project.clone(), hub.cloned(), state.clone());
             move |mut menu, _, _| {
                 for Account { id, label, method, works } in &choices {
@@ -134,18 +153,18 @@ pub(in super::super) fn row(
                 }
                 menu
             }
-        },
-    );
-    let row = rows::setting("GitHub account", note, picker, window, cx);
-    let preview = GithubLoginPreview::Project { project: project.id.clone(), account: effective.clone() };
-    let (project, hub, apply) = (project.clone(), hub.cloned(), state.clone());
-    let choice = state.read(cx);
-    row.children(choice.failure.clone().map(|why| look::banner(look::BannerKind::Error).child(why))).children(
-        choice.running.action(&preview, disabled, window, cx, move |ids, cx| {
-            if let Some(hub) = &hub {
-                let save = request(&project, effective.clone(), ids);
-                apply.update(cx, |s, cx| s.save(hub, save, effective.clone(), cx));
-            }
-        }),
-    )
+        });
+        let row = rows::setting("Account", note, picker, window, cx);
+        let preview = GithubLoginPreview::Project { project: project.id.clone(), account: effective.clone() };
+        let (project, hub, apply) = (project.clone(), hub.cloned(), state.clone());
+        let choice = state.read(cx);
+        row.children(choice.failure.clone().map(|why| look::banner(look::BannerKind::Error).child(why))).children(
+            choice.running.action(&preview, disabled, window, cx, move |ids, cx| {
+                if let Some(hub) = &hub {
+                    let save = request(&project, effective.clone(), ids);
+                    apply.update(cx, |s, cx| s.save(hub, save, effective.clone(), cx));
+                }
+            }),
+        )
+    }
 }

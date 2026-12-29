@@ -15,8 +15,10 @@ use gpui_kit::{
 };
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::agent_catalog::AgentCatalogClient;
+use protocol::client::aws::AwsClient;
 use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::client::machines::{MacPermissions, MachinesClient};
+use protocol::client::projects::ProjectsClient;
 use protocol::client::providers::ProvidersClient;
 use protocol::client::updates::HubUpdatesClient;
 
@@ -131,10 +133,10 @@ impl SettingsView {
         let settings = self.chosen.entity_id();
         let switches = hub_lists::switches(&self.linked.client(), settings, window, cx);
         let agents_may = self.agents_may(permissions.read(cx), chosen, switches.as_ref(), cx);
-        let on_link = chosen == Some(&PageId::RoundhouseLink);
-        let link = roundhouse_link::follow(&self.linked.client(), settings, on_link, window, cx)
-            .map(|followed| roundhouse_link::page(followed, switches.as_ref()));
-        sections(&self.hub, chosen, switches, agents_may, link)
+        let on_it = matches!(chosen, Some(PageId::RoundhouseLink | PageId::Credentials(_)));
+        let api = self.linked.client();
+        let address = roundhouse_link::follow(&api, switches.as_ref(), settings, on_it, window, cx);
+        sections(&self.hub, chosen, switches, agents_may, address.as_ref())
     }
 
     pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String, here: bool) -> Self {
@@ -166,6 +168,8 @@ impl RenderOnce for SettingsView {
                 limits: self.linked.client(),
                 github_logins: self.linked.client(),
                 updates: self.linked.client(),
+                projects: self.linked.client(),
+                aws: self.linked.client(),
                 hub_name: self.hub_name.clone(),
                 here: self.here,
                 chosen: self.chosen,
@@ -244,6 +248,8 @@ pub(super) struct Within {
     pub(super) limits: AccountLimitsClient,
     pub(super) github_logins: GithubLoginsClient,
     pub(super) updates: HubUpdatesClient,
+    pub(super) projects: ProjectsClient,
+    pub(super) aws: AwsClient,
     pub(super) hub_name: String,
     pub(super) here: bool,
     pub(super) chosen: Entity<Option<PageId>>,
@@ -261,7 +267,7 @@ pub(super) fn sections(
     chosen: Option<&PageId>,
     switches: Option<hub_lists::Switches>,
     agents_may: Option<Page>,
-    link: Option<Page>,
+    address: Option<&roundhouse_link::PublicAddress>,
 ) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page(), super::computer_access::page()];
     pages.extend(permissions::page());
@@ -277,9 +283,9 @@ pub(super) fn sections(
     ];
     pages.extend(agents_may);
     pages.extend(updates);
-    pages.extend(link);
+    pages.extend(address.cloned().map(roundhouse_link::page));
     sections.push(Section { heading: "Hub settings", pages });
-    let mut pages = super::project::pages(hub);
+    let mut pages = super::project::pages(hub, address);
     pages.extend(super::archive::page(hub, chosen));
     if !pages.is_empty() {
         sections.push(Section { heading: "Projects", pages });

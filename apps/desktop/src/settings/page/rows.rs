@@ -2,9 +2,10 @@ use std::rc::Rc;
 
 use client_core::CommandStatus;
 use client_ui::StatusBox;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
-use look::{Lined as _, Typeset as _};
+use look::{IconSizing as _, Lined as _, Typeset as _};
 
 /// `None` for a setting that can't be read or changed just now, such as a hub's while it's out of reach.
 type IsOn = Box<dyn Fn(&App) -> Option<bool>>;
@@ -116,6 +117,23 @@ pub(super) fn hub_switch(
 pub(super) fn refused(what: &str, status: &CommandStatus) -> Option<look::Banner> {
     let why = status.failure()?;
     Some(look::banner(look::BannerKind::Error).id(format!("refused-{what}")).child(why.to_owned()))
+}
+
+pub(super) fn small(words: impl Into<SharedString>, window: &Window, cx: &App) -> gpui_kit::Div {
+    div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(words.into())
+}
+
+/// Why what it's beside doesn't work or wasn't done.
+pub(super) fn problem(why: impl Into<SharedString>, window: &Window, cx: &App) -> gpui_kit::Div {
+    let icon = Icon::new(Lucide::TriangleAlert).sized(look::IconSize::Regular, window);
+    let icon = icon.flex_none().text_color(look::colors(cx).warning);
+    // As tall as a line, so it stays beside the first when the words wrap.
+    let line = look::ControlSize::Small.height(window);
+    h_flex()
+        .items_start()
+        .gap(look::Space::Small)
+        .child(h_flex().h(line).child(icon))
+        .child(v_flex().flex_1().min_w_0().min_h(line).justify_center().child(why.into()))
 }
 
 pub(super) fn setting(

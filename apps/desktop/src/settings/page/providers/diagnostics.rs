@@ -86,18 +86,18 @@ fn summary(records: &Snapshot, managed: bool) -> String {
         (id != default).then_some((&project.name, id))
     });
     let Some((name, id)) = custom.next() else {
-        return "Choose a different account in a project’s General settings.".into();
+        return "Choose a different account in a project’s Credentials settings.".into();
     };
     let count = 1 + custom.count();
     if count > 1 {
-        return format!("{count} projects use other accounts. Review them in each project’s General settings.");
+        return format!("{count} projects use other accounts. Review them in each project’s Credentials settings.");
     }
     let Some(account) = records.github_account(id) else {
-        return format!("The account for {name} is unavailable. Choose another in the project’s General settings.");
+        return format!("The account for {name} is unavailable. Choose another in the project’s Credentials settings.");
     };
     let login = records.github_username(account);
     if managed {
-        format!("{name} uses {login}. Change its account in the project’s General settings.")
+        format!("{name} uses {login}. Change its account in the project’s Credentials settings.")
     } else {
         format!("With project accounts, {name} would use {login}.")
     }

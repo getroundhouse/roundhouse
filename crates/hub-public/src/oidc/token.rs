@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use data_encoding::BASE64URL_NOPAD;
-use protocol::model::{ProjectId, WorkloadToken, WorkspaceId};
+use protocol::model::{ProjectId, WorkloadToken, WorkspaceId, aws_trust as trust};
 use serde::Serialize;
 
 use super::NotIssued;
@@ -13,13 +13,11 @@ const GOOD_FOR: Duration = Duration::from_mins(5);
 /// The most AWS gives a session, whatever the request for it or the role allows.
 const SESSION: Duration = Duration::from_hours(1);
 
-/// What AWS names itself in the tokens it takes.
-const AWS: &str = "sts.amazonaws.com";
-
 /// Whose token it is, and the one role AWS exchanges it for.
 pub struct ForAws<'a> {
     pub project: &'a ProjectId,
-    pub workspace: &'a WorkspaceId,
+    /// `None` when the hub itself is trying the role.
+    pub workspace: Option<&'a WorkspaceId>,
     /// The role's ARN.
     pub role: &'a str,
 }
@@ -39,7 +37,8 @@ struct Claims<'a> {
     aud: &'static str,
     iat: u64,
     exp: u64,
-    workspace_id: &'a WorkspaceId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_id: Option<&'a WorkspaceId>,
     #[serde(rename = "https://aws.amazon.com/roles")]
     roles: [&'a str; 1],
     #[serde(rename = "https://aws.amazon.com/role_session_name")]
@@ -60,7 +59,8 @@ struct Tags<'a> {
 #[serde(rename_all = "PascalCase")]
 struct PrincipalTags<'a> {
     roundhouse_project: [&'a ProjectId; 1],
-    roundhouse_workspace: [&'a WorkspaceId; 1],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    roundhouse_workspace: Option<[&'a WorkspaceId; 1]>,
 }
 
 pub(super) fn signed(issuer: &str, key: &SigningKey, asked: &ForAws<'_>) -> Result<WorkloadToken, NotIssued> {
@@ -68,16 +68,19 @@ pub(super) fn signed(issuer: &str, key: &SigningKey, asked: &ForAws<'_>) -> Resu
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
     let claims = Claims {
         iss: issuer,
-        sub: format!("project:{project}"),
-        aud: AWS,
+        sub: trust::subject(project),
+        aud: trust::AUDIENCE,
         iat: now.as_secs(),
         exp: (now + GOOD_FOR).as_secs(),
         workspace_id: workspace,
         roles: [role],
-        session_name: format!("roundhouse-{workspace}"),
+        session_name: format!("roundhouse-{}", workspace.map_or("test", WorkspaceId::as_str)),
         session_seconds: SESSION.as_secs(),
         tags: Tags {
-            principal_tags: PrincipalTags { roundhouse_project: [project], roundhouse_workspace: [workspace] },
+            principal_tags: PrincipalTags {
+                roundhouse_project: [project],
+                roundhouse_workspace: workspace.map(|id| [id]),
+            },
         },
     };
     let header = Header { alg: ALGORITHM, kid: &key.public().kid, typ: "JWT" };

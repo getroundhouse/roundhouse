@@ -3,6 +3,7 @@ mod agents;
 mod archive;
 mod computer_access;
 mod copyable;
+mod credentials;
 mod dictation_row;
 mod field;
 mod general;
