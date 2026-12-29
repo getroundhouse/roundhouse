@@ -34,7 +34,7 @@ fn the_caret_stays_visible_after_ten_idle_seconds_and_blinks_again_on_focus(cx: 
         assert!(visible_after(cx, 1));
         assert!(visible_after(cx, 500), "the idle caret kept blinking on {device:?}");
 
-        cx.update(|window, cx| window.blur(cx));
+        cx.update(gpui_kit::Window::blur);
         cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
         assert!(visible_after(cx, 0));
         assert!(!visible_after(cx, 500));
