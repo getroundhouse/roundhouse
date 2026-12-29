@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: zlangbert/homelab-ci-action@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
+    - uses: zlangbert/homelab-ci-action@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
       with:
         sticky_cache: |
           rustup
@@ -23,7 +23,7 @@ runs:
         version: v0.23.0
         # Home Lab reports both tiers and stops the server before the disk unmounts.
         disable_annotations: true
-    - uses: zlangbert/homelab-ci-action/sccache@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
+    - uses: zlangbert/homelab-ci-action/sccache@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
       with:
         project: roundhouse
     - shell: bash

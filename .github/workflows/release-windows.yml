@@ -30,7 +30,7 @@ jobs:
         shell: bash
     steps:
       - if: &self-hosted inputs.arch == 'amd64'
-        uses: zlangbert/homelab-ci-action/checkout@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
+        uses: zlangbert/homelab-ci-action/checkout@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
         with:
           fetch-depth: 0
       - name: Set up Rust and compiler caches
@@ -85,7 +85,7 @@ jobs:
       - if: &save-cache inputs.arch == 'arm64' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
       - if: *save-cache
-        uses: zlangbert/homelab-ci-action/prune@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
+        uses: zlangbert/homelab-ci-action/prune@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
       - if: *save-cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
