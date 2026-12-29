@@ -276,13 +276,20 @@ fn a_required_intermediate_release_is_not_the_promoted_version() {
     let bench = Bench::new(Target::LinuxArm64);
     for target in Target::ALL {
         let jobs = bench.on(target);
-        jobs.release_of("0.1.1", 10, &floors((3, 4), None));
-        jobs.release_of("0.1.2", 10, &floors((4, 5), None));
+        jobs.release_of("0.1.0", 1, &floors((6, 7), None));
+        jobs.release_of("0.1.1", 1, &floors((6, 7), None));
+        jobs.release_of("0.1.2", 1, &floors((7, 7), None));
     }
+
     let work = ready(&bench, "0.1.2");
     promotion(&bench, &work).upload(&bench.bucket(), "0.1.2").unwrap();
+
     assert_live(&bench, &work, "0.1.2");
     let run = Run { dir: work, target: bench.target, channel: Channel::Stable, key: bench.key() };
+    let bytes = fs::read(bench.in_bucket(&run.selection())).unwrap();
+    let stable: update_feed::Feed = serde_json::from_slice(&bytes).unwrap();
+    let updates = stable.hub_updates("0.0.9", 6).unwrap();
+    assert_eq!(updates.iter().map(|(version, _)| *version).collect::<Vec<_>>(), ["0.1.1"]);
     let error = bench.check(&run, "0.1.1", 1).unwrap_err();
     assert!(error.to_string().contains("expected 0.1.1 at the head of stable"), "{error:#}");
 }
