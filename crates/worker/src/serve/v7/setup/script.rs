@@ -100,4 +100,5 @@ async fn group_gone(leader: u32, kill_at: Instant) {
 
 /// Every signal ends the whole group at once.
 #[cfg(windows)]
+#[expect(clippy::unused_async, reason = "matches the Unix function that waits for the group to exit")]
 async fn group_gone(_leader: u32, _kill_at: Instant) {}
