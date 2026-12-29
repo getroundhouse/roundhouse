@@ -8,7 +8,7 @@ pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
 pub use failure::{Again, FailureKind, RequestFailure, Started, Try};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
-pub use recorded::{AgentRunState, EventBody, NoticeLevel, SessionEvent};
+pub use recorded::{AgentRunState, EventBody, NoticeLevel, SETUP_WARNING, SessionEvent};
 pub use reroute::ModelReroute;
 pub use task::{AgentTask, EndedTask, TaskChange, TaskKind, TaskTool};
 pub use timing::{EventClock, EventTiming};
@@ -33,6 +33,3 @@ mod task;
 mod tests;
 mod timing;
 mod tokens;
-
-/// The hub uses this exact message as the identity of the once-per-chat notice in stored history.
-pub const SETUP_WARNING: &str = "This workspace's setup didn't finish, so the agent may find things missing.";

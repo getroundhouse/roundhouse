@@ -381,6 +381,9 @@ pub enum AgentRunState {
     Unknown,
 }
 
+/// The hub uses this exact message as the identity of the once-per-chat notice in stored history.
+pub const SETUP_WARNING: &str = "This workspace's setup didn't finish, so the agent may find things missing.";
+
 #[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
