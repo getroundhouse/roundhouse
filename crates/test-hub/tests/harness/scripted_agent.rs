@@ -1,7 +1,7 @@
 use client_core::SubscriptionItem;
 use protocol::capability::calls::CallOutput;
 use protocol::client::listed::Listed;
-use protocol::event::{ContentBlock, EventBody};
+use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::fixtures::events::typed_result;
 use protocol::model::{Seq, SessionStatus};
 use serde_json::json;
@@ -130,11 +130,20 @@ fn a_chat_seeded_at_work_stays_there_until_it_is_seeded_idle() {
     let client = hub.connect("test").unwrap();
     for chat in [seeded, edited] {
         client.session_queue(&chat, "next".into(), "Next").unwrap();
+        waiting::thread::wait("the first title check", || !hub.events_from(&chat, Seq::default()).is_empty());
         let session = hub.session(&chat).unwrap();
         assert_eq!((session.status, session.queued.len()), (SessionStatus::Running, 1));
-        assert!(hub.events_from(&chat, Seq::default()).is_empty(), "nothing goes in while it works");
+        let events = hub.events_from(&chat, Seq::default());
+        assert!(
+            matches!(events.as_slice(), [SessionEvent { body: EventBody::ChatTitleChecked(_), .. }]),
+            "only the title check goes in while the prompt waits: {events:?}"
+        );
 
         hub.update_session(&chat, |session| session.status = SessionStatus::Idle);
         waiting::thread::wait("the prompt to go", || hub.session(&chat).unwrap().queued.is_empty());
+        let events = hub.events_from(&chat, Seq::default());
+        assert!(
+            events.iter().any(|e| matches!(&e.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "Next"))
+        );
     }
 }
