@@ -4,7 +4,7 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 ## Choose the agent
 
-The new-workspace dialog and model picker show only agents configured for the workspace's provider, with either a connected account or a sign-in on that machine. In an existing workspace, the `+` beside the chat tabs offers a new chat for each configured agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
+**New workspace** and the model picker show only agents configured for the workspace's provider, with either a connected account or a sign-in on that machine. In an existing workspace, the `+` beside the chat tabs offers a new chat for each configured agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with when more than one agent is configured for that provider. In a chat, tap the workspace's name at the top for a new chat with each configured agent.
 
@@ -43,14 +43,14 @@ A chat is in one of two:
 
 | Mode | What the agent does |
 |---|---|
-| **Full access** | Uses any tool without asking, but for the few things its own CLI asks about in any mode, which a setting can allow for you. A chat starts here, unless plan mode was on in the new-workspace dialog |
+| **Full access** | Uses any tool without asking, but for the few things its own CLI asks about in any mode, which a setting can allow for you. A chat starts here, unless plan mode was on in **New workspace** |
 | **Plan mode** | Works out a plan, and asks before changing anything |
 
 [Full access and plan mode](../../concepts/full-access-and-plan-mode.md) says why full access is where a chat starts.
 
 ## Plan mode
 
-- **`Shift-Tab` in the composer turns it on and off immediately,** and so does `Plan mode` in the menu the composer's `+` opens. The new-workspace dialog has both too.
+- **`Shift-Tab` in the composer turns it on and off immediately,** and so does `Plan mode` in the menu the composer's `+` opens.
 - **The composer shows it in copper,** with a texture drawn from the status mark.
 - **Approving the agent's plan goes back to full access.**
 - **A new chat doesn't keep it,** since it belongs to the task at hand.

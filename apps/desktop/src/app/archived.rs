@@ -75,7 +75,7 @@ impl AppView {
                 return;
             }
             self.selection.choose(id.clone());
-            self.close_home();
+            self.show_workspace(cx);
             self.archived = Some(History { id: id.clone(), reading: None });
             self.say_what_shows();
             self.close_settings(window, cx);

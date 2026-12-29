@@ -81,7 +81,7 @@ impl Transcript {
 
     /// Whether all batches for the last move and the visible rows' full texts have reached the list.
     pub fn window_ready(&self) -> bool {
-        self.log.window() == Some(self.session.requested()) && self.log.complete() && !self.passages.reading()
+        self.current_window() && !self.passages.reading()
     }
 
     /// Whether all the session follows has arrived, though the last of it may not have reached the list yet.

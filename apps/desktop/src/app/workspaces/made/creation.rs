@@ -15,7 +15,7 @@ pub(in super::super) struct Made {
 }
 
 pub(in super::super) struct Unsent {
-    /// The original request goes back to the dialog unless the hub put the prompt in the new chat.
+    /// The original request goes back to New workspace unless the hub put the prompt in the new chat.
     pub(in super::super) given_back: Option<Request>,
     pub(in super::super) mode: Option<ApprovalMode>,
     pub(in super::super) failed: Step,
@@ -55,13 +55,13 @@ pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, C
     }
 }
 
-/// One the hub couldn't give the chat whole is still in the dialog, which is where it goes back.
+/// One the hub couldn't give the chat whole is still in New workspace, which is where it goes back.
 fn unsent_by_the_hub(request: Request, unchosen: Option<ApiError>, unsent: Option<UnsentPrompt>) -> Option<Unsent> {
-    let keep_dialog = unsent.as_ref().is_some_and(|prompt| !prompt.in_composer);
+    let keep_at_source = unsent.as_ref().is_some_and(|prompt| !prompt.in_composer);
     let (failed, error) = match unchosen {
         Some(error) => (Step::Model, error),
         None => (Step::Prompt, unsent?.error),
     };
     let mode = request.made_of.mode;
-    Some(Unsent { given_back: keep_dialog.then_some(request), mode, failed, error: error.into() })
+    Some(Unsent { given_back: keep_at_source.then_some(request), mode, failed, error: error.into() })
 }

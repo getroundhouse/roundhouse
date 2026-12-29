@@ -13,6 +13,7 @@ use crate::references::{Links, prompt_links};
 
 #[must_use]
 pub struct MessageOptions {
+    input: Option<Entity<TextareaState>>,
     rows: std::ops::RangeInclusive<usize>,
     placeholder: &'static str,
     place: dictation_ui::Place,
@@ -23,7 +24,13 @@ pub struct MessageOptions {
 
 impl MessageOptions {
     pub fn new(place: dictation_ui::Place, placeholder: &'static str, rows: std::ops::RangeInclusive<usize>) -> Self {
-        Self { rows, placeholder, place, dictation_enabled: true, submit_on_enter: true, sentences: false }
+        Self { input: None, rows, placeholder, place, dictation_enabled: true, submit_on_enter: true, sentences: false }
+    }
+
+    /// Keep the existing text, caret, undo history and focus when the owner of a composer changes.
+    pub fn continuing(mut self, input: Entity<TextareaState>) -> Self {
+        self.input = Some(input);
+        self
     }
 
     pub fn dictation_enabled(mut self, enabled: bool) -> Self {
@@ -65,15 +72,24 @@ impl MessageEditor {
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Self {
-        let MessageOptions { rows, placeholder, place, dictation_enabled, submit_on_enter, sentences } = options;
+        let MessageOptions { input, rows, placeholder, place, dictation_enabled, submit_on_enter, sentences } = options;
         let max_rows = *rows.end();
-        let input = cx.new(|cx| {
-            let input = TextareaState::new(window, cx)
-                .auto_grow(*rows.start(), *rows.end())
-                .submit_on_enter(submit_on_enter)
-                .placeholder(placeholder);
-            if sentences { input.autocorrect(true).autocapitalize(gpui_kit::Autocapitalize::Sentences) } else { input }
-        });
+        let input = if let Some(input) = input {
+            input.update(cx, |input, cx| input.set_placeholder(placeholder, window, cx));
+            input
+        } else {
+            cx.new(|cx| {
+                let input = TextareaState::new(window, cx)
+                    .auto_grow(*rows.start(), *rows.end())
+                    .submit_on_enter(submit_on_enter)
+                    .placeholder(placeholder);
+                if sentences {
+                    input.autocorrect(true).autocapitalize(gpui_kit::Autocapitalize::Sentences)
+                } else {
+                    input
+                }
+            })
+        };
         let edits = cx.subscribe(&input, |_, input, event: &InputEditsEvent, cx| {
             input.update(cx, |input, cx| prompt_links::edited(input, event, cx));
         });

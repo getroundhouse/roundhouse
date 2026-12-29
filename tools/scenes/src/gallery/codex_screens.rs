@@ -145,7 +145,7 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-agents",
         hub: Some(|| super::worlds::with_opus_draft(offered())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
@@ -158,7 +158,7 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "codex-models",
         hub: Some(offered),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
@@ -171,7 +171,7 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "codex-models-loading",
         hub: Some(asking_models),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
@@ -185,7 +185,7 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "antigravity-models",
         hub: Some(offered),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),

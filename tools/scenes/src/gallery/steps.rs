@@ -85,6 +85,7 @@ pub enum Step {
     Drag(&'static str, Pixels),
     Type(&'static str),
     /// Such as Add project's search.
+    FinishLift,
     WaitOutTyping,
     /// Shows the app as if on a paired hub, for what it offers on one.
     OnAPairedHub(&'static str),

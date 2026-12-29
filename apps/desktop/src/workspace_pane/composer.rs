@@ -28,7 +28,11 @@ pub(super) enum Submission {
 }
 
 /// While the agent works, Enter steers it, and Cmd-Enter queues what's typed for after it finishes.
-pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) -> MessageEditor {
+pub(super) fn new_input(
+    continuing: Option<gpui_kit::Entity<gpui_kit::component::input::TextareaState>>,
+    window: &mut Window,
+    cx: &mut Context<WorkspacePane>,
+) -> MessageEditor {
     let changed =
         |this: &mut WorkspacePane, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<WorkspacePane>| {
             match event {
@@ -47,6 +51,7 @@ pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) ->
             }
         };
     let options = MessageOptions::new(dictation_ui::Place::Composer, "Ask the agent to do something", 1..=12);
+    let options = if let Some(input) = continuing { options.continuing(input) } else { options };
     MessageEditor::new(options, WorkspacePane::composer_about, WorkspacePane::dictation_event, changed, window, cx)
 }
 
@@ -104,6 +109,11 @@ impl WorkspacePane {
         self.end_dictation(cx);
         self.sent_from_composer(self.composer.text(cx), false, cx);
         self.composer.clear(window, cx);
+        let prior = self.start_error.take_if(|(id, _)| Some(&*id) == self.active.as_ref());
+        if let Some((_, super::FirstIssue::Unsent { next: Some(next), .. })) = prior {
+            self.composer.restore_at_end(next.text, window, cx);
+            self.attached = next.files;
+        }
         self.keep_typed(true, cx);
     }
 
@@ -240,7 +250,7 @@ impl WorkspacePane {
             links: &self.composer_links,
             plan: self.plan(),
             toggle: Self::toggle_plan_mode,
-            attach: Self::attach,
+            attach: |pane, reading, cx| pane.attach(reading, cx),
             remove: Self::remove_attached,
         };
         let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);

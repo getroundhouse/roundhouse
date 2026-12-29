@@ -15,7 +15,7 @@ pub struct Request {
     pub section: Option<protocol::model::SectionId>,
     /// Includes the local files to give back if creation fails.
     pub prompt: Prompt<FileToSend>,
-    /// Files the hub keeps for the dialog that hadn't been read back yet, which come before the prompt's.
+    /// Files the hub keeps for the pane that hadn't been read back yet, which come before the prompt's.
     pub coming_back: Vec<Attachment>,
     pub made_of: NewWorkspaceDraftToKeep,
 }

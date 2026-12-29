@@ -266,6 +266,9 @@ impl WorkspacePane {
 
 impl Render for WorkspacePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(page) = self.opening(window, cx) {
+            return h_flex().size_full().child(page);
+        }
         self.keep_focus_drawn(window, cx);
         let line_text = LineText::new(window, cx);
         let changes = self.changes_sidebar(&line_text, window, cx);
@@ -364,6 +367,7 @@ impl WorkspacePane {
                         .text_color(muted),
                 )
             })
+            .children(self.first_issue(window, cx))
             .child(composer);
         Self::with_chat_keys(chat, cx).into_any_element()
     }

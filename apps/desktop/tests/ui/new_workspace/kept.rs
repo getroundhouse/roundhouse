@@ -109,9 +109,8 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let making = hub.hold_worker().of::<PrepareWorkspace>().of::<RestoreWorkspace>();
     ui.press("enter");
     ui.wait("it to start making it", |_| making.runs() == 1);
-    // The hub still has the first draft while the dialog is ready for the next one.
-    assert_eq!(chosen(&ui), starting, "the next draft already follows the starting level");
-    assert!(!ui.dialog_planning(), "Create turns plan mode off in the dialog itself");
+    assert!(!ui.has_dialog());
+    assert!(!ui.has("new-workspace-empty"), "there is no second create action during Lift");
     making.release();
     ui.wait_for_a_new_workspace(before);
     assert_first_chat_kept_choices(&mut ui, &hub, &client, &picked);
@@ -119,8 +118,8 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
         let kept = kept(&client);
         kept.text.is_empty() && kept.files.is_empty() && kept.mode.is_none()
     });
-    assert!(ui.dialog_attached().is_empty(), "creating takes what was attached");
     ui.open_new_workspace();
+    assert!(ui.dialog_attached().is_empty(), "creating takes what was attached");
     ui.wait("the next workspace returns to level 4", |ui| chosen(ui) == starting);
     assert!(!ui.dialog_planning(), "and with full access");
     assert!(!ui.shows_label("new-workspace", "Plan mode"));
@@ -228,7 +227,7 @@ fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_ca
     ui.wait("the prompt", |ui| carried(ui).is_some());
     assert_eq!(carried(&ui), Some(vec!["notes.txt".to_string()]));
     ui.wait("the dialog emptied on the hub", |_| kept(&client).text.is_empty() && kept(&client).files.is_empty());
-    assert!(ui.dialog_attached().is_empty(), "the file wasn't brought back once it had gone");
+    assert!(ui.attached().is_empty(), "the file wasn't brought back once it had gone");
 
     // Typed differently, so what the app heard before of the first can't stand in for it.
     kept_elsewhere_with_a_file(&mut ui, &client, "say:with more notes");
@@ -236,8 +235,7 @@ fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_ca
 
     ui.press("enter");
 
-    let failed = |ui: &Ui<'_>| ui.view().error.clone().is_some_and(|e| e.contains("Couldn't create the workspace"));
-    ui.wait("the workspace that can't be made to fail", |ui| failed(ui) && ui.is_free());
+    ui.wait("the workspace that can't be made to fail", |ui| ui.has("retry-create") && ui.is_free());
     // The hub's record of the workspace it began goes once making it fails, which the feed tells the app of apart from
     // the failure's reply.
     ui.wait("nothing more made", |ui| ui.view().records().workspaces().len() == before + 1);
@@ -259,10 +257,10 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     ui.paste_text("say:never sent");
     ui.press("enter");
 
-    ui.wait("the failure", |ui| ui.view().error.is_some() && ui.is_free());
-    assert!(ui.view().error.clone().unwrap().contains("Couldn't create the workspace"));
+    ui.wait("the inline failure", |ui| ui.has("retry-create") && ui.is_free());
+    assert!(ui.view().error.is_none());
     ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
-    assert!(ui.has_dialog(), "the dialog opens again to show where the prompt went");
+    assert!(ui.has("new-workspace-writing"), "the original draft is in the pane");
     assert_eq!(ui.dialog_text(), "say:never sent");
     assert_eq!(chosen(&ui), picked);
     assert!(ui.dialog_planning(), "plan mode comes back with the prompt");
@@ -270,6 +268,24 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
         let kept = kept(&client);
         kept.text == "say:never sent" && kept.mode == Some(plan_mode()) && kept.model.as_ref() == Some(&picked.0)
     });
+}
+
+#[gpui_kit::test]
+fn a_retry_never_sends_the_follow_up_with_the_first_prompt(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    fail_workspace_creation(&hub);
+    open_with_models(&mut ui);
+    ui.input("first task");
+    hub.wire().held_replies.hold();
+    ui.press("enter");
+    ui.input("next draft");
+    hub.wire().held_replies.let_go();
+    ui.wait("the first prompt to return", |ui| ui.has("retry-create") && ui.is_free());
+    assert_eq!(ui.dialog_text(), "first task");
+    hub.on_worker_request(|_: &PrepareWorkspace| None);
+    ui.click("retry-create");
+    ui.wait_for_a_new_workspace(0);
+    assert_eq!(ui.composer_text(), "next draft");
 }
 
 #[gpui_kit::test]
@@ -282,9 +298,8 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
     ui.paste_text("first request");
     hub.wire().held_replies.hold();
     ui.press("enter");
-    ui.wait_out_the_dialog_going();
     ui.cx.update(|cx| cx.dispatch_action(&desktop::NewWorkspace));
-    ui.wait("the next draft", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
     assert_eq!(chosen(&ui), starting);
     ui.choose_model("new-workspace-model", "Opus");
     let next = chosen(&ui);

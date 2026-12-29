@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use client_ui::attached::{bitmap_format, image_size, sent_file};
+use client_ui::attached::{THUMBNAIL_HEIGHT, bitmap_format, image_size, sent_file, thumbnail_width};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -19,9 +19,6 @@ use crate::images_that_open::{self, Drawable, Picture};
 use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
 
-/// Big enough to recognise a screenshot, small enough that a prompt with several doesn't push the reply off screen.
-const THUMBNAIL_HEIGHT: f32 = 120.0;
-const THUMBNAIL_MAX_WIDTH: f32 = 320.0;
 /// For an image whose size isn't known yet: a screenshot of a wide window.
 const THUMBNAIL_GUESSED_WIDTH: f32 = 190.0;
 
@@ -146,11 +143,11 @@ pub(crate) fn whole(file: &Carried, window: &Window, cx: &App) -> AnyElement {
 
 fn thumbnail(file: &Carried, window: &Window, cx: &App) -> AnyElement {
     let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
-    let shape = picture.size.shape();
+    let width = thumbnail_width(picture.size);
     let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Contain);
     images_that_open::opening(frame(file, cx), picture)
         .h(px(THUMBNAIL_HEIGHT))
-        .w(px((THUMBNAIL_HEIGHT * shape).clamp(32.0, THUMBNAIL_MAX_WIDTH)))
+        .w(px(width))
         .child(drawn)
         .test_support()
         .into_any_element()

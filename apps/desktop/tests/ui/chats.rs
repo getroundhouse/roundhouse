@@ -42,7 +42,7 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let workspace = ui.wait_for_a_new_workspace(before);
     // Wait until any initial chat creation and pending hub commands have settled.
     ui.wait("the workspace's initial chat to settle", |ui| {

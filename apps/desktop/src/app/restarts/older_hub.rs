@@ -182,11 +182,15 @@ impl AppView {
         cx.notify();
     }
 
-    /// What's typed and attached in a composer or the new-workspace dialog isn't, once the hub has it. The dialog
-    /// counts as a chat, since it's for a workspace's first chat.
+    /// Count a new workspace draft as a chat, including text typed during creation.
     pub(in super::super) fn unsent(&self, cx: &App) -> (usize, usize) {
-        let dialog = self.new_workspace.as_ref().is_some_and(|dialog| dialog.read(cx).would_lose(cx));
+        let drafts = self
+            .new_workspace
+            .iter()
+            .chain(self.starting.iter().map(|s| &s.page))
+            .filter(|page| page.read(cx).would_lose(cx))
+            .count();
         let panes = self.panes.values().map(|pane| pane.read(cx).unsent(cx));
-        panes.fold((usize::from(dialog), 0), |(a, b), (c, d)| (a + c, b + d))
+        panes.fold((drafts, 0), |(a, b), (c, d)| (a + c, b + d))
     }
 }

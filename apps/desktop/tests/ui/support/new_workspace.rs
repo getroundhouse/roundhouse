@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use desktop::new_workspace::NewWorkspaceDialog;
+use desktop::new_workspace::NewWorkspacePane;
 use gpui_kit::{AppContext as _, Entity, SharedString};
 use protocol::model::WorkspaceId;
 
@@ -12,10 +12,10 @@ impl Ui<'_> {
         self.hover(project_row(&project));
         let id = format!("new-in-{project}");
         self.click(SharedString::from(id));
-        self.wait("the new-workspace dialog", Ui::has_dialog);
+        self.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
     }
 
-    /// The dialog keeps its draft when it closes, so it holds nothing unless the test typed in it before.
+    /// New workspace keeps the draft when the person leaves.
     pub(crate) fn new_workspace(&mut self) -> WorkspaceId {
         self.open_new_workspace();
         self.create_workspace()
@@ -25,14 +25,19 @@ impl Ui<'_> {
     pub(crate) fn create_workspace(&mut self) -> WorkspaceId {
         let before = self.view().records().workspaces().len();
         after_every_workspace(self);
-        self.wait("the new-workspace create button to come on", |ui| ui.on("new-workspace-create"));
-        self.click("new-workspace-create");
+        let action = if self.has("new-workspace-empty") { "new-workspace-empty" } else { "new-workspace-create" };
+        self.wait("the new workspace action to come on", |ui| ui.on(action));
+        self.click(action);
         self.wait_for_a_new_workspace(before)
     }
 
     pub(crate) fn wait_for_a_new_workspace(&mut self, before: usize) -> WorkspaceId {
         self.wait("the new workspace", |ui| {
             ui.view().records().workspaces().len() > before && ui.transcript().is_some() && ui.is_free()
+        });
+        self.play(look::motion::LIFT);
+        self.wait("the first chat to replace the preview", |ui| {
+            ui.pane().is_some_and(|pane| ui.cx.read_entity(&pane, |pane, _| !pane.starting_chat()))
         });
         self.view().selected().cloned().unwrap()
     }
@@ -43,15 +48,15 @@ impl Ui<'_> {
         self.frame();
     }
 
-    pub(crate) fn dialog(&self) -> Entity<NewWorkspaceDialog> {
-        self.view().new_workspace.clone().expect("the dialog has been opened")
+    pub(crate) fn dialog(&self) -> Entity<NewWorkspacePane> {
+        self.view().new_workspace.clone().expect("New workspace has been opened")
     }
 
     pub(crate) fn dialog_text(&self) -> String {
-        self.cx.read_entity(&self.dialog(), NewWorkspaceDialog::prompt_text)
+        self.cx.read_entity(&self.dialog(), NewWorkspacePane::prompt_text)
     }
 
-    /// The names of what's attached in the dialog, in order.
+    /// The names of what's attached in New workspace, in order.
     pub(crate) fn dialog_attached(&self) -> Vec<String> {
         self.cx.read_entity(&self.dialog(), |d, _| d.attached_names())
     }

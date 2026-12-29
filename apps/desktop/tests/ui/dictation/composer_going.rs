@@ -90,7 +90,7 @@ fn archiving_the_workspace_ends_dictation_and_another_can_be_dictated_to(cx: &mu
 
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(before);
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");

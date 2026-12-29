@@ -8,10 +8,14 @@ use protocol::client::HubStatus;
 use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source, progress};
 
 impl AppView {
-    pub(super) fn start_link(hub: &mut HubSource, cx: &mut Context<Self>) -> (Link<HubSource>, Task<()>) {
+    pub(super) fn start_link(
+        hub: &mut HubSource,
+        cx: &mut Context<Self>,
+    ) -> (Link<HubSource>, client_core::Hub, Task<()>) {
         let starting = progress::Progress::watch_start(hub, cx);
         let link = Link::start(hub.clone());
-        super::quitting::wait_for(&link.hub(), cx);
+        let linked = link.hub();
+        super::quitting::wait_for(&linked, cx);
         let changed = link.changed().clone();
         let following = cx.spawn(async move |this, cx| {
             let _starting = starting;
@@ -21,7 +25,7 @@ impl AppView {
                 }
             }
         });
-        (link, following)
+        (link, linked, following)
     }
 
     /// Skip backoff without abandoning a connection already being made or a list arriving on it.

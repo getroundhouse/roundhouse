@@ -183,8 +183,8 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
 
     let before = ui.view().records().workspaces().len();
     ui.press("secondary-n");
-    ui.wait("the new-workspace dialog", Ui::has_dialog);
-    ui.press("enter");
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-empty"));
+    ui.click("new-workspace-empty");
     ui.wait("a third workspace", |ui| ui.view().records().workspaces().len() == before + 1 && ui.is_free());
 }
 

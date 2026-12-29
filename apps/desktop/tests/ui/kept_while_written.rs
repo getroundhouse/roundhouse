@@ -200,7 +200,7 @@ fn a_diff_opened_after_a_comment_was_written_elsewhere_opens_its_box(
     let before = ui.view().records().workspaces().len();
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let workspace = ui.wait_for_a_new_workspace(before);
     seed_diff(hub, &workspace);
     let pane = ui.pane().unwrap();

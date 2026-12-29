@@ -21,7 +21,7 @@ impl Render for AppView {
         if window.focused(cx).is_none() {
             self.focus_what_shows(window, cx);
         }
-        self.keep_dialog_current(cx);
+        self.keep_draft_current(cx);
         self.place_sidebars(window, cx);
         self.keep_menus_current(window, cx);
         if let Some(screen) = self.connection_screen(window, cx) {
@@ -93,6 +93,9 @@ impl AppView {
     ) -> AnyElement {
         if let Some(rows) = home {
             return crate::home::page(self, rows, window, cx).into_any_element();
+        }
+        if let Some(page) = self.start_page() {
+            return page.into_any_element();
         }
         if let Some(history) = &self.archived {
             return self.history_view(history, window, cx);

@@ -1,6 +1,6 @@
 use gpui_kit::px;
 use look::Region;
-use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, Title, WorkspaceStatus};
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, Title};
 use protocol::worker::SetupWorkspace;
 use spec_screens::chats;
 use test_hub::{TestHub, WorkerAnswer};
@@ -131,37 +131,38 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-projects",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Click("create"), Step::Click("new-workspace-repo")],
     },
     Screen {
         name: "new-workspace-menu",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Click("create"), Step::Click("new-workspace-add")],
     },
     Screen {
         name: "creating-workspace",
         hub: Some(creating),
-        frame: SIDEBAR,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
             Step::Type(TASK),
             Step::Click("new-workspace-create"),
+            Step::FinishLift,
             Step::MoveAway,
         ],
     },
     Screen {
         name: "new-workspace-waiting",
         hub: Some(creating),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
             Step::Type(TASK),
             Step::Click("new-workspace-create"),
-            // The project's own `+` waits while one is being made in it, and the sidebar's Create opens the dialog.
+            // Create opens another draft while the first workspace is still being made.
             Step::Click("create"),
             Step::Click("new-workspace-model"),
             Step::Type("opus extra high"),
@@ -259,15 +260,8 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn creating() -> TestHub {
     let hub = titled();
-    let roundhouse = hub.projects().into_iter().find(|project| project.name == "roundhouse").unwrap().id;
-    let made = hub.workspace(&roundhouse, "gale");
-    hub.update_workspace(&made, |workspace| {
-        workspace.status = WorkspaceStatus::Creating;
-        workspace.path = None;
-    });
     hub.wire().hold_seven("Workspaces.create");
     hub
 }

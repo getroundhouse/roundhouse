@@ -1,4 +1,5 @@
-mod dialog;
+mod start;
+pub(crate) use start::Starting;
 mod in_view;
 mod made;
 

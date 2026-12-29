@@ -2,24 +2,19 @@
 
 Making a workspace, its setup, its name and title, and archiving it. [Workspaces, projects and chats](../concepts/workspaces.md) says what a workspace is.
 
-## The new-workspace dialog
+## New workspace
 
-`Cmd-N`, New Workspace in the File menu, `Create` in the sidebar and on Home, and the `+` beside a project or section all open it. Hover over the heading or focus it with the keyboard to reveal the `+`.
+Press `Cmd-N` or choose **New Workspace** from the File menu. **Create** in the sidebar and on Home opens the same composer in the main pane. You can type right away. Roundhouse waits to make the worktree until you send something or choose **Create empty workspace**.
 
-![The new-workspace dialog, opened over a workspace](../../spec/screens/new-workspace.png)
+![New workspace with a blank composer and the option to create an empty workspace](../../spec/screens/new-workspace.png)
 
-- **It holds the project, the first prompt, the agent, the model and its effort, plan mode, and files to go with the prompt.**
-- **Return presses Create,** and `Shift-Return` starts a new line.
-- **Create with nothing typed makes the workspace and sends nothing.**
-- **The prompt supports dictation,** with the microphone beside Create or by holding Space or `Option-Space` while the prompt has focus. See [Dictate a prompt](../guides/dictate-a-prompt.md).
-- **While dictating, Return finishes the words before creating.** Finish dictation to bring back Create and the other controls.
-- **Creating closes the dialog,** and the sidebar shows the workspace being made, since it fetches first.
-- **The new workspace is selected once it's made,** unless you went somewhere else meanwhile.
-- **The project, repository and provider stay as chosen for the next workspace.** Each fresh dialog checks which [starting model](chats/models-and-plan-mode.md#the-model-and-its-effort) is available. A model you pick by hand and plan mode apply to this workspace alone.
-- **Closing the dialog keeps what's in it.** The hub keeps it, files and all, until the workspace is made.
-- **A workspace that can't be made puts what was typed back in the dialog,** and a prompt that can't be sent goes to the new chat's composer.
+- **Check the project above the composer.** The sidebar’s **Create** and `Cmd-N` start with the project you filtered to, or the current project. Choose a repository or provider if the project has several.
+- **To start in a particular project or section,** hover over its heading or focus it with the keyboard and click the `+`.
+- **Return sends your prompt, files or both.** `Shift-Return` starts a new line. You can also [dictate the prompt](../guides/dictate-a-prompt.md).
+- **To start without a prompt,** choose **Create empty workspace** while the composer is clear. The button disappears when you type, attach a file or start dictating. Return in an empty composer does nothing.
+- **Escape leaves the draft for later.** The hub keeps the text and files. Roundhouse remembers the project, repository and provider for next time. Each fresh draft uses the available [starting model](chats/models-and-plan-mode.md#the-model-and-its-effort). A model you pick by hand and plan mode apply to this workspace alone.
 
-The sidebar’s `Create` and `Cmd-N` start with the project you filtered to, or the current project. A project’s `+` selects that project. A section’s `+` puts the new workspace in that section. Check the project in the dialog before you create it.
+The workspace appears in the sidebar as soon as you start it. You can write a follow-up while you wait. If you switch away, Roundhouse leaves you where you went when the workspace is ready.
 
 ## What a workspace gets
 
@@ -28,7 +23,7 @@ The sidebar’s `Create` and `Cmd-N` start with the project you filtered to, or 
 | **A worktree** | In the [Local storage folder](../guides/choose-local-storage.md) under `workspaces/` by default, on a new branch from the repository's default branch, fetched first |
 | **A name** | Such as `euston`: its directory, and the folder its branches go in, so it starts on `euston/start`. One you don't choose is a railway station's, with a number, such as `euston-2`, when git or a workspace made at the same moment already has it |
 | **Ten ports** | The first is `CONDUCTOR_PORT` |
-| **A first chat** | Which takes the prompt from the dialog |
+| **A first chat** | Opens with your first prompt, or blank if you started empty |
 
 ## Where a workspace is
 

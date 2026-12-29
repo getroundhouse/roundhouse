@@ -6,10 +6,10 @@ use protocol::model::{AgentDescription, ModelName, ProviderName};
 use protocol::model_scale::ScaleLevelId;
 use protocol::prompt::ModelSelection;
 
-use super::NewWorkspaceDialog;
+use super::NewWorkspacePane;
 use crate::composing::ModelHost;
 
-impl NewWorkspaceDialog {
+impl NewWorkspacePane {
     pub(super) fn effective_provider(&self) -> ProviderName {
         if let Some(provider) = &self.provider {
             return provider.clone();
@@ -203,8 +203,12 @@ impl NewWorkspaceDialog {
     }
 }
 
-impl ModelHost for NewWorkspaceDialog {
+impl ModelHost for NewWorkspacePane {
     const TARGET: Target = Target::Workspace;
+
+    fn can_choose_model(&self) -> bool {
+        self.opening.is_none()
+    }
 
     fn picker(&self) -> Option<&Entity<Picker>> {
         self.model_picker.as_ref()
@@ -223,7 +227,7 @@ impl ModelHost for NewWorkspaceDialog {
     }
 
     fn manage(&self, level: Option<ScaleLevelId>, cx: &mut Context<Self>) {
-        cx.emit(super::DialogEvent::ManageModels(self.effective_provider(), level));
+        cx.emit(super::StartEvent::ManageModels(self.effective_provider(), level));
     }
 
     fn choices(&self, _: &App) -> Choices {
@@ -233,7 +237,7 @@ impl ModelHost for NewWorkspaceDialog {
     }
 
     fn reset_model(&mut self, cx: &mut Context<Self>) {
-        if self.untouched() {
+        if self.untouched() || !self.can_choose_model() {
             return;
         }
         self.clear_model();

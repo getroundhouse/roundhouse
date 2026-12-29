@@ -18,9 +18,13 @@ pub fn motion() -> Board {
             ),
             explained(
                 "Slows as it arrives",
-                "One curve for everything, ease-out cubic, so the start feels like a response and the end like settling.",
+                "Use ease-out cubic for a quick response that settles gently. Lift starts more softly because the prompt and composer move in opposite directions. Each curve shows distance traveled over time.",
             )
             .of([frame("curve", values::curve())]),
+            explained(
+                "Lift from the first draft",
+                "On Send, the composer moves down and widens as the first prompt lifts into the chat. Both settle within LIFT. When content would wrap differently, fade it into place. Creating an empty workspace moves only the composer. With Reduce Motion, use the final positions immediately and fade in the new content.",
+            ),
             explained(
                 "Continues from where it is",
                 "A motion turned back partway doesn't jump. At rest it asks for no more frames, so an idle window draws nothing.",

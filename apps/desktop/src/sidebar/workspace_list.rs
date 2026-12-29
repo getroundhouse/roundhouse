@@ -34,6 +34,7 @@ pub(super) enum Line {
     Section(usize),
     Workspace(usize),
     Creating(usize),
+    Starting,
 }
 
 /// A workspace being made and the one made are one line, so its row takes the note's place.
@@ -70,12 +71,14 @@ impl Line {
     pub(super) fn height(self, heights: Heights) -> Pixels {
         match self {
             Line::Automatic(_) | Line::Empty(_) => heights.heading,
-            Line::Section(_) | Line::Project(_) | Line::Workspace(_) | Line::Creating(_) => heights.row,
+            Line::Section(_) | Line::Project(_) | Line::Workspace(_) | Line::Starting | Line::Creating(_) => {
+                heights.row
+            }
         }
     }
 
     pub(super) fn is_workspace(self) -> bool {
-        matches!(self, Line::Workspace(_) | Line::Creating(_) | Line::Empty(_))
+        matches!(self, Line::Workspace(_) | Line::Starting | Line::Creating(_) | Line::Empty(_))
     }
 
     pub(super) fn id(self, app: &AppView) -> LineId {
@@ -84,6 +87,9 @@ impl Line {
             Line::Section(s) => LineId::Section(app.sidebar.sections.sections[s].id.clone()),
             Line::Empty(r) => LineId::Empty(app.records().projects()[r].id.clone()),
             Line::Project(r) => LineId::Project(app.records().projects()[r].id.clone()),
+            Line::Starting => {
+                app.starting.as_ref().and_then(|start| start.id.clone()).map_or(LineId::End, LineId::Workspace)
+            }
             Line::Workspace(w) | Line::Creating(w) => LineId::Workspace(app.records().workspaces()[w].id.clone()),
         }
     }
@@ -239,6 +245,7 @@ fn line(
         Line::Section(s) => sections::row(app, s, Folds { collapsed: fold.collapsed(), out }, window, cx),
         Line::Automatic(group) => client_ui::sidebar::automatic_heading(group.label(), window, cx).into_any_element(),
         Line::Empty(_) => client_ui::sidebar::empty_project(window, cx).into_any_element(),
+        Line::Starting => row::starting(app, line_text, cx),
         Line::Workspace(w) => row::workspace_row(app, &app.records().workspaces()[w], line_text, window, cx),
         Line::Creating(w) => creating(&app.records().workspaces()[w], window, cx),
     };

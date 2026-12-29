@@ -11,11 +11,27 @@ pub(crate) enum Main {
     Workspace,
     /// Home shows, with the selected workspace still selected under it.
     Home,
+    NewWorkspace {
+        from_home: bool,
+    },
+    Starting,
 }
 
 impl AppView {
     pub(crate) fn home_showing(&self) -> bool {
         self.main == Main::Home
+    }
+
+    pub(crate) fn workspace_showing(&self) -> bool {
+        self.main == Main::Workspace
+    }
+
+    pub(crate) fn draft_showing(&self) -> bool {
+        matches!(self.main, Main::NewWorkspace { .. })
+    }
+
+    pub(crate) fn starting_workspace(&self) -> bool {
+        self.main == Main::Starting
     }
 
     /// Keep Home open through retries, including when there's no selected workspace.
@@ -27,6 +43,7 @@ impl AppView {
     /// open.
     pub(crate) fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::sides::dismiss(cx);
+        self.leave_start(cx);
         self.main = Main::Home;
         self.home.search.update(cx, |search, cx| search.focus(window, cx));
         // The chat showing is hidden, so a reply that comes now isn't read.
@@ -35,7 +52,8 @@ impl AppView {
     }
 
     /// Showing the selected workspace also gives it the keys and reads it.
-    pub(super) fn close_home(&mut self) {
+    pub(super) fn show_workspace(&mut self, cx: &mut Context<Self>) {
+        self.leave_start(cx);
         self.main = Main::Workspace;
     }
 

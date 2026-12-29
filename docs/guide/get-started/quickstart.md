@@ -26,7 +26,7 @@ Click the `+` below **Search** in the sidebar and choose **Add project**. Choose
 
 Click the `+` beside the project, or press `Cmd-N`. Say what to work on, and press Return.
 
-![A task described in the new-workspace dialog, with a screenshot to go with it](../../spec/screens/new-workspace-written.png)
+![A first prompt with an attached image in the New workspace composer](../../spec/screens/new-workspace-written.png)
 
 Roundhouse makes a workspace for the task: its own worktree and branch, with an agent already at work on your prompt.
 

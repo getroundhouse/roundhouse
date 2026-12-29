@@ -17,6 +17,15 @@ pub const FADE: Duration = Duration::from_millis(200);
 /// Longer than a slide, since a scroll goes further, and rows passed more quickly can't be followed by eye.
 pub const SCROLL: Duration = Duration::from_millis(300);
 
+/// The composer and its first prompt part company, then settle in the chat together.
+pub const LIFT: Duration = Duration::from_millis(320);
+
+/// Start and end at rest. Most of the travel happens early enough to keep the destination in view.
+pub fn lift(share: f32) -> f32 {
+    let t = share.clamp(0.0, 1.0);
+    t * t * (6.0 - t * (8.0 - 3.0 * t))
+}
+
 /// How long the pointer rests on something before what it shows arrives, such as a tooltip or a hover card, so passing
 /// over it shows nothing. It's a wait rather than a motion.
 pub const REST: Duration = Duration::from_millis(500);
@@ -28,7 +37,7 @@ pub const WORKING: Duration = Duration::from_millis(3600);
 
 /// From the shortest.
 #[cfg(any(test, feature = "testing"))]
-pub const ALL: [(&str, Duration); 7] = [
+pub const ALL: [(&str, Duration); 8] = [
     ("CLOSES", CLOSES),
     ("OPENS", OPENS),
     ("DIALOG_CLOSES", DIALOG_CLOSES),
@@ -36,6 +45,7 @@ pub const ALL: [(&str, Duration); 7] = [
     ("FADE", FADE),
     ("DIALOG_OPENS", DIALOG_OPENS),
     ("SCROLL", SCROLL),
+    ("LIFT", LIFT),
 ];
 
 #[cfg(any(test, feature = "testing"))]

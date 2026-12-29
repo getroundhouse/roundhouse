@@ -15,7 +15,7 @@ On the left. It lists workspaces by project until you [choose another layout](..
 | Hub switcher | The selected machine and its connection status; choose another saved hub or connect one |
 | Search | [Search prompts and replies](../guides/search.md) across this hub |
 | Home | Shows every workspace in one list, in place of the workspace |
-| Create | Opens the new-workspace dialog, as `Cmd-N` does |
+| Create | Opens **New workspace** in the main pane, as `Cmd-N` does |
 | Arrange workspaces | The sliders below Search. Choose how to group and sort workspaces |
 | Filter by project | The funnel beside the sliders. Search for a [project](projects.md) to show only its workspaces |
 | Add project or section | The `+` below Search. Add a project or name a section for workspaces from any project |

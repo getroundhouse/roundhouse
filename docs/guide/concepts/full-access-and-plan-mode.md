@@ -13,7 +13,7 @@ Agents run side by side. One that stopped to ask before each step would sit wait
 
 When you'd rather see the route first, turn on plan mode. The agent works out a plan, and asks before it changes anything.
 
-- **`Shift-Tab` turns it on and off,** in the composer and in the new-workspace dialog. So does `Plan mode` in the menu the composer's `+` opens.
+- **`Shift-Tab` turns it on and off,** in the composer, including in **New workspace**. So does `Plan mode` in the menu the composer's `+` opens.
 - **The composer turns copper while it's on,** so it's plain which way a chat is working.
 - **A command waits for you.** In plan mode, an agent that wants to run something asks, in the composer's place, with `Allow` and `Deny`.
 - **Approving the plan goes back to full access,** and the agent carries it out.

@@ -363,7 +363,7 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     ui.open_new_workspace();
     ui.click("new-workspace-repository");
     ui.click_menu_item("example/signals");
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let made = ui.wait_for_a_new_workspace(0);
     let view = ui.view();
     let snapshot = view.records();
@@ -377,7 +377,7 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
         ui.view().records().new_workspace_draft().is_some_and(|draft| draft.repository_id.as_ref() == Some(&chosen))
     });
     ui.open_new_workspace();
-    assert!(ui.shows_label("new-workspace-repository", "example/signals"));
+    assert!(ui.shows_label("new-workspace-repository", "Repository · example/signals"));
 }
 
 pub(super) fn with_an_account(repositories: GithubRepositories) -> TestHub {

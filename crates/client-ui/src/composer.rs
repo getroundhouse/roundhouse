@@ -2,14 +2,13 @@
 //! The caller supplies the available controls and decides what submitting the prompt does.
 
 use gpui_kit::component::attachment::AttachmentGroup;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, StatefulInteractiveElement as _,
     Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{Corner, Space, Type, Typeset as _};
 
-/// New prompts have room for four lines in chat and seven in the workspace dialog, including live words.
+/// The first prompt and later prompts use the same writing area and toolbar.
 #[derive(Clone, Copy)]
 pub enum PromptLayout {
     Chat,
@@ -51,8 +50,7 @@ impl<'a> Composer<'a> {
         window: &Window,
         cx: &App,
     ) -> E {
-        let dialog = matches!(layout, PromptLayout::NewWorkspace);
-        let pad = if dialog { Space::Small } else { Space::Medium };
+        let pad = Space::Medium;
         let warning = warning.map(|text| {
             let text = text.into();
             div()
@@ -60,17 +58,19 @@ impl<'a> Composer<'a> {
                 .test_support()
                 .aria_label(text.clone())
                 .px(pad)
-                .when(!dialog, |v| v.pt(pad))
+                .pt(pad)
                 .typeset(Type::Detail, window)
                 .text_color(look::colors(cx).text_muted)
                 .child(text)
         });
         // Keep the queue hint clear of the level track that opens above the chat toolbar.
-        self.place(root, PromptLayout::CORNER, pad.size(), |root, words| match layout {
-            PromptLayout::Chat => root.children(warning).child(words.min_h(px(104.0))),
-            PromptLayout::NewWorkspace => {
-                root.child(words.id("new-workspace-writing").test_support().min_h(px(164.0))).children(warning)
-            }
+        self.place(root, PromptLayout::CORNER, pad.size(), |root, words| {
+            let words = words.min_h(px(104.0));
+            let words = match layout {
+                PromptLayout::Chat => words.into_any_element(),
+                PromptLayout::NewWorkspace => words.id("new-workspace-writing").test_support().into_any_element(),
+            };
+            root.children(warning).child(words)
         })
     }
 

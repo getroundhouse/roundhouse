@@ -213,10 +213,9 @@ fn escape_cancels_first_then_closes_and_reopening_has_no_old_recording(cx: &mut 
 
     ui.press("alt-escape");
     let_go(&mut ui);
-    assert!(ui.has_dialog());
+    assert!(ui.has("new-workspace-writing"));
     assert_eq!(ui.dialog_text(), "Keep this");
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
     ui.open_new_workspace();
 
     assert!(live(&mut ui).is_none());
@@ -242,7 +241,7 @@ fn a_transcription_failure_keeps_the_dialog_and_its_text_without_creating(cx: &m
         ui.view().error.as_deref().is_some_and(|e| e.starts_with("Dictation stopped:"))
     });
     ended(&mut ui);
-    assert!(ui.has_dialog());
+    assert!(ui.has("new-workspace-writing"));
     assert_eq!(ui.view().records().workspaces().len(), before);
     assert_eq!(ui.dialog_text(), "Keep this");
 }
@@ -297,7 +296,6 @@ fn starting_in_the_dialog_releases_the_composers_recording(cx: &mut TestAppConte
     let_go(&mut ui);
     ui.wait("the dialog's own words", |ui| ui.dialog_text() == "In hub.");
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
     assert_eq!(ui.composer_text(), "Keep this");
     assert!(live(&mut ui).is_none());
 }
@@ -334,7 +332,7 @@ fn the_dialog_keeps_its_keys_when_the_microphone_offer_is_hidden(cx: &mut TestAp
     super::support::type_keys(&mut ui, "a", "a");
     assert_eq!(ui.dialog_text(), "a");
     assert!(!ui.has("dictation-hide"));
-    assert!(ui.has_dialog());
+    assert!(ui.has("new-workspace-writing"));
 }
 
 #[gpui_kit::test]
@@ -351,19 +349,23 @@ fn the_dialog_keeps_its_keys_when_the_model_is_ready_and_the_button_can_dictate(
     ui.press("escape");
     assert_eq!(ui.dialog_text(), "a");
     assert!(live(&mut ui).is_none());
-    assert!(ui.has_dialog());
+    assert!(ui.has("new-workspace-writing"));
 }
 
 #[gpui_kit::test]
-fn an_empty_recording_still_allows_a_workspace_without_a_first_prompt(cx: &mut TestAppContext) {
+fn an_empty_recording_requires_explicit_empty_creation(cx: &mut TestAppContext) {
     let (_fake, mut ui, asked) = open_with_a_repo(cx);
     ready(&mut ui);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
     hold_option_space(&mut ui);
     assert!(!ui.has("new-workspace-create"));
+    assert!(!ui.has("new-workspace-empty"));
     ui.press("enter");
+    assert_eq!(ui.view().records().workspaces().len(), before);
+    let_go(&mut ui);
+    ui.wait("the explicit empty action", |ui| ui.has("new-workspace-empty"));
+    ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(before);
-    assert!(!ui.has_dialog());
     assert_eq!(created_prompt(&asked).as_deref(), Some(""));
 }

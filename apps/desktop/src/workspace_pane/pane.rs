@@ -137,6 +137,8 @@ pub struct WorkspacePane {
     pub(super) setting_up: Option<super::setting_up::SettingUp>,
     pub(super) after_dictation: dictation_ui::Pending<composer::Submission>,
     pub(super) composer: client_ui::MessageEditor,
+    pub(super) start: Option<super::starting::Handoff>,
+    pub(super) start_error: Option<(SessionId, super::FirstIssue)>,
     pub diff: Option<Diff>,
     pub(super) subagents: subagent_tab::Subagents,
     pub(super) terminals: terminals::Terminals,
@@ -162,11 +164,7 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) -> Self {
         let OfHub { linked, records, conversations, tool_sign_in, machine, workspace_change } = of_hub;
-        let composer = composer::new_input(window, cx);
-        let on_settings = Self::follow_settings(cx);
-        let (on_dictation, on_release) =
-            (crate::dictating::observe(cx, |_, cx| cx.notify()), cx.on_release(Self::let_go_unsaid));
-        let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
+        let composer = composer::new_input(None, window, cx);
         let composer_links = Links::for_editor(cx);
         composer_links.follow_records(records.clone());
         let model_lookup = client_ui::FollowedModels::new(&linked, cx);
@@ -206,6 +204,8 @@ impl WorkspacePane {
             setting_up: None,
             after_dictation: dictation_ui::Pending::default(),
             composer,
+            start: None,
+            start_error: None,
             diff: None,
             subagents: subagent_tab::Subagents::default(),
             terminals: terminals::Terminals::default(),
@@ -216,7 +216,7 @@ impl WorkspacePane {
             behind: false,
             hub: composer::Hub::Here,
             window: window.window_handle(),
-            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech, on_release],
+            subscriptions: Self::subscriptions(window, cx),
         };
         this.take_kept_drafts(cx);
         this.show_initial_chat(requested, cx);
@@ -247,6 +247,14 @@ impl WorkspacePane {
 
     fn follow_setup(hub: &Hub, workspace: &Workspace, cx: &mut Context<Self>) -> SubscriptionHandle<SetupProgress> {
         SubscriptionHandle::new(hub.client::<WorkspacesClient>().running_setup(workspace.id.clone()), cx)
+    }
+
+    fn subscriptions(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        let on_settings = Self::follow_settings(cx);
+        let (on_dictation, on_release) =
+            (crate::dictating::observe(cx, |_, cx| cx.notify()), cx.on_release(Self::let_go_unsaid));
+        let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
+        vec![on_settings, on_dictation, needs_dictation, needs_speech, on_release]
     }
 
     fn follow_settings(cx: &mut Context<Self>) -> Subscription {

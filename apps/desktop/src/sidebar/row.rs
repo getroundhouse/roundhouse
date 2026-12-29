@@ -22,6 +22,21 @@ const BUTTON: look::ControlSize = look::ControlSize::Small;
 /// The size of the sidebar's icons, so the pencil and the clock at a row's end sit as those do.
 const ICON_BOX: look::IconSize = look::IconSize::Large;
 
+pub(super) fn starting(app: &AppView, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
+    let Some(start) = &app.starting else { return div().into_any_element() };
+    let Some(id) = &start.id else { return div().into_any_element() };
+    let row = WorkspaceRow {
+        id: ElementId::Name(format!("workspace-{id}").into()),
+        name: start.title.clone().into(),
+        project: None,
+        mark: (look::Signal::SettingUp, look::Work::NoPr),
+        needs_a_look: false,
+        selected: app.starting_workspace(),
+        end: None,
+    };
+    row.draw(line_text, cx).on_click(cx.listener(|t, _, window, cx| t.return_to_start(window, cx))).into_any_element()
+}
+
 pub(super) fn workspace_row(
     app: &AppView,
     workspace: &Workspace,
@@ -30,7 +45,7 @@ pub(super) fn workspace_row(
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     // While Home shows, it's what's showing, rather than the workspace still selected under it.
-    let selected = !app.home_showing() && app.selected() == Some(&workspace.id);
+    let selected = app.workspace_showing() && app.selected() == Some(&workspace.id);
     let target = client_ui::Destination::Workspace(workspace.id.clone());
     let Standing { signal: mark, work, needs_a_look } = standing(app, workspace, cx);
     let menu = row_menu(app, workspace, cx);
@@ -204,7 +219,7 @@ fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView
         look::ControlSize::Small,
         Lucide::Archive,
     );
-    let button = if app.selected() == Some(&id) && !app.home_showing() && app.is_connected() {
+    let button = if app.selected() == Some(&id) && app.workspace_showing() && app.is_connected() {
         button.tooltip_with_action("Archive", &crate::ArchiveWorkspace, None)
     } else {
         button.tooltip("Archive")

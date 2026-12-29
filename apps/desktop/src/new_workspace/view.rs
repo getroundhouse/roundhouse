@@ -1,27 +1,75 @@
 use client_ui::PromptLayout;
-use gpui_kit::component::{h_flex, v_flex};
+use client_ui::workspace_start::{self as start, Destination, StartPane};
+use gpui_kit::base::ElementExt as _;
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div, transparent_black,
+    TestSupportExt as _, Window, px,
 };
-use look::Shaped as _;
 use protocol::client::providers::Configurations;
 
-use super::NewWorkspaceDialog;
+use super::{NewWorkspacePane, StartEvent};
 use crate::composing::{ModelHost as _, NewPrompt, Plan};
 
-impl Render for NewWorkspaceDialog {
+impl Render for NewWorkspacePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A second edge inside the dialog's, which shows only while files are dragged over it.
-        let target = v_flex().id("new-workspace").w_full().border(look::EDGE).border_color(transparent_black());
+        let body = self.composer(window, cx);
+        let records = &self.offer.models.0;
+        let providers = self.providers.configurations(records).ok().flatten();
+        let header = self.header(providers.as_ref().map(|list| list.value.as_ref()), cx);
+        let mut page = StartPane::new(body).destination(header);
+        let width = if self.pane.size.width > px(0.0) { self.pane.size.width } else { window.viewport_size().width };
+        if let Some(opening) = &self.opening {
+            page = opening.draw(page, width, window, cx);
+        } else if let Some(message) = &self.failure {
+            let retry =
+                look::button("retry-create", look::ButtonKind::Borderless, look::ControlSize::Regular, "Try again")
+                    .off(!self.can_create())
+                    .on_click(cx.listener(|t, _, _, cx| {
+                        if t.empty(cx) {
+                            cx.emit(StartEvent::Create { empty: true });
+                        } else {
+                            t.create(cx);
+                        }
+                    }));
+            page = page.notice(start::feedback(message.clone(), retry, window, cx));
+        }
+        let this = cx.entity();
+        page.draw(width, window)
+            .capture_key_down(cx.listener(|t, event: &gpui_kit::KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape"
+                    && t.opening.is_none()
+                    && t.model_picker.is_none()
+                    && !t.prompt.dictation.read(cx).is_dictating()
+                {
+                    cx.stop_propagation();
+                    cx.emit(StartEvent::Dismiss);
+                }
+            }))
+            .on_prepaint(move |bounds, _, cx| {
+                this.update(cx, |t, cx| {
+                    if bounds.size.width != width {
+                        cx.notify();
+                    }
+                    t.pane = bounds;
+                });
+            })
+    }
+}
+
+impl NewWorkspacePane {
+    fn composer(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (background, edge) = self.colors(cx);
+        let target =
+            v_flex().id("new-workspace").test_support().w_full().bg(background).border(look::EDGE).border_color(edge);
         let composer = NewPrompt {
             layout: PromptLayout::NewWorkspace,
             field: &self.prompt,
             files: &self.attached,
             links: &self.links,
-            plan: if self.can_plan() { Plan::of(self.planning()) } else { Plan::Unavailable },
+            plan: if self.opening.is_none() && self.can_plan() { Plan::of(self.planning()) } else { Plan::Unavailable },
             toggle: Self::toggle_plan_mode,
-            attach: |_, reading, cx| Self::attach(reading, cx),
+            attach: Self::attach,
             remove: Self::remove_attached,
         };
         let target = composer.surface(target, self.planning(), self, cx);
@@ -30,20 +78,12 @@ impl Render for NewWorkspaceDialog {
             && self.needs_selection_check()
             && !self.selection_available())
         .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
-        let body =
-            composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, window, cx), window, cx);
-        let records = &self.offer.models.0;
-        let providers = self.providers.configurations(records).ok().flatten();
-        let header = self.header(providers.as_ref().map(|list| list.value.as_ref()), window, cx);
-        let target = target.child(header).child(body);
-        // The composer's surface, corners and edge, since it's where a prompt is written.
-        let (background, edge) = self.colors(cx);
-        div().w_full().bg(background).border(look::EDGE).border_color(edge).corners(look::Corner::Card).child(target)
+        let body = composer.body(target, warning, |bar, cx| self.footer(bar, window, cx), window, cx);
+        let this = cx.entity();
+        body.on_prepaint(move |bounds, _, cx| this.update(cx, |t, _| t.bounds = bounds))
     }
-}
 
-impl NewWorkspaceDialog {
-    fn header(&self, providers: Option<&Configurations>, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, providers: Option<&Configurations>, cx: &mut Context<Self>) -> Destination {
         let projects = &self.offer.projects;
         let name = projects.iter().find(|(id, _)| *id == self.project).map_or_default(|(_, name)| name.clone());
         let (choices, current, this) = (projects.clone(), self.project.clone(), cx.weak_entity());
@@ -57,21 +97,20 @@ impl NewWorkspaceDialog {
             }
             menu
         };
-        h_flex()
-            .w_full()
-            .h(look::BarSize::Regular.height(window))
-            .pl(look::BarKind::Words.start())
-            .pr(look::BarKind::END)
-            .border_b(look::EDGE)
-            .border_color(self.colors(cx).1)
-            .child(
-                look::button("new-workspace-repo", look::ButtonKind::Borderless, look::ControlSize::Regular, name)
-                    // So the project's name starts where a bar's words do, rather than its button's room in from there.
-                    .stands_out(&[look::Side::Left])
-                    .menu(Anchor::TopLeft, menu),
-            )
-            .children(self.repository_picker(cx))
-            .children(providers.and_then(|list| self.provider_picker(list, cx)))
+        let mut header = Destination::new(start::project(name).menu(Anchor::TopLeft, menu));
+        if let Some(repo) = self.repository_picker(cx) {
+            header = header.repository(repo);
+        }
+        if let Some(provider) = providers.and_then(|list| self.provider_picker(list, cx)) {
+            header = header.provider(provider);
+        }
+        if self.opening.is_none() && self.empty(cx) {
+            let empty = start::create_empty()
+                .off(!self.can_create())
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Create { empty: true })));
+            header = header.empty(empty);
+        }
+        header
     }
 
     /// Only for a project that can run on more than one.
@@ -85,21 +124,19 @@ impl NewWorkspaceDialog {
         let label =
             choices.iter().find(|(name, _)| *name == current).map_or_else(|| current.to_string(), |c| c.1.clone());
         let this = cx.weak_entity();
-        Some(
-            look::button("new-workspace-provider", look::ButtonKind::Borderless, look::ControlSize::Regular, label)
-                .tooltip("Where the workspace runs")
-                .menu(Anchor::TopLeft, move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
-                    for (name, label) in &choices {
-                        let chosen = (Some(name) != default.as_ref()).then(|| name.clone());
-                        let this = this.clone();
-                        menu =
-                            menu.row(look::menu_row(label.clone()).chosen(*name == current).on_choose(move |_, cx| {
-                                let _ = this.update(cx, |t, cx| t.choose_provider(chosen.clone(), cx));
-                            }));
-                    }
-                    menu
-                }),
-        )
+        Some(start::provider(label).menu(
+            Anchor::TopLeft,
+            move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
+                for (name, label) in &choices {
+                    let chosen = (Some(name) != default.as_ref()).then(|| name.clone());
+                    let this = this.clone();
+                    menu = menu.row(look::menu_row(label.clone()).chosen(*name == current).on_choose(move |_, cx| {
+                        let _ = this.update(cx, |t, cx| t.choose_provider(chosen.clone(), cx));
+                    }));
+                }
+                menu
+            },
+        ))
     }
 
     fn repository_picker(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -114,33 +151,36 @@ impl NewWorkspaceDialog {
         let selected = self.selected_repository()?;
         let label = choices.iter().find(|(id, _, _)| id == &selected)?.1.clone();
         let this = cx.weak_entity();
-        Some(
-            look::button("new-workspace-repository", look::ButtonKind::Borderless, look::ControlSize::Regular, label)
-                .menu(Anchor::TopLeft, move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
-                    for (id, name, github) in &choices {
-                        let (this, id) = (this.clone(), id.clone());
-                        let icon = if *github {
-                            gpui_kit::assets::IconName::Github
-                        } else {
-                            gpui_kit::assets::IconName::Folder
-                        };
-                        menu = menu.row(look::menu_row(name.clone()).icon(icon).chosen(id == selected).on_choose(
-                            move |_, cx| {
-                                let _ = this.update(cx, |t, cx| t.select_repository(id.clone(), cx));
-                            },
-                        ));
-                    }
-                    menu
-                }),
-        )
+        Some(start::repository(label).menu(
+            Anchor::TopLeft,
+            move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
+                for (id, name, github) in &choices {
+                    let (this, id) = (this.clone(), id.clone());
+                    let icon =
+                        if *github { gpui_kit::assets::IconName::Github } else { gpui_kit::assets::IconName::Folder };
+                    menu = menu.row(look::menu_row(name.clone()).icon(icon).chosen(id == selected).on_choose(
+                        move |_, cx| {
+                            let _ = this.update(cx, |t, cx| t.select_repository(id.clone(), cx));
+                        },
+                    ));
+                }
+                menu
+            },
+        ))
     }
 
     fn footer(&self, bar: Div, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let picker = self.model_control(window, cx);
-        let create = look::button("new-workspace-create", look::ButtonKind::Main, look::ControlSize::Regular, "Create")
-            .after(look::key(look::KeyKind::Plain, "enter"))
-            .off(!self.can_create())
-            .on_click(cx.listener(|t, _, _, cx| t.create(cx)));
+        let create = look::icon_button(
+            "new-workspace-create",
+            look::ButtonKind::Main,
+            look::ControlSize::Small,
+            IconName::ArrowUp,
+        )
+        .tooltip("Send")
+        .accessibility_label("Send")
+        .off(!self.ready(false, cx))
+        .on_click(cx.listener(|t, _, _, cx| t.create(cx)));
         bar
             // A row, so the picker keeps its own width and its caret stays beside what it says.
             .child(h_flex().flex_1().min_w_0().child(picker).children(self.models_status(cx)))

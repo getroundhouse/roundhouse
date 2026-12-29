@@ -19,7 +19,8 @@ fn on_its_way(ui: &mut Ui, known: &[WorkspaceId]) -> Option<(WorkspaceId, Elemen
         .find(|w| w.status == WorkspaceStatus::Creating && !known.contains(&w.id))
         .map(|w| w.id.clone())?;
     let note = ElementId::Name(format!("creating-{id}").into());
-    ui.has(note.clone()).then_some((id, note))
+    let row = if ui.has(note.clone()) { note } else { sidebar_row(&id) };
+    ui.has(row.clone()).then_some((id, row))
 }
 
 fn menu_shows(ui: &mut Ui, label: &str) -> bool {
@@ -240,9 +241,9 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     let known = [first.clone(), second.clone(), third.clone(), theirs.clone()];
     making.hold_again();
     ui.press("secondary-n");
-    ui.wait("the new-workspace dialog", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-empty"));
     hub.advance_clock(1_000);
-    ui.press("enter");
+    ui.click("new-workspace-empty");
     ui.wait("Cmd-N's note", |ui| on_its_way(ui, &known).is_some());
     let (coming, note) = on_its_way(&mut ui, &known).unwrap();
     let at = top(&mut ui, note.clone());
