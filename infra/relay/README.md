@@ -4,7 +4,7 @@ The relay Roundhouse runs, which a hub names in its tickets so a worker on anoth
 
 `../relay.tf` defines each region's machine, the firewall, and its hostname's records in the domain's zone in `../dns.tf`. It's applied with the rest of `infra/`, as `../README.md` says.
 
-Each machine runs Fedora CoreOS, which updates itself, and is set up at its first boot with Ignition, which `../relay.tf` writes from this directory's files:
+Each machine runs Fedora CoreOS, which updates itself, and is set up at its first boot with Ignition, which `../relay.tf` writes from these files:
 
 | File | What it holds |
 |---|---|
@@ -12,6 +12,7 @@ Each machine runs Fedora CoreOS, which updates itself, and is set up at its firs
 | `iroh-relay.toml` | The relay's settings, with the hostname and the Let's Encrypt contact left for `../relay.tf` to fill in |
 | `updates.toml` | When the OS reboots into the updates it has downloaded |
 | `wired.nmconnection` | The machine's network, with the IPv6 address the host assigns it |
+| `../gateway/journald.conf` | How long the machine keeps its logs |
 
 A machine reads them only at its first boot, so a change to any of them replaces the machine on the next apply. The new machine has new addresses, so its hostname's records move to them, and clients that looked the old ones up reach nothing for up to a minute, the records' TTL. It also gets a new certificate. Let's Encrypt issues the same hostname five certificates a week, so a machine can be replaced at most five times a week.
 
