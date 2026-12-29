@@ -1,6 +1,7 @@
 //! Requests in the transcript and what stays there once answered.
 
-use client_ui::on_boards::{Approval, Response, TranscriptCard};
+use client_ui::Approval;
+use client_ui::on_boards::{Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, IntoElement as _, ParentElement as _, Styled as _, Window, div};
@@ -29,10 +30,10 @@ pub fn entry(entry: Entry) -> Undecided {
         Entry::Plan => plan::request(window, cx).into_any_element(),
         Entry::Command => Approval {
             icon: Lucide::Terminal,
-            question: "Let Claude run this command?",
-            target: &[],
+            question: "Let Claude run this command?".into(),
+            target: Vec::new(),
             reason: None,
-            input: div().typeset_code(window, cx).child(CHECK),
+            input: Some(div().typeset_code(window, cx).child(CHECK)),
             effect: None,
             controls: actions("Run once", true),
         }

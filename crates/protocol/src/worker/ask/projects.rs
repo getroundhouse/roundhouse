@@ -25,7 +25,8 @@ pub struct RepositoryRead {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ImageSetup {
     pub provider: crate::model::ProviderName,
-    pub revision: crate::model::Rev,
+    /// Of the script, which an agent gives with a change to it.
+    pub revision: String,
     pub script: String,
     pub size: Option<crate::provider::Size>,
     pub latest: Option<crate::model::ImageBuild>,

@@ -22,6 +22,8 @@ pub(crate) enum ProjectAction {
     Restore(ProjectId),
     Delete(ProjectId),
     View(ProjectId),
+    /// Opens New workspace with this for the person to finish.
+    Draft(ProjectId, &'static str),
 }
 pub(crate) type Manage = Rc<dyn Fn(ProjectAction, &mut Window, &mut App)>;
 

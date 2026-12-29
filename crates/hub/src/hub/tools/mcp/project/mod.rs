@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests;
 
-mod updating;
-pub(super) use updating::{UPDATE, change, update};
+mod configuring;
+pub(super) use configuring::{CONFIGURE, FORMERLY, changing, configure, renamed};
 mod reading;
 #[cfg(test)]
 use reading::describe;

@@ -1,26 +1,65 @@
 //! The project of a chat's workspace, which its agent reads with `get_project`.
 
-use std::sync::Arc;
-
-use protocol::capability::approvals::{Asks, Request};
-use protocol::capability::calls::Call;
-use protocol::client::machines::{ChangeMachine, MachineChange};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ApprovalId, Session, WorkspaceId};
+use protocol::client::ApiError;
+use protocol::client::aws::RoleTest;
+use protocol::client::roundhouse_link::PublicAddressStanding;
+use protocol::model::{AwsRole, ProjectId, ProviderName, WorkspaceId, aws_trust};
 use protocol::provider::Feature;
 use protocol::worker::{ImageSetup, ProjectRead, RepositoryRead};
 
 use super::super::Hub;
-use crate::scheduling::RunCaller;
+use super::configuring::revision_of;
+use crate::error::internal;
 
-#[derive(serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct UpdateProject {
-    provider: protocol::model::ProviderName,
-    revision: protocol::model::Rev,
-    script: String,
-    reason: String,
+/// A project's AWS role as its agent reads it.
+#[derive(serde::Serialize)]
+pub(super) struct AwsRead {
+    revision: String,
+    role: Option<AwsRole>,
+    /// Whether AWS gave the hub credentials for the role just now. `None` with no role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    works: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    problem: Option<String>,
+    /// `None` until the hub has its public address, which this names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trust: Option<Trust>,
+    /// What to do next, while no role works.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<&'static str>,
 }
+
+/// What the AWS account needs, for a role in it to trust the project.
+#[derive(serde::Serialize)]
+struct Trust {
+    provider_url: String,
+    audience: &'static str,
+    policy: serde_json::Value,
+}
+
+impl Trust {
+    fn of(hostname: &str, project: &ProjectId, role: Option<&AwsRole>) -> serde_json::Result<Self> {
+        Ok(Self {
+            provider_url: format!("https://{}", aws_trust::provider(hostname)),
+            audience: aws_trust::AUDIENCE,
+            policy: serde_json::from_str(&aws_trust::policy(hostname, project, role))?,
+        })
+    }
+}
+
+const ADDRESS_FIRST: &str =
+    "AWS has to reach the hub's public address first. Read get_hub, and use configure_hub to ask for it if it's off.";
+
+const IN_AWS: &str = "In the AWS account, make an IAM OIDC identity provider with trust's provider_url, its \
+    audience as the client ID and no thumbprint, so that AWS gets the certificate itself. Make a role with trust's \
+    policy, with ACCOUNT_ID filled in, and only the permissions the person asked for. Use what they manage AWS with. \
+    If you can't sign in to AWS, write the change and ask them to apply it. Then use configure_project to ask for the \
+    role.";
+
+const TO_FIX: &str = "Find what problem describes in the AWS account. The account needs an IAM OIDC identity provider \
+    with trust's provider_url and audience, and the role needs trust's policy. Change only what differs, with what they \
+    manage AWS with. If you can't sign in to AWS, write the change and ask them to apply it. Then read get_project \
+    again. Use configure_project only if the project needs a different role.";
 
 impl Hub {
     /// Each repository by its name, with what GitHub calls it, and not its address, which is often a folder on the
@@ -39,78 +78,59 @@ impl Hub {
                 asking: repo.id == own,
             })
             .collect();
-        let mut images = Vec::new();
         let providers = self.providers();
-        for (name, _, provider) in providers.configured() {
-            if !providers.available(name, &project.id) || !provider.capabilities().has(Feature::BaseImages) {
-                continue;
-            }
-            let settings = project.machines.get(name).cloned().unwrap_or_default();
-            images.push(ImageSetup {
-                provider: name.clone(),
-                revision: project.rev,
+        let images = self.providers_of_images(&project.id).into_iter().map(|name| {
+            let settings = project.machines.get(&name).cloned().unwrap_or_default();
+            ImageSetup {
+                revision: revision_of(&settings.image),
                 script: settings.image,
-                size: settings.size.or_else(|| providers.settings(name).size(settings.preset.as_deref())),
-                latest: project.images.iter().find(|i| i.provider == *name).cloned(),
-            });
-        }
-        images.sort_by(|a, b| a.provider.cmp(&b.provider));
-        Ok(ProjectRead { images, name: project.name, repositories })
-    }
-}
-
-impl Hub {
-    pub(super) async fn update_project(
-        self: &Arc<Self>,
-        session: &Session,
-        caller: RunCaller,
-        change: UpdateProject,
-    ) -> Result<ProjectRead, ApiError> {
-        let workspace = &session.workspace_id;
-        let project = self.project_for_agent(workspace).await?;
-        let provider = change.provider;
-        let setup = project
-            .images
-            .iter()
-            .find(|i| i.provider == provider)
-            .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "That provider doesn't offer base images."))?;
-        if change.revision != setup.revision {
-            return Err(ApiError::new(ErrorCode::Conflict, "The project changed. Read get_project again."));
-        }
-        if change.script == setup.script
-            || change.script.len() > 65536
-            || change.script.contains('\0')
-            || change.reason.trim().is_empty()
-            || change.reason.len() > 2048
-        {
-            return Err(ApiError::new(
-                ErrorCode::InvalidRequest,
-                "Provide a changed script of at most 64 KiB without null characters and a reason of up to 2048 bytes.",
-            ));
-        }
-        let id = self.workspace(workspace).await?.project_id;
-        let mut settings = self.machine_settings(&id, &provider).await?;
-        let hub = self.machine_name.read().await;
-        let current = self.current_base_image(&id, &provider).await?.is_some();
-        let profile = self.providers().settings(&provider);
-        let label = profile.label.as_deref().unwrap_or(provider.as_str());
-        let input = serde_json::json!({
-            "hub": hub, "current": current, "project": project.name, "provider": label, "provider_id": provider,
-            "before": setup.script, "after": change.script
+                size: settings.size.or_else(|| providers.settings(&name).size(settings.preset.as_deref())),
+                latest: project.images.iter().find(|i| i.provider == name).cloned(),
+                provider: name,
+            }
         });
-        let call = Call::Mcp { server: "roundhouse".into(), tool: protocol::worker::UPDATE_PROJECT.into(), input };
-        let request =
-            Request { asks: Asks::Call { call }, suggested: Vec::new(), always: true, why: Some(change.reason) };
-        let approval = ApprovalId::for_project_change(&super::super::new_id());
-        self.scheduled_session(&session.id).await?.approve_project(caller, approval, request).await?;
-        settings.image = change.script;
-        self.change_machine(ChangeMachine {
-            project: id,
-            provider,
-            expected: change.revision,
-            change: MachineChange::Save { settings },
-        })
-        .await?;
-        self.project_for_agent(workspace).await
+        Ok(ProjectRead { images: images.collect(), name: project.name, repositories })
+    }
+
+    /// Those that build base images and that the project can use, in order.
+    pub(super) fn providers_of_images(&self, project: &ProjectId) -> Vec<ProviderName> {
+        let providers = self.providers();
+        let mut names: Vec<_> = providers
+            .configured()
+            .filter(|(name, _, provider)| {
+                providers.available(name, project) && provider.capabilities().has(Feature::BaseImages)
+            })
+            .map(|(name, ..)| name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    pub(super) async fn aws_for_agent(&self, workspace: &WorkspaceId) -> Result<AwsRead, ApiError> {
+        let project = self.workspace(workspace).await?.project_id;
+        let read = project.clone();
+        let role = self.blocking(move |store| store.aws_role(&read)).await?;
+        let tried = match &role {
+            Some(role) => Some(self.try_aws_role(project.clone(), role.clone()).await?),
+            None => None,
+        };
+        let works = tried.as_ref().map(|tried| *tried == RoleTest::Works);
+        let standing = self.public_address.status().standing;
+        let next = if works == Some(true) {
+            None
+        } else if !matches!(standing, PublicAddressStanding::On { .. }) {
+            Some(ADDRESS_FIRST)
+        } else if role.is_some() {
+            Some(TO_FIX)
+        } else {
+            Some(IN_AWS)
+        };
+        let problem = tried.and_then(|tried| match tried {
+            RoleTest::Fails(why) => Some(why),
+            RoleTest::Works | RoleTest::Unknown => None,
+        });
+        let trust = standing.hostname().map(|hostname| Trust::of(hostname, &project, role.as_ref())).transpose();
+        let trust = trust.map_err(|error| internal(format!("reading a trust policy: {error}")))?;
+        Ok(AwsRead { revision: revision_of(&role), role, works, problem, trust, next })
     }
 }

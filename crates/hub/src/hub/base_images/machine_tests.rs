@@ -118,24 +118,31 @@ async fn both_tries_of_an_agents_script_change_share_one_approval_which_saves_it
     let run = asked.launches(&chat.id).pop().unwrap().run;
     let from = RunCaller { link: hub.running_worker(&workspace.id).unwrap().id(), run };
     let project = || hub.store.get_project(&workspace.project_id).unwrap();
-    let change = json!({
-        "provider": workspace.provider, "revision": project().rev, "script": "echo ready", "reason": "Prepare both.",
-    });
-    let request = || async {
+    let call = async |tool: &str, args: &Value| {
         let session = hub.session_get(chat.id.clone()).await.unwrap();
-        let body = mcp::request("tools/call", &json!({ "name": "update_project", "arguments": change }));
+        let body = mcp::request("tools/call", &json!({ "name": tool, "arguments": args }));
         let ask = ForwardMcp {
             question_run: None,
             key: "save".into(),
-            headers: mcp::headers("tools/call", Some("update_project")),
+            headers: mcp::headers("tools/call", Some(tool)),
             body: String::from_utf8(body).unwrap(),
         };
         let answer = crate::hub::tools::answer(&hub, &session, from, ask).await;
         answer.body.unwrap()["result"].clone()
     };
+    let read = call("get_project", &json!({})).await;
+    let change = json!({
+        "revision": read["structuredContent"]["images"][0]["revision"], "reason": "Prepare both.",
+        "image": { "provider": workspace.provider, "script": "echo ready" },
+    });
+    let request = || call("configure_project", &change);
+    let building = hub.no_image_builds(&workspace.project_id, &workspace.provider).unwrap();
+    let too_soon = waiting::task::for_signal("an answer without anyone being asked", Box::pin(request())).await;
+    drop(building);
+    assert!(too_soon["content"][0]["text"].as_str().unwrap().contains("already building"), "{too_soon}");
     let open = || hub.store.open_approvals(&chat.id).unwrap();
     let approve = async {
-        let both = || hub.project_writes.has_waiting_retry() && open().len() == 1;
+        let both = || hub.settings_writes.has_waiting_retry() && open().len() == 1;
         waiting::task::wait("both tries to share the approval", both).await;
         assert!(project().machines.is_empty(), "saved before it was approved");
         let [approval] = &open()[..] else { panic!("one approval for both") };
@@ -148,8 +155,44 @@ async fn both_tries_of_an_agents_script_change_share_one_approval_which_saves_it
     assert_eq!(result, again);
     assert_eq!(project().machines[&workspace.provider].image, "echo ready");
     built(&hub, &workspace.provider).await;
+    let later = request().await;
+    assert_eq!(later["structuredContent"]["images"][0]["script"], "echo ready", "{later}");
+    assert_eq!(open(), []);
     assert_eq!(asked.requests::<RunImageScript>(), [RunImageScript { script: "echo ready".into() }]);
-    assert_eq!(request().await["isError"], true, "the project has changed since");
+}
+
+#[tokio::test]
+async fn an_approved_script_replaces_only_the_one_it_was_based_on_and_leaves_the_size_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    let work = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let size = protocol::provider::Size { cpus: 6, memory_mib: 10240 };
+    let settings = protocol::model::MachineSettings { size: Some(size), ..Default::default() };
+    hub.change_machine(protocol::client::machines::ChangeMachine {
+        project: work.project_id.clone(),
+        provider: work.provider.clone(),
+        expected: hub.store.get_project(&work.project_id).unwrap().rev,
+        change: protocol::client::machines::MachineChange::Save { settings: settings.clone() },
+    })
+    .await
+    .unwrap();
+    let save = |before: &str, after: &str| {
+        let scripts = (before.to_owned(), after.to_owned());
+        hub.save_approved_image_script(work.project_id.clone(), work.provider.clone(), scripts)
+    };
+
+    let stale = save("echo other", "echo ready").await.unwrap();
+    let left = hub.machine_settings(&work.project_id, &work.provider).await.unwrap();
+    let saved = save("", "echo ready").await.unwrap();
+    built(&hub, &work.provider).await;
+
+    assert_eq!((stale, saved), (false, true));
+    assert_eq!(left, settings);
+    let image = "echo ready".to_owned();
+    let now = hub.machine_settings(&work.project_id, &work.provider).await.unwrap();
+    assert_eq!(now, protocol::model::MachineSettings { image: image.clone(), ..settings });
+    assert_eq!(asked.requests::<RunImageScript>(), [RunImageScript { script: image }]);
 }
 
 #[tokio::test]

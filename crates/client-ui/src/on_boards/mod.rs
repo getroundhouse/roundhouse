@@ -1,7 +1,6 @@
 //! Parts of the app drawn only for design boards.
 
 mod active_goal;
-mod approval;
 mod chatgpt;
 mod computer_access;
 mod connection;
@@ -27,7 +26,6 @@ mod workspace_starts;
 mod writing;
 
 pub use active_goal::{TrayContents, active_goal};
-pub use approval::Approval;
 pub use chatgpt::chatgpt_usage;
 pub use computer_access::{ComputerAccess, computer_access};
 pub use connection::RouteSample;
@@ -48,7 +46,7 @@ pub use model_selection::{
 pub use notices::{ArchiveStage, archive_rows};
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};
-pub use project_aws::{AwsAgent, AwsOnLocal, AwsRequest, aws_agent, aws_approval, aws_on_local};
+pub use project_aws::{AwsOnLocal, aws_on_local};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,

@@ -22,9 +22,9 @@ pub const WAITS_TOOL: &str = "wait_for_pull_requests";
 /// Served before that one, and told apart the same way.
 pub const WAIT_TOOL: &str = "wait_for_pull_request";
 
-/// The hub leaves a project change open for a person to review. The forwarding worker allows
+/// The hub leaves some requests open for a person to review. For a change to settings, the forwarding worker allows
 /// this much extra time before applying its usual deadline for an answer.
-pub const PROJECT_REVIEW: std::time::Duration = std::time::Duration::from_mins(30);
+pub const REVIEW_WITHIN: std::time::Duration = std::time::Duration::from_mins(30);
 
 pub const ASK_QUESTION: &str = "ask_question";
 pub const WITHDRAW_QUESTION: &str = "withdraw_question";
@@ -44,7 +44,8 @@ pub fn is_proposal_tool(name: &str) -> bool {
     matches!(name, PROPOSE | REVISE_PROPOSAL | WITHDRAW_PROPOSAL)
 }
 
-pub const UPDATE_PROJECT: &str = "update_project";
+pub const CONFIGURE_PROJECT: &str = "configure_project";
+pub const CONFIGURE_HUB: &str = "configure_hub";
 
 /// One authenticated POST to the built-in `roundhouse` server. The worker forwards only the MCP headers.
 /// The key stays with this request across reconnects even for CLIs that provide no tool use ID.
@@ -74,7 +75,8 @@ impl ForwardMcp {
     }
 
     pub fn waits_for_review(&self) -> bool {
-        self.calls(UPDATE_PROJECT)
+        // An older hub has `update_project` in place of these. Goes at worker protocol 8.
+        self.calls(CONFIGURE_PROJECT) || self.calls(CONFIGURE_HUB) || self.calls("update_project")
     }
 
     /// Whether it's a call of the tool named `tool`.

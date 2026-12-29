@@ -15,7 +15,14 @@ pub struct AwsRole {
 impl AwsRole {
     /// Whether it's written as a role's ARN is, rather than, say, a user's.
     pub fn is_written_as_one(&self) -> bool {
-        self.arn.contains(":role/")
+        let parts: Vec<_> = self.arn.splitn(6, ':').collect();
+        let ["arn", partition, "iam", "", account, role] = parts[..] else { return false };
+        partition.starts_with("aws")
+            && account.len() == 12
+            && account.bytes().all(|b| b.is_ascii_digit())
+            && role
+                .strip_prefix("role/")
+                .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_graphic()))
     }
 }
 
@@ -60,6 +67,25 @@ impl From<AwsRegion> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_roles_arn_is_taken_for_one() {
+        let written =
+            |arn: &str| AwsRole { arn: arn.into(), ..crate::fixtures::aws_role("Deploy") }.is_written_as_one();
+        for role in ["arn:aws:iam::111122223333:role/Deploy", "arn:aws-us-gov:iam::111122223333:role/ci/Deploy"] {
+            assert!(written(role), "{role}");
+        }
+        for wrong in [
+            "Deploy",
+            "arn:aws:iam::111122223333:user/ada",
+            "arn:aws:iam::ACCOUNT_ID:role/Deploy",
+            "arn:aws:iam::111122223333:role/",
+            "arn:aws:iam::111122223333:role/Deploy, which security approved",
+            "arn:aws:sts::111122223333:assumed-role/Deploy/ada",
+        ] {
+            assert!(!written(wrong), "{wrong}");
+        }
+    }
 
     #[test]
     fn a_region_cant_change_the_hostname_or_the_config_its_put_in() {

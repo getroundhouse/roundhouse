@@ -36,7 +36,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Choose accounts, machines and workspace scripts](guides/choose-agents-and-machines.md) for new work
 - [Set up a project on a provider](guides/set-up-a-projects-providers.md): a base image with your tools and build, so new workspaces start warm
 - [Choose a drive for Local workspaces](guides/choose-local-storage.md) and managed clones
-  - [Review a tool request](guides/review-a-tool-request.md) when an agent proposes a change to the image script
+  - [Review a tool request](guides/review-a-tool-request.md) when an agent asks to change your project’s settings or your hub’s
 - [Use your ChatGPT plan with Codex](guides/connect-codex.md) on this machine or another one
 - [Add an MCP server to a project](guides/add-a-project-mcp-server.md) and choose which account its agents use
   - [Find an MCP server](guides/find-an-mcp-server.md) by name or URL

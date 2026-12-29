@@ -9,6 +9,8 @@ mod project_tests;
 #[cfg(test)]
 mod tests;
 
+mod configuring;
 mod project;
+mod public_address;
 
 pub(super) use mcp::answer;

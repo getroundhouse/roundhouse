@@ -2,9 +2,6 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{App, Div, ParentElement as _, SharedString, Styled as _, Window, div};
 use look::{Button, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, Type, Typeset as _};
 
-pub(super) const ADDRESS: &str = "oidc.kx7q3mzn1dyg5b8rcjw4tfeha6uo9s1ikx7q3mzn1dyg5b8rcjw4.hubs.example";
-pub(super) const ROLE: &str = "arn:aws:iam::111122223333:role/roundhouse-agents";
-
 pub(super) fn button(id: &'static str, kind: ButtonKind, words: &'static str) -> Button {
     look::button(id, kind, ControlSize::Regular, words)
 }

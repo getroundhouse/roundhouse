@@ -99,6 +99,16 @@ pub enum NoCertificate {
     Unknown,
 }
 
+impl PublicAddressStanding {
+    /// `None` until the hub has a certificate for it.
+    pub fn hostname(&self) -> Option<&str> {
+        match self {
+            Self::On { hostname } | Self::Unreachable { hostname } => Some(hostname),
+            Self::Off | Self::TurningOn | Self::NoCertificate { .. } | Self::Blocked | Self::Unknown => None,
+        }
+    }
+}
+
 impl rrpc::Apply<Self> for PublicAddressStatus {
     fn validate(&self, through: u64) -> rrpc::Result<()> {
         if self.through.get() != through {

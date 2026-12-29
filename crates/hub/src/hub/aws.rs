@@ -8,7 +8,7 @@ use hub_public::{ForAws, Issuer, NotIssued};
 use protocol::client::aws::{RoleTest, SaveAwsRole};
 use protocol::client::machines::{SaveFailure, SaveResult};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{AwsRole, ProjectId, ProviderName, WorkspaceId};
+use protocol::model::{AwsRole, Project, ProjectId, ProviderName, WorkspaceId};
 use protocol::worker::aws::SignedForAws;
 use tokio::sync::watch;
 use tracing::info;
@@ -18,7 +18,8 @@ use super::{Edit, Hub, off_thread};
 use crate::error::internal;
 use crate::store::Store;
 
-const NOT_A_ROLE: &str = "That isn’t a role’s ARN. One looks like arn:aws:iam::123456789012:role/NAME.";
+const NO_ROLE: &str = "This project has no AWS role.";
+pub(super) const NOT_A_ROLE: &str = "That isn’t a role’s ARN. One looks like arn:aws:iam::123456789012:role/NAME.";
 
 #[derive(Default)]
 pub(super) struct Aws {
@@ -63,16 +64,25 @@ impl Edit<'_> {
         if request.role.as_ref().is_some_and(|role| !role.is_written_as_one()) {
             return Ok(Err(SaveFailure::Invalid(NOT_A_ROLE.into())));
         }
-        let Some(project) = self.write(move |tx| Store::save_aws_role(tx, &request)).await? else {
-            return Ok(Err(SaveFailure::Conflict(PROJECT_CHANGED.into())));
-        };
-        self.hub.store.say_projects_changed();
-        self.hub.notify(HubNotice::Project(project));
-        Ok(Ok(()))
+        let saved = self.write(move |tx| Store::save_aws_role(tx, &request)).await?;
+        Ok(self.hub.say_role_saved(saved))
     }
 }
 
 impl Hub {
+    /// For a role a person approved in a chat.
+    pub(super) async fn save_approved_aws_role(&self, request: SaveAwsRole) -> Result<SaveResult, ApiError> {
+        let saved = self.blocking(move |store| store.transaction(|tx| Store::save_aws_role(tx, &request))).await?;
+        Ok(self.say_role_saved(saved))
+    }
+
+    fn say_role_saved(&self, project: Option<Project>) -> SaveResult {
+        let project = project.ok_or_else(|| SaveFailure::Conflict(PROJECT_CHANGED.into()))?;
+        self.store.say_projects_changed();
+        self.notify(HubNotice::Project(project));
+        Ok(())
+    }
+
     /// `None` on Local, which keeps its machine's AWS login whatever the project's role.
     pub(crate) async fn projects_aws_role(
         &self,
@@ -95,11 +105,20 @@ impl Hub {
         if workspace.provider.is_local() {
             return Err(unavailable("Workspaces on Local use this machine’s AWS login."));
         }
-        self.signed_for_aws(workspace.project_id, Some(id.clone())).await
+        let role = read(self.store.clone(), workspace.project_id.clone()).await?;
+        let role = role.ok_or_else(|| unavailable(NO_ROLE))?;
+        self.signed_for_aws(workspace.project_id, role, Some(id.clone())).await
     }
 
     pub(crate) async fn test_aws_role(&self, project: ProjectId) -> Result<RoleTest, ApiError> {
-        let SignedForAws { token, role } = match self.signed_for_aws(project, None).await {
+        match read(self.store.clone(), project.clone()).await? {
+            Some(role) => self.try_aws_role(project, role).await,
+            None => Ok(RoleTest::Fails(NO_ROLE.into())),
+        }
+    }
+
+    pub(super) async fn try_aws_role(&self, project: ProjectId, role: AwsRole) -> Result<RoleTest, ApiError> {
+        let SignedForAws { token, role } = match self.signed_for_aws(project, role, None).await {
             Err(refused) if refused.code == ErrorCode::Unavailable => return Ok(RoleTest::Fails(refused.message)),
             signed => signed?,
         };
@@ -116,10 +135,9 @@ impl Hub {
     async fn signed_for_aws(
         &self,
         project: ProjectId,
+        role: AwsRole,
         workspace: Option<WorkspaceId>,
     ) -> Result<SignedForAws, ApiError> {
-        let role = read(self.store.clone(), project.clone()).await?;
-        let role = role.ok_or_else(|| unavailable("This project has no AWS role."))?;
         let on = *self.public_address.setting().borrow();
         let issuer = self.aws.issuer.clone().filter(|_| on).ok_or_else(|| {
             unavailable("The hub’s public address is off, and AWS needs it. Turn it on in Settings → Roundhouse Link.")
@@ -153,22 +171,16 @@ fn unsigned(error: &NotIssued) -> ApiError {
 mod tests {
     use base64::Engine as _;
     use base64::prelude::BASE64_URL_SAFE_NO_PAD;
-    use connection_iroh::RelayMode;
-    use http_body_util::Full;
-    use hub_public::PublicAddress;
-    use hyper::body::Bytes;
-    use hyper::{Response, StatusCode};
     use protocol::client::aws::AwsClient;
     use protocol::client::projects::{ProjectAws, ProjectsClient};
     use protocol::fixtures::aws_role;
     use protocol::model::{Workspace, WorkspaceStatus};
     use protocol::worker::AwsSet;
     use protocol::worker::aws::WorkloadIdentityClient;
-    use tool_server_http::StandIn;
 
     use super::*;
-    use crate::hub::stand_in_workers::{Asked, hub_set_up_with_stand_in_workers, hub_with_stand_in_workers};
-    use crate::hub::tests::save_aws_role;
+    use crate::hub::stand_in_workers::{Asked, hub_with_stand_in_workers};
+    use crate::hub::tests::{aws_answering, credentials, hub_that_can_sign_for, refusal, save_aws_role};
     use crate::hub::workspaces::WorkspaceToMake;
 
     async fn a_workspace_on(hub: &Arc<Hub>, provider: &str) -> Workspace {
@@ -183,22 +195,6 @@ mod tests {
             provider: Some(provider.into()),
         };
         hub.make_workspace_on(request, None).await.unwrap()
-    }
-
-    /// An AWS that gives each of `answers` in turn.
-    async fn aws_answering(answers: Vec<(StatusCode, String)>) -> StandIn {
-        let left = parking_lot::Mutex::new(answers.into_iter());
-        StandIn::answering(move |_| {
-            let (status, body) = left.lock().next().unwrap();
-            Response::builder().status(status).body(Full::new(Bytes::from(body))).unwrap()
-        })
-        .await
-    }
-
-    fn refusal(code: &str, message: &str) -> (StatusCode, String) {
-        let body =
-            format!("<ErrorResponse><Error><Code>{code}</Code><Message>{message}</Message></Error></ErrorResponse>");
-        (StatusCode::BAD_REQUEST, body)
     }
 
     fn claims(token: &str) -> serde_json::Value {
@@ -239,10 +235,7 @@ mod tests {
     #[tokio::test]
     async fn a_token_is_signed_for_the_workspaces_project_and_role_only_once_everything_it_needs_is_there() {
         let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_set_up_with_stand_in_workers(dir.path(), |hub| {
-            hub.public_address = Arc::new(PublicAddress::new(Some(RelayMode::Disabled)));
-            hub.aws.issuer = Some(Arc::new(Issuer::in_dir(dir.path())));
-        });
+        let (hub, asked) = hub_that_can_sign_for(dir.path(), None);
         asked.offer_second(&hub);
         let workspace = a_workspace_on(&hub, "second").await;
         let why = async || {
@@ -274,21 +267,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_role_is_tried_with_a_token_for_its_project_alone_and_what_aws_says_is_passed_on() {
-        let given = "<R><Credentials><AccessKeyId>made</AccessKeyId><SecretAccessKey>up</SecretAccessKey>\
-                     <SessionToken>t</SessionToken><Expiration>2026-12-28T23:00:23Z</Expiration></Credentials></R>";
         let aws = aws_answering(vec![
-            (StatusCode::OK, given.into()),
+            credentials(),
             refusal("InvalidIdentityToken", "The web identity token provided could not be validated. See the guide."),
             refusal("AccessDenied", "Not authorized to perform sts:AssumeRoleWithWebIdentity"),
             refusal("RegionDisabledException", "STS is not activated in this region"),
         ])
         .await;
         let dir = tempfile::tempdir().unwrap();
-        let (hub, _asked) = hub_set_up_with_stand_in_workers(dir.path(), |hub| {
-            hub.public_address = Arc::new(PublicAddress::new(Some(RelayMode::Disabled)));
-            hub.aws.issuer = Some(Arc::new(Issuer::in_dir(dir.path())));
-            hub.aws.sts = Sts::at(format!("http://127.0.0.1:{}/", aws.port).parse().unwrap());
-        });
+        let (hub, _asked) = hub_that_can_sign_for(dir.path(), Some(&aws));
         let client = AwsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
         let fails = async |why: &str| {
             let RoleTest::Fails(said) = client.test_role("r".into()).await.unwrap() else { panic!("{why}") };

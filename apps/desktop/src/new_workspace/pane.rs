@@ -304,6 +304,16 @@ impl NewWorkspacePane {
         cx.notify();
     }
 
+    /// Put this after anything typed already, unless it's there from before.
+    pub(crate) fn draft(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.prompt.text(cx);
+        if !typed.contains(prompt.trim_end()) {
+            let text = if typed.trim().is_empty() { prompt.to_owned() } else { joined(typed, prompt) };
+            self.prompt.restore_at_end(text, window, cx);
+            self.keep(true, cx);
+        }
+    }
+
     pub(super) fn attach(&mut self, reading: attached::Reading, cx: &mut Context<Self>) {
         self.reading += 1;
         cx.notify();

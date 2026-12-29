@@ -27,7 +27,9 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         proposals::ANSWER,
         questions::ANSWER,
         project::NAME,
-        project::UPDATE,
+        project::CONFIGURE,
+        hub::GET,
+        hub::CONFIGURE,
         "list_projects",
     ]);
     tools.extend([

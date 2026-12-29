@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{App, Div, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div};
+use gpui_kit::{App, Div, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div};
 use look::{Space, Type, Typeset as _};
 
 use super::{Response, TranscriptCard};
@@ -11,11 +11,11 @@ use super::{Response, TranscriptCard};
 #[derive(IntoElement)]
 pub struct Approval {
     pub icon: Lucide,
-    pub question: &'static str,
-    pub target: &'static [(&'static str, &'static str)],
-    pub reason: Option<(&'static str, &'static str)>,
-    pub input: Div,
-    pub effect: Option<&'static str>,
+    pub question: SharedString,
+    pub target: Vec<(&'static str, SharedString)>,
+    pub reason: Option<(SharedString, SharedString)>,
+    pub input: Option<Div>,
+    pub effect: Option<SharedString>,
     pub controls: Div,
 }
 
@@ -24,7 +24,7 @@ impl RenderOnce for Approval {
         let colors = look::colors(cx);
         let mut body = v_flex().gap(Space::Medium);
         if !self.target.is_empty() {
-            let fields = self.target.iter().map(|&(label, value)| {
+            let fields = self.target.into_iter().map(|(label, value)| {
                 v_flex()
                     .flex_1()
                     .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(label))
@@ -34,7 +34,7 @@ impl RenderOnce for Approval {
                 .child(h_flex().flex_wrap().gap_x(Space::XLarge).gap_y(Space::XSmall).children(fields))
                 .child(look::line());
         }
-        let explanation = |label: &'static str, words: &'static str| {
+        let explanation = |label: SharedString, words: SharedString| {
             v_flex()
                 .gap(Space::XSmall)
                 .child(div().typeset(Type::Detail, window).emphasis().text_color(colors.text_muted).child(label))
@@ -45,8 +45,10 @@ impl RenderOnce for Approval {
         }
         TranscriptCard {
             icon: self.icon,
-            title: self.question.into(),
-            body: body.child(self.input).children(self.effect.map(|words| explanation("If you approve", words))),
+            title: self.question,
+            body: body
+                .children(self.input)
+                .children(self.effect.map(|words| explanation("If you approve".into(), words))),
             response: Response::Waiting(self.controls),
         }
     }

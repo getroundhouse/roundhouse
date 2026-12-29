@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use super::{
-    AskForToolAccess, BrowserAnswer, ForwardMcp, PROJECT_REVIEW, ProxiedServer, RenewAgentLogin, RenewToolServer,
+    AskForToolAccess, BrowserAnswer, ForwardMcp, ProxiedServer, REVIEW_WITHIN, RenewAgentLogin, RenewToolServer,
     RenewedLogin, TOOL_FILE_TRANSFER, ToolAccess, UseBrowser,
 };
 use crate::client::ApiError;
@@ -22,7 +22,7 @@ pub const ANSWER_WITHIN: Duration = Duration::from_mins(1);
 pub const BROWSER_WITHIN: Duration = Duration::from_mins(10);
 
 /// The most any request can take. [`ForwardMcp::answer_within`] says how long to wait for each.
-const FORWARD_WITHIN: Duration = ANSWER_WITHIN.saturating_add(PROJECT_REVIEW).saturating_add(TOOL_FILE_TRANSFER);
+const FORWARD_WITHIN: Duration = ANSWER_WITHIN.saturating_add(REVIEW_WITHIN).saturating_add(TOOL_FILE_TRANSFER);
 
 #[rrpc::service]
 pub trait AgentCalls {
@@ -61,7 +61,7 @@ pub trait AgentCalls {
 impl ForwardMcp {
     /// Once the hub asks for the files a request names, allow [`TOOL_FILE_TRANSFER`] more.
     pub fn answer_within(&self) -> Duration {
-        if self.waits_for_review() { ANSWER_WITHIN + PROJECT_REVIEW } else { ANSWER_WITHIN }
+        if self.waits_for_review() { ANSWER_WITHIN + REVIEW_WITHIN } else { ANSWER_WITHIN }
     }
 }
 
@@ -75,7 +75,8 @@ mod tests {
     use crate::mcp::{Headers, Response, Said};
     use crate::model::ToolScopes;
     use crate::worker::{
-        BrowserElement, BrowserTool, FormField, PageImage, PageImageBytes, TokenNumber, UPDATE_PROJECT,
+        BrowserElement, BrowserTool, CONFIGURE_HUB, CONFIGURE_PROJECT, FormField, PageImage, PageImageBytes,
+        TokenNumber,
     };
 
     fn read_back<T: Encode<()> + for<'a> Decode<'a, ()> + PartialEq + std::fmt::Debug>(sent: &T) {
@@ -125,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_project_change_waits_for_the_person() {
+    fn only_a_change_to_settings_waits_for_the_person() {
         use crate::fixtures::mcp::{body, said};
 
         // An older client names the tool only in the body.
@@ -136,7 +137,9 @@ mod tests {
         };
         for named in [calling, in_body] {
             assert_eq!(named("get_project").answer_within(), ANSWER_WITHIN);
-            assert_eq!(named(UPDATE_PROJECT).answer_within(), ANSWER_WITHIN + PROJECT_REVIEW);
+            for change in [CONFIGURE_PROJECT, CONFIGURE_HUB, "update_project"] {
+                assert_eq!(named(change).answer_within(), ANSWER_WITHIN + REVIEW_WITHIN);
+            }
         }
     }
 

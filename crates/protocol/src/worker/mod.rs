@@ -53,9 +53,9 @@ pub use repo_url::{
 pub use setup::{SetupOutcome, SetupRefused, SetupState, SetupWorkspace};
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 pub use tools::{
-    ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, PROPOSE, REVISE_PROPOSAL,
-    ReadToolFiles, TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsToken, UPDATE_PROJECT,
-    WAIT_TOOL, WAITS_TOOL, WITHDRAW_PROPOSAL, WITHDRAW_QUESTION, is_proposal_tool, is_question_tool,
+    ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, CONFIGURE_HUB, CONFIGURE_PROJECT, ForwardMcp, PROPOSE,
+    REVIEW_WITHIN, REVISE_PROPOSAL, ReadToolFiles, TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles,
+    ToolsToken, WAIT_TOOL, WAITS_TOOL, WITHDRAW_PROPOSAL, WITHDRAW_QUESTION, is_proposal_tool, is_question_tool,
 };
 pub use workspaces::{
     ArchiveScript, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace, UNTIL_DONE,

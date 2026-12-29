@@ -210,7 +210,7 @@ fn a_goal_leaves_an_approval_and_the_prompt_behind_it_alone() {
 }
 
 #[test]
-fn a_project_change_waits_for_the_person_only_while_its_turn_goes_on() {
+fn a_change_to_settings_waits_for_the_person_only_while_its_turn_goes_on() {
     let agents = Agents::new([claude(), codex()].into());
     let memory = prepared(&pending(Intent::Immediate));
     for (execution, status, waiting) in [
@@ -219,7 +219,7 @@ fn a_project_change_waits_for_the_person_only_while_its_turn_goes_on() {
         (idle(), SessionStatus::Preparing, None),
     ] {
         let mut saved = chat(run().selection.agent, execution);
-        saved.undecided = vec![ApprovalId::for_project_change("1")];
+        saved.undecided = vec![ApprovalId::for_settings_change("1")];
         saved.queue.push(pending(Intent::Immediate));
         let view = Facts { saved: &saved, memory: &memory, agents: &agents, stream: Stream::CaughtUp }.view();
         assert_eq!((view.status, view.waiting), (status, waiting));

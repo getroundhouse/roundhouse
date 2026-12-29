@@ -22,7 +22,7 @@ pub const ACCOUNT_ID: &str = "ACCOUNT_ID";
 /// The trust policy of a role for `project`. The provider is in the role's account, and that's left to fill in when
 /// there's no `role` yet.
 pub fn policy(hostname: &str, project: &ProjectId, role: Option<&AwsRole>) -> String {
-    let (partition, account) = role.and_then(account).unwrap_or(("aws", ACCOUNT_ID));
+    let (partition, account) = role.and_then(partition_and_account).unwrap_or(("aws", ACCOUNT_ID));
     let (provider, subject) = (provider(hostname), subject(project));
     format!(
         r#"{{
@@ -45,7 +45,12 @@ pub fn policy(hostname: &str, project: &ProjectId, role: Option<&AwsRole>) -> St
     )
 }
 
-fn account(role: &AwsRole) -> Option<(&str, &str)> {
+/// The ID of the AWS account `role` is in.
+pub fn account(role: &AwsRole) -> Option<&str> {
+    partition_and_account(role).map(|(_, account)| account)
+}
+
+fn partition_and_account(role: &AwsRole) -> Option<(&str, &str)> {
     let mut parts = role.arn.split(':');
     let (Some("arn"), Some(partition), Some("iam"), Some(""), Some(account)) =
         (parts.next(), parts.next(), parts.next(), parts.next(), parts.next())

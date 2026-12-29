@@ -39,7 +39,7 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
     use protocol::fixtures::{approval_request, cancelled, plan};
     use protocol::model::ApprovalId;
 
-    let reserved = ApprovalId::for_project_change("one");
+    let reserved = ApprovalId::for_settings_change("one");
     let ask = |id| approval_request(id, plan("Review this")).into();
     assert!(matches!(from_worker(ask(reserved.as_str())), Some(EventBody::Notice { .. })));
     assert!(matches!(from_worker(cancelled(reserved.as_str())), Some(EventBody::Notice { .. })));

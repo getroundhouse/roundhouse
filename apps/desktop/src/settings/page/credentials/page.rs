@@ -6,6 +6,7 @@ use gpui_kit::{App, Div, IntoElement, ParentElement as _, RenderOnce, Styled as 
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Space};
 use protocol::model::Project;
 
+use super::super::project::Manage;
 use super::super::roundhouse_link::PublicAddress;
 use super::super::{Body, OfHub, Page, PageId, Within, git, layout};
 use super::aws;
@@ -13,7 +14,7 @@ use super::aws;
 /// `address` is `None` on a hub that can't have a public address, or any AWS access through it.
 pub(in crate::settings::page) fn page(project: &Project, hub: &OfHub, address: Option<&PublicAddress>) -> Page {
     let (project, records, address) = (project.clone(), hub.records.clone(), address.cloned());
-    let hub = hub.asking.as_ref().map(|asking| asking.hub.clone());
+    let (hub, manage) = (hub.asking.as_ref().map(|asking| asking.hub.clone()), hub.manage.clone());
     Page {
         id: PageId::Credentials(project.id.clone()),
         name: project.name.clone().into(),
@@ -27,6 +28,7 @@ pub(in crate::settings::page) fn page(project: &Project, hub: &OfHub, address: O
                     records: records.clone(),
                     hub: hub.clone(),
                     address: address.clone(),
+                    manage: manage.clone(),
                 }
                 .into_any_element()
             }),
@@ -42,6 +44,7 @@ struct Credentials {
     /// `None` while there's no hub to ask.
     hub: Option<Hub>,
     address: Option<PublicAddress>,
+    manage: Manage,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,7 +85,7 @@ impl RenderOnce for Credentials {
             .child(tab("credentials-github", "GitHub", Service::GitHub, !github.works()))
             .children(aws.as_ref().map(|aws| tab("credentials-aws", "AWS", Service::Aws, aws.needs_a_look(cx))));
         let content = match (showing, aws) {
-            (Service::Aws, Some(aws)) => aws.draw(window, cx),
+            (Service::Aws, Some(aws)) => aws.draw(&self.manage, window, cx),
             (Service::GitHub, _) | (Service::Aws, None) => {
                 let within = self.within;
                 let git = look::button("git-settings", ButtonKind::Outlined, ControlSize::Regular, "Git settings")
