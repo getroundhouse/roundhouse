@@ -7,6 +7,7 @@ mod accounts;
 mod allowing_tools;
 mod approvals;
 mod attachments;
+mod aws_credential;
 #[cfg(unix)]
 mod background;
 mod browser;

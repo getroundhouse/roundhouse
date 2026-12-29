@@ -1,14 +1,11 @@
 use std::io;
-use std::net::Ipv4Addr;
 use std::path::Path;
-use std::time::Duration;
 
+use credential_command::Listener;
 use protocol::capability::account::CredentialRequests;
 use protocol::event::diagnostic::{Completion, LoginError, Route, Stage};
 use protocol::model::AgentLogin;
 use protocol::worker::{RenewAgentLogin, RenewedLogin};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -77,8 +74,7 @@ impl Cache {
 }
 
 pub(super) async fn serve(
-    listener: TcpListener,
-    key: uuid::Uuid,
+    listener: Listener,
     mut login: AgentLogin,
     worker: Option<mpsc::Sender<RenewLogin>>,
     mut cache: Cache,
@@ -86,12 +82,7 @@ pub(super) async fn serve(
 ) {
     let reporting = output.is_some();
     let mut reports = CredentialReports::new(output);
-    while let Ok((mut connection, _)) = listener.accept().await {
-        let mut request = [0; 16];
-        let read = tokio::time::timeout(Duration::from_secs(2), connection.read_exact(&mut request)).await;
-        if !matches!(read, Ok(Ok(_))) || &request != key.as_bytes() {
-            continue;
-        }
+    while let Ok(mut asked) = listener.asked().await {
         let can_reuse = cache.reuse(worker.is_none());
         let route = if can_reuse.is_some() { Route::Hub } else { Route::LaunchCache };
         let attempt = reports.requested(route, can_reuse);
@@ -104,14 +95,9 @@ pub(super) async fn serve(
             }
         });
         let Ok(bytes) = serde_json::to_vec(&reply) else { break };
-        let Ok(length) = u32::try_from(bytes.len()) else { break };
-        let write = async {
-            connection.write_u32(length).await?;
-            connection.write_all(&bytes).await
-        };
         // Codex starts its timer after the helper exits. Start ours just before sending the answer.
         let now = Instant::now();
-        let written = tokio::time::timeout(WITHIN, write).await;
+        let written = tokio::time::timeout(WITHIN, asked.answer(&bytes)).await;
         if reporting {
             match (&answer, &written) {
                 (Err(LoginError::Timeout), _) => attempt.completed(None, Stage::Request, Completion::TimedOut),
@@ -119,7 +105,7 @@ pub(super) async fn serve(
                 (Ok(access), Err(_)) => attempt.completed(access.supply, Stage::Reply, Completion::TimedOut),
                 (Ok(access), Ok(Err(_))) => attempt.completed(access.supply, Stage::Reply, Completion::Failed),
                 (Ok(access), Ok(Ok(()))) => {
-                    tokio::spawn(reporting::completion(connection, attempt, access.supply));
+                    tokio::spawn(reporting::completion(asked.into_stream(), attempt, access.supply));
                 }
             }
         }
@@ -151,9 +137,8 @@ pub(in crate::codex) async fn start(
     let helper = std::env::current_exe().map_err(fail)?;
     let helper =
         helper.to_str().ok_or_else(|| AgentError::Refused("the credential command path isn't UTF-8".into()))?;
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(fail)?;
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{}:{key}", listener.local_addr().map_err(fail)?.port());
+    let listener = Listener::bind().await.map_err(fail)?;
+    let handle = listener.handle().map_err(fail)?;
     let mut command = starting::piped(bin, cwd);
     command.args(args).envs(env.iter().map(|(name, value)| (name, value)));
     command.env(HANDLE, handle);
@@ -175,13 +160,7 @@ pub(in crate::codex) async fn start(
     let cache = Cache::Launched(Instant::now());
     let child = starting::start(&mut command, bin, cwd, &options.environment)?;
     let launched = Launched::new("Codex", bin, child, options.pid_file.as_deref())?;
-    let serving = tokio::spawn(serve(
-        listener,
-        key,
-        login.clone(),
-        options.renewal.clone(),
-        cache,
-        requests.map(|_| output.clone()),
-    ));
+    let serving =
+        tokio::spawn(serve(listener, login.clone(), options.renewal.clone(), cache, requests.map(|_| output.clone())));
     Ok((launched, Some(Credential::new(serving, requests))))
 }

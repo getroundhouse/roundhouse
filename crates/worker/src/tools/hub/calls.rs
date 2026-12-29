@@ -9,18 +9,19 @@ use protocol::event::diagnostic::LoginError;
 use protocol::mcp;
 use protocol::model::{AskKey, SessionId};
 use protocol::worker::agent_calls::{ANSWER_WITHIN, BROWSER_WITHIN};
+use protocol::worker::aws::{SIGN_WITHIN, SignedForAws};
 use protocol::worker::{
     AskForToolAccess, BrowserAnswer, ForwardMcp, ProxiedServer, ReadToolFiles, RenewAgentLogin, RenewToolServer,
     RenewedLogin, TOOL_FILE_TRANSFER, ToolAccess, UseBrowser,
 };
-use rrpc::{Command, Error, Message};
+use rrpc::{Call, Command, Error, Message};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::super::Caller;
 use crate::HubLinkV7;
 
-/// What running agents ask of whichever hub is connected.
+/// What the worker and its running agents ask of whichever hub is connected.
 pub(crate) struct HubCalls {
     /// `None` between connections.
     links: watch::Receiver<Option<HubLinkV7>>,
@@ -157,20 +158,25 @@ impl HubCalls {
         }
     }
 
-    async fn within<T: Message>(
+    /// For whatever in the workspace needs it, so it names no chat.
+    pub(crate) async fn sign_for_aws(&self) -> Heard<SignedForAws> {
+        self.within(SIGN_WITHIN, |link| link.workloads.sign_for_aws()).await
+    }
+
+    async fn within<T: Message, Owner: Send + 'static>(
         &self,
         within: Duration,
-        call: impl Fn(&HubLinkV7) -> Command<Result<T, ApiError>>,
+        call: impl Fn(&HubLinkV7) -> Call<Result<T, ApiError>, Owner>,
     ) -> Heard<T> {
         let answered = self.answered(Instant::now() + within, call);
         tokio::time::timeout(within, answered).await.unwrap_or(Err(Unheard::Late(within)))
     }
 
     /// Asks again on each new connection until one answers, so only for a call that's safe to repeat.
-    async fn answered<T: Message>(
+    async fn answered<T: Message, Owner: Send + 'static>(
         &self,
         deadline: Instant,
-        call: impl Fn(&HubLinkV7) -> Command<Result<T, ApiError>>,
+        call: impl Fn(&HubLinkV7) -> Call<Result<T, ApiError>, Owner>,
     ) -> Heard<T> {
         let mut links = self.links.clone();
         loop {

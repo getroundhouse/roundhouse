@@ -5,6 +5,7 @@ mod agents;
 mod archived;
 pub mod archiving;
 mod ask;
+pub mod aws;
 pub mod base_images;
 pub mod connection;
 mod git_credential;
@@ -38,6 +39,7 @@ pub use ask::{
     ReadProposal, ReadPullRequests, RenewAgentLogin, RenewToolServer, RenewedLogin, RepositoryRead, Revise,
     ScrollDirection, StartFollow, StopFollow, ToolAccess, UseBrowser, WaitAnswer, Withdraw, computer,
 };
+pub use aws::AwsSet;
 pub use base_images::{BaseImagePrepared, ImageScriptEnded, PrepareBaseImage, RunImageScript};
 pub use connection::{HUB_SPEAKS, WORKER_PROTOCOL_VERSION};
 pub use git_credential::{GitCredential, GitCredentialSet, GitIdentity, GithubCredential};

@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod aws;
 mod computer;
 mod git;
 mod logins;

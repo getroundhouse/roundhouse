@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 use agents_managed::AgentClis;
 use protocol::capability::conversation::Start;
 use protocol::model::{AgentKind, CliSource, RunId};
+use protocol::terminal::{TerminalSize, Typed};
 use protocol::worker::ToolsToken;
 use protocol::worker::preparation::{ChatPreparation, LaunchInputs, PreparationClient};
 use protocol::worker::sessions::{Opening, PromptDelivery, StopRequest, WorkerEvent};
+use protocol::worker::terminals::{TerminalStart, TerminalTyped, TerminalsClient};
 use serde_json::Value;
 
 use super::super::super::running::{Hub, Running, Starting};
@@ -39,6 +41,45 @@ pub(super) async fn worker(script: &str) -> (Running, Hub, u16) {
     let hub = running.dialed().await;
     let port = hub.tools().await;
     (running, hub, port)
+}
+
+/// Waits for the CLI or terminal to finish writing line `times`.
+pub(super) async fn started(room: &Path, times: usize) -> String {
+    let ran = room.join("ran");
+    waiting::task::wait_ok(|| {
+        let ran = std::fs::read_to_string(&ran).unwrap_or_default();
+        let lines: Vec<_> = ran.lines().collect();
+        if lines.len() == times && ran.ends_with('\n') {
+            Ok(lines[times - 1].to_owned())
+        } else {
+            Err(format!("line {times} of the environment report: {ran}"))
+        }
+    })
+    .await
+}
+
+/// `says` is what the CLI prints of how it was started.
+pub(super) fn starting(says: &str) -> Starting {
+    let mut starting = Starting::new();
+    let ran = starting.room.path().join("ran").display().to_string();
+    let claude = cli(starting.room.path(), &format!("{says} >> '{ran}'"));
+    starting.config.clis = AgentClis::new(None, Some(claude), None, None);
+    starting
+}
+
+/// Types `command` into a new terminal, whose shell runs it.
+pub(super) async fn in_a_terminal(hub: &Hub, worktree: &Path, command: &str) {
+    let terminals = TerminalsClient::new(hub.client());
+    let start = TerminalStart {
+        terminal: "t".into(),
+        size: TerminalSize { cols: 80, rows: 24 },
+        cwd: worktree.to_str().unwrap().to_owned(),
+        env: Vec::new(),
+        opened_at_ms: 0,
+    };
+    terminals.start(start).await.unwrap().unwrap();
+    let typed = Typed::Text { text: format!("{command}\r") };
+    terminals.typed(TerminalTyped { terminal: "t".into(), typed }).await.unwrap().unwrap();
 }
 
 pub(super) fn inputs(worktree: &Path) -> LaunchInputs {

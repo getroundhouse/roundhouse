@@ -21,7 +21,7 @@ pub(super) async fn run_archive_script(state: &State, asked: &ArchiveScript) -> 
     let Some(script) = script.as_ref().or(settings.archive.as_ref()) else { return Ok(Some(0)) };
     let log = setup::setup_log_path(&state.config.state_dir);
     setup::append_log(&log, "Running the archive script");
-    let given = state.git_environment.current();
+    let given = state.given();
     // Recorded like an agent, so the provider can stop it if this worker is killed.
     let record = state.config.state_dir.join(AGENTS_DIR).join("archive.pid");
     let ran = setup::run_script(&given, script, worktree, env, &log, |pid| {
@@ -34,7 +34,7 @@ pub(super) async fn run_archive_script(state: &State, asked: &ArchiveScript) -> 
 
 pub(crate) async fn prepare_base_image(state: &State, asked: PrepareBaseImage) -> Result<BaseImagePrepared, ApiError> {
     let PrepareBaseImage { repo_name, source } = asked;
-    let given = state.git_environment.current();
+    let given = state.given();
     let log = setup::setup_log_path(&state.config.state_dir);
     let _ = std::fs::remove_file(&log);
     let repo = state.clones.made_for(&given, &source).await?;
@@ -51,7 +51,7 @@ pub(crate) async fn prepare_base_image(state: &State, asked: PrepareBaseImage) -
 /// Runs the script the hub sent, which is its project's for this machine's provider. No file of the repository or of
 /// the machine's user has a say in a machine that every workspace of the project starts as a copy of.
 pub(crate) async fn run_image(state: &State, script: &str) -> Result<ImageScriptEnded, ApiError> {
-    let given = state.git_environment.current();
+    let given = state.given();
     let log = setup::setup_log_path(&state.config.state_dir);
     let root = &state.config.workspaces_root;
     let _ = std::fs::remove_file(&log);

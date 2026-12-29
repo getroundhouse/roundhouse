@@ -25,15 +25,15 @@ impl Repositories for Service {
     }
 
     async fn init(&self, cx: Context, request: InitRepository) -> HandlerResult<Result<(), ApiError>> {
-        cx.reply(git::init_repository(&self.state.git_environment.current(), request).await)
+        cx.reply(git::init_repository(&self.state.given(), request).await)
     }
 
     async fn link(&self, cx: Context, request: LinkRepository) -> HandlerResult<Result<(), ApiError>> {
-        cx.reply(git::link_repository(&self.state.git_environment.current(), request).await)
+        cx.reply(git::link_repository(&self.state.given(), request).await)
     }
 
     async fn clone_to(&self, cx: Context, request: CloneRepository) -> HandlerResult<Result<RepoUrlReply, ApiError>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let stopping = self.state.stopping.subscribe();
         cx.reply(git::clone_repository(&given, &request.url, Path::new(&request.path), stopping).await)
     }

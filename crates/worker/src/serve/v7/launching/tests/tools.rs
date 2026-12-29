@@ -1,7 +1,6 @@
 //! How an agent discovers and calls Roundhouse tools.
 
 use agents_managed::AgentClis;
-use protocol::model::RunId;
 use protocol::worker::sessions::{PromptFailure, WorkerEvent};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -50,7 +49,7 @@ async fn an_agents_tool_files_and_the_call_the_hub_receives_identify_the_run() {
     let calling = call_tool(port, token(&given, "roundhouse"), "/mcp", "future_tool", "{}");
     let answering = async {
         let call = hub.call().await;
-        assert_eq!((call.chat.as_str(), call.run), ("s", RunId::new(1)));
+        assert_eq!(call.agent(), ("s", 1));
         let Asked::Mcp(asked) = &call.asked else { panic!("{:?}", call.asked) };
         assert_eq!(serde_json::from_str::<Value>(&asked.body).unwrap()["params"]["name"], "future_tool");
         let body = Some(json!({"jsonrpc":"2.0","id":1,"result":result}));

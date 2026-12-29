@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use protocol::model::{ChangeStatus, ChangeSummary};
 use protocol::worker::SummarizeChanges;
-use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::each_folder::EachFolder;
@@ -252,13 +251,18 @@ impl Drop for Watched {
 impl Watched {
     fn start(worktree: &Path) -> Self {
         let (latest, following) = latest();
-        let (_, given) = watch::channel(Arc::new(given()));
         let asked = SummarizeChanges { path: worktree.to_str().unwrap().into(), base_ref: None };
         let passes = Arc::new(AtomicUsize::new(0));
         let count = passes.clone();
-        let watching = watch_with(given, ChangeSummaries::default(), asked, latest, move || {
-            count.fetch_add(1, Ordering::SeqCst);
-        });
+        let watching = watch_with(
+            || Arc::new(given()),
+            ChangeSummaries::default(),
+            asked,
+            latest,
+            move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            },
+        );
         Self { following, passes, watching: tokio::spawn(watching) }
     }
 

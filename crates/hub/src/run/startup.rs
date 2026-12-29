@@ -246,7 +246,9 @@ pub async fn run(
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
     let hub = Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, &timers);
-    let hub = Arc::new(hub.checking_permissions(permissions).reached_through(gateway_relays));
+    let issuer = Arc::new(Issuer::in_dir(&paths.data_dir));
+    let hub = hub.checking_permissions(permissions).reached_through(gateway_relays, Some(issuer.clone()));
+    let hub = Arc::new(hub);
     if let Some(metrics) = config.metrics {
         metrics.observe(&hub);
     }
@@ -282,8 +284,7 @@ pub async fn run(
     serving.spawn(hub.clone().recover_workspaces());
 
     watch_while_serving(&hub, watchers, &mut serving);
-    let public_entrance =
-        PublicEntrance::start(&paths.data_dir, hub.public_address.clone(), Arc::new(Issuer::in_dir(&paths.data_dir)));
+    let public_entrance = PublicEntrance::start(&paths.data_dir, hub.public_address.clone(), issuer);
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;

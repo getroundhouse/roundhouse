@@ -2,6 +2,7 @@ use std::io;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use credential_command::Listener;
 use protocol::event::diagnostic::{Completion, LoginError, Report, Route, Stage};
 use protocol::model::{AgentLogin, LoginToken};
 use protocol::worker::RenewedLogin;
@@ -44,12 +45,11 @@ async fn pass(minutes: u64) {
 
 #[tokio::test]
 async fn a_delayed_first_lookup_and_an_expired_cache_can_reuse_the_token() {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
+    let listener = Listener::bind().await.unwrap();
+    let handle = listener.handle().unwrap();
     let (renew, mut requests) = mpsc::channel(1);
     let cache = Cache::Launched(Instant::now());
-    let _serving = Credential::new(tokio::spawn(serve(listener, key, token("launch"), Some(renew), cache, None)), None);
+    let _serving = Credential::new(tokio::spawn(serve(listener, token("launch"), Some(renew), cache, None)), None);
 
     for (minutes, previous, can_reuse, returned) in [
         (2, "launch", true, Some("fresh")),
@@ -72,15 +72,12 @@ async fn a_delayed_first_lookup_and_an_expired_cache_can_reuse_the_token() {
 }
 
 #[tokio::test]
-async fn only_this_launch_can_ask_and_a_failed_renewal_never_returns_the_refused_token() {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{port}:{key}");
+async fn a_failed_renewal_never_returns_the_refused_token() {
+    let listener = Listener::bind().await.unwrap();
+    let handle = listener.handle().unwrap();
     let (renew, mut requests) = mpsc::channel(1);
     let cache = Cache::Launched(Instant::now());
-    let serving = Credential::new(tokio::spawn(serve(listener, key, token("before"), Some(renew), cache, None)), None);
-    assert_eq!(command(&format!("{port}:{}", uuid::Uuid::new_v4())).await, Err(Failure::Unreachable));
+    let serving = Credential::new(tokio::spawn(serve(listener, token("before"), Some(renew), cache, None)), None);
     assert_eq!(command(&handle).await.unwrap().as_str(), "before");
     assert!(requests.try_recv().is_err());
 
@@ -124,10 +121,9 @@ fn unrelated_provider_errors_are_left_to_codex() {
 
 #[tokio::test]
 async fn a_one_off_fails_when_refused_instead_of_offering_the_same_token_again() {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
-    let serving = tokio::spawn(serve(listener, key, token("one-off"), None, Cache::Launched(Instant::now()), None));
+    let listener = Listener::bind().await.unwrap();
+    let handle = listener.handle().unwrap();
+    let serving = tokio::spawn(serve(listener, token("one-off"), None, Cache::Launched(Instant::now()), None));
     assert_eq!(command(&handle).await.unwrap().as_str(), "one-off");
     assert_eq!(command(&handle).await, Err(Failure::Account));
     serving.await.unwrap();
@@ -164,13 +160,12 @@ async fn the_worker_reports_failure_when_writing_or_flushing_the_replacement_fai
 async fn check_delivery(stdout: impl io::Write + Send + 'static, expected: Completion) {
     use protocol::event::EventBody;
 
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
+    let listener = Listener::bind().await.unwrap();
+    let handle = listener.handle().unwrap();
     let (renew, mut requests) = mpsc::channel(1);
     let (output, mut events) = mpsc::channel(4);
     let _serving = Credential::new(
-        tokio::spawn(serve(listener, key, token("old"), Some(renew), Cache::Refused, Some(output))),
+        tokio::spawn(serve(listener, token("old"), Some(renew), Cache::Refused, Some(output))),
         Some(crate::codex::claims::credential_requests()),
     );
     let helper = tokio::task::spawn_blocking(move || {
@@ -211,13 +206,12 @@ async fn check_delivery(stdout: impl io::Write + Send + 'static, expected: Compl
 
 #[tokio::test]
 async fn a_renewal_deadline_is_distinct_from_a_hub_error() {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let key = uuid::Uuid::new_v4();
-    let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
+    let listener = Listener::bind().await.unwrap();
+    let handle = listener.handle().unwrap();
     let (renew, mut requests) = mpsc::channel(1);
     let (output, mut events) = mpsc::channel(4);
     let _serving = Credential::new(
-        tokio::spawn(serve(listener, key, token("old"), Some(renew), Cache::Refused, Some(output))),
+        tokio::spawn(serve(listener, token("old"), Some(renew), Cache::Refused, Some(output))),
         Some(crate::codex::claims::credential_requests()),
     );
     for (error, expected) in [(LoginError::Timeout, Completion::TimedOut), (LoginError::Renewal, Completion::Failed)] {

@@ -282,6 +282,7 @@ version = "0.1.0"
 dependencies = [
  "agents",
  "async-trait",
+ "credential-command",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -3302,6 +3303,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "credential-command"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -19254,6 +19263,7 @@ dependencies = [
  "computer",
  "computer-helper-standin",
  "connection-iroh",
+ "credential-command",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -19269,6 +19279,7 @@ dependencies = [
  "process",
  "proptest",
  "protocol",
+ "roxmltree",
  "rrpc",
  "rrpc-iroh",
  "rrpc-jobs",

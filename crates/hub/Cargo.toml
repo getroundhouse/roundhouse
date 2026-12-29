@@ -80,6 +80,7 @@ fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 hub-telemetry = { workspace = true, features = ["testing"] }
 hub-endpoint = { workspace = true, features = ["testing"] }
+hub-public = { workspace = true, features = ["testing"] }
 local-hub.workspace = true
 telemetry-sdk = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }

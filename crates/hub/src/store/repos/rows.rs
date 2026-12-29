@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use protocol::model::{
-    Linking, Project, ProjectId, RepoLink, RepoOrigin, RepoUrl, Repository, RepositoryId, ToolServerId,
+    AwsRole, Linking, Project, ProjectId, RepoLink, RepoOrigin, RepoUrl, Repository, RepositoryId, ToolServerId,
     WorkspaceScripts,
 };
 use protocol::worker::reads::ProjectSummary;
@@ -228,6 +228,29 @@ impl Store {
             })
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind: "project", id: id.to_string() })
+    }
+
+    /// `None` when the project has changed since `expected`.
+    pub(crate) fn save_aws_role(
+        tx: &rusqlite::Transaction<'_>,
+        request: &protocol::client::aws::SaveAwsRole,
+    ) -> Result<Option<Project>, StoreError> {
+        let json = request.role.as_ref().map(serde_json::to_string).transpose()?;
+        let save = "UPDATE projects SET aws_role=?, name=name WHERE id=? AND rev=?";
+        if tx.execute(save, params![json, request.project.as_str(), request.expected.get()])? == 0 {
+            return Ok(None);
+        }
+        super::add::project(tx, &request.project).map(Some)
+    }
+
+    pub(crate) fn aws_role(&self, project: &ProjectId) -> Result<Option<AwsRole>, StoreError> {
+        columns! { struct Fields { aws_role } }
+        let c = Fields::at(0);
+        let query = format!("SELECT {} FROM projects WHERE id = ?", Fields::LIST);
+        lock(&self.reader)
+            .query_row(&query, [project.as_str()], |row| json_at(row, c.aws_role))
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "project", id: project.to_string() })
     }
 
     pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {

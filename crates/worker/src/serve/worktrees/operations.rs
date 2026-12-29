@@ -11,7 +11,7 @@ use crate::git;
 
 /// Makes the repository's clone first, if it's one, since a workspace is about to be made.
 pub(in super::super) async fn names_git_has(state: &State, asked: NamesGitHas) -> Result<NamesGitHasReply, ApiError> {
-    let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
+    let (root, given) = (&state.config.workspaces_root, state.given());
     let repo = state.clones.made_for(&given, &asked.source).await?;
     let names = git::names_git_has(&given, root, &asked.repo_name, asked.folder, &repo).await?;
     Ok(NamesGitHasReply { names })
@@ -22,7 +22,7 @@ pub(in super::super) async fn prepare(
     asked: PrepareWorkspace,
 ) -> Result<protocol::worker::WorkspaceReady, ApiError> {
     let PrepareWorkspace { repo_name, source, workspace_name, branch, base_ref, folder } = asked;
-    let (root, given) = (&state.config.workspaces_root, state.git_environment.current());
+    let (root, given) = (&state.config.workspaces_root, state.given());
     let place = git::Place { root, repo_name: &repo_name, workspace_name: &workspace_name, folder };
     // One asked for again waits for the first, which can go on after its hub has lost the connection.
     let _alone = state.moves.alone(&place.path()).await;
@@ -31,7 +31,7 @@ pub(in super::super) async fn prepare(
 }
 
 pub(in super::super) async fn capture_archive(state: &State, asked: CaptureArchive) -> Result<ArchivedGit, ApiError> {
-    let given = state.git_environment.current();
+    let given = state.given();
     let repo = state.clones.repository(&asked.source);
     git::capture_archived(&given, &repo, asked.force).await
 }
@@ -45,7 +45,7 @@ pub(in super::super) async fn restore(
     archived: impl Future<Output = Result<Option<ArchivedGit>, ApiError>>,
 ) -> Result<(), ApiError> {
     let _alone = state.moves.alone(Path::new(&asked.path)).await;
-    let given = state.git_environment.current();
+    let given = state.given();
     let repo = match &archived.await? {
         Some(archived) => {
             let repo = state.clones.made_for(&given, &asked.source).await?;
@@ -63,12 +63,12 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
     let _alone = state.moves.alone(path).await;
     state.watches.stop(path).await;
     let repo = state.clones.repository(&asked.source);
-    git::remove_workspace(&state.git_environment.current(), &repo, &asked, &state.config.deleter).await?;
+    git::remove_workspace(&state.given(), &repo, &asked, &state.config.deleter).await?;
     state.changes.forget(path);
     Ok(())
 }
 
 pub(in super::super) async fn there(state: &State, asked: WorktreeThere) -> Result<bool, ApiError> {
     let _alone = state.moves.alone(Path::new(&asked.path)).await;
-    git::worktree_there(&state.git_environment.current(), &asked.path).await
+    git::worktree_there(&state.given(), &asked.path).await
 }

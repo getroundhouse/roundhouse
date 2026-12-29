@@ -9,6 +9,7 @@ use rrpc::Error;
 use super::super::watches::{Of, Watches};
 use super::super::{remove, watch_branches, watch_changes};
 use super::support::served;
+use crate::aws::tests::support::role;
 use crate::git::tests::run;
 use crate::latest::Following;
 
@@ -73,6 +74,26 @@ async fn a_watch_is_replaced_by_the_next_of_its_kind_and_ends_once_nobody_follow
         state.watches.0.lock().values().all(tokio::task::JoinHandle::is_finished)
     })
     .await;
+}
+
+/// A repository can have git run its own code even to read.
+#[tokio::test]
+async fn what_git_runs_for_a_watch_has_the_projects_aws_role_from_when_its_set() {
+    let served = served().await;
+    let (state, own) = (&served.state, Path::new(&served.own));
+    let ran = state.config.scratch_dir.join("ran");
+    let hook = format!("echo \"${{AWS_CONFIG_FILE:-none}}\" > '{}'; false", ran.display());
+    run(own, &["config", "core.fsmonitor", &hook]);
+    let given = || std::fs::read_to_string(&ran).unwrap().trim().to_owned();
+
+    let mut summaries = watch_changes(state, changes(&served.own, None)).await;
+    next(&mut summaries).await.unwrap();
+    assert_eq!(given(), "none");
+    state.aws.set(Some(role("Deploy"))).await.unwrap();
+    std::fs::write(own.join("changed.txt"), "work\n").unwrap();
+    next(&mut summaries).await.unwrap();
+
+    assert_eq!(Path::new(&given()), state.config.state_dir.join("aws/config"));
 }
 
 #[tokio::test]

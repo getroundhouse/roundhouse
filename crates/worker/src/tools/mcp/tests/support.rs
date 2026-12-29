@@ -15,7 +15,7 @@ pub(super) fn connected() -> (Tools, Hub) {
 
 pub(super) async fn hub_answers(hub: &mut Hub, answered: Answered) -> Asked {
     let call = hub.next().await;
-    assert_eq!(call.chat.as_str(), "s");
+    assert_eq!(call.agent().0, "s");
     let asked = call.asked.clone();
     call.answer(answered);
     asked

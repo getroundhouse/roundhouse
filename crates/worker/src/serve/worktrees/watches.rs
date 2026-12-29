@@ -68,15 +68,15 @@ pub(in super::super) async fn watch_changes(
 ) -> Following<Option<ChangeSummary>> {
     let worktree = PathBuf::from(&asked.path);
     let _alone = state.moves.alone(&worktree).await;
-    let (given, changes) = (state.git_environment.changes(), state.changes.clone());
-    state.watches.start(&worktree, Of::Changes, |latest| changes_watch::watch(given, changes, asked, latest)).await
+    let (gives, changes) = (state.gives(), state.changes.clone());
+    state.watches.start(&worktree, Of::Changes, |latest| changes_watch::watch(gives, changes, asked, latest)).await
 }
 
 /// Starts once any removal or restore of the worktree has ended.
 pub(in super::super) async fn watch_branches(state: &State, asked: WatchBranches) -> Following<Option<Branches>> {
     let worktree = PathBuf::from(asked.path);
     let _alone = state.moves.alone(&worktree).await;
-    let given = state.git_environment.changes();
-    let watching = |latest| branch_watch::watch(given, worktree.clone(), latest);
+    let gives = state.gives();
+    let watching = |latest| branch_watch::watch(gives, worktree.clone(), latest);
     state.watches.start(&worktree, Of::Branches, watching).await
 }

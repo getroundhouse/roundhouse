@@ -30,7 +30,7 @@ impl Terminals for Service {
     }
 
     async fn start(&self, cx: Context, request: TerminalStart) -> HandlerResult<Result<(), ApiError>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         cx.reply(self.state.terminals.start(request, given).await)
     }
 

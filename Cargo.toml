@@ -29,6 +29,7 @@ members = [
     "crates/public-address",
     "crates/hub-endpoint",
     "crates/hub-public",
+    "crates/credential-command",
     "crates/worker-endpoint",
     "crates/worker-session",
     "crates/worker",
@@ -146,6 +147,7 @@ default-members = [
     "crates/public-address",
     "crates/hub-endpoint",
     "crates/hub-public",
+    "crates/credential-command",
     "crates/worker-endpoint",
     "crates/worker-session",
     "crates/worker",
@@ -262,6 +264,7 @@ connection-rpc = { path = "crates/connection-rpc" }
 public-address = { path = "crates/public-address" }
 hub-endpoint = { path = "crates/hub-endpoint" }
 hub-public = { path = "crates/hub-public" }
+credential-command = { path = "crates/credential-command" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
 worker-session = { path = "crates/worker-session" }
@@ -433,6 +436,8 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50
 microsandbox = { version = "=0.8.7", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
 svgtypes = "0.16.2"
+# Reads what AWS answers the worker. usvg reads its SVGs with it.
+roxmltree = "0.21.3"
 usvg = { version = "0.49.0", default-features = false, features = ["text"] }
 # 1.0.0 panics on some texts, as wooorm/markdown-rs#275 says, so each call into it, directly or through the kit's
 # `parse_markdown`, catches a panic.

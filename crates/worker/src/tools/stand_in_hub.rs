@@ -7,6 +7,7 @@ use protocol::client::ApiError;
 use protocol::mcp;
 use protocol::model::{RunId, SessionId};
 use protocol::worker::agent_calls::AgentCalls;
+use protocol::worker::aws::{SignedForAws, WorkloadIdentity};
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
 use protocol::worker::metrics::{Batch, Metrics, Receipt};
@@ -30,8 +31,8 @@ pub(crate) struct Hub {
 }
 
 pub(crate) struct Call {
-    pub(crate) chat: SessionId,
-    pub(crate) run: RunId,
+    /// `None` for what the worker asks for itself.
+    agent: Option<(SessionId, RunId)>,
     pub(crate) asked: Asked,
     reply: oneshot::Sender<Answered>,
 }
@@ -44,6 +45,7 @@ pub(crate) enum Asked {
     ToolAccess(AskForToolAccess),
     Login(RenewAgentLogin),
     Computer,
+    SignForAws,
 }
 
 pub(crate) enum Answered {
@@ -53,6 +55,7 @@ pub(crate) enum Answered {
     ToolAccess(ToolAccess),
     Login(RenewedLogin),
     Computer(Permission),
+    SignedForAws(SignedForAws),
     Refused(ApiError),
 }
 
@@ -64,6 +67,12 @@ impl Answered {
 }
 
 impl Call {
+    /// The chat and run whose agent it's for.
+    pub(crate) fn agent(&self) -> (&str, u64) {
+        let (chat, run) = self.agent.as_ref().expect("a call for an agent");
+        (chat.as_str(), run.get())
+    }
+
     pub(crate) fn answer(self, answered: Answered) {
         // The worker can have stopped waiting.
         let _ = self.reply.send(answered);
@@ -126,8 +135,12 @@ struct Serves(mpsc::UnboundedSender<Call>);
 
 impl Serves {
     async fn ask(&self, chat: SessionId, run: RunId, asked: Asked) -> rrpc::Result<Answered> {
+        self.answered(Some((chat, run)), asked).await
+    }
+
+    async fn answered(&self, agent: Option<(SessionId, RunId)>, asked: Asked) -> rrpc::Result<Answered> {
         let (reply, answered) = oneshot::channel();
-        self.0.send(Call { chat, run, asked, reply }).map_err(|_| Error::Unavailable)?;
+        self.0.send(Call { agent, asked, reply }).map_err(|_| Error::Unavailable)?;
         answered.await.map_err(|_| Error::Unavailable)
     }
 }
@@ -196,6 +209,13 @@ impl Computer for Serves {
     async fn allowed(&self, cx: Context, chat: SessionId, run: RunId) -> HandlerResult<Permission> {
         let Answered::Computer(permission) = self.ask(chat, run, Asked::Computer).await? else { of_another_kind() };
         cx.reply(permission)
+    }
+}
+
+impl WorkloadIdentity for Serves {
+    async fn sign_for_aws(&self, cx: Context) -> HandlerResult<Result<SignedForAws, ApiError>> {
+        let answered = self.answered(None, Asked::SignForAws).await?;
+        cx.reply(if let Answered::SignedForAws(signed) = answered { Ok(signed) } else { Err(answered.refusal()) })
     }
 }
 

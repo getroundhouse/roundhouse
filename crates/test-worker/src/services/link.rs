@@ -11,7 +11,7 @@ use protocol::worker::one_off::{AccountFor, OneOffs, TitleFor, TitleReply};
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, Preflight};
 use protocol::worker::preparation::{ChatPreparation, Preparation, PrepareRefusal};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxy};
-use protocol::worker::{GitCredentialSet, ReadToolFiles, ToolFiles, ToolServersSet};
+use protocol::worker::{AwsSet, GitCredentialSet, ReadToolFiles, ToolFiles, ToolServersSet};
 use rrpc::{Admission, Context, Error, EventFeed, Feed, HandlerResult};
 use rrpc_jobs::{Cancellation, Job, Jobs, Refusal, Report, Run};
 
@@ -26,6 +26,7 @@ calls! {
     BuildAsked => String,
     GitCredentialSet => (),
     ToolServersSet => (),
+    AwsSet => (),
     TitleFor => TitleReply,
     AccountFor => AgentAccount,
     ReadToolFiles => ToolFiles,
@@ -60,6 +61,10 @@ impl LinkSettings for Serves {
     }
 
     async fn set_tool_servers(&self, cx: Context, set: ToolServersSet) -> HandlerResult<Result<(), ApiError>> {
+        cx.reply(self.worker.answer(set, |_, _| Ok(())).await)
+    }
+
+    async fn set_aws_role(&self, cx: Context, set: AwsSet) -> HandlerResult<Result<(), ApiError>> {
         cx.reply(self.worker.answer(set, |_, _| Ok(())).await)
     }
 }

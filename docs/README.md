@@ -20,7 +20,6 @@ A README beside code says how to build, run or change that code, and agents keep
 | `README.md` | What this is, why it exists, and how to try it |
 | `AGENTS.md` | What every session needs: the rules for working here, the everyday commands, and what to read before each kind of task |
 | `docs/guide/` | What Roundhouse does and how to use it, published as the site's `/docs/` pages |
-| `docs/spec/` | The design system's components (`components.md`) and gallery screens (`screens/`), parked here for the design work |
 | `docs/standards/documentation.md` | Where each kind of information goes: a doc, GitHub, the code, or kept private |
 | `docs/standards/who-decides.md` | Which decisions are the owner's, how an owner doc changes, and how to propose a change to one |
 | `docs/standards/issues.md` | How an issue is written, labelled, scheduled and linked to others |
@@ -76,6 +75,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/file-watching.md` | What the OS's file watchers do through `notify` |
 | `docs/reference/macos-tmpfs.md` | `rename(2)` |
 | `docs/reference/github.md` | GitHub's API, merge queue, authentication and `gh` |
+| `docs/reference/aws.md` | How AWS's tools find credentials, and how AWS exchanges a hub's token for them |
 | `docs/reference/1password.md` | When 1Password shows an SSH prompt and which program it names |
 | `docs/reference/mcp-oauth.md` | How MCP servers handle OAuth clients, permissions and sign-in |
 | `docs/reference/starting-processes.md` | Forking, `posix_spawn` and controlling terminals on Unix |

@@ -80,7 +80,7 @@ async fn an_authenticated_request_reaches_the_hub_and_the_run_sees_only_what_tha
         hub.reconnect();
         let call = hub.next().await;
         assert_eq!(call.asked, lost.asked, "a reconnect keeps the same key and input");
-        assert_eq!((call.chat.as_str(), call.run), ("s", RunId::new(1)));
+        assert_eq!(call.agent(), ("s", 1));
         let Asked::Mcp(request) = call.asked.clone() else { panic!("{:?}", call.asked) };
         assert_eq!(request.body.as_bytes(), list());
         assert_eq!(request.headers.method, Said::Value("tools/list".into()));

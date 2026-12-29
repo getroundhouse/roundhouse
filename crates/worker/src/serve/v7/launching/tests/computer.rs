@@ -34,7 +34,7 @@ async fn open(port: u16, servers: &Value) -> String {
 
 async fn allow(hub: &mut Hub, run: u64) {
     let call = hub.call().await;
-    assert_eq!((call.chat.as_str(), call.run.get(), &call.asked), ("s", run, &Asked::Computer));
+    assert_eq!((call.agent(), &call.asked), (("s", run), &Asked::Computer));
     call.answer(Answered::Computer(Permission::Allowed));
 }
 
