@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use super::stand_in::Sevens;
 use super::stuck_start_tests::{acquiring, also_on, given_up_on};
 use super::tests::Started;
-use crate::hub::tests::hub_provided_again_by;
+use crate::hub::tests::{hub_provided_again_by, terminal_in_w};
 use crate::provider_link::tests::provider_serving;
 use crate::timers::Timers;
 
@@ -96,4 +96,32 @@ async fn a_worker_the_last_hub_left_is_stopped_once_nothing_needs_it_and_the_nex
     assert!(next.answers(&started).await);
     assert!(next.hub.worker_v7.started_here(&next.workspace.instance_id), "it would be stopped too");
     assert_eq!((sevens.running(), sevens.counts().0), (1, 2));
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_terminal_in_the_first_list_even_if_the_worker_dials_twice() {
+    let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
+    let first = Started::first(dir.path(), &sevens).await;
+    let opened = first.hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    first.leave().await;
+    let next = Started::on(hub_provided_again_by(dir.path(), sevens.clone())).await;
+    let hub = &next.hub;
+    hub.listen_for_workers().await;
+    let worker = sevens.worker();
+    worker.dial_the_hub_in(dir.path()).await;
+    let (listing, _held) = sevens.services.hold_terminal_list();
+    let left = crate::hub::LeftAtWork::read(&hub.store).unwrap();
+    let starting = hub.clone();
+    let recovery = tokio::spawn(async move { starting.carry_on(left).await });
+
+    waiting::task::for_signal("the first connection to ask for terminals", listing).await.unwrap();
+    let link = hub.running_worker(&next.workspace.id).unwrap();
+    worker.hang_up();
+    waiting::task::for_signal("the first connection to end", link.closed()).await;
+    worker.dial().await;
+
+    waiting::task::for_signal("the hub to start serving", recovery).await.unwrap();
+    let listed = hub.records_list().await.unwrap().terminals;
+    assert_eq!(listed.iter().map(|t| &t.id).collect::<Vec<_>>(), [&opened.id]);
+    assert_eq!(sevens.counts(), (1, 1));
 }

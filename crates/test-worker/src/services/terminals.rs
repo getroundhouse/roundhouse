@@ -51,8 +51,13 @@ impl rrpc::FeedSource<ScreenChange> for Pictures {
 }
 
 impl Terminals for Serves {
-    fn running(&self, _: Context) -> impl Future<Output = rrpc::Result<Feed<Vec<RunningTerminal>, TerminalChange>>> {
-        std::future::ready(Ok(self.worker.state.lock().terminals.running()))
+    async fn running(&self, _: Context) -> rrpc::Result<Feed<Vec<RunningTerminal>, TerminalChange>> {
+        let held = self.worker.state.lock().listing_terminals.take();
+        if let Some((notify, release)) = held {
+            let _ = notify.send(());
+            let _ = release.await;
+        }
+        Ok(self.worker.state.lock().terminals.running())
     }
 
     fn screen(

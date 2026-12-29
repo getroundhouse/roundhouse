@@ -36,7 +36,6 @@ impl Hub {
                 waits.spawn(self.clone().wait_for_worker(workspace).instrument(span));
             }
         }
-        // Each ends once its worker's terminals are listed, which is after its workspace stops being disconnected.
         let all_back = async { while waits.join_next().await.is_some() {} };
         let _ = tokio::time::timeout(self.timers.before_serving, all_back).await;
         waits.detach_all();

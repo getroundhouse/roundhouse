@@ -66,8 +66,19 @@ impl Disconnected {
     }
 
     pub(crate) fn clear(&self, id: &WorkspaceId) {
-        self.entries.lock().remove(id);
+        self.clear_if(id, || true);
+    }
+
+    /// Check under the same lock as `mark_unless`. A disconnect after this check starts a new wait.
+    pub(super) fn clear_if(&self, id: &WorkspaceId, connected: impl FnOnce() -> bool) -> bool {
+        let mut entries = self.entries.lock();
+        if !connected() {
+            return false;
+        }
+        entries.remove(id);
+        drop(entries);
         self.changed.notify_waiters();
+        true
     }
 
     /// Its instance has nothing left running on it.

@@ -180,8 +180,8 @@ fn closing_a_terminal_twice_keeps_its_view_until_the_shell_ends(cx: &mut TestApp
     ui.wait("the exit to release the view", |ui| showing(ui) == Showing::Chat && original.upgrade().is_none());
 }
 
-/// The worker carries on with its shell through the hub's crash. Then, as the hub restarts for an update, the workspace
-/// stays on screen while the app reconnects.
+/// The worker keeps the shell through a crash. A full stop ends the shell, but the workspace stays on screen
+/// and its tabs still take input while the app reconnects.
 #[gpui_kit::test]
 fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_takes_the_keys(cx: &mut TestAppContext) {
     let daemon = TestDaemon::quick_to_find_hub_gone_in(terminal_environment());
@@ -193,7 +193,7 @@ fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_ta
     ui.wait_for_new_hub(&daemon, pid);
     let client = daemon.client();
     ui.wait("the terminal to be open on the new hub", |_| client.records().unwrap().terminals.len() == 1);
-    assert_eq!(showing(&ui), Showing::Terminal);
+    assert_eq!(showing(&ui), Showing::Terminal, "hub.log:\n{}", daemon.hub_log());
     assert!(self::view(&ui) == view, "the same view, taken up again");
     // What's typed before the view's copy follows the terminal on the new hub is dropped, as over a lost connection.
     ui.wait("the view to follow the terminal on the new hub", |ui| {
@@ -212,4 +212,6 @@ fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_ta
     assert_eq!(showing(&ui), Showing::Chat);
     assert_eq!(ui.composer_text(), "kept");
     ui.wait_for_new_hub(&daemon, pid);
+    assert_eq!(showing(&ui), Showing::Chat);
+    the_composer_has_the_keys(&mut ui, "reconnected");
 }

@@ -12,6 +12,10 @@ use scenes::support::{SERVICE, paired_hub};
 use super::{TestDaemon, Ui, click};
 
 impl TestDaemon {
+    pub(crate) fn hub_log(&self) -> String {
+        std::fs::read_to_string(&self.hub.paths.log).unwrap_or_else(|e| format!("<{e}>"))
+    }
+
     /// Kills the hub with no chance to tidy up. Returns the pid it had.
     pub(crate) fn crash_hub(&self) -> u32 {
         let pid =
@@ -71,8 +75,7 @@ impl Ui<'_> {
                 let probe = local_hub::connect_local(daemon.runtime(), &daemon.hub.paths, "test")
                     .and_then(|c| c.hub_status())
                     .map(|s| s.pid);
-                let log = std::fs::read_to_string(&daemon.hub.paths.log).unwrap_or_else(|e| format!("<{e}>"));
-                format!("linking={linking}, old_pid={pid}, probe={probe:?}, hub.log:\n{log}")
+                format!("linking={linking}, old_pid={pid}, probe={probe:?}, hub.log:\n{}", daemon.hub_log())
             },
         );
     }
