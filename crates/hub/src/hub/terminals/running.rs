@@ -24,14 +24,26 @@ const LISTED_WITHIN: Duration = Duration::from_secs(5);
 type Changing<'a> = MutexGuard<'a, ()>;
 
 impl Hub {
-    /// For every connection to a workspace's worker, once it's the one the hub uses. Returns how many terminals the
-    /// worker runs, and follows them from then on for as long as the connection lasts.
-    pub(crate) async fn terminals_taken_up(self: &Arc<Self>, id: &WorkspaceId, link: &Arc<WorkerLink>) -> usize {
+    /// Follows the worker's terminals for this connection. The count is unknown if the connection or the wait ends
+    /// before the first list.
+    pub(crate) async fn terminals_taken_up(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        link: &Arc<WorkerLink>,
+    ) -> Option<usize> {
         // Before anything of an older connection's list can come after this one's.
         self.terminals.known.lock().follow(id, link.id());
         let (listed, first) = oneshot::channel();
         tokio::spawn(self.clone().follow_terminals(id.clone(), link.clone(), listed).in_current_span());
-        timeout(LISTED_WITHIN, first).await.ok().and_then(Result::ok).unwrap_or_default()
+        // On a failed read, the sender can drop before follow_terminals closes the link. Only a list or the
+        // connection ending lets recovery decide whether to wait for the next dial.
+        let listed = async {
+            tokio::select! {
+                Ok(count) = first => Some(count),
+                _ = link.closed() => None,
+            }
+        };
+        timeout(LISTED_WITHIN, listed).await.unwrap_or_default()
     }
 
     /// Only once the worker itself has gone, since its shells outlast a connection.

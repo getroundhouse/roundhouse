@@ -27,8 +27,6 @@ impl Hub {
         let serves = Serves::Workspace { id: id.clone(), project: workspace.project_id.clone() };
         let settings = self.set_up_link(&link, provider.as_ref(), serves, left_running).await?;
         let link = self.worker_v7.hold(link)?;
-        // After it's held, so a connection that's just ended isn't taken for this one.
-        self.disconnected.clear(id);
         let span = spans::worker(id, &workspace.instance_id);
         tokio::spawn(self.clone().attend(workspace.clone(), link.clone(), settings).instrument(span.clone()));
         self.chats_taken_up(workspace, &link);

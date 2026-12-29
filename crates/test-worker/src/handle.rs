@@ -12,6 +12,7 @@ use protocol::worker::ArchivedGit;
 use protocol::worker::archiving::ArchiveProgress;
 use protocol::worker::preparation::ChatPreparation;
 use protocol::worker::setup::SetupState;
+use tokio::sync::oneshot;
 use worker_session::OpenSessions;
 
 use crate::agent::ScriptedAgents;
@@ -69,6 +70,7 @@ pub(crate) struct WorkerState {
     pub(crate) archive_bundle: Option<ArchivedGit>,
     pub(crate) files: WorktreeFilesState,
     pub(crate) terminals: TerminalsState,
+    pub(crate) listing_terminals: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
     pub(crate) branches: Published<Option<Branches>>,
     pub(crate) changes: Published<Option<ChangeSummary>>,
     pub(crate) setup: Published<SetupState>,
@@ -100,6 +102,7 @@ impl WorkerState {
             archive_bundle: config.archive_bundle,
             files: config.files,
             terminals,
+            listing_terminals: None,
             branches: Published::new(config.branches),
             changes: Published::new(config.watched_changes),
             setup: Published::new(SetupState::Idle),
@@ -321,6 +324,14 @@ impl WorkerHandle {
 
     pub fn set_worker_reads(&self, reads: WorkerReads) {
         self.state.lock().files.worker_reads = Some(reads);
+    }
+
+    /// Holds the next list until the sender goes, so a test can disconnect the worker before it replies.
+    pub fn hold_terminal_list(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (notify, arrived) = oneshot::channel();
+        let (release, held) = oneshot::channel();
+        self.state.lock().listing_terminals = Some((notify, held));
+        (arrived, release)
     }
 
     pub fn seed_terminal(&self, id: TerminalId, opened_at_ms: i64, shows: &TerminalShows) {

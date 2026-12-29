@@ -37,7 +37,18 @@ impl Hub {
             if self.shutting_down.load(Ordering::SeqCst) {
                 return;
             }
-            let Err(failed) = look else { return self.disconnected.clear(id) };
+            let failed = match look {
+                Ok(Some(link)) => {
+                    // Keep this wait through a connection lost before the worker listed its terminals.
+                    if self.disconnected.clear_if(id, || link.is_open()) {
+                        return;
+                    }
+                    continue;
+                }
+                // The provider confirmed the loss and worker_gone cleared the entry.
+                Ok(None) => return,
+                Err(failed) => failed,
+            };
             match failed.code {
                 ErrorCode::Unavailable | ErrorCode::Internal => next_look.await,
                 // It was deleted meanwhile.
