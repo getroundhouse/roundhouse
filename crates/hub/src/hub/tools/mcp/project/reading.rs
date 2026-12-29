@@ -8,7 +8,7 @@ use crate::hub::tools::mcp::values::optional;
 
 pub(in super::super) const NAME: &str = "get_project";
 
-const DESCRIPTION: &str = "Reads this project's repositories, the one this workspace is in and the image script, workspace size and latest build on each provider with base images. Scripts run once from the folder containing all repository worktrees. `aws` has the role its agents use, except on Local, whether the role works now, and what it needs to trust in AWS. Use configure_project with a setting's revision to request a change.";
+const DESCRIPTION: &str = "Reads this project's repositories, the one this workspace is in and the image script, workspace size and latest build on each provider with base images. Scripts run once from the folder containing all repository worktrees. `aws` has the role its agents use, whether the role works now, and what it needs to trust in AWS. Workspaces on Local use the machine's AWS login unless a person chose projects' roles there. Use configure_project with a setting's revision to request a change.";
 
 pub(in super::super) fn definition() -> Value {
     json!({

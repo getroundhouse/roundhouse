@@ -6,13 +6,15 @@ use super::super::hub_lists::Preference;
 use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
 
-const ABOUT: &str =
-    "Local storage, where workspaces run, which projects can use each provider and how agents sign in to GitHub.";
-pub(in super::super) fn page(hub: &OfHub, local_github: Option<Preference>) -> Page {
+const ABOUT: &str = "Local storage, where workspaces run, which projects can use each provider and how agents sign in to GitHub and AWS.";
+
+/// The two are whether workspaces on Local use their project's logins.
+pub(in super::super) fn page(hub: &OfHub, local_github: Option<Preference>, local_aws: Option<Preference>) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
         ProvidersPage {
             local_github: local_github.clone(),
+            local_aws: local_aws.clone(),
             within: within.clone(),
             records: records.clone(),
             asking: asking.clone(),
@@ -31,6 +33,7 @@ pub(in super::super) fn page(hub: &OfHub, local_github: Option<Preference>) -> P
 struct ProvidersPage {
     within: Within,
     local_github: Option<Preference>,
+    local_aws: Option<Preference>,
     records: Snapshot,
     asking: Option<Asking>,
 }
@@ -50,6 +53,7 @@ impl RenderOnce for ProvidersPage {
             providers,
             asking: self.asking.filter(|_| fresh),
             local_github: self.local_github,
+            local_aws: self.local_aws,
             state,
         };
         editor.content(width, window, cx)

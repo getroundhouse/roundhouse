@@ -16,7 +16,7 @@ When a page fills the window, choose **Back** to see its list of pages. From a p
 
 To [archive a project](../guides/archive-a-project.md), open its **General** settings. When you have archived projects, point at the **Projects** heading or use Tab to reach **Archived**. You can view their workspaces, restore a project or delete it permanently.
 
-Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name. Open **Credentials** to choose the GitHub account and the AWS role its agents use.
+Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name. Open **Credentials** to choose the GitHub account and the [AWS role](../guides/give-agents-access-to-aws.md) its agents use.
 
 Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add or [remove repositories](../guides/archive-a-project.md#take-one-repository-out). Open **Machines** to choose how new workspaces start. Open [MCP servers](#mcp-servers) to connect tools for this project.
 
@@ -249,7 +249,7 @@ In a project’s **Machines** settings, choose a provider to override the hub de
 Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on-every-provider) under the project to set the setup and archive scripts for all its providers.
 
 - On **Local → General**, [Storage folder](../guides/choose-local-storage.md) sets where Local keeps new workspaces and managed clones for every project on the hub. Existing files stay where they are.
-- On **Local → Git**, [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) lets you choose the hub computer’s login or **Project accounts** for new and restarted local workspaces. **Git settings** opens the hub’s accounts.
+- On **Local → Credentials**, choose the hub computer’s login or each project’s for new and restarted local workspaces, separately for [GitHub](../concepts/who-agents-are-on-github.md#github-access-on-local) and [AWS](../guides/give-agents-access-to-aws.md#local).
 - On **Local → Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
 - Other providers declare whether Roundhouse supplies the project’s GitHub credentials to their workers.
 

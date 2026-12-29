@@ -8,8 +8,8 @@ use super::frame::Frame;
 use super::link_screens::HOSTNAME;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::running_with_accounts;
 use super::worlds::scenarios::conversation_on;
+use super::worlds::{providers_project_account, running_with_accounts};
 
 const PROJECT: Step = Step::Click("settings-page-project-repo-1");
 const CREDENTIALS: Step = Step::Click("project-credentials");
@@ -91,6 +91,21 @@ pub(super) const SCREENS: &[Screen] = &[
     ),
     page("settings-project-aws-address-off", || with_role(no_role()), &open("aws-address-off")),
     page("settings-project-aws-turning-on", turning_on, &open("public-address-status")),
+    page(
+        "settings-local-project-roles",
+        || with_role(providers_project_account()),
+        &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-providers"),
+            Step::Click("provider-local"),
+            Step::Click("local-credentials"),
+            Step::Click("local-aws"),
+            Step::ClickItem("Project roles"),
+            Step::WaitFor("local-aws-project"),
+        ],
+    ),
 ];
 
 fn no_role() -> TestHub {

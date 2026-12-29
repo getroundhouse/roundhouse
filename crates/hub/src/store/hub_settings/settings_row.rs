@@ -1,3 +1,4 @@
+use protocol::client::switches::Switches;
 use protocol::client::updates::Channel;
 use protocol::model::{AccountDefault, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential};
 use rusqlite::Connection;
@@ -8,7 +9,7 @@ columns! {
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, update_channel, rev,
         github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
-        public_address_on, keep_titles_up_to_date,
+        public_address_on, keep_titles_up_to_date, local_project_aws,
         usage_credit_models,
     }
 }
@@ -22,9 +23,8 @@ columns! {
 pub struct Preferences {
     pub settings: HubSettings,
     pub channel: Channel,
-    pub public_address_on: bool,
-    pub keep_titles_up_to_date: bool,
-    pub usage_credit_models: bool,
+    /// Each as it's stored, even one this hub can't offer.
+    pub switches: Switches,
 }
 
 pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
@@ -70,13 +70,14 @@ pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
             }),
             rev: rev_of(row, c.rev)?,
         };
-        Ok(Preferences {
-            settings,
-            channel: text_at(row, c.update_channel)?,
-            public_address_on: row.at(c.public_address_on)?,
-            keep_titles_up_to_date: row.at(c.keep_titles_up_to_date)?,
-            usage_credit_models: row.at(c.usage_credit_models)?,
-        })
+        let switches = Switches {
+            usage_credit_models: Some(row.at(c.usage_credit_models)?),
+            public_address_on: Some(row.at(c.public_address_on)?),
+            keep_titles_up_to_date: Some(row.at(c.keep_titles_up_to_date)?),
+            local_project_aws: Some(row.at(c.local_project_aws)?),
+            ..Switches::from(&settings)
+        };
+        Ok(Preferences { settings, channel: text_at(row, c.update_channel)?, switches })
     })
 }
 

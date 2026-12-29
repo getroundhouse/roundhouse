@@ -7,6 +7,8 @@ Local uses the hub computer’s Git configuration and GitHub login by default. O
 
 New workers take the choice when they start. A running worker keeps its assignment across reconnects. The project account still determines which pull requests the hub can read.
 
+[Projects’ AWS roles](aws-trusts-the-hub.md) are a separate choice beside this one. A running worker hears of it at once, and what it has already started keeps its login. In a project with a role, AWS’s tools see only that role. A command that names one of the computer’s other profiles fails, rather than use a login nobody chose for the project.
+
 ## Chosen over
 
 - **Always use the machine’s login.** A project’s bot could read a pull request while the agent pushed and opened it as the person who wanted to review it.

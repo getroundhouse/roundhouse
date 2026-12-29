@@ -29,7 +29,7 @@ pub(super) const EXAMPLES: &[Screen] = &[
             OPEN,
             PROVIDERS,
             Step::Click("provider-local"),
-            Step::Click("local-git"),
+            Step::Click("local-credentials"),
             Step::WaitFor("local-github-project"),
         ],
     ),

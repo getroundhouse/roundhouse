@@ -125,4 +125,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::chat_scheduling::install),
     Sql("ALTER TABLE projects ADD COLUMN aws_role TEXT;"),
     Sql(include_str!("automatic_titles.sql")),
+    Sql("ALTER TABLE hub_settings ADD COLUMN local_project_aws INTEGER NOT NULL DEFAULT 0;"),
 ];

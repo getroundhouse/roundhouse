@@ -279,7 +279,11 @@ pub(super) fn sections(
         agents::page(hub, switches.as_ref()),
         super::models::page(hub),
         git::page(hub),
-        providers::page(hub, switches.and_then(|s| s.local_github)),
+        providers::page(
+            hub,
+            switches.as_ref().and_then(|s| s.local_github.clone()),
+            switches.and_then(|s| s.local_aws),
+        ),
     ];
     pages.extend(agents_may);
     pages.extend(updates);

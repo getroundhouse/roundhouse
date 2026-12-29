@@ -1,6 +1,6 @@
 # Workspaces use AWS through a role that trusts their hub
 
-**Status:** Decided. Partly built.
+**Status:** Implemented.
 **First recorded:** 2026-12-26.
 
 Agents in any workspace can use the IAM role chosen for its project, on any machine. Neither the hub nor that machine stores a long-lived AWS key.

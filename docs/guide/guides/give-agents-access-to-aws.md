@@ -1,7 +1,3 @@
----
-published: false
----
-
 # Give agents access to AWS
 
 Agents can assume an IAM role through OIDC, with no static credentials. Your hub is the identity provider, and you choose a role for each project that needs AWS.
@@ -17,6 +13,8 @@ Set up AWS access for this project, with read access to CloudWatch logs and the 
 It works in the project's infrastructure code, or uses the `aws` CLI if there isn't any. On **Local** it has your AWS login. Elsewhere it has none yet, so it writes the change for you to apply.
 
 You approve two requests in the chat: turning on the hub's public address, and setting the project's role and region. You can also do both yourself in **Credentials**.
+
+![A project’s AWS role in its Credentials settings](../../spec/screens/settings-project-aws.png)
 
 ## AWS resources
 
@@ -55,12 +53,16 @@ To share a role between projects, list each one's `sub`. To trust every project 
 
 ## Local
 
-Workspaces on **Local** use the machine's AWS login. To use each project's role there instead, open **Settings → Machine providers → Local → Credentials** and choose **Project roles** under **AWS**. Projects without a role keep the machine's login.
+Workspaces on **Local** use the machine's AWS login. To use each project's role there instead, open **Settings → Machine providers → Local → Credentials** and choose **Project roles** for **AWS**. The change applies when workspaces start or restart.
+
+Projects without a role keep the machine's login. In a project with one, agents see only that role, so a profile from the machine, such as `--profile staging`, doesn't work.
+
+![Local using each project’s AWS role](../../spec/screens/settings-local-project-roles.png)
 
 ## Security
 
 - **Roles don't isolate projects.** An agent can ask one in another project to use its role, and agents on Local can read the hub's signing key. Scope each role to what you'd allow any agent on the hub.
-- **Credentials last an hour** and renew automatically. Removing the role or archiving a workspace stops renewal. To cut off credentials already issued, revoke the role's active sessions in IAM.
+- **Credentials last an hour** and renew automatically. Removing the role or archiving a workspace stops renewal, though a token already signed works for up to five minutes. To cut off credentials already issued, revoke the role's active sessions in IAM.
 - **Sessions are tagged** with the IDs of the project and workspace, as `RoundhouseProject` and `RoundhouseWorkspace`. CloudTrail records both, and IAM policies can match them.
 - **AWS reads only** the OIDC discovery document and public keys from the hub. Traffic passes through Roundhouse's gateway, which can't decrypt it.
 - **Roundhouse controls the address's domain,** so it could impersonate a hub to AWS. That would take a new certificate, which public Certificate Transparency logs would show.
@@ -69,3 +71,6 @@ Workspaces on **Local** use the machine's AWS login. To use each project's role 
 
 - **One role per project.** For other accounts, let it assume roles there.
 - **Each hub is a separate OIDC provider,** so its roles don't work from another hub.
+- **AWS's China regions aren't supported.**
+- **Agents that use Amazon Bedrock for their model use this role for it,** so it has to allow that.
+- **AWS keys that a shell profile exports** replace the role in terminals.

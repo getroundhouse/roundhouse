@@ -28,11 +28,14 @@ pub(super) struct Aws {
     pub(super) sts: Sts,
 }
 
-/// The role of a workspace's project as it was last read, for its worker's link to follow.
+/// The role a workspace uses, as it was last read, for its worker's link to follow. On Local that's its project's only
+/// once someone chooses projects' roles there.
 pub(crate) struct ProjectsAwsRole {
     store: Arc<Store>,
     project: ProjectId,
-    changes: watch::Receiver<()>,
+    on_local: bool,
+    project_changes: watch::Receiver<()>,
+    switch_changes: watch::Receiver<()>,
     role: Option<AwsRole>,
 }
 
@@ -43,15 +46,29 @@ impl ProjectsAwsRole {
 
     /// `false` once the hub has gone. One that can't be read stays as it was until the next change.
     pub(crate) async fn until_changed(&mut self) -> bool {
-        while self.changes.changed().await.is_ok() {
-            if let Ok(role) = read(self.store.clone(), self.project.clone()).await
+        loop {
+            let changed = tokio::select! {
+                changed = self.project_changes.changed() => changed,
+                changed = self.switch_changes.changed() => changed,
+            };
+            if changed.is_err() {
+                return false;
+            }
+            if let Ok(role) = self.read().await
                 && role != self.role
             {
                 self.role = role;
                 return true;
             }
         }
-        false
+    }
+
+    async fn read(&self) -> Result<Option<AwsRole>, ApiError> {
+        if !self.on_local {
+            return read(self.store.clone(), self.project.clone()).await;
+        }
+        let (store, project) = (self.store.clone(), self.project.clone());
+        off_thread(move || store.aws_role_on_local(&project)).await
     }
 }
 
@@ -83,28 +100,28 @@ impl Hub {
         Ok(())
     }
 
-    /// `None` on Local, which keeps its machine's AWS login whatever the project's role.
     pub(crate) async fn projects_aws_role(
         &self,
         provider: &ProviderName,
         project: &ProjectId,
-    ) -> Result<Option<ProjectsAwsRole>, ApiError> {
-        if provider.is_local() {
-            return Ok(None);
-        }
-        // Before it's read, so no change is missed.
-        let changes = self.store.project_changes();
-        let (store, project) = (self.store.clone(), project.clone());
-        let role = read(store.clone(), project.clone()).await?;
-        Ok(Some(ProjectsAwsRole { store, project, changes, role }))
+    ) -> Result<ProjectsAwsRole, ApiError> {
+        let mut followed = ProjectsAwsRole {
+            store: self.store.clone(),
+            project: project.clone(),
+            on_local: provider.is_local(),
+            // Before it's read, so no change is missed.
+            project_changes: self.store.project_changes(),
+            switch_changes: self.switch_changes.subscribe(),
+            role: None,
+        };
+        followed.role = followed.read().await?;
+        Ok(followed)
     }
 
-    /// Whoever ran the tool that needed it is told why there's none.
+    /// Whoever ran the tool that needed it is told why there's none. What started with the role on Local keeps it after
+    /// someone chooses the machine's login there, which is for what starts next.
     pub(super) async fn sign_for_aws(&self, id: &WorkspaceId) -> Result<SignedForAws, ApiError> {
         let workspace = self.workspace(id).await?;
-        if workspace.provider.is_local() {
-            return Err(unavailable("Workspaces on Local use this machine’s AWS login."));
-        }
         let role = read(self.store.clone(), workspace.project_id.clone()).await?;
         let role = role.ok_or_else(|| unavailable(NO_ROLE))?;
         self.signed_for_aws(workspace.project_id, role, Some(id.clone())).await
@@ -173,6 +190,7 @@ mod tests {
     use base64::prelude::BASE64_URL_SAFE_NO_PAD;
     use protocol::client::aws::AwsClient;
     use protocol::client::projects::{ProjectAws, ProjectsClient};
+    use protocol::client::switches::Switch;
     use protocol::fixtures::aws_role;
     use protocol::model::{Workspace, WorkspaceStatus};
     use protocol::worker::AwsSet;
@@ -208,7 +226,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_projects_workspaces_off_local_are_sent_its_role_as_their_workers_start_and_as_it_changes() {
+    async fn a_projects_workspaces_are_sent_its_role_as_their_workers_start_and_as_it_changes() {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
         asked.offer_second(&hub);
@@ -222,14 +240,13 @@ mod tests {
         let mistyped = save_aws_role(&hub, "r", Some(AwsRole { arn: "Deploy".into(), ..aws_role("") })).await;
         assert_eq!(mistyped, Err(SaveFailure::Invalid(NOT_A_ROLE.into())));
 
-        let (local, elsewhere) = (a_workspace_on(&hub, "local").await, a_workspace_on(&hub, "second").await);
+        let workspace = a_workspace_on(&hub, "second").await;
 
-        let sent = |workspace: &Workspace| asked.worker(&workspace.id).asked::<AwsSet>();
-        assert_eq!(sent(&elsewhere), [AwsSet { role: Some(aws_role("Deploy")) }]);
+        let sent = || asked.worker(&workspace.id).asked::<AwsSet>();
+        assert_eq!(sent(), [AwsSet { role: Some(aws_role("Deploy")) }]);
         save_aws_role(&hub, "r", None).await.unwrap();
-        waiting::task::until(waiting::LIMIT, "the change to be sent", || sent(&elsewhere).len() == 2).await;
-        assert_eq!(sent(&elsewhere)[1], AwsSet { role: None });
-        assert_eq!(sent(&local), []);
+        waiting::task::until(waiting::LIMIT, "the change to be sent", || sent().len() == 2).await;
+        assert_eq!(sent()[1], AwsSet { role: None });
     }
 
     #[tokio::test]
@@ -303,14 +320,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn local_is_signed_nothing_whatever_its_projects_role() {
+    async fn local_uses_the_role_while_projects_roles_are_chosen_there_and_what_started_with_it_can_go_on() {
         let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_with_stand_in_workers(dir.path());
+        let (hub, asked) = hub_that_can_sign_for(dir.path(), None);
+        hub.set_test_switch(Switch::PublicAddress, true).await;
+        hub_public::keep_a_name(dir.path()).unwrap();
         save_aws_role(&hub, "r", Some(aws_role("Deploy"))).await.unwrap();
         let workspace = a_workspace_on(&hub, "local").await;
+        let sent = || asked.worker(&workspace.id).asked::<AwsSet>().into_iter().map(|set| set.role).collect::<Vec<_>>();
+        assert_eq!(sent(), [None]);
 
-        let refused = signs(&asked, &workspace).await.unwrap_err();
+        for (on, count) in [(true, 2), (false, 3)] {
+            hub.set_test_switch(Switch::LocalProjectAws, on).await;
+            waiting::task::until(waiting::LIMIT, "the choice to be sent", || sent().len() == count).await;
+        }
 
-        assert_eq!(refused.message, "Workspaces on Local use this machine’s AWS login.");
+        assert_eq!(sent(), [None, Some(aws_role("Deploy")), None]);
+        assert_eq!(signs(&asked, &workspace).await.unwrap().role, aws_role("Deploy"));
     }
 }

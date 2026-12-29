@@ -78,47 +78,26 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     }
 }
 
-/// Client 6's settings can't say whether it's on.
+/// Client 6's settings can't say whether these are on.
 #[test]
-fn models_that_need_usage_credits_wait_for_someone_to_turn_them_on_which_the_store_remembers() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let at_first = store.preferences().unwrap();
-    assert!(!at_first.usage_credit_models);
+fn each_later_switch_starts_off_new_or_updated_until_someone_turns_it_on_which_the_store_remembers() {
+    for setting in
+        [Switch::UsageCreditModels, Switch::PublicAddress, Switch::KeepTitlesUpToDate, Switch::LocalProjectAws]
+    {
+        let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_with_session(dir.path());
+        let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
+        let at_first = store.preferences().unwrap();
+        let starts = [&at_first, &updated.preferences().unwrap()].map(|saved| saved.switches.value(setting));
+        assert_eq!(starts, [Some(false); 2], "{setting:?}");
 
-    let on = store.seed_switch(Switch::UsageCreditModels, true).unwrap();
+        let on = store.seed_switch(setting, true).unwrap();
 
-    assert!(on.rev > at_first.settings.rev, "{} isn't past {}", on.rev, at_first.settings.rev);
-    assert_eq!(HubSettings { rev: on.rev, ..at_first.settings }, on, "only it changed");
-    drop(store);
-    assert!(reopened(dir.path()).preferences().unwrap().usage_credit_models);
-}
-
-#[test]
-fn the_public_address_starts_off_new_or_updated_and_is_remembered() {
-    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = store_with_session(dir.path());
-    let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
-    assert!(!store.preferences().unwrap().public_address_on);
-    assert!(!updated.preferences().unwrap().public_address_on);
-
-    store.seed_switch(Switch::PublicAddress, true).unwrap();
-    drop(store);
-
-    assert!(reopened(dir.path()).preferences().unwrap().public_address_on);
-}
-
-#[test]
-fn title_updates_start_with_the_first_prompt_only_and_remember_the_choice() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let updated_dir = tempfile::tempdir().unwrap();
-    let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
-    assert!(!store.preferences().unwrap().keep_titles_up_to_date);
-    assert!(!updated.preferences().unwrap().keep_titles_up_to_date);
-    store.seed_switch(Switch::KeepTitlesUpToDate, true).unwrap();
-    drop(store);
-    assert!(reopened(dir.path()).preferences().unwrap().keep_titles_up_to_date);
+        assert!(on.rev > at_first.settings.rev, "{setting:?}: {} isn't past {}", on.rev, at_first.settings.rev);
+        assert_eq!(HubSettings { rev: on.rev, ..at_first.settings }, on, "{setting:?}: only it changed");
+        drop(store);
+        assert_eq!(reopened(dir.path()).preferences().unwrap().switches.value(setting), Some(true), "{setting:?}");
+    }
 }
 
 #[test]

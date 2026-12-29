@@ -16,7 +16,7 @@ pub enum ProviderPage {
     List,
     Settings,
     General(ProviderName),
-    Git,
+    Credentials,
     Installations(Option<AgentKind>),
 }
 
@@ -66,7 +66,9 @@ impl Connections<'_> {
         let settings = self.selected == &ProviderPage::Settings;
         let selected = match self.selected {
             ProviderPage::General(id) => providers.iter().copied().find(|p| &p.name == id),
-            ProviderPage::Git | ProviderPage::Installations(_) => providers.iter().copied().find(|p| p.name.is_local()),
+            ProviderPage::Credentials | ProviderPage::Installations(_) => {
+                providers.iter().copied().find(|p| p.name.is_local())
+            }
             ProviderPage::List | ProviderPage::Settings => None,
         };
         let active = selected.or_else(|| beside.then(|| default.or_else(|| providers.first().copied())).flatten());
@@ -80,14 +82,7 @@ impl Connections<'_> {
             window,
             cx,
         );
-        let header = layout::header(
-            "Machine providers",
-            look::button("add-provider", ButtonKind::Main, ControlSize::Regular, "Add provider")
-                .icon(IconName::Plus)
-                .off(self.disabled)
-                .on_click(click(&self.handle, ProviderAction::Add)),
-            window,
-        );
+        let header = self.header(window);
         let rail = layout::provider_width(width);
         let limit = if beside { rail + Space::XXLarge.size() + layout::FORM } else { layout::FORM };
         let page = layout::page(limit);
@@ -120,6 +115,14 @@ impl Connections<'_> {
         let (rows, reveal) =
             client_ui::collections::connections(entries, rail - Space::XLarge.size() - look::EDGE, initial, window, cx);
         page.child(header).child(navigation::split(Some(prefs), rows, body, reveal, (rail, px(260.0)), window, cx))
+    }
+
+    fn header(&self, window: &Window) -> Div {
+        let add = look::button("add-provider", ButtonKind::Main, ControlSize::Regular, "Add provider")
+            .icon(IconName::Plus)
+            .off(self.disabled)
+            .on_click(click(&self.handle, ProviderAction::Add));
+        layout::header("Machine providers", add, window)
     }
 
     fn open(&self, page: ProviderPage) -> impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + use<> {
@@ -201,14 +204,18 @@ impl Connections<'_> {
             .child(header)
             .child(div().text_color(look::colors(cx).text_muted).child("On this hub"));
         let installs = matches!(self.selected, ProviderPage::Installations(_)) && !self.installations.is_empty();
-        let git = self.selected == &ProviderPage::Git;
+        let credentials = self.selected == &ProviderPage::Credentials;
         let mut tabs = look::bar(look::BarKind::Tabs, look::BarSize::Regular)
             .child(
                 look::tab("General", "General", TabWidth::Fits)
-                    .showing(!installs && !git)
+                    .showing(!installs && !credentials)
                     .on_click(self.open(ProviderPage::General(p.name.clone()))),
             )
-            .child(look::tab("local-git", "Git", TabWidth::Fits).showing(git).on_click(self.open(ProviderPage::Git)));
+            .child(
+                look::tab("local-credentials", "Credentials", TabWidth::Fits)
+                    .showing(credentials)
+                    .on_click(self.open(ProviderPage::Credentials)),
+            );
         if !self.installations.is_empty() {
             tabs = tabs.child(
                 look::tab("Agent installations", "Agent installations", TabWidth::Fits)

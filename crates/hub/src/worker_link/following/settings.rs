@@ -22,7 +22,7 @@ pub(crate) struct Settings {
     credential: Following<Credential>,
     /// `None` for a worker with no workspace, which runs no agent.
     tool_servers: Option<Following<Servers>>,
-    /// `None` for a worker with no workspace, and on Local, whose processes use the machine's login.
+    /// `None` for a worker with no workspace, whose processes use the machine's login.
     aws: Option<Following<ProjectsAwsRole>>,
 }
 
@@ -54,7 +54,7 @@ impl Settings {
             Serves::BaseImage { .. } | Serves::ProjectGit => None,
         };
         let aws = match serves {
-            Serves::Workspace { project, .. } => hub.projects_aws_role(&name, project).await?,
+            Serves::Workspace { project, .. } => Some(hub.projects_aws_role(&name, project).await?),
             Serves::BaseImage { .. } | Serves::ProjectGit => None,
         };
         Ok(Self {

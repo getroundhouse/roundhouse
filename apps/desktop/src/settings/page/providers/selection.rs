@@ -73,8 +73,8 @@ impl Editor {
             external = !p.name.is_local();
             if external {
                 self.detail(p, window, cx)
-            } else if selected == ProviderPage::Git {
-                self.github_access(window, cx)
+            } else if selected == ProviderPage::Credentials {
+                self.credentials(window, cx)
             } else {
                 self.general(p, window, cx)
             }

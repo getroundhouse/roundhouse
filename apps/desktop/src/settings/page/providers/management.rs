@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::CommandStatus;
 use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
@@ -29,30 +28,17 @@ pub(super) struct Editor {
     pub(super) providers: std::sync::Arc<protocol::client::providers::Configurations>,
     pub(super) asking: Option<Asking>,
     pub(super) local_github: Option<Preference>,
+    pub(super) local_aws: Option<Preference>,
     pub(super) state: Entity<State>,
 }
 
 impl Editor {
     pub(super) fn feedback(&self, cx: &App) -> Feedback {
-        match self.local_github.as_ref().map(|s| s.save.status(cx)) {
-            Some(CommandStatus::Waiting) => Feedback::Working,
-            Some(CommandStatus::Failed(why)) if *self.within.provider.read(cx) == ProviderPage::Git => {
-                Feedback::Error(why.clone())
-            }
-            Some(CommandStatus::Idle | CommandStatus::Failed(_)) | None => self.state.read(cx).feedback.clone(),
-        }
+        self.state.read(cx).feedback.clone()
     }
 
     pub(super) fn disabled(&self, cx: &App) -> bool {
         self.asking.is_none() || self.feedback(cx).busy()
-    }
-
-    pub(super) fn choose_github(&self, project: bool, cx: &mut App) {
-        let Some(setting) = &self.local_github else { return };
-        if project == setting.on || self.disabled(cx) {
-            return;
-        }
-        setting.save.start("change the GitHub login on Local", setting.change(project), cx);
     }
 
     pub(super) fn save(&self, p: &ConfiguredProvider, settings: ProviderSettings, cx: &mut App) {

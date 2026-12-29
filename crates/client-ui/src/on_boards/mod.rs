@@ -14,7 +14,6 @@ mod model_selection;
 mod notices;
 mod performance;
 mod project_archive;
-mod project_aws;
 mod project_providers;
 mod request_icons;
 mod settings_rows;
@@ -46,7 +45,6 @@ pub use model_selection::{
 pub use notices::{ArchiveStage, archive_rows};
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};
-pub use project_aws::{AwsOnLocal, aws_on_local};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,

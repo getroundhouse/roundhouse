@@ -17,6 +17,7 @@ pub(super) struct Switches {
     pub credit_models: Option<Preference>,
     pub codex_apps: Option<Preference>,
     pub local_github: Option<Preference>,
+    pub local_aws: Option<Preference>,
     pub public_address: Option<Preference>,
     pub title_updates: Option<Preference>,
     /// Settings has no switch for it yet.
@@ -66,6 +67,7 @@ pub(super) fn switches(
         credit_models: control(Switch::UsageCreditModels),
         codex_apps: control(Switch::CodexApps),
         local_github: control(Switch::LocalProjectGithub),
+        local_aws: control(Switch::LocalProjectAws),
         public_address: control(Switch::PublicAddress),
         title_updates: control(Switch::KeepTitlesUpToDate),
         computer_use: values.computer_on == Some(true),

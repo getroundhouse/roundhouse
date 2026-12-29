@@ -24,7 +24,7 @@ fn provider_layout() -> Part {
 
 fn github_logins() -> Part {
     section("GitHub logins and running workspaces").id("github-logins").of([
-        says("A name is a label. Providers can identify a connection with up to two details. Git shows the login method beside each username. Local compares the hub computer’s logins with the project accounts."),
+        says("A name is a label. Providers can identify a connection with up to two details. Git shows the login method beside each username. Local names the GitHub account behind each choice."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("Two connections with the same name").of([scene("settings-provider-matching-names").window()]),
             part("Local on the selected hub").of([scene("settings-local-project-accounts").window()]),

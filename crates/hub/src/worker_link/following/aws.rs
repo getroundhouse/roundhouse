@@ -22,7 +22,7 @@ impl Followed for ProjectsAwsRole {
     }
 
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
-        // It uses its machine's login, which is right only while the project has no role.
+        // It uses its machine's login, which is right only while there's no role for it.
         let too_old = refused.code == ErrorCode::Unsupported;
         if too_old && self.role().is_none() {
             return Ok(());
