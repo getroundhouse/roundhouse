@@ -43,6 +43,7 @@ fn layer_dependencies_follow_the_architecture() {
         "aarch64-apple-darwin",
         "aarch64-apple-ios",
         "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
         "aarch64-unknown-linux-gnu",
         "x86_64-pc-windows-msvc",
         "aarch64-pc-windows-msvc",

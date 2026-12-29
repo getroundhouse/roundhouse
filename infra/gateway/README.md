@@ -19,7 +19,17 @@ The machine runs Fedora CoreOS and has no login. It's set up at its first boot w
 
 **A merge to `main` deploys it.** [`gateway-image.yml`](../../.github/workflows/gateway-image.yml) builds the image and pushes it to `ghcr.io/getroundhouse/gateway`. The machine looks for a new one every hour and restarts on it, which cuts the connections open at the time. None lasts over a minute.
 
-To undo a bad one, revert it on `main`. To build one without a change, run the workflow by hand.
+The image carries a static Linux x86-64 executable and [musl's copyright notice](../../apps/gateway/musl.txt). Rust's target supplies musl, so a musl security fix needs a rebuild with a Rust toolchain that includes the fix. The build rejects executables that need a dynamic loader or shared library.
+
+Pull requests run the gateway tests directly on the Linux runner. On `main`, a separate job builds the image, starts it and pushes it if the checks pass. Run the workflow by hand on a branch to test the image without publishing it.
+
+Build the same image locally from the repository root with the following command.
+
+```sh
+docker build --platform linux/amd64 -f apps/gateway/Containerfile -t roundhouse-gateway .
+```
+
+To undo a bad deployment, revert it on `main`. To rebuild and publish without a change, run the workflow by hand on `main`.
 
 No one has to apply it, as they do the relay's image. A bad build can stop public names answering, but it can't decrypt what the gateway carries or change DNS.
 
