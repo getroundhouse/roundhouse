@@ -1,5 +1,6 @@
+use protocol::client::aws::SaveAwsRole;
 use protocol::fixtures;
-use protocol::model::{BranchName, DiffComment, DiffSide, RepoUrl, Rev};
+use protocol::model::{BranchName, DiffComment, DiffSide, ProjectId, RepoUrl, Rev};
 
 use super::super::Store;
 use super::rule::Said;
@@ -16,6 +17,12 @@ pub(super) fn repo(store: &Store) -> Rev {
 pub(super) fn read_address(store: &Store) -> Said {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
     Said::Changed(store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap().is_some())
+}
+
+pub(super) fn aws_role(store: &Store) -> Said {
+    let (project, role) = (ProjectId::from("r"), Some(fixtures::aws_role("Deploy")));
+    let save = SaveAwsRole { expected: store.aws_role(&project).unwrap(), project, role };
+    Said::record(&store.transaction(|tx| Store::save_aws_role(tx, &save)).unwrap())
 }
 
 pub(super) fn workspace(store: &Store) -> Rev {

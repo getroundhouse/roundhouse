@@ -52,7 +52,7 @@ The bar shows the pull request once Roundhouse reads it again, as it does each t
 The agent's call says why. Roundhouse reads the pull requests agents ask for and wait on from GitHub itself, so check that:
 
 - The repository's `origin` is on github.com, and a connected GitHub account can see the repository, so Roundhouse can link the project to it. Roundhouse doesn't read pull requests on GitHub Enterprise Server or on a `ghe.com` host.
-- The account in the project’s **General** settings can see the repository. Check **Git** if the project follows the hub default.
+- The account in the project’s **Credentials** settings can see the repository. Check **Git** if the project follows the hub default.
 
 If the project needs a login, Roundhouse keeps waiting. It tries again when the account becomes available.
 
@@ -63,7 +63,7 @@ A call that says the pull requests kept changing as they were read, as while a b
 Open the Git page in [Settings](../reference/settings.md#git):
 
 - **If you see a push warning above the composer,** check which account it names. Ask the repository owner for access or approval for Roundhouse. For a GitHub App, use **Install on GitHub** to give the app access to the repository.
-- **If the project’s GitHub account can’t push,** renew it or select another account under **General** in the project’s settings. A project following the hub default uses the account in **Git**. A running workspace may still use its previous login.
+- **If the project’s GitHub account can’t push,** renew it or select another account under **Credentials** in the project’s settings. A project following the hub default uses the account in **Git**. A running workspace may still use its previous login.
 - **If the workspace uses Local,** check [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) under **Machine providers → Local → Git**. Restart the workspace if you changed the login source. If you use the computer’s login, check who’s signed in to `gh` and whose SSH key GitHub accepts on that computer.
 - **If you’ve added no account,** connect one in **Git**. Restart workspaces using **Hub default** that started without an account.
 

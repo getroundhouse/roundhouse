@@ -17,6 +17,7 @@ mod context_screens;
 mod conversation_chats;
 #[cfg(test)]
 mod copied_questions;
+mod credentials_screens;
 mod dictation_screens;
 mod diff_screens;
 mod drawing_files;

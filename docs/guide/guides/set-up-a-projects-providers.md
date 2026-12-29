@@ -20,7 +20,7 @@ To disconnect a provider, open it on the hub and choose **Remove provider**. If 
 
 ## Choose where a project runs
 
-Choose the project in the sidebar. In **General**, choose its GitHub account or leave **Hub default** selected. Open **Repositories** to check which repositories it includes, then **Machines** to see where it can run.
+Choose the project in the sidebar. In **Credentials**, choose its GitHub account or leave **Hub default** selected. Open **Repositories** to check which repositories it includes, then **Machines** to see where it can run.
 
 A new workspace uses the hub default unless you choose a different provider for this project. Select **Use hub default** to follow the hub’s choice again. A workspace keeps the provider it picked at the start, even if you change the default while it’s starting. To run one workspace somewhere else, [choose its provider as you make it](choose-agents-and-machines.md#choose-where-work-runs).
 

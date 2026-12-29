@@ -12,6 +12,13 @@ pub struct AwsRole {
     pub region: AwsRegion,
 }
 
+impl AwsRole {
+    /// Whether it's written as a role's ARN is, rather than, say, a user's.
+    pub fn is_written_as_one(&self) -> bool {
+        self.arn.contains(":role/")
+    }
+}
+
 /// Such as `us-west-2`. It's part of a hostname and a line of AWS's config, so it has only the characters of a region.
 #[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

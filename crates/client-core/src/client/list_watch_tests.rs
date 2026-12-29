@@ -117,7 +117,7 @@ impl rrpc::Link for Link {
 }
 
 fn list(name: &str, revision: u64) -> ProjectList {
-    let row = Summary { id: "a".into(), name: name.to_owned() };
+    let row = Summary { id: "a".into(), name: name.to_owned(), aws: None };
     ProjectList { through: Rev::new(revision), projects: vec![row] }
 }
 

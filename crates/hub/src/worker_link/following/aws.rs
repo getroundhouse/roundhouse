@@ -21,20 +21,22 @@ impl Followed for ProjectsAwsRole {
         self.until_changed().await
     }
 
-    /// One that couldn't write its files is used on, since all it lacks is credentials, and so is one too old to know
-    /// of roles. Anything else leaves nothing to say it heard, and it could go on with the last role.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
-        if !matches!(refused.code, ErrorCode::Internal | ErrorCode::Unsupported) {
+        // It uses its machine's login, which is right only while the project has no role.
+        let too_old = refused.code == ErrorCode::Unsupported;
+        if too_old && self.role().is_none() {
+            return Ok(());
+        }
+        // After anything else, it could still be using the last role.
+        if refused.code != ErrorCode::Internal {
             return Err(refused);
         }
-        if self.role().is_some() {
-            warn!(
-                name: "worker.aws_unapplied",
-                link = %link,
-                error = refused.message,
-                "A worker couldn't apply its project's AWS role, so what it starts may have no AWS credentials"
-            );
-        }
+        warn!(
+            name: "worker.aws_unapplied",
+            link = %link,
+            error = refused.message,
+            "A worker couldn't write the files for its project's AWS role, so what it starts may have no AWS credentials"
+        );
         Ok(())
     }
 }

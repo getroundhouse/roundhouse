@@ -140,10 +140,10 @@ mod tests {
         assert_eq!(project_choices(&only_a, None), [(a.id.clone(), a.name.clone())]);
         records.apply_notice(HubNotice::Project(b.clone()));
         let both = records.snapshot();
-        names.projects.push(Summary { id: a.id.clone(), name: "Alpha".into() });
+        names.projects.push(Summary { id: a.id.clone(), name: "Alpha".into(), aws: None });
         let first = (a.id, "Alpha".to_string());
         assert_eq!(project_choices(&both, Some(&names)), std::slice::from_ref(&first));
-        names.projects.push(Summary { id: b.id.clone(), name: "Beta".into() });
+        names.projects.push(Summary { id: b.id.clone(), name: "Beta".into(), aws: None });
         assert_eq!(project_choices(&only_a, Some(&names)), std::slice::from_ref(&first));
         let offered = project_choices(&both, Some(&names));
         assert_eq!(offered, [first, (b.id.clone(), "Beta".into())]);

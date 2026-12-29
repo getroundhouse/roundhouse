@@ -113,7 +113,8 @@ impl Hub {
         self.seven_with(key, executor, allow, |_| SevenAction::Forward)
     }
 
-    /// Like [`Self::seven_allowing`], also intercepting unary calls and snapshots before they reach the server.
+    /// Like [`Self::seven_allowing`], also intercepting unary calls and snapshots before they reach the server, and
+    /// what a subscription opens with.
     pub fn seven_with<F: Future<Output = bool> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
@@ -242,7 +243,14 @@ where
                 return Err(rrpc::Error::Unauthorized);
             }
             if request.method.kind != rrpc::Kind::Snapshot {
-                return self.session.client().exchange(request).await;
+                let action = (self.intercept)(&request);
+                let mut opening = self.session.client().exchange(request).await?;
+                if let (SevenAction::Reply(given), rrpc::Opening::Accepted { initial, through, .. }) =
+                    (action, &mut opening)
+                {
+                    (*initial, *through) = (given, 0);
+                }
+                return Ok(opening);
             }
             let mut action = (self.intercept)(&request);
             if let SevenAction::After(wait, then) = action {

@@ -338,10 +338,9 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     ui.click("project-name");
     ui.press("secondary-a");
     ui.input("Draft");
-    assert!(ui.has("project-github"));
     assert!(!ui.has("project-manage-repositories"));
     ui.click("project-repositories");
-    assert!(!ui.has("project-name") && !ui.has("project-github"));
+    assert!(!ui.has("project-name"));
     ui.click("project-manage-repositories");
     ui.wait("the repository dialog", Ui::has_dialog);
     ui.press("escape");

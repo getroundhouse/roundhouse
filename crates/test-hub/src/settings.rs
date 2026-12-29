@@ -1,11 +1,12 @@
 use hub::GithubStandIn;
 use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
+use protocol::client::aws::{AwsClient, SaveAwsRole};
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use protocol::client::roundhouse_link::PublicAddressStanding;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{
-    Account, AccountDefault, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn, GithubToken,
-    HubSettings,
+    Account, AccountDefault, AwsRole, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn,
+    GithubToken, HubSettings, ProjectId,
 };
 
 use crate::harness::TestHub;
@@ -33,6 +34,14 @@ impl TestHub {
         let client = self.connector_with_seven()(&"test".into()).unwrap();
         assert_eq!(client.set_switch(Switch::PublicAddress, true).unwrap(), SetOutcome::Applied);
         self.hub.say_of_public_address(standing, false);
+    }
+
+    /// Saves a project's AWS role as a client does.
+    pub fn set_aws_role(&self, project: &ProjectId, role: Option<AwsRole>) {
+        let expected = self.hub.store().aws_role(project).unwrap();
+        let edit = SaveAwsRole { project: project.clone(), expected, role };
+        let client = self.connector_with_seven()(&"test".into()).unwrap();
+        client.send(|api: AwsClient| api.save_role(edit)).wait().unwrap().unwrap();
     }
 
     pub fn hub_settings(&self) -> HubSettings {

@@ -142,7 +142,8 @@ impl WireRules {
         }));
     }
 
-    /// Answers matching unary Client 7 calls directly with an encoded reply.
+    /// Answers matching unary Client 7 calls directly with an encoded reply. A matching subscription opens with it, at
+    /// revision 0, and then follows the hub's.
     #[expect(clippy::expect_used, reason = "test helper encoding known protocol replies")]
     pub fn respond_seven(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) {
         let bytes = rrpc::encode(reply).expect("test reply encodes");

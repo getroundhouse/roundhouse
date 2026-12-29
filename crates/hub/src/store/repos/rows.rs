@@ -6,7 +6,7 @@ use protocol::model::{
 };
 use protocol::worker::reads::ProjectSummary;
 use rusqlite::types::Type;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
@@ -230,25 +230,22 @@ impl Store {
             .ok_or_else(|| StoreError::NotFound { kind: "project", id: id.to_string() })
     }
 
-    /// `None` when the project has changed since `expected`.
+    /// `None` when the project's role isn't the one expected.
     pub(crate) fn save_aws_role(
         tx: &rusqlite::Transaction<'_>,
         request: &protocol::client::aws::SaveAwsRole,
     ) -> Result<Option<Project>, StoreError> {
-        let json = request.role.as_ref().map(serde_json::to_string).transpose()?;
-        let save = "UPDATE projects SET aws_role=?, name=name WHERE id=? AND rev=?";
-        if tx.execute(save, params![json, request.project.as_str(), request.expected.get()])? == 0 {
+        if role_of(tx, &request.project).optional()?.as_ref() != Some(&request.expected) {
             return Ok(None);
         }
+        let json = request.role.as_ref().map(serde_json::to_string).transpose()?;
+        let save = "UPDATE projects SET aws_role=?1, name=name WHERE id=?2 AND aws_role IS NOT ?1";
+        tx.execute(save, params![json, request.project.as_str()])?;
         super::add::project(tx, &request.project).map(Some)
     }
 
-    pub(crate) fn aws_role(&self, project: &ProjectId) -> Result<Option<AwsRole>, StoreError> {
-        columns! { struct Fields { aws_role } }
-        let c = Fields::at(0);
-        let query = format!("SELECT {} FROM projects WHERE id = ?", Fields::LIST);
-        lock(&self.reader)
-            .query_row(&query, [project.as_str()], |row| json_at(row, c.aws_role))
+    pub fn aws_role(&self, project: &ProjectId) -> Result<Option<AwsRole>, StoreError> {
+        role_of(&lock(&self.reader), project)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind: "project", id: project.to_string() })
     }
@@ -339,4 +336,12 @@ impl Store {
         tx.commit()?;
         Ok(repo)
     }
+}
+
+/// Finds no row for a project that isn't there.
+fn role_of(conn: &Connection, project: &ProjectId) -> rusqlite::Result<Option<AwsRole>> {
+    columns! { struct Fields { aws_role } }
+    let c = Fields::at(0);
+    let query = format!("SELECT {} FROM projects WHERE id = ?", Fields::LIST);
+    conn.query_row(&query, [project.as_str()], |row| json_at(row, c.aws_role))
 }

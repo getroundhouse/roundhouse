@@ -31,6 +31,7 @@ pub(crate) enum PageId {
     Repositories(protocol::model::ProjectId),
     Machines(protocol::model::ProjectId),
     WorkspaceScripts(protocol::model::ProjectId),
+    Credentials(protocol::model::ProjectId),
 }
 
 impl PageId {
@@ -40,7 +41,8 @@ impl PageId {
             | PageId::Repositories(id)
             | PageId::Machines(id)
             | PageId::WorkspaceScripts(id)
-            | PageId::ToolServers(id) => {
+            | PageId::ToolServers(id)
+            | PageId::Credentials(id) => {
                 return format!("settings-page-project-{id}").into();
             }
             PageId::ArchivedProjects => "settings-archived-projects",

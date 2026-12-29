@@ -33,5 +33,6 @@ The first version of the SDK for Go and the second for JavaScript read the confi
 - **The token can name the session and limit how long it lasts.** The request can then leave out `RoleSessionName`. AWS uses the lower of the token's duration and the request's, which is an hour when it names none.
 - **The token can limit the roles it works for,** with the `https://aws.amazon.com/roles` claim. Any other role is refused as `InvalidIdentityToken`.
 - **[Session tags](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html) need `sts:TagSession` in the trust policy.** Without it, AWS refuses the whole exchange.
-- **`AccessDenied` doesn't say what was wrong.** A trust policy that names another project and one without `sts:TagSession` get the same answer.
+- **`AccessDenied` doesn't say what was wrong.** A trust policy that names another project, one without `sts:TagSession` and a role that doesn't exist get the same answer.
+- **`InvalidIdentityToken` covers a missing identity provider and one without the token's audience,** in the same words. The words differ when AWS couldn't read the provider's keys.
 - **Each region has an endpoint,** `sts.REGION.amazonaws.com`, and those in China are on another domain. [AWS recommends them](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_enable-regions.html) over the global one, whose sessions don't work in regions an account has to turn on.

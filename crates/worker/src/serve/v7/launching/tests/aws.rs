@@ -1,10 +1,11 @@
 use protocol::client::{ApiError, ErrorCode};
+use protocol::fixtures::aws_role;
 use protocol::worker::link_settings::LinkSettingsClient;
 use protocol::worker::worktree_reads::WorktreeReadsClient;
 use protocol::worker::{AwsSet, GitStatus};
 
 use super::support::{in_a_terminal, inputs, launch, started, starting, stop};
-use crate::aws::tests::support::{Ran, role, run};
+use crate::aws::tests::support::{Ran, run};
 use crate::git::tests::run as git;
 use crate::tools::stand_in_hub::{Answered, Asked};
 
@@ -26,7 +27,7 @@ async fn an_agent_and_a_terminal_use_the_projects_role_and_their_tools_hear_what
     let worktree = running.worktree();
     hub.tools().await;
 
-    let set = AwsSet { role: Some(role("Deploy")) };
+    let set = AwsSet { role: Some(aws_role("Deploy")) };
     LinkSettingsClient::new(hub.client()).set_aws_role(set).await.unwrap().unwrap();
     let expected = format!("{} none", files.join("config").display());
     launch(&hub, inputs(&worktree), 1).await;

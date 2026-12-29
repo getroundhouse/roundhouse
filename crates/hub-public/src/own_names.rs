@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use protocol::model::aws_trust;
 use public_address::HubName;
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
-
-/// What a service's name starts with, under the hub's public address.
-pub(crate) const OIDC: &str = "oidc";
 
 /// What a hostname of the hub's is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +38,7 @@ impl OwnNames {
         if hostname == address {
             return Some(Named::Address);
         }
-        (hostname == format!("{OIDC}.{address}")).then_some(Named::Oidc)
+        (hostname == aws_trust::provider(&address)).then_some(Named::Oidc)
     }
 
     /// For the connections from now on.

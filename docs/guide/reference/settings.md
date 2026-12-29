@@ -16,7 +16,7 @@ When a page fills the window, choose **Back** to see its list of pages. From a p
 
 To [archive a project](../guides/archive-a-project.md), open its **General** settings. When you have archived projects, point at the **Projects** heading or use Tab to reach **Archived**. You can view their workspaces, restore a project or delete it permanently.
 
-Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name and choose its **GitHub account**.
+Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name. Open **Credentials** to choose the GitHub account and the AWS role its agents use.
 
 Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add or [remove repositories](../guides/archive-a-project.md#take-one-repository-out). Open **Machines** to choose how new workspaces start. Open [MCP servers](#mcp-servers) to connect tools for this project.
 
@@ -130,7 +130,7 @@ In **Codex settings**, **Allow Codex apps** lets Codex chats on a machine login 
 
 The first account you connect becomes its agent's default. When updating a hub that already has accounts, the most recently connected or renewed usable account is selected once. If all have expired, the most recent stays selected until you renew it or choose another.
 
-To use a different identity for one project, choose **GitHub account** in its **General** settings. The choice applies to all its repositories, including when building a base image. Choose **Hub default** to follow the default again.
+To use a different identity for one project, choose an **Account** under **GitHub** in its **Credentials** settings. The choice applies to all its repositories, including when building a base image. Choose **Hub default** to follow the default again.
 
 ### Connect an account
 
@@ -160,7 +160,7 @@ Click **Connect account**, then **Create an app**. Agents act as the app's bot, 
 
 If the hub couldn't take the app's key, as when GitHub didn't answer, **Try again** gives it the same code, which GitHub takes for an hour. After that, the app GitHub made has no key here: delete it on GitHub, or choose another name, and **Start again**.
 
-The installation appears in **Git** under its bot’s name. Choose the bot as the hub default or select it in the project’s **General** settings. An app installed nowhere yet has its own row, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
+The installation appears in **Git** under its bot’s name. Choose the bot as the hub default or select it in the project’s **Credentials** settings. An app installed nowhere yet has its own row, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
 
 ### Put chats on accounts automatically
 

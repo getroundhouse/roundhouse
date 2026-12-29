@@ -109,11 +109,11 @@ fn checking_again_asks_the_hub_once_and_waits_until_its_done(cx: &mut TestAppCon
     ui.wait("Try now to lose its spinner", |ui| ui.bounds(AGAIN).size.width < with_spinner);
     hub.wire().disconnect_after_next_seven(TRY);
     ui.click(AGAIN);
-    ui.wait("why it couldn't ask", |ui| ui.has("refused-public-address-again"));
+    ui.wait("why it couldn't ask", |ui| ui.has("public-address-not-asked"));
 
     hub.hub().say_of_public_address(on(), false);
     ui.wait("the address to work", |ui| !ui.has(AGAIN));
-    assert!(!ui.has("refused-public-address-again"), "it's still said that the hub couldn't be asked");
+    assert!(!ui.has("public-address-not-asked"), "it's still said that the hub couldn't be asked");
 }
 
 #[gpui_kit::test]

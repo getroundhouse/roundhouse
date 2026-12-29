@@ -1,6 +1,6 @@
 # Who agents are on GitHub
 
-Choose a default GitHub account for the hub in **Settings → Git**. Projects follow that default unless you choose another account. In Settings, open a project’s **General** page and choose **GitHub account**. Choose **Hub default** to follow the hub again.
+Choose a default GitHub account for the hub in **Settings → Git**. Projects follow that default unless you choose another account. In Settings, open a project’s **Credentials** page and choose an **Account** under **GitHub**. Choose **Hub default** to follow the hub again.
 
 The account applies to every repository in the project. Roundhouse uses it to read pull requests, check push access and answer agents’ GitHub requests through Roundhouse tools. On machines where Roundhouse supplies credentials, it also uses that account to build base images and start workspaces.
 
@@ -8,7 +8,7 @@ The account applies to every repository in the project. Roundhouse uses it to re
 
 ## An account you add
 
-In **Settings → Git**, choose **Connect account**. Sign in with GitHub or paste a token. Choose the connected account in the project’s **General** settings. Agents using your account open pull requests as you, so GitHub won’t let you approve them. Their requests count against your rate limit.
+In **Settings → Git**, choose **Connect account**. Sign in with GitHub or paste a token. Choose the connected account in the project’s **Credentials** settings. Agents using your account open pull requests as you, so GitHub won’t let you approve them. Their requests count against your rate limit.
 
 Signing in shows a code to enter on GitHub. An organization that limits access to its repositories may need to approve Roundhouse first. Use **Approve on GitHub** in the workspace’s pull request warning. The hub renews your sign-in while it can. If GitHub stops renewing it, sign in again.
 
@@ -43,7 +43,7 @@ Removing the app, from its row's `…` menu, has the hub forget its key, and del
 In **Settings → Machine providers → Local**, open **Git**. Under **GitHub access**, compare the computer’s logins with the hub default and choose which to use.
 
 - **This Mac** uses the computer’s Git settings. Roundhouse shows who’s signed in to `gh` and whose SSH key GitHub accepts. They can differ. When you connect to another hub, look for its name here.
-- **Project accounts** gives each local workspace its project’s account for Git and for `gh` if installed. Git works without `gh`. Choose **Git settings** to change the hub default, or choose an account in a project’s **General** settings.
+- **Project accounts** gives each local workspace its project’s account for Git and for `gh` if installed. Git works without `gh`. Choose **Git settings** to change the hub default, or choose an account in a project’s **Credentials** settings.
 
 ![Local using the hub’s bot by default and a different account for signal-box](../../spec/screens/settings-local-project-accounts.png)
 
@@ -89,7 +89,7 @@ Without an account, the warning asks you to connect one.
 
 ## Changing a login
 
-Change **Default account** in **Git** or **GitHub account** in the project’s **General** settings. Roundhouse saves your choice immediately. Changing the hub default affects only projects that follow it.
+Change **Default account** in **Git** or **Account** in the project’s **Credentials** settings. Roundhouse saves your choice immediately. Changing the hub default affects only projects that follow it.
 
 New workspaces use the new login. Running workspaces keep their current login until they restart. Reconnecting to a running worker keeps its login too.
 

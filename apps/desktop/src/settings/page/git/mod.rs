@@ -27,4 +27,4 @@ mod token;
 mod words;
 use git_page::Drawing;
 pub(super) use git_page::page;
-pub(super) use project::row as project_account;
+pub(super) use project::ProjectLogin;

@@ -1638,6 +1638,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sts"
+version = "0.1.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "percent-encoding",
+ "protocol",
+ "roxmltree",
+ "thiserror 2.0.22",
+ "tokio",
+ "tool-server-http",
+]
+
+[[package]]
 name = "aws-types"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6946,6 +6961,7 @@ name = "hub"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-sts",
  "base64 0.23.1",
  "browser",
  "chrome-standin",
@@ -6962,12 +6978,14 @@ dependencies = [
  "fetching",
  "flate2",
  "github",
+ "http-body-util",
  "hub",
  "hub-endpoint",
  "hub-public",
  "hub-scheduling",
  "hub-telemetry",
  "hub-transcript",
+ "hyper",
  "jiff 1.1.1",
  "libc",
  "local-hub",
@@ -6994,6 +7012,7 @@ dependencies = [
  "test-worker",
  "thiserror 2.0.22",
  "tokio",
+ "tool-server-http",
  "tool-sign-in",
  "tracing",
  "transcript",
@@ -19259,6 +19278,7 @@ dependencies = [
  "agents",
  "agents-managed",
  "anyhow",
+ "aws-sts",
  "base64 0.23.1",
  "computer",
  "computer-helper-standin",
@@ -19279,7 +19299,6 @@ dependencies = [
  "process",
  "proptest",
  "protocol",
- "roxmltree",
  "rrpc",
  "rrpc-iroh",
  "rrpc-jobs",

@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use process::Environment;
 use protocol::client::ErrorCode;
+use protocol::fixtures::aws_role;
 use protocol::model::AwsRole;
 
-use super::support::{Stage, role};
+use super::support::Stage;
 use crate::git_environment::required_environment;
 use crate::testing::given;
 
@@ -32,7 +33,7 @@ async fn what_the_worker_starts_uses_the_role_in_place_of_the_machines_login() {
     assert_eq!(with("AWS_PROFILE").as_deref(), Some("staging"));
     assert_eq!(with("AWS_CONFIG_FILE"), None);
 
-    stage.aws.set(Some(role("Deploy"))).await.unwrap();
+    stage.aws.set(Some(aws_role("Deploy"))).await.unwrap();
 
     for hidden in ["AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_REGION", "AWS_BEARER_TOKEN_BEDROCK", "AWS_CREDENTIAL_FILE"]
     {
@@ -65,7 +66,7 @@ async fn a_role_that_cant_be_applied_never_leaves_the_machines_login() {
     let stage = Stage::new().await;
     std::fs::write(stage.files(), "in the way").unwrap();
 
-    assert_eq!(stage.aws.set(Some(role("Deploy"))).await.unwrap_err().code, ErrorCode::Internal);
+    assert_eq!(stage.aws.set(Some(aws_role("Deploy"))).await.unwrap_err().code, ErrorCode::Internal);
 
     assert_eq!(var(&stage, "AWS_PROFILE"), None);
     assert_eq!(var(&stage, "AWS_CONFIG_FILE"), Some(stage.files().join("config").display().to_string()));
@@ -80,13 +81,13 @@ async fn a_changed_role_that_cant_be_written_gives_no_credentials_until_one_can(
     std::fs::create_dir(&credentials).unwrap();
 
     // The first role's config is still there, with its region.
-    stage.aws.set(Some(role("Read"))).await.unwrap_err();
+    stage.aws.set(Some(aws_role("Read"))).await.unwrap_err();
     let ran = stage.runs().await;
     assert!(!ran.worked && ran.said.contains("isn’t answering"), "{ran:?}");
 
     std::fs::remove_dir(&credentials).unwrap();
-    stage.aws.set(Some(role("Read"))).await.unwrap();
-    let (ran, ()) = tokio::join!(stage.runs(), stage.signs_in(role("Read"), "SECOND"));
+    stage.aws.set(Some(aws_role("Read"))).await.unwrap();
+    let (ran, ()) = tokio::join!(stage.runs(), stage.signs_in(aws_role("Read"), "SECOND"));
     assert_eq!(ran.key(), "SECOND");
 }
 
@@ -95,7 +96,7 @@ async fn a_changed_role_that_cant_be_written_gives_no_credentials_until_one_can(
 async fn sets_that_overlap_leave_the_files_of_the_one_set_last() {
     let stage = Stage::new().await;
     let set = |region: &str| {
-        let role = AwsRole { region: region.to_owned().try_into().unwrap(), ..role("Deploy") };
+        let role = AwsRole { region: region.to_owned().try_into().unwrap(), ..aws_role("Deploy") };
         stage.aws.set(Some(role))
     };
 

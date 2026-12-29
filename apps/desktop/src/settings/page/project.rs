@@ -12,6 +12,7 @@ use protocol::model::{Project, ProjectId};
 
 use super::account_row::{self, Columns, Picture, Row};
 use super::lists::list;
+use super::roundhouse_link::PublicAddress;
 use super::{Body, OfHub, Page, PageId, layout, rename, rows};
 
 pub(crate) enum ProjectAction {
@@ -24,7 +25,7 @@ pub(crate) enum ProjectAction {
 }
 pub(crate) type Manage = Rc<dyn Fn(ProjectAction, &mut Window, &mut App)>;
 
-pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
+pub(super) fn pages(hub: &OfHub, address: Option<&PublicAddress>) -> Vec<Page> {
     hub.records
         .projects()
         .iter()
@@ -33,7 +34,6 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                 manage: hub.manage.clone(),
                 project: project.clone(),
                 hub: hub.asking.as_ref().map(|asking| asking.hub.clone()),
-                records: hub.records.clone(),
             };
             let project_id = project.id.clone();
             let manage = hub.manage.clone();
@@ -48,7 +48,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
             [
                 page(
                     PageId::ProjectGeneral(project.id.clone()),
-                    "General Project name Rename GitHub account Hub default Archive project",
+                    "General Project name Rename Archive project",
                     Box::new(move |_| general.clone().into_any_element()),
                 ),
                 page(
@@ -68,6 +68,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                 super::workspace_scripts::page(project, hub),
                 super::machines::page(project, hub),
                 super::tool_servers::page(project, hub),
+                super::credentials::page(project, hub, address),
             ]
         })
         .collect()
@@ -78,7 +79,6 @@ struct General {
     manage: Manage,
     project: Project,
     hub: Option<Hub>,
-    records: client_core::records::Snapshot,
 }
 
 #[derive(IntoElement)]
@@ -113,7 +113,6 @@ impl General {
 impl RenderOnce for General {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let name = self.name(window, cx);
-        let github = super::git::project_account(&self.project, &self.records, self.hub.as_ref(), window, cx);
         let archive =
             look::button("archive-project", look::ButtonKind::Outlined, look::ControlSize::Regular, "Archive project")
                 .icon(Lucide::Archive)
@@ -131,7 +130,7 @@ impl RenderOnce for General {
         layout::page(layout::FORM)
             .gap(look::Space::Small)
             .child(h_flex().child(layout::title("General", window)))
-            .child(v_flex().child(name).child(github).child(archive))
+            .child(v_flex().child(name).child(archive))
     }
 }
 

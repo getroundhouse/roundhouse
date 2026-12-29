@@ -186,60 +186,6 @@ fn removing_a_provider_leaves_a_later_selection_open(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_project_login_is_saved_before_offering_to_switch_running_workspaces(cx: &mut TestAppContext) {
-    use protocol::client::github_accounts::GithubLoginPreview;
-    let hub = TestHub::builder().with_image_provider().build();
-    let project = hub.project("roundhouse");
-    hub.prepare_preview_providers(&project);
-    hub.prepare_preview_logins(&project);
-    let client = hub.connect("test").unwrap();
-    let preview = || {
-        client
-            .call(GithubLoginPreview::Project { project: project.clone(), account: Some("gh-grace".into()) })
-            .unwrap()
-            .workspaces
-    };
-    let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click(format!("settings-page-project-{project}"));
-    ui.pick_item("project-github", "grace, Token");
-    ui.wait("the inline action", |ui| ui.on("apply-github-now"));
-    assert!(ui.on("project-github"));
-    assert_eq!(hub.projects()[0].github_account, Some("gh-grace".into()));
-    assert_eq!(hub.hub_settings().github.unwrap().account, Some("gh-ada".into()));
-    assert_eq!(preview().len(), 2);
-    ui.click("apply-github-now");
-    ui.wait("the action to go away", |ui| !ui.has("apply-github-now"));
-    assert!(preview().is_empty());
-    ui.pick_item("project-github", "Hub default, ada");
-    ui.wait("inheriting the default again", |ui| ui.on("apply-github-now"));
-    assert_eq!(hub.projects()[0].github_account, None);
-}
-
-#[gpui_kit::test]
-fn a_delayed_workspace_count_does_not_block_the_save_or_follow_the_person_to_another_page(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().with_image_provider().build();
-    let project = hub.project("roundhouse");
-    hub.prepare_preview_providers(&project);
-    hub.prepare_preview_logins(&project);
-    let hold = hub.wire().hold(|r| matches!(r, ClientRequest::GithubLoginPreview(_)));
-    let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click(format!("settings-page-project-{project}"));
-    ui.pick_item("project-github", "grace, Token");
-    ui.wait("the preview to reach the wire", |ui| hold.held() == 1 && ui.on("project-github"));
-    assert_eq!(hub.projects()[0].github_account, Some("gh-grace".into()));
-    ui.click("settings-page-providers");
-    ui.wait("remote provider", |ui| ui.has("provider-remote"));
-    ui.click("provider-remote");
-    hold.let_go();
-    ui.click("test-provider");
-    ui.wait("the connection test to finish", |ui| ui.has("provider-test-passed"));
-    assert!(!ui.has("provider-github"));
-    assert!(!ui.has("apply-github-now"));
-}
-
-#[gpui_kit::test]
 fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let project = hub.project("roundhouse");

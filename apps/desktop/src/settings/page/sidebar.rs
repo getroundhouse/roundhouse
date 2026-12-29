@@ -43,7 +43,8 @@ fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {
         | PageId::Repositories(id)
         | PageId::Machines(id)
         | PageId::WorkspaceScripts(id)
-        | PageId::ToolServers(id) => Some(id),
+        | PageId::ToolServers(id)
+        | PageId::Credentials(id) => Some(id),
         _ => None,
     }
 }
@@ -191,6 +192,7 @@ pub(super) fn secondary(
             PageId::WorkspaceScripts(_) => {
                 ("Workspace scripts".into(), Lucide::SquareTerminal, "project-scripts".into())
             }
+            PageId::Credentials(_) => ("Credentials".into(), Lucide::KeyRound, "project-credentials".into()),
             PageId::Machines(_) => ("Machines".into(), Lucide::Cpu, "project-providers".into()),
             _ => (p.name.clone(), p.icon, p.id.row_id()),
         };

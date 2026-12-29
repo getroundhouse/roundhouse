@@ -2,6 +2,9 @@
 //! to a record changes its builder here rather than every test. A block is an enum's variant, which that syntax can't
 //! set, so a block has a builder for each shape tests make.
 
+mod aws;
+pub use aws::aws_role;
+
 pub mod mcp;
 mod pr_wait;
 mod proposal;
