@@ -89,16 +89,20 @@ pub(crate) async fn prepare(
     })
     .await?;
     Ok(move |registration: Registration| {
+        let mut errands = Errands::default();
+        // Only a previous execution needs refreshing. An unused chat can be deleted before the hub
+        // acknowledges the worker's initial reports, leaving the worker waiting for them at shutdown.
+        if view.stale
+            && let Some(hub) = registration.hub()
+        {
+            errands.look_for_a_worker(hub, dispatch.chat.id.clone());
+        }
         let (view, seen) = watch::channel(view);
         let (asks, asked) = mpsc::channel(ASKS);
         let (end, ending) = watch::channel(());
         let woken = Arc::new(Notify::new());
         let running =
             Running { asks: asks.downgrade(), view: seen, transcript: transcript.clone(), end, woken: woken.clone() };
-        let mut errands = Errands::default();
-        if let Some(hub) = registration.hub() {
-            errands.look_for_a_worker(hub, dispatch.chat.id.clone());
-        }
         let keep = Some(asks);
         let span = spans::session(&announcer.chat().workspace_id, &announcer.chat().session_id);
         let owner = Owner {
