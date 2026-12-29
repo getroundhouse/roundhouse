@@ -1,7 +1,25 @@
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS builder
+WORKDIR /src
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ca-certificates clang cmake curl git jq musl-tools pkg-config
+
+ENV PATH="/root/.cargo/bin:/root/.local/bin:${PATH}" \
+    CARGO_RESOLVER_FEATURE_UNIFICATION=selected
+ARG TARGET=x86_64-unknown-linux-musl
+COPY rust-toolchain.toml ./
+COPY tools/ci/setup-rust.sh tools/ci/rustup.json tools/ci/pinned-mold.sh tools/ci/
+RUN tools/ci/setup-rust.sh && rustup target add "$TARGET" && tools/ci/pinned-mold.sh
+
+COPY . .
+RUN cargo build --release --locked -p gateway --target "$TARGET" && \
+    cp "target/$TARGET/release/roundhouse-gateway" /roundhouse-gateway
+RUN readelf --program-headers --dynamic /roundhouse-gateway > /headers && \
+    ! grep -E 'INTERP|NEEDED' /headers
+
 FROM scratch
 LABEL org.opencontainers.image.source=https://github.com/getroundhouse/roundhouse
-COPY roundhouse-gateway /
-COPY musl.txt /usr/share/licenses/musl/COPYRIGHT
+COPY --from=builder /roundhouse-gateway /
+COPY apps/gateway/musl.txt /usr/share/licenses/musl/COPYRIGHT
 # The only signal it stops on.
 STOPSIGNAL SIGINT
 ENTRYPOINT ["/roundhouse-gateway"]

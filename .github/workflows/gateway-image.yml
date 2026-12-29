@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     # The gateway, the crates here that do its work, and what builds it.
-    paths:
+    paths: &gateway
       - .cargo/config.toml
       - .github/workflows/gateway-image.yml
       - Cargo.lock
@@ -17,12 +17,12 @@ on:
       - crates/public-address/**
       - crates/telemetry-sdk/**
       - rust-toolchain.toml
-  # Only to try a change to how it's built.
+      - tools/ci/pinned-mold.sh
+      - tools/ci/rustup.json
+      - tools/ci/setup-rust.sh
   pull_request:
-    paths:
-      - .github/workflows/gateway-image.yml
-      - apps/gateway/Containerfile
-      - apps/gateway/musl.txt
+    paths: *gateway
+  # On a branch, exercise the image build and smoke test without publishing.
   workflow_dispatch:
 
 permissions:
@@ -33,19 +33,14 @@ concurrency:
   group: gateway-image-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
-  IMAGE: ghcr.io/getroundhouse/gateway:main
-  TARGET: x86_64-unknown-linux-musl
-
 jobs:
-  build:
-    runs-on: ubuntu-26.04
+  check:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+      TARGET: x86_64-unknown-linux-musl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,30 +50,44 @@ jobs:
       - run: rustup target add "$TARGET"
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: cargo test --release --locked -p gateway --target "$TARGET"
-      - run: cargo build --release --locked -p gateway --target "$TARGET"
-      - name: Package the static gateway
-        run: |
-          binary="target/$TARGET/release/roundhouse-gateway"
-          elf=$(readelf --program-headers --dynamic "$binary")
-          if grep -E 'INTERP|NEEDED' <<< "$elf"; then
-            echo "The gateway needs a dynamic loader or a shared library." >&2
-            exit 1
-          fi
-          mkdir image
-          cp "$binary" apps/gateway/musl.txt image/
-          docker build -f apps/gateway/Containerfile -t "$IMAGE" image
-      # With the limits infra/gateway/gateway.container sets. It exits 0 once interrupted, and with an error if it
-      # couldn't start. On some runners, GitHub's proxy has port 443.
+
+  publish:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/getroundhouse/gateway:main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Load the image once so we push exactly what passed the smoke test.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/gateway/Containerfile
+          tags: ${{ env.IMAGE }}
+          load: true
+      # Use the limits in infra/gateway/gateway.container. GitHub's proxy can have port 443.
+      # Let Docker send the image's stop signal and check the gateway's own exit code.
       - name: Start and stop it
-        run: >-
-          timeout --preserve-status --signal INT --kill-after 20 10
-          docker run --rm --network host --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE
-          --security-opt no-new-privileges --ulimit nofile=4096:4096 "$IMAGE" --listen '[::]:444'
-          --domain hubs.example --relay https://relay.example
-      - name: Push it
-        if: github.ref == 'refs/heads/main'
-        env:
-          TOKEN: ${{ github.token }}
         run: |
-          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
-          docker push "$IMAGE"
+          id=$(docker run --detach --network host --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE \
+            --security-opt no-new-privileges --ulimit nofile=4096:4096 "$IMAGE" --listen '[::]:444' \
+            --domain hubs.example --relay https://relay.example)
+          trap 'docker logs "$id" && docker rm -f "$id"' EXIT
+          timeout 10 grep -Fm1 '"gateway.started"' < <(docker logs --follow "$id")
+          docker stop --timeout 20 "$id"
+          test "$(docker wait "$id")" = 0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: docker push "$IMAGE"
+        if: github.ref == 'refs/heads/main'

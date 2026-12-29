@@ -1,0 +1,15 @@
+# Cargo reads the manifests of all workspace members, even for a single package.
+**
+!.cargo/config.toml
+!Cargo.lock
+!Cargo.toml
+!rust-toolchain.toml
+!apps/
+!crates/
+!design/
+!third_party/
+!tools/
+**/target/
+**/node_modules/
+**/.context/
+**/.git/

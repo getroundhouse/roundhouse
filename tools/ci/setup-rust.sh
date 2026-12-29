@@ -27,4 +27,4 @@ if [[ ! -x "$cargo_bin/rustup" ]]; then
 fi
 # The checkout's rust-toolchain.toml can change even when the disk already holds a toolchain.
 "$cargo_bin/rustup" toolchain install --no-self-update
-echo "$cargo_bin" >> "$GITHUB_PATH"
+if [[ -n "${GITHUB_PATH:-}" ]]; then echo "$cargo_bin" >> "$GITHUB_PATH"; fi
