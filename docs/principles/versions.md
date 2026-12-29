@@ -42,6 +42,4 @@ A break can follow another as soon as needed. A peer two breaks behind is incomp
 
 **At the switch to Worker 7**, the hub drops support for Worker 6. Keep legacy connection admission and the version handshake so the hub can recognize incompatible workers and stop them and their agents at startup. This one upgrade can interrupt running work.
 
-**First Worker 7 release only.** Publish 6–7 in the update feed so installed updaters can select this release. The hub negotiates only 7. Before the next release, remove the [feed override](../../crates/update-feed/src/floor.rs) and resume publishing the range the hub speaks. Keep the original full package and its metadata available for later upgrades from Worker 6.
-
 **Raw terminal bytes.** The requests for raw terminal bytes were removed without a break to keep Ghostty out of clients. Supported clients and hubs use rows. A protocol 5 worker from before rows has no terminal with this hub until replacement.
