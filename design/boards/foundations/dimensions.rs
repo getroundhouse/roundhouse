@@ -117,11 +117,7 @@ pub fn dimensions() -> Board {
             says("Compact for a phone, regular for a tablet, and wide for the desktop's three panes. It decides the layout, and changes as a window is resized or a foldable opens."),
             stack().of([
                 explained("A width starts at a number of rems", "So a handheld's bigger text gets a narrower layout on the same screen.").of([each(Reach::ALL).draws(widths)]),
-                explained(
-                    "What needs room goes by width",
-                    "New workspace fills the screen on a phone. On desktop it opens in the main pane.",
-                )
-                .of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
+                explained("What needs room goes by width", "New workspace fills the screen on a phone. On desktop it opens in the main pane.").of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
                 explained(
                     "Change the grouping before shrinking a target",
                     "Where there is room, line up search, related filters and the main action in one row. When words stop fitting, gather the filters in a menu or give them their own row. Keep the main action visible and the controls at their reach's sizes.",

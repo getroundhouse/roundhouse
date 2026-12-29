@@ -3,7 +3,7 @@ use protocol::model::SessionStatus;
 use test_hub::SUBMIT;
 
 use super::support::{ended, hearing, hold_option_space, let_go, live, open_on_a_chat, ready, say, type_keys};
-use crate::support::{Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat, sidebar_row};
 
 #[gpui_kit::test]
 fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_without_sending(cx: &mut TestAppContext) {
@@ -89,20 +89,25 @@ fn space_repeating_after_option_is_let_go_types_nothing_until_its_let_go(cx: &mu
 
 #[gpui_kit::test]
 fn letting_go_of_the_key_in_a_dialog_stops_it_and_space_types_there_again(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = open_on_a_chat(cx);
+    let (hub, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
     // A dialog the kit draws beside the app's view, with the focus, opened while the key is held.
-    ui.press("secondary-n");
-    ui.wait("the dialog", Ui::has_dialog);
+    ui.right_click(sidebar_row(&hub.workspaces()[0].id));
+    ui.click_label("Rename…");
+    ui.wait("Rename workspace", Ui::has_dialog);
     let_go(&mut ui);
 
     ui.wait("the final text, with the dialog still open", |ui| ui.composer_text() == "Fix the test.");
+    assert!(ui.has_dialog());
+    ui.input("Login");
     type_keys(&mut ui, "space", " ");
-    assert_eq!(ui.dialog_text(), " ", "Space types in the dialog once it's let go of");
+    ui.input("bug");
+    ui.press("enter");
+    ui.wait("the title with a space", |ui| ui.shows_label("workspace-title", "Login bug"));
 }
 
 #[gpui_kit::test]
