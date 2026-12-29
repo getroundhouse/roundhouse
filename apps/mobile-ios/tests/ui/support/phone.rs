@@ -127,7 +127,17 @@ impl<'a> Phone<'a> {
     /// Waits until `done`, on real time, since a real hub is on the other end of the socket. The app's own timers run
     /// on the test's clock, so that moves on with it.
     #[track_caller]
-    pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+    pub(crate) fn wait(&mut self, what: &str, done: impl FnMut(&mut Self) -> bool) {
+        self.wait_saying(what, done, |_| String::new());
+    }
+
+    #[track_caller]
+    pub(super) fn wait_saying(
+        &mut self,
+        what: &str,
+        mut done: impl FnMut(&mut Self) -> bool,
+        detail: impl FnOnce(&Self) -> String,
+    ) {
         let look = |phone: &mut Self| {
             phone.frame();
             let done = done(phone);
@@ -135,7 +145,11 @@ impl<'a> Phone<'a> {
             done
         };
         let said = |phone: &mut Self| {
-            format!("the link to the hub was {}", phone.cx.read_entity(&phone.app, MobileApp::link_state))
+            format!(
+                "the link to the hub was {}{}",
+                phone.cx.read_entity(&phone.app, MobileApp::link_state),
+                detail(phone)
+            )
         };
         waiting::thread::wait_or_say(what, self, look, said);
     }
