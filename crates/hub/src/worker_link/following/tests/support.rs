@@ -13,7 +13,7 @@ use crate::worker_link::WorkerLink;
 pub(super) struct Linked {
     pub(super) link: Arc<WorkerLink>,
     pub(super) worker: WorkerHandle,
-    _hub: Arc<Hub>,
+    pub(super) hub: Arc<Hub>,
     _dir: tempfile::TempDir,
 }
 
@@ -21,7 +21,7 @@ impl Linked {
     pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (hub, link, worker) = hub_with_a_worker(dir.path()).await;
-        Self { link, worker, _hub: hub, _dir: dir }
+        Self { link, worker, hub, _dir: dir }
     }
 
     pub(super) fn asked<R: Call>(&self) -> Vec<R> {

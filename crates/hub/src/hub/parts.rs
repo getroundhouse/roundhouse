@@ -146,6 +146,7 @@ impl Hub {
             codex_apps_on: AtomicBool::new(false),
             local_project_github: AtomicBool::new(false),
             public_address: Arc::new(PublicAddress::new(None)),
+            aws: super::aws::Aws::default(),
             configuring: Mutex::new(()),
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),

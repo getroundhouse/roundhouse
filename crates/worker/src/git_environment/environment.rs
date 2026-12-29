@@ -46,12 +46,6 @@ impl GitEnvironment {
         self.current.borrow().clone()
     }
 
-    /// The environment given to processes, as it changes, for something that starts processes for a while, such as a
-    /// watch.
-    pub(crate) fn changes(&self) -> watch::Receiver<Arc<Environment>> {
-        self.current.subscribe()
-    }
-
     /// Every process started once this returns has it, and one started under one before reads it from its next `git`
     /// or `gh`. Refused as `Unavailable` where it can't be applied, as with a git older than 2.31, leaving the
     /// machine's login. One of a kind this worker doesn't know blocks pushing, and is refused as `Unsupported`.

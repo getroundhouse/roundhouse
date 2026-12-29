@@ -48,7 +48,7 @@ impl Agent {
     ) -> Self {
         let (calls, hub) = Hub::connected();
         hub.answering(move |call| {
-            assert_eq!(call.chat.as_str(), "s");
+            assert_eq!(call.agent().0, "s");
             Some(answer(call.asked.clone()))
         });
         let mut tools = Tools::for_a_test(calls);

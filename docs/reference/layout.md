@@ -57,6 +57,7 @@ crates/
   connection-rpc/  Client 6 JSON calls and feeds
   hub-endpoint/    The endpoints clients and workers dial a hub at, its key and address files, and the list of clients it admits
   hub-public/      The hub's public address: its keys and certificate, and the endpoint the gateway carries HTTPS to
+  credential-command/  How a program the worker started gets a credential from it, by running one of its hidden commands
   worker-endpoint/ How a worker connects to the hub named in its ticket and presents the ticket's secret
   public-address/  What a hub, the gateway and the certificate function agree on about the hub's public address: its name, its DNS record, the ALPN and the request that turns it on
   client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it
@@ -178,6 +179,7 @@ See [the transcript](../principles/transcript.md) for row boundaries, [the reade
 | Which GitHub login a running worker uses across reconnects | Chosen at start or changed with Apply now | `worker_logins` holds the account ID or the choice of machine login | [`github_login_preview`](../../crates/hub/src/hub/github_accounts/github_calls.rs) lists the running workspaces a change would affect |
 | The default GitHub account | Chosen in Git settings | `hub_settings` | The hub’s settings |
 | A project’s GitHub account | Chosen in the project’s General settings, otherwise inherited from the hub | `projects.github_account` | The project record |
+| A project’s AWS role and region | Chosen for the project | `projects.aws_role` | Workers’ links only. *Not built:* the project record |
 | Agents' accounts: the name a person gave one, its held login, its reserve and when it was last used | Roundhouse's, and what it holds | `accounts`, and the login files | The hub's level |
 | GitHub accounts: the GitHub user each is, by its ID, its held login, and the app installation it is | Roundhouse's, and what it holds | `github_accounts`, and the login files | The hub's level |
 | GitHub Apps, by their ID, with their keys and what each was made from | Roundhouse made each, through GitHub | `github_apps`, and the key files | The hub's level |
@@ -253,3 +255,4 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | What each client shows of GitHub, and when the hub reads GitHub next | The hub's memory |
 | The keys behind the hub's public address, its certificate, and when the hub last asked for DNS records | `public-address.json`, in the hub's data directory |
 | The key that signs the hub's tokens for other services | `oidc-signing-key.json`, in the hub's data directory |
+| The AWS credentials a workspace’s tools use, which AWS gives for an hour in exchange for one of those tokens | The worker’s memory. A tool gets them by running the worker’s hidden command |

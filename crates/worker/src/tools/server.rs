@@ -74,7 +74,7 @@ pub(crate) struct Addresses {
 }
 
 pub(crate) struct Tools {
-    pub(crate) hub: HubCalls,
+    pub(crate) hub: Arc<HubCalls>,
     pub(crate) build: Build,
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
@@ -111,7 +111,7 @@ impl From<ServeError> for ApiError {
 }
 
 impl Tools {
-    pub(crate) fn new(hub: HubCalls, build: Build, computers: Computers) -> Self {
+    pub(crate) fn new(hub: Arc<HubCalls>, build: Build, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
         Self { hub, build, tokens, proxy: Proxy::default(), computers, serving, starting: tokio::sync::Mutex::new(()) }
@@ -133,7 +133,7 @@ impl Tools {
     /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
     pub(crate) fn for_a_test(hub: HubCalls) -> Self {
         let computers = Computers::stand_in(PathBuf::from("/no/records"));
-        Self::new(hub, Build::UNSTAMPED, computers)
+        Self::new(Arc::new(hub), Build::UNSTAMPED, computers)
     }
 }
 

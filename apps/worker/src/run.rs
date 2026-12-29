@@ -40,6 +40,10 @@ enum Role {
         /// What git asks: `get`, `store` or `erase`.
         action: String,
     },
+    /// Answers one of AWS's tools as its `credential_process`, with the role of the project of the worker whose files
+    /// are in `dir`.
+    #[command(hide = true)]
+    AwsCredential { dir: PathBuf },
     /// Run by the login shell a hub asks for the environment the profile gives, so reading it needs none of the
     /// machine's programs, such as its `env`.
     #[command(hide = true, name = process::PRINTS_ENVIRONMENT)]
@@ -127,6 +131,7 @@ fn start_log(role: &Role) -> anyhow::Result<Option<std::sync::Arc<worker::Metric
         Role::Delete { .. } => ("roundhouse-daemon", piped),
         Role::CodexCredential
         | Role::GitCredential { .. }
+        | Role::AwsCredential { .. }
         | Role::PrintEnvironment
         | Role::CheckPermissions
         | Role::StartInSession { .. }
@@ -230,6 +235,9 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             std::io::stdout(),
             std::io::stderr(),
         )?),
+        Role::AwsCredential { dir } => {
+            return Ok(worker::print_aws_credentials(&dir, std::io::stdout().lock(), std::io::stderr().lock())?);
+        }
         Role::EndWorker { state_dir, now } => {
             Ok(process::run_to_end(providers::local::end_worker_in(&state_dir, now))?)
         }

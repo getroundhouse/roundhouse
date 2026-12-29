@@ -1,5 +1,6 @@
 mod account;
 mod agent;
+mod aws;
 mod branches;
 mod cache;
 mod changes;
@@ -48,6 +49,7 @@ pub use account::{
     ReserveOutOfRange, UsageLimit,
 };
 pub use agent::{AgentDescription, AgentSignIn, CliSource, LoginDescription, NotOffered, Refusal, RunCapabilities};
+pub use aws::{AwsRegion, AwsRole, NotARegion};
 pub use branches::{Apart, Branch, Branches, Head, Upstream};
 pub use cache::{CACHE_WORTH_TELLING_TOKENS, CacheRequest, CacheState, CacheTtl, PromptCache};
 pub use changes::{

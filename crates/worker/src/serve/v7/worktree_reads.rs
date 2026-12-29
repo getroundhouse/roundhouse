@@ -41,7 +41,7 @@ impl WorktreeReads for Service {
     }
 
     fn status(&self, _cx: Context, request: GitStatus) -> impl Future<Output = Result<Read<model::GitStatus>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let GitStatus { path, archive_checkout } = request;
         read(async move {
             match archive_checkout {
@@ -52,7 +52,7 @@ impl WorktreeReads for Service {
     }
 
     fn branches(&self, _cx: Context, request: ReadBranches) -> impl Future<Output = Result<Read<model::Branches>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         read(async move { git::branches::read_now(&given, Path::new(&request.path)).await })
     }
 
@@ -61,7 +61,7 @@ impl WorktreeReads for Service {
         _cx: Context,
         request: SummarizeChanges,
     ) -> impl Future<Output = Result<Read<model::ChangeSummary>>> {
-        let (given, changes) = (self.state.git_environment.current(), self.state.changes.clone());
+        let (given, changes) = (self.state.given(), self.state.changes.clone());
         read(async move { changes.summarize(&given, Path::new(&request.path), request.base_ref.as_deref()).await })
     }
 
@@ -70,17 +70,17 @@ impl WorktreeReads for Service {
         _cx: Context,
         request: ListChangedFiles,
     ) -> impl Future<Output = Result<Read<model::ChangedFilesPage>>> {
-        let (given, changes) = (self.state.git_environment.current(), self.state.changes.clone());
+        let (given, changes) = (self.state.given(), self.state.changes.clone());
         read(async move { changes.page(&given, &request).await })
     }
 
     fn diff_file(&self, _cx: Context, request: DiffFile) -> impl Future<Output = Result<Read<model::FileDiff>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         read(async move { git::diff_file(&given, &request).await })
     }
 
     fn files(&self, _cx: Context, request: ListFiles) -> impl Future<Output = Result<Read<model::WorktreeFiles>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         read(async move { files::list(&given, Path::new(&request.path)).await })
     }
 
@@ -90,7 +90,7 @@ impl WorktreeReads for Service {
     }
 
     fn file(&self, _cx: Context, request: FileRead) -> impl Future<Output = Result<Read<model::WorktreeFile>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let FileRead { path, file } = request;
         read(async move {
             let worktree = Path::new(&path);
@@ -108,19 +108,19 @@ impl WorktreeReads for Service {
     }
 
     fn file_at(&self, _cx: Context, request: FileReadAt) -> impl Future<Output = Result<Read<model::FileContents>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let FileReadAt { path, commit, file } = request;
         read(async move { files::read_at(&given, Path::new(&path), &commit, &file).await })
     }
 
     fn open_at(&self, _cx: Context, request: FileOpenAt) -> impl Future<Output = Result<Read<model::FileOpened>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let FileOpenAt { path, commit, file } = request;
         read(async move { files::open_at(&given, Path::new(&path), &commit, &file).await })
     }
 
     fn file_pages(&self, _cx: Context, request: FilePages) -> impl Future<Output = Result<Read<model::FilePages>>> {
-        let given = self.state.git_environment.current();
+        let given = self.state.given();
         let FilePages { path, commit, file, page_lines, pages } = request;
         read(async move { files::pages(&given, Path::new(&path), &commit, &file, page_lines, &pages).await })
     }

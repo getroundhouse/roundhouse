@@ -5,7 +5,6 @@ use std::time::Duration;
 use process::Environment;
 use protocol::model::ChangeSummary;
 use protocol::worker::SummarizeChanges;
-use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::{debug, info};
 
@@ -30,28 +29,27 @@ const WHERE_THE_OS_WONT_WATCH: Settling = Settling { at_least_every: Duration::f
 /// Tells `latest` of each summary that differs from the last, and of `None` while the changes can't be read. Runs until
 /// it's dropped.
 pub(crate) async fn watch(
-    given: watch::Receiver<Arc<Environment>>,
+    gives: impl Fn() -> Arc<Environment>,
     changes: ChangeSummaries,
     asked: SummarizeChanges,
     latest: Latest<Option<ChangeSummary>>,
 ) {
-    watch_with(given, changes, asked, latest, || {}).await;
+    watch_with(gives, changes, asked, latest, || {}).await;
 }
 
 pub(super) async fn watch_with(
-    given: watch::Receiver<Arc<Environment>>,
+    gives: impl Fn() -> Arc<Environment>,
     changes: ChangeSummaries,
     asked: SummarizeChanges,
     mut latest: Latest<Option<ChangeSummary>>,
     mut on_pass: impl FnMut(),
 ) {
     let worktree = PathBuf::from(asked.path);
-    let first = given.borrow().clone();
-    let heard = heard_of(&first, &worktree).await;
+    let heard = heard_of(&gives(), &worktree).await;
     // Watching before the first read, so a change made while it reads is heard.
     let mut os = system::start(&heard).await;
     loop {
-        let now = given.borrow().clone();
+        let now = gives();
         take_in(&now, &worktree, &heard, &mut os, heard.take()).await;
         let began = Instant::now();
         let read = changes.summarize(&now, &worktree, asked.base_ref.as_deref()).await;

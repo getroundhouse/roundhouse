@@ -27,8 +27,7 @@ impl Drop for Watching {
 impl Watching {
     fn start(worktree: &Path) -> Self {
         let (latest, following) = latest();
-        let (_, given) = tokio::sync::watch::channel(Arc::new(given()));
-        let task = tokio::spawn(watch(given, worktree.to_path_buf(), latest));
+        let task = tokio::spawn(watch(|| Arc::new(given()), worktree.to_path_buf(), latest));
         Self { worktree: worktree.to_path_buf(), following, task }
     }
 

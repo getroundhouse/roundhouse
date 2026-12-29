@@ -1,0 +1,17 @@
+[package]
+name = "credential-command"
+description = "How a program the worker started gets a credential from the worker, by running one of its hidden commands."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

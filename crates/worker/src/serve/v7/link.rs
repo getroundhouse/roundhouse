@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use protocol::model::{RunId, SessionId};
 use protocol::worker::agent_calls::AgentCallsClient;
+use protocol::worker::aws::WorkloadIdentityClient;
 use protocol::worker::computer::{ComputerClient, Permission};
 use rrpc::Error;
 
@@ -13,6 +14,7 @@ use super::stopping::Shutdown;
 pub struct HubLinkV7 {
     pub(crate) calls: AgentCallsClient,
     computer: ComputerClient,
+    pub(crate) workloads: WorkloadIdentityClient,
     current: Arc<dyn Fn() -> bool + Send + Sync>,
     #[cfg(any(test, feature = "testing"))]
     stop: Option<Arc<Shutdown>>,
@@ -23,7 +25,8 @@ impl HubLinkV7 {
     pub(crate) fn new(hub: rrpc::Client, current: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         Self {
             calls: AgentCallsClient::new(hub.clone()),
-            computer: ComputerClient::new(hub),
+            computer: ComputerClient::new(hub.clone()),
+            workloads: WorkloadIdentityClient::new(hub),
             current: Arc::new(current),
             #[cfg(any(test, feature = "testing"))]
             stop: None,

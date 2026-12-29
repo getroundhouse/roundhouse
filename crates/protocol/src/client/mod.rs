@@ -8,6 +8,7 @@ pub mod admin;
 pub mod agent;
 pub mod agent_catalog;
 pub mod attachments;
+pub mod aws;
 pub mod chat_view;
 pub mod comments;
 pub mod connection;

@@ -6,7 +6,7 @@ use notify::{Event, PollWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use process::Environment;
 use protocol::model::Branches;
-use tokio::sync::{Notify, watch};
+use tokio::sync::Notify;
 use tracing::{debug, warn};
 
 use crate::git::branches;
@@ -64,16 +64,16 @@ impl Wakes {
 /// Tells `latest` of the branches each time they change. If they can't be read at first it says so with `None`, and a
 /// later read that fails leaves them as they were. Runs until it's dropped.
 pub(crate) async fn watch(
-    given: watch::Receiver<Arc<Environment>>,
+    gives: impl Fn() -> Arc<Environment>,
     worktree: PathBuf,
     mut latest: Latest<Option<Branches>>,
 ) {
-    let wakes = Arc::new(Wakes::new(repository(&given, &worktree, &mut latest).await, None));
+    let wakes = Arc::new(Wakes::new(repository(&gives, &worktree, &mut latest).await, None));
     // Watching before the first read, so a change made while it reads is heard.
     let _watching = start(&wakes);
     loop {
-        // Each read with what's given then, so a credential set since reaches it.
-        let now = given.borrow().clone();
+        // Each read with what's given then, so a credential or role set since reaches it.
+        let now = gives();
         read(&now, &worktree, &wakes, &mut latest).await;
         SETTLING.wait(&wakes.wake).await;
     }
@@ -84,13 +84,12 @@ pub(crate) async fn watch(
     reason = "how often a worktree whose repository can't be found yet is looked at again"
 )]
 async fn repository(
-    given: &watch::Receiver<Arc<Environment>>,
+    gives: &impl Fn() -> Arc<Environment>,
     worktree: &Path,
     latest: &mut Latest<Option<Branches>>,
 ) -> Places {
     loop {
-        let given = given.borrow().clone();
-        match branches::places(&given, worktree).await {
+        match branches::places(&gives(), worktree).await {
             Ok(places) => return places,
             Err(e) => {
                 debug!(

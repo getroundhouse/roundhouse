@@ -52,7 +52,7 @@ mod tests {
             [(None, SetOutcome::Unavailable, None), (Some(RelayMode::Disabled), SetOutcome::Applied, Some(true))]
         {
             let dir = tempfile::tempdir().unwrap();
-            let hub = Arc::new(Arc::into_inner(hub_in(dir.path())).unwrap().reached_through(relays));
+            let hub = Arc::new(Arc::into_inner(hub_in(dir.path())).unwrap().reached_through(relays, None));
             let link = hub.seven_for_test("phone", Handle::current());
             let switches = HubSwitchesClient::new(link.clone());
 

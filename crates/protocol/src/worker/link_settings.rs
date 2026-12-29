@@ -1,15 +1,15 @@
 //! What the hub sets on each connection before it uses the worker for anything else, and again as it changes. The
-//! worker keeps both in memory only.
+//! worker keeps each in memory only.
 
 use std::time::Duration;
 
-use super::{GitCredentialSet, ToolServersSet};
+use super::{AwsSet, GitCredentialSet, ToolServersSet};
 use crate::client::ApiError;
 
 /// Covers applying it in memory, or writing credential files and asking git's version, with room for a busy machine.
 pub const SET_WITHIN: Duration = Duration::from_secs(10);
 
-/// Sets apply in the order sent, the two kinds together.
+/// Sets apply in the order sent, whatever their kind.
 pub struct Setting;
 
 impl rrpc::Domain for Setting {
@@ -26,6 +26,9 @@ pub trait LinkSettings {
 
     #[rpc(timeout = SET_WITHIN, ordering = Setting(()))]
     fn set_tool_servers(set: ToolServersSet) -> Command<Result<(), ApiError>>;
+
+    #[rpc(timeout = SET_WITHIN, ordering = Setting(()))]
+    fn set_aws_role(set: AwsSet) -> Command<Result<(), ApiError>>;
 }
 
 #[cfg(test)]

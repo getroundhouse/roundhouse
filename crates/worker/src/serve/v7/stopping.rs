@@ -80,9 +80,10 @@ impl WorkerToolsV7 {
         // Only the hub knows how long it will wait, so no session or job is given up on here. A session logs an agent
         // that wasn't seen to exit.
         let _ = tokio::join!(self.sessions.exited(), recorded, self.preflight.stop_all(), terminals, set_up);
-        // An agent can use both until it has gone.
+        // An agent can use each until it has gone.
         state.tools.stop().await;
         state.git_environment.remove();
+        state.aws.remove();
     }
 
     /// Keeps the connection until everything has ended, and then closes it, which is how the hub knows that nothing

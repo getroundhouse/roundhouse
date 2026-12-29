@@ -6,6 +6,8 @@ use super::repo_source::workspace_env_for;
 use super::{Edit, Hub};
 use crate::store::{Store, WorkspacePlacement};
 
+pub(super) const PROJECT_CHANGED: &str = "The project changed. Review the current settings and try again.";
+
 pub(super) fn validate_script(script: &str) -> Result<(), &'static str> {
     if script.contains('\0') || script.len() > 64 * 1024 {
         return Err("Use a script of at most 64 KiB without null characters.");
@@ -21,9 +23,7 @@ impl Edit<'_> {
             }
         }
         let Some(project) = self.write(move |tx| Store::save_workspace_scripts(tx, &request)).await? else {
-            return Ok(Err(SaveFailure::Conflict(
-                "The project changed. Review the current settings and try again.".into(),
-            )));
+            return Ok(Err(SaveFailure::Conflict(PROJECT_CHANGED.into())));
         };
         self.hub.notify(HubNotice::Project(project));
         Ok(Ok(()))

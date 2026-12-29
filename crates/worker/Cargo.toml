@@ -16,6 +16,7 @@ rrpc-iroh.workspace = true
 rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true
 worker-endpoint.workspace = true
+credential-command.workspace = true
 process = { workspace = true, features = ["async-child"] }
 parking_lot.workspace = true
 private-files.workspace = true
@@ -34,6 +35,7 @@ notify.workspace = true
 patching.workspace = true
 percent-encoding.workspace = true
 portable-pty.workspace = true
+roxmltree.workspace = true
 same-file.workspace = true
 toml.workspace = true
 serde.workspace = true

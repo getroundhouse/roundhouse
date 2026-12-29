@@ -9,7 +9,7 @@ use awake::Awake;
 use connection_iroh::RelayMode;
 use feed::Feed;
 use github::Github;
-use hub_public::PublicAddress;
+use hub_public::{Issuer, PublicAddress};
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
@@ -121,6 +121,7 @@ pub struct Hub {
     pub(super) codex_apps_on: AtomicBool,
     pub(super) local_project_github: AtomicBool,
     pub(crate) public_address: Arc<PublicAddress>,
+    pub(super) aws: super::aws::Aws,
     pub(super) configuring: Mutex<()>,
     pub(crate) switch_changes: watch::Sender<()>,
     pub(super) feed: Feed,
@@ -210,9 +211,11 @@ impl Hub {
         self
     }
 
-    /// `relays` are Roundhouse's, or `None` on a hub that can't have a public address.
-    pub(crate) fn reached_through(mut self, relays: Option<RelayMode>) -> Self {
+    /// `relays` are Roundhouse's, or `None` on a hub that can't have a public address. `issuer` is what the address
+    /// shows the key of, or `None` on a hub that keeps no files.
+    pub(crate) fn reached_through(mut self, relays: Option<RelayMode>, issuer: Option<Arc<Issuer>>) -> Self {
         self.public_address = Arc::new(PublicAddress::new(relays));
+        self.aws.issuer = issuer;
         self
     }
 

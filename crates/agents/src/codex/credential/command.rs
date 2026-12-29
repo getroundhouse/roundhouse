@@ -1,5 +1,5 @@
-use std::io::{self, Read as _, Write as _};
-use std::net::{Ipv4Addr, TcpStream};
+use std::io::{self, Write as _};
+use std::net::TcpStream;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -57,31 +57,10 @@ pub(super) fn write_credential(token: &LoginToken, mut stream: TcpStream, mut ou
 }
 
 pub(super) fn receive(handle: &str) -> Result<(LoginToken, TcpStream), Failure> {
-    let (reply, stream) = request(handle).map_err(|_| Failure::Unreachable)?;
+    let (reply, stream) = credential_command::ask(handle, WITHIN).map_err(|_| Failure::Unreachable)?;
     let token = serde_json::from_slice::<Result<LoginToken, Failure>>(&reply).map_err(|_| Failure::Unreachable)??;
     if token.as_str().is_empty() || !token.as_str().as_bytes().iter().all(u8::is_ascii_graphic) {
         return Err(Failure::Unreachable);
     }
     Ok((token, stream))
-}
-
-fn request(handle: &str) -> io::Result<(Vec<u8>, TcpStream)> {
-    let invalid = || io::Error::other("no credential for this Codex launch");
-    let (port, key) = handle.split_once(':').ok_or_else(invalid)?;
-    let port = port.parse::<u16>().map_err(|_| invalid())?;
-    let key = uuid::Uuid::try_parse(key).map_err(|_| invalid())?;
-    let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), WITHIN)?;
-    stream.set_read_timeout(Some(WITHIN))?;
-    stream.set_write_timeout(Some(WITHIN))?;
-    stream.write_all(key.as_bytes())?;
-    let mut length = [0; 4];
-    stream.read_exact(&mut length)?;
-    let length = u32::from_be_bytes(length) as usize;
-    // The largest entire token response the hub accepts.
-    if !(1..=256 * 1024).contains(&length) {
-        return Err(invalid());
-    }
-    let mut reply = vec![0; length];
-    stream.read_exact(&mut reply)?;
-    Ok((reply, stream))
 }

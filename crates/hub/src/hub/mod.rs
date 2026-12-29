@@ -1,4 +1,5 @@
 pub(crate) use accounts::LimitsTold;
+pub(crate) use aws::ProjectsAwsRole;
 pub(crate) use carrying_on::{Asked, Disconnected, LeftAtWork, NextAsk};
 pub(crate) use computers::ClientLink;
 pub(crate) use counted::Counted;
@@ -19,6 +20,7 @@ mod agent_calls;
 mod agents;
 mod attachments;
 mod awake;
+mod aws;
 mod base_images;
 mod blocking;
 mod branches;

@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 
+mod aws;
 mod credential;
 mod followed;
 mod settings;

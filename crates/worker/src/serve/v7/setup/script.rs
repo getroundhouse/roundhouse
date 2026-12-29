@@ -28,7 +28,7 @@ pub(super) async fn set_up(
     let log = setup::setup_log_path(&state.config.state_dir);
     let _ = std::fs::remove_file(&log);
     let mut warnings = Vec::new();
-    let given = state.git_environment.current();
+    let given = state.given();
     let settings = setup::load_settings(checkout, worktree, state.config.home.as_deref(), &mut warnings);
     let copied = setup::copy_local_files(&given, checkout, worktree, &settings, &mut warnings).await;
     for file in &copied {

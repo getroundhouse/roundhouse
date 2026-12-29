@@ -141,7 +141,7 @@ impl Hub {
             pairing_host: config.pairing,
             store,
         };
-        let hub = Arc::new(Self::from_parts(parts).reached_through(relays));
+        let hub = Arc::new(Self::from_parts(parts).reached_through(relays, None));
         config.dial.reaches(&hub);
         if let Some((feed, builds)) = config.update_feed {
             hub.updates.read_from(feed, config.build.version(), builds);

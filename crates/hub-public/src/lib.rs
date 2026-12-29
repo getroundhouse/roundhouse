@@ -24,5 +24,12 @@ pub use address::PublicAddress;
 pub use keeper::PublicEntrance;
 pub use oidc::{ForAws, Issuer, NotIssued};
 
+/// Keeps a name for the hub whose data is in `dir`, which turning its address on does before anything else.
+#[cfg(feature = "testing")]
+pub fn keep_a_name(dir: &std::path::Path) -> Result<(), NotIssued> {
+    let kept = kept::KeptFile::in_dir(dir);
+    Ok(kept.write(&kept.read_or_new()?)?)
+}
+
 /// What hubs' public addresses are under.
 pub(crate) const DOMAIN: &str = "roundhouse.systems";

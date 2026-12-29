@@ -39,6 +39,7 @@ mod activity;
 mod agent_accounts;
 mod agent_catalog;
 mod attachments;
+mod aws;
 mod computer_access;
 mod oauth;
 mod pairing;

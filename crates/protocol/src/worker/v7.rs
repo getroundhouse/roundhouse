@@ -55,6 +55,7 @@ pub trait WorkerToHub:
     + crate::worker::agent_calls::AgentCalls
     + crate::worker::held_files::HeldFiles
     + crate::worker::metrics::Metrics
+    + crate::worker::aws::WorkloadIdentity
 {
 }
 
@@ -98,6 +99,9 @@ mod tests {
         assert_eq!(there.kind, Kind::Query);
         assert_eq!(there.timeout, Some(crate::worker::worktree_reads::READ_WITHIN));
         assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query);
+        let sign = hub.method("WorkloadIdentity.sign_for_aws").unwrap();
+        assert_eq!(sign.kind, Kind::Query);
+        assert_eq!(sign.timeout, Some(crate::worker::aws::SIGN_WITHIN));
         assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 7);
         assert!(crate::worker::HUB_SPEAKS.speaks(7));
         assert!(!crate::worker::HUB_SPEAKS.speaks(6));

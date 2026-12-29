@@ -8,6 +8,7 @@ use protocol::dialing::{HubAddress, WorkerTicket};
 use protocol::model::{InstanceId, ProviderName, RunId, SessionId, WorkspaceId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::ToolsToken;
+use protocol::worker::aws::{SignedForAws, WorkloadIdentity};
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::connection::{StopOutcome, WorkerClient};
 use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
@@ -25,7 +26,7 @@ use super::super::Hub;
 use super::super::pause::Pause;
 use crate::scheduling::{Lost, SessionHandle};
 use crate::store::WorkerScope;
-use crate::worker_link::{LinkState, WorkerLinkId};
+use crate::worker_link::{LinkState, Serves, WorkerLinkId};
 
 /// An archive's bundle or a batch of tool files can be 128 MiB.
 const LARGEST_SNAPSHOT: usize = 160 << 20;
@@ -116,6 +117,15 @@ impl Metrics for Service {
         let Peer { hub, instance, key, state, .. } = &*self.0;
         self.0.connected()?;
         cx.reply(hub.record_worker_metrics(state, instance, key, batch).await)
+    }
+}
+
+impl WorkloadIdentity for Service {
+    /// Whatever the workspace's stage, since its setup and archive scripts run while its agents can ask for nothing.
+    async fn sign_for_aws(&self, cx: Context) -> HandlerResult<Result<SignedForAws, ApiError>> {
+        self.0.connected()?;
+        let workspace = self.0.state.serves().and_then(Serves::workspace).ok_or(Error::Unauthorized)?;
+        cx.reply(self.0.hub.sign_for_aws(workspace).await)
     }
 }
 
