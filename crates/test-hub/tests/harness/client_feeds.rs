@@ -329,7 +329,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
 
     let manual = TestHub::builder().runs_no_browser().build();
     assert_eq!(manual.hub_settings().rev, before.through);
-    manual.wire().omit_next_seven("HubSwitches.current");
+    let omitted = manual.wire().omit_seven("HubSwitches.current");
     let without = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&without);
     waiting::thread::wait("a hub without the switch read beside a working control feed", || {
@@ -337,6 +337,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     });
     assert!(general.current().is_err());
 
+    omitted.store(false, std::sync::atomic::Ordering::Relaxed);
     let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&second);
     let after = agents.wait_through(before.through, Instant::now() + waiting::LIMIT).unwrap();

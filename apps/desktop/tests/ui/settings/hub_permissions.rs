@@ -9,6 +9,7 @@ use super::open_settings;
 use crate::support::Ui;
 
 const FOLLOWED: &str = "Hub.system_permissions";
+#[cfg(target_os = "macos")]
 const REFRESHED: &str = "Hub.refresh_system_permissions";
 const PAGE: &str = "settings-page-hub-permissions";
 const FULL_DISK_ACCESS: &str = "full-disk-access";

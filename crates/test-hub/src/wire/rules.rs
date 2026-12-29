@@ -126,9 +126,9 @@ impl WireRules {
         self.seven_rules.lock().push(Arc::new(move |name| (name == method).then_some(hub::SevenAction::HoldForever)));
     }
 
-    /// Answers every matching call as a hub from before the method does.
-    pub fn omit_seven(&self, method: &'static str) {
-        self.seven_rules.lock().push(Arc::new(move |name| (name == method).then_some(hub::SevenAction::Unsupported)));
+    /// Answers matching calls as a hub from before the method does, for as long as the returned flag is set.
+    pub fn omit_seven(&self, method: &'static str) -> Arc<std::sync::atomic::AtomicBool> {
+        self.while_set(method, || hub::SevenAction::Unsupported)
     }
 
     pub fn omit_next_seven(&self, method: &'static str) {
@@ -137,13 +137,16 @@ impl WireRules {
 
     /// Answers matching calls with bytes no client can read, for as long as the returned flag is set.
     pub fn garble_seven(&self, method: &'static str) -> Arc<std::sync::atomic::AtomicBool> {
-        let garbled = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let still = garbled.clone();
+        self.while_set(method, || hub::SevenAction::Reply(vec![0xff]))
+    }
+
+    fn while_set(&self, method: &'static str, action: fn() -> hub::SevenAction) -> Arc<std::sync::atomic::AtomicBool> {
+        let set = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let still = set.clone();
         self.seven_rules.lock().push(Arc::new(move |name| {
-            (name == method && still.load(std::sync::atomic::Ordering::Relaxed))
-                .then(|| hub::SevenAction::Reply(vec![0xff]))
+            (name == method && still.load(std::sync::atomic::Ordering::Relaxed)).then(action)
         }));
-        garbled
+        set
     }
 
     /// Lets the next call run, then fails it with `Disconnected` in place of its reply.
