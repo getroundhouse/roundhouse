@@ -1,7 +1,8 @@
 use client_core::records::Snapshot;
+use client_core::tool_server_edits::{NameConflict, name_conflict};
 use gpui_kit::{App, Context, Entity, Window};
 use protocol::client::tool_servers::ToolServerRemove;
-use protocol::model::{Project, ToolServer, ToolServerId, ToolServerName};
+use protocol::model::{Project, ToolServer, ToolServerId};
 
 use super::form::Form;
 use super::{Asking, words};
@@ -46,12 +47,13 @@ impl Kept {
         self.supported() && self.asking.is_some()
     }
 
-    pub(super) fn conflict(&self, form: &Form, cx: &App) -> Option<&ToolServerName> {
-        let typed = ToolServerName::typed(&form.name.value(cx)).ok()?;
-        self.records
+    pub(super) fn conflict(&self, form: &Form, cx: &App) -> Option<NameConflict> {
+        let names = self
+            .records
             .tool_servers_in(&self.project)
-            .find(|server| form.had().is_none_or(|was| was.id != server.id) && typed.is_same_for_agents(&server.name))
-            .map(|server| &server.name)
+            .filter(|server| form.had().is_none_or(|was| was.id != server.id))
+            .map(|server| &server.name);
+        name_conflict(&form.name.value(cx), names)
     }
 
     pub(super) fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {

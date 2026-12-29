@@ -1,9 +1,10 @@
 use client_core::mcp_catalog::{ANALYSIS, DRIVE, Search, search};
-use client_core::tool_server_edits::{Does, Way};
+use client_core::tool_server_edits::{Does, Way, name_conflict};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{AnyElement, App, AppContext as _, IntoElement as _, ParentElement as _, Window};
 use look::on_boards::Undecided;
-use look::{ControlSize, Dialog, DialogWidth, FieldKind, FieldNote};
+use look::{ControlSize, Dialog, DialogWidth, FieldKind};
+use protocol::model::ToolServerName;
 
 use crate::mcp_catalog::{self as catalog, Approval, Catalog, NAME, PERMISSIONS, PROMPT};
 
@@ -31,26 +32,21 @@ fn details(example: CatalogName, window: &mut Window, cx: &mut App) -> Dialog {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
         look::field(id, &input, FieldKind::Boxed, ControlSize::Regular).accessibility_label(label)
     };
-    let mut name = |value| field("mcp-name", "Name", value, cx);
     let gmail = "https://gmailmcp.googleapis.com/mcp/v1";
-    let (input, url) = match example {
-        CatalogName::SecondAccount => (name("Gmail 2"), gmail),
-        CatalogName::Duplicate => (name("Gmail").correction("Name taken"), gmail),
-        CatalogName::SameForAgents => (
-            name("Design Docs").correction("Name taken").note(FieldNote::Guidance(
-                "Agents read this as “Design_Docs”. Add a word to distinguish it.".into(),
-            )),
-            "https://docs.example/mcp",
-        ),
+    let (value, existing, url) = match example {
+        CatalogName::SecondAccount => ("Gmail 2", "Gmail", gmail),
+        CatalogName::Duplicate => ("Gmail", "Gmail", gmail),
+        CatalogName::SameForAgents => ("Design Docs", "Design_Docs", "https://docs.example/mcp"),
         CatalogName::SamePrefix => (
-            name("Production deployments and release alerts for Berlin").note(FieldNote::Error(
-                "The first 32 characters match “Production deployments and release alerts for London”. Change the start of this name.".into(),
-            )),
+            "Production deployments and release alerts for Berlin",
+            "Production deployments and release alerts for London",
             "https://alerts.example/mcp",
         ),
     };
-    let taken = !matches!(example, CatalogName::SecondAccount);
-    let fields = catalog::fields(input)
+    let existing = ToolServerName::stored(existing.to_owned());
+    let conflict = name_conflict(value, std::iter::once(&existing));
+    let taken = conflict.is_some();
+    let fields = catalog::fields(field("mcp-name", "Name", value, cx), conflict)
         .child(catalog::labelled("URL", field("mcp-url", "URL", url, cx)))
         .child(catalog::authentication(Way::SignIn, |_, _, _| {}))
         .child(catalog::note("Sign in checks whether you need to supply an OAuth client.".into(), window, cx));
@@ -73,7 +69,7 @@ fn combined(query: &'static str, window: &mut Window, cx: &mut App) -> Dialog {
         return browse;
     }
     let name = cx.new(|cx| InputState::new(window, cx).placeholder(NAME));
-    let fields = catalog::fields(catalog::custom_name(&name))
+    let fields = catalog::fields(catalog::custom_name(&name), None)
         .child(catalog::authentication(Way::SignIn, |_, _, _| {}))
         .child(catalog::note(PERMISSIONS.into(), window, cx));
     browse

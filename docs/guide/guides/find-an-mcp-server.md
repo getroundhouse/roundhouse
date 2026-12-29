@@ -39,4 +39,4 @@ A failed attempt leaves any existing connection in place.
 
 Choose **Edit** to rename a service from the catalog, change its URL or [connect with a key or without credentials](add-a-project-mcp-server.md#connect-a-server). For a custom URL, you can enter the name and choose how to connect right away.
 
-To add another service or account, click **Add server** again. Give a second account a different name, such as **Drive Personal**.
+To add another service or account, click **Add server** again. If the catalog name is taken, Roundhouse suggests an available name such as **Drive 2**. Keep it or type a name that tells the accounts apart, such as **Drive Personal**.

@@ -60,6 +60,28 @@ fn takes(was: &ToolServer, url: &str, auth: TypedAuth) -> (&'static str, &'stati
 }
 
 #[test]
+fn a_name_conflict_explains_the_part_agents_cannot_distinguish() {
+    let conflict = |value: &str, saved: &str| {
+        let name = ToolServerName::typed(saved).unwrap();
+        name_conflict(value, std::iter::once(&name))
+    };
+    assert_eq!(conflict(" Gmail ", "Gmail"), Some(NameConflict::Taken));
+    assert_eq!(conflict("linear", "Linear"), Some(NameConflict::Taken));
+    assert_eq!(conflict("Gmail Work", "Gmail"), None);
+    let Some(NameConflict::Guidance(why)) = conflict("Design_Docs", "Design Docs") else {
+        panic!("the punctuation hides the difference");
+    };
+    assert!(why.contains("Design Docs") && why.contains("Design_Docs"));
+    let long = "Production deployments and release alerts for London";
+    let Some(NameConflict::Explanation(why)) = conflict(&long.replace("London", "Berlin"), long) else {
+        panic!("changing the city cannot fix this name");
+    };
+    assert!(why.contains(long) && why.contains("first 32 characters"));
+    let spaced = "Design                                        Docs";
+    assert!(matches!(conflict(spaced, "Design_Docs"), Some(NameConflict::Guidance(_))));
+}
+
+#[test]
 fn what_saving_an_edit_takes_is_said_under_its_way_and_its_key_and_by_its_button() {
     let (keyed, works, open) = (keyed(), signed_in(ToolSignInStatus::Works), open());
     let (more_access, gone) = (signed_in(ToolSignInStatus::NeedsMoreAccess), signed_in(ToolSignInStatus::NeedsSignIn));

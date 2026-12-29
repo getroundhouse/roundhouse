@@ -11,8 +11,8 @@ pub(super) const NO_HUB: &str = "There's no hub to ask.";
 pub(super) const HEADER: &str = "Authorization";
 pub(super) const KEPT: &str = "Leave blank to keep the current key";
 
-pub(super) const LOOKS_KEYED: &str = "This looks like it has a key in it. Every app on this hub can see the URL. If the server \
-                           takes a key in a header, use Key.";
+pub(super) const LOOKS_KEYED: &str =
+    "Every app on this hub can see this URL. If it contains a key, use Key instead where possible.";
 
 pub(super) fn to_do(does: Does) -> &'static str {
     match does {

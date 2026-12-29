@@ -1,5 +1,5 @@
 use client_core::mcp_catalog::{Search, Service};
-use client_core::tool_server_edits::{Does, Way};
+use client_core::tool_server_edits::{Does, NameConflict, Way};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use look::{
     Banner, BannerKind, Button, ButtonKind, CardKind, CardWidth, ControlSize, Dialog, DialogWidth, Field, FieldKind,
-    IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _,
+    FieldNote, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _,
 };
 
 pub const PROMPT: &str = "Search services or paste a server URL";
@@ -82,7 +82,8 @@ impl Catalog<'_> {
             return dialog.child(list.child(field).child(rule).child(results));
         }
         let link = Icon::new(Lucide::Link).sized(IconSize::Large, window).text_color(look::colors(cx).text_muted);
-        let card = card.child(h_flex().gap(Space::Small).child(link).child(input.grows()));
+        let link = h_flex().h(ControlSize::Large.height(window)).child(link);
+        let card = card.child(h_flex().items_start().gap(Space::Small).child(link).child(input.grows()));
         dialog.child(match search {
             Search::Exact(service) => card.rule().child(self.row(service, choose)),
             Search::Invalid => {
@@ -130,8 +131,15 @@ pub fn labelled(label: &'static str, field: Field) -> Div {
     v_flex().gap(Space::Small).child(label).child(field)
 }
 
-pub fn fields(name: Field) -> Div {
-    v_flex().gap(Space::Large).child(labelled("Name", name))
+pub fn fields(name: Field, conflict: Option<NameConflict>) -> Div {
+    let fields = v_flex().gap(Space::Large);
+    let name = match conflict {
+        None => return fields.child(labelled("Name", name)),
+        Some(NameConflict::Taken) => name.correction("Name taken"),
+        Some(NameConflict::Guidance(how)) => name.correction("Name taken").note(FieldNote::Guidance(how.into())),
+        Some(NameConflict::Explanation(why)) => name.note(FieldNote::Error(why.into())),
+    };
+    fields.child(labelled("Name", name).id("mcp-conflict").test_support())
 }
 
 pub fn authentication(way: Way, choose: impl Fn(Way, &mut Window, &mut App) + Clone + 'static) -> Div {
