@@ -56,6 +56,8 @@ pub(super) fn work(body: &EventBody) -> Work {
         | EventBody::CommandEnded { .. }
         // Not sent by this adapter, which says the account's limits in a report.
         | EventBody::AgentLimits { .. }
+        | EventBody::ChatTitleChecked(_)
+        | EventBody::WorkspaceTitleChecked(_)
         | EventBody::Diagnostic { .. }
         | EventBody::Unknown => Work::Other,
     }

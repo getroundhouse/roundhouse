@@ -25,7 +25,7 @@ pub use background::{Background, background};
 pub use cards::{Entry, History, badge_question, badge_reminder, entry, history};
 pub use chat::{allow_app, failed_step, from_a_chat, quiet_prompt, refused_step, working, yours};
 pub use connected_computers::{CommandReview, Computer, ComputerStep, RequestView, computer_request, computer_step};
-pub use diagnostics::{DiagnosticView, diagnostics};
+pub use diagnostics::{DiagnosticView, diagnostics, title_diagnostics};
 pub use markdown_question::{QuestionMarkdown, markdown_question};
 pub use outline::{OutlineReading, outline_sample};
 pub use plan::plan_tab;
@@ -35,3 +35,5 @@ pub use repeated_calls::{RepeatedCalls, repeated_calls};
 pub use resolved::{GoalOutcome, GoalProgress, goal_history, goal_thread};
 pub use switching_agents::{Handoff, agent_change};
 pub use turn::{Turn, models_in_turn, rerouted};
+
+pub use crate::diagnostics::TitleExample;

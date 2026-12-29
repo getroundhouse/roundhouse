@@ -21,5 +21,5 @@ pub use catalog::{Category, Fact, Source};
 pub use credentials::{Access, LoginHistory};
 pub use evidence::{Entry, Failure, History};
 pub use fields::{
-    Approval, Block, Command, CommandEnd, Compaction, Coverage, CoverageLevel, Launch, Resolution, Sender,
+    Approval, Block, Command, CommandEnd, Compaction, Coverage, CoverageLevel, Launch, Resolution, Sender, SettingId,
 };

@@ -8,10 +8,11 @@ use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::Ended;
 use protocol::client::reader::{Body, Document, Item};
 use protocol::event::diagnostic::Report;
+use protocol::event::titles::{ChatTitleCheck, WorkspaceTitleCheck};
 use protocol::event::{CommandEnd as End, CompactionOutcome, ContentBlock, EventBody, SessionEvent};
 use protocol::prompt::PromptFrom;
 
-use super::{Approval, Block, Command, CommandEnd, Compaction, Entry, Fact, Launch, Resolution, Sender};
+use super::{Approval, Block, Command, CommandEnd, Compaction, Entry, Fact, Launch, Resolution, Sender, SettingId};
 
 // Events and reader items share the same safe fields. Message blocks arrive together in the
 // log and separately in the reader, which can start partway through a message.
@@ -20,6 +21,8 @@ macro_rules! recorded {
         use $kind as E;
         match $body {
             $($pattern => $fact,)+
+            E::ChatTitleChecked(check) => Fact::from(check.as_ref()),
+            E::WorkspaceTitleChecked(check) => Fact::from(check.as_ref()),
             E::Diagnostic { fact, .. } => {
                 if **fact == Report::Unknown {
                     return None;
@@ -130,6 +133,45 @@ impl Entry {
         entry.subagent = document.child.is_some();
         entry.derived = first.login;
         Some(entry)
+    }
+}
+
+impl From<&ChatTitleCheck> for Fact {
+    fn from(title: &ChatTitleCheck) -> Self {
+        let check = &title.check;
+        let selection = check.selection.as_ref();
+        Fact::ChatTitleChecked {
+            turn_seq: title.turn_seq,
+            workspace_named: title.workspace_named,
+            issue_headline_included: title.issue_headline_included,
+            agent: title.agent,
+            model: selection.and_then(|s| SettingId::new(s.model.as_str())),
+            effort: selection.and_then(|s| SettingId::new(s.effort.as_str()?)),
+            outcome: check.outcome,
+            reason: check.reason,
+            duration_ms: check.duration_ms,
+            transition: title.transition,
+            input_turn_seqs: title.input_turn_seqs.clone(),
+            prior_summary_seq: title.prior_summary_seq,
+        }
+    }
+}
+
+impl From<&WorkspaceTitleCheck> for Fact {
+    fn from(title: &WorkspaceTitleCheck) -> Self {
+        let check = &title.check;
+        let selection = check.selection.as_ref();
+        Fact::WorkspaceTitleChecked {
+            agent: selection.map(|s| s.agent),
+            model: selection.and_then(|s| SettingId::new(s.model.as_str())),
+            effort: selection.and_then(|s| SettingId::new(s.effort.as_str()?)),
+            outcome: check.outcome,
+            reason: check.reason,
+            duration_ms: check.duration_ms,
+            chats: title.chats,
+            summaries: title.summaries,
+            changed_titles: title.changed_titles,
+        }
     }
 }
 

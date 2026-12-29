@@ -150,10 +150,11 @@ mod tests {
     }
 
     fn between_a_hub_and_a_worker() -> Vec<Carrier> {
-        let title = worker::TitleFor {
+        let title = worker::one_off::CheckTitle {
             cli_source: crate::model::CliSource::Managed,
-            agent: AgentKind::Claude,
-            prompt: "fix".into(),
+            selection: crate::prompt::ModelSelection::execution(&crate::fixtures::session("title")),
+            instructions: "Name this".into(),
+            context: "fix".into(),
             images: None,
             login: Some(login()),
         };
@@ -176,7 +177,7 @@ mod tests {
         vec![
             carrier("AgentLogin", &login()),
             message("LaunchInputs", &launch()),
-            message("TitleFor", &title),
+            message("CheckTitle", &title),
             message(
                 "AccountFor",
                 &worker::AccountFor {

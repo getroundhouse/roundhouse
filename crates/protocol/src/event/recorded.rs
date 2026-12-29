@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     About, Again, AgentTask, CommandEnd, CompactionOutcome, ContentBlock, EventTiming, ExitReason, ModelReroute,
-    Printed, RequestFailure, TaskChange, TaskOutcome, TokenUsage, Try, TurnOutcome,
+    NoticeLevel, Printed, RequestFailure, TaskChange, TaskOutcome, TokenUsage, Try, TurnOutcome,
 };
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
@@ -42,6 +42,8 @@ pub struct SessionEvent {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventBody {
+    ChatTitleChecked(Box<super::titles::ChatTitleCheck>),
+    WorkspaceTitleChecked(Box<super::titles::WorkspaceTitleCheck>),
     Diagnostic {
         fact: Box<super::diagnostic::Report>,
     },
@@ -376,24 +378,6 @@ pub enum AgentRunState {
     Running,
     #[n(3)]
     RequiresAction,
-    #[serde(other)]
-    #[n(4)]
-    Unknown,
-}
-
-/// The hub uses this exact message as the identity of the once-per-chat notice in stored history.
-pub const SETUP_WARNING: &str = "This workspace's setup didn't finish, so the agent may find things missing.";
-
-#[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum NoticeLevel {
-    #[n(1)]
-    Info,
-    #[n(2)]
-    Warning,
-    #[n(3)]
-    Error,
     #[serde(other)]
     #[n(4)]
     Unknown,

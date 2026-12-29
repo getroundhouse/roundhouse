@@ -6,6 +6,8 @@ use super::command;
 #[expect(clippy::too_many_lines, reason = "One arm per recorded event, omitting non-transcript fields")]
 pub(super) fn body(event: &EventBody, member: usize) -> Body {
     match event {
+        EventBody::ChatTitleChecked(check) => Body::ChatTitleChecked(check.clone()),
+        EventBody::WorkspaceTitleChecked(check) => Body::WorkspaceTitleChecked(check.clone()),
         EventBody::Diagnostic { fact } => Body::Diagnostic { fact: fact.clone() },
         EventBody::UserPrompt { client_msg_id, prompt, from } => {
             Body::UserPrompt { client_msg_id: client_msg_id.clone(), prompt: prompt.clone(), from: from.clone() }

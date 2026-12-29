@@ -7,12 +7,15 @@ use protocol::capability::setup::ServerState;
 use protocol::event::diagnostic::{
     Completion, Initiator, LoginError, LoginSource, QueueChange, Renewal, ResourceFault, Route, Scope, Stage, Stop,
 };
+use protocol::event::titles::{Outcome, Reason, Transition};
 use protocol::event::{
     Again, AgentRunState, CompactedBy, ExitReason, FailureKind, TaskChange, TaskOutcome, TokenUsage, TurnOutcome,
 };
 use protocol::model::{AgentKind, Seq};
 
-use super::{Approval, Block, Command, CommandEnd, Compaction, Coverage, CoverageLevel, Launch, Resolution, Sender};
+use super::{
+    Approval, Block, Command, CommandEnd, Compaction, Coverage, CoverageLevel, Launch, Resolution, Sender, SettingId,
+};
 
 pub type Attributes<'a> = Vec<(&'static str, Attribute<'a>)>;
 
@@ -24,6 +27,8 @@ pub enum Attribute<'a> {
     Code(i32),
     Time(i64),
     Choice(&'static str),
+    Setting(&'a SettingId),
+    Turns(&'a [Seq]),
     Group(Group<'a>),
     Blocks(&'a [Block]),
 }
@@ -71,6 +76,8 @@ fields! {
     AgentKind, v => Attribute::Choice(v.as_str());
     Seq, v => Attribute::Count(v.get());
     i32, v => Attribute::Code(*v);
+    SettingId, v => Attribute::Setting(v);
+    Vec<Seq>, v => Attribute::Turns(v);
     Vec<Block>, v => Attribute::Blocks(v);
 }
 
@@ -81,7 +88,7 @@ macro_rules! choices {
 }
 
 choices! {
-    Approval, CommandEnd, Completion, CoverageLevel, Initiator, LoginError, LoginSource, QueueChange,
+    Outcome, Reason, Transition, Approval, CommandEnd, Completion, CoverageLevel, Initiator, LoginError, LoginSource, QueueChange,
     Renewal, Resolution, ResourceFault, Route, Scope, Sender, Stage, Stop
 }
 

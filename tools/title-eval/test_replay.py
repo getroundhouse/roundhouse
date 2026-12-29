@@ -78,7 +78,7 @@ class Memory(unittest.TestCase):
                 if "task" in case:
                     state, _ = parse(case["raw"], "chat", state)
                     self.assertEqual(state, case["task"] | dict(current=case["chat"], started_by=state["started_by"]))
-                elif case.get("workspace"):
+                elif "workspace" in case and not case.get("invalid"):
                     updated, _ = parse(case["raw"], "workspace", initial("workspace-csv"))
                     self.assertEqual(updated["current"], case["workspace"])
                 else:

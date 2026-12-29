@@ -103,3 +103,24 @@ pub enum Compaction {
     Failed,
     Unknown,
 }
+
+/// A selected model or effort ID. Never use provider responses for these fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingId(String);
+
+impl SettingId {
+    pub(crate) fn new(value: &str) -> Option<Self> {
+        Self::validated(value).map(|id| Self(id.to_owned()))
+    }
+
+    pub fn validated(value: &str) -> Option<&str> {
+        (!value.is_empty()
+            && value.len() <= 80
+            && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+        .then_some(value)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}

@@ -45,6 +45,8 @@ impl EventBody {
             EventBody::ModelRerouted(_) => "model_rerouted",
             EventBody::CacheExpired { .. } => "cache_expired",
             EventBody::ConversationStarted { .. } => "conversation_started",
+            EventBody::ChatTitleChecked(_) => "chat_title_checked",
+            EventBody::WorkspaceTitleChecked(_) => "workspace_title_checked",
             EventBody::Diagnostic { .. } => "diagnostic",
             EventBody::Unknown => "unknown",
         }
@@ -100,6 +102,8 @@ impl EventBody {
             | EventBody::CacheExpired { .. }
             | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
+            | EventBody::ChatTitleChecked(_)
+            | EventBody::WorkspaceTitleChecked(_)
             | EventBody::Diagnostic { .. }
             | EventBody::Unknown => None,
         }

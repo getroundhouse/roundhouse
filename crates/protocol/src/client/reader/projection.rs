@@ -114,6 +114,8 @@ impl Item {
                 EventBody::CacheExpired { idle_ms, read_tokens, written_tokens }
             }
             Body::ConversationStarted { device } => EventBody::ConversationStarted { device },
+            Body::ChatTitleChecked(check) => EventBody::ChatTitleChecked(check),
+            Body::WorkspaceTitleChecked(check) => EventBody::WorkspaceTitleChecked(check),
             Body::Diagnostic { fact } => EventBody::Diagnostic { fact },
             Body::AgentState { state } => EventBody::AgentState { state },
             Body::AgentInit { launch_only, recovered, mode } => EventBody::AgentInit {

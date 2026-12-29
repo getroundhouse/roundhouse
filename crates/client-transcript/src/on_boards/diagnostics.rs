@@ -1,4 +1,4 @@
-//! The same failure before and after revealing the observations around it.
+//! Examples of events among the messages and the evidence under each line.
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window};
@@ -6,7 +6,7 @@ use look::on_boards::Undecided;
 use look::{Space, Type, Typeset as _};
 
 use crate::call_line;
-use crate::diagnostics::{self, copy, details, field};
+use crate::diagnostics::{self, TitleExample, copy, details, field};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticView {
@@ -81,6 +81,41 @@ fn reconnected(window: &Window, cx: &App) -> Div {
         .child(line("14:23:09", "Older worker", "Credential checks unavailable", false, window, cx))
         .child(call_line("tested", IconName::Terminal, "Ran").pill("cargo test"))
         .child("The tests passed.")
+}
+
+pub fn title_diagnostics(view: TitleExample) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let thread = v_flex().w_full().typeset(Type::Body, window);
+        let rows = view.rows(window, cx);
+        let thread = match view {
+            TitleExample::Initial => thread
+                .gap(Space::Small)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(super::yours("Investigate https://github.com/example/project/issues/15"))
+                .children(rows),
+            TitleExample::Kept | TitleExample::KeptOpen => thread
+                .gap(Space::Medium)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(super::yours("Can you test the expired sign-in links?"))
+                .child("All 12 sign-in tests passed, including the expired link case.")
+                .child(
+                    v_flex()
+                        .gap(Space::XSmall)
+                        .child(line("10:14:22", "Turn ended", "Success", false, window, cx))
+                        .children(rows),
+                ),
+            TitleExample::Changed => thread
+                .gap(Space::Small)
+                .child(diagnostics::bar(|_| {}, window, cx))
+                .child(line("10:27:10", "Turn ended", "Success", false, window, cx))
+                .children(rows),
+            TitleExample::SuppliedChat | TitleExample::SuppliedWorkspace => thread.children(rows),
+            TitleExample::Problems => thread.gap(Space::Small).children(rows),
+            #[cfg(any(feature = "testing", test))]
+            TitleExample::First | TitleExample::Long | TitleExample::Skipped => thread.gap(Space::Small).children(rows),
+        };
+        thread.into_any_element()
+    })
 }
 
 pub fn diagnostics(view: DiagnosticView) -> Undecided {

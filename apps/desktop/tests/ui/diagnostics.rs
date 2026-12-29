@@ -34,6 +34,55 @@ fn toggle_to(ui: &mut Ui<'_>, filter: Filter) {
 }
 
 #[gpui_kit::test]
+fn a_workspace_check_names_its_own_agent_after_the_chat_switches(cx: &mut TestAppContext) {
+    use protocol::capability::conversation::HistoryFormat;
+    use protocol::capability::settings::{Effort, Speed};
+    use protocol::event::titles::{Check, Outcome, WorkspaceTitleCheck};
+    use protocol::model::{AgentKind, ModelName};
+    use protocol::prompt::ModelSelection;
+
+    let hub = test_hub::starts::with_reviewer();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let switch = EventBody::AgentChanged {
+        from: AgentKind::Codex,
+        to: AgentKind::Claude,
+        from_name: "Earlier agent".into(),
+        to_name: "Claude Code".into(),
+        history: HistoryFormat::Messages,
+    };
+    let selection = ModelSelection {
+        agent: AgentKind::Codex,
+        model: ModelName::named("gpt-6-luna"),
+        effort: Effort::Low,
+        speed: Speed::Standard,
+    };
+    let check = EventBody::WorkspaceTitleChecked(Box::new(WorkspaceTitleCheck {
+        check: Check { selection: Some(selection), outcome: Outcome::Changed, duration_ms: 920, reason: None },
+        changed_titles: 2,
+        chats: Some(3),
+        summaries: Some(2),
+    }));
+    let chat = hub.chat(&workspace, SessionStatus::Idle, vec![switch, check]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    assert!(!ui.has("diagnostic-2"));
+
+    toggle_to(&mut ui, Filter::Diagnostics);
+    assert!(ui.texts_shown().contains("Workspace title changed"));
+    assert!(!ui.texts_shown().contains("GPT-6 Luna"));
+    ui.click("diagnostic-2");
+    ui.wait_for_the_chat_to_settle();
+    let shown = ui.texts_shown();
+    assert!(shown.contains("Codex") && shown.contains("GPT-6 Luna"), "{shown}");
+    assert!(shown.contains("Changed titles") && shown.contains("Summaries"), "{shown}");
+    ui.click("copy-diagnostic-2");
+    let copied = ui.cx.read_from_clipboard().unwrap().text().unwrap();
+    let details: serde_json::Value = serde_json::from_str(&copied).unwrap();
+    assert_eq!(details["data"]["agent"], "codex");
+    assert_eq!(details["data"]["chats"], 3);
+    assert_eq!(details["data"]["summaries"], 2);
+}
+
+#[gpui_kit::test]
 fn the_shortcut_shows_the_event_in_one_chat_and_leaves_find_alone(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");

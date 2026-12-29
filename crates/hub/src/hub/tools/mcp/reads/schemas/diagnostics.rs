@@ -26,7 +26,7 @@ pub(in crate::hub::tools::mcp::reads) fn diagnostics() -> Value {
     definition(
         "get_diagnostics",
         "Get diagnostics",
-        "Inspect hub records for a chat or workspace, including the last failure, login expiry, prompt delivery and \
+        "Inspect hub records for a chat or workspace, including the last failure, title checks, login expiry, prompt delivery and \
          worker connection. The hub, worker and run sections each show the latest process memory, CPU and freshness \
          when available. In cpu_percent, 100% means one core. Never contacts a worker. Use get_transcript view \
          diagnostics for events or timeline to include messages.",
@@ -67,6 +67,7 @@ pub(super) fn history() -> Value {
                     "occurred_at":described(timestamp(),"Time first observed on the reporting machine. Clocks can differ."),
                     "clock":choices(&["hub","worker","unknown"]),
                     "replayed":described(json!({"type":"boolean"}),"Buffered by the worker and sent on reconnect."),
+                    "title_check":{"type":"object","description":"Chat titles and saved context in timeline only."},
                     "text":{"type":"string","description":"Conversation text in timeline only."},"omitted_chars":positive()}}}
         }),
     )

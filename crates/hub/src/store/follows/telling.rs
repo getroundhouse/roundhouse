@@ -52,8 +52,8 @@ impl Judged {
         let chat = &follow.session_id;
         let telling = !news.is_empty();
         for news in news {
-            match submit_on(tx, chat, at_ms, &prompt(follow, told, news)) {
-                Ok(_) => {}
+            match submit_on(tx, chat, at_ms, &prompt(follow, told, news), None) {
+                Ok(()) => {}
                 Err(StoreError::Refused(_) | StoreError::NotFound { .. }) => return Ok(()),
                 Err(e) => return Err(e),
             }

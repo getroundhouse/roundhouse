@@ -21,7 +21,7 @@ fn tell(store: &Store, prompt: &str) -> Result<(), StoreError> {
     let news = Submission::new(prompt.into(), Prompt::new("#7 was closed"), from, Timing::Now);
     let mut writer = lock(&store.writer);
     let tx = writer.transaction()?;
-    submit_on(&tx, &id(), now_ms(), &news)?;
+    submit_on(&tx, &id(), now_ms(), &news, None)?;
     Ok(tx.commit()?)
 }
 

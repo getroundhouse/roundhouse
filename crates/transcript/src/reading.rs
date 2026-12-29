@@ -1,6 +1,8 @@
+use protocol::attachment::Attachment;
 use protocol::client::reader::{Body, Delivery, Field, Item, Partial};
 use protocol::event::{ContentBlock, ExitReason, TurnOutcome};
 use protocol::find::Needle;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::{Fold, Part, markdown, tools};
 
@@ -52,14 +54,7 @@ pub fn visit(item: &Item, title: Option<&str>, output: Option<&str>, structured:
 
 fn other(body: &Body, title: Option<&str>, emit: &mut Emit<'_>) {
     match body {
-        Body::UserPrompt { from, .. } if from.responds_to().is_some() => {
-            if let Some(title) = title {
-                emit(Part::Title, &[], title.trim(), false);
-            }
-        }
-        Body::UserPrompt { prompt, from, .. } if from.is_written() && prompt.says_anything() => {
-            emit(Part::Prompt, &[], &prompt.text, true);
-        }
+        Body::UserPrompt { from, prompt, .. } => user_prompt(from, prompt, title, emit),
         Body::GoalBlocked { goal, resolution: Some(_), .. } => {
             emit(Part::GoalBlocked, &[Fold::Output], &goal.objective, false);
         }
@@ -83,7 +78,6 @@ fn other(body: &Body, title: Option<&str>, emit: &mut Emit<'_>) {
         | Body::QuestionWithdrawn { .. }
         | Body::GoalBlocked { resolution: None, .. }
         | Body::GoalResolved { .. }
-        | Body::UserPrompt { .. }
         | Body::ApprovalRequested { .. }
         | Body::TurnEnded { .. }
         | Body::ApprovalResolved { .. }
@@ -108,8 +102,20 @@ fn other(body: &Body, title: Option<&str>, emit: &mut Emit<'_>) {
         | Body::CacheExpired { .. }
         | Body::AgentChanged { .. }
         | Body::ConversationStarted { .. }
+        | Body::ChatTitleChecked(_)
+        | Body::WorkspaceTitleChecked(_)
         | Body::Diagnostic { .. }
         | Body::Unknown => {}
+    }
+}
+
+fn user_prompt(from: &PromptFrom, prompt: &Prompt<Attachment>, title: Option<&str>, emit: &mut Emit<'_>) {
+    if from.responds_to().is_some() {
+        if let Some(title) = title {
+            emit(Part::Title, &[], title.trim(), false);
+        }
+    } else if from.is_written() && prompt.says_anything() {
+        emit(Part::Prompt, &[], &prompt.text, true);
     }
 }
 

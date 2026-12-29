@@ -243,6 +243,8 @@ impl HintCollector {
             | Body::CacheExpired { .. }
             | Body::AgentChanged { .. }
             | Body::ConversationStarted { .. }
+            | Body::ChatTitleChecked(_)
+            | Body::WorkspaceTitleChecked(_)
             | Body::Diagnostic { .. }
             | Body::Unknown => {}
         }

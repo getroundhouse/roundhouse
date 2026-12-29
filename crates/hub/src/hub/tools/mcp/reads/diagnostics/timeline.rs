@@ -119,6 +119,7 @@ fn read(store: &Store, id: &SessionId, through: Seq, mut window: Window, message
             }
             if let Some(old) = discarded {
                 text.by_seq.remove(&old);
+                text.titles.remove(&old);
             }
         }),
     )?;
@@ -132,6 +133,8 @@ fn read(store: &Store, id: &SessionId, through: Seq, mut window: Window, message
         for (index, entry) in page.events.iter().enumerate() {
             if let Some(message) = text.by_seq.get(&entry.seq) {
                 result["events"][index]["text"] = json!(message.text);
+            } else if let Some(details) = text.titles.get(&entry.seq) {
+                result["events"][index]["title_check"] = details.clone();
             }
         }
         result
@@ -153,6 +156,7 @@ fn read(store: &Store, id: &SessionId, through: Seq, mut window: Window, message
 #[derive(Default)]
 struct Messages {
     by_seq: BTreeMap<Seq, Message>,
+    titles: BTreeMap<Seq, Value>,
     last_passage: Option<String>,
 }
 
@@ -169,6 +173,18 @@ impl Messages {
     fn observe(&mut self, seq: Seq, body: EventBody, keep: bool) {
         let suffix = !matches!(body, EventBody::UserPrompt { .. });
         let text = match body {
+            EventBody::ChatTitleChecked(check) if keep => {
+                self.titles.insert(
+                    seq,
+                    json!({
+                        "previous_title":check.previous_title,
+                        "previous_source":check.previous_source,
+                        "proposed_title":check.proposed_title,
+                        "context":check.context,
+                    }),
+                );
+                return;
+            }
             EventBody::Assistant { blocks, .. } => {
                 let passage = passage_text(blocks);
                 if passage.is_empty() {

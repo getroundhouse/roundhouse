@@ -76,12 +76,18 @@ pub(in crate::store) fn submit_on(
     chat: &SessionId,
     now: i64,
     submission: &Submission,
-) -> Result<Submitted, StoreError> {
+    accompanying: Option<EventBody>,
+) -> Result<(), StoreError> {
     debug_assert_eq!(submission.timing, Timing::Now, "only the chat's own task queues a prompt for later");
     let mut saved = read_session(tx, chat)?;
-    let submitted = submit_in(&Commit::new(tx, None), chat, now, &mut saved, submission)?;
-    save_on(tx, chat, &saved)?;
-    Ok(submitted)
+    let commit = Commit::new(tx, None);
+    let submitted = submit_in(&commit, chat, now, &mut saved, submission)?;
+    if !submitted.again
+        && let Some(event) = accompanying
+    {
+        insert_scheduled(&commit, chat, now, None, &event, None)?;
+    }
+    save_on(tx, chat, &saved)
 }
 
 /// Asking again with the same ID gets the first one's answer, even where a new prompt would be refused.

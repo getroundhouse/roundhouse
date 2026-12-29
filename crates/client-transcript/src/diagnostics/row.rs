@@ -2,17 +2,19 @@ use ::diagnostics::export::copied;
 use ::diagnostics::{Attribute, Attributes, Entry, Fact, Source};
 use client_core::session_log::Drawn;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::TestTextExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Div, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity,
     Window, div,
 };
 use look::{ButtonKind, CardKind, CardWidth, ControlSize, Space, Type, Typeset as _};
-use protocol::client::reader::Item;
+use protocol::client::reader::{Body, Item};
 use protocol::event::EventClock;
 use protocol::event::diagnostic::{Completion, Report};
 use protocol::model::SessionId;
 
+use super::titles::TitleCheck;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
@@ -25,10 +27,18 @@ pub(crate) struct DiagnosticRow<'a> {
 }
 
 impl DiagnosticRow<'_> {
-    pub(crate) fn draw(self, toggle: impl Fn(&mut App) + 'static, window: &Window, cx: &App) -> Div {
+    pub(super) fn draw(
+        self,
+        check: Option<TitleCheck<'_>>,
+        toggle: impl Fn(&mut App) + 'static,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
         let entry = self.entry;
-        let label = title(entry);
-        let note = summary(entry, self.agent);
+        let (label, note) = match check {
+            Some(check) => check.heading(),
+            None => (title(entry), summary(entry, self.agent)),
+        };
         let id = SharedString::from(format!("diagnostic-{}", entry.seq));
         let call = crate::call_line(id, IconName::Activity, label).summary(note).open(self.open).on_toggle(toggle);
         let head = line(clock(entry.at_ms, cx), call, window, cx);
@@ -45,14 +55,29 @@ impl DiagnosticRow<'_> {
             });
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         });
-        row.child(details(button, format!("Event {}", entry.seq), &source, attributes(entry, cx), window, cx))
+        let evidence = match check {
+            Some(check) => check.details(self.agent, cx),
+            None => attributes(entry, cx),
+        };
+        row.child(details(button, format!("Event {}", entry.seq), &source, evidence, window, cx))
     }
 }
 
 impl Model {
-    /// After a switch, the current agent may have had nothing to do with this event.
-    pub(crate) fn recorded_agent(&self, item: &Item) -> Option<&str> {
-        Some(&self.records.agents().of(item.agent?)?.name)
+    /// A check can finish after a switch, and a workspace can choose another agent altogether.
+    #[expect(clippy::wildcard_enum_match_arm, reason = "only title checks have their own model selection")]
+    pub(super) fn diagnostic_source<'a>(&self, item: &'a Item) -> (Option<&str>, Option<TitleCheck<'a>>) {
+        let check = match &item.body {
+            Body::ChatTitleChecked(chat) => Some(TitleCheck::Chat(chat)),
+            Body::WorkspaceTitleChecked(workspace) => Some(TitleCheck::Workspace(workspace)),
+            _ => None,
+        };
+        let kind = match check {
+            Some(check) => check.result().selection.as_ref().map(|s| s.agent),
+            None => item.agent,
+        };
+        let agent = kind.and_then(|kind| self.records.agents().of(kind)).map(|a| a.name.as_str());
+        (agent, check)
     }
 }
 
@@ -71,10 +96,11 @@ pub(crate) fn under_row(
         let seq = entry.seq;
         let key = ItemKey::Diagnostic(seq);
         let open = model.folds.is_open(&key, Fold::Output);
-        let agent = model.recorded_agent(event.first());
+        let (agent, check) = model.diagnostic_source(event.first());
         let row = DiagnosticRow { chat: &document.chat, agent, entry: &entry, open };
         let this = this.clone();
         let diagnostic = row.draw(
+            check,
             move |cx| {
                 let _ = this.update(cx, |transcript, cx| {
                     transcript.set_open(seq, key.clone(), Fold::Output, !open, cx);
@@ -138,10 +164,12 @@ pub(crate) fn details(
 }
 
 pub(crate) fn field(label: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
+    let (label, value) = (label.into(), value.into());
     h_flex()
+        .items_start()
         .gap(Space::XSmall)
-        .child(div().text_color(look::colors(cx).text_muted).child(label.into()))
-        .child(div().child(value.into()))
+        .child(div().flex_none().text_color(look::colors(cx).text_muted).child(label.clone()).test_text(label))
+        .child(div().min_w_0().child(value.clone()).test_text(value))
 }
 
 pub(crate) fn fields(items: impl IntoIterator<Item = Div>) -> Div {
@@ -256,6 +284,8 @@ pub(super) fn values(
                 continue;
             }
             Attribute::Time(at) => time(at),
+            Attribute::Turns(turns) => turns.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "),
+            Attribute::Setting(id) => id.as_str().to_owned(),
             Attribute::Choice(name) => name.replace('_', " "),
             Attribute::Count(n) => n.to_string(),
             Attribute::Code(n) => n.to_string(),

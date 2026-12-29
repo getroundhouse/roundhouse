@@ -33,7 +33,9 @@ async fn title_checks_send_the_same_standard_tier_as_chats() {
         effort: Effort::Low,
         speed: Speed::Standard,
     };
-    crate::check_title(selection, "Check the title".into(), "sample".into(), &options, room.path()).await.unwrap();
+    crate::check_title(selection, "Check the title".into(), Prompt::new("sample"), &options, room.path())
+        .await
+        .unwrap();
     let recorded = std::fs::read_to_string(room.path().join("native-requests.jsonl")).unwrap();
     let start = recorded.lines().find(|s| s.contains("turn/start")).unwrap();
     assert_eq!(serde_json::from_str::<serde_json::Value>(start).unwrap()["params"]["serviceTier"], "default");

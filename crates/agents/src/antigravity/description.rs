@@ -1,7 +1,5 @@
 use protocol::model::{AgentDescription, AgentKind};
 
-/// One a Google account and an API key are both offered.
-pub(super) const TITLE_MODEL: &str = "gemini-4-hydrogen";
 #[cfg(any(test, feature = "testing"))]
 pub(super) const TRIAL_MODEL: &str = "gemini-4-hydrogen";
 

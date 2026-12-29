@@ -1,9 +1,10 @@
 //! A malformed answer leaves both the visible title and the last good description alone.
+use protocol::event::titles::{Reason, TitleContext, Transition};
 use protocol::model::Title;
 use protocol::short_text::one_line;
 use serde_json::Value;
 
-use crate::store::titles::updates::Task;
+use crate::store::titles::decisions::ChatProposal;
 
 pub(super) const CHAT: &str = include_str!("../../../../../tools/title-eval/chat.txt");
 pub(super) const WORKSPACE: &str = include_str!("../../../../../tools/title-eval/workspace.txt");
@@ -35,27 +36,35 @@ fn fields(raw: &str, expected: &[&str]) -> Option<Value> {
     Some(value)
 }
 
-pub(super) fn workspace(raw: &str) -> Option<Title> {
-    let answer = fields(raw, &["workspace"])?;
-    Title::from_first_line(answer["workspace"].as_str()?)
+fn title(value: &Value) -> Result<Option<Title>, Reason> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    value.as_str().and_then(Title::from_first_line).map(Some).ok_or(Reason::InvalidReply)
 }
 
-pub(super) fn chat(raw: &str, mut previous: Task) -> Option<(Option<Title>, Task)> {
+pub(super) fn workspace(raw: &str) -> Result<Option<Title>, Reason> {
+    let answer = fields(raw, &["workspace"]).ok_or(Reason::InvalidReply)?;
+    title(&answer["workspace"])
+}
+
+pub(super) fn chat(raw: &str, mut previous: TitleContext) -> Option<ChatProposal> {
     let answer = fields(raw, &["chat", "goal", "focus", "transition"])?;
-    let title = if answer["chat"].is_null() { None } else { Some(Title::from_first_line(answer["chat"].as_str()?)?) };
+    let title = title(&answer["chat"]).ok()?;
     let goal = one_line(answer["goal"].as_str()?, 360);
     if goal.is_empty() {
         return None;
     }
     let focus = answer["focus"].as_str().map(|s| one_line(s, 160));
-    let responsibility = match answer["transition"].as_str()? {
-        "same" => previous.responsibility.unwrap_or_else(|| goal.clone()),
-        "refine" => goal.clone(),
-        change @ ("new" | "resume_1" | "resume_2") => {
-            let next = if change == "new" {
+    let transition: Transition = serde_json::from_value(answer["transition"].clone()).ok()?;
+    let responsibility = match transition {
+        Transition::Same => previous.responsibility.unwrap_or_else(|| goal.clone()),
+        Transition::Refine => goal.clone(),
+        Transition::New | Transition::Resume1 | Transition::Resume2 => {
+            let next = if transition == Transition::New {
                 goal.clone()
             } else {
-                let i = usize::from(change == "resume_2");
+                let i = usize::from(transition == Transition::Resume2);
                 if i >= previous.earlier_goals.len() {
                     return None;
                 }
@@ -69,12 +78,18 @@ pub(super) fn chat(raw: &str, mut previous: Task) -> Option<(Option<Title>, Task
             previous.earlier_goals.truncate(2);
             next
         }
-        _ => return None,
+        Transition::Unknown => return None,
     };
-    Some((
+    Some(ChatProposal {
         title,
-        Task { responsibility: Some(responsibility), goal: Some(goal), focus, earlier_goals: previous.earlier_goals },
-    ))
+        context: TitleContext {
+            responsibility: Some(responsibility),
+            goal: Some(goal),
+            focus,
+            earlier_goals: previous.earlier_goals,
+        },
+        transition,
+    })
 }
 
 #[cfg(test)]
@@ -84,13 +99,17 @@ mod tests {
     #[test]
     fn the_hub_and_the_eval_read_the_same_answers() {
         let mut current = None;
-        let mut task = Task::default();
+        let mut task = TitleContext::default();
         for line in include_str!("../../../../../tools/title-eval/answers.jsonl").lines() {
             let case: Value = serde_json::from_str(line).unwrap();
             let raw = case["raw"].as_str().unwrap();
             if let Some(expected) = case.get("workspace") {
-                assert_eq!(serde_json::json!(workspace(raw)), *expected, "{raw}");
-            } else if let Some((title, next)) = chat(raw, task.clone()) {
+                if case["invalid"] == true {
+                    assert_eq!(workspace(raw), Err(Reason::InvalidReply), "{raw}");
+                } else {
+                    assert_eq!(serde_json::json!(workspace(raw).unwrap()), *expected, "{raw}");
+                }
+            } else if let Some(ChatProposal { title, context: next, .. }) = chat(raw, task.clone()) {
                 current = title.or(current);
                 task = next;
                 assert_eq!(serde_json::json!(current), case["chat"], "{raw}");

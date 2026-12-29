@@ -1,36 +1,33 @@
-//! The hub owns optional checks. A newer completed turn supersedes its chat's old check. A workspace has
+//! The hub always names new chats. A newer completed turn supersedes its chat's old check. A workspace has
 //! one timer and at most one call in progress, regardless of how many chats change their titles.
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::client::{ApiError, HubNotice};
-use protocol::model::{AccountSource, AgentKind, Seq, Session, SessionId, Title, WorkspaceId};
-use protocol::prompt::ModelSelection;
-use protocol::worker::one_off::{CheckTitle, OneOffsClient, TitleReply};
-use tokio::sync::Semaphore;
+use protocol::attachment::Attachment;
+use protocol::client::ApiError;
+use protocol::event::titles::{ChatTitleCheck, Reason};
+use protocol::model::{AccountSource, AgentKind, RunId, Seq, Session, SessionId, Title, WorkspaceId};
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tokio::time::Instant;
-use tracing::warn;
+use tracing::{Instrument as _, warn};
 
-use super::answers;
-use crate::hub::{Hub, ModelContext};
-use crate::jobs::{JobKind, Jobs, Limits};
-use crate::store::titles::updates::{can_update, can_update_workspace};
-use crate::store::{SessionLogin, Store};
-use crate::worker_link::worker_calls;
-
-worker_calls!(OneOffsClient {
-    CheckTitle => check_title -> TitleReply,
-});
+use super::requests::ChatWork;
+use crate::hub::Hub;
+use crate::jobs::{Ended, JobKind, Jobs, Limits};
+use crate::store::titles::decisions::{Attempt, ChatAttempt, WorkspaceAttempt};
+use crate::store::titles::updates::ChatInput;
+use crate::store::{Schedule, SessionLogin, Store, StoreError};
 
 const GROUP: Duration = Duration::from_secs(15);
 const BETWEEN: Duration = Duration::from_secs(120);
 
-pub(super) const CHECK: Limits = Limits { work: Duration::from_secs(120), after: Duration::from_secs(1) };
+// Allow a slow model two minutes and the chat owner five seconds to commit its result.
+pub(super) const CHECK: Limits = Limits { work: Duration::from_secs(120), after: Duration::from_secs(5) };
 
 pub(in crate::hub) struct Updates {
-    pub(super) initial: Jobs<SessionId>,
+    initial: Jobs<SessionId>,
     active: Mutex<Option<Active>>,
     pub(super) calls: Semaphore,
 }
@@ -58,10 +55,6 @@ impl Updates {
     pub(in crate::hub) fn stop(&self) {
         self.initial.stop();
         self.enable(false);
-    }
-
-    pub(super) fn enabled(&self) -> bool {
-        self.active.lock().is_some()
     }
 
     pub(in crate::hub) fn enable(&self, enable: bool) {
@@ -94,45 +87,100 @@ impl Batch {
         Some((at + GROUP).max(self.next.unwrap_or(at)))
     }
 
-    fn start(&mut self, now: Instant) -> bool {
+    fn start(&mut self, now: Instant) -> Option<u64> {
         self.waiting = false;
         if self.changes.is_empty() {
-            return false;
+            return None;
         }
+        let changed = self.changes.len() as u64;
         self.changes.clear();
         self.next = Some(now + BETWEEN);
-        true
+        Some(changed)
     }
 }
 
-impl Hub {
-    pub(crate) fn turn_to_title(self: &Arc<Self>, chat: &Session, agent: AgentKind, end: Seq) {
-        if !can_update(chat.title_source)
-            || matches!(agent, AgentKind::Unknown)
-            || matches!(chat.account_source, Some(AccountSource::Unknown))
-            || chat.agent != agent
-            || chat.reply_seq != end
-            || !chat.is_open()
-        {
-            return;
-        }
-        let state = self.title_updates.active.lock();
-        let Some(active) = state.as_ref() else { return };
-        let id = chat.id.clone();
-        let (workspace, on) = (chat.workspace_id.clone(), SessionLogin::of_record(chat));
-        let hub = Arc::downgrade(self);
-        let work = async move {
-            let Some(hub) = hub.upgrade() else { return };
-            if let Err(e) = hub.check_chat(&workspace, &id, agent, end, on).await {
-                warn!(name: "title.chat_unchecked", session_id = %id, code = ?e.code, "Couldn't check a chat title");
-            }
-        };
-        // The chat announces completed turns in order. Only its latest reply can still change the title.
-        active.chats.call_off(&chat.id);
-        let _ = active.chats.start(JobKind::CheckTitle, chat.id.clone(), CHECK, work, |_| async {});
+impl<I, A> Attempt<I, A> {
+    fn new(evidence: I) -> Self {
+        Self { evidence, reply: Err(Reason::RequestFailed) }
     }
 
-    pub(super) fn chat_title_changed(self: &Arc<Self>, chat: &Session, previous: Option<Title>) {
+    fn finish(mut self, ended: &Ended) -> Self {
+        self.reply = match ended {
+            Ended::Overran { .. } => Err(Reason::TimedOut),
+            Ended::CalledOff { .. } => Err(Reason::NewTurn),
+            Ended::Panicked { .. } => Err(Reason::RequestFailed),
+            Ended::Finished => self.reply,
+        };
+        self
+    }
+}
+
+fn elapsed_ms(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+impl Hub {
+    pub(super) fn first_title(
+        self: &Arc<Self>,
+        chat: &Session,
+        input: ChatInput,
+        images: Vec<(SessionId, Attachment)>,
+        name_workspace: bool,
+    ) {
+        let work = ChatWork::First { input: Box::new(input), images, workspace: name_workspace };
+        self.start_check(chat, chat.agent, work, &self.title_updates.initial);
+    }
+
+    pub(crate) fn turn_to_title(self: &Arc<Self>, chat: &Session, agent: AgentKind, end: Seq, run: Option<RunId>) {
+        let state = self.title_updates.active.lock();
+        let Some(active) = state.as_ref() else { return };
+        active.chats.call_off(&chat.id);
+        self.start_check(chat, agent, ChatWork::Turn { end, run }, &active.chats);
+    }
+
+    fn start_check(self: &Arc<Self>, chat: &Session, agent: AgentKind, input: ChatWork, jobs: &Jobs<SessionId>) {
+        let (kind, turn, run, name_workspace) = match &input {
+            ChatWork::First { workspace, .. } => (JobKind::FirstTitle, None, None, *workspace),
+            ChatWork::Turn { end, run } => (JobKind::CheckTitle, Some(*end), *run, false),
+        };
+        let event = || ChatTitleCheck::new(agent, chat.title_source, turn);
+        let id = chat.id.clone();
+        let (workspace, on) = (chat.workspace_id.clone(), SessionLogin::of_record(chat));
+        let unavailable = agent == AgentKind::Unknown || chat.account_source == Some(AccountSource::Unknown);
+        let pending = Arc::new(AsyncMutex::new(ChatAttempt::new(event())));
+        let start = Instant::now();
+        let hub = Arc::downgrade(self);
+        let progress = pending.clone();
+        let worker = hub.clone();
+        let work = async move {
+            let Some(hub) = worker.upgrade() else { return };
+            let mut attempt = progress.lock().await;
+            attempt.reply = if unavailable {
+                Err(Reason::Unavailable)
+            } else {
+                hub.check_chat(&workspace, id, on, input, &mut attempt.evidence).await
+            };
+        };
+        let id = chat.id.clone();
+        let after = move |ended| async move {
+            let Some(hub) = hub.upgrade() else { return };
+            let Some(progress) = Arc::into_inner(pending) else { return };
+            let mut attempt = progress.into_inner().finish(&ended);
+            attempt.evidence.check.duration_ms = elapsed_ms(start);
+            hub.save_check(id, "chat", move |store, chat| store.apply_chat_title(chat, run, name_workspace, attempt))
+                .await;
+        };
+        if jobs.start(kind, chat.id.clone(), CHECK, work, after).is_err() {
+            // The announcer is on the chat's task, so it can't wait for its own commit.
+            let busy = ChatAttempt { evidence: event(), reply: Err(Reason::Busy) };
+            let save = self.clone().save_check(chat.id.clone(), "chat", move |store, chat| {
+                store.apply_chat_title(chat, run, name_workspace, busy)
+            });
+            tokio::spawn(save.instrument(crate::spans::session(&chat.workspace_id, &chat.id)));
+        }
+    }
+
+    pub(crate) fn chat_title_changed(self: &Arc<Self>, chat: &Session, previous: Option<Title>) {
         let mut state = self.title_updates.active.lock();
         let Some(active) = state.as_mut() else { return };
         let now = Instant::now();
@@ -145,114 +193,63 @@ impl Hub {
         let batch = active.batches.entry(id.clone()).or_default().clone();
         let Some(due) = batch.lock().changed(&chat.id, previous, chat.title.clone(), now) else { return };
         let hub = Arc::downgrade(self);
+        let origin = chat.id.clone();
+        let timer = batch.clone();
+        let pending = Arc::new(AsyncMutex::new(None));
+        let progress = pending.clone();
+        let worker = hub.clone();
+        let workspace = id.clone();
         let work = async move {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "group chat changes and enforce the workspace check interval"
             )]
             tokio::time::sleep_until(due).await;
-            let Some(hub) = hub.upgrade() else { return };
+            let Some(hub) = worker.upgrade() else { return };
             let Ok(_permit) = hub.title_updates.calls.acquire().await else { return };
-            if batch.lock().start(Instant::now())
-                && let Err(e) = hub.check_workspace(&id).await
-            {
-                warn!(name: "title.workspace_unchecked", workspace_id = %id, code = ?e.code, "Couldn't check a workspace title");
-            }
+            let mut slot = progress.lock().await;
+            let Some(changed) = timer.lock().start(Instant::now()) else { return };
+            let (_, progress) = slot.insert((changed, WorkspaceAttempt::new(None)));
+            progress.reply = hub.check_workspace(&workspace, &mut progress.evidence).await;
+        };
+        let after = move |ended| async move {
+            let Some(hub) = hub.upgrade() else { return };
+            let Some(slot) = Arc::into_inner(pending) else { return };
+            // A timeout while waiting for a call slot still consumes this batch.
+            let (changed, progress) = match slot.into_inner() {
+                Some(pair) => pair,
+                None if ended == Ended::Finished => return,
+                None => {
+                    let Some(changed) = batch.lock().start(Instant::now()) else { return };
+                    (changed, WorkspaceAttempt::new(None))
+                }
+            };
+            let attempt = progress.finish(&ended);
+            let duration = elapsed_ms(due);
+            hub.save_check(origin, "workspace", move |store, chat| {
+                store.apply_workspace_title(chat, &id, changed, duration, attempt)
+            })
+            .await;
         };
         let limits = Limits { work: CHECK.work + (due - now), ..CHECK };
-        let _ = active.workspaces.start(JobKind::CheckTitle, chat.workspace_id.clone(), limits, work, |_| async {});
-    }
-
-    async fn title_selection(
-        self: &Arc<Self>,
-        context: ModelContext,
-        agent: Option<AgentKind>,
-    ) -> Result<Option<ModelSelection>, ApiError> {
-        let prefs = self.blocking(Store::model_preferences).await?;
-        let Some(mut level) = prefs.levels.first().cloned() else { return Ok(None) };
-        if let Some(agent) = agent {
-            level.choices.retain(|c| c.agent == agent);
+        if active.workspaces.start(JobKind::CheckTitle, chat.workspace_id.clone(), limits, work, after).is_err() {
+            active.batches.remove(&chat.workspace_id);
         }
-        if level.choices.is_empty() {
-            return Ok(None);
+    }
+
+    async fn save_check(
+        self: Arc<Self>,
+        id: SessionId,
+        target: &'static str,
+        change: impl FnOnce(&Store, &mut Schedule) -> Result<(), StoreError> + Send + 'static,
+    ) {
+        let saved = match self.scheduled_session(&id).await {
+            Ok(owner) => owner.change(change).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = saved {
+            warn!(name: "title.unchecked", session_id = %id, target, code = ?ApiError::from(error).code, "Couldn't record a title check");
         }
-        self.choose_level(context, &prefs, &level, None).await.map(Some)
-    }
-
-    async fn check_chat(
-        self: &Arc<Self>,
-        workspace: &WorkspaceId,
-        id: &SessionId,
-        agent: AgentKind,
-        end: Seq,
-        on: SessionLogin,
-    ) -> Result<(), ApiError> {
-        let Ok(_permit) = self.title_updates.calls.acquire().await else { return Ok(()) };
-        let key = id.clone();
-        let Some(input) = self.blocking(move |store| store.chat_title_input(&key, agent, end)).await? else {
-            return Ok(());
-        };
-        let Some(selection) = self.title_selection(ModelContext::Session(id.clone()), Some(agent)).await? else {
-            return Ok(());
-        };
-        let Some(context) = serde_json::to_string(&input).ok() else { return Ok(()) };
-        let raw = self.ask_for_update(workspace, on, selection, answers::CHAT, context).await?;
-        let Some((title, task)) = answers::chat(&raw, input.task) else { return Ok(()) };
-        let key = id.clone();
-        // A newer turn can stop waiting for us while the writer is committing. Announce what it saved even then.
-        let hub = self.clone();
-        self.blocking(move |store| {
-            let changed = store.apply_chat_title(&key, agent, end, &input.before, title.as_ref(), &task)?;
-            if let Some(chat) = changed {
-                hub.chat_title_changed(&chat, input.before.title);
-                hub.notify(HubNotice::Session(chat));
-            }
-            Ok(())
-        })
-        .await
-    }
-
-    async fn check_workspace(self: &Arc<Self>, workspace: &WorkspaceId) -> Result<(), ApiError> {
-        if !can_update_workspace(&self.workspace(workspace).await?) {
-            return Ok(());
-        }
-        let Some(selection) = self.title_selection(ModelContext::Workspace(workspace.clone()), None).await? else {
-            return Ok(());
-        };
-        let agent = selection.agent;
-        let key = workspace.clone();
-        let Some(input) = self.blocking(move |store| store.workspace_title_input(&key, agent)).await? else {
-            return Ok(());
-        };
-        let Some(context) = serde_json::to_string(&input).ok() else { return Ok(()) };
-        let raw = self.ask_for_update(workspace, SessionLogin::NoneYet, selection, answers::WORKSPACE, context).await?;
-        let Some(title) = answers::workspace(&raw) else { return Ok(()) };
-        let key = workspace.clone();
-        let hub = self.clone();
-        self.blocking(move |store| {
-            if let Some(changed) = store.apply_workspace_title(&key, agent, &input, &title)? {
-                hub.notify(HubNotice::Workspace(changed));
-            }
-            Ok(())
-        })
-        .await
-    }
-
-    async fn ask_for_update(
-        self: &Arc<Self>,
-        workspace: &WorkspaceId,
-        on: SessionLogin,
-        selection: ModelSelection,
-        instructions: &str,
-        context: String,
-    ) -> Result<String, ApiError> {
-        let link = self.ensure_worker(workspace).await?;
-        let login = self.login_for(selection.agent, on).await?.map(|handed| handed.login);
-        let cli_source = self.cli_source(workspace, selection.agent).await?;
-        let reply = link
-            .call(CheckTitle { cli_source, selection, instructions: instructions.trim().to_owned(), context, login })
-            .await?;
-        Ok(reply.title)
     }
 }
 
@@ -271,10 +268,10 @@ mod tests {
             assert_eq!(due, (i == 0).then_some(start + Duration::from_secs(15)));
         }
         let first = start + GROUP;
-        assert!(batch.start(first));
+        assert_eq!(batch.start(first).unwrap(), 10);
         let id = "chat-0".into();
         assert_eq!(batch.changed(&id, b.clone(), a.clone(), first + GROUP), Some(first + Duration::from_secs(120)));
         assert_eq!(batch.changed(&id, a, b, first + GROUP + GROUP), None);
-        assert!(!batch.start(first + BETWEEN));
+        assert!(batch.start(first + BETWEEN).is_none());
     }
 }

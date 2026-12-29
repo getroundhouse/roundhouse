@@ -8,28 +8,16 @@ use protocol::worker::TitleReply;
 use super::super::State;
 
 /// Gives up once the worker is stopping, which ends the call, so a title nobody will see can't keep it running.
-pub(crate) async fn title_for(
-    state: &State,
-    agent: AgentKind,
-    cli_source: CliSource,
-    prompt: &Prompt<NewAttachment>,
-    login: Option<AgentLogin>,
-) -> Result<TitleReply, ApiError> {
-    let options = one_off(state, agent, cli_source, "title", login).await?;
-    let title = agents::title_for(agent, prompt, &options, &state.config.scratch_dir);
-    let title = until_stopping(state, title).await?;
-    Ok(TitleReply { title: title?.to_string() })
-}
-
 pub(crate) async fn check_title(
     state: &State,
     request: protocol::worker::one_off::CheckTitle,
+    images: Vec<NewAttachment>,
 ) -> Result<TitleReply, ApiError> {
     let options = one_off(state, request.selection.agent, request.cli_source, "title", request.login).await?;
     let check = agents::check_title(
         request.selection,
         request.instructions,
-        request.context,
+        Prompt::carrying(request.context, images),
         &options,
         &state.config.scratch_dir,
     );

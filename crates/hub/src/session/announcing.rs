@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use protocol::capability::Report;
 use protocol::client::HubNotice;
-use protocol::event::{CompactionOutcome, EventBody};
+use protocol::event::titles::Outcome;
+use protocol::event::{CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::{RecordKey, RunId, Session, SubagentId};
 use tracing::{Instrument as _, error};
 
@@ -42,23 +43,13 @@ impl Announcer {
         }
         self.settle_observations(hub, &events).await;
         self.tell_session(hub).await;
-        for event in events.iter().map(|a| &a.event) {
-            if event.subagent.is_none()
-                && matches!(
-                    event.body,
-                    EventBody::TurnEnded {
-                        outcome: protocol::event::TurnOutcome::Success,
-                        request_failed: false,
-                        only_compacted: false,
-                        ..
-                    }
-                )
-            {
-                hub.turn_to_title(&self.told, event.answered_by.unwrap_or(self.told.agent), event.seq);
-            }
-        }
+        self.check_titles(hub, &events);
         self.runs_started(hub, &events, link).await;
-        if acted || events.iter().any(|event| event.by_the_person) {
+        if acted || events.iter().any(|event| {
+            event.by_the_person
+                || matches!(&event.event.body, EventBody::WorkspaceTitleChecked(result) if result.check.outcome == Outcome::Changed)
+                || matches!(&event.event.body, EventBody::ChatTitleChecked(result) if result.workspace_named)
+        }) {
             hub.announce_workspace(&self.chat.workspace_id).await;
         }
         for account in events.iter_mut().filter_map(|event| event.account.take()).chain(account) {
@@ -77,6 +68,31 @@ impl Announcer {
         hub.follow_up(elsewhere);
         if let Some(archive) = archive {
             hub.archive_after_turn(self.chat.session_id.clone(), archive);
+        }
+    }
+
+    fn check_titles(&self, hub: &Arc<Hub>, events: &[Appended]) {
+        for event in events.iter().map(|a| &a.event) {
+            if event.subagent.is_none()
+                && matches!(
+                    event.body,
+                    EventBody::TurnEnded {
+                        outcome: TurnOutcome::Success,
+                        request_failed: false,
+                        only_compacted: false,
+                        ..
+                    }
+                )
+            {
+                let agent = event.answered_by.unwrap_or(self.told.agent);
+                hub.turn_to_title(&self.told, agent, event.seq, event.run);
+            }
+            if let EventBody::ChatTitleChecked(result) = &event.body
+                && result.check.outcome == Outcome::Changed
+                && !result.workspace_named
+            {
+                hub.chat_title_changed(&self.told, result.previous_title.clone());
+            }
         }
     }
 

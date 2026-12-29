@@ -272,3 +272,107 @@ async fn login_counts_come_from_the_recorded_run_even_without_worker_measurement
     assert_eq!(timeline["coverage"]["r1"], partial["login"]["coverage"]);
     assert_eq!(timeline["coverage"]["r2"], unsupported["login"]["coverage"]);
 }
+
+#[tokio::test]
+async fn title_checks_explain_decisions_but_only_the_timeline_includes_chat_content() {
+    use protocol::event::titles::{Check, Outcome, Transition, WorkspaceTitleCheck};
+    use protocol::model::TitleSource;
+
+    let server = Server::new();
+    let store = &server.hub.store;
+    let id = "s".into();
+    let run = Some(RunId::new(7));
+    store.append(&id, run, &fixtures::turn_ended(TurnOutcome::Success)).unwrap();
+    let check = Check { outcome: Outcome::Kept, reason: None, selection: None, duration_ms: 840 };
+    let mut chat = initial_title(Check { outcome: Outcome::Changed, ..check.clone() });
+    let opening = EventBody::ChatTitleChecked(Box::new(chat.clone()));
+    let prior = store.append(&id, None, &opening).unwrap().event.seq;
+    chat.check = check.clone();
+    chat.turn_seq = Some(Seq::FIRST);
+    chat.input_turn_seqs.push(Seq::FIRST);
+    chat.workspace_named = false;
+    chat.issue_headline_included = false;
+    chat.previous_source = TitleSource::Generated;
+    chat.previous_title = chat.proposed_title.take();
+    chat.transition = Some(Transition::Same);
+    chat.prior_summary_seq = Some(prior);
+    let event = store.append(&id, run, &EventBody::ChatTitleChecked(Box::new(chat))).unwrap().event;
+    let workspace = EventBody::WorkspaceTitleChecked(Box::new(WorkspaceTitleCheck {
+        check,
+        changed_titles: 2,
+        chats: Some(3),
+        summaries: Some(2),
+    }));
+    store.append(&id, None, &workspace).unwrap();
+    let now = read(&server, "get_diagnostics", &json!({"sections":["titles"]})).await;
+    assert_eq!(now["titles"]["chat"]["seq"], 3);
+    assert_eq!(now["titles"]["workspace"]["seq"], 4);
+    assert_eq!(now["titles"]["chat"]["data"]["prior_summary_seq"], 2);
+    assert!(now["titles"]["chat"]["data"].get("workspace_requested").is_none());
+    assert!(!now.to_string().contains("Private"));
+    let markers = read(&server, "get_transcript", &json!({"view":"diagnostics","categories":["titles"]})).await;
+    assert_eq!(markers["events"][1], now["titles"]["chat"]);
+    assert_eq!(markers["events"][2], now["titles"]["workspace"]);
+    assert_eq!(markers["events"][0]["data"]["workspace_named"], true);
+    assert_eq!(markers["events"][0]["data"]["issue_headline_included"], true);
+    assert!(markers["events"][0]["data"]["turn_seq"].is_null());
+    assert_eq!(markers["events"][1]["data"]["input_turn_seqs"], json!([1]));
+    assert_eq!(markers["events"][1]["data"]["transition"], "same");
+    assert_eq!(markers["events"][2]["data"]["changed_titles"], 2);
+    assert!(!markers.to_string().contains("Private"));
+    let page = read(&server, "get_transcript", &json!({"view":"timeline","categories":["titles"],"run":"r7"})).await;
+    assert_eq!(page["events"].as_array().unwrap().len(), 1);
+    let title = &page["events"][0]["title_check"];
+    assert_eq!(title["previous_title"], "Private title");
+    assert_eq!(title["context"]["focus"], "Private focus");
+    assert_eq!(title["context"]["earlier_goals"][0], "Private history");
+    let row = diagnostics::Entry::recorded(&event).unwrap();
+    let copy = diagnostics::export::copied(&id, &row, |t| t.to_string());
+    assert!(!copy.contains("Private"));
+    assert!(!format!("{:?}", row.fact).contains("Private"));
+    check_title_rows(store, &row);
+}
+
+fn check_title_rows(store: &crate::store::Store, chat: &diagnostics::Entry) {
+    use std::sync::Arc;
+
+    use protocol::client::reader::{Body, Document};
+    use protocol::client::window::{Filter, INITIAL_ITEMS, Window};
+
+    let doc = Document { chat: "s".into(), child: None };
+    let read = |filter| {
+        let window = Window::Latest { count: INITIAL_ITEMS, filter };
+        store.subscription_batch(&doc, window, Seq::default(), None).unwrap().items
+    };
+    assert_eq!(read(Filter::Conversation).len(), 1);
+    let all = read(Filter::Diagnostics);
+    assert_eq!(all.len(), 4);
+    for item in &all[1..] {
+        let bytes = rrpc::encode(&item.body).unwrap();
+        let on_client = rrpc::decode::<Body>(&bytes).unwrap();
+        assert_eq!(on_client, item.body);
+    }
+    let Body::ChatTitleChecked(saved) = &all[2].body else { panic!() };
+    assert_eq!(saved.context.as_ref().unwrap().goal.as_deref(), Some("Private goal"));
+    let desktop = diagnostics::Entry::from_items(&doc, &[Arc::new(all[2].clone())]).unwrap();
+    assert_eq!(&desktop, chat);
+    assert!(matches!(all[3].body, Body::WorkspaceTitleChecked(_)));
+}
+
+fn initial_title(check: protocol::event::titles::Check) -> protocol::event::titles::ChatTitleCheck {
+    use protocol::event::titles::{ChatTitleCheck, TitleContext};
+    use protocol::model::{AgentKind, Title, TitleSource};
+    ChatTitleCheck {
+        check,
+        workspace_named: true,
+        issue_headline_included: true,
+        proposed_title: Some(Title::typed("Private title").unwrap()),
+        context: Some(TitleContext {
+            goal: Some("Private goal".into()),
+            focus: Some("Private focus".into()),
+            responsibility: Some("Private task".into()),
+            earlier_goals: vec!["Private history".into()],
+        }),
+        ..ChatTitleCheck::new(AgentKind::Codex, TitleSource::FirstLine, None)
+    }
+}

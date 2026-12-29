@@ -1,7 +1,7 @@
 //! A snapshot borrows the authorized records for one read. No section has a handle
 //! to the hub, a command runner, or any means to wake a worker or renew a login.
 
-use diagnostics::{Entry, History};
+use diagnostics::{Entry, History, SettingId};
 use hub_telemetry::Latest;
 use protocol::Build;
 use protocol::capability::setup::ToolServerState;
@@ -55,16 +55,10 @@ impl Chat<'_> {
     }
 
     pub(super) fn model(&self) -> Option<&str> {
-        identifier(self.session.model.as_str())
+        SettingId::validated(self.session.model.as_str())
     }
 
     pub(super) fn effort(&self) -> Option<&str> {
-        self.session.effort.as_str().and_then(identifier)
+        self.session.effort.as_str().and_then(SettingId::validated)
     }
-}
-
-/// Selected IDs come from settings. Adapter-provided words never use this path.
-fn identifier(value: &str) -> Option<&str> {
-    (value.len() <= 80 && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
-        .then_some(value)
 }

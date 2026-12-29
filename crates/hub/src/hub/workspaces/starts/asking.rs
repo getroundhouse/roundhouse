@@ -6,8 +6,8 @@ use protocol::attachment::{Attachment, NewAttachment};
 use protocol::capability::approvals::ModeChoice;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
-    AskKey, Follow, FollowId, FollowOf, ProjectId, ProviderName, Repository, SessionId, StartedBy, ToldBy, ToolUseId,
-    Workspace, WorkspaceId,
+    AskKey, Follow, FollowId, FollowOf, ProjectId, ProviderName, Repository, SessionId, StartedBy, Title, TitleSource,
+    ToldBy, ToolUseId, Workspace, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use providers::Provider;
@@ -25,6 +25,7 @@ use crate::store::{PendingStart, StartRecorded, Store, WorkspacePlacement};
 #[derive(Debug, PartialEq)]
 pub(in crate::hub) struct StartWorkspace {
     pub(in crate::hub) follow_chat: bool,
+    pub(in crate::hub) initial_title: Option<Title>,
     /// What the new chat's agent is sent, as the asking agent wrote it.
     pub(in crate::hub) prompt: String,
     /// The files the prompt carries, read from the asking worktree as they were when the agent called, which the hub
@@ -85,7 +86,11 @@ impl Hub {
         // Refused here, before anything is recorded, as the app's New workspace is.
         let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
-        let workspace = self.unmade_workspace(&repository, provider_name, started_by).await?;
+        let mut workspace = self.unmade_workspace(&repository, provider_name, started_by).await?;
+        if let Some(title) = &asked.initial_title {
+            workspace.title = Some(title.clone());
+            workspace.title_source = TitleSource::Generated;
+        }
         let follow = follow_of_start(asking, session, &asked, &workspace);
         let id = workspace.id.clone();
         let keeping = FileFor::Start(id.clone());
@@ -153,6 +158,7 @@ fn pending(follow: &Follow, asked: &StartWorkspace, chosen: ChosenStart, files: 
     let ChosenStart { agent, settings, origin } = chosen;
     PendingStart {
         follow_chat: asked.follow_chat,
+        initial_title: asked.initial_title.as_ref().map(ToString::to_string),
         follow: follow.id.clone(),
         prompt: asked.prompt.clone(),
         files,

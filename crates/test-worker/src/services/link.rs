@@ -7,7 +7,7 @@ use protocol::model::{AgentAccount, SessionId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::connection::{StopOutcome, Worker};
 use protocol::worker::link_settings::LinkSettings;
-use protocol::worker::one_off::{AccountFor, CheckTitle, OneOffs, TitleFor, TitleReply};
+use protocol::worker::one_off::{AccountFor, CheckTitle, OneOffs, TitleReply};
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, Preflight};
 use protocol::worker::preparation::{ChatPreparation, Preparation, PrepareRefusal};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxy};
@@ -27,7 +27,6 @@ calls! {
     GitCredentialSet => (),
     ToolServersSet => (),
     AwsSet => (),
-    TitleFor => TitleReply,
     CheckTitle => TitleReply,
     AccountFor => AgentAccount,
     ReadToolFiles => ToolFiles,
@@ -97,21 +96,13 @@ impl Preparation for Serves {
 
 impl OneOffs for Serves {
     async fn check_title(&self, cx: Context, request: CheckTitle) -> HandlerResult<Result<TitleReply, ApiError>> {
-        cx.reply(self.worker.answer(request, |_, _| Ok(TitleReply { title: String::new() })).await)
-    }
-
-    async fn title(&self, cx: Context, request: TitleFor) -> HandlerResult<Result<TitleReply, ApiError>> {
         if let Some(held) = &request.images {
             match self.fetch(held).await {
                 Ok(images) => self.worker.state.lock().title_images.push(images),
                 Err(error) => return cx.reply(Err(error)),
             }
         }
-        let answer = self.worker.answer(request, |worker, asked| {
-            let titled = worker.scripted.as_ref().and_then(|agents| agents.title_for(&asked));
-            titled.unwrap_or_else(|| Ok(TitleReply { title: String::new() }))
-        });
-        cx.reply(answer.await)
+        cx.reply(self.worker.answer(request, |_, _| Ok(TitleReply { title: String::new() })).await)
     }
 
     async fn account(&self, cx: Context, request: AccountFor) -> HandlerResult<Result<AgentAccount, ApiError>> {

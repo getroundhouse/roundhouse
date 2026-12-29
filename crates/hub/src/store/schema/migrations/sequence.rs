@@ -126,4 +126,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql("ALTER TABLE projects ADD COLUMN aws_role TEXT;"),
     Sql(include_str!("automatic_titles.sql")),
     Sql("ALTER TABLE hub_settings ADD COLUMN local_project_aws INTEGER NOT NULL DEFAULT 0;"),
+    Sql(include_str!("shared_title_context.sql")),
 ];

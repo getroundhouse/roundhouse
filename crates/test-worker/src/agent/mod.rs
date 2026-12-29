@@ -10,5 +10,5 @@ mod turn;
 pub use capabilities::scripted_capabilities;
 pub(crate) use chats::ServedChats;
 pub use gate::AgentGate;
-pub use host::{ScriptedAgents, TitleHook};
+pub use host::ScriptedAgents;
 pub use turn::AgentTurn;

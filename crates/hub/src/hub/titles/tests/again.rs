@@ -1,36 +1,30 @@
-use std::sync::Arc;
-
-use parking_lot::Mutex;
 use protocol::attachment::MediaType;
 use protocol::client::ErrorCode;
-use protocol::model::{Session, TitleSource, WorkspaceId};
+use protocol::model::{TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, held, no_title, png};
+use super::titling::{Named, png};
+use crate::hub::stand_in_workers::workspace_reply;
 
 /// Its first chat's prompt carried an image, and both chats are titled `Fix the login redirect`.
-async fn worked_in(named: &Named, title: &Arc<Mutex<String>>) -> Session {
-    let answer = title.clone();
-    named.answers(move |_| Ok(answer.lock().clone()));
-    *title.lock() = "Fix the login redirect".to_string();
+async fn worked_in(named: &Named) {
+    named.answers("Fix the login redirect");
     let shot = named.add("shot.png", MediaType::Png).await;
     named.prompt(&named.chat.id, Prompt::carrying("fix the login\nit loops", vec![shot.id])).await;
     named.generated(&named.chat.id).await;
     let second = named.another_chat().await;
     named.prompt(&second.id, Prompt::new("now add a test")).await;
     named.generated(&second.id).await;
-    second
 }
 
 #[tokio::test]
 async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_images_even_over_one_typed_by_hand() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    let title = Arc::new(Mutex::new(String::new()));
-    worked_in(&named, &title).await;
+    worked_in(&named).await;
     let made = named.workspace();
     named.hub.workspace_rename(made.id.clone(), "Login bug").await.unwrap();
-    *title.lock() = "Fix and test the login".to_string();
+    named.answers("Fix and test the login");
 
     let retitled = named.hub.workspace_regenerate_title(made.id.clone()).await.unwrap();
 
@@ -40,21 +34,19 @@ async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_ima
     assert_eq!((retitled.name, retitled.branch), (made.name, made.branch), "a title leaves the name alone");
     let asked = named.calls().pop().unwrap();
     let prompts = "\n\n1. fix the login it loops\n2. now add a test";
-    assert!(asked.prompt.ends_with(prompts), "every chat's prompts, oldest first: {}", asked.prompt);
+    assert!(asked.context.ends_with(prompts), "every chat's prompts, oldest first: {}", asked.context);
     let images = named.images().pop().unwrap();
     assert_eq!(images.into_iter().map(|(_, data)| data).collect::<Vec<_>>(), [png()], "and their images");
     let chat = named.session(&named.chat.id);
     assert_eq!(chat.title.as_deref(), Some("Fix the login redirect"), "not its chats");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    let title = Arc::new(Mutex::new(String::new()));
-    worked_in(&named, &title).await;
-    let (let_go, answer) = held("Fix and test the login");
-    named.answers(answer);
+    worked_in(&named).await;
+    let answer = named.hold();
     let (hub, made) = (named.hub.clone(), named.made.id.clone());
     let asking = tokio::spawn(async move { hub.workspace_regenerate_title(made).await });
     named.asked_for(3).await;
@@ -63,7 +55,7 @@ async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let typed = before.title.as_deref().unwrap();
     named.rename_workspace(typed).await;
     let renamed = named.workspace();
-    let_go.now();
+    answer(workspace_reply("Fix and test the login"));
 
     assert_eq!(before.title_source, TitleSource::Generated);
     assert!(renamed.rev > before.rev);
@@ -77,7 +69,7 @@ async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
 async fn asking_for_a_new_title_is_refused_with_nothing_to_go_on_and_says_when_none_comes() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    named.answers(|_| Err(no_title()));
+    named.refuses();
     let made = named.made.id.clone();
 
     let unprompted = named.hub.workspace_regenerate_title(made.clone()).await.map_err(|e| e.code);

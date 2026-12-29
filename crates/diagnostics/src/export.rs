@@ -75,6 +75,8 @@ fn fields(attributes: Attributes<'_>, time: &impl Fn(i64) -> String) -> Value {
             Attribute::Code(n) => json!(n),
             Attribute::Flag(flag) => json!(flag),
             Attribute::Time(ms) => json!(time(ms)),
+            Attribute::Setting(id) => json!(id.as_str()),
+            Attribute::Turns(turns) => json!(turns),
             Attribute::Choice(name) => json!(name),
             Attribute::Group(group) => fields(group.attributes(), time),
             Attribute::Blocks(list) => blocks(list, time),

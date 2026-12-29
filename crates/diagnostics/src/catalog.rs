@@ -3,13 +3,14 @@
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::diagnostic::Report;
+use protocol::event::titles::{Outcome, Reason, Transition};
 use protocol::event::{
     Again, AgentRunState, ExitReason, FailureKind, TaskChange, TaskOutcome, TokenUsage, TurnOutcome,
 };
 use protocol::model::{AgentKind, Seq};
 
 use super::attributes::{Attributes, attributes};
-use super::{Approval, Block, Compaction, Launch, Resolution, Sender};
+use super::{Approval, Block, Compaction, Launch, Resolution, Sender, SettingId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -51,7 +52,7 @@ macro_rules! categories {
 
 categories! {
     Run => "run", Worker => "worker", Delivery => "delivery", Login => "login", Model => "model",
-    Tools => "tools", Work => "work", Context => "context", Resources => "resources"
+    Titles => "titles", Tools => "tools", Work => "work", Context => "context", Resources => "resources"
 }
 
 struct Description {
@@ -126,6 +127,17 @@ catalog! {
         ResourceFault { fault, scope, bytes, limit_bytes } => "resource_fault", Resources, Worker, "Resource fault";
     }
     projections {
+        ChatTitleChecked {
+            turn_seq: Option<Seq>, workspace_named: bool, issue_headline_included: bool,
+            agent: AgentKind, model: Option<SettingId>, effort: Option<SettingId>,
+            outcome: Outcome, reason: Option<Reason>, duration_ms: u64, transition: Option<Transition>,
+            input_turn_seqs: Vec<Seq>, prior_summary_seq: Option<Seq>,
+        } => "chat_title_checked", Titles, Hub, "Chat title checked";
+        WorkspaceTitleChecked {
+            agent: Option<AgentKind>, model: Option<SettingId>, effort: Option<SettingId>,
+            outcome: Outcome, reason: Option<Reason>, duration_ms: u64,
+            chats: Option<u64>, summaries: Option<u64>, changed_titles: u64,
+        } => "workspace_title_checked", Titles, Hub, "Workspace title checked";
         AgentChanged { from: AgentKind, to: AgentKind } => "agent_changed", Run, Hub, "Agent changed";
         AgentStarted { pid: u32, resumed: bool, login: Option<Launch> } => "agent_started", Run, Hub, "Agent started";
         AgentInit { launch_only: bool, mode: Option<ApprovalMode> } => "agent_init", Run, Agent, "Agent initialized";

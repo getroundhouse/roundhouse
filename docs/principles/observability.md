@@ -14,11 +14,15 @@ An agent restart can leave all three kinds of evidence. Keep the request and out
 
 **If someone came back to this chat in six months, would knowing this happened help explain it?** Keep that fact in the chat regardless of log level or telemetry retention.
 
+**Conversation content follows the chat's access rules.** People and agents who can read a chat may see its content in diagnostics when it helps explain what happened. A summary has the same access rules as the conversation it describes.
+
 **Record each fact once.** If the chat already records the event, [derive the diagnostic](../../crates/diagnostics/src/recorded.rs) from the fields the [catalog](../../crates/diagnostics/src/catalog.rs) allows. Add a diagnostic event only for a new fact. Keep the same chat and sequence number in the UI, agent tools, copied details and [debug log](../../crates/hub/src/session/diagnostics.rs). Log once when the event commits. Replaying it adds nothing.
 
-## What may leave the machine
+## What each destination can include
 
-**Keep secrets and content out of diagnostics** at every level, including prompts, files, commands and their output, dictation and hint words. [Token types](../../crates/protocol/src/model/tokens.rs) omit secrets from `Debug`. Check what ordinary strings and errors can reveal too.
+**Keep secrets out of all diagnostics.** [Token types](../../crates/protocol/src/model/tokens.rs) omit secrets from `Debug`. Check what ordinary strings and errors can reveal too.
+
+**Keep conversation content out of operational logs and telemetry.** [Copy details](../guide/guides/chat-diagnostics.md#look-beside-the-message) and diagnostic exports omit it by default. This includes prompts, replies, summaries, files, commands and their output, dictation and hint words.
 
 **Keep [log files](../guide/reference/where-data-is-kept.md#the-hubs-data) on the machine that writes them.** They may include paths, account names and email addresses. The same event can reach the hub with fewer fields. For example, the phone can report [that the app panicked](../../crates/telemetry-sdk/src/telemetry.json). The panic message can quote input and must stay local.
 

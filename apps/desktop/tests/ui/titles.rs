@@ -1,13 +1,12 @@
 #![cfg(test)]
 
-use std::sync::Arc;
-
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{SessionStatus, Title, TitleSource};
+use protocol::event::EventBody;
+use protocol::model::{Seq, SessionStatus, Title, TitleSource};
+use protocol::worker::TitleReply;
 use protocol::worker::one_off::CheckTitle;
-use protocol::worker::{TitleFor, TitleReply};
 use test_hub::events::user_prompt;
 use test_hub::{TestHub, WorkerAnswer};
 
@@ -23,15 +22,26 @@ fn keeping_titles_up_to_date_changes_the_tab_on_the_next_turn_without_a_chat_mes
     let (hub, mut ui) = scripted_workspace(cx);
     let chat = ui.active_chat();
     let tab = format!("chat-{chat}");
-    hub.agent().set_title_hook(Some(Arc::new(|_| Ok(TitleReply { title: "Fix sign-in".into() }))));
-    hub.on_worker_request(|_: &CheckTitle| {
-        let title = r#"{"chat":"Sign-in link expiry","goal":"Restore access","focus":"Email","transition":"same"}"#;
+    hub.on_worker_request(|call: &CheckTitle| {
+        let title = if call.context.contains("\"first_prompt\"") {
+            r#"{"chat":"Fix sign-in","goal":"Restore access","focus":null,"transition":"same"}"#
+        } else if call.context.contains("Run tests") {
+            r#"{"chat":null,"goal":"Restore access","focus":"Expiry tests","transition":"same"}"#
+        } else {
+            r#"{"chat":"Sign-in link expiry","goal":"Restore access","focus":"Email delay","transition":"same"}"#
+        };
         Some(WorkerAnswer::Now(Ok(TitleReply { title: title.into() })))
     });
     ui.paste_text("say:Checking the sign-in issue");
     ui.press("enter");
     ui.wait_idle_with("the first reply", |text| text.contains("Checking the sign-in issue"));
     ui.wait("the opening title", |ui| ui.shows_label(&tab, "Fix sign-in"));
+    ui.press("secondary-shift-d");
+    let opening = open_title_check(&mut ui, "Chat title changed");
+    let shown = ui.texts_shown();
+    assert!(shown.contains("First prompt") && shown.contains("Restore access"), "{shown}");
+    assert!(!shown.contains("Prior summary"), "{shown}");
+    ui.press("secondary-shift-d");
 
     crate::settings::open_settings(&mut ui);
     ui.click("settings-page-hub-general");
@@ -41,6 +51,7 @@ fn keeping_titles_up_to_date_changes_the_tab_on_the_next_turn_without_a_chat_mes
     ui.wait("the title setting to save", |ui| hub.asked().count("HubSwitches.set") > calls && ui.on("first-prompt"));
     ui.click("settings-back");
     ui.wait("the chat", |ui| ui.transcript().is_some());
+    ui.click("composer");
     ui.paste_text("say:Links expire before the email arrives");
     ui.press("enter");
     ui.wait_idle_with("the diagnosis", |text| text.contains("Links expire before the email arrives"));
@@ -48,8 +59,40 @@ fn keeping_titles_up_to_date_changes_the_tab_on_the_next_turn_without_a_chat_mes
 
     assert_eq!(ui.active_chat(), chat);
     assert!(!ui.assistant_text().contains("Restore access"));
-    let replies = ui.events().into_iter().filter(|e| matches!(e.body, protocol::event::EventBody::TurnEnded { .. }));
+    let replies = ui.events().into_iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. }));
     assert_eq!(replies.count(), 2);
+    assert!(!ui.texts_shown().contains("Chat title changed"));
+
+    ui.press("secondary-shift-d");
+    let first = open_title_check(&mut ui, "Chat title changed");
+    let shown = ui.texts_shown();
+    assert!(shown.contains("Email delay"), "{shown}");
+    assert!(shown.contains("Prior summary") && shown.contains(&format!("Event {opening}")), "{shown}");
+    ui.click(SharedString::from(format!("diagnostic-{first}")));
+
+    ui.click("composer");
+    ui.paste_text("say:Run tests");
+    ui.press("enter");
+    ui.wait_idle_with("the next reply", |text| text.contains("Run tests"));
+    let next = open_title_check(&mut ui, "Chat title kept");
+    let shown = ui.texts_shown();
+    assert!(shown.contains("Expiry tests") && shown.contains("Restore access"), "{shown}");
+    assert!(shown.contains("Prior summary") && shown.contains(&format!("Event {first}")), "{shown}");
+    ui.click(SharedString::from(format!("copy-diagnostic-{next}")));
+    let copied = ui.cx.read_from_clipboard().unwrap().text().unwrap();
+    let details: serde_json::Value = serde_json::from_str(&copied).unwrap();
+    assert_eq!(details["data"]["prior_summary_seq"], first.get());
+    assert!(!copied.contains("Restore access") && !copied.contains("Sign-in link expiry"));
+}
+
+fn open_title_check(ui: &mut Ui<'_>, outcome: &str) -> Seq {
+    ui.wait(outcome, |ui| ui.texts_shown().contains(outcome));
+    let seq = ui.events().iter().rfind(|e| matches!(e.body, EventBody::ChatTitleChecked(_))).unwrap().seq;
+    assert!(!ui.has(SharedString::from(format!("copy-diagnostic-{seq}"))));
+    ui.click(SharedString::from(format!("diagnostic-{seq}")));
+    ui.keep_to_the_end();
+    ui.wait_for_the_chat_to_settle();
+    seq
 }
 
 #[gpui_kit::test]
@@ -133,13 +176,13 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppContext) {
     let (hub, mut ui) = scripted_workspace(cx);
-    hub.agent().set_title_hook(Some(Arc::new(|asked: &TitleFor| {
-        let title = asked.prompt.split_once("titled:").and_then(|(_, title)| title.lines().next());
-        match title {
-            Some(title) => Ok(TitleReply { title: title.to_string() }),
+    hub.on_worker_request(|asked: &CheckTitle| {
+        let title = asked.context.split_once("titled:").and_then(|(_, title)| title.lines().next());
+        Some(WorkerAnswer::Now(match title {
+            Some(title) => Ok(TitleReply { title: serde_json::json!({"workspace":title}).to_string() }),
             None => Err(ApiError::new(ErrorCode::Worker, "no title to give")),
-        }
-    })));
+        }))
+    });
     let client = hub.connect("test").unwrap();
     let workspace = hub.workspaces()[0].id.clone();
     let row = format!("workspace-{workspace}");

@@ -29,6 +29,9 @@ fn only_the_hubs(body: &EventBody) -> Option<&'static str> {
     if matches!(body, EventBody::UserPrompt { from: PromptFrom::FreshContext, .. }) {
         return Some("request to restart the conversation");
     }
+    if matches!(body, EventBody::ChatTitleChecked(_) | EventBody::WorkspaceTitleChecked(_)) {
+        return Some("title check");
+    }
     if matches!(body, EventBody::AgentChanged { .. }) {
         return Some("request to change agents");
     }

@@ -6,7 +6,6 @@ use protocol::model::{AgentSessionId, ModelName};
 use serde_json::json;
 use tokio::sync::mpsc;
 
-use super::description::TITLE_MODEL;
 use super::probe::Probe;
 use super::{claims, launch, one_off, running};
 use crate::{AgentError, AgentOptions, AgentPreflight, acp};
@@ -104,7 +103,7 @@ async fn open_uninitialized(
         purpose: launch::Purpose::Preflight,
         primary: None,
     };
-    let initial = (ModelName::named(TITLE_MODEL), claims::plan(), Effort::Unset, false);
+    let initial = (ModelName::named("gemini-4-hydrogen"), claims::plan(), Effort::Unset, false);
     running::open_process(probe, context, initial, tx, None).await
 }
 

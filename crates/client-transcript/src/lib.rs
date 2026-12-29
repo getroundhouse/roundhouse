@@ -37,7 +37,7 @@ mod videos;
 
 pub use ::transcript::calls::agent::shown_kind;
 #[cfg(any(feature = "testing", test))]
-pub use diagnostics::diagnostic_examples;
+pub use diagnostics::{TitleExample, diagnostic_examples, title_diagnostic_examples};
 pub use diagrams::{StillDiagram, still_diagram};
 pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks, FileTarget};

@@ -1,6 +1,5 @@
-//! The one-off call that titles a prompt. It fails with no title, so a test that isn't about titles keeps the prompt's
-//! first line. `titled:` is for tests that share a `$FAKE_CLAUDE_STATE`, where a `title` file would title every test's
-//! prompts. While `title-held` exists it waits, running a child process as a hook would.
+//! A title check returns the reply in `title`. Without one it fails so the chat keeps the prompt's first line.
+//! While `title-held` exists it waits, running a child process as a hook would.
 
 use std::io::BufRead as _;
 use std::path::Path;
@@ -16,7 +15,7 @@ pub(crate) fn answer(state: Option<&Path>) {
     };
     let state = state.expect("FAKE_CLAUDE_STATE");
     let prompt = crate::prompt::read_prompt(&message["message"]["content"]);
-    std::fs::write(state.join("title-prompt"), &prompt).unwrap();
+    std::fs::write(state.join("title-prompt"), prompt).unwrap();
     std::fs::write(state.join("title-images"), crate::prompt::attached()).unwrap();
     std::fs::write(state.join("title-token"), std::env::var("CLAUDE_CODE_OAUTH_TOKEN").unwrap_or_default()).unwrap();
     if state.join("title-held").exists() {
@@ -31,15 +30,14 @@ pub(crate) fn answer(state: Option<&Path>) {
         started.kill().unwrap();
         started.wait().unwrap();
     }
-    let carried = prompt.split_once("titled:").and_then(|(_, title)| title.lines().next()).map(str::to_string);
-    let Some(title) = carried.or_else(|| std::fs::read_to_string(state.join("title")).ok()) else {
+    let Ok(reply) = std::fs::read_to_string(state.join("title")) else {
         eprintln!("Error: no title to give");
         std::process::exit(1);
     };
     let session_id = "00000000-0000-0000-0000-000000000000";
     println!("{}", json!({"type": "system", "subtype": "init", "session_id": session_id}));
     let result = json!({
-        "type": "result", "subtype": "success", "is_error": false, "result": title, "num_turns": 1,
+        "type": "result", "subtype": "success", "is_error": false, "result": reply, "num_turns": 1,
         "session_id": session_id,
     });
     println!("{result}");

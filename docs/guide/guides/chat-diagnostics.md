@@ -12,6 +12,8 @@ Open a line to see which part of Roundhouse reported it and which run of the age
 
 Choose **Copy details** to share an event and its reference. For example, you can point another agent to the exact request that failed. Diagnostic details leave out credentials, command text and tool output.
 
+You can see how Roundhouse [named a chat](keep-titles-up-to-date.md#find-out-why-a-chat-title-stayed-the-same). **Initial title** means the starting chat supplied the title, so Roundhouse skipped the first model call. If you keep titles up to date, you can also see what happened after each turn.
+
 ## Ask an agent to investigate
 
 Ask in the affected chat or another chat on the same hub. For another chat, include a link to the one you want to investigate. It can be closed or in an archived workspace.

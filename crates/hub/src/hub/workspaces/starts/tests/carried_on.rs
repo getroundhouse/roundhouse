@@ -1,13 +1,65 @@
 //! A start the hub carries on with from where an earlier hub left it.
 
-use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName};
+use protocol::event::titles::Outcome;
+use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName, Title, TitleSource};
 use protocol::prompt::PromptFrom;
 use protocol::provider::WorkerEnvironment;
+use protocol::worker::one_off::CheckTitle;
 
-use super::starting::{followed, given_a_prompt, left_ready, prompts, told};
+use super::starting::{asking, followed, given_a_prompt, left_ready, prompts, start, started_one, told};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_environment, hub_with_stand_in_workers};
 use crate::hub::tests::described;
 use crate::store::PendingStart;
+
+#[tokio::test]
+async fn the_supplied_title_names_the_workspace_and_its_first_chat_without_a_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_, caller) = a_chat(&hub).await;
+    let mut request = asking("Check the old schema", "toolu_schema");
+    request.initial_title = Some(Title::typed("Migration tests").unwrap());
+    let id = started_one(&start(&hub, &caller, request).await.unwrap());
+    let workspace = hub.workspace(&id).await.unwrap();
+    let expected = (Some("Migration tests"), TitleSource::Generated);
+    assert_eq!((workspace.title.as_deref(), workspace.title_source), expected);
+    let (chat, _) = given_a_prompt(&hub, &asked, &id).await;
+    assert_eq!((chat.title.as_deref(), chat.title_source), expected);
+    let [(_, check)] = &hub.title_events(&chat.id)[..] else { panic!("one supplied title") };
+    assert!(check.workspace_named);
+    assert_eq!(check.check.outcome, Outcome::Supplied);
+    assert!(check.context.is_none() && asked.requests::<CheckTitle>().is_empty());
+}
+
+#[tokio::test]
+async fn resuming_a_start_keeps_each_title_renamed_during_setup() {
+    for name_chat in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, asked) = hub_with_stand_in_workers(dir.path());
+        let (_, caller) = a_chat(&hub).await;
+        let follow =
+            left_ready(&hub, &caller, |start| PendingStart { initial_title: Some("Migration tests".into()), ..start })
+                .await;
+        let id = followed(&follow);
+        hub.workspace_rename(id.clone(), "Schema changes").await.unwrap();
+        let opened = hub.session_ensure(id.clone(), AgentKind::Claude).await.unwrap();
+        if name_chat {
+            hub.session_rename(opened.id.clone(), "Rollback").await.unwrap();
+        }
+
+        hub.clone().carry_on_starts().await;
+        let (chat, _) = given_a_prompt(&hub, &asked, &id).await;
+        assert_eq!(chat.id, opened.id);
+        assert_eq!(hub.workspace(&id).await.unwrap().title.as_deref(), Some("Schema changes"));
+        let expected = if name_chat {
+            (Some("Rollback"), TitleSource::ByHand)
+        } else {
+            (Some("Migration tests"), TitleSource::Generated)
+        };
+        assert_eq!((chat.title.as_deref(), chat.title_source), expected);
+        assert_eq!(hub.title_events(&chat.id).len(), usize::from(!name_chat));
+        assert!(asked.requests::<CheckTitle>().is_empty());
+    }
+}
 
 #[tokio::test]
 async fn a_hub_carries_on_a_start_whose_workspace_was_ready_and_sends_its_prompt() {

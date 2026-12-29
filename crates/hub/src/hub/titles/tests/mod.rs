@@ -4,3 +4,4 @@ mod generated;
 mod renaming;
 mod titling;
 mod updates;
+mod workspace_checks;

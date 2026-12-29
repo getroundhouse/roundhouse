@@ -1,6 +1,7 @@
 //! Inputs shared by starting a workspace and starting a chat in one.
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::Speed;
+use protocol::model::Title;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -13,6 +14,8 @@ pub(super) struct Brief {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) follow: bool,
     pub(super) prompt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) initial_title: Option<Title>,
     pub(super) files: Vec<String>,
     pub(super) model: StartModel,
     pub(super) mode: Option<ModeChoice>,
@@ -21,6 +24,10 @@ pub(super) struct Brief {
 pub(super) fn fields(target: &str, field: &Value) -> Value {
     json!({
         "prompt": { "type": "string", "description": "What the new chat's agent is sent first." },
+        "initial_title": {
+            "type": "string", "minLength": 1, "maxLength": Title::MOST_TYPED_CHARS,
+            "description": "A short title for the new chat alone. Omit to generate one from the prompt. Automatic updates can still change it."
+        },
         "files": files::schema(), "follow": super::super::follows::option(),
         (target): field,
         "model_scale_level": { "type":"integer", "minimum":1,
@@ -82,7 +89,7 @@ pub(super) fn read<'a>(
     extra: &[&str],
 ) -> Result<(&'a Map<String, Value>, Brief), String> {
     let args = params.get("arguments").and_then(Value::as_object).ok_or("give a prompt")?;
-    let shared = ["prompt", "files", "follow", "model_scale_level", "speed", "selection_id", "mode"];
+    let shared = ["prompt", "initial_title", "files", "follow", "model_scale_level", "speed", "selection_id", "mode"];
     if let Some(unknown) = args.keys().find(|key| !shared.contains(&key.as_str()) && !extra.contains(&key.as_str())) {
         if matches!(unknown.as_str(), "level" | "agent" | "model" | "effort" | "catalog_id") {
             return Err("Use model_scale_level or copy a complete selection_id from get_model_catalog.".into());
@@ -95,6 +102,11 @@ pub(super) fn read<'a>(
             Some(flag) => flag.as_bool().ok_or("follow is a boolean")?,
         },
         prompt: text(args, "prompt")?.ok_or("give a prompt")?,
+        initial_title: text::<String>(args, "initial_title")?
+            .as_deref()
+            .map(Title::typed)
+            .transpose()
+            .map_err(|error| format!("initial_title: {error}"))?,
         files: files::paths(args)?,
         model: model(args)?,
         mode: text(args, "mode")?,

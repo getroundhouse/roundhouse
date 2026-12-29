@@ -40,6 +40,18 @@ fn section(snapshot: &Snapshot<'_>, section: Section, detail: Detail, time: &imp
         Section::Resources => not_reported(),
         Section::Run => for_chat(snapshot, |chat| run(chat, &reading(snapshot.processes.agent.as_ref()), time)),
         Section::Delivery => for_chat(snapshot, |chat| delivery(chat, time)),
+        Section::Titles => for_chat(snapshot, |chat| {
+            let title = chat.history.chat_title();
+            let workspace = chat.history.workspace_title();
+            if title.is_none() && workspace.is_none() {
+                return not_reported();
+            }
+            json!({
+                "state":"recorded",
+                "chat":title.map(|entry|event(entry, time)),
+                "workspace":workspace.map(|entry|event(entry, time)),
+            })
+        }),
         Section::Model => for_chat(snapshot, |chat| model(chat, time)),
         Section::Login => for_chat(snapshot, |chat| login(chat, snapshot.read_at_ms, time)),
         Section::Tools => for_chat(snapshot, |chat| tools(chat, detail)),

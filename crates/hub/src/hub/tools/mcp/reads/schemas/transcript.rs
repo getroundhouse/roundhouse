@@ -13,7 +13,7 @@ pub(in crate::hub::tools::mcp::reads) fn transcript() -> Value {
                      "description":format!("Read up to this many matching turns, from 1 to {MOST_TURNS}. Defaults to 1.")},
             "before":described(positive(), "Use the page's before to continue in the same view. To open a prompt's exchange, use its turn's get_transcript_before with view conversation and turns 2."),
             "view":{"type":"string","enum":["prompts","conversation","expanded","diagnostics","timeline"],"default":"conversation",
-                    "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns. For individual events in sequence order, use diagnostics for markers alone or timeline to include conversation text. Use limit instead of turns for both event views."}
+                    "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns. For individual events in sequence order, use diagnostics for markers alone or timeline to include conversation text and saved chat title summaries. Filter by the titles category for title checks. Use limit instead of turns for both event views."}
         }),
     );
     super::diagnostics::add_filters(&mut input);

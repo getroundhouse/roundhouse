@@ -149,6 +149,8 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::ChatTitleChecked(_)
+        | EventBody::WorkspaceTitleChecked(_)
         | EventBody::Diagnostic { .. }
         | EventBody::Unknown => None,
     }

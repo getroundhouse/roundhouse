@@ -2,8 +2,6 @@
 
 #![cfg(test)]
 
-use std::path::Path;
-
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
@@ -27,9 +25,7 @@ fn prompt_for_a_held_title(
     chat: &Session,
     title: &str,
 ) -> std::path::PathBuf {
-    let state = daemon.agent_state();
-    std::fs::create_dir_all(&state).unwrap();
-    std::fs::write(state.join("title"), title).unwrap();
+    let state = ready_to_title(daemon, title);
     std::fs::write(state.join("title-held"), "").unwrap();
     client.session_prompt(&chat.id, "say:fix the login\nit loops", None).unwrap();
     wait_until("the call for a title", || state.join("title-pids").exists());
@@ -50,14 +46,11 @@ fn add(client: &Connection, chat: &Session, name: &str, media_type: MediaType) -
     client.attachment_add(&chat.id, &id, name, media_type, data).unwrap()
 }
 
-fn given_with(state: &Path) -> String {
-    std::fs::read_to_string(state.join("title-images")).unwrap()
-}
-
-fn ready_to_title(daemon: &TestDaemon) -> std::path::PathBuf {
+fn ready_to_title(daemon: &TestDaemon, title: &str) -> std::path::PathBuf {
     let state = daemon.agent_state();
     std::fs::create_dir_all(&state).unwrap();
-    std::fs::write(state.join("title"), "Fix the queue error").unwrap();
+    let reply = serde_json::json!({"chat": title, "goal": title, "focus": null, "transition": "same"});
+    std::fs::write(state.join("title"), reply.to_string()).unwrap();
     state
 }
 
@@ -67,7 +60,7 @@ fn a_prompts_images_go_with_it_for_its_title() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (made, chat) = daemon.workspace(&client);
-    let state = ready_to_title(&daemon);
+    let state = ready_to_title(&daemon, "Fix the queue error");
     let carried =
         vec![add(&client, &chat, "shot.png", MediaType::Png).id, add(&client, &chat, "build.log", MediaType::Text).id];
 
@@ -77,8 +70,11 @@ fn a_prompts_images_go_with_it_for_its_title() {
         test_hub::listed_session(&client, &chat.id).title_source == TitleSource::Generated
     });
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Fix the queue error"));
-    assert_eq!(given_with(&state), "attached: image/png 300 bytes", "the image, and not the log");
-    assert_eq!(std::fs::read_to_string(state.join("title-prompt")).unwrap(), "say:how do we fix this?");
+    let images = std::fs::read_to_string(state.join("title-images")).unwrap();
+    assert_eq!(images, "attached: image/png 300 bytes", "the image, and not the log");
+    let context: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(state.join("title-prompt")).unwrap()).unwrap();
+    assert_eq!(context["first_prompt"], "say:how do we fix this?");
 }
 
 /// A call stuck on a title would otherwise keep the worker running.

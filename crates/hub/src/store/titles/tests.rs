@@ -1,5 +1,6 @@
 use protocol::model::Workspace;
 
+use super::updates::automatic;
 use super::*;
 use crate::store::schema::{self, BEFORE_TITLES_TIDIED};
 use crate::store::tests::{idle_session, store_with_session, workspace_w};
@@ -7,6 +8,15 @@ use crate::store::{ByColumn, Columns, WorkspacePlacement, columns};
 
 fn title(text: &str) -> Title {
     Title::typed(text).unwrap()
+}
+
+#[test]
+fn only_known_automatic_titles_can_change() {
+    use protocol::event::titles::Reason;
+    assert_eq!(automatic(TitleSource::FirstLine), Ok(()));
+    assert_eq!(automatic(TitleSource::Generated), Ok(()));
+    assert_eq!(automatic(TitleSource::ByHand), Err(Reason::Manual));
+    assert_eq!(automatic(TitleSource::Unknown), Err(Reason::Unavailable));
 }
 
 #[test]

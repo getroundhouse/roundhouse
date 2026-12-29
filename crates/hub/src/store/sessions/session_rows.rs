@@ -249,6 +249,7 @@ impl Store {
     ) -> Result<Option<(Session, Saved)>, StoreError> {
         use super::super::attachments::{AddedBy, add_on};
         use super::super::scheduling::submit_on;
+        use super::super::titles::decisions::supplied;
 
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -260,7 +261,8 @@ impl Store {
         for file in files {
             add_on(&tx, &chat.id, file, AddedBy::Client, chat.created_at_ms)?;
         }
-        submit_on(&tx, &chat.id, self.clock.now_ms(), prompt)?;
+        let title = chat.title.clone().map(|title| supplied(chat.agent, title, false));
+        submit_on(&tx, &chat.id, self.clock.now_ms(), prompt, title)?;
         let made = session_on(&tx, &chat.id)?;
         let saved = match follower {
             Some(caller) => Saved::FollowedChat(

@@ -5,7 +5,8 @@ mod provider;
 mod turns;
 
 pub(super) use chats::{
-    TIMEOUT, a_chat, a_turn, cache_held, logged_in, logged_in_as, sends, the_agent_reports, the_agent_says, titling,
+    TIMEOUT, a_chat, a_turn, cache_held, first_prompt, first_reply, logged_in, logged_in_as, sends, the_agent_reports,
+    the_agent_says, titling, workspace_reply,
 };
 pub(super) use provider::{
     Asked, hub_keeping_base_images, hub_set_up_with_stand_in_workers, hub_with_environment, hub_with_stand_in_workers,

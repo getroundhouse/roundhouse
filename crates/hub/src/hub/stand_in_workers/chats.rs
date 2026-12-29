@@ -10,7 +10,8 @@ use protocol::model::{
     AgentAccount, AgentKind, AttachmentId, CacheRequest, PromptCache, Seq, Session, SessionId, Workspace, WorkspaceId,
 };
 use protocol::prompt::{ModelSelection, Prompt};
-use protocol::worker::{AccountFor, AgentSpec, TitleFor, TitleReply};
+use protocol::worker::one_off::CheckTitle;
+use protocol::worker::{AccountFor, AgentSpec, TitleReply};
 use test_worker::{SessionCommand, WorkerAnswer};
 
 use super::super::Hub;
@@ -130,14 +131,30 @@ pub(in super::super) async fn the_agent_reports(hub: &Arc<Hub>, asked: &Asked, c
     recorded(hub, asked, chat).await;
 }
 
+pub(in super::super) fn first_prompt(call: &CheckTitle) -> Option<String> {
+    let context: serde_json::Value = serde_json::from_str(&call.context).ok()?;
+    context["first_prompt"].as_str().map(str::to_owned)
+}
+
+pub(in super::super) fn first_reply(name: &str) -> TitleReply {
+    let title = serde_json::json!({"chat":name,"goal":name,"focus":null,"transition":"same"}).to_string();
+    TitleReply { title }
+}
+
+pub(in super::super) fn workspace_reply(title: &str) -> TitleReply {
+    TitleReply { title: serde_json::json!({"workspace":title}).to_string() }
+}
+
 pub(in super::super) fn titling(
     asked: &Asked,
     workspace: &WorkspaceId,
-    title: impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static,
+    title: impl Fn(&CheckTitle) -> Result<String, ApiError> + Send + Sync + 'static,
 ) {
-    asked
-        .worker(workspace)
-        .on(move |call: &TitleFor| Some(WorkerAnswer::Now(title(call).map(|title| TitleReply { title }))));
+    asked.worker(workspace).on(move |call: &CheckTitle| {
+        let response = title(call)
+            .map(|title| if first_prompt(call).is_some() { first_reply(&title) } else { workspace_reply(&title) });
+        Some(WorkerAnswer::Now(response))
+    });
 }
 
 pub(in super::super) fn logged_in(

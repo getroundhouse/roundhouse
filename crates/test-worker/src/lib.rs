@@ -21,7 +21,7 @@ mod terminals;
 mod worker_reads;
 mod worktree_texts;
 
-pub use agent::{AgentGate, AgentTurn, ScriptedAgents, TitleHook, scripted_capabilities};
+pub use agent::{AgentGate, AgentTurn, ScriptedAgents, scripted_capabilities};
 pub use calls::{Asked, Call, WorkerAnswer};
 pub use files::{WorktreeFilesState, summary_of_diff};
 pub use handle::{WorkerConfig, WorkerHandle};
