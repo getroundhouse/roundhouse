@@ -52,7 +52,11 @@ CI and release builds for macOS ARM64 and Windows AMD64 use [Home Lab checkout](
 
 Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
 
+**If a build starts cold**, look for `Sticky workspace` or `Continuing cold` in the checkout log. A PR run can lose its PR number in GitHub's workflow run metadata after merge. Without that number Home Lab skips the disk and the build uses the VM's root disk. Changing the sticky disk size also prevents reuse until a branch or `main` saves a disk of the requested size.
+
 [Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. CI and release builds for macOS ARM64 and Windows AMD64 also cache Zig. The macOS release build adds the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
+
+After a successful or failed job, the [sticky cache action](https://github.com/zlangbert/homelab-ci-action#unused-cargo-build-units) prunes unused Cargo build units in each target directory the job used. If Windows CI stops at lint, the next job may have to rebuild test binaries. Cancelled jobs skip this pruning.
 
 On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
@@ -63,6 +67,8 @@ The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig an
 ### Compiler cache
 
 When Cargo needs to compile, [sccache](https://github.com/zlangbert/homelab-ci-action#sccache) checks the local disk first. The action caps `cache/sccache` at 4 GiB per sticky disk by default. Without the disk, it uses temporary storage for that job.
+
+Home Lab sets `SCCACHE_ALLOW_INCREMENTAL=cache` so sccache can reuse the outputs of incrementally compiled Rust libraries. A hit restores the compiled library but leaves rustc's incremental state local. After a cold checkout, the first edit to that library can still trigger a full recompile.
 
 Give the build job `id-token: write` for the shared cache. A reusable workflow can inherit this permission from its caller. The Windows build does so because only its AMD64 caller needs the cache token. A PR can read the cache. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use the local cache alone.
 
@@ -92,13 +98,15 @@ The sticky disk keeps the checkout, including Cargo's `target/`, Chrome and the 
 
 The `cc` crate uses Cargo's wrapper, so the tests can reuse C++ objects from Clippy even when Cargo runs DuckDB's build script twice. Look for `Cache hits (C/C++)` in the [compiler cache report](#compiler-cache).
 
-With `SCCACHE_ALLOW_INCREMENTAL=1`, sccache skips incremental Rust builds and caches eligible dependencies. To measure incremental compilation, compare rebuild time and disk use after the same source edit on two warm trees, one built with `CARGO_INCREMENTAL=1` and one with `0`. An unchanged checkout lets Cargo skip both builds.
+To measure incremental compilation, compare rebuild time and disk use after the same source edit on two warm trees, one built with `CARGO_INCREMENTAL=1` and one with `0`. An unchanged checkout lets Cargo skip both builds.
 
 Compare the full job with an empty disk, an unchanged checkout and a change to a shared crate. Hold the image, toolchain, source change and starting cache contents fixed across VM sizes. Check the test counts and Cargo's `Compiling` lines.
 
 Use the GitHub job ID in SigNoz's **CI Runners - Guest Telemetry** dashboard. Compare busy cores, minimum available memory, page file use and disk latency during Clippy, compilation and tests. Vary Cargo's build jobs separately from vCPUs. For a burst, time how long it takes to finish the same pair of jobs, including VM startup and any wait for capacity.
 
 ## Measuring macOS CI
+
+For a disk space failure, check which volume held the checkout. The [Mac workspace job](../../.github/workflows/ci-macos.yml) requests extra root space for a build without a sticky disk. On a reused disk, compare free space with the previous job on the same PR.
 
 In addition to Rust, every Mac job that builds [installs mold](pinned-mold.sh) to link with. CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
 
@@ -116,7 +124,7 @@ Count PR and merge group jobs completed per hour while all macOS runners have wo
 
 Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the self-hosted macOS runners. Only one release build for `main` runs at a time. PRs that change packaging or build tools can use the remaining capacity.
 
-Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
+Each job keeps a separate disk. A new PR can start with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
 For the macOS app build, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
 

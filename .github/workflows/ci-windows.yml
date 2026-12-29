@@ -28,48 +28,35 @@ jobs:
         shell: bash
     steps:
       - name: Check out the selected commit
-        uses: zlangbert/homelab-ci-action/checkout@717583e1b2647229d82809245454cb9da7034309 # v1.10.1
+        uses: zlangbert/homelab-ci-action/checkout@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
         with:
           ref: ${{ inputs.sha }}
       - name: Set up Rust and compiler caches
-        id: setup
         uses: ./.github/actions/homelab-rust
         with:
           extra-caches: zig
       # Some test targets only build on Unix, so Clippy checks the regular targets.
       - name: Lint the workspace
         run: cargo clippy --workspace --locked -- -D warnings
-      # Run independent suites even if an earlier check failed.
       - name: Test Windows packages
-        if: &ready ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
       - name: Prepare agent harnesses
-        id: agents
-        if: *ready
         run: cargo run --locked -p agents-managed --example agents_for_tests
       - name: Test agent contracts
-        if: ${{ !cancelled() && steps.agents.outcome == 'success' }}
         run: cargo test --locked -p agents-managed --test contracts
       - name: Prepare and start Chrome for Testing
-        id: chrome
-        if: *ready
         run: cargo run --locked -p browser --example chrome_for_tests
       # Each test can start Chrome. Running four at once has caused timeouts.
       - name: Test the browser
-        if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
         run: cargo test --locked -p browser -- --test-threads=2
       - name: Test the daemon
-        if: *ready
         run: >-
           cargo test --locked -p daemon --test e2e --
           dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
       - name: Build the CLI, hub and worker
-        id: binaries
-        if: *ready
         run: cargo build --locked -p daemon -p worker-app -p cli --bins
       - name: Run the CLI and a hub it starts
         id: smoke
-        if: ${{ !cancelled() && steps.binaries.outcome == 'success' }}
         timeout-minutes: 5
         run: tools/ci/windows-smoke.sh "$RUNNER_TEMP/smoke"
       - name: Show the hub's log
