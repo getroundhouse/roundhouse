@@ -42,7 +42,7 @@ pub(in super::super) fn folds(lines: &[Line], of: impl Fn(usize) -> Fold) -> Vec
         match *line {
             Line::Automatic(_) => fold = Fold::default(),
             Line::Project(project) | Line::Section(project) => fold = of(project),
-            Line::Workspace(_) | Line::Creating(_) | Line::Empty(_) => {}
+            Line::Workspace(_) | Line::Starting | Line::Creating(_) | Line::Empty(_) => {}
         }
         fold
     };

@@ -27,6 +27,7 @@ impl WorkspacePane {
     pub(crate) fn set_on_screen(&mut self, on_screen: OnScreen, cx: &mut Context<Self>) {
         if self.reading.on_screen != on_screen {
             self.reading.on_screen = on_screen;
+            self.finish_if_hidden(cx);
             self.showing_changed(cx);
             if self.being_read() {
                 self.catch_up_files(cx);

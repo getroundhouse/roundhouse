@@ -4,7 +4,7 @@ Dictate a new or queued prompt, an answer to an agent’s question, a proposal a
 
 ## Turn it on
 
-Dictation needs a model, downloaded once, of 0.6 GB on a Mac and 0.7 GB on Windows and Linux, so it asks first. A Mac needs macOS 15 or later. Where dictation can't run, such as on an older Mac, the composer has no microphone, and Settings says why under Dictation. Until you choose, the composer has a microphone beside Send, and the new-workspace dialog has one beside Create, and clicking it offers to turn dictation on. **Turn on** downloads the model, and **Hide the microphone** turns dictation off. You can choose either in Settings too, under Voice, where Dictation is Ask first, On or Off.
+Dictation needs a model, downloaded once, of 0.6 GB on a Mac and 0.7 GB on Windows and Linux, so it asks first. A Mac needs macOS 15 or later. Where dictation can't run, such as on an older Mac, the composer has no microphone, and Settings says why under Dictation. Click the microphone beside Send to choose whether to use dictation. **Turn on** downloads the model, and **Hide the microphone** turns dictation off. You can choose either in Settings too, under Voice, where Dictation is Ask first, On or Off.
 
 ![The microphone offering to turn dictation on](../../spec/screens/dictation-offer.png)
 
@@ -22,7 +22,7 @@ Turning dictation off stops a download, and keeps what's downloaded for next tim
 | `Option-Space`, held | Dictates while it's held, from the moment you press it. `Alt-Space` on Windows and Linux |
 | Escape | Stops, and puts the text field back as it was when you started. `Option-Escape` while you still hold `Option-Space`, and `Alt-Escape` on Windows and Linux |
 
-Focus the text field before using these shortcuts. You can also click the microphone beside Send in the composer or beside Create in the new-workspace dialog to start. While speaking, click the square Finish dictation button to keep your words without sending.
+Focus the text field before using these shortcuts. You can also click the microphone beside Send in the composer to start. While speaking, click the square Finish dictation button to keep your words without sending.
 
 ![Dictating into the composer](../../spec/screens/dictation.png)
 
@@ -42,7 +42,7 @@ On a Mac, once holding Space has dictated something the first time, it asks whet
 
 ## Dictate a new workspace, answer, note or comment
 
-The new-workspace prompt uses the same shortcuts. `Enter` finishes the last words before creating the workspace. Create returns when dictation ends. Letting go only puts them into the prompt. Escape cancels dictation first, leaving the dialog open.
+In **New workspace**, Return finishes the last words before sending. Escape cancels dictation first, leaving the draft open.
 
 While editing a [queued prompt](steer-or-queue.md#queue), hold Space or `Option-Space` to dictate. `Enter` waits for the last words and saves the edit. Escape cancels dictation and leaves the editor open. Press Escape again to discard the edit.
 
@@ -109,6 +109,6 @@ With **Keep recordings** on, what you dictate in another app is kept too, with t
 
 - **Going to another app** stops it as letting go does, so what you said goes in. While you're holding Space, and Roundhouse may monitor input, it goes on until you let go, even in the other app, so the Mac showing something in front for a moment, such as while it checks an app that's opening, doesn't cut you off.
 - **The composer going,** such as for Settings, another chat, the file tab, a tool request that replaces the composer, the workspace being archived or the app losing its hub, stops it, and drops what was still showing. A hub restarting, such as to finish an update, leaves the composer where it is, so you can go on dictating.
-- **Leaving an answer or the proposal tab, hiding a comment or closing the new-workspace dialog** drops tentative words and keeps finalized text. Starting dictation in another field ends the old recording too.
+- **Leaving an answer or the proposal tab, hiding a comment or leaving New workspace** drops tentative words and keeps finalized text. Starting dictation in another field ends the old recording too.
 - **Losing the microphone,** as when a call or Siri takes it on an iPhone, or it's unplugged from a computer, stops it. What you'd said into one of Roundhouse's fields goes in, a message says why it stopped, and nothing is sent.
 - **Recognition falling too far behind** stops the microphone. Once the model responds, a message says it couldn't keep up; text already finalized stays in the field. Try dictating again.

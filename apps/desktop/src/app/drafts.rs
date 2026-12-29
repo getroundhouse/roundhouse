@@ -12,7 +12,7 @@ pub(super) fn follow_drafts(drafts: &Drafts, cx: &mut Context<AppView>) -> Task<
                 for pane in t.panes.values() {
                     pane.update(cx, WorkspacePane::take_drafts_from_elsewhere);
                 }
-                t.show_kept_in_dialog(cx);
+                t.show_kept_in_draft(cx);
             });
             if shown.is_err() {
                 return;

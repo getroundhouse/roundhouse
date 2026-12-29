@@ -50,7 +50,7 @@ An update leaves the prompt cache as it was, so a chat moved to a new version wr
 
 ## What's kept through a restart
 
-Restarting to update loses nothing that's reached the hub: what's typed and attached in every composer, an answer being typed to a question, a comment being written, and what's in the new-workspace dialog. When the app reopens, it connects to the hub you last used. You can switch hubs in the top left while it connects. Your sidebars and last workspace return once the hub sends the current workspace list.
+Restarting to update loses nothing that's reached the hub: what's typed and attached in every composer, an answer being typed to a question, a comment being written, and your draft in **New workspace**. When the app reopens, it connects to the hub you last used. You can switch hubs in the top left while it connects. Your sidebars and last workspace return once the hub sends the current workspace list.
 
 If the hub hasn't confirmed a save, Roundhouse asks before restarting. Choose `Keep working` to give the save more time. Choosing `Restart` can lose the unsaved changes.
 

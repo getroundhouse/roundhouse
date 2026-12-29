@@ -6,7 +6,7 @@ use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::workspaces::{
     WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore, WorkspacesClient,
 };
-use protocol::model::{Project, ProjectId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{Project, ProjectId, SessionId, WorkspaceId, WorkspaceStatus};
 
 use super::super::AppView;
 use super::{in_view, made};
@@ -23,6 +23,17 @@ impl AppView {
         if self.archived.is_some() {
             return;
         }
+        self.ensure_pane(id.clone(), window, cx);
+        if let Some(pane) = self.selected_pane() {
+            pane.update(cx, WorkspacePane::shown);
+        }
+        self.read_on_screen(window.is_window_active(), cx);
+        self.focus_pane(id, window, cx);
+        self.jump_when_ready(cx);
+        cx.notify();
+    }
+
+    fn ensure_pane(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panes.contains_key(&id) {
             let (true, Some(shown)) = (self.is_connected(), self.records.in_workspace(&id)) else { return };
             // Only for one the sidebar lists, which one being archived is until it's gone.
@@ -58,21 +69,14 @@ impl AppView {
                     let models = crate::settings::ModelPage::Chat(chat, level);
                     t.present(cx, move |t, window, cx| t.open_settings_at(Some(PageId::Models(models)), window, cx));
                 }
+                PaneEvent::ViewDraft(project) => t.open_new_workspace(project, window, cx),
                 PaneEvent::OpenGit => {
                     t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
                 }
             })
             .detach();
-            self.panes.insert(id.clone(), pane);
+            self.panes.insert(id, pane);
         }
-        // Only with a connection. Without one, `refresh` catches it up once there is one.
-        if let Some(pane) = self.selected_pane() {
-            pane.update(cx, WorkspacePane::shown);
-        }
-        self.read_on_screen(window.is_window_active(), cx);
-        self.focus_pane(id, window, cx);
-        self.jump_when_ready(cx);
-        cx.notify();
     }
 
     /// Home's project while Home shows, or else the selected workspace's, or the first project.
@@ -112,9 +116,18 @@ impl AppView {
         self.is_connected() && self.is_free(cx)
     }
 
-    /// Nothing typed is lost: if the workspace couldn't be made, the prompt goes back to the dialog, and if the prompt
-    /// couldn't be sent, it goes to the chat's composer. Returns the request when a workspace can't be made now.
+    /// Nothing typed is lost: if the workspace couldn't be made, the prompt goes back to New workspace, and if the
+    /// prompt couldn't be sent, it goes to the chat's composer. Returns the request when a workspace can't be made now.
     pub fn create_workspace(&mut self, request: Request, cx: &mut Context<Self>) -> Result<(), Box<Request>> {
+        self.create_with_id(request, self.linked.new_workspace_id(), cx)
+    }
+
+    pub(super) fn create_with_id(
+        &mut self,
+        request: Request,
+        workspace_id: Option<WorkspaceId>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Box<Request>> {
         if !self.can_create(cx) {
             return Err(Box::new(request));
         }
@@ -125,15 +138,17 @@ impl AppView {
             section: request.section.clone(),
             made_of: request.made_of.clone(),
             client_request_id: client_core::new_request_id(),
-            workspace_id: None,
+            workspace_id,
         };
-        let this = cx.weak_entity();
+        let (this, handle) = (cx.weak_entity(), self.window);
         self.workspace_change.start_outcome(
             || self.linked.create_after_drafts(&tasks, asked),
             move |answer, cx| {
-                let _ = this.update(cx, |t, cx| {
-                    let made = made::taken(request, answer);
-                    t.made(made, &asked_from, cx);
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |t, cx| {
+                        let made = made::taken(request, answer);
+                        t.made(made, &asked_from, window, cx);
+                    });
                 });
             },
             cx,
@@ -145,28 +160,85 @@ impl AppView {
         InView { selected: self.selected().cloned(), main: self.main, settings: self.settings_open() }
     }
 
-    /// Where the person went meanwhile stays as it is, since that's where they chose to be, unless the prompt couldn't
-    /// be sent, which goes to the new chat's composer for them to see.
-    pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, cx: &mut Context<Self>) {
-        let made::Made { workspace, section, session, unsent } = made;
+    fn hand_off(
+        &mut self,
+        id: &WorkspaceId,
+        page: gpui_kit::Entity<crate::new_workspace::NewWorkspacePane>,
+        unsent: &mut Option<made::Unsent>,
+        first: Option<&SessionId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let problem = unsent.as_ref().map(|u| {
+            if u.given_back.is_some() {
+                crate::workspace_pane::FirstIssue::Transfer
+            } else {
+                crate::workspace_pane::FirstIssue::Unsent { message: u.failed.failed(&u.error), next: None }
+            }
+        });
+        self.ensure_pane(id.clone(), window, cx);
+        if let Some(pane) = self.panes.get(id) {
+            let visible = self.starting_workspace() && !self.settings_open() && self.visible;
+            pane.update(cx, |pane, cx| {
+                // Another device may already have started a second chat.
+                if let Some(chat) = first
+                    && pane.session().is_none_or(|active| &active.id != chat)
+                    && pane.sessions().iter().any(|session| &session.id == chat && session.is_open())
+                {
+                    pane.activate(chat.clone(), cx);
+                }
+                pane.starting(page, problem, visible, cx);
+            });
+        }
+        if let Some(request) = unsent.as_mut().and_then(|u| u.given_back.take()) {
+            let draft = self.draft_page(request.project.clone(), window, cx);
+            draft.update(cx, |page, cx| page.give_back(request, window, cx));
+        }
+    }
+
+    /// Only a start still on screen should replace it. A failed prompt doesn't change where the person went.
+    pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, window: &mut Window, cx: &mut Context<Self>) {
+        let made::Made { workspace, section, session, mut unsent } = made;
         let made_id = workspace.map(|workspace| workspace.id);
         let chat = session.map(|session| session.id);
         if made_id.is_some() {
             self.read_records(cx);
         }
+        let on_start = asked_from.main == crate::app::home::Main::Starting && self.starting.is_some();
         let stayed = |id: &WorkspaceId| asked_from.still(&self.in_view(), id);
-        if let Some(id) = made_id.clone().filter(|id| stayed(id) || unsent.is_some()) {
-            // The section subscription can arrive after the create reply.
+        let select = made_id
+            .clone()
+            .filter(|id| if on_start { self.starting_workspace() && !self.settings_open() } else { stayed(id) });
+        if on_start
+            && let Some(id) = made_id.clone()
+            && let Some(start) = self.starting.take()
+        {
+            self.hand_off(&id, start.page, &mut unsent, chat.as_ref(), window, cx);
+            if self.starting_workspace() {
+                self.main = crate::app::home::Main::Workspace;
+                if self.settings_open() {
+                    self.focus_once_closed = self.selected().cloned();
+                }
+            }
+        }
+        if let Some(id) = select {
             if let Some(section) = section {
                 self.expand_section(section, cx);
             }
             self.select(id, cx);
         }
         let Some(unsent) = unsent else { return };
-        self.show_error(unsent.failed.failed(&unsent.error), cx);
+        let message = if unsent.error.no_response() {
+            "Couldn’t confirm creation. Check the sidebar before starting again.".to_owned()
+        } else {
+            unsent.failed.failed(&unsent.error)
+        };
+        if !on_start {
+            self.show_error(message.clone(), cx);
+        }
         let made::Unsent { given_back, mode, .. } = unsent;
         if let Some(request) = given_back {
-            self.give_back_to_dialog(request, cx);
+            self.restore_start(request, Some(message), window, cx);
             return;
         }
         let Some(id) = made_id.filter(|_| mode.is_some_and(|mode| mode.plan)) else { return };

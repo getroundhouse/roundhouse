@@ -100,6 +100,7 @@ impl Driver {
             Step::Point(id) => self.point(*id),
             Step::Drag(id, down) => self.drag(id, *down),
             Step::Type(text) => self.enter_text(text),
+            Step::FinishLift => self.cx.advance_clock(look::motion::LIFT),
             Step::WaitOutTyping => self.cx.advance_clock(client_core::add_project::SEARCH_PAUSE),
             Step::OnAPairedHub(name) => self.on_a_paired_hub(name),
             Step::Project(update) => {
@@ -258,16 +259,17 @@ impl Driver {
         self.until(&format!("{id:?} to be drawn"), |window, _| window.try_find(id.clone()).is_some());
     }
 
-    /// Waits for the new-workspace dialog, while it's open, or else the composer showing, to have one more file.
+    /// Waits for the New workspace pane, while it's open, or else the composer showing, to have one more file.
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
     pub(super) fn paste(&mut self, item: ClipboardItem) {
-        let dialog = self.cx.update_window(self.handle, |_, window, cx| look::dialog_open(window, cx)).unwrap();
+        let draft =
+            self.cx.update_window(self.handle, |_, window, _| window.try_find("new-workspace").is_some()).unwrap();
         let view = self.view.clone();
-        let had = self.cx.update(|cx| attached(view.read(cx), dialog, cx));
+        let had = self.cx.update(|cx| attached(view.read(cx), draft, cx));
         self.cx.update(|cx| cx.write_to_clipboard(item));
         self.frame();
         self.cx.update_window(self.handle, |_, window, cx| window.press("secondary-v", cx)).unwrap();
-        self.wait("the paste to be taken", |view, cx| attached(view, dialog, cx) > had);
+        self.wait("the paste to be taken", |view, cx| attached(view, draft, cx) > had);
     }
 
     /// Pastes a file named `name` that holds `text`, as copying a file in Finder and pasting it does.
@@ -359,8 +361,8 @@ pub(super) fn id_in(window: &gpui_kit::Window, target: Target) -> gpui_kit::Elem
     }
 }
 
-fn attached(view: &AppView, dialog: bool, cx: &App) -> usize {
-    if dialog {
+fn attached(view: &AppView, draft: bool, cx: &App) -> usize {
+    if draft {
         return view.new_workspace.as_ref().map_or(0, |dialog| dialog.read(cx).attached_names().len());
     }
     selected_pane(view).map_or(0, |pane| pane.read(cx).attached_names().len())

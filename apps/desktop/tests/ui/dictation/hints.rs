@@ -34,7 +34,6 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     ui.wait("the dialog's dictated text", |ui| ui.dialog_text() == "Use sqlite in tokio.");
     assert!(engine.last_hints().words().iter().any(|h| h == &repo_name));
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
 
     // 2. Workspace composer hints the workspace, repository and identifiers from the chat (`Tokio`).
     ui.click("dictate");

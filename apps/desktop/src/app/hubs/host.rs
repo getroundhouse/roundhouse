@@ -88,8 +88,8 @@ impl Hubs {
             if let Some(palette) = view.palette.take() {
                 let _ = palette.update(cx, |p, _| p.stop_asking());
             }
-            if let Some(dialog) = &view.new_workspace {
-                dialog.update(cx, crate::new_workspace::NewWorkspaceDialog::closed);
+            if let Some(dialog) = view.start_page() {
+                dialog.update(cx, crate::new_workspace::NewWorkspacePane::closed);
             }
             view.read_on_screen(false, cx);
         });

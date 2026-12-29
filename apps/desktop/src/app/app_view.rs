@@ -20,7 +20,7 @@ use super::failure::{ConnectionFailure, StoppedHub};
 use super::selection::Selection;
 use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
 use crate::checkout::Checkout;
-use crate::new_workspace::NewWorkspaceDialog;
+use crate::new_workspace::NewWorkspacePane;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::workspace_pane::WorkspacePane;
 
@@ -87,7 +87,8 @@ pub struct AppView {
     pub(super) created_in: Option<ProjectId>,
     pub(crate) retitling: HashMap<WorkspaceId, CommandHandle>,
     /// Made the first time it opens, then kept with whatever was left in it.
-    pub new_workspace: Option<Entity<NewWorkspaceDialog>>,
+    pub new_workspace: Option<Entity<NewWorkspacePane>>,
+    pub(crate) starting: Option<super::workspaces::Starting>,
     pub(super) palette: Option<WeakEntity<super::palette::Palette>>,
     /// The Add Project dialog while it's open, so it's told of the records as they change.
     pub(super) add_project: Option<WeakEntity<super::add_project::Adding>>,
@@ -145,8 +146,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (link, following) = Self::start_link(&mut hub, cx);
-        let linked = link.hub();
+        let (link, linked, following) = Self::start_link(&mut hub, cx);
         Self {
             progress: super::progress::Progress::start(&hub, cx),
             focus: Self::observe_window(window, cx),
@@ -180,6 +180,7 @@ impl AppView {
             created_in: None,
             retitling: HashMap::new(),
             new_workspace: None,
+            starting: None,
             palette: None,
             add_project: None,
             focus_once_closed: None,

@@ -70,8 +70,10 @@ fn a_prompt_the_hub_couldnt_give_the_new_chat_whole_goes_back_to_the_dialog(cx: 
     ui.press("enter");
 
     ui.wait_for_a_new_workspace(before);
-    ui.wait("the dialog again", |ui| ui.has_dialog() && ui.dialog_text() == "say:with notes");
-    assert!(ui.view().error.clone().unwrap().contains("Couldn't send that"));
+    ui.wait("the full draft is available from the chat", |ui| ui.has("first-prompt-recovery"));
+    ui.click("first-prompt-recovery");
+    ui.wait("the draft again", |ui| ui.has("new-workspace-writing") && ui.dialog_text() == "say:with notes");
+    assert!(ui.view().error.is_none());
     assert_eq!(ui.dialog_attached(), ["file-0.txt"]);
     assert_eq!(ui.composer_text(), "", "nothing went to the new chat's composer");
 }
@@ -97,7 +99,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
     let too_many = (0..=MAX_PER_PROMPT).map(|i| file(&format!("file-{i}.txt"))).collect();
     create(&mut ui, Prompt::carrying("", too_many));
 
-    ui.wait("too many back in the dialog", |ui| ui.has_dialog() && ui.dialog_attached().len() == MAX_PER_PROMPT);
+    ui.wait("too many back in the dialog", |ui| !ui.has_dialog() && ui.dialog_attached().len() == MAX_PER_PROMPT);
     let last = format!("file-{MAX_PER_PROMPT}.txt");
     ui.wait("which of too many didn't fit", |ui| ui.view().error.clone().is_some_and(|e| e.contains(&last)));
     assert_eq!(ui.view().records().workspaces().len(), before, "too many: nothing was made");
@@ -121,7 +123,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
 
     create(&mut ui, Prompt::carrying("say:one more", vec![file("earlier.txt")]));
 
-    ui.wait("one more back in the full dialog", |ui| ui.has_dialog() && ui.dialog_text() == "say:one more");
+    ui.wait("one more back in the full dialog", |ui| !ui.has_dialog() && ui.dialog_text() == "say:one more");
     let attached = ui.dialog_attached();
     assert_eq!(attached.len(), MAX_PER_PROMPT, "one more: as many as fit");
     assert_eq!(attached[0], "earlier.txt", "what was given back goes first");
@@ -132,9 +134,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
 
 /// Made from another workspace, so the new one's pane is made after the prompt comes back.
 #[gpui_kit::test]
-fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though_another_was_chosen(
-    cx: &mut TestAppContext,
-) {
+fn a_failed_first_prompt_stays_in_its_chat_when_another_workspace_is_chosen(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
     let mut models = protocol::fixtures::claude_models();
     hub.offer_models(AgentKind::Claude, &models);
@@ -166,17 +166,15 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     hub.offer_models(AgentKind::Claude, &models);
     making.release();
 
-    let made = ui.wait_for_a_new_workspace(2);
-    assert_ne!(made, first, "the new one shows");
+    ui.wait("the workspace to be made", |ui| ui.is_free() && ui.view().records().workspaces().len() == 3);
+    assert_eq!(ui.view().selected(), Some(&first), "a failed submission leaves the selection alone");
+    let made = ui.view().records().workspaces().iter().find(|w| w.id != first && w.id != second).unwrap().id.clone();
+    ui.click(sidebar_row(&made));
+    ui.cx.executor().advance_clock(look::motion::LIFT);
+    ui.wait("the recovery action", |ui| ui.has("first-prompt-recovery"));
     ui.wait("the prompt in the new chat's composer", |ui| ui.composer_text() == "say:held back");
     assert_eq!(ui.attached(), ["file-0.txt"]);
     ui.wait("plan mode in the new chat", |ui| ui.chat_mode() == Some(protocol::fixtures::plan_mode()));
-    assert!(
-        ui.view()
-            .error
-            .clone()
-            .unwrap_or_default()
-            .contains("Couldn't give the chat the model, effort and mode chosen")
-    );
+    assert!(ui.view().error.is_none(), "the error stays with its chat");
     assert!(prompts(&ui).is_empty(), "nothing was sent without the effort chosen");
 }

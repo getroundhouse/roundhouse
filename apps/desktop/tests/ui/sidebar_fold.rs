@@ -80,13 +80,12 @@ fn empty_projects_fold_independently_and_opening_a_new_workspace_reveals_it(cx: 
 
     assert!(ui.has(row(&made)), "the button for a new workspace is on the project's row, and isn't the row");
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
     ui.click(project_row(&repo));
     assert!(!ui.has(row(&made)), "collapsed: its workspace is put away");
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let newer = ui.wait_for_a_new_workspace(1);
 
     assert!(ui.has(row(&newer)), "collapsed: the workspace it opened has its row");

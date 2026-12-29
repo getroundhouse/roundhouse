@@ -184,7 +184,6 @@ fn a_proposal_in_the_first_prompt_is_followed_only_while_visible(cx: &mut TestAp
     ui.paste_text(&Link::Proposal(proposal.id.clone()).to_string());
     ui.wait("the proposal's title", |ui| ui.texts_shown().contains("Choose the timetable"));
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
     ui.wait("the hidden draft to let go of its proposal", |ui| {
         ui.view().records().proposal_listing(&proposal.id).is_none()
     });

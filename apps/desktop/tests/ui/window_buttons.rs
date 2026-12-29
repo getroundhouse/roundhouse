@@ -49,7 +49,8 @@ fn on_windows_a_press_on_a_window_button_goes_on_to_windows_and_nothing_in_the_a
 fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
     let (_hub, mut ui) = in_a_workspace(cx);
-    ui.open_new_workspace();
+    ui.cx.update(|cx| cx.dispatch_action(&desktop::AddRepository));
+    ui.wait("Add project", Ui::has_dialog);
 
     for id in BUTTON_IDS {
         let pressed = click(&mut ui, id);

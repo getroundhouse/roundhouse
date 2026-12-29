@@ -153,14 +153,14 @@ When a question takes the composer’s place, use these keys.
 | `Page Up`, `Page Down` | Scroll the chat a screen |
 | `Option-Up`, `Option-Down` | Step the chat back to the prompt before, and on to the one after |
 
-## The new-workspace dialog
+## New workspace
 
 | Key | Action |
 |---|---|
-| Return | Create |
+| Return | Send a prompt or files |
 | `Shift-Return` | A new line |
 | `Shift-Tab` | Turn plan mode on or off |
-| Escape | Close, keeping what's typed |
+| Escape | Leave New workspace and keep your draft |
 
 ## Add project
 

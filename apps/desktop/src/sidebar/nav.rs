@@ -14,7 +14,6 @@ pub(crate) fn navigation(window: &Window) -> Div {
 
 /// The hub, Home, Create and Search, with as much room around them as around the list, so their icons line up.
 pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    // The dialog opens while another workspace is being made, and its Create waits.
     let can_create = app.current_project().is_some();
     navigation(window)
         .w_full()
@@ -29,6 +28,7 @@ pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> 
         )
         .child(
             item("create", IconName::Plus, "Create", window, cx)
+                .chosen(app.draft_showing())
                 .off(!can_create)
                 .tooltip_with_action("New workspace", &crate::NewWorkspace)
                 .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),

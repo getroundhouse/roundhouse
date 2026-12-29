@@ -278,13 +278,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Click("create")],
     },
     Screen {
         name: "new-workspace-link",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
@@ -295,7 +295,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-written",
         hub: Some(titled),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),
@@ -310,7 +310,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-planning",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
-        frame: Frame::Dialog,
+        frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
             Step::Click("create"),

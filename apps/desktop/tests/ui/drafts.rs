@@ -46,7 +46,7 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     // Made last, so it shows when the app opens again, and the other's files come back as it's opened.
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let newest = ui.wait_for_a_new_workspace(1);
 
     ui.open_again_on();

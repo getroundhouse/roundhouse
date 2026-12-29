@@ -52,14 +52,11 @@ Workspaces made before Roundhouse separated managed clones keep using their orig
 
 ### Workspaces in a multi-repo project
 
-When you make a workspace in a multi-repo project, you choose which of its repositories the workspace works in:
+Today, you choose one repository when you [start a workspace](../guides/hand-a-task-to-an-agent.md). The workspace has that repository’s files and its own branch.
 
-- **One repository** gives a workspace like any other, with that repository's files, a branch and a pull request.
-- **Several repositories** gives the workspace a folder for each, side by side, so one agent can change them together. Each is on a branch of the same name, and each that's changed ends as its own pull request.
+**Once [project-wide workspaces](../roadmap.md) ship, you’ll choose just the project.** Every new workspace will include all the repositories in that project. If the project has `web`, `api` and `docs`, the agent will see all three folders side by side.
 
-A workspace keeps the repositories it was made with. Work that turns out to need another one is a new workspace.
-
-Each repository's [setup script](../get-started/set-up-your-repository.md) runs in its own folder.
+The workspace will keep that set of repositories. Each will use the same branch name and run its [setup script](../get-started/set-up-your-repository.md) in its own folder. If the agent changes only `web` and `api`, each of those will have its own pull request.
 
 ## Repositories on GitHub
 
@@ -84,4 +81,4 @@ Each project can [choose a GitHub account](who-agents-are-on-github.md) for all 
 ## Limitations
 
 - **A repository that isn't on GitHub is used only on the computer it's on.** Workspaces that run directly on that computer can use it. Workspaces that run anywhere else, such as in a sandbox, can't, since they have no way to get it.
-- **A workspace of several repositories doesn't load what each one keeps for an agent's own CLI,** such as Claude's `.claude/settings.json` and `.mcp.json`. Its agents start in the folder above the repositories, where those files aren't read. Roundhouse tells each agent which folders are there, and to read each one's instructions.
+- **When workspaces can span a project,** agents will start in the folder above the repositories. Claude won’t load each repository’s `.claude/settings.json` and `.mcp.json` there. Roundhouse will tell each agent which folders are there and to read each one’s instructions.

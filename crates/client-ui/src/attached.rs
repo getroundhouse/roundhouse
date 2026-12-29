@@ -1,15 +1,17 @@
 //! Files waiting to go with a prompt, in the composer and in its draft.
 
+use std::cell::Cell;
 use std::io::Cursor;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::{Drafts, FileToSend, FilesFor, Hub, NotAttached, ReadBack, new_attachment_id};
 use gpui_kit::component::attachment::AttachmentGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext as _, Context, Div, ElementId, Image, ImageFormat, ImageSource, InteractiveElement as _, ObjectFit,
-    ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
-    TestSupportExt, Window, div, img, px,
+    App, AppContext as _, Bounds, Context, Div, ElementId, Image, ImageFormat, ImageSource, InteractiveElement as _,
+    ObjectFit, ParentElement, Pixels, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, TestSupportExt, Window, div, img, px,
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
@@ -261,7 +263,7 @@ pub fn image_size(bytes: &[u8]) -> Option<PixelSize> {
     })
 }
 
-fn item(id: ElementId, file: &Attachment, window: &Window) -> Stateful<Div> {
+pub(crate) fn item(id: ElementId, file: &Attachment, window: &Window) -> Stateful<Div> {
     let tooltip = format!("{} · {}", file.name, describe_size(file.size_bytes));
     div().id(id).flex().flex_none().max_w_full().aria_label(file.name.clone()).says(tooltip, window)
 }
@@ -331,4 +333,44 @@ pub fn read_back<T: 'static>(
         let _ = this.update(cx, |t, cx| then(t, read, cx));
     })
     .detach();
+}
+
+/// The draft and chat use the same image data, with different display sizes.
+pub fn thumbnail_width(size: PixelSize) -> f32 {
+    (THUMBNAIL_HEIGHT * size.shape()).clamp(32.0, 320.0)
+}
+
+pub const THUMBNAIL_HEIGHT: f32 = 120.0;
+
+pub struct SentPreview {
+    pub(crate) file: Attachment,
+    pub(crate) picture: Option<(Arc<Image>, PixelSize)>,
+    pub(crate) from: Option<Bounds<Pixels>>,
+    pub(crate) target: Rc<Cell<Bounds<Pixels>>>,
+}
+
+impl SentPreview {
+    pub fn file(file: Attachment) -> Self {
+        Self { file, picture: None, from: None, target: Rc::default() }
+    }
+
+    pub fn image(&self) -> bool {
+        self.picture.is_some()
+    }
+}
+
+impl Attachments {
+    pub fn previews(&self) -> Vec<SentPreview> {
+        let clipped = self.scroll.max_offset().x > px(0.0);
+        self.files
+            .iter()
+            .enumerate()
+            .map(|(index, f)| SentPreview {
+                file: f.file.attachment.clone(),
+                picture: f.preview.clone(),
+                from: self.scroll.bounds_for_item(index).filter(|_| !clipped),
+                target: Rc::default(),
+            })
+            .collect()
+    }
 }

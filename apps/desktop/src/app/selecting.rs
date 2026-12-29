@@ -38,23 +38,29 @@ impl AppView {
     }
 
     pub(super) fn go_through_history(&mut self, way: Way, cx: &mut Context<Self>) {
+        if way == Way::Back && self.draft_showing() {
+            self.dismiss_start(cx);
+            return;
+        }
         if self.back_to_what_home_covers(way) || self.selection.go(way, listed_in(&self.records)) {
             self.show_selection(cx);
         }
     }
 
     pub(super) fn can_go_through_history(&self, way: Way) -> bool {
-        self.back_to_what_home_covers(way) || self.selection.can_go(way, listed_in(&self.records))
+        (way == Way::Back && self.draft_showing())
+            || self.back_to_what_home_covers(way)
+            || self.selection.can_go(way, listed_in(&self.records))
     }
 
     fn back_to_what_home_covers(&self, way: Way) -> bool {
-        way == Way::Back && self.home_showing() && self.selected().is_some()
+        way == Way::Back && !self.workspace_showing() && self.selected().is_some()
     }
 
     fn show_selection(&mut self, cx: &mut Context<Self>) {
         crate::sides::dismiss(cx);
         if self.archived.as_ref().is_some_and(|history| Some(&history.id) == self.selected()) {
-            self.close_home();
+            self.show_workspace(cx);
             self.read_on_screen_now(cx);
             cx.notify();
             return;
@@ -67,7 +73,7 @@ impl AppView {
             self.show_in_sidebar(&id, cx);
         }
         self.keep_selected(cx);
-        self.close_home();
+        self.show_workspace(cx);
         self.show_selected(cx);
         self.say_what_shows();
         cx.notify();

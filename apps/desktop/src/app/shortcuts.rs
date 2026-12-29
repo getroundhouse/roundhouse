@@ -44,7 +44,7 @@ impl AppView {
                     .on_action(cx.listener(|t, _: &PreviousWorkspace, _, cx| t.step_selection(-1, cx)))
             })
             // Home hides the selected workspace, so nothing acts on it unseen.
-            .when(self.selected_pane().is_some() && !self.home_showing(), |root| with_workspace_shortcuts(root, cx))
+            .when(self.selected_pane().is_some() && self.workspace_showing(), |root| with_workspace_shortcuts(root, cx))
             .when(self.marking_showing(cx).is_some(), |root| {
                 root.on_action(cx.listener(|t, _: &MarkWorkspace, _, cx| {
                     if let Some((mark, chats)) = t.selected().and_then(|id| t.workspace_marking(id, cx)) {
@@ -54,22 +54,22 @@ impl AppView {
             })
             .when(self.chat_showing(cx), |root| with_chat_shortcuts(root, cx))
             .when(self.find_showing(cx), |root| with_find_shortcuts(root, cx))
-            .when(self.archived.is_some() && !self.home_showing(), |root| self.history_keys(root, cx))
+            .when(self.archived.is_some() && self.workspace_showing(), |root| self.history_keys(root, cx))
     }
 
     /// `None` while there's no reply in it to mark, or Home hides it.
     fn marking_showing(&self, cx: &Context<Self>) -> Option<Mark> {
-        let id = self.selected().filter(|_| self.selected_pane().is_some() && !self.home_showing())?;
+        let id = self.selected().filter(|_| self.selected_pane().is_some() && self.workspace_showing())?;
         self.workspace_marking(id, cx).map(|(mark, _)| mark)
     }
 
     fn find_showing(&self, cx: &Context<Self>) -> bool {
-        let pane = self.selected_pane().filter(|_| !self.home_showing()).map(|pane| pane.read(cx));
+        let pane = self.selected_pane().filter(|_| self.workspace_showing()).map(|pane| pane.read(cx));
         pane.is_some_and(|pane| pane.can_find(cx))
     }
 
     fn chat_showing(&self, cx: &Context<Self>) -> bool {
-        let pane = self.selected_pane().filter(|_| !self.home_showing()).map(|pane| pane.read(cx));
+        let pane = self.selected_pane().filter(|_| self.workspace_showing()).map(|pane| pane.read(cx));
         pane.is_some_and(|pane| pane.showing() == Showing::Chat && pane.transcript().is_some())
     }
 

@@ -15,6 +15,7 @@ gpui_kit::assets::icon_assets!(
         ArrowUpRight,
         AudioLines,
         BellOff,
+        BookMarked,
         Brain,
         ChartColumn,
         Circle,

@@ -51,6 +51,7 @@ mod transcript_card;
 pub mod usage_card;
 mod workspace_menu;
 mod workspace_popover;
+pub mod workspace_start;
 mod writing;
 
 pub use agent_picker::{AgentPicker, ChatChoice};

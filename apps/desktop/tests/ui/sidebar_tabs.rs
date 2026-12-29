@@ -95,7 +95,7 @@ fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_chang
     assert_eq!(tab(&ui), Some(SidebarTab::Changes), "its first change shows Changes");
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(1);
     ui.wait("the new workspace's files", |ui| ui.has("all-file-a.txt"));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "it changes nothing");

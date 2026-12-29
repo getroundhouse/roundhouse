@@ -29,7 +29,7 @@ fn placement() -> Part {
             "The first prompt and chat both use an inset fill with Card corners. Give the words room to grow between attachments and actions. Keep those actions in reach when the text scrolls.",
         )
         .id("composer")
-        .of([scene("new-workspace-written").cut(284, 70, 752, 350).id("first-prompt")])]),
+        .of([scene("new-workspace-written").cut(429, 256, 752, 350).id("first-prompt")])]),
     ])
 }
 

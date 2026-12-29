@@ -18,7 +18,10 @@ impl View<'_> {
             .py(Space::Medium)
             .gap(Space::Small)
             .when(!chat, |d| {
-                d.border_x(look::EDGE).border_b(look::EDGE).border_color(c.edge).rounded_b(Corner::Card.radius())
+                d.border_x(look::EDGE)
+                    .border_b(look::EDGE)
+                    .border_color(c.control_edge)
+                    .rounded_b(Corner::Card.radius())
             })
             .when(layout == Layout::Starter, |d| d.child(self.starter()))
             .when(layout == Layout::Missing, |d| d.child(self.missing()))
@@ -102,7 +105,7 @@ impl View<'_> {
             return Some(self.picker(layout, false));
         }
         self.send_popup(layout, false)
-            .map(|content| h_flex().w(px(720.0)).justify_end().pr(Space::Small).child(content))
+            .map(|content| h_flex().w(px(728.0)).justify_end().pr(Space::Small).child(content))
     }
 
     pub(super) fn chat(&self, layout: Layout, width: f32) -> Div {

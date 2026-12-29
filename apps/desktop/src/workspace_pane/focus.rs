@@ -10,6 +10,10 @@ impl WorkspacePane {
         if !self.drawn() {
             return;
         }
+        if let Some(page) = &self.start {
+            page.page.update(cx, |page, cx| page.focus(window, cx));
+            return;
+        }
         match self.showing() {
             Showing::File => {
                 let Some(diff) = &self.diff else { return };

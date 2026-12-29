@@ -51,7 +51,7 @@ pub enum ModelLayout {
 
 #[derive(Clone, Copy)]
 pub enum ModelScene {
-    Dialog(ModelLayout),
+    FirstPrompt(ModelLayout),
     Workspace(ModelLayout),
     Chat(ModelLayout),
     Popover(ModelLayout),
@@ -85,7 +85,7 @@ impl ModelScene {
         match self {
             Self::Chat(_) | Self::Composer(_) => true,
             Self::Popover(layout) => layout.narrow_picker(),
-            Self::Dialog(_) | Self::Workspace(_) | Self::Controls(_) => false,
+            Self::FirstPrompt(_) | Self::Workspace(_) | Self::Controls(_) => false,
             #[cfg(feature = "testing")]
             Self::Settings(_) | Self::Page(_) => false,
         }
@@ -99,29 +99,29 @@ impl RenderOnce for ModelWindow {
         let image = div().flex_none().overflow_hidden().children(self.gallery);
         let canvas = div().relative().bg(c.pane).text_color(c.text).typeset(Type::Body, window);
         match self.scene {
-            ModelScene::Dialog(layout) => {
-                let caption = image.w(px(720.0)).h(px(184.0));
+            ModelScene::FirstPrompt(layout) => {
+                let caption = image.w(px(728.0)).h(px(184.0));
                 let opening = ui.workspace_menu(layout);
                 let foot = ui.footer(layout, false);
                 canvas
-                    .w(px(752.0))
+                    .w(px(760.0))
                     .p(Space::Large)
                     .child(v_flex().child(caption).child(foot))
                     .children(opening.map(|m| h_flex().pt(Space::XSmall).child(m)))
             }
             ModelScene::Workspace(layout) => {
-                // The gallery's dialog starts at (300, 86) and is 720 points wide.
+                // Cover the toolbar at the bottom of the centered composer.
                 let body = v_flex()
                     .absolute()
-                    .top(px(268.0))
-                    .left(px(300.0))
-                    .w(px(720.0))
-                    .h(px(136.0))
+                    .top(px(542.0))
+                    .left(px(441.0))
+                    .w(px(728.0))
+                    .h(px(50.0))
                     .justify_end()
                     .child(ui.footer(layout, false));
                 let menu = ui
                     .workspace_menu(layout)
-                    .map(|m| div().absolute().top(px(408.0)).left(px(300.0)).w(px(720.0)).child(m));
+                    .map(|m| div().absolute().bottom(px(272.0)).left(px(441.0)).w(px(728.0)).child(m));
                 canvas.w(px(1320.0)).h(px(860.0)).overflow_hidden().child(image).child(body).children(menu)
             }
             ModelScene::Controls(layout) => canvas

@@ -1,12 +1,10 @@
-use std::rc::Rc;
-
 use client_core::hints::Field;
 use client_core::records::Snapshot;
 use client_core::{Agents, FilesFor};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, MessageOptions, SubscriptionHandle, plan_mode};
 use gpui_kit::component::input::InputEvent;
-use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Subscription, Window, px};
+use gpui_kit::{App, Context, EventEmitter, FocusHandle, Focusable, Hsla, Subscription, Window};
 use keeping::Keeping;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
@@ -17,9 +15,6 @@ use protocol::prompt::Prompt;
 use super::{Request, keeping};
 use crate::attached;
 use crate::attached::{Attachments, joined};
-
-/// Wide enough for a few lines of a task's description, and narrower than the transcript's column.
-const WIDTH: Pixels = px(720.0);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Offer {
@@ -42,20 +37,23 @@ impl PartialEq for ModelsOffered {
 impl Eq for ModelsOffered {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DialogEvent {
+pub(crate) enum StartEvent {
     /// Asks to create the workspace, sent only while the app could make one. It takes the request with
-    /// [`NewWorkspaceDialog::take_request`].
-    Create,
+    /// [`NewWorkspacePane::take_request`].
+    Create {
+        empty: bool,
+    },
+    Dismiss,
     ManageModels(ProviderName, Option<protocol::model_scale::ScaleLevelId>),
     Error(String),
 }
 
-pub struct NewWorkspaceDialog {
+pub struct NewWorkspacePane {
     pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
     pub(super) model_lookup: client_ui::FollowedModels,
     pub(super) providers: SubscriptionHandle<protocol::client::providers::Configurations>,
     pub(super) project: ProjectId,
-    /// Chosen by the button that opened the dialog, independent of changes to its draft.
+    /// Chosen by the button that opened the pane, independent of changes to its draft.
     pub(crate) section: Option<protocol::model::SectionId>,
     pub(super) repository: Option<RepositoryId>,
     /// `None` for wherever the project's workspaces run.
@@ -63,8 +61,12 @@ pub struct NewWorkspaceDialog {
     pub(super) offer: Offer,
     pub(super) prompt: MessageEditor,
     pub(super) links: Links<()>,
-    /// The draft outlives the dialog, so retaining it alone doesn't say whether its input can take focus.
-    shown: bool,
+    pub(super) reading: usize,
+    pub(super) after_retry: Option<crate::workspace_pane::Composed>,
+    pub(super) opening: Option<super::opening::Opening>,
+    pub(super) bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    pub(super) pane: gpui_kit::Bounds<gpui_kit::Pixels>,
+    pub(super) failure: Option<String>,
     /// `None` until then, which is what the first chat's agent starts a chat with.
     pub(super) chosen_agent: Option<AgentKind>,
     pub(super) model: Option<ModelName>,
@@ -78,43 +80,17 @@ pub struct NewWorkspaceDialog {
     pub(super) _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<DialogEvent> for NewWorkspaceDialog {}
+impl EventEmitter<StartEvent> for NewWorkspacePane {}
 
-pub(crate) fn open(
-    dialog: &Entity<NewWorkspaceDialog>,
-    closed: impl Fn(&mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let (shown, closed) = (dialog.clone(), Rc::new(closed));
-    look::open_plain_dialog(window, cx, move |_, _| {
-        let (closing, closed) = (shown.clone(), closed.clone());
-        look::plain_dialog(shown.clone(), WIDTH)
-            // Enter in the prompt creates, and Create closes the dialog once it can act, so Enter pressed
-            // while it waits leaves the dialog open.
-            .on_confirm(|_, _| false)
-            .on_close(move |window, cx| {
-                closing.update(cx, NewWorkspaceDialog::closed);
-                closed(window, cx);
-            })
-    });
-    // After opening, which focuses the dialog itself.
-    dialog.update(cx, |dialog, cx| {
-        dialog.shown = true;
-        dialog.links.set_shown(true);
-        dialog.prompt.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
-        dialog.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
-    });
-}
-
-impl NewWorkspaceDialog {
-    pub(crate) fn is_shown(&self) -> bool {
-        self.shown
+impl NewWorkspacePane {
+    pub(crate) fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.links.set_shown(true);
+        self.prompt.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
+        self.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
     }
 
     pub(crate) fn closed(&mut self, cx: &mut Context<Self>) {
         self.model_picker = None;
-        self.shown = false;
         self.links.set_shown(false);
         self.prompt.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
     }
@@ -137,6 +113,7 @@ impl NewWorkspaceDialog {
         let changed = |this: &mut Self, _: &_, event: &InputEvent, _: &mut Window, cx: &mut Context<Self>| match event {
             InputEvent::PressEnter { shift: false, .. } => this.create(cx),
             InputEvent::Change => {
+                this.failure = None;
                 this.keep(false, cx);
                 cx.notify();
             }
@@ -146,21 +123,12 @@ impl NewWorkspaceDialog {
             |this: &mut Self, event: &dictation_ui::Event, _: &mut Window, cx: &mut Context<Self>| match event {
                 dictation_ui::Event::Ended { submit: true } => this.create(cx),
                 dictation_ui::Event::Ended { submit: false } | dictation_ui::Event::Started => {}
-                dictation_ui::Event::Error(message) => cx.emit(DialogEvent::Error(message.clone())),
+                dictation_ui::Event::Error(message) => cx.emit(StartEvent::Error(message.clone())),
             };
-        let options = MessageOptions::new(dictation_ui::Place::NewWorkspace, "What do you want to work on?", 1..=16);
+        let options = MessageOptions::new(dictation_ui::Place::NewWorkspace, "What do you want to work on?", 1..=12);
         let prompt = MessageEditor::new(options, Self::dictation_about, on_event, changed, window, cx);
         let links = Links::for_editor(cx);
         let readiness = crate::dictating::observe(cx, |_, cx| cx.notify());
-        // The kit gives a dialog the focus when what had it stops being drawn, as the microphone does once dictation
-        // starts or its card goes, and the prompt takes it from there, so typing and Escape still reach it. This runs
-        // after the kit's listener, since the dialog is made after the window's root. Where the kit leaves focus on
-        // nothing, as while a dialog closes, so is it left here.
-        let refocus = cx.on_focus_lost(window, |this, window, cx| {
-            if this.shown && window.focused(cx).is_some() {
-                this.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
-            }
-        });
         let model_lookup = client_ui::FollowedModels::new(keeping.hub(), cx);
         let providers = SubscriptionHandle::new(keeping.hub().client::<ProvidersClient>().configurations(), cx);
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
@@ -175,7 +143,12 @@ impl NewWorkspaceDialog {
             model_lookup,
             providers,
             links,
-            shown: false,
+            reading: 0,
+            after_retry: None,
+            opening: None,
+            bounds: gpui_kit::Bounds::default(),
+            pane: gpui_kit::Bounds::default(),
+            failure: None,
             chosen_agent: None,
             level_id: None,
             speed: None,
@@ -184,7 +157,7 @@ impl NewWorkspaceDialog {
             mode,
             attached,
             keeping,
-            _subscriptions: vec![readiness, refocus],
+            _subscriptions: vec![readiness],
         }
     }
 
@@ -250,23 +223,41 @@ impl NewWorkspaceDialog {
     }
 
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
-        if self.can_create() {
-            // Creating without a first prompt is valid too, so even an empty recording must finish this action.
-            if self.prompt.dictation.update(cx, |field, cx| field.finish_before_submit(true, cx)) {
-                return;
-            }
-            cx.emit(DialogEvent::Create);
+        let content = self.has_prompt(cx);
+        if !self.can_create() || self.prompt.dictation.update(cx, |field, cx| field.finish_before_submit(content, cx)) {
+            return;
+        }
+        if content {
+            cx.emit(StartEvent::Create { empty: false });
         }
     }
 
+    pub(super) fn empty(&self, cx: &App) -> bool {
+        self.reading == 0
+            && self.prompt.text(cx).is_empty()
+            && !self.attached.has_items()
+            && self.restoring_ids().next().is_none()
+            && !self.prompt.dictation.read(cx).is_dictating()
+    }
+
+    pub(super) fn has_prompt(&self, cx: &App) -> bool {
+        protocol::prompt::says_or_carries(&self.prompt.text(cx), self.attached.len() + self.restoring_ids().count())
+    }
+
+    pub(crate) fn ready(&self, empty: bool, cx: &App) -> bool {
+        self.can_create() && if empty { self.empty(cx) } else { self.has_prompt(cx) }
+    }
+
     pub(super) fn can_create(&self) -> bool {
-        self.offer.can_create
+        self.opening.is_none()
+            && self.reading == 0
+            && self.offer.can_create
             && self.has_available_agents()
             && !self.models_waiting()
             && (!self.needs_selection_check() || self.selection_available())
     }
 
-    /// The hub keeps the submitted draft until the first chat has it. The dialog can start another immediately.
+    /// The hub keeps the submitted draft until the first chat has it. The pane can start another immediately.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
         self.capture_selection();
         self.keep(true, cx);
@@ -274,17 +265,21 @@ impl NewWorkspaceDialog {
         let text = self.prompt.text(cx);
         self.prompt.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
         self.prompt.clear(window, cx);
-        self.clear_model();
-        self.mode = None;
+        let previews = self.attached.previews();
         let files = self.attached.take();
+        self.prompt.input.update(cx, |input, cx| input.set_placeholder("Ask the agent to do something", window, cx));
         let coming_back = self.stop_bringing_back();
         cx.notify();
         let prompt = Prompt::carrying(text, files);
-        Request { project: self.project.clone(), section: self.section.clone(), prompt, coming_back, made_of }
+        let request =
+            Request { project: self.project.clone(), section: self.section.clone(), prompt, coming_back, made_of };
+        self.begin(&request, previews, window, cx);
+        request
     }
 
     /// Put the prompt before anything typed since. A newer model choice wins.
     pub(crate) fn give_back(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        self.prompt.input.update(cx, |input, cx| input.set_placeholder("What do you want to work on?", window, cx));
         let Request { prompt, coming_back, made_of, .. } = request;
         let Prompt { text, files, .. } = prompt;
         if self.untouched() {
@@ -298,7 +293,7 @@ impl NewWorkspaceDialog {
             self.plan(true);
         }
         for problem in self.attached.put_back(files) {
-            cx.emit(DialogEvent::Error(problem));
+            cx.emit(StartEvent::Error(problem));
         }
         self.bring_back_too(coming_back, cx);
         if !text.is_empty() {
@@ -309,8 +304,12 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
-    pub(super) fn attach(reading: attached::Reading, cx: &mut Context<Self>) {
+    pub(super) fn attach(&mut self, reading: attached::Reading, cx: &mut Context<Self>) {
+        self.reading += 1;
+        cx.notify();
+        // The read must settle before either send action can capture this draft.
         attached::read_into(reading, cx, |t, read, cx| {
+            t.reading -= 1;
             let reserved = t.restoring_ids().count();
             if t.attached.add_files(read, reserved) {
                 t.keep(true, cx);
@@ -341,26 +340,28 @@ impl NewWorkspaceDialog {
         self.mode = if planning { self.base_agent().and_then(AgentDescription::plan_mode) } else { None };
     }
 
-    /// The line under the project is the edge too. In plan mode a dialog's own line would hardly show on copper.
     pub(super) fn colors(&self, cx: &App) -> (Hsla, Hsla) {
-        plan_mode::colors(self.planning(), look::colors(cx).edge, cx)
+        plan_mode::colors(self.planning(), look::colors(cx).control_edge, cx)
     }
 
     pub(super) fn toggle_plan_mode(&mut self, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
         self.plan(!self.planning());
         self.keep(true, cx);
         cx.notify();
     }
 }
 
-impl Focusable for NewWorkspaceDialog {
+impl Focusable for NewWorkspacePane {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.prompt.input.focus_handle(cx)
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
-impl NewWorkspaceDialog {
+impl NewWorkspacePane {
     pub fn project(&self) -> &ProjectId {
         &self.project
     }

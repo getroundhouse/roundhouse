@@ -1,4 +1,4 @@
-//! The hub keeps what's in the dialog as one record, files and all, so it's there after the app restarts,
+//! The hub keeps what's in the pane as one record, files and all, so it's there after the app restarts,
 //! and in every client. Quitting loses only what the hub hasn't had yet.
 
 use std::collections::HashSet;
@@ -9,7 +9,7 @@ use protocol::attachment::Attachment;
 use protocol::model::{AttachmentId, NewWorkspaceDraft, NewWorkspaceDraftToKeep};
 use protocol::prompt::says_or_carries;
 
-use super::{DialogEvent, NewWorkspaceDialog};
+use super::{NewWorkspacePane, StartEvent};
 use crate::attached::read_back;
 
 pub(crate) struct Keeping {
@@ -34,10 +34,13 @@ impl Keeping {
     }
 }
 
-impl NewWorkspaceDialog {
+impl NewWorkspacePane {
     /// Keeps the draft once typing pauses, or at once for a change nobody's still typing. Each file the hub hasn't
     /// been given goes first.
     pub(super) fn keep(&mut self, at_once: bool, cx: &App) {
+        if self.opening.is_some() {
+            return;
+        }
         let keeper = self.keeping.keeper.clone();
         self.attached.keep(&keeper, &FilesFor::NewWorkspace);
         let draft = DraftChange::NewWorkspace(self.to_keep(cx));
@@ -101,6 +104,9 @@ impl NewWorkspaceDialog {
     /// None is shown while something from here is on its way to the hub, so what's typed here is never undone as it's
     /// typed. Whatever comes in its place is the hub's already, so none of it is kept again.
     pub(crate) fn take_kept(&mut self, kept: NewWorkspaceDraft, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
         let keeper = &self.keeping.keeper;
         let elsewhere = keeper.from_elsewhere(&KeptDraft::new_workspace(&kept));
         if elsewhere {
@@ -158,7 +164,7 @@ impl NewWorkspaceDialog {
         let mut problems: Vec<String> = unread.iter().map(ToString::to_string).collect();
         problems.extend(self.attached.bring_back(files, &FilesFor::NewWorkspace));
         for problem in problems {
-            cx.emit(DialogEvent::Error(problem));
+            cx.emit(StartEvent::Error(problem));
         }
         if !self.has_kept(&self.keeping.kept, cx) {
             self.keep(true, cx);
@@ -189,12 +195,13 @@ impl NewWorkspaceDialog {
 
     pub(crate) fn would_lose(&self, cx: &App) -> bool {
         let unkept = self.keeping.keeper.unkept(&DraftKey::NewWorkspace);
-        unkept && says_or_carries(&self.prompt.text(cx), self.attached.len())
+        self.after_retry.is_some()
+            || (unkept || self.opening.is_some()) && says_or_carries(&self.prompt.text(cx), self.attached.len())
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
-impl NewWorkspaceDialog {
+impl NewWorkspacePane {
     pub fn kept(&self) -> &NewWorkspaceDraft {
         &self.keeping.kept
     }

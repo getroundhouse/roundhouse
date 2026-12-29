@@ -16,18 +16,14 @@ const ACTIONS: [(&str, Layout, &str); 4] = [
 
 impl View<'_> {
     pub(super) fn send(&self, layout: Layout, chat: bool) -> Div {
-        let size = ControlSize::Regular;
+        let size = if chat { ControlSize::Regular } else { ControlSize::Small };
         let choosing = layout.picker_open();
         let main = if matches!(layout, Layout::Queued(_) | Layout::SteeringOnce | Layout::QueuePreview) {
             look::stop_button("stop", size, self.cx)
-        } else if chat {
+        } else {
             look::icon_button("send", ButtonKind::Main, size, Glyph::ArrowUp)
                 .accessibility_label("Send")
                 .off(choosing || layout == Layout::Missing)
-        } else {
-            // Keep the width of Create with its Return key while the picker takes that key.
-            let create = look::button("create", ButtonKind::Main, size, "Create").width(px(88.0));
-            if choosing { create.off(true) } else { create.after(look::key(KeyKind::Plain, "enter")) }
         };
         h_flex().flex_none().child(main.on(layout.send_open()))
     }

@@ -119,6 +119,34 @@ impl Order {
         indices
     }
 
+    fn starting<'a>(
+        &self,
+        app: &'a AppView,
+        project_at: &HashMap<&ProjectId, usize>,
+        groups: &mut BTreeMap<Bucket, Vec<Line>>,
+    ) -> Option<&'a WorkspaceId> {
+        let start = app.starting.as_ref()?;
+        let id = start.id.as_ref()?;
+        if self.filter.as_ref().is_none_or(|project| *project == start.project)
+            && let Some(&at) = project_at.get(&start.project)
+        {
+            let group = match self.layout {
+                Layout::Project => Bucket::Project(at),
+                Layout::Sections => app
+                    .sidebar
+                    .sections
+                    .sections
+                    .iter()
+                    .position(|section| Some(&section.id) == start.section.as_ref())
+                    .map_or(Bucket::Automatic(Group::Unsorted), Bucket::Section),
+                Layout::Status => Bucket::Automatic(Group::Working),
+                Layout::Recent => Bucket::Automatic(Group::Today),
+            };
+            groups.entry(group).or_default().push(Line::Starting);
+        }
+        Some(id)
+    }
+
     /// Sort once, then distribute rows. A pin takes precedence over membership without changing it.
     pub(super) fn lines(&self, app: &AppView, prefs: &SidebarPreferences, cx: &App) -> (Vec<Line>, Targets) {
         let projects = app.records().projects();
@@ -137,8 +165,13 @@ impl Order {
         let mut with_pins = HashSet::new();
         let now = look::now_ms(cx);
         let mut dragging = None;
+        let starting = self.starting(app, &project_at, &mut groups);
         for index in self.sorted(app, cx) {
             let workspace = &app.records().workspaces()[index];
+            // The subscription may publish both Creating and Ready before the create reply.
+            if starting == Some(&workspace.id) {
+                continue;
+            }
             let Some(&at) = project_at.get(&workspace.project_id) else { continue };
             let home = || match self.layout {
                 Layout::Project => Bucket::Project(at),

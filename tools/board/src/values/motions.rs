@@ -23,11 +23,11 @@ fn bar(time: Duration) -> Div {
 }
 
 /// How far a change has gone, upward, against how much of its time has passed, across.
-fn plot(cx: &App) -> Div {
+fn plot(along: fn(f32) -> f32, cx: &App) -> Div {
     let colors = look::colors(cx);
     let dot = |step: u16| {
         let share = f32::from(step) / f32::from(DOTS);
-        let (across, up) = (share * PLOT_WIDE, look::motion::along(share) * PLOT_TALL);
+        let (across, up) = (share * PLOT_WIDE, along(share) * PLOT_TALL);
         div()
             .absolute()
             .left(px(across - DOT / 2.0))
@@ -69,9 +69,14 @@ pub(super) fn durations(window: &Window, cx: &App) -> Div {
     COLUMNS.of(look::motion::ALL.iter().map(change).chain([wait, pace]), cx)
 }
 
-/// The one curve every change follows, over a line saying what it plots.
 pub(super) fn curve(window: &Window, cx: &App) -> Div {
-    v_flex().gap(Space::Small).child(plot(cx)).child(said("How far it's gone, against the time passed", window, cx))
+    let sample = |caption, along: fn(f32) -> f32| {
+        v_flex().gap(Space::Small).child(plot(along, cx)).child(said(caption, window, cx))
+    };
+    h_flex()
+        .gap(Space::XXLarge)
+        .child(sample("Ease out · most transitions", look::motion::along))
+        .child(sample("Lift · the first prompt", look::motion::lift))
 }
 
 /// Faint words saying what a sample shows, or why there's none.

@@ -13,8 +13,7 @@ fn sized(_: Reach) -> Part {
     ])
 }
 
-// The new workspace dialog's Create button, with the key that presses it after its words, which shows only with a
-// pointer.
+// The key after the label shows only with a pointer.
 fn pressed_by(_: Combination) -> Part {
     frame(
         "create",
@@ -35,12 +34,11 @@ fn pointer(shape: Lucide, over: &str) -> Part {
         .of([icon(shape).size(IconSize::Large).ink(Color::text()), text(over).canvas(Canvas::Label).ink(Color::text_muted())])
 }
 
-// New workspace, which needs room: a whole screen in a compact layout, and a dialog over the chat in a regular or wide
-// one.
+// New workspace fills a compact screen and uses the main pane in wider layouts.
 fn needs_room(width: Width) -> Part {
     match width {
         Width::Compact => scene("phone/new-workspace").id("compact").cut(0, 40, 402, 190),
-        Width::Regular | Width::Wide => scene("new-workspace").id("wide").cut(297, 84, 724, 256),
+        Width::Regular | Width::Wide => scene("new-workspace").id("wide").cut(441, 304, 728, 256),
     }
 }
 
@@ -119,11 +117,7 @@ pub fn dimensions() -> Board {
             says("Compact for a phone, regular for a tablet, and wide for the desktop's three panes. It decides the layout, and changes as a window is resized or a foldable opens."),
             stack().of([
                 explained("A width starts at a number of rems", "So a handheld's bigger text gets a narrower layout on the same screen.").of([each(Reach::ALL).draws(widths)]),
-                explained(
-                    "What needs room goes by width",
-                    "Compact opens a whole screen or a sheet where a wider layout opens a dialog, and its tabs become a menu.",
-                )
-                .of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
+                explained("What needs room goes by width", "New workspace fills the screen on a phone. On desktop it opens in the main pane.").of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
                 explained(
                     "Change the grouping before shrinking a target",
                     "Where there is room, line up search, related filters and the main action in one row. When words stop fitting, gather the filters in a menu or give them their own row. Keep the main action visible and the controls at their reach's sizes.",

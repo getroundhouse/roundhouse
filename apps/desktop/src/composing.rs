@@ -45,7 +45,7 @@ pub(crate) struct NewPrompt<'a, V> {
     pub files: &'a attached::Attachments,
     pub plan: Plan,
     pub toggle: fn(&mut V, &mut Context<V>),
-    pub attach: fn(&V, attached::Reading, &mut Context<V>),
+    pub attach: fn(&mut V, attached::Reading, &mut Context<V>),
     pub remove: fn(&mut V, &AttachmentId, &mut Context<V>),
 }
 
@@ -108,11 +108,11 @@ impl<V: ModelHost> NewPrompt<'_, V> {
         window: &Window,
         cx: &mut Context<V>,
     ) -> AnyElement {
-        let (id, size, top) = if matches!(self.layout, PromptLayout::NewWorkspace) {
-            ("new-workspace-add", look::ControlSize::Regular, look::Space::XSmall)
-        } else {
-            ("add", look::ControlSize::Small, look::Space::Small)
+        let id = match self.layout {
+            PromptLayout::NewWorkspace => "new-workspace-add",
+            PromptLayout::Chat => "add",
         };
+        let (size, top) = (look::ControlSize::Small, look::Space::Small);
         let bar = h_flex().w_full().px(look::Space::Medium).pb(look::Space::Medium).pt(top).gap(look::Space::Small);
         if let Some(controls) = dictation_ui::Field::controls(&self.field.dictation, size, window, cx) {
             return bar.child(controls).into_any_element();
@@ -168,6 +168,10 @@ pub(crate) trait ModelHost: Sized + 'static {
     fn manage(&self, level: Option<protocol::model_scale::ScaleLevelId>, cx: &mut Context<Self>);
     fn models_hub(&self) -> &client_core::Hub;
 
+    fn can_choose_model(&self) -> bool {
+        true
+    }
+
     fn reveal_levels(&mut self, _cx: &mut Context<Self>) {}
 
     fn showing_levels(&self) -> bool {
@@ -183,6 +187,9 @@ pub(crate) trait ModelHost: Sized + 'static {
     }
 
     fn select_model(&mut self, action: &ChooseModel, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_choose_model() {
+            return;
+        }
         let choices = self.choices(cx);
         if *action == ChooseModel::Search {
             let this = cx.weak_entity();

@@ -4,7 +4,7 @@ use client_ui::model_selection::settings::Example as ModelSettings;
 use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, QueueStudy as Queue};
 
 fn workspace(id: &'static str, layout: Choice) -> Part {
-    holder(id, client_ui::on_boards::model_selection(ModelScene::Dialog(layout))).of([scene("new-workspace-written").cut(300, 86, 720, 184)])
+    holder(id, client_ui::on_boards::model_selection(ModelScene::FirstPrompt(layout))).of([scene("new-workspace-written").cut(441, 358, 728, 184)])
 }
 
 fn chat(id: &'static str, layout: Choice) -> Part {
@@ -172,9 +172,9 @@ fn sending() -> Part {
             part("Point at Both, then click to send").of([composer("menu", Choice::SendMenu)]),
         ]),
         grid(2).id("create-options").fill(Color::pane()).pad(Space::XXLarge).gap(Space::Large).align(Align::Start).of([
-            part("Click Create for the usual choice").of([workspace("create-idle", Choice::SendIdle)]),
-            part("Hover over Create for shortcuts").of([workspace("create-hint", Choice::SendHint)]),
-            part("Right-click Create to choose how to start").of([workspace("create-open", Choice::OpenSend)]),
+            part("Click Send for the usual choice").of([workspace("create-idle", Choice::SendIdle)]),
+            part("Hover over Send for shortcuts").of([workspace("create-hint", Choice::SendHint)]),
+            part("Right-click Send to choose how to start").of([workspace("create-open", Choice::OpenSend)]),
             part("Use both for the first turn").of([workspace("create-both", Choice::SendMenu)]),
         ]),
     ])
@@ -279,13 +279,13 @@ fn scale_settings() -> Part {
 
 fn context() -> Part {
     section("In the app").id("context").of([
-        says("Align the picker with the composer’s left edge. Open above the prompt in chat and below it in a new workspace. Right-click Send or Create to see the model and speed for each action. Point at a row to preview it. Click to send or press Escape to cancel."),
+        says("Align the picker with the composer’s left edge. Open above the prompt in chat and below it in a new workspace. Right-click Send to see the model and speed for each action. Point at a row to preview it. Click to send or press Escape to cancel."),
         part("First use with Claude Code").of([workspace("starter", Choice::Starter)]),
         part("Hold both shortcuts for the first turn").of([workspace("workspace-both", Choice::Both)]),
         part("Open from the new workspace composer").of([workspace("workspace-picker", Choice::Picker)]),
         part("Return once to apply the model, then again to create the workspace").of([workspace("workspace-applied", Choice::Applied)]),
         part("Search in the new workspace composer").of([workspace("workspace-search", Choice::Catalog(Catalog::Opus))]),
-        part("Right-click Create for the first turn").of([holder("create-window", client_ui::on_boards::model_selection(ModelScene::Workspace(Choice::SendMenu))).of([scene("new-workspace-written")])]),
+        part("Right-click Send for the first turn").of([holder("create-window", client_ui::on_boards::model_selection(ModelScene::Workspace(Choice::SendMenu))).of([scene("new-workspace-written")])]),
         part("New workspace with picker open").of([holder("new-window", client_ui::on_boards::model_selection(ModelScene::Workspace(Choice::Picker))).of([scene("new-workspace-written")])]),
         grid(2).gap(Space::XXLarge).align(Align::Start).of([
             part("A narrow chat at level 4").of([chat("chat-normal", Choice::Normal)]),
@@ -475,9 +475,9 @@ pub fn model_selection() -> Board {
         .name("Q16 · Collapsing without a level"),
         decided(
             "2026-12-17, in chat",
-            "Use one button for Send or Create. Hover to see the four shortcuts. Right-click the same button to compare the choices. Point to preview, click to use the choice or dismiss to keep the draft. This leaves room for all seven numbers in a narrow chat.",
+            "Use the same Send button in a chat and a new workspace. Hover to see the four shortcuts. Right-click the same button to compare the choices. Point to preview, click to use the choice or dismiss to keep the draft. This leaves room for all seven numbers in a narrow chat.",
         )
-        .name("Send and Create"),
+        .name("Sending a prompt"),
         decided(
             "2026-12-17, in chat",
             "Send normally, use the highest level at its usual speed, keep the current model at its fastest speed, or use both. For Both, choose the first available model at the highest level and then its fastest supported speed.",

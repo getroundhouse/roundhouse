@@ -43,7 +43,7 @@ pub(in super::super) fn groups<K>(
 ) -> Vec<(K, Range<Pixels>)> {
     let rows = resting.iter().enumerate().filter_map(|(at, line)| match *line {
         Line::Project(index) | Line::Section(index) => Some((id(index), at)),
-        Line::Workspace(_) | Line::Creating(_) | Line::Automatic(_) | Line::Empty(_) => None,
+        Line::Workspace(_) | Line::Starting | Line::Creating(_) | Line::Automatic(_) | Line::Empty(_) => None,
     });
     let reach = |(id, row): (K, usize)| {
         let last = with_its_workspaces(resting, row, |&line| line).end - 1;

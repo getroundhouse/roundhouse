@@ -221,8 +221,8 @@ pub fn projects() -> Board {
                 place(
                     "new",
                     "3 · New workspace",
-                    "The dialog asks which project the workspace is in. In a multi-repo project it also asks which of its repositories.",
-                    scene("new-workspace-projects").window().ring(306, 94, 152, 106),
+                    "Choose the project above the composer. For a project with several repositories, choose the one to work in.",
+                    scene("new-workspace-projects").window().ring(435, 348, 152, 120),
                 ),
                 place(
                     "settings",
@@ -484,7 +484,7 @@ pub fn projects() -> Board {
                             "several-new",
                             "Making a workspace",
                             "Beside the project is the repository the workspace works in, which opens a menu of the project's repositories. It starts on the one chosen last. A project of one repository has no second choice.",
-                            scene("new-workspace-repository").window().ring(411, 89, 156, 146),
+                            scene("new-workspace-repository").window().ring(576, 348, 176, 120),
                         ),
                         place(
                             "several-says",

@@ -1,4 +1,4 @@
-//! The hub makes the workspace from what it keeps of the dialog, files and all, once that's kept.
+//! The hub makes the workspace from what it keeps of New workspace, files and all, once that's kept.
 
 #[cfg(test)]
 use client_core::FileToSend;

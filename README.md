@@ -103,7 +103,7 @@ Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and put
 | `Cmd-Shift-A` | Archive the workspace |
 | `Cmd-Shift-U` | Mark the workspace read, or unread again |
 | `Cmd-.` | Stop the agent's turn |
-| `Shift-Tab` | Turn plan mode on or off, in the composer and the new-workspace dialog |
+| `Shift-Tab` | Turn plan mode on or off in the composer |
 | `Cmd-,` | Open Settings |
 
 On Windows and Linux, `Ctrl` takes the place of `Cmd`. In a terminal, every key goes to its program but the app's on `Cmd` on a Mac and on `Ctrl-Shift` on Windows and Linux, and `Ctrl-Tab` on both, so `Ctrl-Shift-W` closes a terminal there.

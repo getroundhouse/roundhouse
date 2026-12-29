@@ -8,7 +8,7 @@ Press `Cmd-K` to open the palette. Press Enter to go back to the workspace you j
 
 Type part of a title, workspace name, branch or linked pull request number. The palette searches across projects on this hub. **Showing all** includes archived workspaces each time you open the palette. The archive icon marks them. You can narrow the list to one project, choose **Only archived** or choose **Hiding archived**.
 
-Matching active workspaces come first. Within each set, an exact workspace name, branch or pull request number comes before a partial match or a title match. Recency breaks ties. An exact command comes before partial workspace matches. For example, type `new workspace` and press Enter to open the creation dialog even if a workspace title contains those words.
+Matching active workspaces come first. Within each set, an exact workspace name, branch or pull request number comes before a partial match or a title match. Recency breaks ties. An exact command comes before partial workspace matches. For example, type `new workspace` and press Enter to open **New workspace** even if a workspace title contains those words.
 
 Use the arrow keys to select a result. The footer tells you what Enter will do. Start with `>` to see only commands available where you are. Choose **Settings…** to open Settings.
 

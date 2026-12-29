@@ -276,7 +276,14 @@ impl WorkspacePane {
             });
             answers
         };
-        let only_here = move |id: &SessionId| self.linked.is_sending(id);
+        let only_here = move |id: &SessionId| {
+            self.linked.is_sending(id)
+                || matches!(&self.start_error, Some((chat, super::FirstIssue::Unsent { next: Some(_), .. })) if chat == id)
+                || self
+                    .start
+                    .as_ref()
+                    .is_some_and(|s| Some(id) == self.active.as_ref() && s.page.read(cx).would_lose(cx))
+        };
         let showing = std::iter::once_with(move || {
             // As `says_or_carries` says, without copying what's typed out of the composer.
             let text = self.composer.input.read(cx).text().chars().any(|c| !c.is_whitespace());

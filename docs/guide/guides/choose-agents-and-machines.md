@@ -23,7 +23,7 @@ If you use an older hub, update it to see **Skip Claude’s safety checks**, **A
 
 Open **Settings → Machine providers → Provider settings** to choose a default available to all projects. Under a project’s **Machines**, choose a different provider or **Use hub default** to follow future changes. This affects new workspaces.
 
-To run one workspace somewhere else, choose the provider beside the project at the top of the new workspace dialog. It appears when the project can use more than one. The dialog keeps your choice for the next workspace until you change it or choose another project. On an iPhone or iPad, tap **Runs on** above the repositories when the hub has more than one provider. An agent can name a provider when it starts a workspace.
+To run one workspace somewhere else, choose the provider above the composer in **New workspace**. It appears when the project can use more than one. Roundhouse keeps your choice for the next workspace until you change it or choose another project. On an iPhone or iPad, tap **Runs on** above the repositories when the hub has more than one provider. An agent can name a provider when it starts a workspace.
 
 To give a project's workspaces on a provider a base image, with its tools installed and its build done, see [Set up a project on a provider](set-up-a-projects-providers.md).
 

@@ -1,6 +1,8 @@
 #![cfg(test)]
 
-use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, SharedString, TestAppContext};
+use gpui_kit::{
+    AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, Focusable as _, SharedString, TestAppContext,
+};
 use protocol::event::EventBody;
 use protocol::model::{SessionStatus, WorkspaceId};
 use protocol::prompt::Prompt;
@@ -29,7 +31,7 @@ fn create_workspace(hub: &TestHub, ui: &mut Ui<'_>) -> WorkspaceId {
     hub.advance_clock(1_000);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(before)
 }
 
@@ -71,7 +73,7 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_and_
     ui.pick("new-workspace-repo", 1);
     ui.pick("new-workspace-provider", 1);
     let before = ui.view().records().workspaces().len();
-    ui.click("new-workspace-create");
+    ui.click("new-workspace-empty");
     let workspace = ui.wait_for_a_new_workspace(before);
 
     assert_eq!(
@@ -95,9 +97,7 @@ fn copied(dir: &std::path::Path, names: &[&str]) -> ClipboardItem {
 /// The app keeps what's in the dialog until the workspace is made, so an in-memory hub will do. A workspace made a pane
 /// behind it would focus its composer, but the keys stay with the dialog.
 #[gpui_kit::test]
-fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_workspace_shows(
-    cx: &mut TestAppContext,
-) {
+fn switching_workspaces_keeps_the_draft_and_moves_focus(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| {
@@ -112,10 +112,10 @@ fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_
     let files = tempfile::tempdir().unwrap();
 
     ui.press("secondary-n");
-    ui.wait("the dialog, from its key", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
     ui.input("half a thought");
     ui.press("escape");
-    assert!(!ui.has_dialog(), "Escape closes it");
+    assert!(!ui.has("new-workspace-writing"), "Escape closes it");
     let view = ui.view();
     assert!(ui.is_free() && view.error.is_none(), "closing asks nothing of the hub, so makes nothing");
     ui.open_new_workspace();
@@ -148,12 +148,15 @@ fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_
     let view = ui.view.clone();
     ui.cx.update_entity(&view, |v, cx| v.select(other.clone(), cx));
     ui.wait("the other workspace's pane", |ui| ui.transcript().is_some() && ui.view().selected() == Some(&other));
-    ui.input(" task");
-    assert_eq!(ui.dialog_text(), "half a thought next task", "the keys stayed with the dialog");
-    assert_eq!(ui.composer_text(), "");
+    ui.input("another task");
+    assert_eq!(ui.composer_text(), "another task", "selecting a workspace focuses it");
+    ui.open_new_workspace();
+    assert_eq!(ui.dialog_text(), "half a thought next");
+    assert_eq!(ui.dialog_attached(), ["notes.txt", "plan.txt"]);
+    assert!(ui.dialog_planning());
     ui.press("escape");
-    ui.input("here");
-    assert_eq!(ui.composer_text(), "here", "closing the dialog focuses the workspace showing");
+    ui.input(" here");
+    assert_eq!(ui.composer_text(), "another task here");
 }
 
 /// Each has the keys once it shows.
@@ -170,8 +173,12 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
     let start_making = |ui: &mut Ui<'_>, runs: usize, typed: &str| {
         hub.advance_clock(1_000);
         ui.open_new_workspace();
-        ui.input(typed);
-        ui.press("enter");
+        if typed.is_empty() {
+            ui.click("new-workspace-empty");
+        } else {
+            ui.input(typed);
+            ui.press("enter");
+        }
         ui.wait(&format!("it to start making workspace {}", runs + 2), |_| making.runs() == runs);
     };
     let made = |ui: &Ui<'_>, count: usize| ui.view().records().workspaces().len() == count && ui.is_free();
@@ -190,7 +197,6 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
 
     making.hold_again();
     start_making(&mut ui, 2, "");
-    ui.wait_out_the_dialog_going();
     ui.press("secondary-,");
     ui.wait("Settings", |ui| ui.has("settings-back"));
     making.release();
@@ -210,4 +216,88 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
     assert!(ui.has("home-page"), "Home stays showing");
     ui.input("a name no workspace has");
     ui.wait("Home's search to have the keys", |ui| ui.has("home-nothing"));
+}
+
+#[gpui_kit::test]
+fn a_file_can_start_a_workspace_on_its_own(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_with_a_repo(cx);
+    let dir = tempfile::tempdir().unwrap();
+    ui.open_new_workspace();
+    ui.allow_motion();
+    ui.paste(copied(dir.path(), &["brief.txt"]));
+    ui.wait("the attached file", |ui| ui.on("new-workspace-create"));
+    assert!(!ui.has("new-workspace-empty"));
+    ui.press("enter");
+    ui.play(look::motion::LIFT / 3);
+    ui.wait_for_a_new_workspace(0);
+    ui.wait("the file in the first prompt", |ui| {
+        ui.events().iter().any(|event| {
+            matches!(&event.body, EventBody::UserPrompt { prompt, .. }
+            if prompt.text.is_empty() && prompt.files.len() == 1 && prompt.files[0].name == "brief.txt")
+        })
+    });
+    assert!(ui.attached().is_empty());
+}
+
+#[gpui_kit::test]
+fn return_never_creates_an_empty_workspace(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_with_a_repo(cx);
+    ui.open_new_workspace();
+    assert!(!ui.has_dialog());
+    assert!(ui.has("new-workspace-empty"));
+    ui.press("enter");
+    ui.input("  ");
+    assert!(!ui.has("new-workspace-empty"));
+    ui.press("enter");
+    assert!(ui.is_free() && ui.view().records().workspaces().is_empty());
+    assert!(!ui.on("new-workspace-create"));
+    ui.press("secondary-a");
+    ui.press("backspace");
+    assert!(ui.has("new-workspace-empty"));
+    ui.click("new-workspace-empty");
+    ui.wait_for_a_new_workspace(0);
+    assert!(prompts(&ui).is_empty());
+}
+
+#[gpui_kit::test]
+fn one_editor_keeps_the_follow_up_separate_while_the_hub_makes_the_workspace(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    let making = hub.hold_worker().of::<PrepareWorkspace>();
+    ui.open_new_workspace();
+    let focus = ui.cx.read_entity(&ui.dialog(), gpui_kit::Focusable::focus_handle);
+    ui.allow_motion();
+    ui.input("The first task");
+    let before = ui.bounds("new-workspace");
+    ui.press("enter");
+    ui.play(look::motion::LIFT / 2);
+    let during = ui.bounds("new-workspace");
+    ui.input("Check this too");
+    ui.play(look::motion::LIFT / 2);
+    let after = ui.bounds("new-workspace");
+    assert!(before.top() < during.top() && during.top() < after.top());
+    ui.press("enter");
+    ui.wait("the workspace to be under way", |_| making.runs() == 1);
+    ui.wait("the published workspace", |ui| ui.view().records().workspaces().len() == 1);
+    let id = ui.view().records().workspaces()[0].id.clone();
+    assert!(ui.has(sidebar_row(&id)));
+    assert!(!ui.has(SharedString::from(format!("creating-{id}"))));
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+    ui.click(sidebar_row(&id));
+    ui.wait("the draft in progress", |ui| ui.has("new-workspace-writing"));
+    let dir = tempfile::tempdir().unwrap();
+    ui.paste(copied(dir.path(), &["extra.txt"]));
+    ui.wait("the second attachment", |ui| {
+        !ui.labelled("extra.txt").is_empty() || ui.texts_shown().contains("extra.txt")
+    });
+    ui.press("left");
+    making.release();
+    assert_eq!(ui.wait_for_a_new_workspace(0), id);
+    let pane = ui.pane().unwrap();
+    assert_eq!(focus, ui.cx.read_entity(&pane, |p, cx| p.composer().focus_handle(cx)));
+    ui.input("X");
+    assert_eq!(ui.composer_text(), "Check this toXo");
+    assert_eq!(ui.attached(), ["extra.txt"]);
+    ui.wait("just the first prompt", |ui| prompts(ui) == ["The first task"]);
+    assert_eq!(ui.view().records().workspaces().len(), 1);
 }

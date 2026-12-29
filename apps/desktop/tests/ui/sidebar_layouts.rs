@@ -34,7 +34,7 @@ fn the_workspace_shortcut_appears_on_its_heading_then_expands_on_focus(cx: &mut 
     ui.press("tab");
     assert!(ui.visible(plus.clone()) && ui.bounds(plus).size.width > small.size.width);
     ui.press("enter");
-    ui.wait("the new workspace dialog", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
 }
 
 #[gpui_kit::test]
@@ -253,7 +253,7 @@ fn the_section_plus_uses_the_filtered_project_and_create_returns_to_unsorted(cx:
     ui.wait("the section plus", |ui| !ui.labelled("New workspace in Invoices").is_empty());
     ui.click_label("Invoices");
     ui.click_label("New workspace in Invoices");
-    ui.wait("the new workspace dialog", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
     let made = ui.create_workspace();
     assert_eq!(ui.view().records().workspace(&made).unwrap().project_id, ledger);
     ui.wait("the workspace inside the opened section", |ui| {

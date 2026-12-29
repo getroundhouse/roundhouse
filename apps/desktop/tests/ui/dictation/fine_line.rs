@@ -56,7 +56,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     press_control(&mut ui, "space");
     assert!(ui.has(dictation_ui::STOP));
     press_control(&mut ui, "escape");
-    assert!(ui.has_dialog() && !ui.has(dictation_ui::STOP));
+    assert!(ui.has("new-workspace-writing") && !ui.has(dictation_ui::STOP));
     ui.input(" here");
     assert_eq!(ui.dialog_text(), "Keep the prompt here");
 }

@@ -182,6 +182,11 @@ impl Transcript {
         div().relative().size_full().child(cached).child(over)
     }
 
+    /// The first prompt can leave its preview as soon as this transcript has its requested window.
+    pub fn current_window(&self) -> bool {
+        self.log.window() == Some(self.session.requested()) && self.log.complete()
+    }
+
     pub fn log(&self) -> &SessionLog {
         &self.log
     }

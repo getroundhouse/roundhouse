@@ -205,10 +205,9 @@ fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestA
 
 fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> ProjectId {
     open(ui);
-    ui.wait("the new-workspace dialog", Ui::has_dialog);
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
     let project = ui.cx.read_entity(&ui.dialog(), |dialog, _| dialog.project().clone());
     ui.press("escape");
-    ui.wait_out_the_dialog_going();
     project
 }
 
@@ -244,8 +243,8 @@ fn the_workspace_made_from_home_shows_in_its_place(cx: &mut TestAppContext) {
     hub.advance_clock(1_000);
 
     ui.click("home-create");
-    ui.wait("the new-workspace dialog", Ui::has_dialog);
-    ui.click("new-workspace-create");
+    ui.wait("the new workspace pane", |ui| ui.has("new-workspace-writing"));
+    ui.click("new-workspace-empty");
     let made = ui.wait_for_a_new_workspace(before);
 
     assert_eq!(ui.view().selected(), Some(&made));

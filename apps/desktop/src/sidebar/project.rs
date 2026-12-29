@@ -29,7 +29,8 @@ pub(super) fn row(
         fold,
     };
     let new_in = project.id.clone();
-    let creating = app.creating_in(cx) == Some(&project.id);
+    let creating =
+        app.creating_in(cx) == Some(&project.id) && app.starting.as_ref().is_none_or(|start| start.id.is_none());
     let id = ElementId::Name(format!("new-in-{}", project.id).into());
     let row = plus::heading(heading, id, window, cx, |button, cx| {
         let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
@@ -83,7 +84,7 @@ impl AppView {
         }
     }
 
-    fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+    pub(crate) fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
         if self.sidebar_preferences(cx).collapsed_projects.contains(project) {
             self.toggle_project(project, cx);
         }
