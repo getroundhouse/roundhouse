@@ -44,7 +44,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Every file in the workspace can be read,** ignored ones too, and a file's lines can be typed in, saved to the worktree as you leave them.
 - **A bar says the first thing in the way of merging,** and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. See [Take a pull request to merge](../guides/take-a-pull-request-to-merge.md).
 - **Every row in the sidebar shows where its pull request stands.**
-- **Agents push as the GitHub account you choose,** or the bot of a GitHub App, on the machines Roundhouse sets up GitHub on, and always as your own account on your own machine. See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
+- **Agents push as the GitHub account you choose,** or the bot of a GitHub App, on the machines Roundhouse sets up GitHub on. On your own machine they push as you, unless you choose otherwise. See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
 
 ## Keep long chats in hand
 
@@ -61,6 +61,7 @@ Context, limits, compacting and cache estimates depend on what the agent reports
 - **Updates never stop a running agent.** See [Updates](../reference/updates.md).
 - **Nothing typed is lost.** What's in a composer, files and all, is kept until it's sent, and a prompt that can't send comes back to it.
 - **[Add an MCP server to a project](../guides/add-a-project-mcp-server.md)** to give all its workspaces the same tools. [Search for a service or paste its URL](../guides/find-an-mcp-server.md). Each project can use a different account. The hub keeps each key or sign-in. [The plug in a chat](../reference/chats.md#the-chats-mcp-servers) shows the tools its agent has.
+- **[Give agents access to AWS](../guides/give-agents-access-to-aws.md)** through an IAM role you choose for each project, with no static credentials.
 - **Agents can use a browser,** once you turn it on: a Chrome on the hub's computer, for pages a fetch can't read, which they can click and type in. See [The browser](../concepts/the-browser.md).
 - **A command line installs a hub as a service,** on a server with nobody logged in, and pairs devices with it. See [The command line](../reference/command-line.md).
 - **A repository set up for Conductor works unchanged.** See [Coming from Conductor](coming-from-conductor.md).

@@ -13,7 +13,7 @@ pub(in super::super) fn changing() -> Value {
     json!({
         "name":CONFIGURE,
         "title":"Request a project settings change",
-        "description":"Ask the person to change one of this project's settings. Read get_project first. The call waits for their answer, and returns the project once the change is saved. Give one setting in each call. `image` replaces the image script on one provider and starts a build. `aws` sets the role that every agent in the project can use, except on Local. Only the person can approve this exact change.",
+        "description":"Ask the person to change one of this project's settings. Read get_project first. The call waits for their answer, and returns the project once the change is saved. Give one setting in each call. `image` replaces the image script on one provider and starts a build. `aws` sets the role that every agent in the project can use. Only the person can approve this exact change.",
         "inputSchema":configure::input(super::NAME, json!({
             "image":object(&["provider","script"],json!({
                 "provider":{"type":"string","description":"The configured name from get_project."},

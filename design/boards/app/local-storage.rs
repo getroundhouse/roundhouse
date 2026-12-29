@@ -8,7 +8,7 @@ fn placement() -> Part {
         across()
             .gap(Space::XXLarge)
             .align(Align::Start)
-            .of([part("General").of([scene("settings-storage").window()]), part("Git").of([scene("local-on-studio").window()])]),
+            .of([part("General").of([scene("settings-storage").window()]), part("Credentials").of([scene("local-on-studio").window()])]),
     ])
 }
 

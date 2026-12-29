@@ -38,6 +38,9 @@ pub enum Switch {
     PublicAddress,
     #[n(10)]
     KeepTitlesUpToDate,
+    /// Whether workspaces on Local use their project's AWS role, rather than the machine's AWS login.
+    #[n(11)]
+    LocalProjectAws,
 }
 
 #[must_use]
@@ -76,6 +79,8 @@ pub struct Switches {
     pub public_address_on: Option<bool>,
     #[n(11)]
     pub keep_titles_up_to_date: Option<bool>,
+    #[n(12)]
+    pub local_project_aws: Option<bool>,
 }
 
 impl Switches {
@@ -91,6 +96,7 @@ impl Switches {
             Switch::UsageCreditModels => self.usage_credit_models,
             Switch::PublicAddress => self.public_address_on,
             Switch::KeepTitlesUpToDate => self.keep_titles_up_to_date,
+            Switch::LocalProjectAws => self.local_project_aws,
         }
     }
 }
@@ -110,6 +116,7 @@ impl From<&HubSettings> for Switches {
             usage_credit_models: None,
             public_address_on: None,
             keep_titles_up_to_date: None,
+            local_project_aws: None,
         }
     }
 }

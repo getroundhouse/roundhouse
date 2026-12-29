@@ -1,8 +1,9 @@
-//! Hub connections, including the choice of GitHub login for Local workspaces.
+//! Hub connections, including whose logins workspaces on Local use.
 mod adding;
-mod diagnostics;
+mod credentials;
 mod feedback;
 mod general;
+mod github;
 mod management;
 mod page;
 mod selection;

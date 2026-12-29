@@ -3,6 +3,7 @@
 use gpui_kit::{TestAppContext, px, size};
 use protocol::client::ClientRequest;
 use protocol::client::providers::{ProvidersClient, StorageOutcome};
+use protocol::client::switches::HubSwitchesClient;
 use test_hub::TestHub;
 
 use super::open_settings;
@@ -64,7 +65,7 @@ fn a_local_connection_test_replaces_the_live_status_on_each_tab(cx: &mut TestApp
     open_providers(&mut ui);
     let hold = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::ChangeProvider(_)));
     ui.wait("Local tabs", |ui| ui.has("Agent installations"));
-    for tab in ["General", "local-git", "Agent installations"] {
+    for tab in ["General", "local-credentials", "Agent installations"] {
         ui.click(tab);
         hold.hold();
         ui.click("test-provider");
@@ -235,29 +236,34 @@ fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &m
 }
 
 #[gpui_kit::test]
-fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut TestAppContext) {
+fn local_uses_the_machines_logins_until_someone_chooses_projects(cx: &mut TestAppContext) {
     let hub = TestHub::new();
+    let elsewhere = test_hub::block_on(async {
+        HubSwitchesClient::new(hub.hub().seven_for_test("elsewhere", tokio::runtime::Handle::current()))
+    });
+    let saved = || {
+        let switches = test_hub::block_on(async { elsewhere.current().snapshot().await.unwrap() });
+        (switches.local_project_github, switches.local_project_aws)
+    };
     let mut ui = Ui::open_with_provider_list(cx, &hub);
     open_providers(&mut ui);
-    ui.wait("Local tabs", |ui| ui.has("local-git"));
-    ui.click("local-git");
-    ui.wait("the machine login", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
-    ui.click("local-use-project");
-    ui.wait("project accounts", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
-    assert_eq!(hub.hub_settings().local_project_github, Some(true));
-    ui.click("local-git-settings");
-    ui.wait("Git settings", |ui| ui.has("git-default"));
-    ui.click("settings-page-providers");
-    ui.wait("Local tabs", |ui| ui.has("local-git"));
-    ui.click("local-git");
-    ui.wait("the saved login", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
-    ui.click("local-use-machine");
-    ui.wait("the machine login again", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
+    ui.wait("Local tabs", |ui| ui.has("local-credentials"));
+    ui.click("local-credentials");
+    ui.wait("the machine's logins", |ui| ui.has("local-github-machine") && ui.has("local-aws-machine"));
+    assert_eq!(saved(), (Some(false), Some(false)));
+    let machine = ui.label("local-aws").unwrap().replace("AWS: ", "");
+
+    ui.pick_item("local-aws", "Project roles");
+    ui.wait("project roles", |ui| ui.has("local-aws-project") && ui.on("local-aws"));
+    assert_eq!(saved(), (Some(false), Some(true)));
+    ui.pick_item("local-github", "Project accounts, No account");
+    ui.wait("project accounts", |ui| ui.has("local-github-project") && ui.on("local-github"));
+    assert_eq!(saved(), (Some(true), Some(true)));
+
     hub.wire().respond_seven("HubSwitches.set", protocol::client::switches::SetOutcome::Unavailable);
-    ui.click("local-use-project");
-    ui.wait("the refusal", |ui| ui.has("provider-error") && ui.on("local-use-project"));
-    assert!(ui.has("local-github-machine"));
-    assert_eq!(hub.hub_settings().local_project_github, Some(false));
+    ui.pick_item("local-aws", &machine);
+    ui.wait("the refusal", |ui| ui.has("local-aws-refused") && ui.on("local-aws"));
+    assert!(ui.has("local-aws-project") && !ui.has("local-github-refused"));
 }
 
 #[gpui_kit::test]
@@ -266,7 +272,7 @@ fn local_storage_stays_on_general_and_only_changes_on_save(cx: &mut TestAppConte
     let mut ui = Ui::open_with_provider_list(cx, &hub);
     open_providers(&mut ui);
     ui.wait("the default folder", |ui| ui.has("local-default-folder"));
-    assert!(!ui.has("local-git-settings"));
+    assert!(!ui.has("local-github"));
     ui.click("change-folder");
     assert!(ui.has("browse-folder"));
     assert!(ui.off("reset-folder"));
@@ -279,7 +285,7 @@ fn local_storage_stays_on_general_and_only_changes_on_save(cx: &mut TestAppConte
     assert!(ui.off("reset-folder"));
     ui.click("cancel-storage");
     assert!(ui.has("local-custom-folder"));
-    ui.click("local-git");
+    ui.click("local-credentials");
     assert!(!ui.has("change-folder"));
     ui.click("General");
     ui.wait("the same folder on reopening General", |ui| ui.has("local-custom-folder"));

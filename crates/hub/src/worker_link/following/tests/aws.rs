@@ -14,12 +14,13 @@ use crate::hub::tests::save_aws_role;
 async fn following() -> (Linked, JoinHandle<ApiError>) {
     let linked = Linked::new().await;
     let role = linked.hub.projects_aws_role(&"sprites".into(), &"r".into()).await.unwrap();
-    let following = linked.follow(role.unwrap());
+    let following = linked.follow(role);
     (linked, following)
 }
 
+/// After the first, which said there was none as the worker started on Local.
 async fn until_sent(linked: &Linked, count: usize) -> Vec<Option<AwsRole>> {
-    let sent = || linked.asked::<AwsSet>();
+    let sent = || linked.asked::<AwsSet>().split_off(1);
     waiting::task::until(waiting::LIMIT, "the worker to be sent a role", || sent().len() == count).await;
     sent().into_iter().map(|set| set.role).collect()
 }
@@ -61,7 +62,7 @@ async fn a_worker_too_old_to_know_of_roles_is_used_only_while_there_is_none() {
     let linked = Linked::new().await;
     fails(&linked, ErrorCode::Unsupported);
     let role = linked.hub.projects_aws_role(&"sprites".into(), &"r".into()).await.unwrap();
-    let mut following = Following(role.unwrap());
+    let mut following = Following(role);
     let answer = following.send(&linked.link).unwrap().await;
     following.taken(&linked.link, answer).unwrap();
 

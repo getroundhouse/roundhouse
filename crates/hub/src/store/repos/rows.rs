@@ -8,7 +8,7 @@ use protocol::worker::reads::ProjectSummary;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
+use super::super::{At, ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
     pub(in super::super) struct ProjectColumns {
@@ -248,6 +248,13 @@ impl Store {
         role_of(&lock(&self.reader), project)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind: "project", id: project.to_string() })
+    }
+
+    /// What the project's workspaces on Local use. `None` leaves them the machine's AWS login.
+    pub(crate) fn aws_role_on_local(&self, project: &ProjectId) -> Result<Option<AwsRole>, StoreError> {
+        let chosen: bool =
+            lock(&self.reader).query_row("SELECT local_project_aws FROM hub_settings", [], OneValue::read)?;
+        if chosen { self.aws_role(project) } else { Ok(None) }
     }
 
     pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {

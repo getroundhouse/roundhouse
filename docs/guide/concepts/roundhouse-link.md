@@ -15,7 +15,7 @@ To use other relays, set `ROUNDHOUSE_RELAYS` on the hub's machine to their URLs,
 A public address lets services on the internet reach your hub over HTTPS. It's off until you turn it on, and it works while the hub is running.
 
 - **TLS ends at your hub,** which keeps the certificate's private key. The gateway passes the connection on without decrypting it.
-- **Open it to see it work.** Your hub shows a page that says hello, with the hub's name from the address. Features that use the address have names under it, such as `oidc.` for AWS, and everything else gets a `404`.
+- **Open it to see it work.** Your hub shows a page that says hello, with the hub's name from the address. Features that use the address have names under it, such as `oidc.` for [AWS](../guides/give-agents-access-to-aws.md), and everything else gets a `404`.
 - **Anyone can find it.** Public Certificate Transparency logs list every certificate, so expect requests from strangers.
 - **It doesn't expose the connection your devices use.** The address leads to a separate endpoint with a separate key.
 - **Turning it off** closes it at once and removes its DNS records. If the hub can't remove them right away, it keeps trying. Turning it on again gives the same address.

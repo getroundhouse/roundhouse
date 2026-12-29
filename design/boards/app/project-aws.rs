@@ -1,10 +1,6 @@
 // How a project gets an AWS role, where each part of it is set, and what shows when AWS refuses it.
 use board::prelude::*;
 
-fn on_local(id: &'static str) -> Part {
-    holder(id, client_ui::on_boards::aws_on_local()).of([scene("settings-local-alone").cut(0, 0, 290, 860), scene("settings-local-alone").cut(290, 0, 388, 860)])
-}
-
 fn window(label: &'static str, id: &'static str, name: &'static str) -> Part {
     part(label).of([scene(name).window().id(id)])
 }
@@ -22,7 +18,7 @@ fn credentials() -> Part {
 fn local() -> Part {
     section("On Local").id("local").of([
         says("Local workspaces use the machine’s AWS login until you choose Project roles, next to the same choice for GitHub. Projects without a role keep the machine’s login. If a role stops working, workspaces using it get an error, never the machine’s login."),
-        part("Local’s Credentials tab").of([on_local("local-credentials")]),
+        window("Local’s Credentials tab", "local-credentials", "settings-local-project-roles"),
     ])
 }
 

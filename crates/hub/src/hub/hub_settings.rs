@@ -22,8 +22,8 @@ impl Hub {
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
         self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
-        self.public_address.turn(saved.public_address_on);
-        self.title_updates.enable(saved.keep_titles_up_to_date);
+        self.public_address.turn(saved.switches.public_address_on == Some(true));
+        self.title_updates.enable(saved.switches.keep_titles_up_to_date == Some(true));
     }
 
     /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
@@ -41,7 +41,8 @@ impl Hub {
         match setting {
             Switch::Browser => self.browser.can_run() == HubBrowser::CanRun,
             Switch::AutomaticUpdates => self.updates.updates_itself(),
-            Switch::PublicAddress => self.public_address.can_be_on(),
+            // A role works only through the public address.
+            Switch::PublicAddress | Switch::LocalProjectAws => self.public_address.can_be_on(),
             Switch::KeepAwake
             | Switch::AllowAskedInFullAccess
             | Switch::Computer
@@ -64,11 +65,13 @@ impl Hub {
 
     pub(crate) async fn switches(&self, scan: Scan) -> Result<Switches, ApiError> {
         let saved = self.blocking(move |store| store.preferences_for(&scan)).await?;
+        let offered = |setting| saved.switches.value(setting).filter(|_| self.offers(setting));
         Ok(Switches {
-            usage_credit_models: Some(saved.usage_credit_models),
-            keep_titles_up_to_date: Some(saved.keep_titles_up_to_date),
-            public_address_on: self.offers(Switch::PublicAddress).then_some(saved.public_address_on),
-            ..Switches::from(&self.as_clients_see(saved.settings))
+            browser_on: offered(Switch::Browser),
+            auto_update: offered(Switch::AutomaticUpdates),
+            public_address_on: offered(Switch::PublicAddress),
+            local_project_aws: offered(Switch::LocalProjectAws),
+            ..saved.switches
         })
     }
 

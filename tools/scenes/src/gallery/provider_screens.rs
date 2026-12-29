@@ -16,10 +16,11 @@ const MACHINES: Step = Step::Click("project-providers");
 const PROVIDERS: Step = Step::Click("settings-page-providers");
 const MACHINE_READ: Step = Step::WaitFor("local-github-machine");
 const PROJECT_READ: Step = Step::WaitFor("local-github-project");
-const GIT: Step = Step::Click("local-git");
+const CREDENTIALS: Step = Step::Click("local-credentials");
 const LOCAL: Step = Step::Click("provider-local");
 const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
-    let steps = &[Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, GIT, MACHINE_READ];
+    let steps =
+        &[Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, CREDENTIALS, MACHINE_READ];
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
@@ -154,8 +155,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("provider-remote"),
             Step::Click("remove-provider"),
             Step::Click("confirm-remove-provider"),
-            Step::WaitFor("local-git"),
-            GIT,
+            Step::WaitFor("local-credentials"),
+            CREDENTIALS,
             MACHINE_READ,
         ],
     },
@@ -347,7 +348,15 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-local-project-accounts",
         hub: Some(providers_project_account),
         frame: Frame::Layout,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, GIT, PROJECT_READ],
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            LOCAL,
+            CREDENTIALS,
+            PROJECT_READ,
+        ],
     },
     Screen {
         name: "settings-local-project-accounts-narrow",
@@ -359,7 +368,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::OpenSettings,
             PROVIDERS,
             LOCAL,
-            GIT,
+            CREDENTIALS,
             PROJECT_READ,
             Step::WindowWidth(gpui_kit::px(860.0)),
         ],
