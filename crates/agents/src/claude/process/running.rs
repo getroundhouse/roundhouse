@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,11 +93,20 @@ pub async fn spawn_at(
     begin(bin, spec, output, options, None).await
 }
 
-/// Tells `tap` before writing, since the CLI can answer before the write returns.
 pub(super) async fn write_to(
     tap: Option<&Tap>,
     stdin: &mut Option<ChildStdin>,
     value: &Value,
+) -> Result<(), AgentError> {
+    write_message(tap, stdin, value, AgentError::Write).await
+}
+
+/// Tells `tap` before writing, since the CLI can answer before the write returns.
+async fn write_message(
+    tap: Option<&Tap>,
+    stdin: &mut Option<ChildStdin>,
+    value: &Value,
+    unwritten: fn(io::Error) -> AgentError,
 ) -> Result<(), AgentError> {
     let stdin = stdin.as_mut().ok_or(AgentError::Exited)?;
     let mut line = serde_json::to_vec(value)?;
@@ -104,7 +114,10 @@ pub(super) async fn write_to(
     if let Some(tap) = tap {
         tap.wrote(value);
     }
-    stdin.write_all(&line).await?;
+    let mut rest = line.as_slice();
+    if let Err(error) = stdin.write_all_buf(&mut rest).await {
+        return Err(if rest.len() == line.len() { unwritten(error) } else { error.into() });
+    }
     stdin.flush().await?;
     Ok(())
 }
@@ -180,13 +193,17 @@ pub(super) async fn write_line(shared: &Arc<Shared>, value: Value) -> Result<(),
 /// Writes a message that has a `uuid`, with which the CLI says when it takes it, and when it drops one it never took.
 pub(super) async fn send(shared: &Shared, message: Value) -> Result<(), AgentError> {
     let mut stdin = shared.stdin.lock().await;
-    let confirmed = shared.confirmed.load(Ordering::SeqCst);
-    if !confirmed {
-        shared.unconfirmed_prompts.lock().push(message.clone());
+    if shared.confirmed.load(Ordering::SeqCst) {
+        // The pipe can close before the supervisor sees the exit. Only a failure on the first write proves a miss.
+        return write_message(shared.tap.as_ref(), &mut stdin, &message, |error| {
+            if error.kind() == io::ErrorKind::BrokenPipe { AgentError::Exited } else { error.into() }
+        })
+        .await;
     }
+    shared.unconfirmed_prompts.lock().push(message.clone());
     match write_to(shared.tap.as_ref(), &mut stdin, &message).await {
         // A failed launch closes stdin. The supervisor replays this prompt if it relaunches.
-        Err(e @ AgentError::Write(_)) if !confirmed => {
+        Err(e @ AgentError::Write(_)) => {
             debug!(
                 name: "claude.prompt_undelivered",
                 error = format!("{e:#}"),
