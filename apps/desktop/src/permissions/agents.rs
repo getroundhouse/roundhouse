@@ -1,4 +1,4 @@
-use protocol::client::machines::MacHubStart;
+use protocol::client::system_permissions::MacOsHubStart;
 
 /// What macOS lets a hub's agents do on its Mac, in the order the hub's page lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,15 +68,15 @@ impl AgentPermission {
     }
 
     /// `None` for a way of starting a hub that this app doesn't know.
-    pub(crate) fn listed_app(self, started: MacHubStart) -> Option<ListedApp> {
+    pub(crate) fn listed_app(self, started: MacOsHubStart) -> Option<ListedApp> {
         match (started, self) {
-            (MacHubStart::App, _) | (MacHubStart::Launcher, Self::FullDiskAccess | Self::ScreenRecording) => {
+            (MacOsHubStart::App, _) | (MacOsHubStart::Launcher, Self::FullDiskAccess | Self::ScreenRecording) => {
                 Some(ListedApp::Roundhouse)
             }
-            (MacHubStart::Service, _) | (MacHubStart::Launcher, Self::ControlOtherApps | Self::LocalNetwork) => {
+            (MacOsHubStart::Service, _) | (MacOsHubStart::Launcher, Self::ControlOtherApps | Self::LocalNetwork) => {
                 Some(ListedApp::RoundhouseHub)
             }
-            (MacHubStart::Unknown, _) => None,
+            (MacOsHubStart::Unknown, _) => None,
         }
     }
 }

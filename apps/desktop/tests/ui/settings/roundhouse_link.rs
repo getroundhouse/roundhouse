@@ -149,12 +149,8 @@ fn a_hub_on_other_relays_says_why_it_cant_have_an_address(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn a_hub_from_before_the_page_doesnt_have_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let connect = hub.connector_allowing(|request| {
-        let known = request.method.name != "RoundhouseLink.public_address";
-        async move { known }
-    });
-    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    hub.wire().omit_seven("RoundhouseLink.public_address");
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
 
     ui.click("settings-page-hub-general");

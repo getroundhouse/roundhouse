@@ -34,7 +34,7 @@ use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
-use crate::remote::machine::MachineName;
+use crate::remote::machine::{AgentsSystemPermissions, MachineName};
 use crate::remote::{AuthorizedClients, PairingHost, Remote};
 use crate::ssh::Ssh;
 use crate::store::Store;
@@ -96,7 +96,7 @@ impl Hub {
             gh: parts.gh,
             machine: parts.machine,
             machine_name: parts.machine_name,
-            permission_check: None,
+            system_permissions: AgentsSystemPermissions::new(None),
             client_attempts: crate::retries::Attempts::default(),
             chat_writes: crate::retries::Attempts::default(),
             proposal_writes: crate::retries::Attempts::default(),

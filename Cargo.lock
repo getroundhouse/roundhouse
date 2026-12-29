@@ -3977,7 +3977,7 @@ dependencies = [
  "libc",
  "local-hub",
  "look",
- "mac-permissions",
+ "macos-permissions",
  "model-asr-nemotron",
  "models",
  "objc2 0.6.5",
@@ -6996,7 +6996,7 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "local-hub",
- "mac-permissions",
+ "macos-permissions",
  "parking_lot 0.12.5",
  "private-files",
  "process",
@@ -8884,17 +8884,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mac-permissions"
-version = "0.1.0"
-dependencies = [
- "objc2-application-services",
- "objc2-core-graphics",
- "protocol",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "mac-tests"
 version = "0.1.0"
 dependencies = [
@@ -8928,6 +8917,17 @@ name = "mach2"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "173eb56ebc9c6be115dcacdefc557bd5f7d3692ea44e98dcfc0bd257c6292ab9"
+
+[[package]]
+name = "macos-permissions"
+version = "0.1.0"
+dependencies = [
+ "objc2-application-services",
+ "objc2-core-graphics",
+ "protocol",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "macro_rules_attribute"
@@ -19341,7 +19341,7 @@ dependencies = [
  "computer",
  "computer-helper",
  "connection-iroh",
- "mac-permissions",
+ "macos-permissions",
  "private-files",
  "process",
  "protocol",

@@ -16,7 +16,7 @@ const OPEN: &str = "Open System Settings";
 
 pub(super) struct ForAgents {
     pub(super) permission: AgentPermission,
-    /// `None` for one macOS says nothing of, and until the hub has answered.
+    /// `None` for one macOS says nothing of.
     pub(super) standing: Option<Standing>,
     pub(super) where_to_go: Option<WhereToGo>,
     /// The app to allow in this Mac's System Settings. `None` for another Mac's hub.

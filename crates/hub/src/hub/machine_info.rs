@@ -1,7 +1,5 @@
 use protocol::client::ApiError;
-use protocol::client::machines::{
-    ChooseLocalCli, LocalInstallation, MacPermissions, MachineInfo, SaveFailure, SaveResult,
-};
+use protocol::client::machines::{ChooseLocalCli, LocalInstallation, MachineInfo, SaveFailure, SaveResult};
 use protocol::model::{AgentKind, CliSource, ModelListKey, WorkspaceId};
 
 use super::{Edit, Hub};
@@ -26,10 +24,6 @@ impl Hub {
         })
         .await
         .map_err(|_| rrpc::Error::Internal)
-    }
-
-    pub(crate) async fn mac_permissions(&self) -> Option<MacPermissions> {
-        Some(self.permission_check.as_ref()?.read().await)
     }
 
     pub(crate) async fn cli_source(&self, workspace: &WorkspaceId, agent: AgentKind) -> Result<CliSource, ApiError> {

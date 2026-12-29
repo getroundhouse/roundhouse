@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use gpui_kit::{App, AppContext as _, Task};
-use mac_permissions::CHECKS_PERMISSIONS;
+use macos_permissions::CHECKS_PERMISSIONS;
 use objc2_core_graphics::CGRequestScreenCaptureAccess;
 use protocol::paths::DaemonFiles;
 use sound::Permission as Said;

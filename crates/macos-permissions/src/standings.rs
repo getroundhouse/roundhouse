@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use protocol::client::machines::MacPermission;
+use protocol::client::system_permissions::MacOsPermission;
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "macos")]
@@ -13,16 +13,16 @@ pub const CHECKS_PERMISSIONS: &str = "check-permissions";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Standings {
-    pub full_disk_access: MacPermission,
-    pub screen_recording: MacPermission,
-    pub control_other_apps: MacPermission,
+    pub full_disk_access: MacOsPermission,
+    pub screen_recording: MacOsPermission,
+    pub control_other_apps: MacOsPermission,
 }
 
 impl Standings {
     pub const UNKNOWN: Self = Self {
-        full_disk_access: MacPermission::Unknown,
-        screen_recording: MacPermission::Unknown,
-        control_other_apps: MacPermission::Unknown,
+        full_disk_access: MacOsPermission::Unknown,
+        screen_recording: MacOsPermission::Unknown,
+        control_other_apps: MacOsPermission::Unknown,
     };
 
     /// For this process, without asking the person for any.
@@ -51,9 +51,9 @@ mod tests {
     #[test]
     fn whats_printed_reads_back_with_each_permission_in_its_place() {
         let standings = Standings {
-            full_disk_access: MacPermission::Allowed,
-            screen_recording: MacPermission::Off,
-            control_other_apps: MacPermission::Unknown,
+            full_disk_access: MacOsPermission::Allowed,
+            screen_recording: MacOsPermission::Off,
+            control_other_apps: MacOsPermission::Unknown,
         };
         let mut printed = Vec::new();
         standings.print(&mut printed).unwrap();
@@ -66,7 +66,7 @@ mod tests {
         let Standings { full_disk_access, screen_recording, control_other_apps } = Standings::check();
 
         for standing in [full_disk_access, screen_recording, control_other_apps] {
-            assert_eq!(standing == MacPermission::Unknown, !cfg!(target_os = "macos"));
+            assert_eq!(standing == MacOsPermission::Unknown, !cfg!(target_os = "macos"));
         }
     }
 }

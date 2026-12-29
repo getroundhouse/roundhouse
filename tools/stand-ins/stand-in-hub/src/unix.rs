@@ -9,6 +9,7 @@ use std::time::Duration;
 use clap::Parser;
 use protocol::client::hub::{Hub, HubStatus as Status, Nearby, NearbyOffer};
 use protocol::client::listed::Listed;
+use protocol::client::system_permissions::LastSystemPermissions;
 use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame, HubStatus, ReplyOutcome,
     admin, subscriptions,
@@ -200,6 +201,17 @@ impl Hub for Application {
         let paths = self.paths.clone();
         std::thread::spawn(move || go(&paths));
         ready(cx.reply(()))
+    }
+
+    fn system_permissions(
+        &self,
+        _: Context,
+    ) -> impl Future<Output = rrpc::Result<Feed<LastSystemPermissions, LastSystemPermissions>>> {
+        ready(Err(Error::Unsupported))
+    }
+
+    fn refresh_system_permissions(&self, _: Context) -> impl Future<Output = HandlerResult<()>> {
+        ready(Err(Error::Unsupported))
     }
 
     fn nearby(&self, _: Context, _: NearbyOffer) -> impl Future<Output = HandlerResult<Nearby>> {

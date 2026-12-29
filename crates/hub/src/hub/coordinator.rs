@@ -42,7 +42,7 @@ use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
-use crate::remote::machine::{MachineName, PermissionCheck};
+use crate::remote::machine::{AgentsSystemPermissions, MachineName, PermissionCheck};
 use crate::remote::{AuthorizedClients, PairingHost, ThisMachine};
 use crate::ssh::{Ssh, SshProgram};
 use crate::store::{MadeByRequest, Store};
@@ -71,8 +71,7 @@ pub struct Hub {
     pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
     pub(super) machine_name: MachineName,
-    /// `None` on another system than a Mac, and for a hub that macOS counts as part of something else.
-    pub(super) permission_check: Option<PermissionCheck>,
+    pub(crate) system_permissions: AgentsSystemPermissions,
     pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
     pub(super) chat_writes: crate::retries::Attempts<crate::store::operations::Saved>,
     pub(super) proposal_writes: crate::retries::Attempts<protocol::worker::ProposalRecord>,
@@ -208,7 +207,7 @@ impl Hub {
     }
 
     pub(crate) fn checking_permissions(mut self, check: Option<PermissionCheck>) -> Self {
-        self.permission_check = check;
+        self.system_permissions = AgentsSystemPermissions::new(check);
         self
     }
 

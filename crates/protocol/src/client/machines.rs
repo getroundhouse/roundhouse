@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::system_permissions::MacOsPermissions;
 use crate::client_to_hub::RPC_TIMEOUT;
 use crate::model::{
     AgentAccount, AgentKind, HubId, InstanceId, MachineSettings, ProjectId, ProviderName, ProviderSettings, Rev,
@@ -84,10 +85,9 @@ pub trait Machines {
     #[rpc(timeout = RPC_TIMEOUT)]
     fn info() -> Query<MachineInfo>;
 
-    /// What macOS lets agents on the hub's Mac do, checked afresh each time without asking the person. `None` on
-    /// another system, and for a hub run by hand, which macOS counts as part of the terminal it was run from.
+    /// Goes at client protocol 8. An app from before `Hub.system_permissions` asks for a check and its answer together.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn permissions() -> Query<Option<MacPermissions>>;
+    fn permissions() -> Query<Option<MacOsPermissions>>;
 
     /// Changes the next local launch. Running agents keep their CLI.
     #[rpc(timeout = RPC_TIMEOUT)]
@@ -170,51 +170,4 @@ pub struct MachineLogin {
     pub identity: AgentAccount,
     #[n(6)]
     pub read_at_ms: i64,
-}
-
-#[rrpc::message]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MacPermissions {
-    #[n(1)]
-    pub started: MacHubStart,
-    #[n(2)]
-    pub full_disk_access: MacPermission,
-    #[n(3)]
-    pub screen_recording: MacPermission,
-    /// macOS's Accessibility.
-    #[n(4)]
-    pub control_other_apps: MacPermission,
-}
-
-/// Decides which app macOS holds each permission for.
-#[rrpc::message(open)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MacHubStart {
-    /// By the app through its launcher. macOS holds Full Disk Access and Screen Recording for the app, and the rest for
-    /// the launcher.
-    #[n(1)]
-    Launcher,
-    /// By the app itself, as when its launcher is off in Login Items. macOS holds everything for the app.
-    #[n(2)]
-    App,
-    /// Through the launcher installed with the service, which macOS holds everything for.
-    #[n(3)]
-    Service,
-    #[n(4)]
-    Unknown,
-}
-
-#[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum MacPermission {
-    #[n(1)]
-    Allowed,
-    /// Refused or never asked about. macOS doesn't say which.
-    #[n(2)]
-    Off,
-    /// The hub couldn't check.
-    #[n(3)]
-    #[serde(other)]
-    Unknown,
 }

@@ -329,14 +329,15 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
 
     let manual = TestHub::builder().runs_no_browser().build();
     assert_eq!(manual.hub_settings().rev, before.through);
-    let refuse = manual.connector_allowing(|request| std::future::ready(request.method.name != "HubSwitches.current"));
-    let denied = refuse(&"desktop".into()).unwrap();
-    hub.carry_on_to(&denied);
-    waiting::thread::wait("a refused switch read beside a working control feed", || {
+    let omitted = manual.wire().omit_seven("HubSwitches.current");
+    let without = manual.connector_with_seven()(&"desktop".into()).unwrap();
+    hub.carry_on_to(&without);
+    waiting::thread::wait("a hub without the switch read beside a working control feed", || {
         general.current().is_err() && records.snapshot().hub_settings().is_some()
     });
     assert!(general.current().is_err());
 
+    omitted.store(false, std::sync::atomic::Ordering::Relaxed);
     let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&second);
     let after = agents.wait_through(before.through, Instant::now() + waiting::LIMIT).unwrap();

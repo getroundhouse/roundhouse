@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
 use protocol::client::hub::{Hub, HubStatus, Nearby, NearbyOffer};
+use protocol::client::system_permissions::LastSystemPermissions;
 use rrpc::{Change, Context, Error, Feed, HandlerResult, Result};
 use tokio::sync::watch;
 
+use super::lists::List;
 use super::rpc::Service;
 use crate::hub::Counted;
+use crate::store::Scan;
 
 impl Hub for Service {
     fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
@@ -20,6 +23,15 @@ impl Hub for Service {
         std::future::ready(self.status_feed(&cx))
     }
 
+    async fn system_permissions(&self, cx: Context) -> Result<Feed<LastSystemPermissions, LastSystemPermissions>> {
+        self.list(cx, self.hub.system_permissions.changes()).await
+    }
+
+    async fn refresh_system_permissions(&self, cx: Context) -> HandlerResult<()> {
+        self.read_until(cx.deadline(), self.hub.system_permissions.refresh()).await?;
+        cx.reply(())
+    }
+
     async fn nearby(&self, cx: Context, offer: NearbyOffer) -> HandlerResult<Nearby> {
         self.access.authorize()?;
         let wire = self.paired.as_ref().ok_or(Error::Unsupported)?;
@@ -31,6 +43,22 @@ impl Hub for Service {
         };
         reply.enrolled = self.hub.enroll_discovery(wire, check, self.access.revoked()).await;
         cx.reply(reply)
+    }
+}
+
+impl List for LastSystemPermissions {
+    type Change = Self;
+
+    fn read(hub: &crate::hub::Hub, _scan: Scan) -> impl Future<Output = Result<(Self, Option<i64>)>> {
+        std::future::ready(Ok((hub.system_permissions.last(), None)))
+    }
+
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    fn changes(&self, next: &Self) -> Option<Self> {
+        (self != next).then_some(*next)
     }
 }
 

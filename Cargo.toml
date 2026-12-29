@@ -48,7 +48,7 @@ members = [
     "crates/test-worker",
     "crates/test-hub",
     "crates/local-hub",
-    "crates/mac-permissions",
+    "crates/macos-permissions",
     "crates/telemetry-sdk",
     "apps/daemon",
     "apps/worker",
@@ -167,7 +167,7 @@ default-members = [
     "crates/test-worker",
     "crates/test-hub",
     "crates/local-hub",
-    "crates/mac-permissions",
+    "crates/macos-permissions",
     "crates/telemetry-sdk",
     "apps/daemon",
     "apps/worker",
@@ -288,7 +288,7 @@ client-telemetry = { path = "crates/client-telemetry" }
 test-worker = { path = "crates/test-worker" }
 test-hub = { path = "crates/test-hub" }
 local-hub = { path = "crates/local-hub" }
-mac-permissions = { path = "crates/mac-permissions" }
+macos-permissions = { path = "crates/macos-permissions" }
 telemetry-sdk = { path = "crates/telemetry-sdk" }
 hint-words = { path = "crates/hint-words" }
 kept-recordings = { path = "crates/kept-recordings" }

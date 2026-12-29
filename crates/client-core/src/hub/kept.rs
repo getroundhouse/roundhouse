@@ -44,10 +44,11 @@ struct Opened {
 impl Kept {
     pub(crate) fn new() -> Kept {
         let lasting = Lasting::default();
+        let lists = Arc::new(Mutex::new(Lists::new(lasting.recorder.clone())));
         Kept {
-            feed: RecordsFeed::started(None),
+            feed: RecordsFeed::started(None, lists.clone()),
             drafts: Drafts::started(None),
-            lists: Arc::new(Mutex::new(Lists::new(lasting.recorder.clone()))),
+            lists,
             lasting,
             hub_version: Mutex::new(String::new()),
             device: Mutex::new(None),
@@ -151,6 +152,8 @@ impl Kept {
         connection.share(&self.lasting);
         // Goes at client protocol 7. Clients on 6 learn the build in Hello. Use `Hub.status` for display.
         connection.hub_version().clone_into(&mut self.hub_version.lock());
+        // Before the records, which wait for some of these lists and would take an answer from the last connection.
+        Lists::connected(&self.lists, connection);
         // Goes at client protocol 7. Only 6 can establish readiness from the JSON records feed.
         let feed = connection.has_control().then(|| {
             self.feed.reconnect(connection);
@@ -163,7 +166,6 @@ impl Kept {
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
-        Lists::connected(&self.lists, connection);
         if feed.is_some() {
             opened.each.retain(|open| open.carry_on(connection));
         }

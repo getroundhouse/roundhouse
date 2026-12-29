@@ -8,6 +8,7 @@ use crate::Agents;
 mod tests;
 
 mod folding;
+mod required;
 mod subscription;
 pub(super) use folding::Folding;
 pub use subscription::RecordsFeed;

@@ -50,7 +50,7 @@ enum Role {
     PrintEnvironment,
     /// Run by a Mac's hub to print what macOS lets its agents do, in a new process each time, since a running one can
     /// miss what was allowed after it started.
-    #[command(hide = true, name = mac_permissions::CHECKS_PERMISSIONS)]
+    #[command(hide = true, name = macos_permissions::CHECKS_PERMISSIONS)]
     CheckPermissions,
     /// Run by a worker to start a terminal's shell on its PTY, or by `worker --detach`
     /// to start the worker, apart from itself, so none of them forks. It leads a new session, then runs the program in
@@ -242,7 +242,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             Ok(process::run_to_end(providers::local::end_worker_in(&state_dir, now))?)
         }
         Role::PrintEnvironment => Ok(process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?),
-        Role::CheckPermissions => Ok(mac_permissions::Standings::check().print(&mut std::io::stdout().lock())?),
+        Role::CheckPermissions => Ok(macos_permissions::Standings::check().print(&mut std::io::stdout().lock())?),
         Role::StartInSession { asked } => Err(process::exec_in_session(&asked).into()),
         Role::Delete { paths } => delete(&paths),
         Role::ComputerHelper => Ok(process::run_to_end(computer_helper::serve(

@@ -6,4 +6,4 @@ mod unix;
 mod windows;
 
 pub(crate) use name::MachineName;
-pub(crate) use permissions::PermissionCheck;
+pub(crate) use permissions::{AgentsSystemPermissions, PermissionCheck};
