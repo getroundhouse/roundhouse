@@ -22,6 +22,7 @@ on:
     paths:
       - .github/workflows/gateway-image.yml
       - apps/gateway/Containerfile
+      - apps/gateway/musl.txt
   workflow_dispatch:
 
 permissions:
@@ -36,11 +37,11 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_RESOLVER_FEATURE_UNIFICATION: selected
   IMAGE: ghcr.io/getroundhouse/gateway:main
+  TARGET: x86_64-unknown-linux-musl
 
 jobs:
   build:
-    # Its glibc has to be no newer than the one in apps/gateway/Containerfile's base.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -51,15 +52,28 @@ jobs:
           persist-credentials: false
       - run: tools/ci/setup-rust.sh
       - run: tools/ci/pinned-mold.sh
-      - run: cargo build --release --locked -p gateway
-      - run: docker build -f apps/gateway/Containerfile -t "$IMAGE" target/release
+      - run: rustup target add "$TARGET"
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --release --locked -p gateway --target "$TARGET"
+      - run: cargo build --release --locked -p gateway --target "$TARGET"
+      - name: Package the static gateway
+        run: |
+          binary="target/$TARGET/release/roundhouse-gateway"
+          elf=$(readelf --program-headers --dynamic "$binary")
+          if grep -E 'INTERP|NEEDED' <<< "$elf"; then
+            echo "The gateway needs a dynamic loader or a shared library." >&2
+            exit 1
+          fi
+          mkdir image
+          cp "$binary" apps/gateway/musl.txt image/
+          docker build -f apps/gateway/Containerfile -t "$IMAGE" image
       # With the limits infra/gateway/gateway.container sets. It exits 0 once interrupted, and with an error if it
       # couldn't start. On some runners, GitHub's proxy has port 443.
       - name: Start and stop it
         run: >-
           timeout --preserve-status --signal INT --kill-after 20 10
           docker run --rm --network host --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE
-          --security-opt no-new-privileges "$IMAGE" --listen '[::]:444'
+          --security-opt no-new-privileges --ulimit nofile=4096:4096 "$IMAGE" --listen '[::]:444'
           --domain hubs.example --relay https://relay.example
       - name: Push it
         if: github.ref == 'refs/heads/main'

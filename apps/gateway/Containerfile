@@ -1,7 +1,7 @@
-# .github/workflows/gateway-image.yml builds the program first, so the image is only that and the C library it needs.
-FROM gcr.io/distroless/cc-debian13:latest@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
+FROM scratch
 LABEL org.opencontainers.image.source=https://github.com/getroundhouse/roundhouse
 COPY roundhouse-gateway /
+COPY musl.txt /usr/share/licenses/musl/COPYRIGHT
 # The only signal it stops on.
 STOPSIGNAL SIGINT
 ENTRYPOINT ["/roundhouse-gateway"]
