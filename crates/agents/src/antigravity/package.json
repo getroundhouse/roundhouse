@@ -1,7 +1,7 @@
 {
   "datasource": "custom.antigravity",
   "depName": "antigravity-cli",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "platforms": {
     "macos-aarch64": {
       "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-arm/cli_mac_arm64.tar.gz",
