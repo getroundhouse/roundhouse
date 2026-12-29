@@ -13,3 +13,5 @@ mod manual;
 mod title_rows;
 pub(crate) use title_rows::TitleTarget;
 pub use title_rows::{Retitle, Retitled};
+
+pub(crate) mod updates;

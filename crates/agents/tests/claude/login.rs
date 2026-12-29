@@ -4,7 +4,7 @@ use agents::conformance::capture::Tap;
 use agents::{AgentOptions, AgentOutput, BinaryLookup};
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentLogin, LoginToken};
+use protocol::model::{AgentKind, AgentLogin, LoginToken};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
@@ -80,7 +80,7 @@ async fn unconfirmed_settings_refuse_session_and_title_before_either_receives_a_
     assert!(!error.to_string().contains(TOKEN));
     let input = std::fs::read_to_string(dir.path().join("received")).unwrap();
     assert!(!input.contains("\"type\":\"user\""));
-    let title = agents::claude::title_for(&Prompt::new("hello"), &options, dir.path()).await;
+    let title = agents::title_for(AgentKind::Claude, &Prompt::new("hello"), &options, dir.path()).await;
     assert!(title.is_err());
     let input = std::fs::read_to_string(dir.path().join("received")).unwrap();
     assert!(!input.contains("\"type\":\"user\""));
@@ -90,7 +90,7 @@ async fn unconfirmed_settings_refuse_session_and_title_before_either_receives_a_
 async fn titles_use_the_same_checked_login() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path(), &settings());
-    let title = agents::claude::title_for(&Prompt::new("hello"), &options, dir.path()).await.unwrap();
+    let title = agents::title_for(AgentKind::Claude, &Prompt::new("hello"), &options, dir.path()).await.unwrap();
     assert_eq!(title.as_str(), "Checked login");
 }
 

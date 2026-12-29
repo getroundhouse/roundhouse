@@ -83,7 +83,7 @@ impl Store {
     }
 }
 
-fn session(row: &Row<'_>) -> rusqlite::Result<Session> {
+pub(super) fn session(row: &Row<'_>) -> rusqlite::Result<Session> {
     session_from_row(row).map(|stored| stored.session)
 }
 
@@ -117,7 +117,7 @@ impl TitleTarget {
     }
 
     /// Reads the record back on the writer, so what comes back is what the update left.
-    fn write<T>(
+    pub(super) fn write<T>(
         &self,
         conn: &Transaction<'_>,
         title: &Title,

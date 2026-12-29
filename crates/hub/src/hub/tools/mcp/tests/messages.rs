@@ -28,6 +28,7 @@ async fn a_steer_sent_twice_at_once_enters_the_chat_once_with_its_file() {
     let (first, again) = tokio::join!(send(), send());
     assert_eq!(first["delivery"], "sent");
     assert_eq!(first, again);
+    assert_eq!(server.hub.store.get_session(&id).unwrap().session.title.as_deref(), Some("Look at the logs"));
 
     let log = server.hub.session_read(id.clone(), protocol::model::Seq::FIRST, 100, None, false).await.unwrap();
     let logged: Vec<_> = log
@@ -50,7 +51,7 @@ async fn a_queued_message_can_be_edited_then_removed_and_no_retry_brings_it_back
     let args = json!({"chat":chat,"text":"later","files":["parser.log"],"deliver":"queue","follow":true});
     let first = server.success("q", "prompt_chat", &args).await;
     // No worker has reached the next hub, so asking for the file again would fail.
-    let server = server.restarted();
+    let server = server.restarted().await;
     assert_eq!(server.success("q", "prompt_chat", &args).await, first);
     let [message] = queued(&server, &id).try_into().unwrap();
     assert_eq!(first["queued_prompt_id"], message.client_msg_id.as_str());

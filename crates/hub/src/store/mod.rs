@@ -84,7 +84,7 @@ mod still_there;
 mod subagents;
 #[cfg(test)]
 pub(crate) mod tests;
-mod titles;
+pub(crate) mod titles;
 mod tool_servers;
 mod tools;
 #[cfg(test)]

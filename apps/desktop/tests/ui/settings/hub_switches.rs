@@ -24,6 +24,7 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
 
 fn before_switches_arrive(ui: &mut Ui<'_>) {
     assert_eq!(keep_awake_switch(ui), (false, false));
+    assert!(!ui.has("keep-up-to-date"));
     assert!(ui.labelled(BROWSER).is_empty());
     ui.click("settings-page-hub-updates");
     assert!(ui.labelled(UPDATE_AUTOMATICALLY).is_empty());
@@ -43,6 +44,58 @@ fn before_switches_arrive(ui: &mut Ui<'_>) {
     ui.click("settings-page-agents");
     ui.wait("the independent machine information", |ui| ui.has("local-installation"));
     assert!(!ui.has("preferences"));
+}
+
+#[gpui_kit::test]
+fn automatic_titles_follow_the_hub_across_settings_visits_and_another_clients_edits(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    let general = |ui: &mut Ui<'_>| {
+        open_settings(ui);
+        ui.click("settings-page-hub-general");
+        ui.wait("the title options", |ui| ui.on("keep-up-to-date"));
+    };
+    let other = test_hub::block_on(async {
+        HubSwitchesClient::new(hub.hub().seven_for_test("other", tokio::runtime::Handle::current()))
+    });
+    let saved = || test_hub::block_on(async { other.current().watch().await.unwrap().initial.keep_titles_up_to_date });
+    general(&mut ui);
+    assert_eq!(saved(), Some(false));
+
+    let calls = hub.asked().count("HubSwitches.set");
+    ui.click("first-prompt");
+    ui.click("keep-up-to-date");
+    ui.wait("the hub to enable updates", |ui| hub.asked().count("HubSwitches.set") > calls && ui.on("first-prompt"));
+    assert_eq!(saved(), Some(true));
+    assert_eq!(hub.asked().count("HubSwitches.set"), calls + 1);
+    ui.click("settings-back");
+    general(&mut ui);
+    ui.click("keep-up-to-date");
+    ui.click("first-prompt");
+    ui.wait("the hub to stop updating titles", |ui| {
+        hub.asked().count("HubSwitches.set") > calls + 1 && ui.on("keep-up-to-date")
+    });
+    assert_eq!(saved(), Some(false));
+    assert_eq!(hub.asked().count("HubSwitches.set"), calls + 2);
+
+    // Once Keep awake changes, the same subscription has also reported the earlier title choice.
+    let set = |setting, on| assert_eq!(other.set(setting, on).enqueue().unwrap().wait(), Ok(SetOutcome::Applied));
+    set(Switch::KeepTitlesUpToDate, true);
+    set(Switch::KeepAwake, false);
+    ui.wait("the other client's changes", |ui| keep_awake_switch(ui) == (false, true));
+
+    let reply = hub.wire().hold_seven_replies("HubSwitches.set", SetOutcome::Unavailable);
+    ui.click("first-prompt");
+    ui.wait("both options to wait for the hub", |ui| {
+        reply.held() == 1 && ui.off("first-prompt") && ui.off("keep-up-to-date")
+    });
+    assert!(keep_awake_switch(&mut ui).1);
+    reply.let_go();
+    ui.wait("the hub's refusal on the title setting", |ui| ui.has("refused-Automatic titles") && ui.on("first-prompt"));
+    assert_eq!(saved(), Some(true));
+    ui.click("first-prompt");
+    ui.wait("the retry to succeed", |ui| ui.on("keep-up-to-date") && !ui.has("refused-Automatic titles"));
+    assert_eq!(saved(), Some(false));
 }
 
 fn flip_switch(ui: &mut Ui<'_>, hub: &TestHub, label: &str, changes: &[bool], read: fn(&HubSettings) -> Option<bool>) {

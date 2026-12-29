@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::capability::settings::{Effort, Speed};
+use crate::capability::approvals::ApprovalMode;
+use crate::capability::settings::{Effort, Settings, Speed};
 use crate::model::{AgentKind, ModelName, Session};
 
 /// The concrete choice a prompt requests, independent of approval mode and when it may run.
@@ -18,6 +19,18 @@ pub struct ModelSelection {
 }
 
 impl ModelSelection {
+    /// Standard speed asks for no override, including on agents without a speed setting.
+    pub fn into_settings(self, mode: Option<ApprovalMode>) -> Settings {
+        let Self { model, effort, speed, .. } = self;
+        Settings {
+            model: Some(model),
+            mode,
+            effort: Some(effort),
+            speed: (!speed.is_standard()).then_some(speed),
+            ..Settings::default()
+        }
+    }
+
     pub fn execution(chat: &Session) -> Self {
         Self { agent: chat.agent, model: chat.model.clone(), effort: chat.effort.clone(), speed: chat.speed.clone() }
     }

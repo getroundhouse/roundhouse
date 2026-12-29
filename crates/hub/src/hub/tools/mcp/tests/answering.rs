@@ -72,7 +72,7 @@ async fn another_chats_proposal_reply_reaches_the_asking_agent_once_and_keeps_it
     assert_eq!(original["replied_by"], "roundhouse://chat/s");
     assert_eq!(original["answers"], read["answers"]);
     assert_eq!(w.call("stale", ANSWER, &args).await["isError"], true);
-    let w = w.restarted();
+    let w = w.restarted().await;
     assert_eq!(w.success("send", ANSWER, &args).await, first);
     assert!(w.server.hub.store.get_proposal(&made.id).unwrap().current.response.is_none());
 }

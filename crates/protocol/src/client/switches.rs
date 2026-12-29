@@ -36,6 +36,8 @@ pub enum Switch {
     /// Whether the hub answers HTTPS at its public address. `RoundhouseLink.public_address` says whether that works.
     #[n(9)]
     PublicAddress,
+    #[n(10)]
+    KeepTitlesUpToDate,
 }
 
 #[must_use]
@@ -72,6 +74,8 @@ pub struct Switches {
     pub usage_credit_models: Option<bool>,
     #[n(10)]
     pub public_address_on: Option<bool>,
+    #[n(11)]
+    pub keep_titles_up_to_date: Option<bool>,
 }
 
 impl Switches {
@@ -86,11 +90,12 @@ impl Switches {
             Switch::LocalProjectGithub => self.local_project_github,
             Switch::UsageCreditModels => self.usage_credit_models,
             Switch::PublicAddress => self.public_address_on,
+            Switch::KeepTitlesUpToDate => self.keep_titles_up_to_date,
         }
     }
 }
 
-/// Client 6's settings don't have `usage_credit_models` or `public_address_on`.
+/// A Client 6 record leaves out preferences available only through `HubSwitches`.
 impl From<&HubSettings> for Switches {
     fn from(settings: &HubSettings) -> Self {
         Self {
@@ -104,6 +109,7 @@ impl From<&HubSettings> for Switches {
             local_project_github: settings.local_project_github,
             usage_credit_models: None,
             public_address_on: None,
+            keep_titles_up_to_date: None,
         }
     }
 }

@@ -6,7 +6,7 @@ use protocol::client::ApiError;
 use protocol::model::{AccountId, AgentKind, ClientMessageId, SessionId, StoppedBy};
 #[cfg(any(test, feature = "testing"))]
 use protocol::prompt::ModelSelection;
-use protocol::prompt::PromptFrom;
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::sessions::SessionsClient;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -73,8 +73,12 @@ impl SessionHandle {
         message: Submission,
         files: Vec<Attachment>,
         follower: Option<SessionId>,
-    ) -> Result<Saved, SubmitError> {
-        self.change(move |store, chat| store.receive_message(chat, &message, &files, follower.as_ref())).await
+    ) -> Result<(Saved, Prompt<Attachment>), SubmitError> {
+        self.change(move |store, chat| {
+            let saved = store.receive_message(chat, &message, &files, follower.as_ref())?;
+            Ok((saved, message.prompt.with_files(files)))
+        })
+        .await
     }
 
     pub async fn edit(&self, prompt: ClientMessageId, text: String, editor: PromptFrom) -> Result<(), SubmitError> {

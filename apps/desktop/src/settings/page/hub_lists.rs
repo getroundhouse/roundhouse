@@ -18,6 +18,7 @@ pub(super) struct Switches {
     pub codex_apps: Option<Preference>,
     pub local_github: Option<Preference>,
     pub public_address: Option<Preference>,
+    pub title_updates: Option<Preference>,
     /// Settings has no switch for it yet.
     pub computer_use: bool,
 }
@@ -66,6 +67,7 @@ pub(super) fn switches(
         codex_apps: control(Switch::CodexApps),
         local_github: control(Switch::LocalProjectGithub),
         public_address: control(Switch::PublicAddress),
+        title_updates: control(Switch::KeepTitlesUpToDate),
         computer_use: values.computer_on == Some(true),
     })
 }

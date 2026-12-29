@@ -2,7 +2,7 @@ use protocol::event::EventBody;
 use protocol::link::Link;
 use protocol::model::{AgentKind, FollowOf, Seq, StartedBy};
 use protocol::prompt::PromptFrom;
-use protocol::worker::AttachmentWrite;
+use protocol::worker::{AttachmentWrite, TitleFor};
 use serde_json::json;
 
 use super::*;
@@ -36,6 +36,13 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     let store = &hub.store;
     let chats = store.list_sessions(&target.id).unwrap();
     let [chat] = chats.as_slice() else { panic!("expected one chat") };
+    assert_eq!(chat.title.as_deref(), Some("Review the parser"));
+    assert_eq!(store.get_workspace(&target.id).unwrap().title.as_deref(), Some("Review the parser"));
+    waiting::task::until(TIMEOUT, "the worker to be asked for a title", || !asked.requests::<TitleFor>().is_empty())
+        .await;
+    let titles = asked.requests::<TitleFor>();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0].prompt, "Review the parser");
     let record = json!({"chat": Link::Session(chat.id.clone()).to_string(),"following":false});
     assert_eq!(result["structuredContent"], record);
     assert_eq!(result["content"][0]["text"], record.to_string());
@@ -81,7 +88,7 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
     assert_eq!(reviewer.workspace_id.as_str(), "w");
     assert!(reviewer.mode.is_full_access());
     server.success("stop", "stop_following", &json!({"follow_id":follows[0].id})).await;
-    let server = server.restarted();
+    let server = server.restarted().await;
     assert_eq!(server.forward("key", said(), &call("Review")).await, one);
     assert_eq!(server.forward("key", said(), &call("Different")).await["result"]["isError"], true);
     assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 2);

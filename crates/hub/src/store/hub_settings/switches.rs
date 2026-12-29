@@ -45,6 +45,7 @@ fn update(tx: &Transaction<'_>, change: Preference) -> Result<Preferences, Store
                 Switch::LocalProjectGithub => "local_project_github",
                 Switch::UsageCreditModels => "usage_credit_models",
                 Switch::PublicAddress => "public_address_on",
+                Switch::KeepTitlesUpToDate => "keep_titles_up_to_date",
             };
             tx.execute(&format!("UPDATE hub_settings SET {column} = ?1 WHERE {column} != ?1"), [on])?;
         }

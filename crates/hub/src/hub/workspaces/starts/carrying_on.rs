@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Refusal, Session, StartedBy, WorkspaceId};
+use protocol::prompt::Prompt;
 use tracing::{Instrument as _, error, warn};
 
 use super::super::super::Hub;
@@ -67,7 +68,10 @@ impl Hub {
         }
         let (owned, follow) = (workspace.clone(), start.follow.clone());
         match self.judging(move |store| store.send_start_prompt(&owned, &follow)).await {
-            Ok(true) => {}
+            Ok(true) => {
+                let prompt = Prompt::carrying(start.prompt, start.files);
+                self.title_from_prompt(&chat.id, workspace, &prompt).await;
+            }
             // It went meanwhile, so nothing names the bytes just given to the chat.
             Ok(false) => {
                 let given: Vec<_> = start.files.iter().map(|file| file.id.clone()).collect();

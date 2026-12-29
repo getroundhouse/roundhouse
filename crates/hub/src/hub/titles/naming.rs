@@ -8,11 +8,12 @@ use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
 use protocol::worker::one_off::OneOffsClient;
 use protocol::worker::{TitleFor, TitleReply};
-use tracing::{Instrument as _, warn};
+use tracing::warn;
 
 use super::super::Hub;
 use super::super::ready::ReadyWorkspace;
 use crate::attachment_files::FileFor;
+use crate::jobs::JobKind;
 use crate::store::{Retitle, SessionLogin};
 use crate::worker_link::worker_calls;
 
@@ -106,7 +107,14 @@ impl Hub {
         };
         if titled.session.is_some() || titled.workspace.is_some() {
             let asked = start_of(&prompt.text, MOST_PROMPT_CHARS).0.to_owned();
-            tokio::spawn(self.clone().generate_title(workspace.clone(), titled, asked, images).in_current_span());
+            let work = self.clone().generate_title(workspace.clone(), titled, asked, images);
+            let _ = self.title_updates.initial.start(
+                JobKind::FirstTitle,
+                session.clone(),
+                super::checking::CHECK,
+                work,
+                |_| async {},
+            );
         }
     }
 
@@ -162,6 +170,7 @@ impl Hub {
         prompt: String,
         images: Vec<(SessionId, Attachment)>,
     ) {
+        let Ok(_permit) = self.title_updates.calls.acquire().await else { return };
         let images = self.read_images(images).await;
         if images.is_empty() && Title::from_first_line(&prompt).is_none() {
             warn!(
@@ -171,10 +180,11 @@ impl Hub {
             );
             return;
         }
+        let prompt = self.with_headline(&workspace, prompt).await;
         let title = match self.title_for(&workspace, titled.agent, titled.on, prompt, images).await {
             Ok(title) => title,
             Err(e) => {
-                warn!(name: "title.ungenerated", workspace_id = %workspace, error = %e, "Couldn't generate a title");
+                warn!(name: "title.ungenerated", workspace_id = %workspace, code = ?e.code, "Couldn't generate a title");
                 return;
             }
         };
@@ -194,10 +204,14 @@ impl Hub {
             .await;
         match replaced {
             Ok((workspace, chat)) => {
+                let shared = workspace.as_ref().is_some_and(|edit| edit.changed);
                 if let Some(workspace) = workspace.filter(|w| w.changed) {
                     self.notify(HubNotice::Workspace(workspace.record));
                 }
                 if let Some(chat) = chat.filter(|c| c.changed) {
+                    if !shared {
+                        self.chat_title_changed(&chat.record, None);
+                    }
                     self.notify(HubNotice::Session(chat.record));
                 }
             }

@@ -21,6 +21,21 @@ pub(crate) async fn title_for(
     Ok(TitleReply { title: title?.to_string() })
 }
 
+pub(crate) async fn check_title(
+    state: &State,
+    request: protocol::worker::one_off::CheckTitle,
+) -> Result<TitleReply, ApiError> {
+    let options = one_off(state, request.selection.agent, request.cli_source, "title", request.login).await?;
+    let check = agents::check_title(
+        request.selection,
+        request.instructions,
+        request.context,
+        &options,
+        &state.config.scratch_dir,
+    );
+    Ok(TitleReply { title: until_stopping(state, check).await?? })
+}
+
 pub(crate) async fn account_for(
     state: &State,
     agent: AgentKind,

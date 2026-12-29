@@ -1,8 +1,6 @@
 //! An address on github.com names its repository and its number, so nothing's guessed.
 
-use protocol::model::{GithubRepositoryName, IssueNumber, ReferenceAsk};
-
-const GITHUB: [&str; 2] = ["https://github.com/", "http://github.com/"];
+use protocol::model::ReferenceAsk;
 
 pub(crate) fn may_link(source: &str) -> bool {
     source.contains("://")
@@ -11,15 +9,7 @@ pub(crate) fn may_link(source: &str) -> bool {
 /// The issue or pull request a github.com address names, with or without a comment's anchor after it. `None` for any
 /// other address.
 pub(crate) fn addressed(url: &str) -> Option<ReferenceAsk> {
-    let path = GITHUB.iter().find_map(|github| url.strip_prefix(github))?;
-    let path = path.split(['#', '?']).next()?.trim_end_matches('/');
-    let mut parts = path.split('/');
-    let (owner, name, kind, number) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || !matches!(kind, "issues" | "pull") {
-        return None;
-    }
-    let number = IssueNumber::try_from(number.parse::<u64>().ok()?).ok()?;
-    Some(ReferenceAsk { repository: GithubRepositoryName::new(owner, name).ok()?, number })
+    ReferenceAsk::github_url(url)
 }
 
 #[cfg(test)]

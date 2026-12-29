@@ -28,6 +28,7 @@ Open **Repositories** to see where each repository is kept. Choose **Manage repo
 | Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |
+| [Automatic titles](../guides/keep-titles-up-to-date.md) | Choose **Keep up to date** to let workspace and chat titles follow the work on this hub | First prompt only |
 
 Work is a turn, something an agent left running in the background, or a workspace being set up. An agent that's only waiting on you isn't, since it could wait all night. The display still sleeps, and closing the lid or a low battery still puts the Mac to sleep.
 

@@ -23,6 +23,7 @@ impl Hub {
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
         self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
         self.public_address.turn(saved.public_address_on);
+        self.title_updates.enable(saved.keep_titles_up_to_date);
     }
 
     /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
@@ -46,6 +47,7 @@ impl Hub {
             | Switch::Computer
             | Switch::CodexApps
             | Switch::LocalProjectGithub
+            | Switch::KeepTitlesUpToDate
             | Switch::UsageCreditModels => true,
         }
     }
@@ -64,6 +66,7 @@ impl Hub {
         let saved = self.blocking(move |store| store.preferences_for(&scan)).await?;
         Ok(Switches {
             usage_credit_models: Some(saved.usage_credit_models),
+            keep_titles_up_to_date: Some(saved.keep_titles_up_to_date),
             public_address_on: self.offers(Switch::PublicAddress).then_some(saved.public_address_on),
             ..Switches::from(&self.as_clients_see(saved.settings))
         })

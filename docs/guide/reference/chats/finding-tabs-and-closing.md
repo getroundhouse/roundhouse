@@ -41,8 +41,8 @@ A chat scrolled away from its end also shows a button at its bottom left, which 
 ## Titles
 
 - **A chat is called Untitled until it has a title.**
-- **Its title is written from its first prompt,** by a small model, not by the chat's agent.
-- **A workspace's first chat gets the workspace's title.**
+- **The first prompt supplies the title.** A workspace and its first chat start with the same generated title.
+- **[Keep up to date](../../guides/keep-titles-up-to-date.md)** lets each tab follow its task while the workspace title covers the work across chats.
 - **Right-click a tab and choose Rename…** to change it. A title typed by hand is never replaced by a generated one.
 
 ## Tabs

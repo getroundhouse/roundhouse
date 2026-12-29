@@ -12,7 +12,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **One chat can [run commands on your other computers](../guides/computer-access.md).** You can approve one command or allow the chat to run more on that computer.
 - **A prompt can carry files.** Paste a screenshot, or drop up to ten files on the composer.
 - **Choose the model for each task.** On desktop, [choose a level or a specific model](../guides/choose-a-model.md) for a new workspace or your next prompt.
-- **Titles are written for you.** A small model titles each workspace and chat from its first prompt, so it costs your agent no context.
+- **Titles are written for you.** Roundhouse names each workspace and chat from its first prompt. You can [let titles follow the work](../guides/keep-titles-up-to-date.md) or rename them yourself.
 
 ## Stay in the loop without watching
 

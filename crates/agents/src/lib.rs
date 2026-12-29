@@ -39,6 +39,7 @@ mod tap;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod title;
+pub use title::check_title;
 mod told;
 mod tool_servers;
 mod unattended;

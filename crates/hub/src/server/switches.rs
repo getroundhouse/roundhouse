@@ -82,7 +82,10 @@ mod tests {
         assert_eq!(reply, SetOutcome::Applied);
         assert!(hub.computer_on());
         let Update::Value(value) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
-        assert_eq!(value, Switches { usage_credit_models: Some(false), ..Switches::from(seen) });
+        assert_eq!(
+            value,
+            Switches { usage_credit_models: Some(false), keep_titles_up_to_date: Some(false), ..Switches::from(seen) }
+        );
         assert_eq!(value.computer_on, Some(true));
         assert_eq!(value.browser_on, None);
 

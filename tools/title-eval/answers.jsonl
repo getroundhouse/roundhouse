@@ -1,0 +1,15 @@
+{"raw": "{\"goal\":\"Build\",\"focus\":null,\"transition\":\"same\"}"}
+{"raw": "{\"chat\":null,\"goal\":\"CI\",\"focus\":null,\"transition\":\"resume_1\"}"}
+{"raw": "{\"chat\":\"Build speed\",\"goal\":\"CI\",\"focus\":null,\"transition\":\"other\"}"}
+{"raw": "{\"chat\":\"null\",\"goal\":\"CI\",\"focus\":null,\"transition\":\"new\"}"}
+{"raw": "```JSON\n{\"chat\":null,\"goal\":\"CI\",\"focus\":null,\"transition\":\"new\"}\n```"}
+{"raw": "```json\n{\"chat\":\" Faster  CI\\nignored\",\"goal\":\"Faster\\nCI\",\"focus\":\"Profile  builds\",\"transition\":\"same\"}\n```", "chat": "Faster CI", "task": {"goal": "Faster CI", "focus": "Profile builds", "responsibility": "Faster CI", "earlier_goals": []}}
+{"raw": "{\"chat\":null,\"goal\":\"Time layout\",\"focus\":null,\"transition\":\"same\"}", "chat": "Faster CI", "task": {"goal": "Time layout", "focus": null, "responsibility": "Faster CI", "earlier_goals": []}}
+{"raw": "{\"chat\":\"Grouped mail\",\"goal\":\"Group mail\",\"focus\":null,\"transition\":\"new\"}", "chat": "Grouped mail", "task": {"goal": "Group mail", "focus": null, "responsibility": "Group mail", "earlier_goals": ["Faster CI"]}}
+{"raw": "{\"chat\":null,\"goal\":\"Group CI alerts\",\"focus\":null,\"transition\":\"refine\"}", "chat": "Grouped mail", "task": {"goal": "Group CI alerts", "focus": null, "responsibility": "Group CI alerts", "earlier_goals": ["Faster CI"]}}
+{"raw": "{\"chat\":\"CSV export\",\"goal\":\"CSV export\",\"focus\":null,\"transition\":\"new\"}", "chat": "CSV export", "task": {"goal": "CSV export", "focus": null, "responsibility": "CSV export", "earlier_goals": ["Group CI alerts", "Faster CI"]}}
+{"raw": "{\"chat\":\"CI speedups\",\"goal\":\"Speed up tests\",\"focus\":null,\"transition\":\"resume_2\"}", "chat": "CI speedups", "task": {"goal": "Speed up tests", "focus": null, "responsibility": "Faster CI", "earlier_goals": ["CSV export", "Group CI alerts"]}}
+{"raw": "{\"chat\":\"Volume limits\",\"goal\":\"Limit noise\",\"focus\":null,\"transition\":\"new\"}", "chat": "Volume limits", "task": {"goal": "Limit noise", "focus": null, "responsibility": "Limit noise", "earlier_goals": ["Faster CI", "CSV export"]}}
+{"raw": "{\"workspace\":\"null\"}", "workspace": null}
+{"raw": "```json\n{\"workspace\":\"Build  speed\\nignored\"}\n```", "workspace": "Build speed"}
+{"raw": "{\"workspace\":\"A workspace title with enough words to cross the limit and require truncation\"}", "workspace": "A workspace title with enough words to cross…"}

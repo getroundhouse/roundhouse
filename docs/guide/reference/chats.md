@@ -11,7 +11,7 @@ A chat keeps your conversation in a workspace's worktree. On desktop you can [sw
 - **An approval mode:** full access, or plan mode.
 - **A history,** which the hub keeps, so it's there after the agent has gone, in every client.
 - **A queue** of prompts for when the agent finishes.
-- **A title,** written from its first prompt. Until then it's Untitled.
+- **A title,** written from its first prompt. Until then it's Untitled. You can [keep it up to date](../guides/keep-titles-up-to-date.md) as the task changes.
 
 A workspace can have several chats, each with its own agent, all in the same worktree.
 

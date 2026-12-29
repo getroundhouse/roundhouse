@@ -27,7 +27,7 @@ const FIRST_ASKED: [u32; 3] = [1, 5, 28];
 const WONT: i32 = 2;
 
 /// Only a conversation's own process asks, and only of a CLI that says it's new enough.
-pub(super) fn asked_of(purpose: Purpose, version: Option<&str>) -> bool {
+pub(super) fn asked_of(purpose: &Purpose, version: Option<&str>) -> bool {
     matches!(purpose, Purpose::Agent) && version.and_then(numbers).is_some_and(|version| version >= FIRST_ASKED)
 }
 
@@ -359,13 +359,13 @@ mod tests {
 
     #[test]
     fn only_a_conversation_on_a_cli_that_says_its_new_enough_asks() {
-        assert!(asked_of(Purpose::Agent, Some("1.5.28")));
-        assert!(asked_of(Purpose::Agent, Some("1.6.1")));
-        assert!(asked_of(Purpose::Agent, Some("2.0.0")));
-        assert!(!asked_of(Purpose::Agent, Some("1.5.27")), "it says none is left where it doesn't know");
-        assert!(!asked_of(Purpose::Agent, Some("1.4.30")));
-        assert!(!asked_of(Purpose::Agent, None), "a CLI that doesn't say");
-        assert!(!asked_of(Purpose::Agent, Some("nightly")));
-        assert!(!asked_of(Purpose::Preflight, Some("1.6.1")), "a one-off call");
+        assert!(asked_of(&Purpose::Agent, Some("1.5.28")));
+        assert!(asked_of(&Purpose::Agent, Some("1.6.1")));
+        assert!(asked_of(&Purpose::Agent, Some("2.0.0")));
+        assert!(!asked_of(&Purpose::Agent, Some("1.5.27")), "it says none is left where it doesn't know");
+        assert!(!asked_of(&Purpose::Agent, Some("1.4.30")));
+        assert!(!asked_of(&Purpose::Agent, None), "a CLI that doesn't say");
+        assert!(!asked_of(&Purpose::Agent, Some("nightly")));
+        assert!(!asked_of(&Purpose::Preflight, Some("1.6.1")), "a one-off call");
     }
 }

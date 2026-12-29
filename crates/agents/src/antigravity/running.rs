@@ -141,11 +141,11 @@ pub(super) async fn start_conversation(
         cwd: PathBuf::from(&spec.cwd),
         env: spec.env.clone(),
         options: options.clone(),
-        purpose,
         primary: match purpose {
             launch::Purpose::Agent => Some(super::primary::Primary::create(options.questions.enabled())?),
             launch::Purpose::Title(_) | launch::Purpose::Preflight => None,
         },
+        purpose,
     };
     if let Some(tap) = &tap {
         let conversation = match &spec.start {
@@ -158,9 +158,9 @@ pub(super) async fn start_conversation(
         let owned: Vec<String> = context.args(mode)?.into_iter().map(str::to_owned).collect();
         tap.launched(conversation.is_some(), conversation, &owned);
     }
-    let hold_plans = matches!(purpose, launch::Purpose::Agent);
+    let hold_plans = matches!(context.purpose, launch::Purpose::Agent);
     let (process, agent_version) = transport(context, (model, mode, effort, hold_plans), output, tap).await?;
-    if let Err(error) = launch::conversation(&process.shared, spec, options, purpose, agent_version).await {
+    if let Err(error) = launch::conversation(&process.shared, spec, options, agent_version).await {
         process.shared.run.stop().await;
         return Err(error);
     }
@@ -239,7 +239,7 @@ async fn transport(
             return Err(error);
         }
     };
-    if !super::usage::asked_of(process.shared.context.purpose, agent_version.as_deref()) {
+    if !super::usage::asked_of(&process.shared.context.purpose, agent_version.as_deref()) {
         process.shared.usage.lock().never();
     }
     Ok((process, agent_version))

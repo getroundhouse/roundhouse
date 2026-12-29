@@ -4,7 +4,7 @@ use std::time::Duration;
 use protocol::attachment::NewAttachment;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
-use protocol::model::{AgentAccount, AgentKind, ModelName, RunId, Title};
+use protocol::model::{AgentAccount, AgentKind, ModelName, RunId};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::json;
@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::launch::Purpose;
 use super::running;
-use crate::title::{NAMING, read_title};
+use crate::title::{read_answer, task};
 use crate::{AgentError, AgentOptions, AgentProcess};
 
 /// A small model, which needn't be one a chat is offered, since a one-off call starts no chat.
@@ -67,12 +67,17 @@ pub(super) async fn open_uninitialized(
     running::open_process(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
 }
 
-pub async fn title_for(
+pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
     scratch_dir: &Path,
-) -> Result<Title, AgentError> {
+    check: Option<&crate::title::Check>,
+) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
+    let settings = match check {
+        Some(c) => c.selection.clone().into_settings(None),
+        None => Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
+    };
     let spec = AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
         session_id: "title".into(),
@@ -80,7 +85,7 @@ pub async fn title_for(
         agent: AgentKind::Codex,
         cwd: room.path().to_string_lossy().into_owned(),
         start: Start::New { conversation: None },
-        settings: Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
+        settings,
         env: Vec::new(),
         tools_token: None,
         chat_questions: false,
@@ -93,13 +98,16 @@ pub async fn title_for(
     };
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };
-    let process =
-        running::start_conversation(&binary(&options)?, &spec, tx, &options, Purpose::Title(NAMING), None).await?;
+    let (instructions, text) = task(&prompt.text, check);
+    let purpose = Purpose::Title(instructions);
+    let process = running::start_conversation(&binary(&options)?, &spec, tx, &options, purpose, None).await?;
     let response = async {
-        let thread = process.shared.state.lock().thread.clone().ok_or(AgentError::Exited)?;
-        let mut input = vec![
-            json!({"type":"text","text":format!("Write a short title for this task description:\n\n{}", prompt.text),"text_elements":[]}),
-        ];
+        let (thread, settings) = {
+            let state = process.shared.state.lock();
+            (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone())
+        };
+        let effort = if check.is_some() { settings.effort.as_str() } else { Some("low") };
+        let mut input = vec![json!({"type":"text","text":text,"text_elements":[]})];
         input.extend(files.iter().map(|file| json!({"type":"localImage","path":file.path})));
         process
             .shared
@@ -107,11 +115,11 @@ pub async fn title_for(
             .ask(
                 "turn/start",
                 json!({"threadId":thread,"input":input,
-            "model":ONE_OFF_MODEL.as_str(),"effort":"low","approvalPolicy":"never",
+            "model":settings.model.as_str(),"effort":effort,"serviceTier":super::launch::service_tier(&settings),"approvalPolicy":"never",
             "sandboxPolicy":{"type":"readOnly"}}),
             )
             .await?;
-        read_title(&mut rx).await
+        read_answer(&mut rx).await
     };
     let result = tokio::time::timeout(Duration::from_secs(90), response).await.unwrap_or(Err(AgentError::NoAnswer));
     drop(rx);

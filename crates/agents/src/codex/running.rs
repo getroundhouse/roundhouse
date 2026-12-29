@@ -115,7 +115,7 @@ pub(super) async fn start_conversation(
     spec: &AgentSpec,
     output: mpsc::Sender<AgentOutput>,
     options: &AgentOptions,
-    purpose: launch::Purpose,
+    purpose: launch::Purpose<'_>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
     let allow_apps = launch::allow_apps(spec, options, purpose);

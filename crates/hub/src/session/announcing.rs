@@ -41,6 +41,21 @@ impl Announcer {
         }
         self.settle_observations(hub, &events).await;
         self.tell_session(hub).await;
+        for event in events.iter().map(|a| &a.event) {
+            if event.subagent.is_none()
+                && matches!(
+                    event.body,
+                    EventBody::TurnEnded {
+                        outcome: protocol::event::TurnOutcome::Success,
+                        request_failed: false,
+                        only_compacted: false,
+                        ..
+                    }
+                )
+            {
+                hub.turn_to_title(&self.told, event.answered_by.unwrap_or(self.told.agent), event.seq);
+            }
+        }
         self.runs_started(hub, &events).await;
         if acted || events.iter().any(|event| event.by_the_person) {
             hub.announce_workspace(&self.chat.workspace_id).await;

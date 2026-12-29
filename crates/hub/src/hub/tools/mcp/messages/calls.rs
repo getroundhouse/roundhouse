@@ -45,8 +45,8 @@ pub(in crate::hub::tools::mcp) async fn prompt(
     let chat = chat_link(&message.chat)?;
     let saved = caller
         .write_chat(PROMPT, call_of(params).as_ref(), message, async |message, operation| {
-            target(caller, &chat).await?;
-            delivery::queue(caller, &chat, message, operation).await
+            let target = target(caller, &chat).await?;
+            delivery::queue(caller, &target, message, operation).await
         })
         .await?;
     let (id, follow) = if let Saved::FollowedMessage(id, follow) = saved {

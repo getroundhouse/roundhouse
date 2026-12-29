@@ -46,6 +46,16 @@ pub(super) fn hub(enabled: bool, switches: Option<&Switches>) -> Page {
         control: control(Some(setting)),
         status_box: None,
     });
-    let settings = [keep_awake].into_iter().chain(browser).collect();
+    let titles = switches.and_then(|s| s.title_updates.as_ref()).map(|setting| Setting {
+        name: "Automatic titles",
+        does: if setting.on {
+            "Update workspace and chat titles as the work changes."
+        } else {
+            "Name each workspace and chat from its first prompt."
+        },
+        control: Control::TitleTiming { updates: setting.on, preference: enabled.then(|| setting.clone()) },
+        status_box: None,
+    });
+    let settings = [keep_awake].into_iter().chain(browser).chain(titles).collect();
     Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::settings(settings) }
 }

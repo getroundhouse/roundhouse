@@ -5,9 +5,7 @@ use std::time::Duration;
 use super::sessions::{LaunchRequest, Opening};
 use super::{AgentSpec, CLI_PREPARATION, ToolsToken};
 use crate::attachment::AttachmentFile;
-use crate::capability::settings::Settings;
 use crate::model::{AgentKind, AgentLogin, CliSource, GithubRepositoryName, SessionId};
-use crate::prompt::ModelSelection;
 
 /// The worker answers once its own limit on a download is up, so the call has to outlast it.
 const PREPARE_WITHIN: Duration = CLI_PREPARATION.saturating_add(Duration::from_secs(30));
@@ -69,23 +67,16 @@ impl LaunchInputs {
     /// The agent `request` asks for, with these.
     pub fn spec(self, session_id: SessionId, request: LaunchRequest) -> AgentSpec {
         let Self { cwd, env, cli_source, login, tools_token, repository, browser, computer, codex_apps } = self;
-        let LaunchRequest { selection: ModelSelection { agent, model, effort, speed }, opening } = request;
+        let LaunchRequest { selection, opening } = request;
         let Opening { run, mode, interaction, start } = opening;
-        let settings = Settings {
-            model: Some(model),
-            mode: Some(mode),
-            effort: Some(effort),
-            speed: (!speed.is_standard()).then_some(speed),
-            ..Settings::default()
-        };
         AgentSpec {
             cli_source,
             session_id,
             run,
-            agent,
+            agent: selection.agent,
             cwd,
             start,
-            settings,
+            settings: selection.into_settings(Some(mode)),
             env,
             tools_token: Some(tools_token),
             chat_questions: true,

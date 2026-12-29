@@ -18,6 +18,28 @@ fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
 }
 
 #[tokio::test]
+async fn title_checks_send_the_same_standard_tier_as_chats() {
+    use protocol::capability::settings::{Effort, Speed};
+    use protocol::model::{AgentKind, ModelName};
+    let room = tempfile::tempdir().unwrap();
+    let script =
+        json!([{"on":"config/read","actions":[{"result":{}}]}, {"on":"turn/start","actions":turn("title",true)}]);
+    std::fs::write(room.path().join("native-script.json"), script.to_string()).unwrap();
+    let mut options = crate::AgentOptions::default();
+    options.binary.explicit = Some(super::harness::program());
+    let selection = protocol::prompt::ModelSelection {
+        agent: AgentKind::Codex,
+        model: ModelName::named("gpt-6-luna"),
+        effort: Effort::Low,
+        speed: Speed::Standard,
+    };
+    crate::check_title(selection, "Check the title".into(), "sample".into(), &options, room.path()).await.unwrap();
+    let recorded = std::fs::read_to_string(room.path().join("native-requests.jsonl")).unwrap();
+    let start = recorded.lines().find(|s| s.contains("turn/start")).unwrap();
+    assert_eq!(serde_json::from_str::<serde_json::Value>(start).unwrap()["params"]["serviceTier"], "default");
+}
+
+#[tokio::test]
 async fn a_late_start_reply_cannot_reopen_a_turn_after_another_has_finished() {
     let mut actions = turn("first", true);
     let reply = actions.remove(0);

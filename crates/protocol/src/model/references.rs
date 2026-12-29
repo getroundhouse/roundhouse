@@ -46,6 +46,29 @@ pub struct ReferenceAsk {
     pub number: IssueNumber,
 }
 
+impl ReferenceAsk {
+    /// Issues and pull requests share a number space on github.com.
+    pub fn github_url(url: &str) -> Option<Self> {
+        let path = url.strip_prefix("https://github.com/").or_else(|| url.strip_prefix("http://github.com/"))?;
+        Self::github_path(path, &["issues", "pull"])
+    }
+
+    /// Only an HTTPS issue link can supply a headline for a title.
+    pub fn github_issue_url(url: &str) -> Option<Self> {
+        Self::github_path(url.strip_prefix("https://github.com/")?, &["issues"])
+    }
+
+    fn github_path(path: &str, kinds: &[&str]) -> Option<Self> {
+        let mut parts = path.split(['#', '?']).next()?.trim_end_matches('/').split('/');
+        let (owner, name, kind, number) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        if parts.next().is_some() || !kinds.contains(&kind) {
+            return None;
+        }
+        let number = IssueNumber::try_from(number.parse::<u64>().ok()?).ok()?;
+        Some(Self { repository: GithubRepositoryName::new(owner, name).ok()?, number })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[expect(

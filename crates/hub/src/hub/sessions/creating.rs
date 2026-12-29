@@ -49,7 +49,7 @@ impl Hub {
         call: Option<ToolUseId>,
         mut prompt: Prompt<NewAttachment>,
         operation: Operation,
-    ) -> Result<(Session, crate::store::operations::Saved), ApiError> {
+    ) -> Result<(SessionId, crate::store::operations::Saved), ApiError> {
         prompt.check()?;
         checked_files(&prompt.files)?;
         let id = chat.session.id.clone();
@@ -63,11 +63,17 @@ impl Hub {
                 .with_selection(ModelSelection::execution(&chat.session));
             let from = PromptFrom::Session { session: sender };
             let submission = Submission::new(new_id().into(), prompt, from, Timing::Now);
-            let insert = move |store: &Store| store.insert_agent_chat(&chat, &submission, &files, follower.as_ref());
-            operation
-                .run(self.committing(insert))
-                .await?
-                .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the workspace is no longer ready"))
+            let insert = move |store: &Store| {
+                let made = store.insert_agent_chat(&chat, &submission, &files, follower.as_ref())?;
+                Ok((made, submission.prompt.with_files(files)))
+            };
+            let (made, prompt) = operation.run(self.committing(insert)).await?;
+            let (chat, saved) =
+                made.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the workspace is no longer ready"))?;
+            let workspace = chat.workspace_id.clone();
+            self.notify(HubNotice::Session(chat));
+            self.title_from_prompt(&id, &workspace, &prompt).await;
+            Ok((id.clone(), saved))
         }
         .await;
         if save.is_err() {

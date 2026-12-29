@@ -5,6 +5,8 @@ use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::{mpsc, watch};
 use tracing::Instrument as _;
 
+use super::files::{ConversationFiles, effective_home};
+use super::launch::Purpose;
 use super::notifications;
 use super::running::Shared;
 use crate::jsonrpc::Rpc;
@@ -55,6 +57,16 @@ async fn watch(pipes: ChildPipes, shared: Arc<Shared>) -> bool {
         }
         exited_tx.send_replace(true);
         return true;
+    }
+    // The caller can disappear during a title check or discovery. Only the supervisor outlives the child.
+    if matches!(shared.context.purpose, Purpose::Title(_) | Purpose::Preflight) {
+        let id = shared.state.lock().session_id.clone();
+        if let Some(id) = id
+            && let Some(home) = effective_home(&shared.context.env, &shared.context.options)
+            && let Some(files) = ConversationFiles::of(home, &id)
+        {
+            files.remove().await;
+        }
     }
     super::handoff::look(&shared, super::handoff::Output::Drained).await;
     super::turn::settle_all(&shared).await;

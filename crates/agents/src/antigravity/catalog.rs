@@ -1,20 +1,15 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
-use parking_lot::Mutex;
 use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::{AgentSessionId, ModelName};
 use serde_json::json;
 use tokio::sync::mpsc;
 
 use super::description::TITLE_MODEL;
-use super::files::{ConversationFiles, effective_home};
 use super::probe::Probe;
 use super::{claims, launch, one_off, running};
 use crate::{AgentError, AgentOptions, AgentPreflight, acp};
-
-const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
 pub async fn preflight(options: &AgentOptions, cwd: &Path) -> Result<AgentPreflight, AgentError> {
     match preflight_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
@@ -75,30 +70,19 @@ async fn query_catalog_until<T>(
             Err(error) => return Ok(Err(error)),
         },
     };
-    let opened_session = Arc::new(Mutex::new(None::<AgentSessionId>));
     let query = async {
         launch::initialize(&process.shared).await?;
-        read(&process.shared, cwd, &opened_session).await
+        read(&process.shared, cwd).await
     };
     let outcome = tokio::select! {
         biased;
         stopped = &mut *stop => Err(stopped),
         result = query => Ok(result),
     };
-    let session_id = opened_session.lock().take();
-    if outcome.is_ok()
-        && let Some(id) = &session_id
-    {
-        let _ = tokio::time::timeout(CLOSE_WAIT, process.shared.rpc().ask("session/close", json!({ "sessionId": id })))
-            .await;
+    if outcome.is_ok() {
+        one_off::close(&process.shared).await;
     }
     process.shared.run.stop().await;
-    if let Some(id) = &session_id
-        && let Some(home) = effective_home(&[], options)
-        && let Some(files) = ConversationFiles::of(home, id)
-    {
-        files.remove().await;
-    }
     outcome
 }
 
@@ -124,17 +108,13 @@ async fn open_uninitialized(
     running::open_process(probe, context, initial, tx, None).await
 }
 
-async fn read(
-    shared: &running::Shared,
-    cwd: &Path,
-    opened_session: &Mutex<Option<AgentSessionId>>,
-) -> Result<ModelCatalog, AgentError> {
+async fn read(shared: &running::Shared, cwd: &Path) -> Result<ModelCatalog, AgentError> {
     let rpc = shared.rpc();
     let created = rpc.ask("session/new", json!({ "cwd": cwd, "mcpServers": [] })).await?;
     let parsed = acp::parse_session_response(&created)
         .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
     let session_id = AgentSessionId::from(parsed.session_id);
-    *opened_session.lock() = Some(session_id.clone());
+    shared.state.lock().session_id = Some(session_id.clone());
 
     let model_opt = parsed
         .config_options

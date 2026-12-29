@@ -164,7 +164,7 @@ async fn a_retried_stop_cannot_stop_what_was_sent_since_even_after_a_restart() {
     assert_eq!(stopped.queued.len(), 1);
 
     send(&server, &id, Timing::Now).await;
-    let server = server.restarted();
+    let server = server.restarted().await;
     server.success("stop", "stop_chat", &args).await;
     // Its worker can't start here, which can fail the chat in the meantime but never stops it.
     let control = server.hub.store.saved_session(&id).unwrap().control;

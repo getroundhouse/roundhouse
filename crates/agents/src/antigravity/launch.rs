@@ -16,15 +16,15 @@ pub(super) const FULL_ACCESS_ARGS: [&str; 3] = ["acp", "--disable-telemetry", "-
 pub(super) const PLAN_ARGS: [&str; 2] = ["acp", "--disable-telemetry"];
 const ONE_OFF_ARGS: [&str; 3] = ["acp", "--disable-telemetry", "--include-default-customizations=false"];
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) enum Purpose {
     Agent,
-    Title(&'static str),
+    Title(String),
     Preflight,
 }
 
 impl Purpose {
-    pub(super) fn args(self, mode: ApprovalMode) -> &'static [&'static str] {
+    pub(super) fn args(&self, mode: ApprovalMode) -> &'static [&'static str] {
         match self {
             Purpose::Agent if mode == super::claims::full_access() => &FULL_ACCESS_ARGS,
             Purpose::Agent => &PLAN_ARGS,
@@ -42,13 +42,13 @@ pub(super) async fn conversation(
     shared: &Shared,
     spec: &AgentSpec,
     options: &AgentOptions,
-    purpose: Purpose,
     agent_version: Option<String>,
 ) -> Result<(), AgentError> {
     if let Start::Handoff { history, .. } = &spec.start {
         shared.state.lock().history = Some(super::prompting::history_text(history));
     }
     let servers = session_servers(shared);
+    let purpose = &shared.context.purpose;
     let told = session_instructions(purpose, options);
     let home = effective_home(&spec.env, options);
     let response = open_session(shared, spec, &servers, told, home).await?;
@@ -122,7 +122,7 @@ pub(super) async fn resume_after_swap(
 
 /// Resumes the session `id` in the process running now, with the hub's servers as [`Shared::tools`] has them.
 pub(super) async fn resume(shared: &Shared, id: &AgentSessionId) -> Result<(), AgentError> {
-    let told = session_instructions(shared.context.purpose, &shared.context.options);
+    let told = session_instructions(&shared.context.purpose, &shared.context.options);
     let mut params = session_params(&shared.context.cwd, &session_servers(shared), told);
     params["sessionId"] = json!(id);
     let response = shared.rpc().ask("session/resume", params).await?;
@@ -136,7 +136,7 @@ fn session_servers(shared: &Shared) -> Vec<Value> {
     shared.tools.lock().as_ref().map_or_else(Vec::new, acp::mcp_http_servers)
 }
 
-fn session_instructions(purpose: Purpose, options: &AgentOptions) -> Option<&str> {
+fn session_instructions<'a>(purpose: &'a Purpose, options: &'a AgentOptions) -> Option<&'a str> {
     match purpose {
         Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
         Purpose::Title(instructions) => Some(instructions),

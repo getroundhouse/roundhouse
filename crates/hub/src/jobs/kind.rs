@@ -8,6 +8,8 @@ pub(crate) enum JobKind {
     LookUpModels,
     PreflightModels,
     ReadWorkspaceChanges,
+    FirstTitle,
+    CheckTitle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +23,7 @@ pub(super) enum AskedAgain {
 
 impl JobKind {
     #[expect(clippy::match_same_arms, reason = "each kind's number has its own reason, which two can come to")]
-    pub(super) fn at_once(self) -> usize {
+    pub(crate) fn at_once(self) -> usize {
         match self {
             // One for each token, of which a hub has a few, and each reads every workspace due as it together, so a
             // token's read that hangs holds up no other's. Each starts at most one worker, for a machine's token.
@@ -34,6 +36,8 @@ impl JobKind {
             // Each waits on its own workspace's worker, so one that hangs holds up no other, and a read refused would
             // leave its changes as of an older read.
             Self::ReadWorkspaceChanges => usize::MAX,
+            // Include titles waiting for a call slot or a workspace's next check.
+            Self::FirstTitle | Self::CheckTitle => 64,
         }
     }
 
@@ -51,7 +55,8 @@ impl JobKind {
             Self::LookUpModels | Self::PreflightModels => AskedAgain::RunsOnceMore,
             // The read under way may have begun before what said the changes may have changed, so it can't stand for
             // the one asked for meanwhile, which reads them from the worker the last one asked named.
-            Self::ReadWorkspaceChanges => AskedAgain::RunsOnceMore,
+            Self::ReadWorkspaceChanges | Self::CheckTitle => AskedAgain::RunsOnceMore,
+            Self::FirstTitle => AskedAgain::Refused,
         }
     }
 }
@@ -59,6 +64,8 @@ impl JobKind {
 impl fmt::Display for JobKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::FirstTitle => "generating an initial title",
+            Self::CheckTitle => "checking an automatic title",
             Self::ReadOwnPullRequests => "reading workspaces' pull requests in turn",
             Self::WaitForGithubSignIn => "waiting for a sign-in with GitHub",
             Self::LookUpModels => "asking a service which models it offers",

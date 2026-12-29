@@ -27,6 +27,12 @@ Start a fresh conversation with `session/new`, or continue an existing one with 
 
 `session/new` and `session/resume` return `sessionId`, `modes`, `models` and `configOptions` (including `model`, `thought_level` and `mode`). `_meta.antigravity.systemPrompt` accepts `{"append": "..."}` or `{"replace": "..."}`; `append` places Roundhouse's instructions inside `<AGENT_PROMPT>` in the model request while keeping them off the command line. Calling `session/set_mode` triggers an asynchronous `config_option_update` carrying whatever model `agy` had active when `set_mode` ran (initially `gemini-3.1-pro`, whose `thought_level` choices omit `medium` and `xhigh`), so the adapter sets the mode first, updates `config_options` from `set_config_option`'s own reply, and ignores `config_option_update` notifications whose `model` `currentValue` doesn't match the session's configured model.
 
+
+## Forking a conversation
+
+On `agy` 1.5.31 with a scripted Gemini endpoint, `initialize` advertised `agentCapabilities.sessionCapabilities.fork`. After a completed turn, `session/fork` with the original `sessionId`, its `cwd` and an empty `mcpServers` list returned a different ID.
+
+A prompt on the fork made one model request containing the original prompt and reply. The request still offered tools. After `session/close`, the fork’s transcript remained on disk and `session/list` still included the fork. The original conversation’s next request omitted the fork’s question and answer.
 ## A turn's output
 
 `session/prompt` takes `sessionId` and a `prompt` array of content blocks (`text`, `image` with base64 `data` and `mimeType`, or `resource_link`). Unlike app-server protocols that acknowledge turn intake immediately, `session/prompt` stays pending for the entire turn and resolves with `{"stopReason": "end_turn" | "cancelled" | "max_tokens" | "max_turn_requests" | "refusal", "usage": {...}}` when the turn ends.
@@ -154,6 +160,10 @@ None of these interfaces supplied earlier assistant turns in the model role in t
 - **Sign-in over SSH on macOS.** On 1.6.1, `agy` logged that it chose file storage because it detected SSH. Under a [launch daemon](launchd.md) running as the same user, `agy login --status` and `agy models` both reported that the user was signed out. With `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, the same commands recognized the Google OAuth login and listed models.
 - **Automatic titles:** `title_for` launches `agy acp --disable-telemetry --include-default-customizations=false` in an empty temporary directory on `gemini-4-hydrogen`, which both sign-ins offer, at `low` effort in `plan` mode (with plan-holding off and `mcpServers: []`), aborts immediately if a server request arrives, sends `session/close` with a short timeout when a title is returned, and removes `conversations/<id>.db`, `annotations/<id>.pbtxt` and `brain/<id>/` when `BinaryLookup.home` is set.
 - **App data directory and settings (pain point):** Passing `--app-data-dir <dir>` to `agy acp` causes `session/new` to fail with `-32603`, and `--settings` is rejected by `agy acp` (`unknown flag: --settings`). Real chats therefore run against the worker machine's default `~/.gemini/antigravity-cli`, while scripted trials isolate `agy` by setting `HOME` to a scratch directory.
+
+### Title model availability
+
+On one Google sign-in with `agy` 1.5.31, both `agy models` and the `model` options from `session/new` omitted `gemini-3.8-flash`. The [adapter checks those options](../../crates/agents/src/antigravity/running.rs) and refuses an unlisted model before sending the prompt. The same sign-in offered `gemini-4-hydrogen` and accepted title requests on it at Low effort in plan mode. Other sign-ins can offer different models.
 
 ## Seen on 1.6 and not used
 

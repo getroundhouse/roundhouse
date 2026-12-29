@@ -31,7 +31,8 @@ mod usage;
 
 pub use catalog::{preflight, preflight_until};
 pub use description::description;
-pub use one_off::{account, title_for};
+pub use one_off::account;
+pub(crate) use one_off::title_answer;
 #[cfg(any(test, feature = "testing"))]
 pub use running::spawn_tapped;
 pub use running::{spawn, spawn_at};
