@@ -198,12 +198,8 @@ pub async fn title_for(
     options: &AgentOptions,
     scratch_dir: &Path,
 ) -> Result<Title, AgentError> {
-    match kind {
-        AgentKind::Claude => claude::title_for(prompt, options, scratch_dir).await,
-        AgentKind::Codex => codex::title_for(prompt, options, scratch_dir).await,
-        AgentKind::Antigravity => antigravity::title_for(prompt, options, scratch_dir).await,
-        AgentKind::Unknown => Err(AgentError::UnknownKind),
-    }
+    let answer = crate::title::answer(kind, prompt, options, scratch_dir, None).await?;
+    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
 }
 
 #[cfg(test)]

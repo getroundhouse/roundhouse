@@ -143,8 +143,8 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(|| {
             use protocol::client::switches::{SetOutcome, Switch};
             let hub = updates_itself();
-            let client = hub.connector_with_seven()(&"test".into()).unwrap();
-            assert_eq!(client.set_switch(Switch::KeepTitlesUpToDate, true).unwrap(), SetOutcome::Applied);
+            let Ok(client) = hub.connector_with_seven()(&"test".into()) else { panic!("connect to the test hub") };
+            assert!(matches!(client.set_switch(Switch::KeepTitlesUpToDate, true), Ok(SetOutcome::Applied)));
             hub
         }),
         frame: Frame::Layout,

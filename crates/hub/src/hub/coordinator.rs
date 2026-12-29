@@ -258,7 +258,7 @@ impl Hub {
         self.own_reads.stop();
         self.line_reads.stop();
         self.sign_ins.stop();
-        self.title_updates.enable(false);
+        self.title_updates.stop();
         self.model_lists.stop();
     }
 

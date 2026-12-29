@@ -70,17 +70,20 @@ class Cases(unittest.TestCase):
 
 
 class Memory(unittest.TestCase):
-    def test_refinement_replaces_the_assignment_and_a_return_restores_the_saved_wording(self):
+    def test_the_hub_and_the_eval_read_the_same_answers(self):
         state = initial("downloads")
-        for goal, move in [("Orders", "same"), ("Downloads", "refine"), ("Invoices", "new"), ("Search", "new")]:
-            state, _ = parse(answer(goal, goal, move), "chat", state)
-        self.assertEqual(state["earlier_goals"], ["Invoices", "Downloads"])
-        state, _ = parse(answer("File delivery", "Finish the download", "resume_2"), "chat", state)
-        self.assertEqual(state["responsibility"], "Downloads")
-        self.assertEqual(state["goal"], "Finish the download")
-        self.assertEqual(state["earlier_goals"], ["Search", "Invoices"])
-        state, _ = parse(answer("Notification emails", "Emails", "new"), "chat", state)
-        self.assertEqual(state["earlier_goals"], ["Downloads", "Search"])
+        for line in (HERE / "answers.jsonl").read_text(encoding="utf-8").splitlines():
+            case = json.loads(line)
+            with self.subTest(raw=case["raw"]):
+                if "task" in case:
+                    state, _ = parse(case["raw"], "chat", state)
+                    self.assertEqual(state, case["task"] | dict(current=case["chat"], started_by=state["started_by"]))
+                elif case.get("workspace"):
+                    updated, _ = parse(case["raw"], "workspace", initial("workspace-csv"))
+                    self.assertEqual(updated["current"], case["workspace"])
+                else:
+                    with self.assertRaises(ValueError):
+                        parse(case["raw"], "workspace" if "workspace" in case else "chat", state)
 
     def test_a_bad_answer_leaves_the_last_good_state_for_the_next_turn(self):
         for bad in ("not json", "{}", '{"workspace":null}', answer(None, "Unknown", "resume_1"),

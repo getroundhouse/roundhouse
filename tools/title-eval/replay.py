@@ -50,8 +50,29 @@ def advance(state, answer):
                 responsibility=saved, started_by=state["started_by"])
 
 
+# Match protocol's one_line and Title::from_first_line, including the cut at a word.
+HIDDEN = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\u061c\u200b\u200e\u200f"
+                    r"\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+
+
+def one_line(text, limit):
+    return " ".join(HIDDEN.sub("", text).split())[:limit].rstrip()
+
+
+def title(text):
+    lines = (" ".join(part.split()) for part in HIDDEN.sub("", text).splitlines())
+    line = next((part for part in lines if part), "")
+    if not line:
+        raise ValueError("Empty title")
+    if len(line) <= 48:
+        return line
+    return line[:48].rsplit(" ", 1)[0] + "…"
+
+
 def parse(raw, kind, state):
-    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw.strip(), re.S | re.I)
+    if len(raw.encode()) > 16 * 1024:
+        raise ValueError("Answer exceeds 16 KiB")
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw.strip(), re.S)
     answer = json.loads(fence[1] if fence else raw)
     fields = {"workspace"} if kind == "workspace" else {"chat", "goal", "focus", "transition"}
     if not isinstance(answer, dict) or set(answer) != fields:
@@ -59,8 +80,13 @@ def parse(raw, kind, state):
     for k, value in answer.items():
         if value is not None and (not isinstance(value, str) or value.strip().lower() in ("", "null")):
             raise ValueError(f"Expected text or null in {k}")
+    if answer[kind] is not None:
+        answer[kind] = title(answer[kind])
     if kind == "workspace":
         return {"current": answer["workspace"] or state["current"]}, None
+    answer["goal"] = one_line(answer["goal"] or "", 360)
+    if answer["focus"] is not None:
+        answer["focus"] = one_line(answer["focus"], 160)
     move = answer["transition"]
     if move not in ("same", "refine", "new", "resume_1", "resume_2"):
         raise ValueError("Unknown transition")

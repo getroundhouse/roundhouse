@@ -58,15 +58,6 @@ pub struct AccountFor {
 }
 
 #[rrpc::message]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TitleScope {
-    #[n(1)]
-    Chat,
-    #[n(2)]
-    Workspace,
-}
-
-#[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckTitle {
     #[n(1)]
@@ -74,7 +65,7 @@ pub struct CheckTitle {
     #[n(2)]
     pub selection: crate::prompt::ModelSelection,
     #[n(3)]
-    pub scope: TitleScope,
+    pub instructions: String,
     #[n(4)]
     pub context: String,
     #[n(5)]

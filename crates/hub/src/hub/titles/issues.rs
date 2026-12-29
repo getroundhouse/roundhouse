@@ -2,22 +2,15 @@
 //! reference shown in the chat. No link is opened by the agent.
 use std::time::Duration;
 
-use protocol::model::{GithubRepositoryName, IssueNumber, Reference, ReferenceAsk, ReferenceRead, WorkspaceId};
+use protocol::model::{Reference, ReferenceAsk, ReferenceRead, WorkspaceId};
 use protocol::short_text::one_line;
 
 use super::super::Hub;
 
 fn issue_in(prompt: &str) -> Option<ReferenceAsk> {
-    prompt.split(|c: char| c.is_whitespace() || "[]()<>\u{60}\"'".contains(c)).find_map(|word| {
-        let path = word.strip_prefix("https://github.com/")?.split(['?', '#']).next()?;
-        let mut parts = path.trim_end_matches(['.', ',', '!', '/']).split('/');
-        let repository = GithubRepositoryName::new(parts.next()?, parts.next()?).ok()?;
-        if parts.next()? != "issues" {
-            return None;
-        }
-        let number = IssueNumber::try_from(parts.next()?.parse::<u64>().ok()?).ok()?;
-        parts.next().is_none().then_some(ReferenceAsk { repository, number })
-    })
+    prompt
+        .split(|c: char| c.is_whitespace() || "[]()<>\u{60}\"'".contains(c))
+        .find_map(|word| ReferenceAsk::github_issue_url(word.trim_end_matches(['.', ',', '!'])))
 }
 
 impl Hub {
@@ -42,6 +35,7 @@ impl Hub {
 mod tests {
     use github::{References, Script, StandIn};
     use protocol::client::switches::Switch;
+    use protocol::model::GithubRepositoryName;
 
     use super::*;
     use crate::hub::tests::hub_reading_github;
@@ -72,6 +66,7 @@ mod tests {
         for link in [
             "https://example.org/https://github.com/org/demo/issues/15",
             "https://github.com/org/demo/pull/15",
+            "http://github.com/org/demo/issues/15",
             "https://github.com/org/demo/issues/0",
             "https://github.com/org/demo/issues/4/edit",
         ] {

@@ -6,7 +6,6 @@ use std::process::Output;
 use std::time::Duration;
 
 use protocol::attachment::NewAttachment;
-use protocol::model::Title;
 use protocol::prompt::Prompt;
 use serde_json::Value;
 
@@ -22,15 +21,6 @@ const SYSTEM_PROMPT: &str = "Name the task in two to six words in sentence case.
 
 /// Runs in a new empty directory inside `scratch_dir`, so the CLI finds no project's instructions. Dropping
 /// the future stops the call and everything it started.
-pub async fn title_for(
-    prompt: &Prompt<NewAttachment>,
-    options: &AgentOptions,
-    scratch_dir: &Path,
-) -> Result<Title, AgentError> {
-    let answer = title_answer(prompt, options, scratch_dir, None).await?;
-    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
-}
-
 pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
@@ -67,7 +57,7 @@ fn asked(prompt: &Prompt<NewAttachment>) -> Value {
 
 fn title_args(check: Option<&crate::title::Check>) -> Result<Vec<String>, AgentError> {
     let (model, effort, system) = match check {
-        Some(c) => (c.selection.model.as_str(), super::effort::level(&c.selection.effort)?, c.instructions),
+        Some(c) => (c.selection.model.as_str(), super::effort::level(&c.selection.effort)?, c.instructions.as_str()),
         None => ("haiku", Some("high"), SYSTEM_PROMPT),
     };
     let mut args = vec!["-p", "--model", model];
@@ -217,12 +207,12 @@ mod tests {
             effort: Effort::Medium,
             speed: Speed::Standard,
         };
-        let check = crate::title::Check { selection, instructions: "Review the title." };
+        let check = crate::title::Check { selection, instructions: "Review the title.".into() };
         let args = title_args(Some(&check)).unwrap();
         let after = |flag: &str| args.iter().position(|arg| arg == flag).map(|i| args[i + 1].as_str());
         assert_eq!(after("--model"), Some("sonnet"));
         assert_eq!(after("--effort"), Some("medium"));
-        assert_eq!(after("--system-prompt"), Some(check.instructions));
+        assert_eq!(after("--system-prompt"), Some(check.instructions.as_str()));
         assert_eq!(after("--tools"), Some(""));
         let answer = json!({"chat":null,"goal":"Follow the long-term assignment across several steps.",
             "focus":"Layout","transition":"same"})

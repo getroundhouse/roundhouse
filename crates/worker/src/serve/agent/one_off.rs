@@ -26,8 +26,13 @@ pub(crate) async fn check_title(
     request: protocol::worker::one_off::CheckTitle,
 ) -> Result<TitleReply, ApiError> {
     let options = one_off(state, request.selection.agent, request.cli_source, "title", request.login).await?;
-    let check =
-        agents::check_title(request.selection, request.scope, request.context, &options, &state.config.scratch_dir);
+    let check = agents::check_title(
+        request.selection,
+        request.instructions,
+        request.context,
+        &options,
+        &state.config.scratch_dir,
+    );
     Ok(TitleReply { title: until_stopping(state, check).await?? })
 }
 

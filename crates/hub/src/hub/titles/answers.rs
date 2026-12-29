@@ -5,6 +5,9 @@ use serde_json::Value;
 
 use crate::store::titles::updates::Task;
 
+pub(super) const CHAT: &str = include_str!("../../../../../tools/title-eval/chat.txt");
+pub(super) const WORKSPACE: &str = include_str!("../../../../../tools/title-eval/workspace.txt");
+
 fn fields(raw: &str, expected: &[&str]) -> Option<Value> {
     if raw.len() > 16 * 1024 {
         return None;
@@ -79,33 +82,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_step_preserves_the_assignment_and_a_return_restores_it() {
-        let next = |task, goal: &str, change: &str| {
-            let answer = serde_json::json!({"chat":null,"goal":goal,"focus":null,"transition":change});
-            let (title, task) = chat(&answer.to_string(), task).unwrap();
-            assert!(title.is_none());
-            task
-        };
-        let task = next(Task::default(), "Faster CI", "same");
-        let task = next(task, "Time layout", "same");
-        let task = next(task, "Grouped mail", "new");
-        let task = next(task, "Grouped CI alerts", "refine");
-        let task = next(task, "CSV export", "new");
-        let task = next(task, "Speed up tests", "resume_2");
-        assert_eq!(task.responsibility.as_deref(), Some("Faster CI"));
-        assert_eq!(task.earlier_goals, ["CSV export", "Grouped CI alerts"]);
-    }
-
-    #[test]
-    fn a_missing_field_or_invalid_return_rejects_the_whole_answer() {
-        for answer in [
-            r#"{"goal":"Build","focus":null,"transition":"same"}"#,
-            r#"{"chat":"Build speed","goal":"CI","focus":null,"transition":"resume_1"}"#,
-            r#"{"chat":"Build speed","goal":"CI","focus":null,"transition":"other"}"#,
-        ] {
-            assert!(chat(answer, Task::default()).is_none());
+    fn the_hub_and_the_eval_read_the_same_answers() {
+        let mut current = None;
+        let mut task = Task::default();
+        for line in include_str!("../../../../../tools/title-eval/answers.jsonl").lines() {
+            let case: Value = serde_json::from_str(line).unwrap();
+            let raw = case["raw"].as_str().unwrap();
+            if let Some(expected) = case.get("workspace") {
+                assert_eq!(serde_json::json!(workspace(raw)), *expected, "{raw}");
+            } else if let Some((title, next)) = chat(raw, task.clone()) {
+                current = title.or(current);
+                task = next;
+                assert_eq!(serde_json::json!(current), case["chat"], "{raw}");
+                assert_eq!(serde_json::json!(task), case["task"], "{raw}");
+            } else {
+                assert!(case.get("task").is_none(), "{raw}");
+            }
         }
-        assert!(workspace(r#"{"workspace":"null"}"#).is_none());
-        assert_eq!(workspace("```json\n{\"workspace\":\"Build speed\"}\n```").as_deref(), Some("Build speed"));
     }
 }

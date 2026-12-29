@@ -22,7 +22,7 @@ pub(super) struct Setting {
 
 pub(super) enum Control {
     HubSwitch(Option<super::hub_lists::Preference>),
-    TitleTiming(client_ui::title_timing::TitleTiming, Option<super::hub_lists::Preference>),
+    TitleTiming { updates: bool, preference: Option<super::hub_lists::Preference> },
     Switch { is_on: IsOn, set: Set },
     Choice { id: &'static str, chosen: Chosen, menu: Menu },
     Microphone,
@@ -61,20 +61,23 @@ pub(super) fn select(id: &'static str, label: impl Into<SharedString>) -> look::
 
 pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
     let control = match &setting.control {
-        Control::TitleTiming(timing, preference) => {
+        Control::TitleTiming { updates, preference } => {
             let status = preference.as_ref().map(|p| p.save.status(cx));
-            let off = preference.as_ref().is_none_or(|p| p.stale) || status.is_some_and(CommandStatus::is_waiting);
-            let save = preference.clone();
-            let choices = timing
-                .control(move |on, cx| {
+            let select = |on| {
+                let save = preference.clone();
+                move |_: &mut Window, cx: &mut App| {
                     if let Some(p) = &save
                         && p.on != on
                         && !p.save.status(cx).is_waiting()
                     {
                         p.set(on, cx);
                     }
-                })
-                .off(off);
+                }
+            };
+            let choices = look::switch(look::SwitchKind::Tracked)
+                .words("first-prompt", "First prompt only", !updates, select(false))
+                .words("keep-up-to-date", "Keep up to date", *updates, select(true))
+                .off(preference.as_ref().is_none_or(|p| p.stale) || status.is_some_and(CommandStatus::is_waiting));
             let error = status.and_then(|s| refused(setting.name, s));
             return self::setting(setting.name, setting.does, choices, window, cx).children(error).into_any_element();
         }

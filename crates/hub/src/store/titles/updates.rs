@@ -24,6 +24,10 @@ pub(crate) struct Task {
     pub earlier_goals: Vec<String>,
 }
 
+pub(crate) fn can_update_workspace(workspace: &Workspace) -> bool {
+    workspace.status == WorkspaceStatus::Ready && can_update(workspace.title_source)
+}
+
 pub(crate) fn can_update(source: TitleSource) -> bool {
     matches!(source, TitleSource::FirstLine | TitleSource::Generated)
 }
@@ -200,7 +204,7 @@ fn workspace_input(
     agent: AgentKind,
 ) -> Result<Option<WorkspaceInput>, StoreError> {
     let workspace = workspace_on(conn, id)?;
-    if !enabled(conn)? || workspace.status != WorkspaceStatus::Ready || !can_update(workspace.title_source) {
+    if !enabled(conn)? || !can_update_workspace(&workspace) {
         return Ok(None);
     }
     // Keep a label for every starter, including manually named chats. Only generated titles and

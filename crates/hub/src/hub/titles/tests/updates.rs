@@ -4,7 +4,7 @@ use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
 use protocol::model::{AgentKind, Title, TitleSource};
 use protocol::prompt::Prompt;
-use protocol::worker::one_off::{CheckTitle, TitleReply, TitleScope};
+use protocol::worker::one_off::{CheckTitle, TitleReply};
 use test_worker::WorkerAnswer;
 
 use super::titling::{Named, answering, held};
@@ -42,7 +42,7 @@ async fn each_finished_turn_checks_the_chat_and_keeps_the_goal_even_when_the_tit
         let calls = named.asked.requests::<CheckTitle>();
         assert_eq!(calls.len(), i);
         let last = calls.last().unwrap();
-        assert_eq!(last.scope, TitleScope::Chat);
+        assert_eq!(last.instructions, super::super::answers::CHAT.trim());
         assert_eq!(last.selection.agent, AgentKind::Claude);
         let context: serde_json::Value = serde_json::from_str(&last.context).unwrap();
         assert_eq!(context["turns"].as_array().unwrap().len(), i.min(5));
@@ -67,6 +67,27 @@ async fn each_finished_turn_checks_the_chat_and_keeps_the_goal_even_when_the_tit
     let proposed = Title::typed("A different title").unwrap();
     assert!(store.apply_workspace_title(workspace, AgentKind::Claude, &input, &proposed).unwrap().is_none());
     assert_eq!(named.workspace().title_source, TitleSource::ByHand);
+}
+
+#[tokio::test]
+async fn a_new_turn_can_get_a_title_while_the_previous_check_is_unanswered() {
+    let dir = tempfile::tempdir().unwrap();
+    let named = Named::new(dir.path()).await;
+    named.answers(answering("Fix sign-in"));
+    named.hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
+    let worker = named.asked.worker(&named.made.id);
+    worker.on(|_: &CheckTitle| Some(WorkerAnswer::Later(tokio::sync::oneshot::channel().1)));
+    named.finish("Fix sign-in", "The links expire too early").await;
+    waiting::task::until(TIMEOUT, "the first check", || !named.asked.requests::<CheckTitle>().is_empty()).await;
+    worker.on(|_: &CheckTitle| {
+        let title = r#"{"chat":"Export CSV","goal":"Export CSV","focus":null,"transition":"new"}"#.into();
+        Some(WorkerAnswer::Now(Ok(TitleReply { title })))
+    });
+    named.finish("Now export CSV", "Done").await;
+    waiting::task::until(TIMEOUT, "the newer title", || {
+        named.session(&named.chat.id).title.as_deref() == Some("Export CSV")
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -129,7 +150,7 @@ async fn a_second_generated_tab_schedules_one_workspace_check_using_both_chats()
     waiting::task::until(TIMEOUT, "a single workspace check", changed).await;
     let calls = named.asked.requests::<CheckTitle>();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].scope, TitleScope::Workspace);
+    assert_eq!(calls[0].instructions, super::super::answers::WORKSPACE.trim());
     let data: serde_json::Value = serde_json::from_str(&calls[0].context).unwrap();
     assert_eq!(data["current"], "Export CSV");
     assert_eq!(data["chats"][0]["title"], "Export CSV");

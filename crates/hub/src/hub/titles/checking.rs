@@ -1,22 +1,22 @@
 //! The hub owns optional checks. A newer completed turn supersedes its chat's old check. A workspace has
 //! one timer and at most one call in progress, regardless of how many chats change their titles.
 use std::collections::HashMap;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{AccountSource, AgentKind, Seq, Session, SessionId, Title, WorkspaceId};
 use protocol::prompt::ModelSelection;
-use protocol::worker::one_off::{CheckTitle, OneOffsClient, TitleReply, TitleScope};
+use protocol::worker::one_off::{CheckTitle, OneOffsClient, TitleReply};
 use tokio::sync::Semaphore;
-use tokio::task::AbortHandle;
-use tokio::time::{Instant, timeout_at};
-use tracing::{Instrument as _, warn};
+use tokio::time::Instant;
+use tracing::warn;
 
 use super::answers;
 use crate::hub::{Hub, ModelContext};
-use crate::store::titles::updates::can_update;
+use crate::jobs::{JobKind, Jobs, Limits};
+use crate::store::titles::updates::{can_update, can_update_workspace};
 use crate::store::{SessionLogin, Store};
 use crate::worker_link::worker_calls;
 
@@ -27,52 +27,39 @@ worker_calls!(OneOffsClient {
 const GROUP: Duration = Duration::from_secs(15);
 const BETWEEN: Duration = Duration::from_secs(120);
 
-// A burst of completed turns mustn't queue an unbounded number of model calls. At capacity, keep
-// replacing obsolete checks and grouping changes. A new chat or workspace can try on its next change.
-const CHAT_LIMIT: usize = 64;
-const WORKSPACE_LIMIT: usize = 64;
-const CALL_LIMIT: usize = 4;
-// Include the wait for a call slot, model discovery and the worker in the same budget.
-const CHECK_WITHIN: Duration = Duration::from_secs(120);
+pub(super) const CHECK: Limits = Limits { work: Duration::from_secs(120), after: Duration::from_secs(1) };
 
 pub(in crate::hub) struct Updates {
+    pub(super) initial: Jobs<SessionId>,
     active: Mutex<Option<Active>>,
-    calls: Semaphore,
+    pub(super) calls: Semaphore,
 }
 
-#[derive(Default)]
 struct Active {
-    chats: HashMap<SessionId, (Seq, AbortHandle)>,
-    workspaces: HashMap<WorkspaceId, (Batch, AbortHandle)>,
-}
-
-impl Active {
-    fn accepts(&self, id: &SessionId, end: Seq) -> bool {
-        match self.chats.get(id) {
-            Some((through, _)) => end > *through,
-            None => self.chats.len() < CHAT_LIMIT,
-        }
-    }
+    chats: Jobs<SessionId>,
+    workspaces: Jobs<WorkspaceId>,
+    batches: HashMap<WorkspaceId, Arc<Mutex<Batch>>>,
 }
 
 impl Drop for Active {
     fn drop(&mut self) {
-        for (_, task) in self.chats.values() {
-            task.abort();
-        }
-        for (_, task) in self.workspaces.values() {
-            task.abort();
-        }
+        self.chats.stop();
+        self.workspaces.stop();
     }
 }
 
 impl Default for Updates {
     fn default() -> Self {
-        Self { active: Mutex::new(None), calls: Semaphore::new(CALL_LIMIT) }
+        Self { initial: Jobs::new(), active: Mutex::new(None), calls: Semaphore::new(4) }
     }
 }
 
 impl Updates {
+    pub(in crate::hub) fn stop(&self) {
+        self.initial.stop();
+        self.enable(false);
+    }
+
     pub(super) fn enabled(&self) -> bool {
         self.active.lock().is_some()
     }
@@ -80,35 +67,35 @@ impl Updates {
     pub(in crate::hub) fn enable(&self, enable: bool) {
         let mut active = self.active.lock();
         if enable != active.is_some() {
-            *active = enable.then(Active::default);
+            *active = enable.then(|| Active { chats: Jobs::new(), workspaces: Jobs::new(), batches: HashMap::new() });
         }
     }
 }
 
 #[derive(Default)]
 struct Batch {
-    first: Option<Instant>,
+    waiting: bool,
     next: Option<Instant>,
     changes: HashMap<SessionId, (Option<Title>, Option<Title>)>,
 }
 
 impl Batch {
-    fn changed(&mut self, id: &SessionId, before: Option<Title>, now: Option<Title>, at: Instant) {
-        self.first.get_or_insert(at);
+    /// Only the first change schedules a job. Later ones join it without moving its deadline.
+    fn changed(&mut self, id: &SessionId, before: Option<Title>, now: Option<Title>, at: Instant) -> Option<Instant> {
         let change = self.changes.entry(id.clone()).or_insert((before, None));
         change.1 = now;
         if change.0 == change.1 {
             self.changes.remove(id);
         }
-    }
-
-    fn due(&self) -> Option<Instant> {
-        let grouped = self.first.map(|at| at + GROUP);
-        grouped.max(self.next)
+        if self.waiting {
+            return None;
+        }
+        self.waiting = true;
+        Some((at + GROUP).max(self.next.unwrap_or(at)))
     }
 
     fn start(&mut self, now: Instant) -> bool {
-        self.first = None;
+        self.waiting = false;
         if self.changes.is_empty() {
             return false;
         }
@@ -129,49 +116,51 @@ impl Hub {
         {
             return;
         }
-        let mut state = self.title_updates.active.lock();
-        let Some(active) = state.as_mut() else { return };
-        if !active.accepts(&chat.id, end) {
-            return;
-        }
-        let deadline = Instant::now() + CHECK_WITHIN;
+        let state = self.title_updates.active.lock();
+        let Some(active) = state.as_ref() else { return };
         let id = chat.id.clone();
         let (workspace, on) = (chat.workspace_id.clone(), SessionLogin::of_record(chat));
         let hub = Arc::downgrade(self);
-        let task = tokio::spawn(
-            async move {
-                let Some(hub) = hub.upgrade() else { return };
-                let check = hub.check_chat(&workspace, &id, agent, end, on);
-                match timeout_at(deadline, check).await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(e)) => warn!(name: "title.chat_unchecked", session_id = %id, code = ?e.code, "Couldn't check a chat title"),
-                    Err(_) => warn!(name: "title.chat_timeout", session_id = %id, "Timed out checking a chat title"),
-                }
-                if let Some(active) = hub.title_updates.active.lock().as_mut()
-                    && active.chats.get(&id).is_some_and(|(through, _)| *through == end)
-                {
-                    active.chats.remove(&id);
-                }
+        let work = async move {
+            let Some(hub) = hub.upgrade() else { return };
+            if let Err(e) = hub.check_chat(&workspace, &id, agent, end, on).await {
+                warn!(name: "title.chat_unchecked", session_id = %id, code = ?e.code, "Couldn't check a chat title");
             }
-            .in_current_span(),
-        );
-        if let Some((_, prior)) = active.chats.insert(chat.id.clone(), (end, task.abort_handle())) {
-            prior.abort();
-        }
+        };
+        // The chat announces completed turns in order. Only its latest reply can still change the title.
+        active.chats.call_off(&chat.id);
+        let _ = active.chats.start(JobKind::CheckTitle, chat.id.clone(), CHECK, work, |_| async {});
     }
 
     pub(super) fn chat_title_changed(self: &Arc<Self>, chat: &Session, previous: Option<Title>) {
         let mut state = self.title_updates.active.lock();
         let Some(active) = state.as_mut() else { return };
+        let now = Instant::now();
+        // A job holds the batch until it ends. Keep its cooldown across jobs, even if the title didn't change.
+        active.batches.retain(|_, b| Arc::strong_count(b) > 1 || b.lock().next.is_some_and(|at| at > now));
         let id = chat.workspace_id.clone();
-        if active.workspaces.len() >= WORKSPACE_LIMIT && !active.workspaces.contains_key(&id) {
+        if active.batches.len() >= JobKind::CheckTitle.at_once() && !active.batches.contains_key(&id) {
             return;
         }
-        let (batch, _) = active.workspaces.entry(id.clone()).or_insert_with(|| {
-            let task = tokio::spawn(check_batches(Arc::downgrade(self), id).in_current_span());
-            (Batch::default(), task.abort_handle())
-        });
-        batch.changed(&chat.id, previous, chat.title.clone(), Instant::now());
+        let batch = active.batches.entry(id.clone()).or_default().clone();
+        let Some(due) = batch.lock().changed(&chat.id, previous, chat.title.clone(), now) else { return };
+        let hub = Arc::downgrade(self);
+        let work = async move {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "group chat changes and enforce the workspace check interval"
+            )]
+            tokio::time::sleep_until(due).await;
+            let Some(hub) = hub.upgrade() else { return };
+            let Ok(_permit) = hub.title_updates.calls.acquire().await else { return };
+            if batch.lock().start(Instant::now())
+                && let Err(e) = hub.check_workspace(&id).await
+            {
+                warn!(name: "title.workspace_unchecked", workspace_id = %id, code = ?e.code, "Couldn't check a workspace title");
+            }
+        };
+        let limits = Limits { work: CHECK.work + (due - now), ..CHECK };
+        let _ = active.workspaces.start(JobKind::CheckTitle, chat.workspace_id.clone(), limits, work, |_| async {});
     }
 
     async fn title_selection(
@@ -207,7 +196,7 @@ impl Hub {
             return Ok(());
         };
         let Some(context) = serde_json::to_string(&input).ok() else { return Ok(()) };
-        let raw = self.ask_for_update(workspace, on, selection, TitleScope::Chat, context).await?;
+        let raw = self.ask_for_update(workspace, on, selection, answers::CHAT, context).await?;
         let Some((title, task)) = answers::chat(&raw, input.task) else { return Ok(()) };
         let key = id.clone();
         // A newer turn can stop waiting for us while the writer is committing. Announce what it saved even then.
@@ -224,6 +213,9 @@ impl Hub {
     }
 
     async fn check_workspace(self: &Arc<Self>, workspace: &WorkspaceId) -> Result<(), ApiError> {
+        if !can_update_workspace(&self.workspace(workspace).await?) {
+            return Ok(());
+        }
         let Some(selection) = self.title_selection(ModelContext::Workspace(workspace.clone()), None).await? else {
             return Ok(());
         };
@@ -233,8 +225,7 @@ impl Hub {
             return Ok(());
         };
         let Some(context) = serde_json::to_string(&input).ok() else { return Ok(()) };
-        let raw =
-            self.ask_for_update(workspace, SessionLogin::NoneYet, selection, TitleScope::Workspace, context).await?;
+        let raw = self.ask_for_update(workspace, SessionLogin::NoneYet, selection, answers::WORKSPACE, context).await?;
         let Some(title) = answers::workspace(&raw) else { return Ok(()) };
         let key = workspace.clone();
         let hub = self.clone();
@@ -252,84 +243,22 @@ impl Hub {
         workspace: &WorkspaceId,
         on: SessionLogin,
         selection: ModelSelection,
-        scope: TitleScope,
+        instructions: &str,
         context: String,
     ) -> Result<String, ApiError> {
         let link = self.ensure_worker(workspace).await?;
         let login = self.login_for(selection.agent, on).await?.map(|handed| handed.login);
         let cli_source = self.cli_source(workspace, selection.agent).await?;
-        let reply = link.call(CheckTitle { cli_source, selection, scope, context, login }).await?;
+        let reply = link
+            .call(CheckTitle { cli_source, selection, instructions: instructions.trim().to_owned(), context, login })
+            .await?;
         Ok(reply.title)
-    }
-}
-
-/// Retain an idle batch only through the minimum interval. Sleeping for it mustn't keep a hub alive.
-async fn check_batches(owner: Weak<Hub>, id: WorkspaceId) {
-    loop {
-        let due = {
-            let Some(hub) = owner.upgrade() else { return };
-            let mut state = hub.title_updates.active.lock();
-            let Some(active) = state.as_mut() else { return };
-            let Some((batch, task)) = active.workspaces.get(&id) else { return };
-            if task.id() != tokio::task::id() {
-                return;
-            }
-            if batch.changes.is_empty() && batch.next.is_none_or(|next| next <= Instant::now()) {
-                active.workspaces.remove(&id);
-                return;
-            }
-            batch.due().unwrap_or_else(Instant::now)
-        };
-        #[expect(clippy::disallowed_methods, reason = "group chat changes and enforce the workspace check interval")]
-        tokio::time::sleep_until(due).await;
-        let Some(hub) = owner.upgrade() else { return };
-        let deadline = due + CHECK_WITHIN;
-        let permit = timeout_at(deadline, hub.title_updates.calls.acquire()).await;
-        {
-            let mut state = hub.title_updates.active.lock();
-            let Some((batch, task)) = state.as_mut().and_then(|a| a.workspaces.get_mut(&id)) else { return };
-            if task.id() != tokio::task::id() {
-                return;
-            }
-            let now = Instant::now();
-            if batch.due().is_some_and(|at| at > now) || !batch.start(now) {
-                continue;
-            }
-        }
-        let Ok(Ok(_permit)) = permit else { continue };
-        match timeout_at(deadline, hub.check_workspace(&id)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => {
-                warn!(name: "title.workspace_unchecked", workspace_id = %id, code = ?e.code, "Couldn't check a workspace title");
-            }
-            Err(_) => {
-                warn!(name: "title.workspace_timeout", workspace_id = %id, "Timed out checking a workspace title");
-            }
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn a_full_queue_accepts_only_newer_turns_of_chats_already_waiting() {
-        let mut active = Active::default();
-        let waiting = tokio::spawn(std::future::pending::<()>());
-        for i in 0..CHAT_LIMIT {
-            let id = format!("chat-{i}").into();
-            assert!(active.accepts(&id, Seq::new(2)));
-            active.chats.insert(id, (Seq::new(2), waiting.abort_handle()));
-        }
-        let id = "chat-0".into();
-        assert!(!active.accepts(&"another-chat".into(), Seq::FIRST));
-        assert!(!active.accepts(&id, Seq::FIRST));
-        assert!(!active.accepts(&id, Seq::new(2)));
-        assert!(active.accepts(&id, Seq::new(3)));
-        drop(active);
-        assert!(waiting.await.unwrap_err().is_cancelled());
-    }
 
     #[test]
     fn ten_changes_share_one_deadline_and_an_undo_leaves_nothing_to_check() {
@@ -338,15 +267,14 @@ mod tests {
         let a = Some(Title::typed("Import CSV").unwrap());
         let b = Some(Title::typed("Export CSV").unwrap());
         for i in 0..10 {
-            batch.changed(&format!("chat-{i}").into(), a.clone(), b.clone(), start + Duration::from_secs(i));
-            assert_eq!(batch.due(), Some(start + Duration::from_secs(15)));
+            let due = batch.changed(&format!("chat-{i}").into(), a.clone(), b.clone(), start + Duration::from_secs(i));
+            assert_eq!(due, (i == 0).then_some(start + Duration::from_secs(15)));
         }
         let first = start + GROUP;
         assert!(batch.start(first));
         let id = "chat-0".into();
-        batch.changed(&id, b.clone(), a.clone(), first + GROUP);
-        assert_eq!(batch.due(), Some(first + Duration::from_secs(120)));
-        batch.changed(&id, a, b, first + GROUP + GROUP);
+        assert_eq!(batch.changed(&id, b.clone(), a.clone(), first + GROUP), Some(first + Duration::from_secs(120)));
+        assert_eq!(batch.changed(&id, a, b, first + GROUP + GROUP), None);
         assert!(!batch.start(first + BETWEEN));
     }
 }

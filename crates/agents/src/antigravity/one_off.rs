@@ -4,18 +4,17 @@ use std::time::Duration;
 use protocol::attachment::NewAttachment;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentAccount, AgentKind, ModelName, RunId, Title};
+use protocol::model::{AgentAccount, AgentKind, ModelName, RunId};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::json;
 use tokio::sync::mpsc;
 
 use super::description::TITLE_MODEL;
-use super::files::ConversationFiles;
 use super::launch::Purpose;
 use super::probe::Probe;
 use super::{claims, control, running};
-use crate::title::{NAMING, read_answer};
+use crate::title::{read_answer, task};
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
 
 /// How an account is signed in, in the words a person reads.
@@ -155,15 +154,6 @@ fn login_status(ok: bool, stdout: &str, stderr: &str) -> Option<AgentAccount> {
     })
 }
 
-pub async fn title_for(
-    prompt: &Prompt<NewAttachment>,
-    options: &AgentOptions,
-    scratch_dir: &Path,
-) -> Result<Title, AgentError> {
-    let answer = title_answer(prompt, options, scratch_dir, None).await?;
-    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
-}
-
 pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
@@ -173,9 +163,7 @@ pub(crate) async fn title_answer(
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
     let mut spec = title_spec(room.path());
     if let Some(check) = check {
-        spec.settings.model = Some(check.selection.model.clone());
-        spec.settings.effort = Some(check.selection.effort.clone());
-        spec.settings.speed = Some(check.selection.speed.clone());
+        spec.settings = check.selection.clone().into_settings(spec.settings.mode);
     }
     let (tx, mut rx) = mpsc::channel(128);
     let local_options = AgentOptions { tools: None, ..options.clone() };
@@ -183,17 +171,10 @@ pub(crate) async fn title_answer(
     let deadline = tokio::time::Instant::now() + TITLE_WAIT;
     let timed_out = || AgentError::NoTitle(NoTitle::Call(CallFailed::TimedOut(TITLE_WAIT)));
     let bin = running::binary(&local_options)?;
-    let started = running::start_conversation(
-        &bin,
-        &spec,
-        tx,
-        &local_options,
-        Purpose::Title(check.map_or(NAMING, |c| c.instructions)),
-        None,
-    );
+    let (instructions, ask_text) = task(&prompt.text, check);
+    let purpose = Purpose::Title(instructions.to_owned());
+    let started = running::start_conversation(&bin, &spec, tx, &local_options, purpose, None);
     let process = tokio::time::timeout_at(deadline, started).await.map_err(|_| timed_out())??;
-    let session_id = process.shared.state.lock().session_id.clone();
-    let ask_text = crate::title::task(&prompt.text, check);
     let ask = async {
         let blocks = tokio::task::spawn_blocking(move || acp::prompt_blocks(&Prompt::carrying(ask_text, files), None))
             .await
@@ -203,19 +184,18 @@ pub(crate) async fn title_answer(
     };
     let result = tokio::time::timeout_at(deadline, ask).await.unwrap_or_else(|_| Err(timed_out()));
     drop(rx);
-    if result.is_ok()
-        && let Some(id) = &session_id
-    {
-        let _ = tokio::time::timeout(CLOSE_WAIT, process.shared.rpc().ask("session/close", json!({ "sessionId": id })))
-            .await;
+    if result.is_ok() {
+        close(&process.shared).await;
     }
     process.stop().await;
-    if let Some(files) =
-        session_id.as_ref().zip(options.binary.home.as_deref()).and_then(|(id, home)| ConversationFiles::of(home, id))
-    {
-        files.remove().await;
-    }
     result
+}
+
+pub(super) async fn close(shared: &running::Shared) {
+    let id = shared.state.lock().session_id.clone();
+    if let Some(id) = id {
+        let _ = tokio::time::timeout(CLOSE_WAIT, shared.rpc().ask("session/close", json!({ "sessionId": id }))).await;
+    }
 }
 
 fn title_spec(cwd: &Path) -> AgentSpec {

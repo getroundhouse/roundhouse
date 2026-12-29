@@ -6,7 +6,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{SessionStatus, Title, TitleSource};
-use protocol::worker::one_off::{CheckTitle, TitleScope};
+use protocol::worker::one_off::CheckTitle;
 use protocol::worker::{TitleFor, TitleReply};
 use test_hub::events::user_prompt;
 use test_hub::{TestHub, WorkerAnswer};
@@ -24,10 +24,7 @@ fn keeping_titles_up_to_date_changes_the_tab_on_the_next_turn_without_a_chat_mes
     let chat = ui.active_chat();
     let tab = format!("chat-{chat}");
     hub.agent().set_title_hook(Some(Arc::new(|_| Ok(TitleReply { title: "Fix sign-in".into() }))));
-    hub.on_worker_request(|call: &CheckTitle| {
-        if call.scope != TitleScope::Chat {
-            return None;
-        }
+    hub.on_worker_request(|_: &CheckTitle| {
         let title = r#"{"chat":"Sign-in link expiry","goal":"Restore access","focus":"Email","transition":"same"}"#;
         Some(WorkerAnswer::Now(Ok(TitleReply { title: title.into() })))
     });

@@ -4,7 +4,7 @@ use std::time::Duration;
 use protocol::attachment::NewAttachment;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
-use protocol::model::{AgentAccount, AgentKind, ModelName, RunId, Title};
+use protocol::model::{AgentAccount, AgentKind, ModelName, RunId};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::json;
@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::launch::Purpose;
 use super::running;
-use crate::title::{NAMING, read_answer};
+use crate::title::{read_answer, task};
 use crate::{AgentError, AgentOptions, AgentProcess};
 
 /// A small model, which needn't be one a chat is offered, since a one-off call starts no chat.
@@ -67,15 +67,6 @@ pub(super) async fn open_uninitialized(
     running::open_process(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
 }
 
-pub async fn title_for(
-    prompt: &Prompt<NewAttachment>,
-    options: &AgentOptions,
-    scratch_dir: &Path,
-) -> Result<Title, AgentError> {
-    let answer = title_answer(prompt, options, scratch_dir, None).await?;
-    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
-}
-
 pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
@@ -83,12 +74,10 @@ pub(crate) async fn title_answer(
     check: Option<&crate::title::Check>,
 ) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
-    let model = check.map_or(ONE_OFF_MODEL, |c| c.selection.model.clone());
-    let mut settings = Settings { model: Some(model.clone()), ..Settings::default() };
-    if let Some(check) = check {
-        settings.effort = Some(check.selection.effort.clone());
-        settings.speed = Some(check.selection.speed.clone());
-    }
+    let settings = match check {
+        Some(c) => c.selection.clone().into_settings(None),
+        None => Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
+    };
     let spec = AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
         session_id: "title".into(),
@@ -109,20 +98,16 @@ pub(crate) async fn title_answer(
     };
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };
-    let process = running::start_conversation(
-        &binary(&options)?,
-        &spec,
-        tx,
-        &options,
-        Purpose::Title(check.map_or(NAMING, |c| c.instructions)),
-        None,
-    )
-    .await?;
+    let (instructions, text) = task(&prompt.text, check);
+    let purpose = Purpose::Title(instructions);
+    let process = running::start_conversation(&binary(&options)?, &spec, tx, &options, purpose, None).await?;
     let response = async {
-        let thread = process.shared.state.lock().thread.clone().ok_or(AgentError::Exited)?;
-        let effort = check.map_or(Some("low"), |c| c.selection.effort.as_str());
-        let tier = check.and_then(|c| c.selection.speed.id()).unwrap_or("default");
-        let mut input = vec![json!({"type":"text","text":crate::title::task(&prompt.text, check),"text_elements":[]})];
+        let (thread, settings) = {
+            let state = process.shared.state.lock();
+            (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone())
+        };
+        let effort = if check.is_some() { settings.effort.as_str() } else { Some("low") };
+        let mut input = vec![json!({"type":"text","text":text,"text_elements":[]})];
         input.extend(files.iter().map(|file| json!({"type":"localImage","path":file.path})));
         process
             .shared
@@ -130,7 +115,7 @@ pub(crate) async fn title_answer(
             .ask(
                 "turn/start",
                 json!({"threadId":thread,"input":input,
-            "model":model.as_str(),"effort":effort,"serviceTier":tier,"approvalPolicy":"never",
+            "model":settings.model.as_str(),"effort":effort,"serviceTier":super::launch::service_tier(&settings),"approvalPolicy":"never",
             "sandboxPolicy":{"type":"readOnly"}}),
             )
             .await?;

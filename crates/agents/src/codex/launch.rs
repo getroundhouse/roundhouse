@@ -30,7 +30,7 @@ pub(super) const ARGS: [&str; 10] = [
 
 /// Codex connects `codex_apps` from the machine's local Codex login even when a launch uses a custom provider,
 /// so hub-held logins keep apps off rather than leaking another account's connectors.
-pub(super) fn allow_apps(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> bool {
+pub(super) fn allow_apps(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose<'_>) -> bool {
     matches!(purpose, Purpose::Agent) && spec.codex_apps && options.login.is_none()
 }
 
@@ -74,13 +74,13 @@ pub(super) struct Opened {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Purpose {
+pub(super) enum Purpose<'a> {
     Agent,
     /// Naming a task, told how in place of Codex's built-in instructions.
-    Title(&'static str),
+    Title(&'a str),
 }
 
-fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened {
+fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose<'_>) -> Opened {
     let uses_plan = options.login.is_some();
     let instructions = match purpose {
         Purpose::Agent => options.instructions.as_ref().map(|told| {
@@ -110,7 +110,7 @@ pub(super) async fn conversation(
     shared: &Arc<Shared>,
     spec: &AgentSpec,
     options: &AgentOptions,
-    purpose: Purpose,
+    purpose: Purpose<'_>,
 ) -> Result<(), AgentError> {
     let settings = shared.state.lock().settings.clone();
     let opened = opening(spec, options, purpose);
@@ -155,7 +155,7 @@ async fn open_thread(
     spec: &AgentSpec,
     opened: &Opened,
     settings: &Launch,
-    purpose: Purpose,
+    purpose: Purpose<'_>,
 ) -> Result<(Value, Vec<HistoryItem>), AgentError> {
     let mut recovered = Vec::new();
     let mut params = configuration(opened, settings);

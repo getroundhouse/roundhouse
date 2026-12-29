@@ -8,11 +8,12 @@ use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
 use protocol::worker::one_off::OneOffsClient;
 use protocol::worker::{TitleFor, TitleReply};
-use tracing::{Instrument as _, warn};
+use tracing::warn;
 
 use super::super::Hub;
 use super::super::ready::ReadyWorkspace;
 use crate::attachment_files::FileFor;
+use crate::jobs::JobKind;
 use crate::store::{Retitle, SessionLogin};
 use crate::worker_link::worker_calls;
 
@@ -106,7 +107,14 @@ impl Hub {
         };
         if titled.session.is_some() || titled.workspace.is_some() {
             let asked = start_of(&prompt.text, MOST_PROMPT_CHARS).0.to_owned();
-            tokio::spawn(self.clone().generate_title(workspace.clone(), titled, asked, images).in_current_span());
+            let work = self.clone().generate_title(workspace.clone(), titled, asked, images);
+            let _ = self.title_updates.initial.start(
+                JobKind::FirstTitle,
+                session.clone(),
+                super::checking::CHECK,
+                work,
+                |_| async {},
+            );
         }
     }
 
@@ -162,6 +170,7 @@ impl Hub {
         prompt: String,
         images: Vec<(SessionId, Attachment)>,
     ) {
+        let Ok(_permit) = self.title_updates.calls.acquire().await else { return };
         let images = self.read_images(images).await;
         if images.is_empty() && Title::from_first_line(&prompt).is_none() {
             warn!(

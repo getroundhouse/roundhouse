@@ -2,8 +2,10 @@
 use std::path::{Path, PathBuf};
 
 use protocol::capability::conversation::Start;
+use protocol::capability::settings::{Effort, Speed};
 use protocol::event::EventBody;
-use protocol::prompt::Prompt;
+use protocol::model::{AgentKind, ModelName};
+use protocol::prompt::{ModelSelection, Prompt};
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 
@@ -43,9 +45,10 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
         }),
         ..Default::default()
     };
-    let title = crate::antigravity::title_for(&Prompt::new("Fix the broken login redirect"), &options, room.path())
-        .await
-        .unwrap();
+    let title =
+        crate::title_for(AgentKind::Antigravity, &Prompt::new("Fix the broken login redirect"), &options, room.path())
+            .await
+            .unwrap();
     assert_eq!(title.as_str(), "Fix login redirect");
 
     let recorded: Vec<Value> = std::fs::read_to_string(room.path().join("native-requests.jsonl"))
@@ -70,6 +73,39 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
     assert!(!cli_root.join("conversations").join("title-sess.db").exists());
     assert!(!cli_root.join("annotations").join("title-sess.pbtxt").exists());
     assert!(!cli_root.join("brain").join("title-sess").exists());
+
+    let next = AgentOptions { binary: options.binary, ..Default::default() };
+    let answer = check_title(&next, room.path()).await.unwrap();
+    assert_eq!(answer.trim(), "**Title: Fix login redirect.**");
+}
+
+#[tokio::test]
+async fn cancelling_a_title_check_removes_the_conversation() {
+    let room = tempfile::tempdir().unwrap();
+    let home = room.path().join("home");
+    let cli_root = seed_title_session_files(&home, "session-1");
+    let options = AgentOptions {
+        binary: BinaryLookup { explicit: Some(program()), home: Some(home), ..Default::default() },
+        ..Default::default()
+    };
+    let requests = room.path().join("native-requests.jsonl");
+    std::fs::write(room.path().join("native-script.json"), "[]").unwrap();
+    let check = check_title(&options, room.path());
+    tokio::select! {
+        result = check => panic!("expected the check to wait, got {result:?}"),
+        () = waiting::task::wait("title prompt", || std::fs::read_to_string(&requests).is_ok_and(|s| s.contains("session/prompt"))) => {}
+    }
+    waiting::task::wait("cancelled title session to be removed", || !cli_root.join("brain/session-1").exists()).await;
+}
+
+async fn check_title(options: &AgentOptions, scratch: &Path) -> Result<String, crate::AgentError> {
+    let selection = ModelSelection {
+        agent: AgentKind::Antigravity,
+        model: ModelName::named("gemini-4-hydrogen"),
+        effort: Effort::Low,
+        speed: Speed::Standard,
+    };
+    crate::check_title(selection, "Check the title".into(), "sample".into(), options, scratch).await
 }
 
 fn seed_title_session_files(home: &Path, id: &str) -> PathBuf {
