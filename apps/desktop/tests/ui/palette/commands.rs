@@ -64,6 +64,23 @@ fn shortcut_lookup_from_help_and_the_palette_searches_without_running_the_action
         assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
     }
     assert!(!labels.iter().any(|label| label.starts_with("Search transcripts")), "{labels:?}");
+    ui.press("secondary-a");
+    ui.input("model picker");
+    let labels = ui.labels_in("keyboard-shortcuts");
+    for action in [
+        "Open the model picker",
+        "Browse levels",
+        "Highlight a choice",
+        "Move between models, effort and speed",
+        "Apply the highlighted choice",
+        "Clear search or close the picker",
+    ] {
+        assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
+    }
+    ui.press("secondary-a");
+    ui.input("Shift-Tab");
+    let labels = ui.labels_in("keyboard-shortcuts");
+    assert!(labels.iter().any(|label| label.starts_with("Move between models, effort and speed")), "{labels:?}");
     ui.press("escape");
     ui.wait_out_the_dialog_going();
     assert!(!ui.has("find-bar"));

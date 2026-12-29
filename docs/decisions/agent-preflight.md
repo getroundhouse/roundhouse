@@ -38,7 +38,7 @@ The [worker dials the hub](workers-dial-the-hub.md) and receives the [account's 
 
 ## When to ask again
 
-The hub keeps the catalog as an [observation](../principles/observations.md) with the time it read it. A service catalog belongs to the agent, service and account. Projects and providers share it. CLI answers belong to the agent, provider, account and CLI version when known, without a project or checkout. Even a freshly started CLI can return a cached list.
+The hub keeps the catalog as an [observation](../principles/what-the-hub-keeps.md) with the time it read it. A service catalog belongs to the agent, service and account. Projects and providers share it. CLI answers belong to the agent, provider, account and CLI version when known, without a project or checkout. Even a freshly started CLI can return a cached list.
 
 The hub warms and refreshes catalogs proactively. Connected plans and local or shared machines refresh every hour; blank per-workspace sandboxes reuse their saved list per bundled CLI version. If a refresh fails, the hub keeps the last answer and backs off from one minute up to an hour. A successful answer resets the delay. The [guide](../guide/reference/chats/models-and-plan-mode.md#choose-the-agent) covers Retry.
 

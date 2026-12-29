@@ -8,7 +8,7 @@ use super::Followed;
 use crate::github_logins::ProjectCredentials;
 
 pub(super) enum Credential {
-    Workspace { worker: watch::Receiver<GithubCredential>, local: bool },
+    Workspace { worker: watch::Receiver<GithubCredential>, sent_machine: bool },
     Project(protocol::model::ProjectId, watch::Receiver<ProjectCredentials>),
     Machine,
 }
@@ -21,7 +21,12 @@ impl Followed for Credential {
     fn set(&mut self) -> GitCredentialSet {
         let credential = match self {
             Self::Project(id, credentials) => credentials.borrow_and_update().for_project(id).for_workers(),
-            Self::Workspace { worker, .. } => worker.borrow_and_update().clone(),
+            Self::Workspace { worker, sent_machine } => {
+                // A newer choice can arrive before the worker answers. Judge the refusal against what we sent.
+                let credential = worker.borrow_and_update().clone();
+                *sent_machine = matches!(credential, GithubCredential::MachineLogin);
+                credential
+            }
             Self::Machine => GithubCredential::MachineLogin,
         };
         GitCredentialSet { credential }
@@ -37,36 +42,19 @@ impl Followed for Credential {
         }
     }
 
-    /// A Local worker that can't apply a project login would otherwise push as the person running the hub.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
-        if let Self::Workspace { worker, local: true } = self
-            && !matches!(*worker.borrow(), GithubCredential::MachineLogin)
+        // Unavailable leaves the machine's login in effect. Only an explicit request for it can accept that.
+        if refused.code != ErrorCode::Unavailable
+            || !matches!(self, Self::Machine | Self::Workspace { sent_machine: true, .. })
         {
             return Err(refused);
         }
-        let message = &refused.message;
-        match refused.code {
-            ErrorCode::Unavailable => {
-                warn!(
-                    name: "worker.credential_unapplied",
-                    link = %link,
-                    error = message,
-                    "A worker couldn't apply its git credential, so what it starts uses its machine's login"
-                );
-                Ok(())
-            }
-            // Nothing a worker that applies sets answers, so nothing says what it has applied.
-            ErrorCode::VersionMismatch
-            | ErrorCode::NotFound
-            | ErrorCode::InvalidRequest
-            | ErrorCode::Conflict
-            | ErrorCode::NeedsForce
-            | ErrorCode::NameTaken
-            | ErrorCode::Worker
-            | ErrorCode::Internal
-            | ErrorCode::Unknown
-            | ErrorCode::Unauthorized
-            | ErrorCode::Unsupported => Err(refused),
-        }
+        warn!(
+            name: "worker.credential_unapplied",
+            link = %link,
+            error = refused.message,
+            "The worker reported a problem setting up the requested machine login"
+        );
+        Ok(())
     }
 }

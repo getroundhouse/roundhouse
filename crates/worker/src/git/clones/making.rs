@@ -137,7 +137,7 @@ async fn clone(given: &Environment, url: &str, making: &Path) -> Result<(), ApiE
     if !head.status.success() {
         // A workspace falls back to `origin/main` or `origin/master`, so a clone of a remote with no `HEAD`, as an
         // empty one is, is whole without it.
-        info!(name: "clone.without_head", url, stderr = head.stderr, "Cloned a repository without origin's HEAD");
+        info!(name: "clone.without_head", url, "Cloned a repository without origin's HEAD");
     }
     Ok(())
 }

@@ -2,10 +2,9 @@
 
 How Rust is written in this repo, in every crate of the Cargo workspace. Our copy of gpui-kit in `third_party/gpui-kit/vendor` is exempt: a change to it is written to upstream's standards, as `third_party/README.md` says.
 
-Two ideas sit behind the rules:
-
 - **Make the failure impossible.** A type, an exhaustive match or a missing dependency beats a guard and a review comment.
 - **Each recurring problem gets one mechanism.** If one doesn't fit a new case, change it rather than adding a second way.
+- **Prefer a proven, well-maintained [crate](dependencies.md) for a common problem** when it meets our requirements and saves us work over its lifetime. Check the guarantees we need on each platform before writing an implementation ourselves.
 
 ## Toolchain and workspace
 
@@ -77,7 +76,7 @@ At a limit, split by responsibility, not into halves or numbered parts. A flat `
 
 ## Errors
 
-- **Library crates define `thiserror` enums,** with a variant for each condition callers handle. Callers match variants, not messages. `anyhow` is for binaries and tests, whose errors only reach a person or a log. The one exception is an error type shared across a process boundary, which `docs/principles/layers.md` describes.
+- **Library crates define `thiserror` enums,** with a variant for each condition callers handle. Callers match variants, not messages. `anyhow` is for binaries and tests, whose errors only reach a person or a log. The one exception is an error type shared across a process boundary, which `docs/principles/protocol.md` describes.
 - **A condition has one home:** one type, in the lowest crate that has it. A caller passing it on wraps it with `#[error(transparent)]` and `#[from]`, rather than declaring it again.
 - **Wrapping keeps the source and adds context** at I/O, database and process boundaries: which path, which command.
 - **Log as `docs/principles/observability.md` says.**

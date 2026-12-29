@@ -1,4 +1,4 @@
-//! Process measurements for the hub, workers and their agents. See "Metrics and traces"
+//! Process measurements for the hub, workers and their agents. See "Reading the evidence"
 //! in docs/principles/observability.md.
 
 use std::time::Duration;

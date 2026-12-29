@@ -83,7 +83,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
             violations.push(format!("{package} depends on {gpui:?}"));
         }
     }
-    for package in ["client-core", "client-telemetry", "local-hub", "cli", "mobile-ios"] {
+    for package in ["client-core", "client-telemetry", "local-hub", "cli", "desktop", "mobile-ios"] {
         let closure = graph.runtime_closure(package);
         for banned in
             ["hub", "hub-telemetry", "github", "tool-sign-in", "tool-server-http", "worker", "agents", "providers"]

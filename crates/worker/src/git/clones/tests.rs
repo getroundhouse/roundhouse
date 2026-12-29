@@ -62,6 +62,20 @@ fn listed(dir: &Path) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn a_clone_without_a_default_branch_logs_the_outcome_without_git_output() {
+    let dir = tempfile::tempdir().unwrap();
+    run(dir.path(), &["init", "--bare", "empty.git"]);
+    let url = dir.path().join("empty.git").to_string_lossy().into_owned();
+    let clones = Clones::new(dir.path().join("clones"));
+    let logs = Logs::capture();
+
+    clones.made_for(&given(), &clone_of(&url)).await.unwrap();
+
+    let event = logs.events().into_iter().find(|event| event["event"] == "clone.without_head").unwrap();
+    assert!(event["fields"].get("stderr").is_none());
+}
+
+#[tokio::test]
 async fn a_clone_is_made_once_and_fetched_before_each_workspace_made_from_it() {
     let dir = tempfile::tempdir().unwrap();
     let remote = Remote::new(dir.path());

@@ -1,4 +1,4 @@
-//! `docs/principles/observations.md` has the rules.
+//! `docs/principles/what-the-hub-keeps.md` has the rules.
 
 #[cfg(test)]
 mod tests;

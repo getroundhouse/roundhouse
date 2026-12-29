@@ -77,9 +77,9 @@ The hub uses the project’s [GitHub account](settings.md#git) to read the pull 
 - When the worktree checks out another branch, or pushes.
 - On its own, for every workspace, so each row in the sidebar is up to date.
 
-- **An open pull request read in the last 10 seconds isn't read again,** such as when you show a workspace whose turn has just ended, so it shows what that read found.
+- **When you show a workspace, the hub can reuse a reading from the last 10 seconds.** A push or the end of a turn triggers a fresh check even if the hub just read the pull request.
 - **Each check counts once, as its latest run,** so a rerun that passed reads as passed. When a push starts a workflow again on a commit it's already running on, as pushing a stack's branches does, the run GitHub cancels doesn't count, so the checks read as running until the other run reports them.
-- **Reads nobody is waiting on stay within what GitHub can spare,** and leave the last fifth of its hourly limit to your agents. Every workspace's pull request is read together, so many cost little.
+- **The hub saves part of GitHub's hourly limit for you and other tools such as `gh`.** When GitHub reports only the last fifth left, the hub pauses automatic checks, including those after a turn, and declines requests from agents. Opening a workspace can still refresh its pull request.
 - **What was found is kept across restarts,** and GitHub failing, such as while offline, never takes away a pull request already found. If the hub's copy of what GitHub said is emptied, as an update can, the workspace keeps its pull request, and the bar says it's looking until it's read again.
 - **A workspace's pull request is the one from the branch its branch is pushed to on GitHub.** Two workspaces on the same branch show the same one. A merged or closed one from an earlier branch that had the same name doesn't show, unless the workspace had it.
 

@@ -7,8 +7,9 @@ use crate::model::{GithubToken, GithubUsername};
 /// [`MachineLogin`](GithubCredential::MachineLogin) keeps the machine's login until it next starts. *Unconfirmed:* a
 /// set reaching what's running.
 ///
-/// A worker whose git is older than 2.31, the first to read `GIT_CONFIG_COUNT`, or that can't write its files, answers
-/// `Unavailable`, and what it starts uses the machine's login.
+/// Git older than 2.31 can't read `GIT_CONFIG_COUNT`. In that case or if writing the files fails, the worker
+/// answers `Unavailable` and leaves the machine's login in effect. The hub must stop using the worker unless
+/// it requested that login.
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitCredentialSet {

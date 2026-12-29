@@ -1,35 +1,23 @@
-# Outside systems and their credentials
+# Outside systems
 
-**One module per outside system owns its flags, wire format and retries.** The hub decides when to call it and [what to keep](observations.md). The `github`, `tool-sign-in` and `tool-server-http` crates depend on `protocol` and no hub crate. Sign-in checks and the worker's proxy share `tool-server-http` so checks send the same requests agents do.
+## Integration boundaries
 
-Release hub locks before calling out. After taking the lock again, check that the answer still applies. A token renewal must never restore a disconnected account.
+**Keep each outside system's commands, wire format and rules for safe retries in one place.** Callers decide what they need and what to do with the result. The [hub's sign-in checks](../../crates/tool-sign-in/src/checking/calls.rs) and the [worker's MCP proxy](../../crates/worker/src/tools/proxy/upstream.rs) share `tool-server-http` so a connection is tested the same way agents use it.
 
-## Reading GitHub
+**Keep a slow call from blocking unrelated work.** Release shared state locks before calling out. The hub can [serialize reads of one workspace's pull request](../../crates/hub/src/hub/pull_requests/reading.rs) while other workspaces proceed.
 
-**Route every GitHub read through one hub module.** Callers specify what they need, its maximum age and the urgency. The module returns a cached answer, joins a read in progress or batches requests for the same token. A chip and the pull request bar can then share one answer.
+**Check that the answer still applies when committing it.** Use a [conditional write](state.md#conditional-writes). The hub [discards a token renewal](../../crates/hub/src/github_logins/renewals.rs) if the person disconnected the account or signed in again while GitHub was answering.
 
-Cache each part of an answer (a facet) with its read time. Key issues and pull requests by repository and number, a branch's pull requests by repository and branch name, and checks by commit. A new commit starts with unknown checks.
+## Coordinating reads
 
-Always fetch the cheap summary. Fetch checks, reviews, stack or comments only when the caller needs fresher data. GitHub charges by list size.
+**Keep [subscriptions](protocol.md#subscriptions) independent and coordinate outside reads in the hub.** Callers specify the facts they need, the maximum age and the urgency. The hub can reuse a cached reading, [join a compatible read in progress](../../crates/hub/src/hub/github_reads/reading.rs) or [batch reads using the same GitHub token](../decisions/github-batched-graphql.md).
 
-*Not built:* only chip reads join a read in progress. The bar, waits, agents and background jobs still query separately and fetch pull request facets together. The cache keeps only the last commit's checks per pull request and no comments.
+**Reuse a reading only when it answers the caller's question.** The pull request bar can [show the last reading when GitHub fails](../../crates/hub/src/hub/pull_requests/tests/reading.rs). An agent that just pushed needs a reading taken after the push or an error, even if the previous reading is only a second old.
 
-**Background work must never delay a person or exhaust their quota.** Agent and background reads leave the last fifth of a login's hourly allowance for other uses. Reads a person is waiting on can use it all.
+**[Cache each part of an answer](../../crates/hub/src/github_cache/kept.rs) with what it describes and when it was read.** Branch rules belong to the branch. Checks belong to the commit they tested. A new commit starts with [unknown checks](../../crates/hub/src/github_cache/tests.rs). Fetch expensive details only when needed.
 
-## Credentials
+A chip can [reuse the summary read for the bar](../../crates/hub/src/hub/github_reads/tests/reads.rs). *Not built:* The two can still start separate reads of the same summary. Full pull request reads still fetch checks, history and stack together.
 
-**Local uses the machine's logins unless the person chooses ones the hub manages.** By default, agents there act as the person's terminal does. Workspaces on other providers get logins from the hub, unless the provider says to use the machine's. *Not built:* hub logins for Antigravity.
+**Give people priority over background work.** Keep a person from waiting behind unrelated refreshes. [Agent requests, polling and refreshes after a turn](../../crates/hub/src/hub/pull_requests/reading.rs) leave part of GitHub's hourly limit for the person and other tools that share it. [A read a person is waiting for can use the reserve](../../crates/hub/src/hub/pull_requests/polling/tests.rs).
 
-**If the chosen login is unavailable, block the operation and explain why.** Keep the selection. Never fall back to another account, including the machine's login. This covers GitHub, agent defaults and individual chats. *Unconfirmed.*
-
-Keep secrets for the hub and outside systems out of the database, worktree and command line. Migration backups would retain revoked logins. Agents and git can read the worktree.
-
-- Hubs and workers use files only their user can read. The hub keeps GitHub logins in `github-logins/` and tool server credentials in `tool-servers/`. Workers hold tool server credentials only in memory. The hub resends them on connection.
-- Apps keep device keys in the system credential store. The CLI keeps its key in a user-only file outside the hub's data directory.
-- Providers keep the credentials for running instances. The hub never stores them.
-- The worker strips credentials from repository addresses before storing, sending or logging them. The hub rejects addresses that still contain credentials.
-
-### Exceptions
-
-- A token that only distinguishes Roundhouse processes on one machine can be a database row. Keep it off the command line. Claude gets its session token through a `--mcp-config` file in the worker's state directory.
-- Keep and display the full tool server URL because its query can select tools. Warn when it appears to contain a key.
+See [credentials](credentials.md) for logins and [what the hub keeps](what-the-hub-keeps.md) for observations.

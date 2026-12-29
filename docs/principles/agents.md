@@ -1,45 +1,30 @@
-# Agents, their adapters and the worker's tools
+# Agents and their tools
 
-## Adapters
+**Design the experience Roundhouse should offer, even when only one agent supports it.** Define each [capability](../decisions/typed-capabilities.md) once. Each adapter translates between that shared contract and its agent's CLI.
 
-**Only the adapter knows an agent's protocol and tool names.** Normalize output into typed events and fields. Use `Call` and `CallOutput` for tools, with `Call::Other` for calls that fit no specific variant.
+## What an agent can do
 
-- Treat output as untrusted. Normalizers must accept any line without panicking. The worker resolves symlinks before checking that a referenced file is inside the worktree.
-- Drop a line only by identifying its kind and giving a reason. Never discard by pattern. Preserve unrecognized raw lines in `AgentOther` events for later translation.
-- Describe differences in `AgentDescription` beside the adapter. The daemon supplies descriptions and model sources to the hub, and clients get them through `AgentCatalog`. Neither branches on agent kind or maintains a separate catalog.
-- Where possible, disable agent state that outlives the process, such as memories and schedules. Roundhouse can't track it or restore it after an instance is replaced.
+- **Keep the agent's protocol and tool names in its adapter.** Describe the agent in [`AgentDescription`](../../crates/protocol/src/model/agent/description.rs). The hub and clients should use those descriptions and capabilities instead of branching on agent kind. *Not built:* the hub and desktop settings still branch in places.
+- **For a running agent, use that run's claims.** Capabilities can vary with the CLI version and account. Clients offer only supported actions and the [hub checks each request](../../crates/hub/src/scheduling/controlling.rs) before forwarding it.
+- **Roundhouse holds whatever must outlive an agent.** Disable agent memories and schedules where possible, since Roundhouse can't restore them on another machine. Leave the CLI's settings in its files so there's no second copy to drift.
 
-## What a chat asks of an agent
+## Agent output
 
-**The current run's claims determine what's available.** Clients offer only what the session record says the run supports. The hub checks each request's required capabilities before forwarding it and rejects unsupported requests. Roundhouse owns queues, conversation names, worktrees and account sign-in independently of agent capabilities.
+**Normalize output into shared typed events.** Use [`Call` and `CallOutput`](../../crates/protocol/src/capability/calls/) for tools. An unfamiliar tool is still a call (`Call::Other`). For an [unrecognized event](../../crates/agents/src/claude/normalize/tests/messages.rs), keep the raw line with `AgentOther` so a later build can interpret it. Discard a line only by identifying its kind and explaining why.
 
-**Choosing a model edits the composer.** The hub saves the agent, model, effort and speed for the next prompt. Each submission carries its own choice. A prompt from another chat or the hub inherits the receiving chat’s current execution settings when the hub accepts it. Work that resumes by itself keeps those settings.
+**Treat output as untrusted.** Parse any line without panicking. [Validate paths](../../crates/worker/src/worktree_file/paths.rs) for the requested operation. When reading a worktree file, resolve symlinks and check that the destination is inside the worktree. Chat links and embedded images can also name outside files by absolute path.
 
-**A steer keeps the agent, model and speed.** It can change effort once the run has taken earlier prompts and confirms the new effort applies mid-turn. Other changes wait for a turn boundary. The hub can resume the same conversation with another model or effort. A change of agent starts a fresh conversation and uses that agent’s account selection, even when returning to an earlier agent. A waiting prompt keeps its choice through both changes.
+**Agent output can't authorize an action or establish a fact the hub owns.** If a worker sends an event resolving a project approval, the [hub records a warning](../../crates/hub/src/session/ingest.rs) and leaves the approval unchanged.
 
-Every launch specifies the current conversation’s model, approval mode and effort. The CLI reads other settings from the machine and repository. Accounts on one machine share machine settings. Use repository settings for managed workers. Roundhouse keeps no second copy.
+## MCP servers
 
-## Tool servers
+**The hub defines and runs the [`roundhouse` tools](../decisions/hub-serves-roundhouse-tools.md).** A hub upgrade can then change the tools while workers keep running. The [worker checks the session token and forwards the request](../../crates/worker/src/tools/http/connection.rs). The [hub verifies the chat, run and worker connection](../../crates/hub/src/hub/agent_calls.rs) before acting.
 
-The hub sends the worker the full set of [servers assigned to its project](../decisions/project-tool-servers.md) on connection and whenever the set changes. At launch, the worker passes every server to the agent, even before sign-in. Keep [hub-managed servers](../decisions/hub-holds-tool-servers.md) separate from the CLI's configuration. Leave that configuration untouched and let the CLI resolve name collisions.
+**A chat can [work across projects](../decisions/agents-across-projects.md), but its worker receives only [its project's tool servers](../decisions/project-tool-servers.md).** The worker [proxies calls](../../crates/worker/src/tools/proxy/mod.rs) so agents don't need the servers' credentials. Keep these connections separate from servers configured in the CLI.
 
-**The hub decides when a running agent needs to reconnect.** Reconnect automatically only after the worker confirms that the hub manages the server and that the worker has applied the update. A matching name alone is insufficient. Require the run to support reconnecting in its current state.
+**The hub decides when to ask an agent to reconnect automatically.** Wait for the [worker to apply the change](../../crates/hub/src/worker_link/following/tool_servers.rs). Match the server by the ID the hub assigned, since the CLI can supply a server with the same name. [Check the run's capabilities and wait until the turn ends](../../crates/hub/src/session/had_servers/had.rs) to avoid interrupting calls.
 
-| Run's connection | When to reconnect automatically |
-|---|---|
-| Disconnected | Sign-in or an edit beyond a rename |
-| Connected | The tools may have changed, as with a new URL or query, or a forced save after a failed check |
+## Tool answers and instructions
 
-A renewal, rename or key already used by the run's calls needs no reconnect. Ask as soon as the agent is between turns because reconnecting can interrupt calls and delay prompts. Clients display the hub's pending reconnects and the run's reported outcome. Keep automatic reconnect errors out of the chat.
-
-Count one delivered request per change. Retry undelivered requests when next eligible. A refusal or failed connection counts as delivery. A manual Reload counts too. *Unconfirmed:* after a hub restart a run may be asked again because delivery isn't persisted.
-
-Users can reload any server the run supports reloading, including a connected one. Never reconnect the worker's tool server. A failed reconnect can prevent Claude from checking running tasks.
-
-## The worker's tools
-
-- Authenticate the calling chat against the serving worker. Agents can [work together across projects on the same hub](../decisions/agents-across-projects.md). A project filter narrows a search. It doesn't limit what a chat can reach.
-- Give a worker access only to the tool servers assigned to its project.
-- Write complete results for the agent separately from the app's presentation. In particular, distinguish a queued pull request from a merged one.
-- **An agent can read a list to the end.** This includes lists inside an answer. If a tool leaves out matching items to fit its answer, it tells the agent how to get the next page with the same filters. When the list stays the same, following the pages returns each match once. Narrowing a search can still leave matches out of reach.
-- Keep the shared system prompt valid with or without each tool. Claude can retain the first prompt until compaction while tools change at each launch. Describe tools as a group in the prompt and server instructions.
+- **An agent can read every list to the end**, including nested lists. Return a continuation whenever items are left out. With unchanged data and filters, [following every page returns each match exactly once](../../crates/hub/src/hub/tools/mcp/reads/tests.rs).
+- **Keep shared instructions true whatever tools a launch has.** Claude can keep its first instructions until the chat is compacted.

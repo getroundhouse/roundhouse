@@ -1,5 +1,5 @@
 //! The hub default and the accounts projects select are resolved together, under the logins' lock.
-//! `docs/decisions/git-credential-set-by-hub.md` says why the hub sets it, and `docs/principles/outside-systems.md`
+//! `docs/decisions/git-credential-set-by-hub.md` says why the hub sets it, and `docs/principles/credentials.md`
 //! why a default that can't be used blocks.
 
 use std::collections::HashMap;

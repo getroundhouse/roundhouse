@@ -9,7 +9,7 @@ No workspace on such a provider starts before its project has a base image. Roun
 
 **The hub records what it built.** For each base image it records the project, provider, build time and commit of each repository. The newest completed build is the one the hub asks to copy. A missing disk doesn't erase the record of that build.
 
-**The provider knows which images still exist.** Its list of instances marks the base images. The hub keeps that inventory as an [observation](../principles/observations.md) in memory, since the same name can refer to a different provider after a restart. A failed read leaves the last reading at its original time.
+**The provider knows which images still exist.** Its list of instances marks the base images. The hub keeps that inventory as an [observation](../principles/what-the-hub-keeps.md) in memory, since the same name can refer to a different provider after a restart. A failed read leaves the last reading at its original time.
 
 When a copy reports a missing image during workspace creation or restore, the hub checks the provider's list again. Only a successful read can confirm the loss. If the selected image is gone, the project has **no active image** on that provider. An older image can still be there, but switching to it takes an explicit choice.
 

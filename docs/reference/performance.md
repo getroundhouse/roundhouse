@@ -1,14 +1,14 @@
 # Performance
 
-How to measure the desktop app's speed against `docs/principles/performance.md`, the measurement bars, and what helps meet them.
+How to measure the desktop app against the [performance principles](../principles/performance.md) and what helps meet the targets.
 
 ## Bars
 
-*Unconfirmed:* every bar here.
+These targets are provisional. *Unconfirmed.*
 
 | Test | What it does | Bar |
 |---|---|---|
-| Open | Opens a session from empty, at the tail, until real content paints | p95 at or under 500 ms for every size, with 100 ms of latency |
+| Open | With the hub connected and no history loaded, measure from choosing a chat until the app draws real content at the end of the chat | p95 at or under 250 ms with 100 ms round-trip latency to the hub |
 | Scroll | Flings up, jumps to items, flings back down | The frame bar below, and at most 1 px of anchor drift on jumps |
 | Parallel | Streams into the visible session and background ones, while scrolling, following the tail and typing | The frame bar, and input p95 at or under 50 ms |
 | Diff | Opens a 20,000-line diff, scrolls it, adds comments, scrolls again | The frame bar, with visible lines highlighted within 250 ms of scrolling stopping |
@@ -26,7 +26,7 @@ How to measure the desktop app's speed against `docs/principles/performance.md`,
 | `l` | 15,000 | The longest cloud session |
 | `xl` | 50,000 | Headroom, at about 3.5x the real maximum |
 
-Bars are decided through `l`, and `xl` is only reported. The sizes come from real use, which is heavy tailed: a worst case is about 15,000 items with a few over 1 MB, and tool calls and command output make up most of a transcript.
+Compare sizes `s` through `l` with the provisional targets. Report `xl` for headroom only. In real use, the longest chats had about 15,000 items, a few over 1 MB. Tool calls and command output made up most of the transcript.
 
 ## What helps
 
@@ -145,7 +145,7 @@ Check the thread's base priority with `proc_pidinfo` and `PROC_PIDTHREADID64INFO
 
 ### Running measurements
 
-- Reading a big file a page at a time is measured as it's used, in each workspace's worker log, `worker-logs/<instance>.log` in the hub's data directory. The worker says there how big each file it opens to page through is, how many lines it has, how much it streamed, whether it stopped before the end and how long it took, and for each read of its pages, which pages, up to which, and the same, each naming the file and the commit, so a read can be put with its file. It says so for any read over 100 ms too. A file small enough to send whole says so only when the log is asked for more, with `ROUNDHOUSE_LOG=debug`. Those lines say whether streaming each read from git keeps up, or the worker should keep an index of what it opens. *Unconfirmed.*
+- Reading a big file a page at a time is measured as it's used, in the [worker’s log](../guide/reference/where-data-is-kept.md#the-hubs-data). The worker says there how big each file it opens to page through is, how many lines it has, how much it streamed, whether it stopped before the end and how long it took, and for each read of its pages, which pages, up to which, and the same, each naming the file and the commit, so a read can be put with its file. It says so for any read over 100 ms too. A file small enough to send whole says so only when the log is asked for more, with `ROUNDHOUSE_LOG=debug`. Those lines say whether streaming each read from git keeps up, or the worker should keep an index of what it opens. *Unconfirmed.*
 - A covered window looks exactly like a freeze, because macOS stops GPUI's frame source. Don't trust frame data without a window visibility log, which `Window::observe_window_visibility` gives.
 - A window a timing run opens while someone uses the Mac can be covered from the start, or as soon as they click elsewhere, and three of a terminal experiment's runs drew almost nothing because of it. Opened as `WindowKind::PopUp`, with `focus: false`, its window floated above the rest, took no typing, and stayed visible in every run.
 - Run timing tests one app at a time on an otherwise idle Mac. Test windows take focus, and the user's typing can land in them.

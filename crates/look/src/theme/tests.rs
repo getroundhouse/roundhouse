@@ -1,11 +1,45 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::{ActiveTheme as _, try_parse_color};
+use gpui_kit::{TestAppContext, VisualTestContext};
 
 use super::{Colors, UNDER_POINTER, config, hex, kit_colors};
 use crate::colors::colors;
 use crate::shape::Corner;
+
+#[gpui_kit::test]
+fn the_caret_stays_visible_after_ten_idle_seconds_and_blinks_again_on_focus(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    for device in [crate::Combination::COMPUTER, crate::Combination::PHONE] {
+        cx.update(|cx| super::apply(device, cx));
+        let (input, cx) = cx.add_window_view(|window, cx| {
+            crate::Combination::give_the_apps_to(window, cx);
+            InputState::new(window, cx)
+        });
+        cx.update(|window, cx| {
+            window.activate_window();
+            input.update(cx, |input, cx| input.focus(window, cx));
+        });
+        let visible_after = |cx: &mut VisualTestContext, millis| {
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_millis(millis));
+            cx.run_until_parked();
+            cx.update(|window, cx| input.read(cx).show_cursor(window, cx))
+        };
+
+        assert!(visible_after(cx, 0));
+        assert!(!visible_after(cx, 9_999));
+        assert!(visible_after(cx, 1));
+        assert!(visible_after(cx, 500), "the idle caret kept blinking on {device:?}");
+
+        cx.update(|window, cx| window.blur(cx));
+        cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+        assert!(visible_after(cx, 0));
+        assert!(!visible_after(cx, 500));
+    }
+}
 
 /// A key the kit doesn't know, or a value it can't read, would leave the kit's default when the theme is applied.
 #[test]

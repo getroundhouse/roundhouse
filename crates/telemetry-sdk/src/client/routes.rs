@@ -35,6 +35,10 @@ struct Owner(Option<i64>);
 
 /// Set an opaque destination for synchronous work. An explicitly unavailable
 /// destination must never fall back to device-wide export.
+///
+/// Attach the captured OpenTelemetry context on a new thread. Wrap a future with
+/// `with_current_context()` before spawning it. A guard held across an await
+/// could send another task's readings to this hub.
 pub fn for_destination(destination: Option<i64>) -> ContextGuard {
     Context::new().with_value(Owner(destination)).attach()
 }

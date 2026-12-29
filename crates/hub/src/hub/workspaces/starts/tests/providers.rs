@@ -273,6 +273,33 @@ async fn wait_for_revocation(asked: &Asked, workers: [&Workspace; 2]) {
 }
 
 #[tokio::test]
+async fn a_running_worker_on_another_provider_is_stopped_if_it_cannot_block_github() {
+    use protocol::worker::GitCredentialSet;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.offer_second(&hub);
+    hub.publish_providers().await;
+    edit(&hub, "second", ProviderChange::MakeDefault).await.unwrap();
+    let ada = connect_github(&hub, 7, "ada", "ada");
+    let workspace = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let link = hub.running_worker(&workspace.id).unwrap();
+    asked.on(|set: &GitCredentialSet| {
+        matches!(set.credential, GithubCredential::Blocked { .. })
+            .then(|| Err(ApiError::new(ErrorCode::Unavailable, "cannot write the credential")))
+    });
+
+    hub.github_logins.disconnect(&ada, 0).unwrap();
+    waiting::task::for_signal("the hub to stop the worker", link.closed()).await;
+
+    assert!(link.state().ending());
+    assert!(matches!(
+        asked.credentials(&workspace.instance_id).as_slice(),
+        [GithubCredential::Account(_), GithubCredential::Blocked { .. }]
+    ));
+}
+
+#[tokio::test]
 async fn local_project_github_changes_only_the_next_worker_and_follows_the_project() {
     use protocol::client::switches::Switch;
 

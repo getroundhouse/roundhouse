@@ -2,11 +2,11 @@ use std::fs;
 use std::path::Path;
 
 use distributions::Target;
-use update_feed::Channel;
+use update_feed::{Channel, Feed, HubRelease, Running};
 
 use super::bench::{Bench, floors};
 use crate::release::candidate::{SourceFeed, newest};
-use crate::release::feed::version_of;
+use crate::release::feed::{parse_version, version_of};
 use crate::release::promote::Job;
 use crate::release::{Run, check};
 use crate::tests::bench::Dropping;
@@ -105,6 +105,14 @@ fn ready(bench: &Bench, version: &str) -> std::path::PathBuf {
     work
 }
 
+fn stable_feed(bench: &Bench, target: Target) -> Feed {
+    // Installed builds already know this path. Changing the reader and publisher together mustn't move it.
+    let key = format!("channels/stable/{}.json", target.name());
+    let pair = crate::signed::Signed::get(&bench.bucket(), &key).unwrap().unwrap();
+    bench.key().verify(&pair.file, &pair.signature).unwrap();
+    serde_json::from_slice(&pair.file).unwrap()
+}
+
 fn assert_live(bench: &Bench, work: &Path, version: &str) {
     let server = bench.serve();
     let host = crate::checking::Host::new(&server.base, 1, std::time::Duration::ZERO);
@@ -112,9 +120,7 @@ fn assert_live(bench: &Bench, work: &Path, version: &str) {
         let run = Run { dir: work.to_owned(), target, channel: Channel::Stable, key: bench.key() };
         check(&host, &run, version).unwrap();
         let plan = run.plan(version);
-        let pair = crate::signed::Signed::get(&bench.bucket(), &plan.current).unwrap().unwrap();
-        bench.key().verify(&pair.file, &pair.signature).unwrap();
-        let feed: update_feed::Feed = serde_json::from_slice(&pair.file).unwrap();
+        let feed = stable_feed(bench, target);
         assert!(feed.releases().any(|release| release.version == version));
         let read = |key: &str| fs::read(bench.in_bucket(key)).unwrap();
         for item in plan.desktop.downloads {
@@ -122,6 +128,39 @@ fn assert_live(bench: &Bench, work: &Path, version: &str) {
         }
         if let Some(hub) = plan.hub {
             assert_eq!(read(&hub.download), read(&hub.archive.key));
+        }
+    }
+}
+
+#[test]
+fn an_older_app_and_hub_can_follow_every_step_on_stable_after_edge_prunes() {
+    let bench = Bench::new(Target::LinuxArm64);
+    for target in Target::ALL {
+        let edge = bench.on(target);
+        edge.release_of("0.1.0", 1, &floors((5, 6), None));
+        edge.release_of("0.1.1", 1, &floors((5, 6), None));
+        edge.release_of("0.1.2", 1, &floors((6, 7), None));
+        edge.release_of("0.1.3", 1, &floors((7, 7), Some("0.1.1")));
+    }
+    let work = ready(&bench, "0.1.3");
+    promotion(&bench, &work).upload(&bench.bucket(), "0.1.3").unwrap();
+
+    for target in Target::ALL {
+        let name = target.name();
+        let feed = stable_feed(&bench, target);
+        let old = Running { version: "0.1.0", hub: HubRelease::On("0.1.0"), workers: None };
+        assert!(!feed.taking_over(old).any(|r| r.version == "0.1.3"), "{name} would skip the database upgrade");
+        for (version, oldest, next) in [("0.1.0", 5, "0.1.1"), ("0.1.1", 6, "0.1.2"), ("0.1.2", 7, "0.1.3")] {
+            let running = Running { version, hub: HubRelease::On(version), workers: Some(oldest) };
+            let newest = feed.taking_over(running).map(|r| r.version).max_by_key(|v| parse_version(v).unwrap());
+            assert_eq!(newest, Some(next), "{name} from {version}");
+            let dir = bench.in_bucket(&format!("builds/{next}/{name}"));
+            assert!(dir.join("full.nupkg").is_file(), "{name} {next}");
+            if target.has_hub() {
+                let updates = feed.hub_updates(version, oldest).unwrap();
+                assert_eq!(updates.first().map(|(v, _)| *v), Some(next), "{name} from {version}");
+                assert!(dir.join("hub.tar.gz").is_file(), "{name} {next}");
+            }
         }
     }
 }

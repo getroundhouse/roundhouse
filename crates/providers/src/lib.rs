@@ -1,6 +1,5 @@
 //! [`Provider`] is the provider protocol in `protocol::provider` as a Rust trait, with the same rules: every request is
-//! safe to repeat, and a provider is never in a worker's stream. "Workers and providers" in `docs/principles/parts.md`
-//! has the rules a provider follows.
+//! safe to repeat, and a provider is never in a worker's stream, as `docs/principles/layers.md` says.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
