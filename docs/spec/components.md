@@ -168,6 +168,8 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 - **A focused box has a soft copper edge and a full copper caret.** The edge replaces the idle edge at the same width. A bare field shows the caret alone. Text selection keeps its own colour.
 - **A field is as tall as the buttons beside it.** Regular and large boxes leave 12px at each end. Small boxes leave 8px. The text, selection and caret share a line height of 1.25 times the type size, centred in the box. A leading icon takes the size of a square button's icon and the colour of muted text. Bare fields keep the padding of their control size.
 - **What a field says while it's empty is faint, as a hint is,** such as Search settings, as the owner decided. So is what the composer says while it's empty.
+- **Keep a short correction inside the box.** Reserve room for it after the value. Keep the focus edge and the height of the field. As the value scrolls, soften only the ends where more text continues. Keep the caret and both ends of a selection clear.
+- **Put a longer explanation under the field.** Use both positions only when the second line adds guidance. A warning lets the person continue. An error calls for a change. Give an assistive app the field name and the explanation together.
 
 **Every kind of field, by its name.** Each is a kind in `look::FieldKind`. *Unconfirmed.*
 

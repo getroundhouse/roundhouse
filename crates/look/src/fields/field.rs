@@ -1,13 +1,13 @@
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Icon, IconName, h_flex};
+use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, SharedString, Styled, TestSupportExt as _, Window, div,
 };
 
-use super::FieldKind;
-use crate::{ControlSize, Corner, EDGE, IconSizing as _, Shaped as _, Space, Strength, Typeset as _, colors};
+use super::{FieldKind, FieldNote};
+use crate::{ControlSize, Corner, EDGE, IconSizing as _, Shaped as _, Space, Strength, Type, Typeset as _, colors};
 
 pub fn field(id: impl Into<ElementId>, input: &Entity<InputState>, kind: FieldKind, size: ControlSize) -> Field {
     Field {
@@ -17,6 +17,7 @@ pub fn field(id: impl Into<ElementId>, input: &Entity<InputState>, kind: FieldKi
         size,
         icon: None,
         after: None,
+        note: None,
         label: None,
         off: false,
         grows: false,
@@ -30,10 +31,16 @@ pub struct Field {
     kind: FieldKind,
     size: ControlSize,
     icon: Option<IconName>,
-    after: Option<AnyElement>,
+    after: Option<Trailing>,
+    note: Option<FieldNote>,
     label: Option<SharedString>,
     off: bool,
     grows: bool,
+}
+
+enum Trailing {
+    Element(AnyElement),
+    Correction(SharedString),
 }
 
 impl Field {
@@ -45,7 +52,20 @@ impl Field {
 
     #[must_use]
     pub fn after(mut self, after: impl IntoElement) -> Self {
-        self.after = Some(after.into_any_element());
+        self.after = Some(Trailing::Element(after.into_any_element()));
+        self
+    }
+
+    /// A short correction that stays in place while the value scrolls.
+    #[must_use]
+    pub fn correction(mut self, words: impl Into<SharedString>) -> Self {
+        self.after = Some(Trailing::Correction(words.into()));
+        self
+    }
+
+    #[must_use]
+    pub fn note(mut self, note: FieldNote) -> Self {
+        self.note = Some(note);
         self
     }
 
@@ -71,14 +91,37 @@ impl Field {
 }
 
 impl RenderOnce for Field {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(window, cx)
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if let Some(label) = &mut self.label {
+            if let Some(Trailing::Correction(words)) = &self.after {
+                *label = format!("{label}, {words}").into();
+            }
+            if let Some(note) = &self.note {
+                *label = format!("{label}. {}", note.words()).into();
+            }
+        }
+        let Some(note) = self.note.take() else { return self.drawn(window, cx).into_any_element() };
+        let group = if self.grows { v_flex().flex_1().min_w_0() } else { v_flex().w_full() };
+        self.grows = false;
+        group.gap(Space::XSmall).child(self.drawn(window, cx)).child(note).into_any_element()
     }
 }
 
 impl Field {
-    pub(crate) fn drawn(self, window: &Window, cx: &App) -> impl IntoElement + Styled + use<> {
+    fn trailing(&mut self, window: &Window, cx: &App) -> Option<AnyElement> {
+        match self.after.take()? {
+            Trailing::Element(element) => Some(element),
+            Trailing::Correction(words) => {
+                let status = div().flex_none().typeset(Type::Detail, window).text_color(colors(cx).error);
+                Some(status.child(words).into_any_element())
+            }
+        }
+    }
+
+    pub(crate) fn drawn(mut self, window: &Window, cx: &App) -> impl IntoElement + Styled + use<> {
         let colors = colors(cx);
+        let soften = self.kind == FieldKind::Boxed && matches!(self.after, Some(Trailing::Correction(_)));
+        let after = self.trailing(window, cx);
         let size = self.size;
         let focused = !self.off && self.input.read(cx).focus_handle(cx).contains_focused(window, cx);
         let gap = match size {
@@ -96,7 +139,14 @@ impl Field {
             .typeset(size.text(), window)
             // Fit the selection and caret to the type, even in a taller box.
             .when(self.kind == FieldKind::Boxed, |input| input.size_full().line_height(gpui_kit::relative(1.25)));
-        let text = div().flex_1().min_w_0().h_full().flex().items_center().child(input);
+        let text = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .child(input)
+            .when(soften, |text| text.child(super::edges::fade(self.input.clone())));
         let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon(), window).text_color(colors.text_muted));
         // A press on the icon or what's at the end puts the cursor in it too, as a press on the text does.
         let to_focus = self.input;
@@ -122,6 +172,6 @@ impl Field {
             })
             .children(icon)
             .child(text)
-            .children(self.after)
+            .children(after)
     }
 }
