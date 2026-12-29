@@ -31,9 +31,17 @@ pub(crate) fn provider(version: &str, target: Target) -> anyhow::Result<()> {
 
 fn qualify(commit: &str, provider: Option<Target>, api: impl Fn(&str) -> anyhow::Result<Value>) -> anyhow::Result<()> {
     let mut passed = true;
-    for workflow in ["ci", "release"] {
-        let response =
-            api(&format!("workflows/{workflow}.yml/runs?branch=main&event=push&head_sha={commit}&per_page=1"))?;
+    let release = if provider.is_some() { "release-providers" } else { "release" };
+    let pushes = |workflow: &str| {
+        api(&format!("workflows/{workflow}.yml/runs?branch=main&event=push&head_sha={commit}&per_page=1"))
+    };
+    for mut workflow in ["ci", release] {
+        let mut response = pushes(workflow)?;
+        // Older providers shipped in the app workflow. Only an empty run list can select that history.
+        if workflow == "release-providers" && response["workflow_runs"].as_array().is_some_and(Vec::is_empty) {
+            workflow = "release";
+            response = pushes(workflow)?;
+        }
         let run = &response["workflow_runs"][0];
         let id = run["id"].as_u64().with_context(|| format!("missing {workflow} push for {commit}"))?;
         let url = run["html_url"].as_str().context("missing workflow URL")?;
@@ -45,13 +53,14 @@ fn qualify(commit: &str, provider: Option<Target>, api: impl Fn(&str) -> anyhow:
                 && run["path"] == format!(".github/workflows/{workflow}.yml"),
             "unexpected {workflow} run for {commit}"
         );
-        if workflow == "release"
+        if workflow != "ci"
             && let Some(checks) = checks(&api, id)?
         {
             let attempt = run["run_attempt"].as_u64().context("missing release attempt")?;
             ensure!(checks.commit == commit && checks.attempt == attempt, "wrong release commit or attempt");
             passed &= checks.passed(provider);
         } else {
+            ensure!(workflow != "release-providers", "missing provider release checks");
             let jobs = api(&format!("runs/{id}/jobs?filter=latest&per_page=100"))?;
             let jobs = jobs["jobs"].as_array().context("missing workflow jobs")?;
             passed &= if workflow == "ci" {
@@ -248,38 +257,52 @@ mod tests {
     fn the_latest_attempt_records_publications_independently_of_job_names() {
         use distributions::Target::{LinuxArm64, MacosArm64};
 
-        let passes = |provider, commit: &str, attempt: u64, verified: &[&str]| {
-            qualify("candidate", provider, |path| {
-                Ok(match path {
-                    "workflows/ci.yml/runs?branch=main&event=push&head_sha=candidate&per_page=1" => {
-                        run("ci", 1, "success")
-                    }
-                    "workflows/release.yml/runs?branch=main&event=push&head_sha=candidate&per_page=1" => {
-                        run("release", 2, "failure")
-                    }
-                    "runs/1/jobs?filter=latest&per_page=100" => {
-                        json!({"jobs":[{"name":"checks","head_sha":"candidate","conclusion":"success"}]})
-                    }
-                    "runs/2/artifacts?name=release-checks" => {
-                        json!({"artifacts":[{"id":3,"name":"release-checks","expired":false}]})
-                    }
-                    "artifacts/3/zip" => json!({"commit":commit,"attempt":attempt,"verified":verified}),
-                    _ => panic!("unexpected request {path}"),
+        let passes =
+            |provider: Option<distributions::Target>, workflow: &str, commit: &str, attempt: u64, verified: &[&str]| {
+                qualify("candidate", provider, |path| {
+                    Ok(match path {
+                        "workflows/ci.yml/runs?branch=main&event=push&head_sha=candidate&per_page=1" => {
+                            run("ci", 1, "success")
+                        }
+                        "workflows/release-providers.yml/runs?branch=main&event=push&head_sha=candidate&per_page=1" => {
+                            assert!(provider.is_some());
+                            match workflow {
+                                "release" => json!({"workflow_runs":[]}),
+                                "missing-checks" => run("release-providers", 4, "failure"),
+                                _ => run("release-providers", 2, "failure"),
+                            }
+                        }
+                        "workflows/release.yml/runs?branch=main&event=push&head_sha=candidate&per_page=1" => {
+                            assert_eq!(workflow, "release");
+                            run("release", 2, "failure")
+                        }
+                        "runs/4/artifacts?name=release-checks" => json!({"artifacts":[]}),
+                        "runs/1/jobs?filter=latest&per_page=100" => {
+                            json!({"jobs":[{"name":"checks","head_sha":"candidate","conclusion":"success"}]})
+                        }
+                        "runs/2/artifacts?name=release-checks" => {
+                            json!({"artifacts":[{"id":3,"name":"release-checks","expired":false}]})
+                        }
+                        "artifacts/3/zip" => json!({"commit":commit,"attempt":attempt,"verified":verified}),
+                        _ => panic!("unexpected request {path}"),
+                    })
                 })
-            })
-            .is_ok()
-        };
+                .is_ok()
+            };
         let apps = ["app/linux-amd64", "app/linux-arm64", "app/macos-arm64", "app/win-amd64", "app/win-arm64"];
         let providers = ["providers/linux-arm64"];
 
-        assert!(passes(None, "candidate", 2, &apps));
-        assert!(!passes(None, "candidate", 2, &apps[1..]));
-        assert!(!passes(None, "candidate", 1, &apps));
-        assert!(!passes(None, "different", 2, &apps));
-        assert!(!passes(Some(LinuxArm64), "candidate", 2, &apps));
-        assert!(passes(Some(LinuxArm64), "candidate", 2, &providers));
-        assert!(!passes(Some(MacosArm64), "candidate", 2, &providers));
-        assert!(!passes(Some(LinuxArm64), "candidate", 2, &providers.repeat(2)));
+        assert!(passes(None, "release", "candidate", 2, &apps));
+        assert!(!passes(None, "release", "candidate", 2, &apps[1..]));
+        assert!(!passes(None, "release", "candidate", 1, &apps));
+        assert!(!passes(None, "release", "different", 2, &apps));
+        assert!(!passes(Some(LinuxArm64), "release-providers", "candidate", 2, &apps));
+        assert!(passes(Some(LinuxArm64), "release-providers", "candidate", 2, &providers));
+        assert!(passes(Some(LinuxArm64), "release", "candidate", 2, &providers));
+        assert!(!passes(Some(LinuxArm64), "missing-checks", "candidate", 2, &providers));
+        assert!(!passes(Some(LinuxArm64), "release-providers", "candidate", 1, &providers));
+        assert!(!passes(Some(MacosArm64), "release-providers", "candidate", 2, &providers));
+        assert!(!passes(Some(LinuxArm64), "release-providers", "candidate", 2, &providers.repeat(2)));
     }
 
     #[test]

@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   profile:
+    name: Workspace / linux-arm64 · Profile build
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
     permissions:
@@ -103,6 +104,7 @@ jobs:
 
   # Only this job can write issues. It runs no code from the checkout.
   notify:
+    name: Report memory increases
     needs: profile
     if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.profile.outputs.issue != ''
     runs-on: ubuntu-latest

@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   publish:
+    name: Publish site
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

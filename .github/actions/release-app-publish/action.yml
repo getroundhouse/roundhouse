@@ -1,0 +1,44 @@
+name: Publish the app to Edge
+description: Sign and upload a new or resumed release, then verify the public feed
+inputs:
+  state:
+    description: Release state from preparation
+    required: true
+  signing-key:
+    description: Private key for signing feed metadata
+    required: true
+  key-id:
+    description: Release bucket key ID
+    required: true
+  key:
+    description: Release bucket key
+    required: true
+outputs:
+  target:
+    description: App target that passed the public download checks
+    value: ${{ steps.verified.outputs.target }}
+runs:
+  using: composite
+  steps:
+    - name: Write and sign the release metadata
+      if: inputs.state == 'new' || inputs.state == 'built'
+      shell: bash
+      env:
+        FEED_SIGNING_KEY: ${{ inputs.signing-key }}
+      run: |
+        "$PUBLISH" release merge --channel edge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
+          --floors "$RUNNER_TEMP/binaries/floors.json"
+    - name: Publish
+      if: inputs.state == 'new' || inputs.state == 'built'
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.key }}
+      run: |
+        "$PUBLISH" release upload --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
+    - name: Check what apps read
+      id: verified
+      shell: bash
+      run: |
+        "$PUBLISH" check-channel --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
+        echo "target=app/$TARGET" >> "$GITHUB_OUTPUT"

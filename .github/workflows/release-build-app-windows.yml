@@ -1,4 +1,4 @@
-name: Reusable · Build Windows
+name: Reusable · Build Windows apps
 
 on:
   workflow_call:
@@ -60,34 +60,21 @@ jobs:
       - if: *github-hosted
         uses: ./.github/actions/release-cache
 
-      - name: Build
-        id: build
-        run: |
-          rustup target add "$CARGO_BUILD_TARGET"
-          build="$(cargo rh build "$RUNNER_TEMP/binaries")"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-      # Packaging on Linux can't run these.
-      - name: Run the built CLI, hub and worker
-        id: smoke
+      - run: rustup target add "$CARGO_BUILD_TARGET"
+      - id: build
+        uses: ./.github/actions/release-app-build
+      - uses: ./.github/actions/release-app-smoke
         timeout-minutes: 5
-        env:
-          BUILD: ${{ steps.build.outputs.build }}
-        run: cargo rh smoke "$RUNNER_TEMP/binaries" --build "$BUILD" --work "$RUNNER_TEMP/smoke"
-      - name: Show the hub's log
-        if: always() && steps.smoke.outcome != 'skipped'
-        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
+        with:
+          build: ${{ steps.build.outputs.build }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-win-${{ inputs.arch }}
           path: ${{ runner.temp }}/binaries
           if-no-files-found: error
           retention-days: 7
-      - if: &save-cache inputs.arch == 'arm64' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --workspace --release
-      - if: *save-cache
-        uses: zlangbert/homelab-ci-action/prune@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
-      - if: *save-cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: inputs.arch == 'arm64' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/release-app-save-cache
         with:
           path: *cargo-paths
           key: ${{ steps.cache.outputs.cache-primary-key }}

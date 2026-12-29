@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   refresh:
+    name: Refresh manifest
     if: >-
       github.actor == 'renovate[bot]' && github.event.pull_request.user.login == 'renovate[bot]' &&
       github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id &&
@@ -67,6 +68,7 @@ jobs:
 
   # Neither job with the App key runs code from a checkout or a downloaded package.
   publish:
+    name: Commit manifest
     needs: refresh
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -107,6 +109,7 @@ jobs:
 
   # The branch can move before GitHub updates the PR. Ask on the bot's push event, which names the new PR head.
   auto-merge:
+    name: Request auto-merge
     if: >-
       github.event.action == 'synchronize' && github.actor == 'roundhouse-bot[bot]' &&
       github.event.pull_request.user.login == 'renovate[bot]' &&

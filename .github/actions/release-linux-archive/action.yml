@@ -1,0 +1,26 @@
+name: Save the Linux build
+description: Preserve executable bits when passing the tested build to the publisher
+inputs:
+  directory:
+    description: Directory under RUNNER_TEMP to archive
+    required: true
+  arch:
+    description: Target architecture
+    required: true
+runs:
+  using: composite
+  steps:
+    # RUNNER_TEMP is the path inside the container.
+    - id: tar
+      shell: bash
+      env:
+        DIR: ${{ inputs.directory }}
+      run: |
+        tar -cf "$RUNNER_TEMP/$DIR.tar" -C "$RUNNER_TEMP/$DIR" .
+        echo "path=$RUNNER_TEMP/$DIR.tar" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.directory }}-linux-${{ inputs.arch }}
+        path: ${{ steps.tar.outputs.path }}
+        if-no-files-found: error
+        retention-days: 7

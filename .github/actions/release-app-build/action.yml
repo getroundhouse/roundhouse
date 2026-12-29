@@ -1,0 +1,14 @@
+name: Build the native app
+description: Build the release binaries and keep their stamp for the smoke test
+outputs:
+  build:
+    description: Build stamp of the binaries in RUNNER_TEMP
+    value: ${{ steps.build.outputs.build }}
+runs:
+  using: composite
+  steps:
+    - id: build
+      shell: bash
+      run: |
+        build="$(cargo rh build "$RUNNER_TEMP/binaries")"
+        echo "build=$build" >> "$GITHUB_OUTPUT"

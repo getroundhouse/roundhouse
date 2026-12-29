@@ -227,7 +227,7 @@ jobs:
       workspace: ${{ needs.plan.outputs.macos == 'true' }}
       apps: ${{ needs.plan.outputs.apps == 'true' }}
 
-  # release.yml can't block a merge, so its scripts' tests run here when what they test changes.
+  # Release workflows can't block a merge, so CI tests their scripts when the inputs change.
   packaging:
     name: Repository / Test packaging
     needs: plan

@@ -1,0 +1,37 @@
+name: Release · Providers · Edge · linux-arm64
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      FEED_SIGNING_KEY: { required: true }
+      B2_BUILDS_KEY_ID: { required: true }
+      B2_BUILDS_KEY: { required: true }
+    outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
+      sizes:
+        value: ${{ jobs.publish.outputs.sizes }}
+      state:
+        value: ${{ jobs.publish.outputs.state }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Native
+    uses: ./.github/workflows/release-build-providers-linux.yml
+    with:
+      arch: arm64
+
+  publish:
+    name: Edge
+    needs: build
+    uses: ./.github/workflows/release-publish-providers.yml
+    with:
+      target: linux-arm64
+    secrets:
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}

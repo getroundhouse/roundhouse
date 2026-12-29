@@ -18,6 +18,14 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 
 **A successful merge also removes the pull request from the queue.** GitHub records a `RemovedFromMergeQueueEvent` with reason `merged`, which can appear before the merge itself. The [reason](https://docs.github.com/en/graphql/reference/pulls#removedfrommergequeueevent) is an optional string. Other values include `failed_checks`, `merge_conflict`, `manual` and `stack_invalidated`.
 
+## Job names in GitHub Actions
+
+GitHub documents the [workflow name](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#name) as the label in the Actions tab. It describes no grouping by slash there. We separate parts of a workflow name with `·`, as in `Release · Apps · Edge`.
+
+GitHub [names a reusable workflow’s check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#troubleshooting-required-status-checks) `<job name> / <reusable job name>`. The jobs API returns the full name.
+
+In an Edge release, the Actions sidebar showed `App / win-amd64 / Build` as `Build` under `App`, hiding the target. When GitHub skipped the calling job, the sidebar and API showed only the caller’s name.
+
 ## Environment secrets in reusable workflows
 
 **The caller must [pass the secrets](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow) even when the called job names the environment.** GitHub supplies an empty string for each omitted secret. Setting `required: true` under `on.workflow_call.secrets` checks that the caller passes the name. The value comes from the environment when the job enters it.

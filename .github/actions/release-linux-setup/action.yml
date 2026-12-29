@@ -1,0 +1,27 @@
+name: Set up Linux release builds
+description: Install the build dependencies and toolchain in the Ubuntu 22.04 container
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        # Linux CI's build dependencies, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
+        # unpack Zig.
+        PACKAGES: >-
+          pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
+          libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
+          libasound2-dev
+          nasm
+          build-essential curl jq
+          zstd xz-utils
+      run: xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
+    # The container runs as root, and git won't read a repository another user owns until told to.
+    - shell: bash
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+    - shell: bash
+      run: tools/ci/setup-rust.sh
+    - shell: bash
+      run: tools/ci/pinned-mold.sh
+    - uses: ./.github/actions/zig
+    - uses: ./.github/actions/release-cache

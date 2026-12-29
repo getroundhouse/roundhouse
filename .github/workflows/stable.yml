@@ -1,4 +1,4 @@
-name: Promote · Stable apps
+name: Release · Apps · Stable
 
 on:
   schedule:
@@ -29,10 +29,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-    env:
-      STORE: s3://${{ vars.BUILDS_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
     steps:
       # Resolve a release version against the full history, including merges during the publisher build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +37,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/release-publisher
+        with:
+          variables: ${{ toJSON(vars) }}
       - name: Select one complete Edge release
         id: candidate
         env: &store-credentials

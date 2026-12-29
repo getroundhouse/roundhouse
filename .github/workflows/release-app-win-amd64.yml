@@ -1,0 +1,42 @@
+name: Release · Apps · Edge · win-amd64
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      FEED_SIGNING_KEY: { required: true }
+      B2_BUILDS_KEY_ID: { required: true }
+      B2_BUILDS_KEY: { required: true }
+    outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
+      sizes:
+        value: ${{ jobs.publish.outputs.sizes }}
+      state:
+        value: ${{ jobs.publish.outputs.state }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Native
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/release-build-app-windows.yml
+    with:
+      arch: amd64
+      runner: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=release:80gb
+
+  publish:
+    name: Edge
+    needs: build
+    concurrency: release-publish-windows-amd64-${{ github.ref }}
+    uses: ./.github/workflows/release-publish-app.yml
+    with:
+      target: win-amd64
+    secrets:
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}
