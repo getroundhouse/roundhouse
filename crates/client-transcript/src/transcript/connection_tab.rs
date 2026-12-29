@@ -3,8 +3,10 @@ use gpui_kit::{
     Anchor, AnyElement, App, Bounds, FocusHandle, IntoElement, ParentElement as _, Pixels, RenderOnce, ScrollHandle,
     Styled as _, Subscription, Window, div, px,
 };
+use look::Space;
 
-use super::{RetrySite, Space, Transcript, card, warning};
+use super::Transcript;
+use super::connection::{RetrySite, card, warning};
 
 impl Transcript {
     /// Keep the focus listener on the tab so it survives the frame that removes the warning.
@@ -64,7 +66,7 @@ impl RenderOnce for ConnectionTab {
         });
         let Some(button) = self.button else { return self.tab };
         let inset = Space::Medium.size();
-        let mut pane = Bounds::new(Default::default(), window.viewport_size());
+        let mut pane = Bounds::new(gpui_kit::Point::default(), window.viewport_size());
         pane.origin.x = self.scroll.bounds().left() - look::BarKind::Tabs.start().size() + inset;
         pane.size.width = self.width - inset * 2.0;
         let popover = Popover::new("connection-details")
@@ -133,7 +135,7 @@ mod tests {
     impl Render for Row {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let tab = |name| look::tab(name, name, look::TabWidth::Even);
-            let button = super::super::retry(false).on_click(cx.listener(|row, _, _, cx| {
+            let button = super::super::connection::retry(false).on_click(cx.listener(|row, _, _, cx| {
                 cx.stop_propagation();
                 row.warning = false;
                 cx.notify();
@@ -177,7 +179,7 @@ mod tests {
         });
         // Scrolling away should stick until this chat is selected again.
         row.update(cx, |row, cx| {
-            row.tabs.set_offset(Default::default());
+            row.tabs.set_offset(gpui_kit::Point::default());
             cx.notify();
         });
         cx.update(|window, cx| {

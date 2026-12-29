@@ -134,7 +134,11 @@ pub fn usage_card(chat: UsageChat) -> Undecided {
         let account = match chat {
             UsageChat::InReserve => reserve(who, how, false, window, cx),
             UsageChat::CanMove | UsageChat::LongLogin => reserve(who, how, true, window, cx),
-            _ => whose(who, how, window, cx),
+            UsageChat::TwoLimits
+            | UsageChat::AModelWithAWeek
+            | UsageChat::GroupsOfModels
+            | UsageChat::OneHeard
+            | UsageChat::NoStanding => whose(who, how, window, cx),
         };
         card(usage, Some(account), window, cx).into_any_element()
     })

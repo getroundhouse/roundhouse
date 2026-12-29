@@ -8,11 +8,9 @@ fn pair() -> Part {
 
 fn file(state: CommentSave) -> Part {
     stack().id("file").width(598).of([
-        holder("lines", client_transcript::on_boards::excerpt(336))
-            .of([scene("file-comment-draft").cut(0, 0, 598, 336)]),
+        holder("lines", client_transcript::on_boards::excerpt(336)).of([scene("file-comment-draft").cut(0, 0, 598, 336)]),
         frame("draft", client_ui::on_boards::comment_save(state)),
-        holder("below", client_transcript::on_boards::excerpt(96))
-            .of([scene("file-comment-draft").cut(0, 468, 598, 96)]),
+        holder("below", client_transcript::on_boards::excerpt(96)).of([scene("file-comment-draft").cut(0, 468, 598, 96)]),
     ])
 }
 

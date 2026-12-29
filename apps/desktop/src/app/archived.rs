@@ -167,6 +167,31 @@ impl AppView {
         self.read_archived(&chat, window, cx);
     }
 
+    fn history_tabs(&self, history: &History, reading: &Transcript, window: &Window, cx: &Context<Self>) -> look::Bar {
+        let active = reading.session_id();
+        let tabs = self.records.sessions(&history.id).iter().map(|s| {
+            let chat = s.id.clone();
+            let selected = active == &chat;
+            let tab = look::tab(format!("history-{}", s.id), s.label().to_owned(), TabWidth::Even)
+                .showing(selected)
+                .on_click(cx.listener(move |t, _, window, cx| t.read_archived(&chat, window, cx)));
+            if selected {
+                reading.connection_tab(tab, true, &history.scroll, crate::sides::between(window, cx))
+            } else {
+                tab.into_any_element()
+            }
+        });
+        look::bar(BarKind::Tabs, BarSize::Regular).child(
+            Tabs::new("history-tabs")
+                .flex()
+                .h_full()
+                .min_w_0()
+                .overflow_x_scroll()
+                .track_scroll(&history.scroll)
+                .children(tabs),
+        )
+    }
+
     pub(super) fn history_view(&self, history: &History, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(w) = self.records.workspace(&history.id) else { return div().into_any_element() };
         let colors = look::colors(cx);
@@ -199,31 +224,8 @@ impl AppView {
             .on_click(cx.listener(move |t, _, _, cx| t.restore(id.clone(), cx)));
         let mut pane = v_flex().id("archived-workspace").size_full().child(heading);
         if let Some(reading) = &history.reading {
-            let active = reading.read(cx).session_id();
-            let tabs = self.records.sessions(&history.id).iter().map(|s| {
-                let chat = s.id.clone();
-                let selected = active == &chat;
-                let tab = look::tab(format!("history-{}", s.id), s.label().to_owned(), TabWidth::Even)
-                    .showing(selected)
-                    .on_click(cx.listener(move |t, _, window, cx| t.read_archived(&chat, window, cx)));
-                if selected {
-                    reading.read(cx).connection_tab(tab, true, &history.scroll, crate::sides::between(window, cx))
-                } else {
-                    tab.into_any_element()
-                }
-            });
             pane = pane
-                .child(
-                    look::bar(BarKind::Tabs, BarSize::Regular).child(
-                        Tabs::new("history-tabs")
-                            .flex()
-                            .h_full()
-                            .min_w_0()
-                            .overflow_x_scroll()
-                            .track_scroll(&history.scroll)
-                            .children(tabs),
-                    ),
-                )
+                .child(self.history_tabs(history, reading.read(cx), window, cx))
                 .child(div().flex_1().min_h_0().child(Transcript::drawn(reading, cx)));
         } else {
             pane = pane.child(div().flex_1().child(look::nothing_to_show("No chats in this workspace")));

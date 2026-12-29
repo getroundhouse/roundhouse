@@ -95,7 +95,7 @@ pub(super) fn comment_card(
             let _ = delete.update(cx, |t, cx| t.delete_comment(to_delete.clone(), cx));
         }))
     });
-    let hint = comments.hint(super::saving::Blocked::Edit(comment.id.clone()), cx);
+    let hint = comments.hint(&super::saving::Blocked::Edit(comment.id.clone()), cx);
     let menu = div().relative().child(menu).children(hint);
     let actions = h_flex().gap(Space::XSmall).child(add).child(menu);
     let text = div().max_w(px(WIDTH)).child(comment.text.clone());

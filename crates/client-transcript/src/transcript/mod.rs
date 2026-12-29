@@ -5,6 +5,7 @@ mod at_work;
 mod chat_questions;
 mod computer;
 pub(crate) mod connection;
+mod connection_tab;
 pub use connection::chat_disconnected;
 mod diagnostics;
 mod drawing;

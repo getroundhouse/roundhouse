@@ -39,21 +39,18 @@ pub(super) fn said(reach: &Reach) -> Option<Said> {
         Reach::Pushes { .. } | Reach::CouldntTell { .. } | Reach::NotOnGithub | Reach::Unknown => return None,
     };
     let wrong = format!("{username} can’t push to {repository}");
-    let (advice, install_at) = match installation {
-        Some(app) => for_app(repository, app, matches!(reach, Reach::TokenRefused { .. })),
-        None => {
-            let owner = repository.owner();
-            let advice = match reach {
-                Reach::TokenRefused { .. } => {
-                    format!("Reconnect {username} or choose another account for this project.")
-                }
-                Reach::NotFound { .. } => format!("Ask {owner} for access or choose another account."),
-                _ => format!(
-                    "Ask {owner} to grant access or approve Roundhouse, or choose another account for this project."
-                ),
-            };
-            (advice, None)
-        }
+    let (advice, install_at) = if let Some(app) = installation {
+        for_app(repository, app, matches!(reach, Reach::TokenRefused { .. }))
+    } else {
+        let owner = repository.owner();
+        let advice = match reach {
+            Reach::TokenRefused { .. } => format!("Reconnect {username} or choose another account for this project."),
+            Reach::NotFound { .. } => format!("Ask {owner} for access or choose another account."),
+            _ => format!(
+                "Ask {owner} to grant access or approve Roundhouse, or choose another account for this project."
+            ),
+        };
+        (advice, None)
     };
     Some(Said { wrong, then: format!("{why} {advice}"), install_at })
 }

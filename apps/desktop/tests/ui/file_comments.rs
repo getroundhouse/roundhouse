@@ -228,7 +228,7 @@ fn a_changed_original_is_visible_but_cannot_be_overwritten(cx: &mut TestAppConte
     assert_eq!(saved(&ui)[0].text, "Changed elsewhere");
 }
 
-fn refuse_after_closing<'a>(cx: &'a mut TestAppContext) -> (test_hub::TestHub, Ui<'a>) {
+fn refuse_after_closing(cx: &mut TestAppContext) -> (test_hub::TestHub, Ui<'_>) {
     let (hub, mut ui, _) = browsing_on_a_hub(cx);
     hub.wire()
         .refuse(|r| matches!(r, ClientRequest::CommentAdd(_)), ApiError::new(ErrorCode::Conflict, "Review paused."));

@@ -40,9 +40,6 @@ impl Warning {
         unseen: Option<&RepositoryUnseen>,
     ) -> Self {
         let mut answers = Vec::new();
-        if let Some(page) = &install_at {
-            answers.push(Answer::OnGithub { label: "Install on GitHub", page: page.clone() });
-        }
         let read = unseen.map(|unseen| {
             let RepositoryUnseen { repository, username, .. } = unseen;
             let (to_do, action) = advice(unseen);
@@ -58,6 +55,9 @@ impl Warning {
             };
             format!("GitHub can’t find {repository} for {username}. {to_do}")
         });
+        if let Some(page) = install_at {
+            answers.insert(0, Answer::OnGithub { label: "Install on GitHub", page });
+        }
         answers.push(Answer::OpenGit);
         Self { wrong, then, read, answers }
     }

@@ -59,7 +59,9 @@ pub fn hub_corner(status: HubStatus, unavailable: Lucide) -> Undecided {
         let corner = h_flex().flex_none().gap(Space::XSmall).child(toggle).child(hub);
         let title = match status {
             HubStatus::Offline => push_title("aspen").into_any_element(),
-            _ => div().typeset(Type::Body, window).emphasis().child("aspen").into_any_element(),
+            HubStatus::Reconnecting | HubStatus::Stopped => {
+                div().typeset(Type::Body, window).emphasis().child("aspen").into_any_element()
+            }
         };
         let start =
             h_flex().flex_1().min_w_0().gap(Space::Large).child(corner).child(div().flex_1().min_w_0().child(title));

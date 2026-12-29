@@ -131,15 +131,16 @@ impl Comments {
         true
     }
 
-    pub(super) fn hint(&self, at: Blocked, cx: &App) -> Option<Hint> {
-        if self.blocked.as_ref() != Some(&at) {
+    pub(super) fn hint(&self, at: &Blocked, cx: &App) -> Option<Hint> {
+        if self.blocked.as_ref() != Some(at) {
             return None;
         }
         let draft = self.draft.as_ref()?;
         let position = &draft.position;
         let mut where_at = position.label().to_lowercase();
         if !self.shows(position) {
-            where_at.push_str(&format!(" in {}", position.path.rsplit('/').next()?));
+            where_at.push_str(" in ");
+            where_at.push_str(position.path.rsplit('/').next()?);
         }
         let words = if draft.pending() {
             format!("Still saving the comment on {where_at}.")

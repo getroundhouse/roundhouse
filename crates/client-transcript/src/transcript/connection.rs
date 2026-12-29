@@ -11,8 +11,6 @@ use protocol::model::SessionId;
 
 use super::Transcript;
 
-mod tab;
-
 pub fn chat_disconnected(waiting: bool, retry: Option<Box<dyn Fn()>>) -> Banner {
     let mut button = look::button("retry-chat", ButtonKind::Borderless, ControlSize::Small, "Retry").waiting(waiting);
     if let Some(retry) = retry {
@@ -76,7 +74,7 @@ pub(crate) fn status(saved_prompt: bool, button: look::Button, window: &Window, 
     v_flex().gap(Space::XSmall).child(line).when(saved_prompt, |row| row.child(saved))
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum RetrySite {
     Tab,
     EmptyChat,
@@ -95,7 +93,7 @@ impl Transcript {
         (site == placement).then_some(retry)
     }
 
-    fn retry_button(&self, site: RetrySite) -> Option<look::Button> {
+    pub(super) fn retry_button(&self, site: RetrySite) -> Option<look::Button> {
         let state = self.retry_at(site).filter(|_| self.hub.caught_up())?;
         let session = self.session.clone();
         Some(retry(state == ChatRetry::Reconnecting).on_click(move |_, _, cx| {
