@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use protocol::client::account_limits::{Heard, OfAccount};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::limits::Limit;
@@ -13,23 +11,27 @@ use super::limits_heard::{LimitsTold, merged};
 use crate::hub::Hub;
 use crate::hub::observations::{AccountIdentity, AccountLimits};
 use crate::store::{Launched, Scan};
-use crate::worker_link::worker_calls;
+use crate::worker_link::{WorkerLinkId, worker_calls};
 
 worker_calls!(OneOffsClient {
     AccountFor => account -> AgentAccount,
 });
 
 impl Hub {
-    /// Asks the workspace's worker for `agent`'s account, only for a workspace that's ready, so asking never starts a
-    /// worker for one that's archived or still being made.
+    /// Only the worker that reported the run can say whose machine login it used. A replacement could
+    /// name a different account. `None` means the reporting connection can no longer be asked.
     pub(crate) async fn account_of(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         agent: AgentKind,
-    ) -> Result<AgentAccount, ApiError> {
-        let worktree = self.ready_worktree(workspace_id).await?;
+        link: WorkerLinkId,
+    ) -> Result<Option<AgentAccount>, ApiError> {
+        self.ready_workspace(workspace_id).await?;
         let cli_source = self.cli_source(workspace_id, agent).await?;
-        worktree.link().call(AccountFor { agent, cli_source, login: None }).await
+        let Some(worker) = self.held_link(link).filter(|worker| worker.serves_now(workspace_id)) else {
+            return Ok(None);
+        };
+        worker.call(AccountFor { agent, cli_source, login: None }).await.map(Some)
     }
 
     /// An account with no record gets one first, since the store keeps nothing of an account without one.
