@@ -161,9 +161,12 @@ impl Driver {
                     cx.notify();
                 });
             }),
-            Step::Connecting(stage, installed) => self.cx.update(|cx| {
-                self.view.update(cx, |view, cx| view.show_connecting_stage(*stage, *installed, cx));
-            }),
+            Step::Connecting(stage, installed) => {
+                self.cx.update(|cx| {
+                    self.view.update(cx, |view, cx| view.show_connecting_stage(*stage, *installed, cx));
+                });
+                self.cx.advance_clock(std::time::Duration::from_secs(1));
+            }
             Step::Offline => self.unreachable(),
             Step::AcrossABreak(older) => self.across_a_break(older()),
             Step::HubStopped => self.stop_the_hub(),

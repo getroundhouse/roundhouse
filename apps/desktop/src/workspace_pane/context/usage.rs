@@ -1,4 +1,5 @@
 use std::f32::consts::TAU;
+use std::time::Duration;
 
 use client_core::records::Snapshot;
 use gpui_kit::base::plot::shape::{Arc, ArcData};
@@ -7,7 +8,6 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas, div, px, relative,
 };
 use look::HoverCard;
-use protocol::client::account_limits::Heard;
 use protocol::model::Account;
 
 use super::super::WorkspacePane;
@@ -26,14 +26,13 @@ const LIMIT: Pixels = px(4.0);
 /// any.
 #[derive(Clone)]
 pub(in super::super) struct Usage {
-    pub(in super::super) account: Account,
-    pub(in super::super) records: Snapshot,
-    /// Every account's, as the hub last said them.
-    pub(in super::super) heard: std::sync::Arc<Heard>,
+    pub(super) account: Account,
+    pub(super) records: Snapshot,
+    pub(super) in_reserve: bool,
     /// The account's, as a chat on this one's model shows them.
     pub(super) limits: crate::limits::InAChat,
     /// `None` with no account to move the chat to.
-    pub(in super::super) moves: Option<Moves>,
+    pub(super) moves: Option<Moves>,
     pub(super) chosen: Chosen,
 }
 
@@ -53,9 +52,43 @@ impl WorkspacePane {
         let records = self.shown.all().clone();
         let account = records.account(session.account.as_ref()?)?.clone();
         let heard = self.limits.heard();
-        let limits = crate::limits::in_a_chat(heard.of(&account.id).0, Some(&session.model), look::now_ms(cx));
+        let now = look::now_ms(cx);
+        let heard = heard.of(&account.id);
+        let in_reserve = heard.in_reserve(account.reserve, now);
+        let limits = crate::limits::in_a_chat(heard.0, Some(&session.model), now);
         let chosen = if session.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
-        Some(Usage { account, records, heard, limits, moves: self.moves(session, cx), chosen })
+        Some(Usage { account, records, in_reserve, limits, moves: self.moves(session, cx), chosen })
+    }
+
+    /// A quiet agent may report nothing when a week resets or another login expires.
+    pub(in super::super) fn watch_usage(&mut self, cx: &mut Context<Self>) {
+        let now = look::now_ms(cx);
+        let next = self.session().and_then(|session| {
+            let account = session.account.as_ref()?;
+            let heard = self.limits.heard();
+            let resets = heard.of(account).0.iter().filter_map(|limit| limit.resets_at_ms);
+            let ends = self
+                .shown
+                .all()
+                .accounts()
+                .filter(|a| a.login_agent == Some(session.agent))
+                .filter_map(|a| a.held_login?.ends_at_ms);
+            resets.chain(ends).filter(|at| *at > now).min()
+        });
+        if self.usage_clock.as_ref().map(|(at, _)| *at) == next {
+            return;
+        }
+        self.usage_clock = next.map(|at| {
+            let wait = Duration::from_millis(at.saturating_sub(now).unsigned_abs());
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |pane, cx| {
+                    pane.usage_clock = None;
+                    cx.notify();
+                });
+            });
+            (at, task)
+        });
     }
 
     /// It's in muted text's colour however full it is, since amber and red already mean something. It says whose
@@ -77,17 +110,17 @@ impl WorkspacePane {
         let asking = self.chat_view(cx).filter(|_| self.hub != Hub::Away).map(|view| view.compacting);
         let compacts = self.compacts().then(|| card::Compacts { pane: cx.weak_entity(), asking });
         // It holds a button, so it waits a moment for the pointer to cross the gap between the ring and the card.
-        let hover =
-            card_over(look::hover_card_with_a_button("context-hover"), ring).content(move |hold, window, cx| {
+        let said = format!("Context {} used", words::percent(used));
+        let hover = card_over(look::hover_card_with_a_button("context-hover"), ring)
+            .dismissible()
+            .on_focus(Role::Group, said.clone(), "Context details")
+            .content(move |hold, window, cx| {
                 card::context_card(&context, usage.as_ref(), hold, compacts.as_ref(), window, cx)
             });
-        // Said in words too, since the ring alone says nothing to someone who can't see it.
-        let said = format!("Context {} used", words::percent(used));
         Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support(), window))
     }
 
-    /// They're bars and not a second ring, so the two can't be taken for each other, and in the ring's colour for the
-    /// same reason. One for each of the chat's two limits, the primary over the secondary.
+    /// One bar for each of the chat's two limits, the primary over the secondary. Only a reserved week turns amber.
     pub(in super::super) fn usage_bars(
         &self,
         usage: Option<&Usage>,
@@ -113,7 +146,15 @@ impl WorkspacePane {
         let said = format!("{called} {} left", words::whole_percent(least));
         // It holds a button when the chat can be moved to another account, so it waits for the pointer to cross to it.
         let card = if usage.moves.is_some() { look::hover_card_with_a_button } else { look::hover_card };
+        let account = crate::names::called(&usage.records, &usage.account);
+        let description = if usage.in_reserve {
+            format!("{account} is using its weekly reserve. {}", client_ui::usage_card::RESERVE_NOTE)
+        } else {
+            account
+        };
         let hover = card_over(card("usage-hover"), bars)
+            .dismissible()
+            .on_focus(Role::Group, said.clone(), description)
             .content(move |hold, window, cx| card::usage_card(&usage, called.clone(), hold, window, cx));
         Some(Slot::holding(div().id("usage").role(Role::Status).aria_label(said).child(hover).test_support(), window))
     }

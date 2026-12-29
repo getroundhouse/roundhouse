@@ -29,7 +29,7 @@ impl AppView {
     }
 
     /// Skip backoff without abandoning a connection already being made or a list arriving on it.
-    pub(super) fn try_again(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
         if matches!(self.link.state(), LinkState::Waiting(_) | LinkState::Stopped(_)) {
             self.connect(cx);
         }

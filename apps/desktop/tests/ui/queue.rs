@@ -62,7 +62,7 @@ fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_cho
     ui.paste_text("say:checked");
     ui.press("enter");
     ui.wait("the prompt to say what it waits for", |ui| !ui.shown("prompt-note/").is_empty());
-    assert_eq!((ui.composer_text(), ui.view().error.clone()), (String::new(), None));
+    assert_eq!((ui.composer_text(), ui.view().latest_error()), (String::new(), None));
     assert_eq!(model(), original);
     ui.paste_text("say:reviewed");
     ui.press("secondary-enter");

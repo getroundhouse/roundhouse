@@ -201,7 +201,7 @@ fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: 
 }
 
 #[gpui_kit::test]
-fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx: &mut gpui_kit::TestAppContext) {
+fn a_stopped_hub_offers_start_with_the_sidebar_open_or_closed(cx: &mut gpui_kit::TestAppContext) {
     let daemon = TestDaemon::new();
     let mut ui = kept_in_the_menu_bar(cx, &daemon);
     ui.new_workspace();
@@ -211,16 +211,21 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
     use_the_item(&mut ui, Some(Choice::Stop));
 
     ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
-    assert!(ui.has("stopped-strip") && ui.has("workspace-title"), "the workspace stays, under the strip");
+    assert!(ui.has("workspace-title"), "the workspace stays open");
     assert!(!ui.has("start-hub"), "the pane that takes the workspace's place");
     let switcher = ui.labels_in("hub-switcher");
     assert!(
         switcher.iter().any(|label| label.starts_with("Switch hub: ") && label.ends_with(", Stopped")),
         "{switcher:?}"
     );
-    ui.click("start-hub-strip");
+    ui.click("toggle-sidebar");
+    assert!(ui.label("compact-hub").unwrap().ends_with(" · Stopped"));
+    assert_eq!(ui.bounds("compact-hub").left(), ui.bounds("toggle-sidebar").right() + gpui_kit::px(4.0));
+    assert_eq!(ui.bounds("workspace-title").left(), ui.bounds("compact-hub").right() + gpui_kit::px(16.0));
+    ui.pick_item("compact-hub", "Start the hub");
     ui.wait("the hub to start again", |ui| matches!(ui.view().linking(), Linking::Ready));
-    assert!(!ui.has("stopped-strip"));
+    assert!(!ui.has("compact-hub"));
+    ui.click("toggle-sidebar");
     wait_out_setup(&mut ui);
 
     use_the_item(&mut ui, Some(Choice::Stop));

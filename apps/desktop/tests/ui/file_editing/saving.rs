@@ -191,7 +191,7 @@ fn a_save_that_fails_leaves_what_s_typed_and_says_why(cx: &mut TestAppContext) {
         e.ui.wait("the failure", |ui| blocked_says(ui).as_deref() == Some(said.as_str()));
         assert_eq!(e.shown(), typed);
         assert_eq!(says(&mut e.ui), Some("Not saved"), "{why}");
-        assert_eq!(e.ui.view().error, None, "said on the bar, not at the window's top");
+        assert_eq!(e.ui.view().latest_error(), None, "said on the bar, not at the window's top");
     }
 }
 

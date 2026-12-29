@@ -82,7 +82,7 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
         ui.wait_saying(
             &format!("{agent:?}: the new chat"),
             |ui| ui.open_chats().len() == before.0 + 1 && ui.active_chat() != before.1,
-            |ui| format!("the app's error is {:?}", ui.view().error),
+            |ui| format!("the app's error is {:?}", ui.view().latest_error()),
         );
         let chosen = ui.active_chat();
         let (model, effort) = case.starts_on;
@@ -344,7 +344,7 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     ui.wait_saying(
         "Codex's choices",
         |ui| ui.texts_shown().contains("Orchard") && ui.on("send"),
-        |ui| format!("{:?} {}", ui.view().error.clone(), ui.texts_shown()),
+        |ui| format!("{:?} {}", ui.view().latest_error().map(str::to_owned), ui.texts_shown()),
     );
     assert_eq!(ui.active_chat(), chat);
     assert_eq!(ui.composer_text(), "Review the plan");
@@ -364,7 +364,7 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     ui.wait_saying(
         "the handoff on submission",
         |_| on(&hub.session(&chat).unwrap()) == chosen,
-        |ui| format!("{:?}", ui.view().error),
+        |ui| format!("{:?}", ui.view().latest_error()),
     );
     let switched = hub.session(&chat).unwrap();
     assert!(switched.mode.plan && switched.mode.sandbox == Some(Sandbox::ReadOnly));

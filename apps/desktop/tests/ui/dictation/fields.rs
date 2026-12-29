@@ -238,7 +238,7 @@ fn a_transcription_failure_keeps_the_dialog_and_its_text_without_creating(cx: &m
     ui.press("enter");
 
     ui.wait("the transcription error", |ui| {
-        ui.view().error.as_deref().is_some_and(|e| e.starts_with("Dictation stopped:"))
+        ui.view().latest_error().is_some_and(|e| e.starts_with("Dictation stopped:"))
     });
     ended(&mut ui);
     assert!(ui.has("new-workspace-writing"));

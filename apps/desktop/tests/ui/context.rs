@@ -247,3 +247,57 @@ fn each_card_shows_once_the_pointer_rests_and_the_rings_says_only_the_context_an
     assert!(ui.visible("usage-card"), "resting on the bars shows their card");
     assert!(ui.visible("account"), "which says whose account it is");
 }
+
+#[gpui_kit::test]
+fn a_reserved_week_drops_out_of_the_open_card_at_reset_without_an_agent_update(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let mut account = account("claude-0000000000000001");
+    account.reserve = protocol::model::Reserve::new(25);
+    hub.accounts().add(&account);
+    hub.update_session(&chat, |s| s.account = Some(account.id.clone()));
+    let now = test_hub::NOW_MS;
+    let week = share(A_WEEK, 82, now + 60_000);
+    let short = share(FIVE_HOURS, 8, now + 300_000);
+    hub.hear_limits(account.id, vec![week, short]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the bars", |ui| ui.has("usage"));
+    ui.hover("usage");
+    ui.wait_out_a_tooltip();
+    assert!(ui.has("account"), "even before the agent has named it");
+    assert!(!ui.has("account-move"));
+    assert!(ui.label(("limit", 0usize)).unwrap().contains("using the 25% reserved"));
+    ui.cx.update(|cx| look::hold_still(now + 61_000, cx));
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(61));
+    ui.frame();
+    assert!(ui.visible("usage-card"));
+    assert!(!ui.has(("limit", 1usize)));
+    assert!(!ui.has("account"), "the reserve note went away");
+    assert!(ui.label(("limit", 0usize)).unwrap().contains("92% left"));
+}
+
+#[gpui_kit::test]
+fn move_leaves_the_open_reserve_card_when_the_only_other_login_expires(cx: &mut TestAppContext) {
+    use protocol::model::{Account, AgentKind, HeldLogin, Reserve};
+    let now = test_hub::NOW_MS;
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let work = Account { name: Some("Work".into()), reserve: Reserve::new(25), ..account("claude-0000000000000001") };
+    let other = Account {
+        name: Some("Personal".into()),
+        login_agent: Some(AgentKind::Claude),
+        held_login: Some(HeldLogin { connected_at_ms: now - 60_000, ends_at_ms: Some(now + 60_000) }),
+        ..account("claude-login-0002")
+    };
+    hub.accounts().add(&work);
+    hub.accounts().add(&other);
+    hub.update_session(&chat, |s| s.account = Some(work.id.clone()));
+    hub.hear_limits(work.id, vec![share(A_WEEK, 82, now + 300_000)]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the bars", |ui| ui.has("usage"));
+    ui.hover("usage");
+    ui.wait_out_a_tooltip();
+    assert!(ui.has("account-move"));
+    ui.cx.update(|cx| look::hold_still(now + 61_000, cx));
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(61));
+    ui.frame();
+    assert!(ui.visible("usage-card") && !ui.has("account-move"));
+}

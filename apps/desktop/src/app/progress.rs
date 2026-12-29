@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Global, Task};
 
-use super::{AppView, ConnectionFailure, HubSource, Linking};
+use super::{AppView, ConnectionFailure, HubSource, Linking, Updating};
 
+const REVEAL_AFTER: Duration = Duration::from_secs(1);
 const WARN_AFTER: Duration = Duration::from_secs(30);
 
 pub(crate) struct Installed(pub(crate) String);
@@ -34,6 +35,7 @@ enum Delay {
     #[default]
     Idle,
     Quiet {
+        revealed: bool,
         _timer: Task<()>,
     },
     Elapsed,
@@ -96,8 +98,18 @@ impl Progress {
         if !matches!(self.delay, Delay::Idle) {
             return;
         }
+        let reveal = self.opened.then(|| cx.background_executor().timer(REVEAL_AFTER));
         let deadline = cx.background_executor().timer(WARN_AFTER);
         let timer = cx.spawn(async move |this, cx| {
+            if let Some(reveal) = reveal {
+                reveal.await;
+                let _ = this.update(cx, |view, cx| {
+                    if let Delay::Quiet { revealed, .. } = &mut view.progress.delay {
+                        *revealed = true;
+                        cx.notify();
+                    }
+                });
+            }
             deadline.await;
             let _ = this.update(cx, |view, cx| {
                 if view.following.is_some() {
@@ -106,7 +118,52 @@ impl Progress {
                 }
             });
         });
-        self.delay = Delay::Quiet { _timer: timer };
+        self.delay = Delay::Quiet { revealed: false, _timer: timer };
+    }
+}
+
+pub(crate) enum HubSignal {
+    Working,
+    Warning,
+    Error,
+    Detail,
+}
+
+impl AppView {
+    pub(crate) fn switcher_status(&self, cx: &gpui_kit::App) -> Option<(&'static str, HubSignal)> {
+        match &self.linking {
+            Linking::Connecting if self.preparing_restart() => None,
+            Linking::Connecting if self.progress.updating => Some(("Updating", HubSignal::Working)),
+            Linking::Connecting if self.progress.opened => Some(("Reconnecting", HubSignal::Working)),
+            Linking::Connecting => Some(("Connecting", HubSignal::Working)),
+            Linking::Ready if matches!(self.build_line(cx).update, Some(Updating::Hub { updating: true, .. })) => {
+                Some(("Updating", HubSignal::Working))
+            }
+            Linking::Ready => None,
+            Linking::Stopped(_) => Some(("Stopped", HubSignal::Warning)),
+            Linking::Failed(failure) => {
+                let signal = match failure {
+                    ConnectionFailure::Unreachable => HubSignal::Warning,
+                    _ if failure.needs_attention() => HubSignal::Error,
+                    _ => HubSignal::Detail,
+                };
+                Some((failure.switcher_label(), signal))
+            }
+        }
+    }
+
+    /// Brief disconnects should not move the title. The full switcher already has room for progress.
+    pub(crate) fn corner_status(&self, cx: &gpui_kit::App) -> Option<(&'static str, HubSignal)> {
+        if !self.linking.keeps_page() {
+            return None;
+        }
+        if matches!(self.linking, Linking::Connecting)
+            && !self.progress.updating
+            && matches!(self.progress.delay, Delay::Quiet { revealed: false, .. })
+        {
+            return None;
+        }
+        self.switcher_status(cx)
     }
 }
 

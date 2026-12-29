@@ -47,7 +47,7 @@ fn a_failed_file_can_be_dismissed_in_the_new_workspace_dialog(cx: &mut TestAppCo
     std::fs::write(&path, "").unwrap();
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![path].into()))));
     ui.wait("an explanation beside the file", |ui| !ui.labelled("empty.txt wasn’t attached. Empty file").is_empty());
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
     ui.click_label("Dismiss error for empty.txt");
     assert_eq!(ui.dialog_text(), "Start here");
     assert!(ui.dialog_attached().is_empty());
@@ -73,7 +73,7 @@ fn a_prompt_the_hub_couldnt_give_the_new_chat_whole_goes_back_to_the_dialog(cx: 
     ui.wait("the full draft is available from the chat", |ui| ui.has("first-prompt-recovery"));
     ui.click("first-prompt-recovery");
     ui.wait("the draft again", |ui| ui.has("new-workspace-writing") && ui.dialog_text() == "say:with notes");
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
     assert_eq!(ui.dialog_attached(), ["file-0.txt"]);
     assert_eq!(ui.composer_text(), "", "nothing went to the new chat's composer");
 }
@@ -101,22 +101,16 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
 
     ui.wait("too many back in the dialog", |ui| !ui.has_dialog() && ui.dialog_attached().len() == MAX_PER_PROMPT);
     let last = format!("file-{MAX_PER_PROMPT}.txt");
-    ui.wait("which of too many didn't fit", |ui| ui.view().error.clone().is_some_and(|e| e.contains(&last)));
+    ui.wait("which of too many didn't fit", |ui| ui.view().latest_error().is_some_and(|e| e.contains(&last)));
     assert_eq!(ui.view().records().workspaces().len(), before, "too many: nothing was made");
     ui.wait("the hub to keep those that fit", |_| {
         let kept = client.records().unwrap().new_workspace_draft.unwrap();
         kept.text.is_empty() && kept.files.len() == MAX_PER_PROMPT
     });
 
-    // Emptied of the error, so what comes next comes from the next case.
     ui.press("escape");
-    let view = ui.view.clone();
-    ui.cx.update(|cx| {
-        view.update(cx, |view, cx| {
-            view.error = None;
-            cx.notify();
-        });
-    });
+    ui.cx.executor().advance_clock(std::time::Duration::from_secs(7));
+    assert!(ui.view().latest_error().is_none());
     hub.on_worker_request(|_: &PrepareWorkspace| {
         Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
     });
@@ -129,7 +123,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
     assert_eq!(attached[0], "earlier.txt", "what was given back goes first");
     let last = format!("file-{}.txt", MAX_PER_PROMPT - 1);
     assert!(!attached.contains(&last));
-    ui.wait("which of the full dialog's didn't fit", |ui| ui.view().error.clone().is_some_and(|e| e.contains(&last)));
+    ui.wait("which of the full dialog's didn't fit", |ui| ui.view().latest_error().is_some_and(|e| e.contains(&last)));
 }
 
 /// Made from another workspace, so the new one's pane is made after the prompt comes back.
@@ -175,6 +169,6 @@ fn a_failed_first_prompt_stays_in_its_chat_when_another_workspace_is_chosen(cx: 
     ui.wait("the prompt in the new chat's composer", |ui| ui.composer_text() == "say:held back");
     assert_eq!(ui.attached(), ["file-0.txt"]);
     ui.wait("plan mode in the new chat", |ui| ui.chat_mode() == Some(protocol::fixtures::plan_mode()));
-    assert!(ui.view().error.is_none(), "the error stays with its chat");
+    assert!(ui.view().latest_error().is_none(), "the error stays with its chat");
     assert!(prompts(&ui).is_empty(), "nothing was sent without the effort chosen");
 }

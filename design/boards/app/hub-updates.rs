@@ -1,46 +1,48 @@
 // The desktop window while the app or its hub restarts.
 use board::prelude::*;
+use client_ui::on_boards::HubStatus;
 
 fn updating() -> Part {
-    section("While Studio restarts").id("restart").of([
-        says("Keep the chat, scroll position, focus and draft. You can keep typing. Until the workspace catches up, disable Send and ignore Enter to send. Reconnecting never sends the draft."),
+    section("Keep the page open").id("restart").of([
+        says("Keep the chat, scroll position, focus and draft. Leave Home or Settings open if that’s where the connection dropped. Keep both sidebars as the person left them."),
+        says("Let people type. Until the workspace catches up, disable Send and ignore Enter to send. Reconnecting never sends the draft."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Keep the update in the sidebar").width(1320).of([
-                says("Keep “Updating” beside Studio. Show “Reconnecting” on the card as soon as the connection drops. Give Studio 30 seconds to answer before warning."),
+            part("Studio is updating").width(1320).of([
+                says("Say Updating in the hub switcher only if the app started the update or the hub confirmed it. Show Reconnecting on the update card as soon as the connection drops."),
                 scene("studio-restarting").id("quiet"),
             ]),
-            part("When the sidebar is hidden").width(1320).of([
-                says("Leave the sidebar hidden. Name Studio in the strip because the hub menu is out of sight. Opening the sidebar moves progress back to the card."),
-                scene("studio-restarting-hidden").id("hidden"),
+            part("The cause is unknown").width(1320).of([
+                says("Show Reconnecting in the switcher right away. If only one chat has stopped receiving messages, put its warning on that chat instead."),
+                scene("studio-reconnecting").id("unknown"),
             ]),
         ]),
     ])
 }
 
+fn corner(title: &'static str, status: HubStatus) -> Part {
+    part(title).width(360).of([
+        stack()
+            .width(360)
+            .fill(Color::pane())
+            .ink(Color::text())
+            .of([frame("header", client_ui::on_boards::hub_corner(status, Lucide::ServerOff))]),
+        frame("menu", client_ui::on_boards::hub_menu(status, Lucide::QrCode, look::shown_menu)),
+    ])
+}
+
 fn recovery() -> Part {
-    section("When the connection drops").id("recovery").of([
-        says("If a workspace, Home or Settings is open, keep the page in place. Leave each sidebar open or closed as the person had it."),
-        says("Only call it an update if this app is restarting the hub or the hub reported the update. A retry alone says nothing about why the connection went away."),
+    section("When the sidebar is closed").id("recovery").of([
+        says("When the hub switcher is out of sight, show its status beside the sidebar toggle on Home and in the workspace. Keep 4 points between those two buttons and 16 before the title or search field. A healthy connection takes no space."),
+        says("Use an icon at every width. Name the hub and status in the tooltip and accessible label. Open the same menu from either control. Keep other hubs and their shortcuts available."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("The cause is unknown")
-                .width(1320)
-                .of([says("If the app missed the start of the update, say Reconnecting."), scene("studio-reconnecting").id("unknown")]),
-            part("The cause is unknown and the sidebar is hidden").width(1320).of([
-                says("Use the same strip without attributing the interruption to an update."),
-                scene("studio-reconnecting-hidden").id("hidden-unknown"),
-            ]),
+            reuse("reconnecting", corner("Reconnecting", HubStatus::Reconnecting)),
+            reuse("offline", corner("Offline and push blocked", HubStatus::Offline)),
+            reuse("stopped", corner("Local hub stopped", HubStatus::Stopped)),
         ]),
-        across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Studio still hasn’t answered").width(1320).of([
-                says("If Studio is still unreachable 30 seconds after the connection drops, show “Offline” and a warning. Retries never reset the timer."),
-                scene("studio-offline").id("slow"),
-            ]),
-            part("While Roundhouse retries").width(1320).of([
-                says("Keep retrying automatically. “Try again” skips the wait before the next attempt. Even after several minutes, keep the workspace open and the draft editable. Send stays disabled."),
-                says("If Studio is sending records at 30 seconds, let it finish. If it drops out again before the workspace catches up, show the warning. Once shown, keep it until the workspace is current."),
-                says("Show problems that need action, such as revoked access or incompatible versions, immediately."),
-            ]),
-        ]),
+        says("Wait one second before showing the ring for an unexpected disconnect. Show it immediately for a confirmed update. Count from the original loss through retries and sidebar changes."),
+        says("At 30 seconds, if the hub is still unreachable, show Offline in amber. If records are arriving, let them finish. Warn if the connection drops again before the workspace catches up. Keep the warning until the records are current."),
+        says("Keep retrying automatically. Try again now skips the wait. Show Stopped immediately for a stopped local hub. Offer Start the hub when the app can start it. Otherwise keep the instructions for starting the service."),
+        says("Show problems that need action, such as revoked access or incompatible versions, immediately on the recovery page."),
     ])
 }
 

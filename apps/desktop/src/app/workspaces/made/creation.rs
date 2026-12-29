@@ -10,6 +10,7 @@ pub(in super::super) struct Made {
     pub(in super::super) workspace: Option<Workspace>,
     pub(in super::super) section: Option<SectionId>,
     pub(in super::super) session: Option<Session>,
+    pub(in super::super) prompt_saved: bool,
     /// If a step failed before it was sent.
     pub(in super::super) unsent: Option<Unsent>,
 }
@@ -44,13 +45,20 @@ pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, C
     match made {
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent }) => {
             let section = request.section.clone();
+            let submitted = protocol::prompt::says_or_carries(&request.made_of.text, request.made_of.files.len());
             let unsent = unsent_by_the_hub(request, unchosen, unsent);
-            Made { workspace: Some(workspace), section, session: Some(session), unsent }
+            Made {
+                workspace: Some(workspace),
+                section,
+                session: Some(session),
+                prompt_saved: submitted && unsent.is_none(),
+                unsent,
+            }
         }
         Err(error) => {
             let unsent =
                 Some(Unsent { mode: request.made_of.mode, given_back: Some(request), failed: Step::Workspace, error });
-            Made { workspace: None, section: None, session: None, unsent }
+            Made { workspace: None, section: None, session: None, prompt_saved: false, unsent }
         }
     }
 }

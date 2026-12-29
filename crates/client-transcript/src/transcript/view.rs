@@ -15,6 +15,7 @@ use look::MovingMarks;
 use protocol::model::{Seq, Session, SessionId, SubagentId, WorkspaceId};
 
 use super::at_work::{AtWork, tick};
+use super::connection::RetrySite;
 use super::drawing::row_of;
 use super::{Model, events, find, outline};
 use crate::DictationHints;
@@ -33,6 +34,7 @@ pub struct Transcript {
     /// one.
     pub(super) round: Round,
     pub(super) read_only: bool,
+    pub(super) first_prompt_saved: bool,
     pub(super) workspace_id: WorkspaceId,
     pub(super) session_id: SessionId,
     /// The list's id, which differs between a chat and the subagent tab showing its work.
@@ -139,6 +141,7 @@ impl Transcript {
             round: hub.round(),
             hub,
             read_only: false,
+            first_prompt_saved: false,
             workspace_id: session.workspace_id.clone(),
             session_id: session.id.clone(),
             list_id,
@@ -179,9 +182,15 @@ impl Transcript {
     /// Cached, so it's drawn again only when it changes, with the marks that move at the end of the chat painted over
     /// it.
     pub fn drawn(this: &Entity<Self>, cx: &App) -> impl IntoElement {
-        let over = this.read(cx).moving.over();
-        let cached = this.clone().cached(StyleRefinement::default().size_full());
-        div().relative().size_full().child(cached).child(over)
+        let chat = this.read(cx);
+        let over = chat.moving.over();
+        // A hub disconnect can hide the first-read action without a change to this chat’s own log.
+        let view = if chat.retry_at(RetrySite::EmptyChat).is_some() {
+            this.clone().into_any_element()
+        } else {
+            this.clone().cached(StyleRefinement::default().size_full()).into_any_element()
+        };
+        div().relative().size_full().child(view).child(over)
     }
 
     /// The first prompt can leave its preview as soon as this transcript has its requested window.
@@ -258,7 +267,14 @@ impl Transcript {
         self.model.borrow_mut().call_groups.update(log.groups(), |rows| self.list.out_of_date(rows));
         self.list.relocate(|row| log.item_row(self.log.row(row)?.first()?.order.id));
         self.find_news(&log);
+        let warning = self.retry_at(RetrySite::Tab);
         self.log = log;
+        if self.first_prompt_saved && (self.current_window() || self.log.has_messages()) {
+            self.first_prompt_saved = false;
+        }
+        if self.retry_at(RetrySite::Tab) != warning {
+            cx.emit(TranscriptEvent::ViewChanged);
+        }
         self.passages.retain(&self.log);
         let errors = self.session.take_errors();
         self.list.set_rows(&self.log);

@@ -2,14 +2,14 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Stateful,
-    Styled, TestSupportExt as _, Window, div,
+    Styled, Window, div,
 };
 use look::Typeset as _;
 
 use super::{AppView, corner, hubs, performance, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
-use crate::sides::{self, AtTheTop, Side};
+use crate::sides::{self, Side};
 use crate::warnings::separate_sentence;
 use crate::workspace_pane::WorkspacePane;
 use crate::{CloseSettings, OpenSettings, ToggleMenus};
@@ -46,7 +46,6 @@ impl Render for AppView {
                 .on_hub(switcher, name.to_owned(), self.hub.remote.is_none());
             return self
                 .root(v_flex(), window, cx)
-                .children(self.reconnect_strip(window, cx))
                 .child(div().flex_1().min_h_0().w_full().child(page))
                 .children(self.toast_stack(window, cx))
                 .children(corner::menus(self, window, cx))
@@ -63,22 +62,11 @@ impl Render for AppView {
         let root = self.with_shortcuts(h_flex(), cx);
         self.root(root, window, cx)
             .children(sidebar)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .when_some(self.error.clone(), |d, error| {
-                        d.child(error_bar(error, AtTheTop::AboveTheHeader, window, cx))
-                    })
-                    .children(self.reconnect_strip(window, cx))
-                    .children(self.stopped_strip(self.error.is_none(), window, cx))
-                    .child(div().flex_1().min_h_0().child(main)),
-            )
+            .child(div().flex_1().min_w_0().h_full().child(main))
             .children(over)
             .children(self.toast_stack(window, cx))
             .children(corner::menus(self, window, cx))
-            .child(corner::corner(window, cx))
+            .child(corner::corner(self, window, cx))
             .children(window_buttons::of_windows(window, cx))
     }
 }
@@ -166,22 +154,6 @@ impl AppView {
             .child(self.unreleased.hears());
         title_bar::stands_in(root, window, cx)
     }
-}
-
-pub(super) fn error_bar(error: String, at: AtTheTop, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let clear = sides::clearance(at, window, cx);
-    look::banner(look::BannerKind::Error)
-        .id("error-bar")
-        .clear(clear.start, clear.end)
-        .child(div().id("error-text").child(error).test_support())
-        .answer(
-            look::button("dismiss-error", look::ButtonKind::Borderless, look::ControlSize::Small, "Dismiss").on_click(
-                cx.listener(|t, _, _, cx| {
-                    t.error = None;
-                    cx.notify();
-                }),
-            ),
-        )
 }
 
 pub(super) fn switch_to_local(id: &'static str) -> look::Button {

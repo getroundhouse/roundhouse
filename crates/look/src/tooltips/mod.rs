@@ -10,4 +10,4 @@ pub(crate) use style::style;
 pub(crate) use tooltip::shown_above;
 #[cfg(any(test, feature = "testing"))]
 pub use tooltip::shown_tooltip;
-pub use tooltip::{Tooltipped, tooltip_words};
+pub use tooltip::{Tooltipped, shown_beside, tooltip_words};

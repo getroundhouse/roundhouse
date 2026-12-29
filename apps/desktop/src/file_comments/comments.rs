@@ -19,7 +19,8 @@ use crate::review::Review;
 pub enum CommentsEvent {
     AddToChat(String),
     Writing { at_once: bool },
-    Save(CommentDraft),
+    Save(u64, CommentDraft),
+    Recovery { away: bool },
     Error(String),
 }
 
@@ -55,6 +56,9 @@ impl Shown {
 pub struct Comments {
     pub(super) review: Entity<Review>,
     pub(crate) links: client_ui::references::Links<()>,
+    pub(crate) reveal: bool,
+    pub(crate) attempt: u64,
+    pub(super) blocked: Option<super::saving::Blocked>,
     pub draft: Option<Draft>,
     pub(super) shown: Option<Shown>,
     pub(super) file_bands: HashMap<u64, Band>,
@@ -87,6 +91,9 @@ impl Comments {
         Self {
             review,
             links: client_ui::references::Links::for_editor(cx),
+            reveal: false,
+            attempt: 0,
+            blocked: None,
             draft: None,
             shown: None,
             file_bands: HashMap::new(),
@@ -126,8 +133,12 @@ impl Comments {
         });
         if !same {
             self.drag = None;
+            self.blocked = None;
         }
         self.shown = next;
+        if self.shown.as_ref().is_some_and(|s| s.columns.is_some()) {
+            self.reveal_comment(cx);
+        }
         if !same {
             self.update_dictation(cx);
         }
@@ -136,6 +147,17 @@ impl Comments {
             && !self.shows(&draft.position)
         {
             window.focus(focus, cx);
+        }
+    }
+
+    pub(super) fn reveal_comment(&mut self, cx: &mut Context<Self>) {
+        if self.reveal
+            && let Some(shown) = &self.shown
+            && let Some(row) = shown.viewer.read(cx).annotation_line(key_of(&Band::Draft))
+        {
+            self.reveal = false;
+            shown.viewer.update(cx, |viewer, cx| viewer.scroll_to_row(row.saturating_sub(4), cx));
+            cx.emit(CommentsEvent::Recovery { away: false });
         }
     }
 

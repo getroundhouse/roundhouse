@@ -1,5 +1,13 @@
 # Check the hub connection
 
+On desktop, the hub switcher says **Reconnecting** while Roundhouse tries to reach the hub again. With the sidebar closed, a ring appears beside the sidebar button. You can keep typing. Once the hub catches up, press Send when you’re ready.
+
+If the switcher says **Offline**, Roundhouse keeps trying. Open the switcher or the amber icon beside the sidebar button and choose **Try again now** to skip the wait.
+
+If [only one chat stops updating](../reference/chats/what-a-chat-shows.md#when-one-chat-stops-updating), retry that chat.
+
+## Check for a slow connection
+
 If a chat slows down, use Performance Stats to see how Roundhouse reaches the selected hub and whether the route changed during the delay.
 
 On desktop, choose **Developer → Show Performance Stats**. On iPhone or iPad, open Settings from the workspace list and tap **Show Performance Stats**. You can also double-tap with four fingers to show or hide the card.

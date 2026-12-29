@@ -75,6 +75,11 @@ impl SessionLog {
         self.retry
     }
 
+    /// A session record can reserve rows before any of their contents arrive.
+    pub fn has_messages(&self) -> bool {
+        !self.items().is_empty() || !self.pending.is_empty() || !self.tail.messages.is_empty()
+    }
+
     pub fn row_count(&self) -> usize {
         self.last.row().map_or(0, |last| last + 1)
     }

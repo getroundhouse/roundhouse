@@ -173,7 +173,6 @@ impl WorkspacePane {
             }
             ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
             ReviewEvent::Loaded => this.inspected(cx),
-            ReviewEvent::NotSaved(saving) => this.give_back_writing(saving.clone(), cx),
         });
         let file_events = cx.subscribe(&diff.file, |this, _, event: &FileDiffEvent, cx| match event {
             FileDiffEvent::File => this.switch_to_file(cx),
@@ -181,7 +180,11 @@ impl WorkspacePane {
         let comment_events = cx.subscribe(&diff.comments, |this, _, event: &CommentsEvent, cx| match event {
             CommentsEvent::AddToChat(text) => this.add_to_composer(text.clone(), cx),
             CommentsEvent::Writing { at_once } => this.keep_writing(*at_once, cx),
-            CommentsEvent::Save(saving) => this.save_writing(saving.clone(), cx),
+            CommentsEvent::Save(attempt, saving) => this.save_writing(*attempt, saving.clone(), cx),
+            CommentsEvent::Recovery { away } => {
+                cx.emit(PaneEvent::CommentRecovery { away: *away });
+                cx.notify();
+            }
             CommentsEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
         });
         let changes_events = cx.subscribe(&diff.changes, |this, _, event: &ChangesEvent, cx| match event {

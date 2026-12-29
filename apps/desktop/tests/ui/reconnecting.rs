@@ -48,7 +48,7 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait_saying(
         "the comment to be saved",
         |_| test_hub::listed_comments(&client, &id).iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"],
-        |ui| format!("error {:?}", ui.view().error),
+        |ui| format!("error {:?}", ui.view().latest_error()),
     );
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");
     ui.wait("the history", |ui| ui.assistant_text().contains("before"));
@@ -129,7 +129,7 @@ fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut 
     ui.wait("the list to return", |ui| ui.has(SharedString::from(format!("workspace-{behind}"))));
     ui.click(SharedString::from(format!("workspace-{behind}")));
     ui.wait("it to catch up", |ui| matches!(ui.view().linking(), Linking::Ready) && shows_changes(ui, &diff));
-    assert_eq!(ui.view().error.as_deref(), None);
+    assert_eq!(ui.view().latest_error(), None);
 }
 
 fn open_empty_diff(ui: &mut Ui<'_>) -> Diff {

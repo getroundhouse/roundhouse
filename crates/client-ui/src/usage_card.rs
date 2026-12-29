@@ -134,3 +134,28 @@ fn line(at: usize, limit: &UsageLimit, cx: &App) -> AnyElement {
         .child(div().flex_none().w(px(64.0)).text_right().child(format!("{}% left", limit.left_percent)));
     said(at, limit).child(row).test_support().into_any_element()
 }
+
+pub const RESERVE_NOTE: &str = "This chat stays on this account. Automatic skips it for new chats.";
+
+pub fn reserved_account(
+    who: String,
+    how: Option<String>,
+    moving: Option<AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let colors = look::colors(cx);
+    let name = div().flex_1().min_w_0().truncate().text_color(colors.text_muted).child(who);
+    let row = h_flex().gap(Space::Medium).child(name).children(moving);
+    let detail = how.map(|how| div().truncate().typeset(Type::Detail, window).text_color(colors.text_faint).child(how));
+    let note =
+        div().whitespace_normal().typeset(Type::Detail, window).text_color(colors.text_muted).child(RESERVE_NOTE);
+    v_flex()
+        .id("account")
+        .gap(Space::XSmall)
+        .child(row)
+        .children(detail)
+        .child(note.mt(Space::XSmall))
+        .test_support()
+        .into_any_element()
+}

@@ -133,14 +133,14 @@ fn switching_in_settings_keeps_each_hubs_page_until_back(cx: &mut TestAppContext
 fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext) {
     let (_dir, _runtime, window, host) = host(cx);
     let first = pick(Some(remote("revoked")), window, &host, cx);
-    first.update(cx, |view, _| view.error = Some("unsent work stays here".into()));
+    first.update(cx, |view, cx| view.show_error("unsent work stays here", cx));
     pick(None, window, &host, cx);
     let renewed = pick(Some(remote("renewed")), window, &host, cx);
     assert_eq!(first.entity_id(), renewed.entity_id());
     cx.read(|cx| {
         assert_eq!(host.read(cx).views.len(), 2);
         let view = renewed.read(cx);
-        assert_eq!(view.error.as_deref(), Some("unsent work stays here"));
+        assert_eq!(view.latest_error(), Some("unsent work stays here"));
         assert_eq!(view.hub.remote, Some(remote("renewed")), "it dials the hub as the new pairing says");
     });
 }

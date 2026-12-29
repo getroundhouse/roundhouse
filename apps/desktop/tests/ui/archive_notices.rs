@@ -35,8 +35,7 @@ fn fail(ui: &mut Ui, id: &WorkspaceId) {
     ui.hover(sidebar_row(id));
     ui.click(ElementId::Name(format!("archive-{id}").into()));
     ui.wait("the workspace warning", |ui| ui.is_free() && ui.has(warning(id)));
-    assert!(ui.has(toast(id)));
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
 }
 
 #[gpui_kit::test]
@@ -119,15 +118,43 @@ fn a_burst_keeps_two_toasts_and_every_failure_until_the_workspace_recovers(cx: &
     for id in [&first, &second, &third] {
         fail(&mut ui, id);
     }
-    assert!(!ui.has(toast(&first)));
-    assert!(ui.has(warning(&first)));
+    assert!(ui.has(toast(&first)));
     assert!(ui.has(toast(&second)));
-    assert!(ui.has(toast(&third)));
+    assert!(!ui.has(toast(&third)));
+    assert!(ui.has(warning(&third)));
     hub.on_worker_request(|_: &RemoveWorkspace| None);
     hub.connect("elsewhere").unwrap().workspace_archive(&third, false).unwrap();
     ui.wait("the archived row to leave", |ui| !ui.has(sidebar_row(&third)));
     assert!(!ui.has(toast(&third)));
     assert!(ui.has(toast(&second)));
+    let dismiss = ui.labelled("Dismiss notice. Couldn’t archive alder.")[0].bounds().center();
+    ui.click_at(dismiss);
+    assert!(ui.has(warning(&first)));
+    assert!(!ui.has(toast(&third)), "a resolved warning never enters the stack");
+}
+
+#[gpui_kit::test]
+fn a_waiting_notice_gets_its_own_six_seconds_and_repeats_only_take_one_slot(cx: &mut TestAppContext) {
+    let (hub, mut ui, [first, second, _]) = workspaces(cx, ["alder", "birch", "aspen"]);
+    refuse(&hub);
+    fail(&mut ui, &first);
+    fail(&mut ui, &second);
+    ui.hover("send");
+    crate::sidebars::show_an_error(&mut ui);
+    crate::sidebars::show_an_error(&mut ui);
+    let dismiss = "Dismiss notice. Couldn't fetch";
+    assert!(ui.labelled(dismiss).is_empty());
+    ui.cx.executor().advance_clock(Duration::from_secs(4));
+    let point = ui.labelled("Dismiss notice. Couldn’t archive birch.")[0].bounds().center();
+    ui.click_at(point);
+    ui.hover("send");
+    assert_eq!(ui.labelled(dismiss).len(), 1);
+    ui.cx.executor().advance_clock(Duration::from_secs(5));
+    assert!(!ui.has(toast(&first)));
+    assert_eq!(ui.labelled(dismiss).len(), 1);
+    ui.cx.executor().advance_clock(Duration::from_secs(1));
+    assert!(ui.labelled(dismiss).is_empty());
+    assert!(ui.view().latest_error().is_none());
 }
 
 #[gpui_kit::test]

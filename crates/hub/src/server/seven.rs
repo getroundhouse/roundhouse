@@ -14,7 +14,7 @@ use super::rpc::Service;
 use crate::hub::Hub;
 use crate::incoming::ClientAccess;
 
-/// What an in-memory Client 7 test link does with a unary call or finite snapshot.
+/// What an in-memory Client 7 test link does with a call or subscription.
 pub enum SevenAction {
     Forward,
     /// Runs the real call, then returns `Disconnected` in place of its reply. The link stays up.
@@ -245,6 +245,9 @@ where
             if request.method.kind != rrpc::Kind::Snapshot {
                 let action = (self.intercept)(&request);
                 let mut opening = self.session.client().exchange(request).await?;
+                if matches!(action, SevenAction::RunThenDisconnect) {
+                    return Err(rrpc::Error::Disconnected);
+                }
                 if let (SevenAction::Reply(given), rrpc::Opening::Accepted { initial, through, .. }) =
                     (action, &mut opening)
                 {

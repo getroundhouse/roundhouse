@@ -65,8 +65,24 @@ fn a_chat_the_hub_couldnt_give_what_was_chosen_says_so() {
 fn a_hub_that_goes_away_while_making_it_isnt_said_to_have_failed_and_the_prompt_comes_back() {
     let made = taken(request(), Err(rrpc::Error::Disconnected.into()));
 
+    assert!(!made.prompt_saved);
     let unsent = made.unsent.expect("it's given back");
     let said = unsent.failed.failed(&unsent.error);
     assert_eq!(said, "Tried to create the workspace, but the hub didn't respond.");
     assert!(unsent.given_back.is_some_and(|given_back| given_back.prompt.text == "say:hi"));
+}
+
+#[test]
+fn creation_confirms_only_a_prompt_the_hub_accepted() {
+    let accepted = |request| taken(request, Ok(made(false, None, None))).prompt_saved;
+    let mut first = request();
+    first.made_of.text = "  ".into();
+    assert!(accepted(first));
+    let mut empty = request();
+    empty.made_of.text.clear();
+    empty.made_of.files.clear();
+    assert!(!accepted(empty));
+    assert!(accepted(request()));
+    assert!(!made_by_the_hub(true, false).prompt_saved);
+    assert!(!made_by_the_hub(false, true).prompt_saved);
 }

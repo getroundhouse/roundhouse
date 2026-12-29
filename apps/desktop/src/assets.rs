@@ -22,6 +22,7 @@ gpui_kit::assets::icon_assets!(
         QrCode,
         RotateCcwClock,
         ScrollText,
+        ServerOff,
         ShieldCheck,
         SquareArrowRight,
         SquareDot,

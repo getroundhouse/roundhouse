@@ -15,7 +15,7 @@ use look::{InRegion as _, LineText, Region, Typeset as _};
 use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::model::{Session, SessionStatus};
 
-use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab, workspace_card};
+use super::{Opened, PaneEvent, Showing, WorkspacePane, pushing, tab, workspace_card};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
 use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 
@@ -39,15 +39,20 @@ impl WorkspacePane {
         });
         let menu = Self::tab_menu(session, unread, cx);
         // The open chat shows in its underline, so moving between chats doesn't change how their titles look.
-        look::tab(format!("chat-{}", session.id), title, look::TabWidth::Even)
+        let tab = look::tab(format!("chat-{}", session.id), title, look::TabWidth::Even)
             .mark(look::chat_mark(mark, look::Size::Inline, cx))
             .when_some(expiring, look::Tab::after)
             .needs_a_look(needs_a_look)
             .showing(selected)
             .closes(close)
             .on_click(cx.listener(move |t, _, _, cx| t.activate(to_show.clone(), cx)))
-            .right_click_menu(menu)
-            .into_any_element()
+            .right_click_menu(menu);
+        match self.chats.get(&session.id).and_then(|chat| chat.transcript.as_ref()) {
+            Some((view, _)) => {
+                view.read(cx).connection_tab(tab, selected, &self.chat_scroll, sides::between(window, cx))
+            }
+            None => tab.into_any_element(),
+        }
     }
 
     fn tab_menu(
@@ -98,7 +103,15 @@ impl WorkspacePane {
         let closed = self.closed_chats(window, cx);
         look::bar(look::BarKind::Tabs, look::BarSize::Regular)
             .region(Region::TabBar)
-            .child(Tabs::new("chat-tabs").flex().h_full().min_w_0().overflow_x_scroll().children(tabs))
+            .child(
+                Tabs::new("chat-tabs")
+                    .flex()
+                    .h_full()
+                    .min_w_0()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.chat_scroll)
+                    .children(tabs),
+            )
             .child(self.new_tab_menu(cx))
             .when_some(closed, look::Bar::end)
     }
@@ -142,7 +155,9 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let clear = sides::clearance(AtTheTop::Header, window, cx);
-        let room = sides::between(window, cx) - clear.start - clear.end;
+        let push = self.shown.github_reach(providers).and_then(pushing::said);
+        let warning = if push.is_some() { client_ui::push_width(window, cx) } else { px(0.0) };
+        let room = sides::between(window, cx) - clear.start - clear.end - warning;
         let controls = match sidebar {
             // With the window buttons here as well, the action stays in the changes sidebar.
             Sidebar::Hidden if room < px(360.0) => None,
@@ -158,7 +173,7 @@ impl WorkspacePane {
         look::bar(look::BarKind::Words, look::BarSize::Regular)
             .region(Region::Header)
             .clear(clear.start, clear.end)
-            .child(self.heading(line_text, compact, providers, window, cx))
+            .child(self.heading(line_text, compact, providers, push, window, cx))
             .children(controls)
             .child(
                 look::icon_button(
@@ -186,6 +201,7 @@ impl WorkspacePane {
         line_text: &LineText,
         compact: bool,
         providers: Option<&Configurations>,
+        push: Option<pushing::Said>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -196,8 +212,11 @@ impl WorkspacePane {
         let title = self.workspace().label().to_string();
         let title = words().id("workspace-title").role(gpui_kit::Role::Heading).aria_label(title.clone()).child(title);
         let title = body.set(title).emphasis().test_support();
-        let warnings = self.warnings();
-        let title = if warnings.is_empty() {
+        let blocked = push.is_some();
+        let warning = self.warning(push);
+        let title = if blocked {
+            client_ui::push_title(title, window, cx).into_any_element()
+        } else if warning.is_none() {
             title.into_any_element()
         } else {
             h_flex().min_w_0().gap(look::Space::Small).child(title).child(warnings::sign(window, cx)).into_any_element()
@@ -212,7 +231,7 @@ impl WorkspacePane {
             self.workspace(),
             &self.linked.hub_version(),
             self.linked.on_this_machine(),
-            &warnings,
+            warning,
         );
         let records = self.shown.all();
         let repository = self
@@ -269,12 +288,13 @@ impl Render for WorkspacePane {
             return h_flex().size_full().child(start.page.clone());
         }
         self.keep_focus_drawn(window, cx);
+        self.watch_usage(cx);
         let line_text = LineText::new(window, cx);
         let changes = self.changes_sidebar(&line_text, window, cx);
         // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
         // diff yet, so the header shows the pull request meanwhile.
         let sidebar = if self.diff.is_some() { Side::Right.state(cx) } else { Sidebar::Hidden };
-        // Local has a fixed label and uses the machine's GitHub login, so neither display needs the list.
+        // Local has a fixed label. Its choice of GitHub login is in the hub settings.
         let providers = if self.workspace().provider.is_local() {
             None
         } else {
@@ -302,7 +322,7 @@ impl Render for WorkspacePane {
             None if self.showing() == Showing::Proposal => self.proposal_view(window, cx),
             None => match self.terminal_view() {
                 Some(terminal) => terminal,
-                None => self.chat(providers, window, cx),
+                None => self.chat(window, cx),
             },
         };
         h_flex()
@@ -313,16 +333,13 @@ impl Render for WorkspacePane {
 }
 
 impl WorkspacePane {
-    fn chat(&self, providers: Option<&Configurations>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn chat(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         // A chat that needs an account says so in its card.
         let interrupted = self.session().is_some_and(|s| s.status == SessionStatus::Interrupted && !s.needs_an_account);
         let cache_expired =
             self.session().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
-        let push_line = providers.and_then(|list| self.push_line(list, cx));
-        let usage = self.usage(cx);
-        let reserve_line = reserving::reserve_line(usage.as_ref(), cx);
         let account_wait = self.account_wait(window, cx);
         let composer = self.composer_row(window, cx).into_any_element();
         let transcript = self.transcript();
@@ -341,8 +358,6 @@ impl WorkspacePane {
                     .when_some(transcript, |d, t| d.child(client_transcript::Transcript::drawn(&t, cx))),
             )
             .children(account_wait)
-            .children(push_line)
-            .children(reserve_line)
             .when(interrupted, |d| {
                 d.child(
                     client_transcript::in_column(

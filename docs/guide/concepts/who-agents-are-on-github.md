@@ -73,17 +73,19 @@ A signed-in account's token lasts 8 hours, and the hub renews it before it ends,
 
 The hub checks whether the project’s account can push to each linked GitHub repository. It checks at startup, when the account or its login changes, and every half hour. A fine-grained token, an app installation or an organization policy can limit access.
 
-If GitHub refuses, the line above the composer describes the problem with the project’s account. **Open Settings** opens Git, where you can connect or select another account. The warning doesn’t block pushes. A workspace still using a previous account can have different access.
+If GitHub refuses, **Push blocked** appears beside the workspace name. Rest the pointer on either one or press Tab to reach the name. The card shows the repository, the project’s account and GitHub’s reason. Choose **Open Settings** to connect or select another account in Git.
+
+You can still try to push. A workspace using a previous account can have different access.
 
 If no connected account can see a project’s GitHub repository, the hub can’t link it. Check the address and connect an account with access.
 
 Roundhouse hides the warning when the provider is set to use the machine’s login. If you change the setting on Local, the warning follows the setting immediately. Running workspaces keep their login until they restart.
 
-![A line above the composer saying GitHub refuses pushes as the project’s account](../../spec/screens/push-refused.png)
+![Push blocked and the project’s GitHub account in the workspace details](../../spec/screens/push-refused.png)
 
 For a GitHub App, the warning names the bot. Choose **Install on GitHub** to give it access to more repositories under its owner. For another owner’s repository, choose a different account. If someone uninstalled the app, install and connect it again.
 
-![The line for a GitHub App, with Install on GitHub](../../spec/screens/push-refused-app.png)
+![Workspace details with Install on GitHub for a GitHub App](../../spec/screens/push-refused-app.png)
 
 Without an account, the warning asks you to connect one.
 

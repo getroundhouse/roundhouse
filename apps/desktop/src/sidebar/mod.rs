@@ -5,7 +5,7 @@ mod fold;
 mod footer;
 mod heading;
 mod hub;
-pub(crate) use hub::{render as switcher, standalone};
+pub(crate) use hub::{compact, render as switcher, standalone};
 mod grouping;
 mod kept;
 mod layout;
@@ -20,7 +20,7 @@ mod unread;
 pub(crate) use footer::CHANGELOG;
 pub(crate) use kept::Kept;
 pub(crate) use nav::navigation;
-pub(crate) use row::doing;
+pub(crate) use row::{doing, warning_popover};
 pub(crate) use standing::{Standing, needing_a_look, standing};
 
 mod workspace_list;

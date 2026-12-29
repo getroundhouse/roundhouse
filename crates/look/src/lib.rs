@@ -141,7 +141,7 @@ pub use toasts::{Toast, ToastKind, toast};
 pub use toggles::{Toggle, toggle};
 #[cfg(any(test, feature = "testing"))]
 pub use tooltips::shown_tooltip;
-pub use tooltips::{Tooltipped, tooltip_words};
+pub use tooltips::{Tooltipped, shown_beside, tooltip_words};
 pub use top_bars::{TopBar, top_bar};
 pub use typography::{CodeLines, INLINE_CODE, LIST_ITEM_GAP, MARKDOWN_HEADINGS, PARAGRAPH_GAP, STRONG, Type, Typeset};
 pub use videos::{VIDEO_LEAST_WIDTH, Video, VideoShows, length, video, video_bar_height};

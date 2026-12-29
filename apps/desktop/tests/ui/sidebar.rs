@@ -333,7 +333,7 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert_eq!(hub.asked().count("Workspaces.archive"), 1);
     assert_eq!(hub.asked().count("Workspaces.restore"), 0);
     assert_eq!(held.runs(), 1, "the second press didn't archive it again");
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
     let workspaces = client.records().unwrap().workspaces;
     let restored = workspaces.iter().any(|w| w.id == earlier && w.status != WorkspaceStatus::Archived);
     assert!(!restored, "pressing an archived row meanwhile didn't restore it");

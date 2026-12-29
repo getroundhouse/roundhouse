@@ -3,12 +3,13 @@ use std::rc::Rc;
 use client_core::workspace_lines;
 use client_ui::sidebar::{MARK_GAP, WorkspaceRow};
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::base::Popover;
 use gpui_kit::base::motion::transition;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement, Role,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
+    Anchor, AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement,
+    Role, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Placed};
 use protocol::client::sidebar::Edit;
@@ -72,6 +73,31 @@ pub(super) fn workspace_row(
     if app.sidebar.editable { drag::workspace::draggable(content, workspace, pinned, cx) } else { content }
 }
 
+/// The warning keeps the press away from its workspace row, so its click toggles the popover.
+pub(crate) fn warning_popover(
+    id: String,
+    trigger: look::Button,
+    window: &mut Window,
+    cx: &mut Context<AppView>,
+) -> Popover {
+    let opened = window.use_keyed_state(format!("{id}-open"), cx, |_, _| false);
+    let open = *opened.read(cx);
+    let toggled = opened.clone();
+    let trigger = trigger.on_click(cx.listener(move |_, _, _, cx| {
+        toggled.update(cx, |state, _| *state = !open);
+        cx.notify();
+    }));
+    Popover::new(id)
+        .anchor(Anchor::TopRight)
+        .offset(look::Space::XSmall.size())
+        .trigger(trigger)
+        .open(open)
+        .on_open_change(cx.listener(move |_, showing: &bool, _, cx| {
+            opened.update(cx, |state, _| *state = *showing);
+            cx.notify();
+        }))
+}
+
 fn details(
     app: &AppView,
     workspace: &Workspace,
@@ -80,8 +106,10 @@ fn details(
     window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> Option<AnyElement> {
-    if let Some(warning) = app.archive_warning(workspace, window, cx) {
-        return Some(div().flex_none().pl(MARK_GAP).child(warning).into_any_element());
+    let archive = app.archive_warning(workspace, window, cx);
+    let comment = app.comment_warning(workspace, selected, window, cx);
+    if archive.is_some() || comment.is_some() {
+        return Some(h_flex().flex_none().pl(MARK_GAP).children(archive).children(comment).into_any_element());
     }
     let pointing = app.sidebar.pointing_at.as_ref() == Some(&workspace.id);
     let retitling = app.is_retitling(&workspace.id, cx).then_some("Renaming…");

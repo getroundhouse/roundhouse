@@ -12,7 +12,7 @@ use gpui_kit::{
     AppContext as _, Bounds, ElementId, Focusable as _, InputEvent as _, Pixels, ScrollDelta, ScrollEvent,
     TestAppContext, point, px,
 };
-use protocol::model::{CommentDraft, DiffSide};
+use protocol::model::DiffSide;
 use test_hub::TestHub;
 
 use crate::diff_lines::{PATCH, changed_on_a_hub};
@@ -351,28 +351,22 @@ fn the_numbers_are_as_wide_before_lines_open_as_after(cx: &mut TestAppContext) {
     assert_eq!(after, before, "as wide as 10,000 needs, from the start");
 }
 
-/// A save the hub refuses gives the comment back in its box, which takes the keyboard back from the lines, where the
-/// save left it.
+/// A refusal leaves the editor on its lines and ready for more typing.
 #[gpui_kit::test]
-fn a_comment_given_back_takes_the_keyboard_from_the_lines(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff) = a_long_file(cx, None);
+fn a_refused_comment_keeps_the_keyboard(cx: &mut TestAppContext) {
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+    let (hub, mut ui, diff) = a_long_file(cx, None);
+    hub.wire()
+        .refuse(|r| matches!(r, ClientRequest::CommentAdd(_)), ApiError::new(ErrorCode::Conflict, "Review paused."));
     let lines = ui.cx.read_entity(&diff.file, FileDiff::focus_handle);
     let on_the_lines = ui.cx.update_window(ui.handle, |_, window, _| lines.is_focused(window)).unwrap();
     assert!(on_the_lines, "a diff opened has the keyboard on its lines");
-    let saving = CommentDraft {
-        path: "long.txt".to_string(),
-        side: DiffSide::New,
-        line: 31,
-        range: None,
-        editing: None,
-        text: "Why?".to_string(),
-    };
-
-    let giving = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
-        diff.comments.update(cx, |f, cx| f.give_back_writing(saving, window, cx));
-    };
-    ui.cx.update_window(ui.handle, |_, window, cx| giving(window, cx)).unwrap();
-    ui.frame();
+    ui.start_comment(&diff, "long.txt", 31);
+    ui.input("Why?");
+    ui.press("enter");
+    ui.wait("the refusal in the draft", |ui| {
+        ui.cx.read_entity(&diff.comments, |comments, cx| comments.problem(cx).is_some())
+    });
     ui.input(" Really?");
 
     let typed = ui.cx.read_entity(&diff.comments, Comments::writing).map(|writing| writing.text);

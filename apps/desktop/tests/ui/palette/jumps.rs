@@ -131,7 +131,7 @@ fn opening_a_match_in_a_workspace_deleted_since_the_search_says_it_s_gone(cx: &m
     ui.press("enter");
 
     ui.wait("the palette to close", |ui| !ui.has_dialog());
-    assert_eq!(ui.view().error.as_deref(), Some("This workspace is no longer available."));
+    assert_eq!(ui.view().latest_error(), Some("This workspace is no longer available."));
     assert_eq!(ui.view().selected(), Some(&current));
 }
 

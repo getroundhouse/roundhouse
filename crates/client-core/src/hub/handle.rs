@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
@@ -227,7 +228,13 @@ impl Hub {
     /// What's asked through it is sent as [`Hub::ask`] says.
     pub fn open_transcript(&self, session: &Session, view: View) -> OpenSession {
         let records = self.kept.feed();
-        self.kept.open(|connection| OpenSession::start(self, connection, records, session, view), OpenSession::carried)
+        let delays = [1, 2, 4].map(Duration::from_secs);
+        #[cfg(any(test, feature = "testing"))]
+        let delays = self.kept.chat_retry_delays.lock().unwrap_or(delays);
+        self.kept.open(
+            |connection| OpenSession::start(self, connection, records, session, view, delays),
+            OpenSession::carried,
+        )
     }
 
     /// Follows `session`'s events from the one after its last.
@@ -256,6 +263,11 @@ impl Hub {
 
 #[cfg(any(test, feature = "testing"))]
 impl Hub {
+    /// A window's test clock can't advance the reader thread. Set the waits before opening the chat.
+    pub fn set_chat_retry_delays(&self, delays: [Duration; 3]) {
+        *self.kept.chat_retry_delays.lock() = Some(delays);
+    }
+
     /// Holds the link's thread back from what it's next asked, such as to connect again, until what this returns goes.
     pub fn hold_the_link(&self) -> LinkHeld {
         *self.kept.asks_held.0.lock() = true;

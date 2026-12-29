@@ -1,7 +1,7 @@
 use gpui_kit::Context;
 use protocol::model::Observed;
 
-use super::{PaneEvent, WorkspacePane};
+use super::{PaneEvent, WorkspacePane, pushing};
 use crate::pull_request::{Action, Ask, Lookup};
 use crate::warnings::Warning;
 
@@ -41,11 +41,14 @@ impl WorkspacePane {
         Lookup::of(records.workspace_pull_request(id), records.workspace_repository_unseen(id))
     }
 
-    /// GitHub showing none of the repository where its pull requests are.
-    pub(super) fn warnings(&self) -> Vec<Warning> {
-        match self.shown.all().workspace_repository_unseen(&self.workspace().id) {
-            Observed::Current { value } | Observed::AsOf { value, .. } => value.iter().map(Warning::unseen).collect(),
-            Observed::NotKnown | Observed::Unknown => Vec::new(),
+    pub(super) fn warning(&self, push: Option<pushing::Said>) -> Option<Warning> {
+        let unseen = match self.shown.all().workspace_repository_unseen(&self.workspace().id) {
+            Observed::Current { value } | Observed::AsOf { value, .. } => value.as_ref(),
+            Observed::NotKnown | Observed::Unknown => None,
+        };
+        match push {
+            Some(pushing::Said { wrong, then, install_at }) => Some(Warning::blocked(wrong, then, install_at, unseen)),
+            None => unseen.map(Warning::unseen),
         }
     }
 }

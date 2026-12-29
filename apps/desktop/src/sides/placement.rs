@@ -36,8 +36,8 @@ pub(crate) struct Chosen {
 pub(crate) struct Beside {
     /// The workspace has changes to list, including while Settings covers it.
     pub(crate) changes: bool,
-    /// Something fills the strip above the header, as an error does.
-    pub(crate) above_the_header: bool,
+    /// Show hub status in the corner if the switcher is hidden.
+    pub(crate) compact_hub: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -140,7 +140,8 @@ pub(crate) fn place(beside: Beside, buttons: WindowButtons, menus: MenusButton, 
     let mut widths = sides.fitted(across, open);
     // In whole pixels, so what's beside it stays on them as it moves.
     let shown = ((widths.0 * open.0).round(), (widths.1 * open.1).round());
-    let clearance = Clearance::new(buttons, menus, shown, beside.above_the_header);
+    let compact_hub = beside.compact_hub && shown.0 == px(0.0) && folded.over != Some(Side::Left);
+    let clearance = Clearance::new(buttons, menus, shown, compact_hub);
     // Leave a strip of the workspace exposed for dismissing a temporary sidebar.
     let widest = across - px(120.0);
     match folded.over {

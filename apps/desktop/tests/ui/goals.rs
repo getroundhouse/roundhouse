@@ -47,7 +47,7 @@ fn a_refused_goal_keeps_the_draft(cx: &mut TestAppContext) {
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.input("/goal Fix the build");
     ui.press("enter");
-    ui.wait("a reason", |ui| ui.view().error.as_ref().is_some_and(|e| e.contains("try later")));
+    ui.wait("a reason", |ui| ui.view().latest_error().is_some_and(|e| e.contains("try later")));
     assert_eq!(ui.composer_text(), "/goal Fix the build");
     assert!(ui.visible("goal"));
     ui.input(" today");
@@ -128,7 +128,7 @@ fn trying_to_queue_a_goal_keeps_it_in_the_composer_until_sent_directly(cx: &mut 
     ui.input("/goal Fix the build");
     ui.press("secondary-enter");
     ui.wait("the goal needs to be sent directly", |ui| {
-        ui.view().error.as_ref().is_some_and(|e| e.contains("Send the goal directly"))
+        ui.view().latest_error().is_some_and(|e| e.contains("Send the goal directly"))
     });
     assert_eq!(ui.composer_text(), "/goal Fix the build");
     assert_eq!(asked.count(SUBMIT), 0);
@@ -147,7 +147,7 @@ fn an_unsupported_goal_is_neither_retried_nor_sent_as_text(cx: &mut TestAppConte
     ui.input("/goal Fix the build");
     ui.wait("goal offered", |ui| ui.has("goal"));
     ui.press("enter");
-    ui.wait("unavailable", |ui| !ui.has("goal") && ui.view().error.is_some());
+    ui.wait("unavailable", |ui| !ui.has("goal") && ui.view().latest_error().is_some());
     ui.press("enter");
     assert_eq!(ui.composer_text(), "/goal Fix the build");
     assert_eq!(asked.count(SUBMIT), 0);
@@ -176,7 +176,7 @@ fn editing_a_prompt_into_a_goal_leaves_the_queue_editor_open(cx: &mut TestAppCon
     ui.press("enter");
     let asked = hub.asked();
     ui.wait("the queue refuses a goal", |ui| {
-        ui.view().error.as_ref().is_some_and(|e| e.contains("Only prompts can be queued"))
+        ui.view().latest_error().is_some_and(|e| e.contains("Only prompts can be queued"))
     });
     assert_eq!(asked.count("ChatViews.edit"), 0);
     assert_eq!(crate::queue::queued(&ui)[0].prompt.text, "Original");

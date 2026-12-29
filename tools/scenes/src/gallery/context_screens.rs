@@ -281,12 +281,20 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "push-and-reserve",
+        hub: Some(super::workspace_screens::push_and_reserve),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(gpui_kit::px(480.0)),
+            Step::WaitFor("push-blocked"),
+            Step::WaitFor("usage"),
+        ],
+    },
+    Screen {
         name: "usage-in-reserve",
         hub: Some(context_in_reserve),
-        frame: Frame::Around(
-            Part::Region(Region::ReserveLine),
-            &[Part::Region(Region::Composer), Part::Region(Region::UsageCard)],
-        ),
+        frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard)]),
         steps: &[
             Step::Select(FOCUS),
             Step::WaitFor("usage"),
@@ -294,10 +302,15 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
-        name: "reserve-line",
+        name: "usage-in-reserve-menu",
         hub: Some(context_in_reserve),
-        frame: Frame::Around(Part::Region(Region::ReserveLine), &[Part::Region(Region::Composer), Part::Menu]),
-        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), Step::Click("reserve-move")],
+        frame: Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::UsageCard), Part::Menu]),
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            Step::Hover { on: Target::Id("usage"), shows: Region::UsageCard.id() },
+            Step::Click("account-move"),
+        ],
     },
     Screen {
         name: "chat-needs-an-account",

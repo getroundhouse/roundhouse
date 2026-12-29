@@ -497,7 +497,8 @@ The mark has three layers, and each is about one thing, so several facts can sho
 - **A toast explains an outcome someone could miss.** Use plain language that makes sense without the color of the left edge. One line can be enough. Add a quieter explanation when it helps, letting the words wrap together.
 - **Center the close button beside the message.** If there’s an action to take someone back to the work, put it below the message and align the close button with the first line.
 - **The desktop stack grows up from the bottom right of the window.** If a toast would cover the composer controls, lift the stack just enough to keep them within reach.
-- **Let toasts expire by default.** Pause while the pointer or keyboard focus is inside. A persistent toast has no timer and still has a close button. Reserve it for a consequence someone can still prevent and might otherwise miss.
+- **Show two toasts at a time**, with the newer one above. When either closes, show the next waiting outcome in order of arrival. Skip repeats for the same action and target and remove outcomes that no longer apply.
+- **Let toasts expire by default.** Give each six seconds from when it appears. Pause only the one under the pointer or with keyboard focus. A persistent toast has no timer and still has a close button. Reserve it for a consequence someone can still prevent and might otherwise miss.
 - **Closing a toast dismisses the message.** Keep any unfinished work and its recovery with the affected item. Remove stale actions when the task recovers.
 
 **Every kind of toast, by its name.** Each is a kind in `look::ToastKind`.
@@ -518,7 +519,8 @@ The mark has three layers, and each is about one thing, so several facts can sho
 
 ## Banners
 
-- **A banner runs across a pane, or the window's top, and says something about all of it, washed in its kind's colour.** The wash is at 9%, and the banner has its kind's icon in that colour and its words in the text colour. The owner chose this from pictures of three ways. It's washed as a card in the chat that needs you is. An error is red, along the window's top, such as what the hub refused. A warning is amber, over the composer, such as a workspace whose agents can't push or an account using its reserve. A note is grey and needs nothing done. All files shows one under its tabs when it lists only some files. Each was drawn its own way. The error was red words on a stronger red. The pushing and reserve banners were in a detail's text under a line, and All files' banner in a detail's text with no line. *Unconfirmed.*
+- **Keep a banner inside the pane it describes.** Use a 9% wash and the icon in the kind’s colour. Keep the words in the text colour. All files shows a note under its tabs when it lists only some files. *Unconfirmed.*
+- **Keep the window header and the space above the composer clear.** Show connection status in the hub switcher, push access beside the workspace name and the weekly reserve on the usage meter. Use a toast for an outcome someone could otherwise miss.
 - **What's in a banner starts 16px in and ends 12px in, as what's in a bar does, and it's at least as tall as a small bar, 32px,** with its words in body text. Words that wrap make it taller, with its icon and its buttons at their first line, so it reads from its top. What's done about it is small borderless buttons at its end, the last out past its own room, so its words end as far in as the banner's words start. `look::banner` draws one, and `look::BannerKind` holds the kinds. *Unconfirmed.*
 
 **Every kind of banner, by its name.** Each is a kind in `look::BannerKind`. *Unconfirmed.*
@@ -526,10 +528,10 @@ The mark has three layers, and each is about one thing, so several facts can sho
 | Name | Colour | For |
 |---|---|---|
 | `Error` | `error` | Something went wrong, such as a change the hub refused, with a crossed circle |
-| `Warning` | `warning` | Something's wrong that may cost something later, such as agents that can't push or an account using its reserve, with a warning sign |
+| `Warning` | `warning` | Something needs attention, such as a file outside this worktree, with a warning sign |
 | `Note` | `text_muted` | Something to know, which needs nothing done, such as files left out of a list, with an info sign |
 
-**Every kind of banner, as the hub's error, a project without push access and All files' note.** *Unconfirmed.*
+**Banner colours, icons and actions.** *Unconfirmed.*
 
 ![Every kind of banner](screens/banner-kinds.png)
 

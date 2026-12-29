@@ -177,24 +177,15 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Transcript(&[Part::Region(Region::SetupLog)]),
         steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
     },
-    Screen {
-        name: "push-refused",
-        hub: Some(push_refused),
-        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "push-not-found",
-        hub: Some(push_not_found),
-        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "push-refused-app",
-        hub: Some(push_refused_app),
-        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
-        steps: &[Step::Select(FOCUS)],
-    },
+    push_card("push-refused", push_refused),
+    push_card("push-not-found", push_not_found),
+    push_card("push-refused-app", push_refused_app),
+    push_card("push-and-pull-request", || {
+        let hub = push_refused();
+        let focus = hub.find_workspace(FOCUS).unwrap();
+        hub.set_repository_unseen(&focus, super::unseen_screens::signed_in_unseen());
+        hub
+    }),
     Screen { name: "titles-in-the-sidebar", hub: Some(some_titled), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "renaming-in-the-sidebar",
@@ -287,11 +278,33 @@ fn setting_up() -> TestHub {
 
 const ON_GITHUB: GithubRepositoryName = GithubRepositoryName::named("railworks/roundhouse");
 
-#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+const fn push_card(name: &'static str, hub: fn() -> TestHub) -> Screen {
+    Screen {
+        name,
+        hub: Some(hub),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(FOCUS), Step::WaitFor("push-blocked"), WORKSPACE],
+    }
+}
+
 fn reaching(reach: Reach) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    check_push(hub, reach)
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+pub(super) fn push_and_reserve() -> TestHub {
+    let hub = super::worlds::context_in_reserve();
+    let focus = hub.find_workspace(FOCUS).unwrap();
+    hub.update_workspace(&focus, |w| w.title = Title::tidied("Keep the timetable visible when the sidebar is narrow"));
+    check_push(hub, Reach::NotFound { repository: ON_GITHUB, username: "ada".into(), installation: None })
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn check_push(hub: TestHub, reach: Reach) -> TestHub {
+    let focus = hub.find_workspace(FOCUS).unwrap();
     hub.observe(protocol::fixtures::observed::managed_provider("remote"));
     hub.update_workspace(&focus, |w| w.provider = "remote".into());
     let repo = hub.workspace_record(&focus).repository_id.unwrap();

@@ -37,10 +37,6 @@ pub(crate) enum AtTheTop {
     /// The workspace's header, or Home's bar.
     Header,
     RightSidebar,
-    /// What fills the strip above the header, as an error does.
-    AboveTheHeader,
-    /// A banner across Settings or a connection screen, with no sidebar toggle.
-    AcrossWindow,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -55,18 +51,13 @@ pub(super) struct Clearance {
     menus: MenusButton,
     /// Left then right, from the window's edge.
     shown: (Pixels, Pixels),
-    /// Puts the header and the sidebar's top below the window's buttons rather than beside them.
-    above_the_header: bool,
+    /// The hub switcher is beside the toggle while the sidebar is closed.
+    compact_hub: bool,
 }
 
 impl Clearance {
-    pub(super) fn new(
-        buttons: WindowButtons,
-        menus: MenusButton,
-        shown: (Pixels, Pixels),
-        above_the_header: bool,
-    ) -> Self {
-        Self { buttons, menus, shown, above_the_header }
+    pub(super) fn new(buttons: WindowButtons, menus: MenusButton, shown: (Pixels, Pixels), compact_hub: bool) -> Self {
+        Self { buttons, menus, shown, compact_hub }
     }
 
     /// What's beside a sidebar clears only what the sidebar doesn't cover, which at the left is nothing while it's
@@ -77,11 +68,8 @@ impl Clearance {
         let beside = |room: Pixels, shown: Pixels| (room - shown).max(px(0.0));
         let (start, end) = (self.start_room(button), self.end_room());
         match at {
-            AtTheTop::Header | AtTheTop::RightSidebar if self.above_the_header => Insets::default(),
             AtTheTop::Header => Insets { start: beside(start, self.shown.0), end: beside(end, self.shown.1) },
             AtTheTop::RightSidebar => Insets { start: px(0.0), end },
-            AtTheTop::AboveTheHeader => Insets { start: beside(start, self.shown.0), end },
-            AtTheTop::AcrossWindow => Insets { start: self.toggle_starts(button), end },
         }
     }
 
@@ -100,7 +88,8 @@ impl Clearance {
     }
 
     fn start_room(self, button: Pixels) -> Pixels {
-        self.toggle_starts(button) + button
+        let toggle_end = self.toggle_starts(button) + button;
+        if self.compact_hub { toggle_end + BETWEEN_THE_BUTTONS.size() + button } else { toggle_end }
     }
 
     fn end_room(self) -> Pixels {

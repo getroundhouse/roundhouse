@@ -196,7 +196,7 @@ fn the_direct_suggestion_for_unsupported_input_leaves_plain_retry_on_an_old_hub(
         ApiError::new(ErrorCode::Unsupported, "unknown"),
     );
     ui.click(fresh(card));
-    ui.wait("the refusal", |ui| ui.view().error.is_some() && ui.visible(retry(card)));
+    ui.wait("the refusal", |ui| ui.view().latest_error().is_some() && ui.visible(retry(card)));
     assert!(!ui.has(fresh(card)) && !ui.has(options(card)));
     assert_eq!(prompts(&ui), ["check the tests"]);
     assert_eq!(ui.composer_text(), "something for later");

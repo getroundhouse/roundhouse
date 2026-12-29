@@ -86,7 +86,7 @@ fn an_enter_while_dictating_sends_nothing_if_hearing_fails_and_keeps_what_went_i
 
     ui.press("enter");
 
-    ui.wait("what's told", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Dictation stopped: ")));
+    ui.wait("what's told", |ui| ui.view().latest_error().is_some_and(|e| e.starts_with("Dictation stopped: ")));
     ended(&mut ui);
     assert_eq!(asked.count(SUBMIT), 0);
     assert_eq!(ui.composer_text(), "Keep this");
@@ -134,14 +134,14 @@ fn hearing_nothing_or_failing_to_hear_says_so(cx: &mut TestAppContext) {
     ready(&mut ui);
     ui.click("dictate");
     ui.click(dictation_ui::STOP);
-    ui.wait("what's told", |ui| ui.view().error.as_deref() == Some(NOTHING_HEARD));
+    ui.wait("what's told", |ui| ui.view().latest_error() == Some(NOTHING_HEARD));
     ended(&mut ui);
 
     let engine = ready_with(&mut ui, FakeEngine::new(SCRIPT).failing());
     ui.click("dictate");
     say(&mut ui, &engine, "fix the test");
     ui.click(dictation_ui::STOP);
-    ui.wait("what's told", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Dictation stopped: ")));
+    ui.wait("what's told", |ui| ui.view().latest_error().is_some_and(|e| e.starts_with("Dictation stopped: ")));
     ended(&mut ui);
     assert_eq!(ui.composer_text(), "");
 }

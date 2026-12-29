@@ -11,7 +11,7 @@ pub enum TranscriptEvent {
     NotSent { message: String, prompt: Prompt<FileToSend> },
     /// The person wants to change a prompt that didn't get through and send it again.
     Resend(Prompt<FileToSend>),
-    /// [`Transcript::chat_view`](super::Transcript::chat_view) changed.
+    /// [`Transcript::chat_view`](super::Transcript::chat_view) or the warning on its tab changed.
     ViewChanged,
     /// The turn ended, so anything derived from the worktree may be out of date.
     TurnEnded,

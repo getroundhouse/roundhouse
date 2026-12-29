@@ -9,7 +9,7 @@ const WIDE: Pixels = px(2000.0);
 
 fn sides(left: f32, right: f32) -> Sides {
     let chosen = |width: f32| Chosen { sidebar: Sidebar::Open, width: px(width), open: Sliding::at(1.0) };
-    let placed = Placed { beside: Beside { changes: true, above_the_header: false }, ..Placed::default() };
+    let placed = Placed { beside: Beside { changes: true, compact_hub: false }, ..Placed::default() };
     Sides { left: chosen(left), right: chosen(right), placed }
 }
 
@@ -161,8 +161,8 @@ fn an_edge_dragged_in_and_back_out_gets_back_the_width_it_had(cx: &mut TestAppCo
 /// A corner button's width at a desk.
 const BUTTON: Pixels = px(24.0);
 
-fn on_windows(shown: (f32, f32), above_the_header: bool) -> Clearance {
-    Clearance::new(WindowButtons::AtTheEnd, MenusButton::InTheCorner, (px(shown.0), px(shown.1)), above_the_header)
+fn on_windows(shown: (f32, f32), compact_hub: bool) -> Clearance {
+    Clearance::new(WindowButtons::AtTheEnd, MenusButton::InTheCorner, (px(shown.0), px(shown.1)), compact_hub)
 }
 
 fn insets(start: f32, end: f32) -> Insets {
@@ -201,20 +201,14 @@ fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
 }
 
 #[test]
-fn a_banner_across_the_window_clears_the_buttons_even_with_both_sidebars_open_underneath() {
-    let mac = Clearance::new(WindowButtons::InTheCorner, MenusButton::Absent, (px(290.0), px(300.0)), true);
-    assert_eq!(mac.of(AtTheTop::AcrossWindow, BUTTON), insets(78.0, 0.0));
-    let windows = on_windows((290.0, 300.0), true);
-    assert_eq!(windows.of(AtTheTop::AcrossWindow, BUTTON), insets(40.0, 138.0));
-}
-
-#[test]
-fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
-    let under = on_windows((0.0, 50.0), true);
-
-    assert_eq!(under.of(AtTheTop::Header, BUTTON), Insets::default());
-    assert_eq!(under.of(AtTheTop::RightSidebar, BUTTON), Insets::default());
-    assert_eq!(under.of(AtTheTop::AboveTheHeader, BUTTON), insets(64.0, 138.0));
+fn the_compact_hub_clears_the_toggle_and_the_window_buttons() {
+    let mac = Clearance::new(WindowButtons::InTheCorner, MenusButton::Absent, (px(0.0), px(300.0)), true);
+    assert_eq!(mac.of(AtTheTop::Header, BUTTON), insets(130.0, 0.0));
+    let linux = Clearance::new(WindowButtons::Absent, MenusButton::InTheCorner, (px(0.0), px(300.0)), true);
+    assert_eq!(linux.of(AtTheTop::Header, BUTTON), insets(92.0, 0.0));
+    let windows = on_windows((0.0, 50.0), true);
+    assert_eq!(windows.of(AtTheTop::Header, BUTTON), insets(92.0, 88.0));
+    assert_eq!(windows.of(AtTheTop::RightSidebar, BUTTON), insets(0.0, 138.0));
 }
 
 /// Its bar is laid out at the sidebar's whole width, so it isn't laid out again on every frame of a slide.
@@ -233,7 +227,7 @@ fn the_top_of_the_sidebar_of_changes_ends_before_all_of_windows_buttons_however_
 fn without_windows_buttons_nothing_ends_early() {
     for buttons in [WindowButtons::InTheCorner, WindowButtons::Absent] {
         let clearance = Clearance::new(buttons, MenusButton::Absent, (px(0.0), px(0.0)), false);
-        for at in [AtTheTop::Header, AtTheTop::RightSidebar, AtTheTop::AboveTheHeader] {
+        for at in [AtTheTop::Header, AtTheTop::RightSidebar] {
             assert_eq!(clearance.of(at, BUTTON).end, px(0.0), "{buttons:?} at {at:?}");
         }
     }

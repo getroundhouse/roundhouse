@@ -1,10 +1,12 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, TextRun, Window, div, font, px,
 };
-use look::{ButtonKind, CardKind, CardWidth, ControlSize, Region, Space, Type, Typeset as _};
+use look::{
+    ButtonKind, CardKind, CardWidth, ControlSize, IconSize, IconSizing as _, Region, Side, Space, Type, Typeset as _,
+};
 use protocol::model::WorkspaceId;
 
 // The widest label on the workspace card is "Runs on".
@@ -127,6 +129,60 @@ fn short_id(id: &str) -> String {
         (Some((end, _)), Some((start, _))) if end < start => format!("{}…{}", &id[..end], &id[start..]),
         _ => id.to_owned(),
     }
+}
+
+const BLOCKED: &str = "Push blocked";
+
+/// Allow for the whole warning before deciding what else fits beside the title.
+pub fn push_width(window: &Window, cx: &App) -> Pixels {
+    let run = TextRun { len: BLOCKED.len(), font: font(Type::Detail.family(cx)), ..TextRun::default() };
+    let line = window.text_system().layout_line(BLOCKED, Type::Detail.size(window), &[run], None);
+    Space::Small.size() + IconSize::Regular.size(window) + Space::XSmall.size() + line.width
+}
+
+pub fn push_title(name: impl IntoElement, window: &Window, cx: &App) -> Div {
+    let blocked = div().typeset(Type::Detail, window).child(BLOCKED);
+    let sign = h_flex()
+        .id("push-blocked")
+        .flex_none()
+        .gap(Space::XSmall)
+        .text_color(look::colors(cx).warning)
+        .child(Icon::new(IconName::TriangleAlert).sized(IconSize::Regular, window))
+        .child(blocked)
+        .test_support();
+
+    h_flex().min_w_0().gap(Space::Small).child(name).child(sign)
+}
+
+pub fn workspace_warning(
+    what: String,
+    why: String,
+    read: Option<String>,
+    buttons: impl IntoIterator<Item = look::Button>,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let colors = look::colors(cx);
+    let heading = h_flex()
+        .items_start()
+        .gap(Space::Small)
+        .text_color(colors.warning)
+        .child(div().flex_none().pt(px(2.0)).child(Icon::new(IconName::TriangleAlert).sized(IconSize::Regular, window)))
+        .child(div().flex_1().min_w_0().emphasis().child(what));
+    let detail = |text| div().typeset(Type::Detail, window).text_color(colors.text_muted).child(text);
+    let mut issue = v_flex().whitespace_normal().gap(Space::XSmall).child(heading).child(detail(why));
+    if let Some(read) = read {
+        issue = issue
+            .child(div().mt(Space::Small).emphasis().child("Pull request and checks unavailable"))
+            .child(detail(read));
+    }
+
+    let actions = buttons.into_iter().enumerate().map(
+        |(at, button)| {
+            if at == 0 { button.stands_out(&[Side::Left]) } else { button }
+        },
+    );
+    issue.child(h_flex().flex_wrap().gap(Space::XSmall).children(actions))
 }
 
 #[cfg(test)]

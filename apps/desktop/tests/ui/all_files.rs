@@ -318,7 +318,7 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
 
-    assert_eq!(ui.view().error.as_deref(), None);
+    assert_eq!(ui.view().latest_error(), None);
     assert!(ui.cx.read_entity(&all_files, |a, _| a.is_open("build")), "the folder stays open");
     assert_eq!(ui.cx.read_entity(&viewer(&ui), |v, _| v.unshown_reason()), None);
     local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
@@ -351,7 +351,7 @@ fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext)
 
     let said = "Tried to save, but the hub didn't respond.";
     ui.wait("the failure", |ui| ui.cx.read_entity(&viewer(ui), |v, _| v.blocked_says()).as_deref() == Some(said));
-    assert_eq!(ui.view().error.as_deref(), None);
+    assert_eq!(ui.view().latest_error(), None);
     assert_eq!(shown_text(&ui).as_deref(), Some("mod app; // typed!\n"));
     assert_eq!(saying(&ui), Some("Not saved"));
     assert_eq!(on_disk(), "mod app; // typed\n");

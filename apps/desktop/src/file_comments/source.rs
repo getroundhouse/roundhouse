@@ -65,5 +65,6 @@ impl Comments {
             feed.between.push(Between { at, rows: Rows::Drawn { key, height: Height::Content } });
         }
         viewer.update(cx, |view, cx| view.annotate(feed, cx));
+        self.reveal_comment(cx);
     }
 }

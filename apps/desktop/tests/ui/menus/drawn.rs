@@ -147,9 +147,8 @@ fn about_can_be_chosen_from_the_menus(cx: &mut TestAppContext) {
     ui.wait("the alert", |ui| ui.asked().is_some());
 }
 
-/// While the sidebar is hidden the button is over the strip, and over an error in it.
 #[gpui_kit::test]
-fn the_button_leaves_an_error_under_it_alone(cx: &mut TestAppContext) {
+fn opening_the_menu_keeps_the_error_toast(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
     ui.click("toggle-sidebar");
     show_an_error(&mut ui);
@@ -157,7 +156,7 @@ fn the_button_leaves_an_error_under_it_alone(cx: &mut TestAppContext) {
     ui.click("menus");
 
     assert!(open(&mut ui));
-    assert!(ui.view().error.is_some(), "the error is still there");
+    assert!(ui.view().latest_error().is_some(), "the error is still there");
 }
 
 #[gpui_kit::test]

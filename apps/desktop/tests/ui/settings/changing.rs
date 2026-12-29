@@ -79,7 +79,7 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
     ui.wait_for_commands();
     assert_eq!(ui.open_chats().len(), 1, "Cmd-W leaves the chat open");
     assert_eq!(hub.asked().count("session_close"), 0, "and asked the hub to close nothing");
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
 }
 
 /// Its composer isn't drawn until Settings goes.

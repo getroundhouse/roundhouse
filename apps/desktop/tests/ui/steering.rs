@@ -57,7 +57,7 @@ fn while_stopping_enter_keeps_the_draft_and_cmd_enter_queues_it(cx: &mut TestApp
     ui.wait_for_commands();
     assert_eq!(ui.composer_text(), "say:later");
     assert_eq!(ui.attached(), ["notes.txt"]);
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
     assert!(queued(&ui).is_empty());
 
     ui.press("secondary-enter");

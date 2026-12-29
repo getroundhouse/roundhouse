@@ -8,11 +8,8 @@ use gpui_kit::{
 };
 use look::Typeset as _;
 
-use super::view::{error_bar, failed, without_a_key};
+use super::view::{failed, without_a_key};
 use super::{AppView, ConnectionFailure, Linking, UpdateQuestion, corner, window_buttons};
-use crate::sides::{self, AtTheTop, Side};
-use crate::workspace_pane::Showing;
-
 impl AppView {
     pub(super) fn connection_screen(&self, window: &Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         if self.settings_open()
@@ -44,10 +41,8 @@ impl AppView {
         let body = div().relative().flex_1().min_h_0().child(page).child(picker);
         Some(
             self.root(v_flex(), window, cx)
-                .when_some(self.error.clone(), |root, error| {
-                    root.child(error_bar(error, AtTheTop::AcrossWindow, window, cx))
-                })
                 .child(body)
+                .children(self.toast_stack(window, cx))
                 .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx)),
         )
@@ -81,42 +76,6 @@ impl AppView {
             .child(look::WaitingMark)
             .child(status)
             .into_any_element()
-    }
-
-    pub(super) fn reconnect_strip(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let name = self.hub.remote.as_ref().map_or("the hub", |hub| hub.hub_name.as_str());
-        let strip = match self.linking() {
-            Linking::Failed(ConnectionFailure::Unreachable) => {
-                let again = look::button(
-                    "retry-connection",
-                    look::ButtonKind::Borderless,
-                    look::ControlSize::Small,
-                    "Try again",
-                )
-                .on_click(cx.listener(|t, _, _, cx| t.try_again(cx)));
-                look::banner(look::BannerKind::Warning)
-                    .child(format!("Can’t reach {name}. Retrying automatically."))
-                    .answer(again)
-            }
-            Linking::Connecting if Side::Left.shown(cx).is_none() && !self.settings_open() => {
-                let update = if self.reconnecting_after_update() { " after the update" } else { "" };
-                let chat = !self.home_drawn()
-                    && self.archived.is_none()
-                    && self.pane_to_draw().is_some_and(|pane| pane.read(cx).showing() == Showing::Chat);
-                let typing = if chat { " You can keep typing." } else { "" };
-                look::banner(look::BannerKind::Note).child(format!("Reconnecting to {name}{update}.{typing}"))
-            }
-            Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped(_) => return None,
-        };
-        let strip = strip.id("reconnect-strip");
-        let strip = if self.error.is_none() || self.settings_open() {
-            let at = if self.settings_open() { AtTheTop::AcrossWindow } else { AtTheTop::AboveTheHeader };
-            let clear = sides::clearance(at, window, cx);
-            strip.clear(clear.start, clear.end)
-        } else {
-            strip
-        };
-        Some(strip.into_any_element())
     }
 }
 

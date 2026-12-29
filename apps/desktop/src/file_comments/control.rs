@@ -59,6 +59,7 @@ pub(super) fn add_button(
         .justify_center()
         .hand()
         .children(connector)
+        .children(comments.hint(&super::saving::Blocked::Plus(column, row), cx))
         .when(plus, |area| {
             let writing = !file
                 && comments.drag.is_none()

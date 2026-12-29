@@ -38,17 +38,14 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
         said_of(Reach::TokenRefused { repository: repository.clone(), username: ada(), installation: None });
     let blocked = said_of(Reach::Blocked { repository: repository.clone(), reason: reason.into() });
 
-    let cant = "Agents can't push to cli/cli as ada, the project’s GitHub account.";
+    let cant = "ada can’t push to cli/cli";
     assert_eq!(refused.0, cant);
-    assert!(refused.1.starts_with("GitHub says: Permission to cli/cli.git denied to ada. Choose"), "{}", refused.1);
-    assert!(refused.1.ends_with("ask cli to give ada access or to approve Roundhouse."), "{}", refused.1);
+    assert!(refused.1.starts_with("Permission to cli/cli.git denied to ada. Ask cli"), "{}", refused.1);
     assert_eq!(not_found.0, cant);
-    assert!(not_found.1.starts_with("GitHub has no such repository that ada can see."), "{}", not_found.1);
-    assert!(not_found.1.ends_with("or ask cli to give ada access."), "{}", not_found.1);
+    assert!(not_found.1.contains("Check where origin pushes."), "{}", not_found.1);
     assert_eq!(token_refused.0, cant);
-    assert!(token_refused.1.starts_with("GitHub doesn't take its token"), "{}", token_refused.1);
-    assert!(token_refused.1.contains("sign in with GitHub again"), "{}", token_refused.1);
-    assert_eq!(blocked, ("The project’s GitHub account can't push to cli/cli.".to_string(), reason.to_string()));
+    assert!(token_refused.1.contains("Reconnect ada"), "{}", token_refused.1);
+    assert_eq!(blocked, ("Push blocked for cli/cli".to_string(), reason.to_string()));
     for quiet in [
         Reach::Pushes { repository: repository.clone(), username: ada() },
         Reach::CouldntTell { repository: repository.clone(), why: "GitHub answered 502".into() },
@@ -62,7 +59,7 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
 /// It's given a repository of its owner's on the app's page, never by asking the owner to approve Roundhouse. It
 /// reaches no other owner's, whatever their case.
 #[test]
-fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_repository_is() {
+fn an_installations_warning_names_its_bot_and_says_to_install_its_app_where_the_repository_is() {
     let installation = || Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
     let bot = || GithubUsername::from("ada-roundhouse[bot]");
     let ours = GithubRepositoryName::named("AdaLabs/app");
@@ -84,27 +81,22 @@ fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_rep
     let token_refused =
         said(&Reach::TokenRefused { repository: ours.clone(), username: bot(), installation: installation() }).unwrap();
 
-    let install = "Install the app on AdaLabs with access to AdaLabs/app, choose another account for this project, or connect an account \
-                   that can push there.";
-    assert_eq!(
-        refused_ours.wrong,
-        "Agents can't push to AdaLabs/app as ada-roundhouse[bot], the project’s GitHub account."
-    );
-    assert_eq!(refused_ours.then, format!("GitHub says: {} {install}", reason(&ours)));
+    assert_eq!(refused_ours.wrong, "ada-roundhouse[bot] can’t push to AdaLabs/app");
+    assert!(refused_ours.then.starts_with(&reason(&ours)));
     assert_eq!(refused_ours.install_at, page);
-    let elsewhere = "Its app is installed only on adalabs, so it can't push to cli's repositories.";
-    assert_eq!(
-        refused_theirs.wrong,
-        "Agents can't push to cli/cli as ada-roundhouse[bot], the project’s GitHub account."
-    );
-    assert!(refused_theirs.then.contains(elsewhere), "{}", refused_theirs.then);
+    assert_eq!(refused_theirs.wrong, "ada-roundhouse[bot] can’t push to cli/cli");
+    assert!(refused_theirs.then.contains("installed only on adalabs"), "{}", refused_theirs.then);
     assert_eq!(refused_theirs.install_at, None);
-    assert!(not_found_ours.then.contains("install the app on AdaLabs with access to it"), "{}", not_found_ours.then);
+    assert!(not_found_ours.then.contains("Give the app access"), "{}", not_found_ours.then);
     assert_eq!(not_found_ours.install_at, page);
     assert!(not_found_theirs.then.contains("installed only on adalabs"), "{}", not_found_theirs.then);
     assert_eq!(not_found_theirs.install_at, None);
-    assert!(token_refused.then.contains("uninstalled from adalabs. Install it there again"), "{}", token_refused.then);
+    assert!(token_refused.then.contains("Reinstall it on AdaLabs and reconnect it"), "{}", token_refused.then);
     assert_eq!(token_refused.install_at, page);
+    let wrong_owner =
+        said(&Reach::TokenRefused { repository: theirs, username: bot(), installation: installation() }).unwrap();
+    assert_eq!(wrong_owner.install_at, None);
+    assert!(wrong_owner.then.contains("installed only on adalabs"));
     for then in [&refused_ours.then, &refused_theirs.then, &not_found_ours.then, &token_refused.then] {
         assert!(!then.contains("Roundhouse") && !then.contains("sign in"), "{then}");
     }

@@ -135,13 +135,6 @@ pub(super) fn button(moves: &Moves, hold: &HoldOpen) -> AnyElement {
         .into_any_element()
 }
 
-pub(in super::super) fn line_button(moves: &Moves) -> look::MenuButton {
-    let moves = moves.clone();
-    look::button("reserve-move", look::ButtonKind::Borderless, look::ControlSize::Small, "Move")
-        .off(moves.off)
-        .menu(Anchor::BottomRight, move |menu, _, _| menu_of(&moves, menu))
-}
-
 /// One whose login doesn't work is off, since the hub would refuse it.
 fn menu_of(moves: &Moves, menu: look::Menu) -> look::Menu {
     moves.accounts.iter().fold(menu.width(MENU_WIDTH), |menu, choice| {

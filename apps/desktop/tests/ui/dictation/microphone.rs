@@ -46,7 +46,7 @@ fn a_chosen_microphone_thats_gone_dictates_with_the_systems_default_and_stays_ch
     ui.click(dictation_ui::STOP);
     ended(&mut ui);
 
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
     assert_eq!(ui.composer_text(), "Fix the test.");
     ui.wait("the recording to be saved", |_| kept(&source).iter().any(|(item, _)| item.device.is_some()));
     assert_eq!(kept(&source)[0].0.device.as_ref().unwrap().name.as_deref(), Some("Headset"), "the system's default");
@@ -68,10 +68,10 @@ fn a_microphone_unplugged_while_dictating_leaves_what_was_said_and_says_what_the
     let unplugged = sound::MicrophoneError::Disconnected("Desk".into());
     ui.cx.update(|cx| dictation_ui::lose_the_microphone(unplugged, cx));
 
-    ui.wait("it to say so", |ui| ui.view().error.is_some() && !dictating(ui));
+    ui.wait("it to say so", |ui| ui.view().latest_error().is_some() && !dictating(ui));
     assert_eq!(ui.composer_text(), "Fix the test.");
     assert_eq!(
-        ui.view().error.as_deref(),
+        ui.view().latest_error(),
         Some("Dictation stopped: Desk was disconnected. Dictating again uses the system's microphone.")
     );
 }

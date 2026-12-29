@@ -46,16 +46,6 @@ impl OpenSession {
         records: &RecordsFeed,
         session: &Session,
         view: View,
-    ) -> OpenSession {
-        Self::with_retries(hub, connection, records, session, view, [1, 2, 4].map(Duration::from_secs))
-    }
-
-    pub(super) fn with_retries(
-        hub: &Hub,
-        connection: Option<&Connection>,
-        records: &RecordsFeed,
-        session: &Session,
-        view: View,
         delays: [Duration; 3],
     ) -> OpenSession {
         // It doesn't know how far it goes until the hub says.
