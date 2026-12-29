@@ -130,9 +130,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_version_the_daemon_says_is_the_line_its_checked_by() {
-        let said = command(protocol::Build::UNSTAMPED).render_version();
+    fn an_installed_hub_can_check_the_version_of_a_new_daemon() {
+        let build = protocol::StampedBuild::new("0.1.42", 42).unwrap();
+        let reply = command(build.into()).try_get_matches_from(["roundhoused", "--version"]).unwrap_err();
 
-        assert_eq!(said.trim_end(), protocol::paths::daemon_version_line(protocol::Build::UNSTAMPED.version()));
+        assert_eq!(reply.kind(), clap::error::ErrorKind::DisplayVersion);
+        let said = reply.to_string();
+        assert_eq!(said.trim(), "roundhoused 0.1.42");
+        assert_eq!(said.trim(), protocol::paths::daemon_version_line(build.version()));
     }
 }

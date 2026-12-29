@@ -1,18 +1,19 @@
-# The hub's copies of what others own are a fourth kind, sent as records are
+# The hub keeps observations separately from records
 
-**Status:** Decided, not built.
-**First recorded:** 2026-11-22, in #2407.
+**Status** Decided, built in part. The hub uses [observation tables](../../crates/hub/src/hub/observations/tables.rs) for worktree changes, branches, agent reports and other readings. Some sources still have their own storage, including [GitHub's cache of checks and branch rules](../../crates/hub/src/github_cache/kept.rs).
 
-The hub's copy of state that someone else owns, such as git, GitHub or an agent, is an observation: a fourth kind of thing a hub serves, beside events, records and live snapshots. An observation reaches clients as a record does, with a revision, and says whether it's current or as of when it was read. The hub keeps it in a cache file that it empties rather than migrates. `docs/principles/observations.md` has the rules.
+**First recorded** 2026-11-22 in [#2407](https://github.com/getroundhouse/roundhouse/pull/2407).
 
-Each copy had settled its own rules before this. One was a field of a record in the database, another was in GitHub's cache and reached a client on another subscription, and a workspace's diff wasn't kept, so each client that asked had it read whole from the worker. Few said when they were read.
+The hub keeps its last reading of another owner's state as an [observation](../principles/what-the-hub-keeps.md#observations). A sidebar can show line counts for a workspace nobody has open, even if its worker has stopped. Clients can tell whether the counts are still current.
+
+The records feed gives observations revisions so clients can compare copies just as they compare records. Each [subscription](subscription-per-view.md) can carry the mix of facts its view needs.
 
 ## Chosen over
 
-- **Fields on the records the hub owns.** This needs the least built. But each change to a copy would send every client the whole record it's on, and what the hub only observes would stay in the database, which the hub migrates, and copies before each migration.
-- **Sent with nothing to tell a newer copy by, to each client that names the workspaces it shows,** as GitHub's cache reaches a client now. A client would keep these copies by a different rule from the one it keeps records by, and a sidebar would have to name every workspace it lists before it could draw anything of them.
-- **Keeping nothing, and reading from the owner on each request,** as a workspace's diff is read now. Each client's read starts a worker or a query, and there's nothing to draw of a workspace no client has open, such as its lines added and removed in a sidebar.
+- **Put readings on the records the hub owns.** Every change to a line count would send the workspace record again. Backups and migrations would include data the hub can discard.
+- **Send readings without revisions.** Clients would need another way to tell which copy is newer when the same fact arrives through different reads.
+- **Read from the owner on every request.** Each client would need a fresh query, sometimes starting a worker just to show a workspace.
 
 ## What it costs
 
-A new kind in the protocol, in `client-core` and in the hub. An observation and a record are in different files, so the two can't change in one transaction. What the hub can't ask its owner for again is lost when the cache is emptied, until the owner next says it.
+The hub, protocol and `client-core` each need to handle observations. The cache file and hub database can't share a transaction, so records must remain usable if the cache disappears. A reading the hub can't request stays unknown until its owner reports again.

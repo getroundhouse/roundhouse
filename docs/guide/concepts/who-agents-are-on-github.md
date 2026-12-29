@@ -49,13 +49,17 @@ In **Settings → Machine providers → Local**, open **Git**. Under **GitHub ac
 
 The choice applies across projects on this hub when local workspaces start or restart. It leaves your own terminal and the accounts the hub uses to read pull requests alone.
 
-With **Project accounts**, Git uses HTTPS for standard github.com addresses, including SSH remotes. Local needs Git 2.31 or later to apply the login. Custom URL rewrites, SSH aliases and credentials in `.netrc` can bypass it. A shell that exports `GH_TOKEN` or `GITHUB_TOKEN` can override the login for `gh`.
+With **Project accounts**, Git uses HTTPS for standard github.com addresses, including SSH remotes. Custom URL rewrites, SSH aliases and credentials in `.netrc` can bypass it. A shell that exports `GH_TOKEN` or `GITHUB_TOKEN` can override the login for `gh`.
 
 ## With no account
 
 Without an account for the project, the hub can’t read its pull requests or wait on them. Workspaces that need credentials from Roundhouse can’t push to GitHub or use `gh`. Machines using their existing credentials are unaffected.
 
 For repositories outside github.com, such as GitLab or GitHub Enterprise, agents use the machine’s login and Git configuration. Machines running Git older than 2.36 also use the repository or machine configuration for the commit author on GitHub.
+
+## When the worker can’t set up GitHub access
+
+Every machine using project accounts needs Git 2.31 or later. If the worker can’t apply the project’s login or block GitHub access, Roundhouse stops using that worker. This can interrupt running agents or a base image build. Check the Git version and whether the worker can write its settings before trying again.
 
 ## When the default can't be used
 

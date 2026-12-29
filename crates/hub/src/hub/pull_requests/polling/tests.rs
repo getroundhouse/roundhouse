@@ -170,7 +170,7 @@ async fn next_said_of_w(feed: &mut crate::hub::Notices) -> Observed<OwnPullReque
 }
 
 #[tokio::test]
-async fn a_read_in_turn_held_back_by_the_limit_has_a_followed_workspace_as_of_its_last_read() {
+async fn the_last_of_githubs_limit_is_for_the_person_waiting_even_after_a_turn() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
     tokio::spawn(hub.clone().observe_github());
@@ -181,6 +181,19 @@ async fn a_read_in_turn_held_back_by_the_limit_has_a_followed_workspace_as_of_it
     let _following = hub.follow([Followed::Workspace("w".into())]);
     while !matches!(next_said_of_w(&mut feed).await, Observed::Current { .. }) {}
     let asked = github.asked().len();
+    pull_requests.set(7, PullRequestState::Passed);
+
+    hub.read_pull_request_after_turn(&"w".into());
+    let after_turn = next_said_of_w(&mut feed).await;
+
+    assert_eq!(github.asked().len(), asked, "ending a turn leaves the reserve alone");
+    assert!(matches!(after_turn, Observed::AsOf { .. }), "{after_turn:?}");
+
+    let latest = hub.workspace_pull_request("w".into()).await.unwrap().unwrap();
+    assert_eq!(latest.pull_request.checks_said().unwrap().counts().passed, 1, "a person waiting can still read");
+    while !matches!(next_said_of_w(&mut feed).await, Observed::Current { .. }) {}
+    let asked = github.asked().len();
+
     // Due, as once it's been as long as a followed workspace is read every.
     hub.pull_requests.schedules.lock().remove(&"w".into());
 

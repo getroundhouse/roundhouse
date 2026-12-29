@@ -58,6 +58,26 @@ async fn the_image_and_its_first_workspace_receive_the_project_account() {
 }
 
 #[tokio::test]
+async fn an_image_worker_that_cannot_apply_the_project_login_never_gets_a_repository() {
+    use protocol::worker::GitCredentialSet;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);
+    let remote = asked.offer_second(&hub);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    crate::hub::tests::reading_as_ada(&hub);
+    asked.on(|_: &GitCredentialSet| Some(Err(ApiError::new(ErrorCode::Unavailable, "git is too old"))));
+
+    let refused = hub.base_image_for(&"r".into(), &"second".into()).await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::Worker);
+    assert_eq!(asked.requests::<GitCredentialSet>().len(), 1);
+    assert!(asked.requests::<PrepareBaseImage>().is_empty());
+    assert!(remote.base_images_made().is_empty());
+    assert_eq!(remote.instances_destroyed(), 1);
+}
+
+#[tokio::test]
 async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_of_it() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT);

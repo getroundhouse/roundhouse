@@ -23,6 +23,8 @@ use crate::{jobs, spans};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::hub::pull_requests) enum Asked {
     Waiting,
+    /// A turn may have pushed, so read at once and recount uncommitted files. Nobody has asked to use the reserve.
+    AfterTurn,
     /// No sooner than [`crate::Timers::agent_spacing`] after the last, and leaving the part of GitHub's limit kept for
     /// everything else, so an agent in a loop can't spend the limit the user's own `gh` shares. Never answered with
     /// what was known before, which may be from before the agent pushed.
@@ -35,7 +37,7 @@ impl Asked {
     pub(in crate::hub::pull_requests) fn leaving(self) -> Leaving {
         match self {
             Self::Waiting => Leaving::Nothing,
-            Self::Agent | Self::InTurn => Leaving::ForOthers,
+            Self::AfterTurn | Self::Agent | Self::InTurn => Leaving::ForOthers,
         }
     }
 }
@@ -296,7 +298,7 @@ impl Hub {
     }
 
     pub(crate) fn read_pull_request_after_turn(self: &Arc<Self>, id: &WorkspaceId) {
-        self.read_pull_request_soon(id, Asked::Waiting, When::Always);
+        self.read_pull_request_soon(id, Asked::AfterTurn, When::Always);
     }
 
     pub(in super::super) fn read_pull_request_after_move(self: &Arc<Self>, id: &WorkspaceId, when: When) {

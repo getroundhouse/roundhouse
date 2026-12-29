@@ -21,8 +21,7 @@ use crate::versions::Versions;
 /// Apart from the worker protocol's, so a break in one doesn't break the other.
 pub const CLIENT_PROTOCOL_VERSION: u32 = 6;
 
-/// Written out, rather than taken from [`CLIENT_PROTOCOL_VERSION`], since at a break the hub speaks the new version a
-/// merge before clients do, so a client of the build that first speaks it can talk to the hub of the build before.
+/// The hub advertises its JSON protocols here. Client 7 negotiates its full rRPC identifier separately.
 pub const HUB_SPEAKS: Versions = Versions { oldest: 5, newest: 6 };
 
 const _: () = assert!(HUB_SPEAKS.speaks(CLIENT_PROTOCOL_VERSION), "a hub speaks its own build's clients' version");

@@ -7,7 +7,7 @@ Add project warns when a folder has no remote address and a provider uses a sepa
 
 The [hub subscription](one-way-to-subscribe.md) lists every configured provider, then sends changes. The hub owns the name, which provider is the default and how its connection to each provider stands. A successful connection tells us the provider answered. Starting an instance can still fail.
 
-The capabilities and worker environment come from the same handshake. The hub keeps them together as one [observation](../principles/observations.md) per provider. Before the first answer they're unknown. On disconnect the last answer still tells the dialog which folders need an address. A new hub reads the configuration again, since a name can now refer to a different provider.
+The capabilities and worker environment come from the same handshake. The hub keeps them together as one [observation](../principles/what-the-hub-keeps.md) per provider. Before the first answer they're unknown. On disconnect the last answer still tells the dialog which folders need an address. A new hub reads the configuration again, since a name can now refer to a different provider.
 
 ## Chosen over
 

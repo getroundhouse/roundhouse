@@ -43,25 +43,19 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/toolchain.md` | Which Rust builds the code, and how it's bumped |
 | `docs/standards/reviews.md` | How agents review a change when the owner asks for a review |
 | `docs/standards/manual-checks.md` | What a person has to judge by hand |
-| `docs/principles/parts.md` | Which process does which job: hubs, workers, providers and clients |
-| `docs/principles/layers.md` | Which crate can depend on which, how code is layered, and how an error crosses the layers |
-| `docs/principles/state.md` | Who owns a piece of state, what an app keeps on its device, and how what the hub stores changes form |
-| `docs/principles/shortcuts.md` | Where people learn shortcuts and how to decide which ones to show |
-| `docs/principles/serving.md` | The four kinds of thing a hub serves, how a client gets them, and what the hub keeps current |
-| `docs/principles/events.md` | What an event is, how the hub records one, and how a client reads a session's log |
-| `docs/principles/records.md` | What a record is, how one changes, and how a client keeps its copy |
-| `docs/principles/observations.md` | What the hub's copy of state others own is, what it holds, and how fresh it says it is |
-| `docs/principles/keeping-observations.md` | Where an observation comes from, where the hub keeps it, and how a client keeps its copy |
-| `docs/principles/live-snapshots.md` | What something running shows now, which the hub doesn't store, and how it reaches a client |
-| `docs/principles/sync.md` | What's common to every kind in a client's copy of a hub's state, and who allocates each ID |
-| `docs/principles/protocol.md` | What a call promises and how peers on different builds keep working together |
-| `docs/principles/versions.md` | What a break of a protocol is, how two sides agree a version, and which versions work together |
+| `docs/principles/layers.md` | What each part does, what it may depend on, and where a change goes |
+| `docs/principles/state.md` | Who owns a piece of state, how it changes, and what an update does to the hub's database |
+| `docs/principles/shortcuts.md` | Which control handles a shortcut and where people learn it |
+| `docs/principles/what-the-hub-keeps.md` | The four kinds of application state the hub keeps and what must stay true of each |
+| `docs/principles/protocol.md` | What a call or subscription promises, and how peers on different builds keep working together |
+| `docs/principles/versions.md` | What a break of a protocol is, and which versions work together |
 | `docs/principles/failure.md` | What happens when a process dies, and how a slow one is kept from delaying the others |
-| `docs/principles/observability.md` | How each part logs, what a log may hold, where logs go, and what metrics and traces will use |
-| `docs/principles/outside-systems.md` | How the code deals with a system the project doesn't own, how the hub reads GitHub, and how credentials are kept |
+| `docs/principles/observability.md` | What a log or a reading may hold and where it may go, and what belongs in a chat |
+| `docs/principles/outside-systems.md` | How the code deals with a system the project doesn't own |
+| `docs/principles/credentials.md` | Whose login is used, where secrets are kept, and who can act as the person |
 | `docs/principles/transcript.md` | What must stay true of a chat's rows |
 | `docs/principles/performance.md` | What fast means for Roundhouse across every screen and client |
-| `docs/principles/agents.md` | How the hub and clients deal with each kind of agent through its adapter, and how an agent uses Roundhouse's tools |
+| `docs/principles/agents.md` | How an adapter keeps one agent's details from everything else, and what the tools agents call must do |
 | `docs/decisions/` | One record a file, titled with its choice |
 | `docs/reference/terms.md` | What the project's words mean, and which to write |
 | `docs/reference/layout.md` | The crates, their connections and who owns each piece of state |

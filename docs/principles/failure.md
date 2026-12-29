@@ -1,47 +1,33 @@
 # When a process dies or a peer is slow
 
-## A process that dies
+**Assume any process can die without cleanup, and start with no recovery.** What does leaving the work unfinished cost? If it's worth recovering, prefer the coarsest safe way. Failing the whole operation and letting the person start over may be enough.
 
-**Assume any process can die without cleanup. Start with no recovery.** What are the actual consequences of leaving the work unfinished? Are they significant enough to justify the complexity of recovery? If so, prefer the coarsest safe recovery. Failing an entire operation, workspace or connection and letting the user start over may be enough. Require a compelling reason to do more.
+## Reconnect reconciliation
 
-### Losing the connection
+**If work can survive a disconnect, design the protocol so the caller can reconstruct its state on reconnect.** A [timeout](../../crates/hub/src/scheduling/tests/recovering.rs) can close a connection while an agent keeps working. If the evidence is lost, make the uncertainty explicit.
 
-**Silence leaves the worker disconnected.** Wait for it to dial back. The hub can replace a disconnected worker automatically once the provider confirms it has gone. Fail reads and one-off calls on disconnect. Keep prompts the hub has accepted.
+For a chat, the hub needs to know both what happened while it was away and what the worker still has to do.
 
-A person can end the wait with `roundhouse hub stop`. *Not built:* worker goodbyes and stopping or archiving disconnected workspaces.
+- **The worker accounts for every session command it admitted.** Once earlier connections can admit no more commands, the worker [reports what's outstanding](../../crates/protocol/src/worker/sessions/events.rs). Every command admitted before then must have an outcome earlier in the stream or [appear in that report](../../crates/worker-session/src/session/lane.rs), even if it's still queued.
+- **The hub [waits for both](../../crates/hub/src/scheduling/link.rs) before sending more commands.** It must catch up on the events and read the worker's report for this connection. If the same worker reconnects and a command is missing from both, the worker never admitted it.
 
-A worker and its agents can survive a hub restart. See [the Worker 7 upgrade exception](versions.md#removing-requests). *Not built:* a remote worker.
+**A replacement worker can't say what its predecessor did.** Preserve recorded outcomes. The hub can send a prompt it knows never reached the session. If delivery is uncertain, [only the person can resend it](../decisions/prompt-delivery.md). The agent may already have changed files.
 
-On reconnect, catch up with [recorded outcomes](events.md#recording-one) and what the worker still has before sending more work.
+## Worker lifetime
 
-**A [session command timeout](../../crates/hub/src/scheduling/tests/recovering.rs) can close the connection while the agent keeps working.** Check the outcome before repeating an action. A replacement worker can't say what its predecessor did. See [prompt delivery](../decisions/prompt-delivery.md).
+- **The hub never takes silence as proof that a worker is gone.** It [waits](../../crates/hub/src/hub/carrying_on/disconnected.rs) for the worker to dial back or its provider to confirm the loss.
+- **Limit work without a hub to record it.** After [ten minutes](../../crates/worker/src/timers.rs), the worker stops its agents and terminals and [exits](../../crates/worker/src/serve/dialing.rs). *Not built:* [keep unacknowledged reports and try to reconnect longer](../decisions/silence-never-ends-a-worker.md).
+- **An update [waits for an idle workspace](../../crates/hub/src/hub/builds/build_records.rs) before replacing a compatible worker.** Unknown counts as busy.
+- **Start and stop managed programs as [process groups](../../crates/process/src/group.rs)** so stopping a program reaches its children too.
 
-### Ending work
+## Slow peers
 
-- **On confirmed worker loss**, record exits, cancel pending approvals and preserve outcomes already recorded. A turn can finish before the worker reports idle. Never replay a turn.
-- **Bound work without a hub.** After ten minutes, stop agents and terminals. Keep dialing with unacknowledged events until an outer deadline, such as a day. *Not built:* the worker currently exits at ten minutes.
-- **Stop whole process groups.** Workers, agents and setup scripts each start in a separate group. A provider's `end_worker` cleans up survivors. Even if `end_worker` never ran, the local provider stops surviving processes before starting a replacement. It identifies them by the PIDs and start times the previous worker recorded.
-- **Wait for idle to replace a compatible worker.** Record work before requesting a worker. A turn, approval, background task, setup script, open terminal, outstanding worker call or disconnected worker all prevent replacement.
+**Give every operation that waits on I/O or another process a deadline.** A single [deadline](../standards/concurrency.md#when-to-register-before-returning) can cover queueing, retries and nested calls. A subscription can stay open indefinitely, but establishing it must have a timeout.
 
-### Graceful shutdown
+**Keep a slow peer from blocking unrelated work.** A caller timing out can leave work running. [Limit how much capacity one peer can hold](../../crates/worker/src/tools/proxy/under_way.rs) even after the caller gives up.
 
-**Recovery must also work after a crash.** Give admitted commands a bounded chance to finish. A disconnect can end the wait without confirming a change.
+## Graceful shutdown
 
-[Desktop Quit](../standards/concurrency.md#what-shutdown-waits-for) covers admitted outgoing commands. The [hub](../decisions/rrpc-server-shutdown.md) closes admission and drains incoming commands. It waits for token renewals before releasing its lock because the old tokens may already be invalid.
+**Recovery must also work after a crash.** Give admitted commands a bounded chance to finish. See [what shutdown waits for](../standards/concurrency.md#what-shutdown-waits-for).
 
-On an explicit `roundhouse hub stop`, the hub stops workers and their agents before exiting. A successful reply confirms acceptance. Check process exit separately.
-
-### Files
-
-- Use a permanent lock file beside the resource so every process locks the same file and the OS releases the lock on death. To mark a program file in use, lock that file directly. *Unconfirmed.*
-- Write shared files under a temporary name in the destination directory. Link or rename only complete files into place. *Unconfirmed.*
-
-## A peer that's slow
-
-**A slow peer delays only itself.** Bound every wait on another process or outside system. Allow 15 seconds for GitHub. Stop a worker that takes over ten seconds to answer `GitCredentialSet` or `ToolServersSet`.
-
-An agent's CLI sets the timeout for a tool server call. Connecting still has a deadline. A CLI can give up without closing the connection, leaving the call open until the server finishes or the CLI exits.
-
-Limit each workspace to eight concurrent requests per server across all agents. Reject excess requests immediately and name the server. Count an event stream only until it starts. *Unconfirmed:* when to stop counting streams.
-
-Run background work as separate jobs with deadlines. The scheduler starts jobs without waiting. Stop overdue jobs and log which job timed out and how far it got. *Not built:* coverage beyond pull requests, workspace changes, sign-ins and model lookups. *Unconfirmed.*
+A [hub restart](../../crates/hub/src/run/shutdown.rs) leaves workers and agents running. An explicit `roundhouse hub stop` stops them. A reply confirms only that the hub accepted the request. Check separately that the process has exited.

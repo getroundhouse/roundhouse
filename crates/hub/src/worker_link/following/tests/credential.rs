@@ -78,50 +78,44 @@ async fn a_worker_is_sent_each_change_in_the_order_made_ending_with_the_newest()
 }
 
 #[tokio::test]
-async fn a_local_worker_that_cannot_apply_the_project_login_cannot_go_on_with_the_machines_login() {
+async fn only_a_request_for_the_machines_login_can_continue_with_it_after_a_refusal() {
     let linked = Linked::new().await;
-    let refused = || Err(ApiError::new(ErrorCode::Unavailable, "git is older than 2.31"));
-    let taken = |worker: GithubCredential, local| {
-        let worker = watch::Sender::new(worker).subscribe();
-        Following(Credential::Workspace { worker, local }).taken(&linked.link, refused())
-    };
+    linked.worker.on(|_: &GitCredentialSet| {
+        Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Unavailable, "git is older than 2.31"))))
+    });
+    for credential in [account("first"), GithubCredential::Blocked { reason: "disconnected".into() }] {
+        let (changes, worker) = watch::channel(credential);
+        let mut following = Following(Credential::Workspace { worker, sent_machine: false });
+        let reply = following.send(&linked.link).unwrap();
+        changes.send_replace(GithubCredential::MachineLogin);
 
-    assert_eq!(taken(account("first"), true).unwrap_err().code, ErrorCode::Unavailable);
-    assert!(taken(account("first"), false).is_ok(), "one elsewhere has no login of a person's to fall back to");
-    assert!(taken(GithubCredential::MachineLogin, true).is_ok());
+        let refused = following.taken(&linked.link, reply.await).unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Unavailable);
+
+        let reply = following.send(&linked.link).unwrap();
+        following.taken(&linked.link, reply.await).unwrap();
+    }
 }
 
-/// Nothing logs a token, nor who an account is.
 #[tokio::test]
-async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_logged() {
+async fn a_base_image_worker_that_refuses_the_project_login_fails_without_exposing_the_login() {
     let linked = Linked::new().await;
-    let old_git = |_: &GitCredentialSet| {
+    linked.worker.on(|_: &GitCredentialSet| {
         Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Unavailable, "its git is older than 2.31"))))
-    };
-    linked.worker.on(old_git);
+    });
     let logs = Logs::capture();
     let dir = tempfile::tempdir().unwrap();
     let logins = logins_in(dir.path());
     let following = linked.follow(Credential::Project("r".into(), logins.project_credentials()));
 
-    let id = connect(&logins, "github_pat_a_secret", None);
-    until_unapplied(&logs, 1).await;
-    connect(&logins, "github_pat_another_secret", Some(&id));
-    until_unapplied(&logs, 2).await;
+    connect(&logins, "github_pat_a_secret", None);
+    let failed = waiting::task::for_signal("the worker to refuse the project login", following).await.unwrap();
 
+    assert_eq!(failed.code, ErrorCode::Unavailable);
     let logged = logs.text();
-    assert!(!following.is_finished() && linked.link.is_open());
-    assert!(logged.contains("its git is older than 2.31"), "{logged}");
-    // Ada's username, which is her name too, and her email. "ada" alone is in other words, such as "unreadable".
-    for who in ["\"ada", "7+ada"] {
-        assert!(!logged.contains(who), "an account is logged only by its ID: {logged}");
+    for private in ["\"ada", "7+ada", "secret"] {
+        assert!(!logged.contains(private) && !failed.message.contains(private));
     }
-    assert!(!logged.contains("secret"), "{logged}");
-}
-
-async fn until_unapplied(logs: &Logs, count: usize) {
-    let said = || logs.text().matches("worker.credential_unapplied").count() == count;
-    waiting::task::until(waiting::LIMIT, "the worker's refusal to be logged", said).await;
 }
 
 #[test]

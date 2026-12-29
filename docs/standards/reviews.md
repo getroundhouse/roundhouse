@@ -150,7 +150,7 @@ Once a stack is built, the reviewer reads it as one change, against its design. 
 - A shape that suits what fills it but not what reads it, or the reverse: a field nothing reads, a reader working out what the writer knew, a value converted twice, or one thing named differently in two layers.
 - State with the wrong owner, by `docs/principles/state.md`, that only shows with both layers in view.
 - Code that exists only for the middle of the stack, beyond what `docs/standards/stacks.md` lets in, and any of it left at the top.
-- Two forms of one shape at the top, where "Each message type has one serialized form" in `docs/principles/protocol.md` asks for one, and readers of an old form the top no longer needs.
+- Two forms of one shape at the top, where "Each message has one serialized form" in `docs/principles/protocol.md` asks for one, and readers of an old form the top no longer needs.
 - A pairing of versions in `docs/principles/versions.md` that the stack breaks, and a migration that makes a different form from the live path given the same input.
 - No test that follows the data across the layers.
 - A doc that isn't true at the top of the stack.

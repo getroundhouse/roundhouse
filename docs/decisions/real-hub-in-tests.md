@@ -19,7 +19,7 @@ Before this, `client_core::fake_hub` answered the client protocol from about 2,8
 - **Keeping `client_core::fake_hub`.** Every protocol change is made twice, and the two drift.
 - **A real daemon for every window test.** A process, a database on disk and iroh for each test is slow. A real daemon's IDs and times also differ from run to run, so a gallery picture can't come out the same. The window tests that need a real restart, crash, setup script, PTY or pairing still start one.
 - **A hub that branches where a test started it.** The first build of this had the hub take an empty path to mean it ran in memory, skip its reads of GitHub when told to, and pair a device by itself. Each was a second behaviour that only tests ran. Giving the hub a value for each leaves one behaviour.
-- **The harness inside `hub`.** `hub` can't depend on `client-core` or `terminal-state`, as `docs/principles/layers.md` says.
+- **The harness inside `hub`.** `hub` can't depend on `client-core` or `terminal-state`.
 
 ## What it costs
 

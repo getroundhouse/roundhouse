@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::base::TextViewDefaults;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode};
@@ -33,7 +34,9 @@ pub fn apply(combination: Combination, cx: &mut App) {
     if !cx.has_global::<Theme>() {
         Theme::change(ThemeMode::Dark, None, cx);
     }
-    Theme::global_mut(cx).dark_theme = config;
+    let theme = Theme::global_mut(cx);
+    theme.dark_theme = config;
+    theme.cursor_blink = theme.cursor_blink.with_idle_timeout(Duration::from_secs(10));
     Theme::change(ThemeMode::Dark, None, cx);
     // The kit gives every text view a highlighter for code blocks as it changes the theme, in its theme's colours, so
     // look's goes in after, and a reply's code is in a diff's colours.

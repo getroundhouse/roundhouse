@@ -1,7 +1,7 @@
 //! The reference names each use of an action. The same Find action searches a chat or a file, for example.
 //! Input events and gestures without a GPUI action have their own entries here.
 
-use client_ui::model_selection::ChooseModel;
+use client_ui::model_selection::{ChooseModel, LeavePicker, NextOption, PreviousOption};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{self, Enter};
 use gpui_kit::{Action, App};
@@ -85,8 +85,18 @@ pub(crate) fn catalog(cx: &App) -> Vec<Section> {
     }
     hubs.note = Some("In a terminal, hub shortcuts go to the running program.");
 
-    let mut sections =
-        vec![work, tabs, hubs, actions, composer(cx), transcript(cx), palette(cx), files(cx), terminal(cx)];
+    let mut sections = vec![
+        work,
+        tabs,
+        hubs,
+        actions,
+        composer(cx),
+        model_picker(cx),
+        transcript(cx),
+        palette(cx),
+        files(cx),
+        terminal(cx),
+    ];
     sections.extend(other_areas(cx));
     sections
 }
@@ -100,7 +110,7 @@ fn composer(cx: &App) -> Section {
     section.action("Queue a prompt", &Enter { secondary: true, shift: false }, cx);
     section.action("Add a line to a prompt", &LINE, cx);
     section.action("Stop the agent’s turn", &crate::StopAgent, cx);
-    section.action("Search models", &ChooseModel::Search, cx);
+    section.action("Open the model picker and search models", &ChooseModel::Search, cx);
     section.action("Lower model level", &ChooseModel::Lower, cx);
     section.action("Raise model level", &ChooseModel::Higher, cx);
     section.action("Reset model selection", &crate::ResetModel, cx);
@@ -113,6 +123,18 @@ fn composer(cx: &App) -> Section {
     section.action("Save a queued prompt while editing", &SEND, cx);
     section.input("Cancel editing a queued prompt", &["escape"]);
     section
+}
+
+fn model_picker(cx: &App) -> Section {
+    let mut picker = Section::new("Model picker", Lucide::Brain);
+    picker.in_context("Browse levels", "Input", &[&input::MoveLeft, &input::MoveRight], cx);
+    picker.in_context("Highlight a choice", "Input", &[&input::MoveUp, &input::MoveDown], cx);
+    let mut cycle = shortcuts(&NextOption, None, cx);
+    cycle.extend(shortcuts(&PreviousOption, None, cx));
+    picker.add("Move between models, effort and speed", cycle);
+    picker.action("Apply the highlighted choice", &SEND, cx);
+    picker.action("Clear search or close the picker", &LeavePicker, cx);
+    picker
 }
 
 fn transcript(cx: &App) -> Section {

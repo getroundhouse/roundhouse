@@ -42,7 +42,7 @@ impl Settings {
                 let managed =
                     if name.is_local() { !left_running && !hub.leaves_github_to_machine(&name) } else { supplied };
                 let worker = hub.worker_credential(id.clone(), managed, left_running).await?;
-                Credential::Workspace { worker, local: name.is_local() }
+                Credential::Workspace { worker, sent_machine: false }
             }
             Serves::BaseImage { project } if supplied => {
                 Credential::Project(project.clone(), hub.project_credentials())

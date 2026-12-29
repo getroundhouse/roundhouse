@@ -1,6 +1,6 @@
 # Layout
 
-Find the crate, table or subscription behind a feature. See [parts](../principles/parts.md) for responsibilities and [layers](../principles/layers.md) for dependencies.
+Find the crate, table or subscription behind a feature. See [the parts and their boundaries](../principles/layers.md) for what each part does and may depend on.
 
 ## The parts
 
@@ -23,7 +23,7 @@ The [hub](../../crates/hub/src/run/startup.rs) runs the local provider in proces
 
 Each workspace has one worker. It runs Claude Code, Codex or Antigravity and forwards Roundhouse tool calls to the hub. Local workers can use a [managed or system CLI](../guide/guides/choose-agents-and-machines.md).
 
-[Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 7](../../crates/protocol/src/worker/v7.rs) use [rRPC](../../crates/rrpc/README.md). The worker and hub make calls in both directions over one connection. See [version rules](../principles/versions.md#removing-requests) for Worker 6 upgrades.
+[Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 7](../../crates/protocol/src/worker/v7.rs) use [rRPC](../../crates/rrpc/README.md). The worker and hub make calls in both directions over one connection. See [the version exceptions](../principles/versions.md#exceptions) for Worker 6 upgrades.
 
 Client 6 uses JSON alongside Client 7. For [retryable calls](../../crates/protocol/src/rpc.rs), the [hub](../../crates/hub/src/retries.rs) joins concurrent attempts by operation ID. The [store](../../crates/hub/src/store/operations.rs) commits the receipt with the change.
 
@@ -115,7 +115,7 @@ third_party/       Copies of other projects' code, as `third_party/README.md` sa
 
 ## Who owns what
 
-[State ownership](../principles/state.md) and [what a hub serves](../principles/serving.md) explain the tables below. The hub keeps records in its database. The disposable [observation cache](../principles/keeping-observations.md) uses `github-cache.db`.
+[State ownership](../principles/state.md) and [what the hub keeps](../principles/what-the-hub-keeps.md) explain the tables below. The hub keeps durable records in its database and process-lifetime records in memory. The disposable [observation cache](../../crates/hub/src/cache_file/mod.rs) uses `github-cache.db`.
 
 ### Sending a prompt
 
@@ -138,14 +138,14 @@ third_party/       Copies of other projects' code, as `third_party/README.md` sa
 
 See [the transcript](../principles/transcript.md) for row boundaries, [the reader](../../crates/hub/src/server/readers/stream.rs) for window changes and [the client](../../crates/client-core/src/client/open_session/source.rs) for subscriptions.
 
-### Events and live snapshots
+### History and live output
 
 | What | Kind | Kept in | Sent by |
 |---|---|---|---|
 | Chat events, files and images | Event | `events`, `command_output`, `attachments` and attachment files | Transcript items and log reads such as `SessionRead` |
 | The order of a chat's items, the events that contribute to each and which calls are in a row | Derived in the event's transaction | `transcript_documents`, `transcript_items`, `transcript_calls` and `transcript_sources` | `Transcripts.follow` sends current writing first, then the window each reader chooses with `move_window` |
-| Writing, compaction, retry progress and speech | Live snapshot | Hub memory | `Transcripts.follow` |
-| What a terminal shows | Live snapshot | The worker, with the newest picture in the hub's memory | A terminal's level |
+| Writing, compaction, retry progress and speech | Live output | Hub memory | `Transcripts.follow` |
+| What a terminal shows | Live output | The worker, with the newest picture in the hub's memory | A terminal's level |
 
 ### Records
 
@@ -193,7 +193,12 @@ See [the transcript](../principles/transcript.md) for row boundaries, [the reade
 
 ### Observations
 
-See the [observation kinds](../../crates/hub/src/hub/observations/) for the full list. The hub keeps provider declarations and base image inventories in memory. It publishes the declarations to clients and uses the inventories to choose an image.
+To add an observation, implement [`Kind`](../../crates/hub/src/hub/observations/kind.rs) and register its table in [`Tables::each`](../../crates/hub/src/hub/observations/tables.rs). See [`WorkspaceBranches`](../../crates/hub/src/hub/observations/workspace_kinds.rs) for an example.
+
+- **Choose the key and lifetime separately.** `Of` keys branches by workspace ID. `goes_with` ties them to the worktree so archiving clears them even though the workspace remains.
+- **Set [`UNKEPT`](../../crates/hub/src/hub/observations/keepers.rs)** to date the reading when the watch stops, keep the time of the last read or discard the value. Use `IN_MEMORY_ALONE` for values that expire on hub restart, such as a provider's [base image inventory](../../crates/hub/src/hub/observations/hub_kinds.rs).
+- **Version the stored key and value together.** Bump `FORM.version` when either encoding changes. The hub [empties only that kind's table](../../crates/hub/src/hub/observations/tests/restarting.rs) without migrating it.
+- **Expose only what clients need.** For the records feed, add [`Observation` and `ObservationKey`](../../crates/protocol/src/model/observation/kinds.rs) variants. The hub publishes provider declarations but keeps the inventory for choosing an image to copy.
 
 | What | Whose | Kept in | Sent by |
 |---|---|---|---|
