@@ -74,7 +74,7 @@ pub struct AppView {
     /// Kept while it's put away.
     pub(crate) home: crate::home::Home,
     pub panes: HashMap<WorkspaceId, Entity<WorkspacePane>>,
-    pub error: Option<String>,
+    pub(super) notices: super::toasts::Notices,
     pub(super) archive_failures: super::archive_failures::Failures,
     /// The list is made again each frame, so it can't keep that itself.
     pub(crate) sidebar_scroll: ScrollHandle,
@@ -172,7 +172,7 @@ impl AppView {
             main: home::Main::default(),
             home: crate::home::Home::new(window, cx),
             panes: HashMap::new(),
-            error: None,
+            notices: super::toasts::Notices::default(),
             archive_failures: super::archive_failures::Failures::default(),
             sidebar_scroll: ScrollHandle::new(),
             sidebar: crate::sidebar::Kept::default(),
@@ -294,7 +294,7 @@ impl AppView {
     }
 
     pub fn show_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
-        self.error = Some(message.into());
+        self.notices.push(super::toasts::Notice::Error(message.into()));
         cx.notify();
     }
 

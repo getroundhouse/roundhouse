@@ -1,7 +1,7 @@
 //! A chat's usage card for each kind of account, with made-up limits.
 
 use gpui_kit::component::v_flex;
-use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
 use look::on_boards::Undecided;
 use look::{Space, Type, Typeset as _};
 use protocol::model::Reserve;
@@ -18,6 +18,8 @@ pub enum UsageChat {
     GroupsOfModels,
     /// A week into its reserve, and five hours partly used that say no time they reset.
     InReserve,
+    CanMove,
+    LongLogin,
     /// Only the week has been heard.
     OneHeard,
     /// From a worker that doesn't say which is primary, with a model's week under a name its provider made long.
@@ -98,9 +100,24 @@ impl UsageChat {
                 claude(Some("Max"), vec![week, five_hours()], vec![group(Some("Weekly by model"), models)])
             }
             UsageChat::GroupsOfModels => antigravity(),
-            UsageChat::InReserve => {
+            UsageChat::CanMove => {
+                let week = UsageLimit {
+                    reserve: Reserve::new(50),
+                    ..limit("Weekly limit", 41, Some("Resets Wed 3:00 AM · Using the 50% reserved"))
+                };
+                Account {
+                    who: "Personal",
+                    how: "Claude account · Chosen automatically",
+                    ..claude(None, vec![week, limit("5-hour limit", 90, Some("Resets 6:00 PM"))], Vec::new())
+                }
+            }
+            UsageChat::InReserve | UsageChat::LongLogin => {
                 let week = reserved(18, "Resets Thu 7:00 PM · Using the 25% reserved");
-                claude(Some("Max"), vec![week, limit("5-hour limit", 64, None)], Vec::new())
+                let mut account = claude(Some("Max"), vec![week, limit("5-hour limit", 64, None)], Vec::new());
+                if matches!(self, Self::LongLogin) {
+                    account.who = "timetable.release.engineering@example.com";
+                }
+                account
             }
             UsageChat::OneHeard => claude(None, vec![week()], Vec::new()),
             UsageChat::NoStanding => {
@@ -114,8 +131,26 @@ impl UsageChat {
 pub fn usage_card(chat: UsageChat) -> Undecided {
     Undecided::new(move |window, cx| {
         let Account { usage, who, how } = chat.account();
-        card(usage, Some(whose(who, how, window, cx)), window, cx).into_any_element()
+        let account = match chat {
+            UsageChat::InReserve => reserve(who, how, false, window, cx),
+            UsageChat::CanMove | UsageChat::LongLogin => reserve(who, how, true, window, cx),
+            _ => whose(who, how, window, cx),
+        };
+        card(usage, Some(account), window, cx).into_any_element()
     })
+}
+
+fn reserve(who: &'static str, how: &'static str, moves: bool, window: &Window, cx: &App) -> AnyElement {
+    let moving = moves.then(|| {
+        look::button("account-move", look::ButtonKind::Borderless, look::ControlSize::Small, "Move").with_caret()
+    });
+    crate::usage_card::reserved_account(
+        who.into(),
+        Some(how.into()),
+        moving.map(IntoElement::into_any_element),
+        window,
+        cx,
+    )
 }
 
 fn whose(who: &'static str, how: &'static str, window: &Window, cx: &App) -> AnyElement {

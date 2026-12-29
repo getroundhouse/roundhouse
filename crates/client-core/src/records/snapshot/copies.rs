@@ -363,12 +363,12 @@ impl InWorkspace {
     }
 
     /// The project's permissions only predict pushes on workers that use its login.
-    pub fn github_reach(&self, providers: &protocol::client::providers::Configurations) -> Option<&Reach> {
+    pub fn github_reach(&self, providers: Option<&protocol::client::providers::Configurations>) -> Option<&Reach> {
         let workspace = self.workspace();
         let managed = if workspace.provider.is_local() {
             self.all.hub_settings()?.local_project_github
         } else {
-            providers.display.get(&workspace.provider)?.project_github
+            providers?.display.get(&workspace.provider)?.project_github
         };
         if managed != Some(true) {
             return None;

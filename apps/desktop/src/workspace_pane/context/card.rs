@@ -166,19 +166,31 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, window: &Window, cx: &App) 
     let identity = usage.records.account_identity(&usage.account);
     let plan = identity.plan.filter(|_| plan == Plan::WithWhose);
     let chosen = (usage.chosen == Chosen::Automatically).then(|| "Chosen automatically".to_string());
-    let how: Vec<String> = [plan, identity.login, identity.model_provider, chosen].into_iter().flatten().collect();
-    if who.is_none() && how.is_empty() {
+    let login = identity.login.filter(|_| !usage.in_reserve || who.is_some());
+    let how: Vec<String> = [plan, login, identity.model_provider, chosen].into_iter().flatten().collect();
+    if !usage.in_reserve && who.is_none() && how.is_empty() && usage.moves.is_none() {
         return None;
     }
-    // Either can be long, such as an email, so each is cut off rather than wrapped.
-    let who = who.map(|who| div().truncate().text_color(colors.text_muted).child(who));
-    let how = (!how.is_empty()).then(|| {
-        div().truncate().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(how.join(" · "))
-    });
-    let said =
-        v_flex().id("account").flex_1().min_w_0().gap(look::Space::XSmall).children(who).children(how).test_support();
     let move_button = usage.moves.as_ref().map(|moves| moving::button(moves, hold));
-    let said = h_flex().items_center().gap(look::Space::Medium).child(said).children(move_button);
+    let how = (!how.is_empty()).then(|| how.join(" · "));
+    let said = if usage.in_reserve {
+        let name = crate::names::called(&usage.records, &usage.account);
+        client_ui::usage_card::reserved_account(name, how, move_button, window, cx)
+    } else {
+        // Either can be long, such as an email, so each is cut off rather than wrapped.
+        let who = who.map(|who| div().truncate().text_color(colors.text_muted).child(who));
+        let how = how
+            .map(|how| div().truncate().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(how));
+        let said = v_flex()
+            .id("account")
+            .flex_1()
+            .min_w_0()
+            .gap(look::Space::XSmall)
+            .children(who)
+            .children(how)
+            .test_support();
+        h_flex().items_center().gap(look::Space::Medium).child(said).children(move_button).into_any_element()
+    };
     if usage.account.held_login.is_some()
         && usage.account.login_agent.and_then(|kind| usage.records.agents().of(kind)).and_then(|agent| agent.sign_in)
             == Some(protocol::model::AgentSignIn::ChatGpt)
@@ -186,7 +198,7 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, window: &Window, cx: &App) 
         let plan = client_ui::chatgpt::usage(window, cx);
         return Some(v_flex().gap(look::Space::Small).child(said).child(plan).into_any_element());
     }
-    Some(said.into_any_element())
+    Some(said)
 }
 
 fn heading(name: impl Into<SharedString>, comes_to: Option<SharedString>, cx: &App) -> Div {

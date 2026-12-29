@@ -277,7 +277,7 @@ fn empty_prompts_are_not_sent(cx: &mut TestAppContext) {
     assert_eq!(ui.composer_text(), "   ", "what's typed stays");
     assert!(ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.row_count() == 0)));
     assert_eq!(asked.count(SUBMIT), 0, "nothing was sent");
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
 }
 
 #[gpui_kit::test]

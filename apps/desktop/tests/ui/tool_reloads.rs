@@ -225,7 +225,7 @@ fn what_the_hub_refuses_is_said_as_the_panes_other_refusals_are(cx: &mut TestApp
     ui.click("mcp-reload-Runbooks");
 
     let refused = "Couldn't reload it: the chat's agent isn't running";
-    ui.wait("why", |ui| ui.view().error.as_deref() == Some(refused));
+    ui.wait("why", |ui| ui.view().latest_error() == Some(refused));
     assert!(ui.visible("mcp-card") && ui.on("mcp-reload-Runbooks"), "it can be pressed again");
     assert!(ui.shows_label("mcp-card", "Runbooks, Couldn’t connect, Connection refused"), "the row says nothing of it");
 }
@@ -244,7 +244,7 @@ fn a_hub_that_doesnt_know_it_is_asked_once_and_then_no_row_has_it_until_the_next
 
     ui.wait("none", |ui| ui.shown("mcp-reload-").is_empty());
     let why = "Couldn't reload it: this hub can't do that until it's updated";
-    assert_eq!(ui.view().error.as_deref(), Some(why));
+    assert_eq!(ui.view().latest_error(), Some(why));
     crate::catching_up::connect_again(&mut ui);
     ui.wait("each, on the next connection, which can be another build's", |ui| ui.shown("mcp-reload-").len() == 3);
 }

@@ -4,6 +4,12 @@ A chat shows your prompts, what the agent wrote, and everything it did on the wa
 
 Rest the pointer on a prompt for a button at its left that copies what it says.
 
+## When one chat stops updating
+
+On desktop, if the hub is connected but a chat stops updating, Roundhouse tries to load it again. If that fails, open the warning triangle on the chat’s tab and choose **Retry**. If no messages have loaded yet, choose **Retry** in the empty chat.
+
+Retry reads the same chat again. It keeps your draft and files and never resends a prompt.
+
 ## While the agent works
 
 - **The working line ends the chat:** the mark with its light sweeping, and how long the turn has taken so far.

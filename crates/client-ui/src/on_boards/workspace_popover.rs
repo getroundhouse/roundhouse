@@ -44,14 +44,16 @@ impl WorkspaceView {
         }
         details
     }
+
+    pub(super) fn card(self, warnings: impl IntoIterator<Item = AnyElement>, window: &Window, cx: &App) -> AnyElement {
+        let details = self.details();
+        let station = Station::for_workspace(&details.name).map(|station| train(station, 0.0, window));
+        details.card(warnings, station, window, cx).into_any_element()
+    }
 }
 
 pub fn workspace_popover(view: WorkspaceView) -> Undecided {
-    Undecided::new(move |window, cx| {
-        let details = view.details();
-        let station = Station::for_workspace(&details.name).map(|station| train(station, 0.0, window));
-        details.card([], station, window, cx).into_any_element()
-    })
+    Undecided::new(move |window, cx| view.card([], window, cx))
 }
 
 type ShowTip = fn(&'static str, Option<&'static str>, &mut Window, &mut App) -> AnyView;

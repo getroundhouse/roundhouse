@@ -108,7 +108,7 @@ fn a_relative_link_above_the_worktree_reports_the_path_in_the_app(cx: &mut TestA
     ui.wait("the file link", |ui| ui.has(chip("../other/notes.md")));
     ui.click(chip("../other/notes.md"));
     ui.wait("the path that can't be opened", |ui| {
-        ui.view().error.as_deref() == Some("../other/notes.md isn't in this worktree")
+        ui.view().latest_error() == Some("../other/notes.md isn't in this worktree")
     });
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     assert_eq!(ui.cx.opened_url(), None);
@@ -141,7 +141,7 @@ fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut 
     assert_eq!(tab, Some(SidebarTab::AllFiles));
     assert_eq!(file_tab, None, "a folder isn't opened as a file");
     assert_eq!(marked(&ui).as_deref(), Some("build/out"));
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
 }
 
 #[gpui_kit::test]
@@ -213,7 +213,7 @@ fn a_link_to_the_top_of_the_worktree_shows_all_files(cx: &mut TestAppContext) {
     ui.click(chip("./"));
 
     ui.wait("All files", |ui| ui.has("all-file-a.txt"));
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
 }
 
@@ -240,7 +240,7 @@ fn a_link_ending_in_a_slash_to_a_file_says_it_isn_t_a_folder(cx: &mut TestAppCon
     ui.wait("the link", |ui| ui.has(chip("a.txt/")));
     ui.click(chip("a.txt/"));
 
-    ui.wait("why", |ui| ui.view().error.as_deref() == Some("a.txt/ isn't a folder in this worktree"));
+    ui.wait("why", |ui| ui.view().latest_error() == Some("a.txt/ isn't a folder in this worktree"));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
 }
 
@@ -256,7 +256,7 @@ fn a_link_whose_folder_read_fails_says_so_rather_than_opening_it_as_a_file(cx: &
     hangs_up.arm();
     ui.click(chip("build"));
 
-    ui.wait("why", |ui| ui.view().error.as_deref().is_some_and(|error| error.contains("open build")));
+    ui.wait("why", |ui| ui.view().latest_error().is_some_and(|error| error.contains("open build")));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
 }
 

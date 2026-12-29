@@ -258,7 +258,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     ui.press("enter");
 
     ui.wait("the inline failure", |ui| ui.has("retry-create") && ui.is_free());
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
     ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
     assert!(ui.has("new-workspace-writing"), "the original draft is in the pane");
     assert_eq!(ui.dialog_text(), "say:never sent");

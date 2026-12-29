@@ -1,7 +1,7 @@
 use gpui_kit::component::IconName;
 use gpui_kit::{Context, Div, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div};
 
-use super::{AppView, ConnectionFailure, Linking, TOP_STRIP, menu_button, title_bar};
+use super::{AppView, TOP_STRIP, menu_button, title_bar};
 use crate::ToggleSidebar;
 use crate::menus::System;
 use crate::sides::{self, Beside, MenusButton, Side, Sidebar};
@@ -20,17 +20,18 @@ impl AppView {
             pane.read(cx).lists_changes()
         });
         let buttons = title_bar::buttons_in_this_frame(window, cx);
-        let above_the_header = self.error.is_some()
-            || matches!(self.linking, Linking::Failed(ConnectionFailure::Unreachable) | Linking::Stopped(_))
-            || (matches!(self.linking, Linking::Connecting) && Side::Left.state(cx) == Sidebar::Hidden);
-        sides::place(Beside { changes, above_the_header }, buttons, MENUS, window, cx);
+        let compact_hub = !self.settings_open() && self.corner_status(cx).is_some();
+        sides::place(Beside { changes, compact_hub }, buttons, MENUS, window, cx);
     }
 }
 
 /// The sidebar's toggle in the window's corner, over the sidebar while that shows and over the header while it doesn't,
 /// so it never moves.
-pub(super) fn corner(window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    in_the_corner(sides::toggle_starts(window, cx), window).child(sidebar_toggle(cx))
+pub(super) fn corner(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    in_the_corner(sides::toggle_starts(window, cx), window)
+        .gap(look::Space::XSmall)
+        .child(sidebar_toggle(cx))
+        .children(crate::sidebar::compact(app, window, cx))
 }
 
 /// It's there over Settings too, which has no sidebar to hide.
@@ -55,8 +56,7 @@ fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {
     look::icon_button("toggle-sidebar", look::ButtonKind::Borderless, look::ControlSize::Small, IconName::PanelLeft)
         .tooltip_with_action(says, &ToggleSidebar, None)
         .on_click(cx.listener(|_, _, _, cx| {
-            // While the sidebar is hidden the button is over whatever is in the strip, such as an error, which would
-            // take the click too.
+            // Keep the click out of the header underneath.
             cx.stop_propagation();
             toggle_sidebar(cx);
         }))

@@ -2,6 +2,7 @@ mod archive;
 mod filter;
 mod group;
 mod heading;
+mod hub;
 mod plus;
 mod row;
 
@@ -11,6 +12,7 @@ pub use group::{Folds, GroupHeading, HEADING_SIZE, ROW_PAD, ROW_SIZE, automatic_
 pub use heading::{
     add_menu, clear_filter, filter_projects, group_and_sort, project_action, section_action, sliders, toolbar,
 };
+pub use hub::{compact_hub, retry_hub, start_hub};
 pub use plus::{WorkspacePlus, workspace_plus};
 pub use row::{MARK_GAP, WorkspaceRow, lines, title_inset};
 

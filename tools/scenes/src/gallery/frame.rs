@@ -124,8 +124,6 @@ fn region_in_the_column(region: Region) -> bool {
         | Region::Terminal
         | Region::Proposal
         | Region::SetupLog
-        | Region::PushLine
-        | Region::ReserveLine
         | Region::AccountWait
         | Region::Transcript
         | Region::Outline

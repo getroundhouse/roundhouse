@@ -39,7 +39,7 @@ impl Comments {
                     return div().into_any_element();
                 };
                 let place = Placement::new(comment.line, comment.range, comment.side, half, window, cx);
-                let card = comment_card(&comment, place.label.clone(), view, window, cx);
+                let card = comment_card(entity.read(cx), &comment, place.label.clone(), view, window, cx);
                 place.row(ElementId::Name(format!("comment-band-{id}").into()), card, cx)
             }
             Band::Draft => {
@@ -55,7 +55,16 @@ impl Comments {
                 }
                 let comments = entity.read(cx);
                 let Some(draft) = &comments.draft else { return div().into_any_element() };
-                let card = draft_card(draft, &comments.links, place.label.clone(), view, window, cx);
+                let card = draft_card(draft, comments, place.label.clone(), view.clone(), window, cx);
+                let review = comments.review.read(cx);
+                let card = if draft.compare(review)
+                    && let Some(original) = draft.editing.as_ref().and_then(|id| review.comment(id))
+                {
+                    let saved = comment_card(comments, original, place.label.clone(), view, window, cx);
+                    gpui_kit::component::v_flex().gap(Space::Medium).child(card).child(saved).into_any_element()
+                } else {
+                    card
+                };
                 place.row("comment-draft-band".into(), card, cx)
             }
             Band::Fold(_) => div().into_any_element(),

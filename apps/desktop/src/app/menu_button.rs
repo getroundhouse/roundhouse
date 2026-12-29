@@ -49,8 +49,7 @@ pub(super) fn button(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
         .tooltip("Menu")
         .on(open.is_some())
         .on_press(cx.listener(|t, _, window, cx| {
-            // While the sidebar is hidden the button is over whatever is in the strip, such as an error, which
-            // would take the press too, and the strip would move the window.
+            // Keep the press out of the title bar so it won’t drag the window.
             window.prevent_default();
             cx.stop_propagation();
             t.toggle_menus(window, cx);

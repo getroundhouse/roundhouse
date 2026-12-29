@@ -14,7 +14,9 @@ Press `Escape`, click in the code or move the caret to clear the highlight. If F
 2. Drag up or down from the `+` beside the line number. That `+` stays where you started. A second `+` follows the pointer. A copper bar connects them beside the line numbers. Press `Escape` to cancel the drag.
 3. Release to open the comment box below the block. Check the line numbers, write your comment and press `Enter` to save it.
 
-Saving clears the bar and leaves the line numbers beside the comment. To bring the bar back, open the **…** menu beside **Add to chat** and choose **Edit**.
+While your comment saves, you can copy the text, open another file or switch to chat. Wait for the save to finish before you start or edit another comment in this workspace.
+
+Once the comment saves, the bar clears and the line numbers stay beside the comment. To bring the bar back, open the **…** menu beside **Add to chat** and choose **Edit**.
 
 Click the `+` for a single line. You can comment even if the file hasn’t changed. **All files** shows the comment count beside the file or its closed folder.
 
@@ -23,6 +25,14 @@ Click the `+` for a single line. You can comment even if the file hasn’t chang
 In a diff, click the arrows to expand folded lines before you drag.
 
 In one column, you can drag across a replacement to comment on what changed. The comment shows both ranges, such as **Removed 23–25 · Added 23–27**. Side by side, the range stays in the column where you started. The comment sits below that column when it fits. It spans both columns if space is tight or the range covers both versions.
+
+## If a comment doesn’t save
+
+Your words stay on the lines you selected. If you’ve moved away, choose **Show comment** in the notice. After it closes, look for the warning on the file tab. If you closed the tab or opened a different file, open the warning on the workspace in the sidebar. You can copy the text there.
+
+A timeout means the save may have gone through. Check those lines before trying again. For an edit, compare your draft with the saved comment below it. If the original was deleted, choose **Comment** to add a new one. **Cancel** drops the draft and keeps any saved comment.
+
+Each workspace has one comment draft across devices. Starting a new draft elsewhere replaces the previous one.
 
 ## Give the comment to the agent
 

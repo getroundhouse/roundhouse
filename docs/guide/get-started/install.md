@@ -82,7 +82,14 @@ It says how to pair a device with it once it's running. It looks for a newer rel
 
 To install it without the script, download the hub for a [Mac](https://releases.getroundhouse.dev/channels/stable/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and run `sudo ./roundhouse hub install` where you unpacked it. On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
 
-The app on that machine, opened as the hub's user, uses the service's hub, with its workspaces and chats, and never starts another. If someone stops the hub, the app says it's stopped, in a strip along the top of the window, and on a Mac its **Start** there, Start the hub in the hub switcher's menu, or Start Hub in its item in the menu bar, starts the service again. If the service is already stopped when you open the app, choose **Start the hub** in the middle of the window on a Mac.
+When you open Roundhouse as the service’s user, the app uses that hub and its workspaces and chats. It never starts a second hub.
+
+If the service stops while you work, open the hub switcher. With the sidebar closed, use the amber icon beside the sidebar button.
+
+- **On a Mac**, choose **Start the hub** or use **Start Hub** in the menu bar.
+- **On Linux**, choose **Copy start command** and run it in a terminal.
+
+If the service has already stopped when you open Roundhouse, the app shows the start button or command in the middle of the window.
 
 ## No account
 

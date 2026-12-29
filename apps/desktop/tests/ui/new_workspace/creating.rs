@@ -1,11 +1,13 @@
 #![cfg(test)]
 
+use std::time::Duration;
+
 use gpui_kit::{
     AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, Focusable as _, SharedString, TestAppContext, px,
     size,
 };
 use protocol::event::EventBody;
-use protocol::model::{SessionStatus, WorkspaceId};
+use protocol::model::{Seq, SessionStatus, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
 use test_hub::TestHub;
@@ -118,7 +120,7 @@ fn switching_workspaces_keeps_the_draft_and_moves_focus(cx: &mut TestAppContext)
     ui.press("escape");
     assert!(!ui.has("new-workspace-writing"), "Escape closes it");
     let view = ui.view();
-    assert!(ui.is_free() && view.error.is_none(), "closing asks nothing of the hub, so makes nothing");
+    assert!(ui.is_free() && view.latest_error().is_none(), "closing asks nothing of the hub, so makes nothing");
     ui.open_new_workspace();
     assert_eq!(ui.dialog_text(), "half a thought", "what was typed is there next time");
 
@@ -321,4 +323,45 @@ fn one_editor_keeps_the_follow_up_separate_while_the_hub_makes_the_workspace(cx:
     assert_eq!(ui.attached(), ["extra.txt"]);
     ui.wait("just the first prompt", |ui| prompts(ui) == ["The first task"]);
     assert_eq!(ui.view().records().workspaces().len(), 1);
+}
+
+#[gpui_kit::test]
+fn retry_reads_the_first_prompt_once_and_leaves_the_follow_up_in_the_composer(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    ui.view().hub().set_chat_retry_delays([Duration::ZERO; 3]);
+    let fail_reads = || {
+        for _ in 0..4 {
+            hub.wire().disconnect_after_next_seven("Transcripts.follow");
+        }
+    };
+    fail_reads();
+    let making = hub.hold_worker().of::<PrepareWorkspace>();
+    ui.open_new_workspace();
+    ui.input("The first task");
+    ui.press("enter");
+    ui.wait("the workspace to be under way", |_| making.runs() == 1);
+    ui.input("Check this too");
+    making.release();
+    ui.wait_for_a_new_workspace(0);
+    ui.wait("Retry beside the confirmation", |ui| ui.has("first-prompt-saved") && ui.on("retry-chat"));
+    assert!(ui.view().hub().caught_up());
+    assert!(!ui.has("chat-connection"));
+    assert_eq!(ui.composer_text(), "Check this too");
+    ui.click("retry-chat");
+    ui.wait("the saved prompt in the chat", |ui| prompts(ui) == ["The first task"] && !ui.has("retry-chat"));
+    assert!(!ui.has("first-prompt-saved"));
+
+    fail_reads();
+    crate::catching_up::connect_again(&mut ui);
+    ui.wait("the disconnected chat on its tab", |ui| ui.has("chat-connection"));
+    assert_eq!(prompts(&ui), ["The first task"]);
+    assert!(!ui.has("chat-load-error"));
+    ui.click("chat-connection");
+    ui.click("retry-chat");
+    ui.wait("the tab to clear", |ui| !ui.has("chat-connection") && !ui.has("retry-chat"));
+    ui.wait_for_commands();
+    assert_eq!(ui.composer_text(), "Check this too");
+    let chat = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.session_id().clone());
+    let events = hub.events_from(&chat, Seq::FIRST);
+    assert_eq!(events.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count(), 1);
 }

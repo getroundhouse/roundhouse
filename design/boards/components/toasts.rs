@@ -86,7 +86,7 @@ fn lifetime() -> Part {
         stack().of([
             explained(
                 "Time out by default",
-                "Start the timer when the toast is visible. Pause while the pointer or keyboard focus is inside it. Resume when both leave. Closing one toast leaves the others alone.",
+                "Give each toast six seconds from when it appears. Pause while the pointer or keyboard focus is inside it. Resume when both leave. Closing one toast leaves the others alone.",
             )
             .id("close"),
             explained(
@@ -121,7 +121,8 @@ fn above() -> Part {
 
 fn placement() -> Part {
     section("One stack per window").id("position").of([
-        says("Anchor the stack to the bottom right. Keep that corner when either sidebar closes. Add new toasts above the ones already visible."),
+        says("Anchor the stack to the bottom right. Keep that corner when either sidebar closes. Show up to two toasts, with the newer one above the older one."),
+        says("When both places are taken, wait in arrival order. Fill either opening with the next toast. Combine repeats for the same action and item. Drop a waiting toast if the problem clears."),
         across().align(Align::Start).gap(Space::XXLarge).of([
             part("1,440 pt · Room beside the draft").width(592).of([
                 beside(),

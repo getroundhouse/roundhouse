@@ -74,11 +74,7 @@ fn paired(cx: &App) -> Option<Paired> {
     let view = hubs::shown_view(cx)?;
     let view = view.read(cx);
     let remote = view.hub.remote.as_ref()?;
-    let state = match view.linking() {
-        Linking::Ready | Linking::Connecting => view.hub_progress(cx).unwrap_or("Connected"),
-        Linking::Failed(failure) => failure.switcher_label(),
-        Linking::Stopped(_) => "Stopped",
-    };
+    let state = view.switcher_status(cx).map_or("Connected", |(label, _)| label);
     let (version, agents) = (view.hub_version(), view.agents_at_work());
     Some(Paired { name: remote.hub_name.clone(), state, version, agents })
 }

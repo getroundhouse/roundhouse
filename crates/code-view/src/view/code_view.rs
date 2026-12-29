@@ -111,6 +111,28 @@ impl CodeView {
         editor.hit_test(gpui_kit::point(first.left() + look::EDGE, y))?.row
     }
 
+    /// A row drawn between lines can be visible even when its line has scrolled away.
+    pub fn shows_annotation(&self, key: u64, cx: &App) -> bool {
+        self.sides.iter().any(|side| {
+            let editor = side.editor.read(cx);
+            editor
+                .spacers_in_view()
+                .into_iter()
+                .any(|(id, bounds)| id == key && editor.input_bounds().contains(&bounds.center()))
+        })
+    }
+
+    /// The nearest line in the active column, including annotations anchored after a deletion.
+    pub fn annotation_line(&self, key: u64) -> Option<usize> {
+        self.sides[self.focused].feed.between.iter().find_map(|between| {
+            if !matches!(between.rows, crate::Rows::Drawn { key: id, .. } if id == key) {
+                return None;
+            }
+            let (crate::At::Above(row) | crate::At::Below(row)) = between.at;
+            Some(row)
+        })
+    }
+
     /// Measures the row the host draws with `key` again, at its content's height, as what's in it changed.
     pub fn measure_again(&mut self, key: u64, cx: &mut Context<Self>) {
         self.layer.borrow_mut().measured.remove(&key);

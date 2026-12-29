@@ -3,6 +3,7 @@ mod archive_failures;
 mod archived;
 mod build_line;
 pub(crate) mod client_key;
+mod comment_recovery;
 mod connection_screen;
 mod corner;
 pub(crate) mod device_name;
@@ -55,7 +56,7 @@ pub use hub_source::{HubSource, Stopped};
 pub(crate) use notifying::clicked as notification_clicked;
 pub(crate) use palette::open_shortcuts;
 pub use progress::ConnectionStage;
-pub(crate) use progress::Installed;
+pub(crate) use progress::{HubSignal, Installed};
 pub use quitting::Quitting;
 #[cfg(any(test, feature = "testing"))]
 pub use quitting::native_quit;

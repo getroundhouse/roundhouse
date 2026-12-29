@@ -76,7 +76,10 @@ impl WorkspacePane {
         let page = start.page.read(cx);
         let waiting = self.transcript().is_some_and(|transcript| {
             let chat = transcript.read(cx);
-            !chat.current_window() && !chat.log().missing() && self.hub == composer::Hub::Here
+            !chat.current_window()
+                && !chat.log().missing()
+                && chat.log().retry().is_none()
+                && self.hub == composer::Hub::Here
         });
         if page.taking_input(cx) || page.lifting(window, cx) || waiting {
             return;

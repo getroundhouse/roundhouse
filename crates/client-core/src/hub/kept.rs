@@ -29,6 +29,8 @@ pub(crate) struct Kept {
     waiting_for_drafts: AtomicUsize,
     #[cfg(any(test, feature = "testing"))]
     pub(super) asks_held: (Mutex<bool>, parking_lot::Condvar),
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) chat_retry_delays: Mutex<Option<[std::time::Duration; 3]>>,
 }
 
 #[derive(Default)]
@@ -60,6 +62,8 @@ impl Kept {
             waiting_for_drafts: AtomicUsize::new(0),
             #[cfg(any(test, feature = "testing"))]
             asks_held: (Mutex::new(false), parking_lot::Condvar::new()),
+            #[cfg(any(test, feature = "testing"))]
+            chat_retry_delays: Mutex::default(),
         }
     }
 

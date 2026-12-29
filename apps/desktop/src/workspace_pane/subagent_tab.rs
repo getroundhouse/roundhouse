@@ -119,9 +119,9 @@ impl WorkspacePane {
                 // Nothing is sent from it, and no question is asked in it, since approvals are the agent's, not the
                 // subagent's.
                 TranscriptEvent::GoTo(target) => cx.emit(PaneEvent::GoTo(target.clone())),
+                TranscriptEvent::ViewChanged => cx.notify(),
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Resend(_)
-                | TranscriptEvent::ViewChanged
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded
                 | TranscriptEvent::Asking { .. }
@@ -172,7 +172,8 @@ impl WorkspacePane {
             .showing(selected)
             .closes(close)
             .on_click(cx.listener(|t, _, _, cx| t.bring_to_front(Showing::Subagent, cx)));
-        Some(tab.into_any_element())
+        let view = self.subagents.transcript()?.read(cx);
+        Some(view.connection_tab(tab, selected, &self.chat_scroll, crate::sides::between(window, cx)))
     }
 
     pub(super) fn subagent_view(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {

@@ -20,6 +20,7 @@ use crate::{Find, FindNext, FindPrevious, NextChat, PreviousChat};
 pub(super) struct History {
     pub id: WorkspaceId,
     reading: Option<Entity<Transcript>>,
+    scroll: gpui_kit::ScrollHandle,
 }
 
 #[derive(Clone)]
@@ -76,7 +77,7 @@ impl AppView {
             }
             self.selection.choose(id.clone());
             self.show_workspace(cx);
-            self.archived = Some(History { id: id.clone(), reading: None });
+            self.archived = Some(History { id: id.clone(), reading: None, scroll: gpui_kit::ScrollHandle::new() });
             self.say_what_shows();
             self.close_settings(window, cx);
             self.read_on_screen(window.is_window_active(), cx);
@@ -131,6 +132,9 @@ impl AppView {
             }
             if let TranscriptEvent::Error(message) = event {
                 t.show_error(message.clone(), cx);
+            }
+            if matches!(event, TranscriptEvent::ViewChanged) {
+                cx.notify();
             }
             if matches!(event, TranscriptEvent::FindClosed) {
                 window.focus(&t.focus, cx);
@@ -198,14 +202,27 @@ impl AppView {
             let active = reading.read(cx).session_id();
             let tabs = self.records.sessions(&history.id).iter().map(|s| {
                 let chat = s.id.clone();
-                look::tab(format!("history-{}", s.id), s.label().to_owned(), TabWidth::Even)
-                    .showing(active == &chat)
-                    .on_click(cx.listener(move |t, _, window, cx| t.read_archived(&chat, window, cx)))
+                let selected = active == &chat;
+                let tab = look::tab(format!("history-{}", s.id), s.label().to_owned(), TabWidth::Even)
+                    .showing(selected)
+                    .on_click(cx.listener(move |t, _, window, cx| t.read_archived(&chat, window, cx)));
+                if selected {
+                    reading.read(cx).connection_tab(tab, true, &history.scroll, crate::sides::between(window, cx))
+                } else {
+                    tab.into_any_element()
+                }
             });
             pane = pane
                 .child(
-                    look::bar(BarKind::Tabs, BarSize::Regular)
-                        .child(Tabs::new("history-tabs").flex().h_full().min_w_0().overflow_x_scroll().children(tabs)),
+                    look::bar(BarKind::Tabs, BarSize::Regular).child(
+                        Tabs::new("history-tabs")
+                            .flex()
+                            .h_full()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .track_scroll(&history.scroll)
+                            .children(tabs),
+                    ),
                 )
                 .child(div().flex_1().min_h_0().child(Transcript::drawn(reading, cx)));
         } else {

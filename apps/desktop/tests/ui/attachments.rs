@@ -155,7 +155,7 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
     ui.wait("the folder’s explanation", |ui| {
         !ui.labelled("notes wasn’t attached. Folders can’t be attached").is_empty()
     });
-    assert!(ui.view().error.is_none());
+    assert!(ui.view().latest_error().is_none());
     assert_eq!(ui.attached(), ["build.log", "blob.bin"]);
     ui.paste_text("attached");
     ui.click_label("Dismiss error for notes");
@@ -261,7 +261,7 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     first_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("why does this fail?")));
     ui.frame();
     assert!(ui.attached().is_empty(), "the chat showing gets nothing");
-    assert_eq!(ui.view().error.as_deref(), Some("Tried to send that, but the hub didn't respond."));
+    assert_eq!(ui.view().latest_error(), Some("Tried to send that, but the hub didn't respond."));
     ui.show_chat(&first);
     ui.wait("the prompt back in its chat", |ui| ui.attached() == ["build.log"]);
     assert_eq!(ui.composer_text(), "why does this fail?");

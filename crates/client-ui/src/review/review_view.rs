@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use client_core::Hub;
 use gpui_kit::{Context, EventEmitter};
-use protocol::model::{CommentDraft, CommentId, DiffComment, WorkspaceId};
+use protocol::model::{CommentId, DiffComment, WorkspaceId};
 
 use super::listed::Summary;
 use super::listing::{ChangedEntry, Listing};
@@ -14,8 +14,6 @@ pub enum ReviewEvent {
     /// How many files the workspace changes, told as the summary is taken in, and at each moment that reads the
     /// changes again.
     Counted(usize),
-    /// The hub still keeps it.
-    NotSaved(CommentDraft),
 }
 
 pub struct Review {

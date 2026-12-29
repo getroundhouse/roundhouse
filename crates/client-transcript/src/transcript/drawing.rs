@@ -99,7 +99,7 @@ impl Render for Transcript {
             let _ = this.update(cx, Self::read_visible);
         });
         let chat = self.with_diagnostics(chat, window, cx);
-        let chat = self.with_connection_warning(chat);
+        let chat = self.with_connection_warning(chat, window, cx);
         with_step_keys(self.selection.with_keys(chat), cx)
     }
 }

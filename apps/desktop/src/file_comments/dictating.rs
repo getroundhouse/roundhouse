@@ -32,6 +32,7 @@ impl Comments {
     pub fn set_in_sight(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.in_sight = shown;
         if !shown {
+            self.blocked = None;
             self.drag = None;
             self.shown = None;
         }
@@ -43,7 +44,7 @@ impl Comments {
 
     pub(super) fn update_dictation(&self, cx: &mut Context<Self>) {
         if let Some(draft) = &self.draft {
-            let shown = self.dictation_is_shown(&draft.position);
+            let shown = !draft.pending() && self.dictation_is_shown(&draft.position);
             draft.editor.dictation.update(cx, |field, cx| field.set_enabled(shown, cx));
         }
     }

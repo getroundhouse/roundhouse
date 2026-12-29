@@ -10,6 +10,10 @@ type Presentation = std::rc::Rc<dyn Fn(&mut Window, &mut gpui_kit::App)>;
 #[derive(Clone)]
 pub enum PaneEvent {
     Error(String),
+    /// Refresh the marker. Only a new failure outside the viewport also needs a toast.
+    CommentRecovery {
+        away: bool,
+    },
     Archive(WorkspaceId, bool),
     RegenerateTitle(WorkspaceId),
     /// What's in front of the pane has changed, so the chat being read may have too, and what has focus should follow

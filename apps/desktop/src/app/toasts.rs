@@ -7,7 +7,8 @@ use gpui_kit::{
     App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, px,
 };
-use look::Space;
+use look::{Space, ToastKind};
+use protocol::model::WorkspaceId;
 
 use super::AppView;
 use crate::sides::{self, Side};
@@ -15,9 +16,104 @@ use crate::workspace_pane::Showing;
 
 const READ_FOR: Duration = Duration::from_secs(6);
 
+const VISIBLE: usize = 2;
+
+#[derive(PartialEq)]
+pub(super) enum Notice {
+    Error(String),
+    Archive(WorkspaceId),
+    Comment { workspace: WorkspaceId, attempt: u64 },
+}
+
+#[derive(Default)]
+pub(super) struct Notices {
+    next: u64,
+    pending: Vec<(u64, Notice)>,
+}
+
+impl Notices {
+    pub(super) fn push(&mut self, notice: Notice) {
+        if self.pending.iter().any(|(_, pending)| *pending == notice) {
+            return;
+        }
+        self.next += 1;
+        self.pending.push((self.next, notice));
+    }
+
+    pub(super) fn clear_comment(&mut self, id: &WorkspaceId) {
+        self.pending.retain(|(_, notice)| !matches!(notice, Notice::Comment { workspace, .. } if workspace == id));
+    }
+
+    pub(super) fn clear_archive(&mut self, id: &WorkspaceId) {
+        self.pending.retain(|(_, notice)| !matches!(notice, Notice::Archive(key) if key == id));
+    }
+}
+
 impl AppView {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn latest_error(&self) -> Option<&str> {
+        self.notices.pending.iter().rev().find_map(|(_, notice)| match notice {
+            Notice::Error(message) => Some(message.as_str()),
+            Notice::Archive(_) | Notice::Comment { .. } => None,
+        })
+    }
+
+    pub(super) fn comment_changed(&mut self, id: &WorkspaceId, away: bool, cx: &mut Context<Self>) {
+        self.notices.clear_comment(id);
+        if away && let Some(recovery) = self.panes.get(id).and_then(|pane| pane.read(cx).comment_recovery(cx)) {
+            self.notices.push(Notice::Comment { workspace: id.clone(), attempt: recovery.attempt });
+        }
+        cx.notify();
+    }
+
+    fn comment_toast(&self, id: &WorkspaceId, attempt: u64, cx: &Context<Self>) -> Option<look::Toast> {
+        let recovery = self.panes.get(id)?.read(cx).comment_recovery_for(attempt, cx)?;
+        let at = &recovery.draft.position;
+        let file = at.path.rsplit('/').next().unwrap_or(&at.path);
+        let detail = format!("{file} · {}", at.label());
+        let app = cx.weak_entity();
+        let workspace = id.clone();
+        let show =
+            look::button("show-comment-toast", look::ButtonKind::Outlined, look::ControlSize::Small, "Show comment")
+                .on_click(move |_, window, cx| {
+                    let _ = app.update(cx, |app, cx| app.return_to_comment(&workspace, attempt, window, cx));
+                });
+        Some(
+            look::toast(format!("comment-toast-{id}"), ToastKind::Warning, format!("{}.", recovery.title))
+                .detail(detail)
+                .action(show),
+        )
+    }
+
+    // Only visible notices get a clock. The sequence keeps each clock with its notice as the stack moves.
+    fn visible_toasts(&self, cx: &Context<Self>) -> Vec<Timed> {
+        self.notices
+            .pending
+            .iter()
+            .take(VISIBLE)
+            .rev()
+            .filter_map(|(key, notice)| {
+                let key = *key;
+                let toast = match notice {
+                    Notice::Error(message) => {
+                        look::toast(format!("error-toast-{key}"), ToastKind::Error, message.clone())
+                    }
+                    Notice::Archive(id) => self.archive_failures.toast(id)?,
+                    Notice::Comment { workspace, attempt } => self.comment_toast(workspace, *attempt, cx)?,
+                };
+                let app = cx.weak_entity();
+                Some(Timed::new(ElementId::Name(format!("notice-{key}").into()), toast, move |cx| {
+                    let _ = app.update(cx, |app, cx| {
+                        app.notices.pending.retain(|(id, _)| *id != key);
+                        cx.notify();
+                    });
+                }))
+            })
+            .collect()
+    }
+
     pub(super) fn toast_stack(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let notices = self.archive_failures.toasts(cx);
+        let notices = self.visible_toasts(cx);
         if notices.is_empty() {
             return None;
         }
@@ -45,14 +141,14 @@ fn inset(chat: Pixels, right: Pixels) -> Pixels {
 }
 
 #[derive(IntoElement)]
-pub(super) struct Timed {
+struct Timed {
     id: ElementId,
     toast: look::Toast,
     close: Box<dyn Fn(&mut App)>,
 }
 
 impl Timed {
-    pub(super) fn new(id: ElementId, toast: look::Toast, close: impl Fn(&mut App) + 'static) -> Self {
+    fn new(id: ElementId, toast: look::Toast, close: impl Fn(&mut App) + 'static) -> Self {
         Self { id, toast, close: Box::new(close) }
     }
 }

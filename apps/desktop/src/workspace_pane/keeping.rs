@@ -158,16 +158,20 @@ impl WorkspacePane {
 
     /// Saves a comment once the hub has it as what's being written, so a keep of it from here can't arrive after the
     /// save and bring it back. Until the save arrives, the hub keeps it, so one that fails loses nothing.
-    pub(super) fn save_writing(&self, saving: CommentDraft, cx: &mut Context<Self>) {
+    pub(super) fn save_writing(&self, attempt: u64, saving: CommentDraft, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
         self.keeper.set(DraftChange::Comment(self.workspace().id.clone(), Some(saving.clone())));
-        diff.review.update(cx, |review, cx| review.save_comment(saving, cx));
-    }
-
-    pub(super) fn give_back_writing(&self, saving: CommentDraft, cx: &mut Context<Self>) {
-        let Some(diff) = &self.diff else { return };
-        let comments = diff.comments.clone();
-        self.with_window(cx, move |_, window, cx| comments.update(cx, |f, cx| f.give_back_writing(saving, window, cx)));
+        let saved = diff.review.read(cx).save_comment(saving);
+        let comments = diff.comments.downgrade();
+        cx.spawn(async move |this, cx| {
+            let error = saved.recv().await.err();
+            let _ = this.update(cx, |pane, cx| {
+                pane.with_window(cx, move |_, window, cx| {
+                    let _ = comments.update(cx, |f, cx| f.finished(attempt, error, window, cx));
+                });
+            });
+        })
+        .detach();
     }
 
     pub(super) fn keep_answer(&self, chat: &SessionId, at_once: bool, cx: &App) {

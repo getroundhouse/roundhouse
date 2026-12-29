@@ -181,11 +181,15 @@ fn a_comment_that_couldnt_be_saved_comes_back_in_its_box(
 
     ui.cx.update_window(ui.handle, |_, window, cx| diff.comments.update(cx, |f, cx| f.save_draft(window, cx))).unwrap();
 
-    ui.wait("the refusal", |ui| ui.view().error.is_some());
-    assert!(ui.view().error.clone().unwrap().contains("Couldn't save that comment"));
-    ui.wait("the box to come back", |ui| writing(ui, diff).as_ref() == Some(&kept));
+    ui.wait("the deleted edit becomes a new comment", |ui| {
+        ui.cx.read_entity(&diff.comments, |f, cx| {
+            f.problem(cx).is_some() && f.draft.as_ref().is_some_and(|d| d.editing.is_none())
+        })
+    });
+    let new = CommentDraft { editing: None, ..kept.clone() };
+    assert_eq!(writing(ui, diff), Some(new.clone()));
     ui.view().drafts().flushed().recv().unwrap();
-    assert_eq!(kept_comment(client, at), Some(kept), "the hub still keeps it");
+    assert_eq!(kept_comment(client, at), Some(kept), "a reply does not rewrite the hub draft");
 }
 
 fn a_diff_opened_after_a_comment_was_written_elsewhere_opens_its_box(

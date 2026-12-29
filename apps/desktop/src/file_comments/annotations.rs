@@ -17,19 +17,21 @@ const WIDTH: f32 = 720.0;
 
 pub(super) fn draft_card(
     draft: &Draft,
-    links: &client_ui::references::Links<()>,
+    comments: &Comments,
     label: String,
     view: WeakEntity<Comments>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let review = comments.review.read(cx);
     let editor = &draft.editor;
     let dictation = &editor.dictation;
-    let focused = editor.input.focus_handle(cx).is_focused(window);
+    let focused = !draft.pending() && editor.input.focus_handle(cx).is_focused(window);
     let appearance = if focused { State::Focused } else { State::Unfocused };
     let actions = match dictation_ui::Field::controls(dictation, look::ControlSize::Regular, window, cx) {
         Some(controls) => div().child(controls).into_any_element(),
-        None => draft_actions(draft, focused, view, cx).into_any_element(),
+        None if draft.pending() => line_comment::saving().into_any_element(),
+        None => draft_actions(draft, focused, draft.changed(review), view, cx).into_any_element(),
     };
     // The textarea supplies its own padding. Keep typed, dictated and saved words at the same inset.
     let text = v_flex()
@@ -37,12 +39,14 @@ pub(super) fn draft_card(
         .child(
             div().mx(-Size::Medium.input_px()).my(-Size::Medium.input_py()).child(
                 editor
-                    .textarea(links, window, cx)
+                    .textarea(&comments.links, window, cx)
+                    .readonly(draft.pending())
                     .typeset(Type::Body, window)
                     .line_height(Type::Body.default_lines(window).floor()),
             ),
         )
         .children(dictation.read(cx).live_line(window, cx).map(|line| line.mt(Space::Small)));
+    let text = text.children(draft.note(review).map(|note| div().mt(Space::Small).child(note)));
     let frame = line_comment::frame(appearance, text, label, actions, window, cx)
         .relative()
         .child(dictation.read(cx).edge(line_comment::CORNER))
@@ -51,7 +55,7 @@ pub(super) fn draft_card(
     dictation_ui::Field::keys(frame, dictation).into_any_element()
 }
 
-fn draft_actions(draft: &Draft, focused: bool, view: WeakEntity<Comments>, cx: &App) -> Div {
+fn draft_actions(draft: &Draft, focused: bool, changed: bool, view: WeakEntity<Comments>, cx: &App) -> Div {
     let (cancel, save) = line_comment::draft_buttons(draft.editing.is_some(), focused);
     let empty = draft.editor.text(cx).trim().is_empty();
     let cancel_view = view.clone();
@@ -59,13 +63,14 @@ fn draft_actions(draft: &Draft, focused: bool, view: WeakEntity<Comments>, cx: &
         cancel.on_click(move |_, window, cx| {
             let _ = cancel_view.update(cx, |t, cx| t.cancel_draft(window, cx));
         }),
-        save.off(empty).on_click(move |_, window, cx| {
+        save.off(empty || changed).on_click(move |_, window, cx| {
             let _ = view.update(cx, |t, cx| t.save_draft(window, cx));
         }),
     )
 }
 
 pub(super) fn comment_card(
+    comments: &Comments,
     comment: &DiffComment,
     label: String,
     view: WeakEntity<Comments>,
@@ -90,6 +95,8 @@ pub(super) fn comment_card(
             let _ = delete.update(cx, |t, cx| t.delete_comment(to_delete.clone(), cx));
         }))
     });
+    let hint = comments.hint(super::saving::Blocked::Edit(comment.id.clone()), cx);
+    let menu = div().relative().child(menu).children(hint);
     let actions = h_flex().gap(Space::XSmall).child(add).child(menu);
     let text = div().max_w(px(WIDTH)).child(comment.text.clone());
     line_comment::frame(State::Saved, text, label, actions, window, cx).into_any_element()

@@ -76,3 +76,23 @@ fn what_another_system_said_reads_as_a_separate_sentence() {
     assert_eq!(separate_sentence(keychain), "The Keychain is locked or refused the app: User canceled the operation.");
     assert_eq!(separate_sentence("the Secret Service isn't working "), "The Secret Service isn't working.");
 }
+
+#[test]
+fn push_and_read_offer_each_destination_once() {
+    let app = InstalledApp { slug: "railworks-roundhouse".into(), on: "railworks".into() };
+    let read = RepositoryUnseen { installation: Some(app), ..unseen(GithubLoginKind::App) };
+    let install = "https://github.com/apps/railworks-roundhouse/installations/new";
+    let both = |read| Warning::blocked("Push blocked".into(), "Denied".into(), Some(install.into()), Some(read));
+    assert_eq!(both(&read).answers, Warning::unseen(&read).answers);
+    let sign_in = unseen(GithubLoginKind::SignIn);
+    let both = both(&sign_in);
+    assert!(both.read.unwrap().contains("railworks/roundhouse for ada"));
+    assert_eq!(
+        both.answers,
+        [
+            Answer::OnGithub { label: "Install on GitHub", page: install.into() },
+            Answer::OnGithub { label: "Approve on GitHub", page: APPROVE_AT.into() },
+            Answer::OpenGit,
+        ]
+    );
+}

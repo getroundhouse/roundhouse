@@ -25,13 +25,13 @@ fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mu
     assert!(ui.has("update-card"));
     assert!(!ui.has("update-details"));
     assert!(!ui.has("update-hub"));
-    assert!(!ui.has("reconnect-strip"));
+    assert!(!ui.has("compact-hub"));
     assert!(ui.label("hub-switcher").unwrap().ends_with(", Updating"));
     ui.click("toggle-sidebar");
-    assert!(ui.has("reconnect-strip"));
+    assert!(ui.label("compact-hub").unwrap().ends_with(" · Updating"));
     assert!(!ui.has("update-card"));
     ui.click("toggle-sidebar");
-    assert!(!ui.has("reconnect-strip"));
+    assert!(!ui.has("compact-hub"));
     assert!(ui.has("update-card"));
     update(None);
     held.let_go();

@@ -216,7 +216,7 @@ fn a_choice_the_hub_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext
     );
     let pane = ui.pane().unwrap();
     ui.choose_model("model-picker", "Sonnet high");
-    ui.wait("the refusal", |ui| ui.view().error.is_some());
+    ui.wait("the refusal", |ui| ui.view().latest_error().is_some());
     let model = ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.composer_selection().model));
     assert_eq!(model, Some(CLAUDE_STARTS_WITH.0));
 }

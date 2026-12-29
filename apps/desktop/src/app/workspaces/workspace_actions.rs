@@ -51,6 +51,7 @@ impl AppView {
             let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, &retitling, chat, window, cx));
             let shown_id = id.clone();
             cx.subscribe_in(&pane, window, move |t, pane, event: &PaneEvent, window, cx| match event.clone() {
+                PaneEvent::CommentRecovery { away } => t.comment_changed(&shown_id, away, cx),
                 PaneEvent::Error(message) => t.show_error(message, cx),
                 PaneEvent::Archive(id, force) => t.archive(id, force, cx),
                 PaneEvent::RegenerateTitle(id) => t.regenerate_title(id, cx),
@@ -165,7 +166,7 @@ impl AppView {
         id: &WorkspaceId,
         page: gpui_kit::Entity<crate::new_workspace::NewWorkspacePane>,
         unsent: &mut Option<made::Unsent>,
-        first: Option<&SessionId>,
+        first: Option<(&SessionId, bool)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -181,11 +182,16 @@ impl AppView {
             let visible = self.starting_workspace() && !self.settings_open() && self.visible;
             pane.update(cx, |pane, cx| {
                 // Another device may already have started a second chat.
-                if let Some(chat) = first
+                if let Some((chat, _)) = first
                     && pane.session().is_none_or(|active| &active.id != chat)
                     && pane.sessions().iter().any(|session| &session.id == chat && session.is_open())
                 {
                     pane.activate(chat.clone(), cx);
+                }
+                if let Some((chat, true)) = first
+                    && let Some(view) = pane.transcript()
+                {
+                    view.update(cx, |t, _| t.first_prompt_saved(chat));
                 }
                 pane.starting(page, problem, visible, cx);
             });
@@ -198,7 +204,7 @@ impl AppView {
 
     /// Only a start still on screen should replace it. A failed prompt doesn't change where the person went.
     pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, window: &mut Window, cx: &mut Context<Self>) {
-        let made::Made { workspace, section, session, mut unsent } = made;
+        let made::Made { workspace, section, session, prompt_saved, mut unsent } = made;
         let made_id = workspace.map(|workspace| workspace.id);
         let chat = session.map(|session| session.id);
         if made_id.is_some() {
@@ -213,7 +219,7 @@ impl AppView {
             && let Some(id) = made_id.clone()
             && let Some(start) = self.starting.take()
         {
-            self.hand_off(&id, start.page, &mut unsent, chat.as_ref(), window, cx);
+            self.hand_off(&id, start.page, &mut unsent, chat.as_ref().map(|id| (id, prompt_saved)), window, cx);
             if self.starting_workspace() {
                 self.main = crate::app::home::Main::Workspace;
                 if self.settings_open() {
@@ -305,7 +311,7 @@ impl AppView {
             return;
         }
         self.created_in = None;
-        self.archive_failures.clear(&id);
+        self.archive_failures.clear(&id, &mut self.notices);
         let request = WorkspaceArchive { id: id.clone(), force };
         let this = cx.weak_entity();
         self.workspace_change.start_outcome(
@@ -368,7 +374,13 @@ impl AppView {
     /// A pane's chats close with it, and each lets go of what it followed of its session.
     pub(in super::super) fn drop_hidden_panes(&mut self, records: &Snapshot) {
         let shows = |id: &WorkspaceId| records.workspace(id).is_some_and(|w| w.status != WorkspaceStatus::Archived);
-        self.panes.retain(|id, _| shows(id));
+        self.panes.retain(|id, _| {
+            if shows(id) {
+                return true;
+            }
+            self.notices.clear_comment(id);
+            false
+        });
         self.retitling.retain(|id, _| shows(id));
     }
 }

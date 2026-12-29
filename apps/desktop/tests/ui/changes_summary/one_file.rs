@@ -96,7 +96,7 @@ fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     });
 
     assert_eq!((asked.count("workspace_diff"), read.lock().len()), (0, before), "nothing read");
-    assert_eq!(ui.view().error.as_deref(), None);
+    assert_eq!(ui.view().latest_error(), None);
     assert!(ui.has("changed-files-left-out"), "the summary stays listed");
     ui.click("file-a.txt");
     ui.wait("a.txt as it was read", |ui| drawn_line(ui, &diff, 2).as_deref() == Some("read on its own"));
@@ -146,7 +146,7 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
                 view.hub().caught_up(),
                 asked.count("workspace_file_diff"),
                 *read.lock(),
-                view.error
+                view.latest_error()
             )
         },
     );

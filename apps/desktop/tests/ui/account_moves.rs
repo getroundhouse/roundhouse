@@ -187,3 +187,28 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
     ui.press("enter");
     ui.wait_idle_with("a turn under Work", |text| text.contains("again"));
 }
+
+#[gpui_kit::test]
+fn tab_reaches_move_in_reserve_and_escape_closes_the_menu_then_the_card(cx: &mut TestAppContext) {
+    let (hub, mut ui, work, personal) = under_work(cx);
+    let client = hub.connector_with_seven()(&"test".into()).unwrap();
+    let kept = client.send(|api: AgentAccountsClient| api.set_reserve(work, Some(Reserve::ALL.percent()))).wait();
+    assert_eq!(kept, Ok(ChoiceOutcome::Saved));
+    assert!((0..40).any(|_| {
+        ui.press("tab");
+        ui.visible("usage-card")
+    }));
+    ui.wait("the week in reserve", |ui| {
+        ui.label(("limit", 0usize)).is_some_and(|label| label.contains("using the 100% reserved"))
+    });
+    ui.press("tab");
+    ui.press("enter");
+    ui.wait("the Move menu", |ui| ui.visible(MENU));
+    ui.press("escape");
+    assert!(ui.visible("usage-card") && !ui.visible(MENU));
+    ui.press("escape");
+    assert!(!ui.has("usage-card"));
+    open_the_menu(&mut ui, "usage");
+    ui.click_menu_item("Personal");
+    ui.wait("the other account without limits", |ui| on(ui).as_ref() == Some(&personal) && !ui.has("usage"));
+}

@@ -80,4 +80,4 @@ pub use subscription::{SubscriptionHandle, use_subscription};
 pub use tool_server_icon::ToolServerIcon;
 pub use transcript_card::{CardLocation, CardReview, CardVisibility, Response, TranscriptCard};
 pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};
-pub use workspace_popover::WorkspaceDetails;
+pub use workspace_popover::{WorkspaceDetails, push_title, push_width, workspace_warning};

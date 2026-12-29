@@ -15,6 +15,13 @@ pub(super) fn card(
     location: Option<String>,
     open_git: OpenGit,
 ) -> HoverCard {
+    let description = said.warning.as_ref().map_or_else(
+        || "Workspace details".to_string(),
+        |warning| {
+            let read = warning.read.as_deref().unwrap_or_default();
+            format!("Workspace details. {} {} {read}", crate::warnings::sentence(&warning.wrong), warning.then)
+        },
+    );
     // It holds a button, so it waits a moment for the pointer to cross from the name to it.
     look::hover_card_with_a_button("workspace-card-hover")
         .anchor(Anchor::TopLeft)
@@ -22,22 +29,19 @@ pub(super) fn card(
         .dismissible()
         // So the name can still give way to the button beside it, and end in an ellipsis.
         .trigger_style(StyleRefinement::default().min_w_0().overflow_hidden())
-        .on_focus(Role::Group, said.details.name.clone(), "Workspace details")
+        .on_focus(Role::Group, said.details.name.clone(), description)
         .trigger(name)
         .content(move |_, window, cx| {
-            let mut details =
-                said.warnings.iter().map(|warning| warnings::drawn(warning, &open_git, window, cx)).collect::<Vec<_>>();
-            if let Some(text) = &location {
-                details.push(div().typeset_code(window, cx).child(text.clone()).into_any_element());
-            }
-            said.details.popover(details, window, cx)
+            let warning = said.warning.as_ref().map(|w| warnings::drawn(w, &open_git, window, cx));
+            let path =
+                location.as_ref().map(|text| div().typeset_code(window, cx).child(text.clone()).into_any_element());
+            said.details.popover(warning.into_iter().chain(path), window, cx)
         })
 }
 
 /// The path, the version and the ports are each left out while they aren't known.
 pub(super) struct Said {
-    /// First, since they're what needs doing.
-    warnings: Vec<Warning>,
+    warning: Option<Warning>,
     details: WorkspaceDetails,
 }
 
@@ -48,7 +52,7 @@ impl Said {
         workspace: &Workspace,
         hub_version: &str,
         here: bool,
-        warnings: &[Warning],
+        warning: Option<Warning>,
     ) -> Self {
         let hub = (!hub_version.is_empty()).then(|| SharedString::from(hub_version.to_string()));
         let (version, moving_to) = match records.worker_build(workspace) {
@@ -64,7 +68,7 @@ impl Said {
             format!("{}–{last}", workspace.port_base).into()
         });
         Self {
-            warnings: warnings.to_vec(),
+            warning,
             details: WorkspaceDetails {
                 id: workspace.id.clone(),
                 name: workspace.name.clone().into(),
@@ -112,16 +116,16 @@ mod tests {
             ..Records::default()
         };
         held.apply_list(listed);
-        Said::of(&held.snapshot(), None, workspace, hub_version, true, &[]).details
+        Said::of(&held.snapshot(), None, workspace, hub_version, true, None).details
     }
 
     #[test]
     fn only_local_on_this_hub_names_this_computer_and_a_missing_provider_keeps_its_id() {
         let records = HubRecords::default().snapshot();
         let workspace = aspen();
-        assert_eq!(Said::of(&records, None, &workspace, "", false, &[]).details.runs_on.as_ref(), "This hub");
+        assert_eq!(Said::of(&records, None, &workspace, "", false, None).details.runs_on.as_ref(), "This hub");
         assert_eq!(
-            Said::of(&records, None, &workspace, "", true, &[]).details.runs_on.as_ref(),
+            Said::of(&records, None, &workspace, "", true, None).details.runs_on.as_ref(),
             crate::names::THIS_MACHINE
         );
         let remote = Workspace { provider: "retired".into(), ..workspace };

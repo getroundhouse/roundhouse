@@ -28,19 +28,6 @@ impl AppView {
         matches!(self.linking, Linking::Connecting) && self.progress.updating
     }
 
-    pub(crate) fn hub_progress(&self, cx: &gpui_kit::App) -> Option<&'static str> {
-        match self.linking {
-            Linking::Connecting if self.preparing_restart() => None,
-            Linking::Connecting if self.progress.updating => Some("Updating"),
-            Linking::Connecting if self.progress.opened => Some("Reconnecting"),
-            Linking::Connecting => Some("Connecting"),
-            Linking::Ready if matches!(self.build_line(cx).update, Some(Updating::Hub { updating: true, .. })) => {
-                Some("Updating")
-            }
-            Linking::Ready | Linking::Failed(_) | Linking::Stopped(_) => None,
-        }
-    }
-
     pub(crate) fn update_hub(&mut self, cx: &mut Context<Self>) {
         let Some(Updating::Hub { rev, updating: false, .. }) = self.hub_update_offer() else { return };
         if matches!(self.hub_update_asked, Some(HubUpdateAsk::Pending { .. })) {

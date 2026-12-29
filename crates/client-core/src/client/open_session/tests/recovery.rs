@@ -12,7 +12,8 @@ use crate::session_log::ChatRetry;
 
 fn open(peer: &Server, chat: &Session, delays: [Duration; 3]) -> OpenSession {
     let hub = Hub::caught_up_on(&peer.connection);
-    OpenSession::with_retries(&hub, Some(&peer.connection), &hub.records().unwrap(), chat, View::Own, delays)
+    hub.set_chat_retry_delays(delays);
+    hub.open_transcript(chat, View::Own)
 }
 
 fn next(peer: &Server) -> Stream {

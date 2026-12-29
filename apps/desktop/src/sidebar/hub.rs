@@ -12,7 +12,7 @@ use look::{Hand as _, IconSizing as _, Shaped as _, Typeset};
 use protocol::model::HubKey;
 
 use super::{LIST_PAD, needing_a_look, row_icon};
-use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
+use crate::app::{AppView, ConnectionFailure, HubSignal, Linking, StoppedHub, hubs, pairing, saved_hubs, share_hub};
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
@@ -39,6 +39,19 @@ pub(crate) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) 
             .corners(look::Corner::Control)
             .child(switcher_face(icon, name, trailing, window, cx))
             .dropdown_menu_with_anchor(Anchor::TopLeft, look::menu(choices(app, cx), window)),
+    )
+}
+
+pub(crate) fn compact(app: &AppView, window: &Window, cx: &Context<AppView>) -> Option<impl IntoElement + use<>> {
+    if Side::Left.shown(cx).is_some() {
+        return None;
+    }
+    let (status, signal) = app.corner_status(cx)?;
+    let (name, _) = selected(app);
+    let icon = matches!(signal, HubSignal::Warning).then_some(Lucide::ServerOff);
+    Some(
+        client_ui::sidebar::compact_hub(format!("{name} · {status}"), icon, window, cx)
+            .menu(Anchor::TopLeft, choices(app, cx)),
     )
 }
 
@@ -112,38 +125,56 @@ fn switcher_trailing(
     cx: &App,
 ) -> (Option<String>, Option<AnyElement>) {
     let colors = look::colors(cx);
-    if let Some(label) = app.hub_progress(cx) {
-        let progress = h_flex()
-            .flex_none()
-            .gap(look::Space::XSmall)
-            .child(look::task_ring(look::TaskRing::Running, cx))
-            .child(inline_detail(label, colors.text_muted, window));
-        return (Some(label.into()), Some(progress.into_any_element()));
+    if let Some((label, signal)) = app.switcher_status(cx) {
+        let detail = match signal {
+            HubSignal::Working => h_flex()
+                .flex_none()
+                .gap(look::Space::XSmall)
+                .child(look::task_ring(look::TaskRing::Running, cx))
+                .child(inline_detail(label, colors.text_muted, window))
+                .into_any_element(),
+            HubSignal::Warning => inline_detail(label, colors.warning, window),
+            HubSignal::Error => inline_detail(label, colors.error, window),
+            HubSignal::Detail => inline_detail(label, colors.text_muted, window),
+        };
+        return (Some(label.into()), Some(detail));
     }
-    match app.linking() {
-        Linking::Failed(failure) => {
-            let label = failure.switcher_label();
-            let color = if failure.needs_attention() { colors.error } else { colors.text_muted };
-            (Some(label.to_string()), Some(inline_detail(label, color, window)))
-        }
-        Linking::Stopped(_) => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted, window))),
-        Linking::Ready | Linking::Connecting if background_attention > 0 => {
-            let says = attention_words(background_attention);
-            let badge = look::count(look::CountKind::NeedsALook, background_attention)
-                .said("hub-switcher-needs-a-look", says.clone())
-                .into_any_element();
-            (Some(says), Some(badge))
-        }
-        Linking::Ready | Linking::Connecting => (None, None),
+    if background_attention == 0 {
+        return (None, None);
     }
+    let says = attention_words(background_attention);
+    let badge = look::count(look::CountKind::NeedsALook, background_attention)
+        .said("hub-switcher-needs-a-look", says.clone())
+        .into_any_element();
+    (Some(says), Some(badge))
 }
 
-const STOPPED: &str = "Stopped";
+fn start_row(view: Entity<AppView>) -> look::MenuRow {
+    client_ui::sidebar::start_hub().on_choose(move |_, cx| {
+        view.update(cx, |app, cx| {
+            if matches!(app.linking(), Linking::Stopped(stopped) if stopped.can_start()) {
+                app.start_this_hub(cx);
+            }
+        });
+    })
+}
 
-/// This machine's view, while its hub is stopped where Start starts it, which the menu offers to start under its row.
-fn stopped_local(cx: &App) -> Option<Entity<AppView>> {
-    hubs::local_view(cx)
-        .filter(|local| matches!(local.read(cx).linking(), Linking::Stopped(stopped) if stopped.can_start()))
+fn recovery(menu: look::Menu, selected: Option<&HubKey>, cx: &App) -> look::Menu {
+    let Some(view) = hubs::view_of(selected, cx) else { return menu };
+    let menu = match view.read(cx).linking() {
+        Linking::Failed(ConnectionFailure::Unreachable) => menu.label("Retrying automatically"),
+        Linking::Stopped(StoppedHub::Service(manager)) if !manager.starts_for_anyone() => {
+            let command = manager.start_command();
+            menu.label("Start in a terminal").row(look::menu_row("Copy start command").icon(Lucide::Copy).on_choose(
+                move |_, cx| {
+                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(command.clone()));
+                },
+            ))
+        }
+        Linking::Stopped(_) => return menu.row(start_row(view)).separator(),
+        _ => return menu,
+    };
+    menu.row(client_ui::sidebar::retry_hub().on_choose(move |_, cx| view.update(cx, AppView::try_again))).separator()
 }
 
 fn inline_detail(text: &'static str, color: Hsla, window: &Window) -> AnyElement {
@@ -157,15 +188,16 @@ fn hub_menu(
     local_connected: bool,
     cx: &App,
 ) -> look::Menu {
+    let menu = recovery(menu, selected, cx);
     let local = hub_row(0, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), cx));
     let menu = menu.row(local.on_choose(|window, cx| hubs::select(None, window, cx)));
-    let menu = match stopped_local(cx) {
-        Some(local) => menu.row(
-            look::menu_row("Start the hub")
-                .icon(Lucide::Play)
-                .on_choose(move |_, cx| local.update(cx, AppView::start_this_hub)),
-        ),
-        None => menu,
+    let menu = if selected.is_some()
+        && let Some(local) = hubs::local_view(cx)
+        && matches!(local.read(cx).linking(), Linking::Stopped(stopped) if stopped.can_start())
+    {
+        menu.row(start_row(local))
+    } else {
+        menu
     };
     let menu = saved.iter().enumerate().fold(menu, |menu, (i, hub)| {
         let is_selected = selected == Some(&hub.hub_key);
@@ -199,16 +231,12 @@ fn hub_row(
 
 fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(SharedString, look::NoteKind)> {
     if let Some(view) = hubs::view_of(hub, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
-        if let Some(label) = view.hub_progress(cx) {
-            return Some((label.into(), look::NoteKind::Detail));
-        }
-        match view.linking() {
-            Linking::Failed(failure) => {
-                let kind = if failure.needs_attention() { look::NoteKind::Failure } else { look::NoteKind::Detail };
-                return Some((failure.switcher_label().into(), kind));
-            }
-            Linking::Stopped(_) => return Some((STOPPED.into(), look::NoteKind::Detail)),
-            Linking::Connecting | Linking::Ready => {}
+        if let Some((label, signal)) = view.switcher_status(cx) {
+            let kind = match signal {
+                HubSignal::Error => look::NoteKind::Failure,
+                HubSignal::Working | HubSignal::Warning | HubSignal::Detail => look::NoteKind::Detail,
+            };
+            return Some((label.into(), kind));
         }
         if !is_selected {
             let count = needing_a_look(view, cx);

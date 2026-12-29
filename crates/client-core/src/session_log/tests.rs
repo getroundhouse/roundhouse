@@ -21,10 +21,12 @@ pub(super) fn page(range: Range<u64>) -> Vec<SessionEvent> {
 fn rows_are_indexed_by_place_whatever_is_loaded() {
     let mut log = SessionLog::new(Place::new(1000));
     assert_eq!(log.row_count(), 1000);
+    assert!(!log.has_messages(), "the chat has only reserved rows");
     assert_eq!(log.item_at(0), None);
     for event in page(251..501) {
         log.apply_event(event);
     }
+    assert!(log.has_messages());
     assert!(matches!(log.item_at(250), Some(e) if e.order.id.seq == Seq::new(251)));
     assert_eq!(log.item_at(249), None);
     assert_eq!(log.item_at(500), None);
@@ -96,7 +98,9 @@ fn a_prompt_that_could_not_be_sent_can_be_taken_back() {
         from: PromptFrom::Person,
         compaction: None,
     });
+    assert!(log.has_messages(), "the pending prompt is visible before the first row arrives");
     assert_eq!(log.remove_pending(&"m1".into()).unwrap().prompt.text, "hello");
+    assert!(!log.has_messages());
     assert_eq!(log.row_count(), 0);
     assert_eq!(log.remove_pending(&"m1".into()), None);
 }
@@ -122,6 +126,7 @@ fn the_streaming_tail_follows_deltas_and_clears_with_the_finished_message() {
     });
     log.apply_tail(tail);
     assert!(!log.tail().is_empty());
+    assert!(log.has_messages(), "the streaming reply is the only message");
     log.apply_event(event(
         Seq::new(1),
         EventBody::Assistant {

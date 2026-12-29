@@ -49,6 +49,9 @@ fn selected(lines: &[CommentLine], split: bool, column: usize) -> Option<(DiffSi
 
 impl Comments {
     pub(super) fn press_plus(&mut self, (column, row): (usize, usize), window: &mut Window, cx: &mut Context<Self>) {
+        if self.block(super::saving::Blocked::Plus(column, row), cx) {
+            return;
+        }
         self.drag = Some(Drag { column, anchor: row, head: row });
         if let Some(shown) = &self.shown {
             shown.viewer.update(cx, code_view::CodeView::clear_link);
@@ -134,7 +137,11 @@ impl Comments {
     }
 
     pub(super) fn cancel_drag(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" && self.drag.take().is_some() {
+        if event.keystroke.key == "escape" && self.blocked.take().is_some() {
+            cx.notify();
+            window.prevent_default();
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" && self.drag.take().is_some() {
             self.repaint_drag(cx);
             if let Some(shown) = &self.shown {
                 window.focus(&shown.viewer.focus_handle(cx), cx);

@@ -57,7 +57,7 @@ fn the_button_turns_conversation_mode_on_and_typing_turns_it_off_with_what_was_t
     type_keys(&mut ui, "b", "b");
     ui.wait("the composer to come back", |ui| !ui.has(CONVERSATION_BAR) && !on(ui));
     assert_eq!(ui.composer_text(), "ab", "with what was typed in it");
-    assert_eq!(ui.view().error, None, "a key that asks again before the hub has turned it off isn't refused");
+    assert_eq!(ui.view().latest_error(), None, "a key that asks again before the hub has turned it off isn't refused");
 }
 
 /// Space types nothing in the bar, so holding it talks sooner than where it types.
@@ -122,10 +122,10 @@ fn sent_as_said_then_ended(ui: &mut Ui, typed: &str) {
     ui.wait_saying(
         "what was said to be sent and the mode to end",
         |ui| !prompts(ui).is_empty() && !on(ui),
-        |ui| format!("the chat has {:?}, the app says {:?}", prompts(ui), ui.view().error),
+        |ui| format!("the chat has {:?}, the app says {:?}", prompts(ui), ui.view().latest_error()),
     );
     assert_eq!(prompts(ui), [("Fix the flaky test.".to_string(), true, InteractionMode::Conversation)]);
-    assert_eq!((ui.view().error.clone(), ui.composer_text()), (None, typed.to_string()));
+    assert_eq!((ui.view().latest_error(), ui.composer_text()), (None, typed.to_string()));
 }
 
 /// What was said has more to do on its way to the hub than the key's end of the mode, which would reach it first.
@@ -350,14 +350,14 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
 
     for asking in ["first", "again"] {
         ui.click(CONVERSATION_TYPE);
-        ui.wait(&format!("the refusal, asking {asking}"), |ui| ui.view().error.is_some());
+        ui.wait(&format!("the refusal, asking {asking}"), |ui| ui.view().latest_error().is_some());
         assert_eq!(
-            ui.view().error.as_deref(),
+            ui.view().latest_error(),
             Some("Couldn't turn conversation mode off: this hub can't do that until it's updated")
         );
         assert!(ui.has(CONVERSATION_BAR), "the mode is still on, asking {asking}");
         ui.wait(&format!("the conversation to carry on, asking {asking}"), here);
-        ui.click("dismiss-error");
+        ui.click("dismiss");
     }
 }
 

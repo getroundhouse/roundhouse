@@ -72,5 +72,5 @@ fn opens_on(cx: &mut TestAppContext, source: HubSource, workspace: &WorkspaceId)
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("a workspace's chat", |ui| ui.transcript().is_some());
     assert_eq!(ui.view().selected(), Some(workspace));
-    assert_eq!(ui.view().error, None);
+    assert_eq!(ui.view().latest_error(), None);
 }

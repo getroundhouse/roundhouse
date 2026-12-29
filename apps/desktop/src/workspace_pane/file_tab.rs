@@ -5,7 +5,8 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{AnyElement, App, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
 use protocol::model::FilePath;
 
@@ -279,24 +280,88 @@ impl WorkspacePane {
         });
     }
 
+    pub(crate) fn comment_recovery<'a>(&self, cx: &'a App) -> Option<CommentRecovery<'a>> {
+        let diff = self.diff.as_ref()?;
+        let comments = diff.comments.read(cx);
+        let draft = comments.draft.as_ref()?;
+        let title = comments.problem(cx)?;
+        let at = &draft.position;
+        let on_tab = diff.tab.as_ref().is_some_and(|tab| {
+            tab.path.as_str() == at.path.as_ref()
+                && match tab.opened {
+                    Opened::File => {
+                        crate::file_comments::current_line(at.side, at.line, at.range).is_some()
+                            && diff.viewer.read(cx).lines_shown(cx).is_some()
+                    }
+                    Opened::Diff { .. } => diff.file.read(cx).shows_lines(cx),
+                }
+        });
+        Some(CommentRecovery { attempt: comments.attempt, draft, title, on_tab })
+    }
+
+    /// An action can outlive the draft or a later attempt to save it.
+    pub(crate) fn comment_recovery_for<'a>(&self, attempt: u64, cx: &'a App) -> Option<CommentRecovery<'a>> {
+        self.comment_recovery(cx).filter(|r| r.attempt == attempt)
+    }
+
+    pub(crate) fn show_comment(&mut self, attempt: u64, cx: &mut Context<Self>) {
+        let Some(recovery) = self.comment_recovery_for(attempt, cx) else { return };
+        let at = recovery.draft.position.clone();
+        let on_tab = recovery.on_tab;
+        let Some(diff) = &self.diff else { return };
+        diff.comments.update(cx, |comments, cx| {
+            comments.reveal = true;
+            cx.notify();
+        });
+        if on_tab {
+            self.show_file_tab(cx);
+        } else if let Some(line) =
+            crate::file_comments::current_line(at.side, at.line, at.range).and_then(NonZeroU32::new)
+            && at.range.is_none_or(|r| r.old.is_none())
+        {
+            self.go(TabTo::File(FilePath::Worktree(at.path.to_string()), Some(line..=line)), cx);
+        } else {
+            self.open_diff(ChangedEntry { path: at.path, untracked: false }, cx);
+        }
+    }
+
     /// Its name is in italics, because it's replaced rather than added to.
     pub(super) fn file_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (path, opened) = (self.file_tab()?, self.file_tab_opened()?);
         let name = path.rsplit('/').next().unwrap_or_default().to_string();
         let selected = self.showing() == Showing::File;
-        let label = match opened {
+        let mut label = match opened {
             Opened::Diff { .. } => format!("Diff of {path}"),
             Opened::File => path.to_string(),
         };
         let close = tab::close_button("close-file-tab", "Close file tab", cx, |t, _, cx| t.close_file_tab(cx));
+        let recovery = self.comment_recovery(cx).filter(|r| r.on_tab);
+        if let Some(recovery) = &recovery {
+            label = format!("{label}. {}. Show comment", recovery.title);
+        }
+        let attempt = recovery.map(|r| r.attempt);
         let tab = look::tab("show-file-tab", name, look::TabWidth::Even)
             .label(label)
+            .when(attempt.is_some(), |tab| tab.after(client_ui::line_comment::warning(window, cx)))
             .mark(Icon::new(IconName::File).sized(look::IconSize::Large, window))
             .replaced()
             .showing(selected)
             .closes(close)
-            .on_click(cx.listener(|t, _, _, cx| t.show_file_tab(cx)));
+            .on_click(cx.listener(move |t, _, _, cx| {
+                if let Some(attempt) = attempt {
+                    t.show_comment(attempt, cx);
+                } else {
+                    t.show_file_tab(cx);
+                }
+            }));
         // Two files can share a name, so the whole path is on the bar under the tab.
         Some(tab.into_any_element())
     }
+}
+
+pub(crate) struct CommentRecovery<'a> {
+    pub(crate) attempt: u64,
+    pub(crate) draft: &'a crate::file_comments::Draft,
+    pub(crate) title: &'static str,
+    pub(crate) on_tab: bool,
 }

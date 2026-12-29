@@ -100,7 +100,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.click("pair-hub");
     ui.wait("the inline rejection", |ui| ui.has("connect-hub-error") && ui.on("pair-hub"));
     assert!(ui.has_dialog());
-    assert!(ui.view().error.is_none(), "connection failures stay inside the dialog");
+    assert!(ui.view().latest_error().is_none(), "connection failures stay inside the dialog");
 
     // Because the rejected code selected the input, pasting the live link replaces it straight away.
     ui.paste_text(&pairing.link.to_string());
@@ -190,18 +190,21 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     ui.wait("the switcher to report the interruption", |ui| {
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Reconnecting", pairing.link.hub_name))
     });
-    assert!(!ui.has("reconnect-strip"));
+    assert!(!ui.has("compact-hub"));
     ui.paste_text("Still writing");
     ui.press("enter");
     assert!(ui.off("send"));
     ui.cx.executor().advance_clock(Duration::from_secs(29));
-    assert!(!ui.has("retry-connection"));
+    assert!(ui.label("hub-switcher").unwrap().ends_with(", Reconnecting"));
     ui.cx.executor().advance_clock(Duration::from_secs(1));
     ui.wait("the switcher to report the hub offline", |ui| {
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Offline", pairing.link.hub_name))
     });
-    ui.click("retry-connection");
-    assert!(ui.has("retry-connection"), "a manual retry keeps the warning");
+    ui.click("toggle-sidebar");
+    let offline = format!("{} · Offline", pairing.link.hub_name);
+    assert!(ui.shows_label("compact-hub", &offline));
+    ui.pick_item("compact-hub", "Try again now");
+    assert!(ui.shows_label("compact-hub", &offline), "a manual retry keeps the warning");
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
     ui.press("secondary-a");
     ui.press("secondary-c");

@@ -7,6 +7,7 @@ mod control;
 mod dictating;
 mod draft;
 mod gesture;
+mod saving;
 mod source;
 
 pub(crate) use comments::LayoutChanged;

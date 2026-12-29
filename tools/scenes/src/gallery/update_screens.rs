@@ -17,10 +17,22 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     Screen { name: "no-hub", hub: None, frame: Frame::Layout, steps: &[] },
     Screen { name: "hub-stopped", hub: None, frame: Frame::Layout, steps: &[Step::HubStopped] },
     Screen {
-        name: "hub-stopped-strip",
+        name: "hub-stopped-workspace",
         hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::HubStopped],
+    },
+    Screen {
+        name: "hub-stopped-menu",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("toggle-sidebar"),
+            Step::HubStopped,
+            Step::Click("compact-hub"),
+            Step::Point("workspace-title"),
+        ],
     },
     Screen { name: "service-stopped", hub: None, frame: Frame::Layout, steps: &[Step::ServiceStopped] },
     Screen {

@@ -75,3 +75,42 @@ pub fn footer_width(lines: String, window: &mut Window, cx: &mut App) -> Pixels 
     let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
     row.layout_as_root(room, window, cx).width + Space::Large.size() + Space::Medium.size() + EDGE * 2.0
 }
+
+pub fn saving() -> Div {
+    let (cancel, _) = draft_buttons(false, false);
+    let saving = look::button("saving", ButtonKind::Main, ControlSize::Regular, "Saving…").waiting(true);
+    draft_actions(cancel.off(true), saving)
+}
+
+pub fn timeout(editing: bool) -> look::FieldNote {
+    let words = if editing {
+        "Save timed out. Compare your edit with the comment below."
+    } else {
+        "Save timed out. Check these lines for a saved copy before trying again."
+    };
+    look::FieldNote::Warning(words.into())
+}
+
+pub fn warning(window: &Window, cx: &App) -> gpui_kit::component::Icon {
+    crate::recovery::warning(window, cx)
+}
+
+pub fn details(
+    title: &'static str,
+    location: String,
+    text: impl IntoElement,
+    actions: Div,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let heading = h_flex().gap(Space::Small).child(warning(window, cx)).child(div().emphasis().child(title));
+    let location = div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(location);
+    let body = v_flex()
+        .gap(Space::Small)
+        .typeset(Type::Body, window)
+        .child(heading)
+        .child(location)
+        .child(text)
+        .child(actions);
+    look::over(cx).w_full().p(Space::Medium).child(body)
+}

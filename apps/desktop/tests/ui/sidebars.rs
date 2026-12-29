@@ -69,12 +69,7 @@ fn slide_on(ui: &mut Ui, part: f32) -> usize {
 
 pub(crate) fn show_an_error(ui: &mut Ui) {
     let view = ui.view.clone();
-    ui.cx.update(|cx| {
-        view.update(cx, |view, cx| {
-            view.error = Some("Couldn't fetch".to_string());
-            cx.notify();
-        });
-    });
+    ui.cx.update(|cx| view.update(cx, |view, cx| view.show_error("Couldn't fetch", cx)));
     ui.frame();
 }
 
@@ -292,24 +287,24 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
 }
 
 #[gpui_kit::test]
-fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_the_error_alone(cx: &mut TestAppContext) {
+fn an_error_leaves_the_title_and_sidebar_toggle_in_place(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
     ui.click("toggle-sidebar");
     let button = ui.bounds("toggle-sidebar");
     assert_eq!(ui.bounds("workspace-title").left(), button.right() + px(16.0));
 
+    let title = ui.bounds("workspace-title");
     show_an_error(&mut ui);
 
-    let title = ui.bounds("workspace-title");
-    assert!(title.top() >= button.bottom(), "the header is below the button: {title:?}");
-    assert_eq!(title.left(), px(16.0));
-    let error = ui.bounds("error-text");
-    assert!(error.left() >= button.right(), "the error starts after the button: {error:?}");
+    assert_eq!(ui.bounds("workspace-title"), title);
+    let error = ui.bounds("error-toast-1");
+    assert!(error.top() > title.bottom());
+    assert!(!error.intersects(&ui.bounds("send")));
 
     ui.click("toggle-sidebar");
 
     assert!(ui.has(LEFT_EDGE), "the sidebar shows again");
-    assert!(ui.view().error.is_some(), "and the error is still there");
+    assert!(ui.view().latest_error().is_some(), "and the error is still there");
 }
 
 #[gpui_kit::test]

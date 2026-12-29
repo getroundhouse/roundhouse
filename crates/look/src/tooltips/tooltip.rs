@@ -49,6 +49,12 @@ pub(crate) fn tooltip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &m
     }
 }
 
+/// An explanation beside an activated control, without waiting for hover.
+pub fn shown_beside(words: SharedString, window: &mut Window, cx: &mut App) -> Div {
+    let tip = anchored().position_mode(AnchoredPositionMode::Local).child(tooltip(words)(window, cx));
+    div().absolute().top_0().left(crate::Space::XLarge).child(deferred(tip))
+}
+
 /// Over whatever's around what it's a child of, for what was reached with the keyboard, which has no pointer resting on
 /// it.
 pub(crate) fn shown_above(words: SharedString, window: &mut Window, cx: &mut App) -> Div {

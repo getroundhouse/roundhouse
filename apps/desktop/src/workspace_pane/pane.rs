@@ -110,6 +110,7 @@ pub struct WorkspacePane {
     /// one's doesn't take the front from it.
     pub(super) showing_next: Option<Next>,
     pub active: Option<SessionId>,
+    pub(super) chat_scroll: gpui_kit::ScrollHandle,
     pub(super) chats: HashMap<SessionId, Chat>,
     pub(super) keeper: Drafts,
     pub(super) attached: Attachments,
@@ -147,6 +148,7 @@ pub struct WorkspacePane {
     pub setup_log: Option<SharedString>,
     pub(super) setup_log_refresh: Option<Task<()>>,
     pub(super) cache_clock: Option<Task<()>>,
+    pub(super) usage_clock: Option<(i64, Task<()>)>,
     /// Whether a new connection may have changed what the pane shows, until [`Self::catch_up`] reads it again.
     pub(super) behind: bool,
     pub(super) hub: composer::Hub,
@@ -180,6 +182,7 @@ impl WorkspacePane {
             shown,
             showing_next: None,
             active: None,
+            chat_scroll: gpui_kit::ScrollHandle::new(),
             chats: HashMap::new(),
             attached: Attachments::default(),
             waiting: None,
@@ -213,6 +216,7 @@ impl WorkspacePane {
             setup_log: None,
             setup_log_refresh: None,
             cache_clock: None,
+            usage_clock: None,
             behind: false,
             hub: composer::Hub::Here,
             window: window.window_handle(),

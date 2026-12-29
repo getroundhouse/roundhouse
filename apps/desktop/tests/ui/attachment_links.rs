@@ -60,17 +60,17 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
 
     click_only_attachment(&mut ui);
     ui.wait("the attachment is missing", |ui| {
-        ui.view().error.as_deref() == Some("Couldn't open build.log: no attachment log")
+        ui.view().latest_error() == Some("Couldn't open build.log: no attachment log")
     });
     hub.attachments().add_to_session(&chat, &file, b"one".to_vec());
     click_only_attachment(&mut ui);
     ui.wait("why the file can't open", |ui| {
-        ui.view().error.as_deref() == Some("build.log hasn't been saved in this workspace")
+        ui.view().latest_error() == Some("build.log hasn't been saved in this workspace")
     });
     let place = |path| hub.hub().store().set_attachment_placed_at(&chat, &file.id, path).unwrap();
     place("/workspaces/ledger-other/build.log");
     click_only_attachment(&mut ui);
-    ui.wait("the path refused", |ui| ui.view().error.as_deref() == Some("build.log isn't in this worktree"));
+    ui.wait("the path refused", |ui| ui.view().latest_error() == Some("build.log isn't in this worktree"));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     assert_eq!(hub.asked().count("workspace_file_read"), 0);
 
@@ -145,7 +145,7 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx
     click_only_attachment(&mut ui);
 
     let why = "Couldn't open notes.txt: this hub can't do that until it's updated";
-    ui.wait("why the file can't open", |ui| ui.view().error.as_deref() == Some(why));
+    ui.wait("why the file can't open", |ui| ui.view().latest_error() == Some(why));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     click_only_attachment(&mut ui);
     ui.wait_for_hub_work();

@@ -94,7 +94,7 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
     ui.cx.update_window(ui.handle, |_, window, cx| transcript.update(cx, |t, cx| t.open_find(window, cx))).unwrap();
     ui.input("Seen");
     ui.cx.executor().advance_clock(PAUSE);
-    ui.wait("the search to fail", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Tried to find")));
+    ui.wait("the search to fail", |ui| ui.view().latest_error().is_some_and(|e| e.starts_with("Tried to find")));
     let (read_then, found_then) = (asked.count("attachment_read"), asked.count("Transcripts.find"));
     held.let_go();
 
@@ -270,11 +270,16 @@ fn reconnecting_leaves_home_and_settings_where_they_were(cx: &mut TestAppContext
     ui.press("escape");
     assert!(ui.has("home-page"));
     ui.click("toggle-sidebar");
-    assert!(ui.has("reconnect-strip"));
+    assert!(!ui.has("compact-hub"));
+    ui.cx.executor().advance_clock(Duration::from_millis(900));
+    ui.click("toggle-sidebar");
+    ui.cx.executor().advance_clock(Duration::from_millis(100));
+    ui.click("toggle-sidebar");
+    assert!(ui.label("compact-hub").unwrap().ends_with(" · Reconnecting"));
     held.let_go();
     ui.wait("the hub to return", |ui| ui.view().is_connected());
     assert!(ui.has("home-page"));
-    assert!(!ui.has("reconnect-strip"));
+    assert!(!ui.has("compact-hub"));
     assert!(!ui.has("hub-switcher"));
 }
 
@@ -303,4 +308,21 @@ fn a_slow_first_connection_warns_once_and_opens_as_soon_as_the_hub_answers(cx: &
     drop(resume);
     ui.wait("the workspace", |ui| ui.has(look::Region::Composer.id()));
     assert!(!ui.has("try-hub-again"));
+}
+
+#[gpui_kit::test]
+fn a_service_that_needs_an_administrator_keeps_the_command_in_the_hub_menu(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let manager = local_hub::service::Manager::Systemd;
+    let view = ui.view.clone();
+    ui.cx.update_entity(&view, |app, cx| app.show_stopped(desktop::app::StoppedHub::Service(manager), cx));
+
+    ui.click("hub-switcher");
+    let labels = ui.texts_shown();
+    assert!(labels.contains("Try again now"));
+    assert!(!labels.contains("Start the hub"));
+    ui.click_menu_item("Copy start command");
+    assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()), Some(manager.start_command()));
+    assert!(ui.has(look::Region::Composer.id()));
 }

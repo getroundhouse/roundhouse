@@ -159,7 +159,7 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
 }
 
 #[gpui_kit::test]
-fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut TestAppContext) {
+fn a_stopped_service_leaves_the_workspace_open_with_start_in_the_hub_menu(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     let service = daemon.look_for_a_service();
     let mut ui = Ui::open_with_a_repository(cx, &daemon);
@@ -171,7 +171,9 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
     ui.wait("the app to see the service stopped", |ui| {
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
-    assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
+    assert!(ui.has("workspace-title") && !ui.has("start-hub"));
+    ui.click("hub-switcher");
+    assert!(ui.texts_shown().contains("Start the hub"));
     assert!(local_hub::connect_local(daemon.runtime(), &daemon.hub.paths, "test").is_err(), "no hub is running");
 }
 
