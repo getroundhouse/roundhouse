@@ -4,12 +4,12 @@ use client_ui::use_query;
 use gpui_kit::{App, InteractiveElement as _, IntoElement, ParentElement as _, TestSupportExt as _, Window, div};
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, SshLogin};
 
-use super::credentials::{Login, Service};
+use super::credentials::{Login, MACHINE, Service};
 use super::management::Editor;
 
 /// Their account, if they agree on one, and what to say of them.
 fn on_the_machine(logins: &Data<MachineLogins>) -> (Option<String>, String) {
-    const GIT: &str = "Uses this computer’s Git settings.";
+    const GIT: &str = "Uses the Git settings on the hub’s machine.";
     let MachineLogins { gh, ssh } = match logins {
         Data::Ready(logins) => logins,
         Data::Waiting => return (None, GIT.into()),
@@ -25,9 +25,7 @@ fn on_the_machine(logins: &Data<MachineLogins>) -> (Option<String>, String) {
         }
         Some(GhLogin::LoggedIn { username, .. }) => (Some(username.as_str()), None),
         Some(GhLogin::LoggedOut) => (None, Some("gh isn’t signed in. Run gh auth login on the hub.")),
-        Some(GhLogin::NotInstalled) => {
-            (None, Some("Uses this computer’s Git settings. The GitHub CLI isn’t installed."))
-        }
+        Some(GhLogin::NotInstalled) => (None, Some("The GitHub CLI isn’t installed on the hub’s machine.")),
         None => (None, None),
     };
     let (account, note) = match (cli, key) {
@@ -89,9 +87,9 @@ impl Editor {
             id: "local-github",
             name: "GitHub",
             of_projects: self.local_github.as_ref(),
-            machine: Login { whose: self.machine(), account, note },
+            machine: Login { whose: MACHINE, account, note },
             projects: Login {
-                whose: "Project accounts".into(),
+                whose: "Project accounts",
                 account: Some(default_account(&self.records)),
                 note: of_projects(&self.records),
             },

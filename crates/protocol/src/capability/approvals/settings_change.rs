@@ -22,15 +22,14 @@ pub enum SettingsChange {
         after: String,
     },
     Aws {
+        /// Only for apps that can't show the card without it.
         hub: String,
         project: String,
         before: Option<AwsRole>,
         after: AwsRole,
     },
     /// Turns it on.
-    PublicAddress {
-        hub: String,
-    },
+    PublicAddress { hub: String },
 }
 
 impl SettingsChange {

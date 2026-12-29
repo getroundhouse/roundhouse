@@ -11,9 +11,10 @@ use super::super::hub_lists::Preference;
 use super::super::rows;
 use super::management::Editor;
 
+pub(super) const MACHINE: &str = "Machine login";
+
 pub(super) struct Login {
-    /// Such as the machine's name.
-    pub(super) whose: String,
+    pub(super) whose: &'static str,
     /// `None` when there's no one account to name.
     pub(super) account: Option<String>,
     pub(super) note: String,
@@ -45,20 +46,15 @@ impl Editor {
             id: "local-aws",
             name: "AWS",
             of_projects: Some(setting),
-            machine: Login { whose: self.machine(), account: None, note: "Uses this computer’s AWS login.".into() },
+            machine: Login { whose: MACHINE, account: None, note: "Uses the AWS login on the hub’s machine.".into() },
             projects: Login {
-                whose: "Project roles".into(),
+                whose: "Project roles",
                 account: None,
-                note: "Projects without a role use this computer’s login.".into(),
+                note: "Projects without a role use the machine login.".into(),
             },
         };
         let id = if setting.on { "local-aws-project" } else { "local-aws-machine" };
         Some(div().id(id).test_support().child(self.service(service, window, cx)))
-    }
-
-    /// What the hub's machine is called here.
-    pub(super) fn machine(&self) -> String {
-        if self.within.hub_name.is_empty() { "Hub computer".into() } else { self.within.hub_name.clone() }
     }
 
     pub(super) fn service(&self, service: Service<'_>, window: &Window, cx: &App) -> Div {
@@ -88,12 +84,12 @@ impl Login {
     fn label(&self) -> String {
         match &self.account {
             Some(account) => format!("{}  ·  {account}", self.whose),
-            None => self.whose.clone(),
+            None => self.whose.to_owned(),
         }
     }
 
     fn choice(&self, setting: &Preference, on: bool) -> look::MenuRow {
-        let row = look::menu_row(self.whose.clone()).chosen(setting.on == on);
+        let row = look::menu_row(self.whose).chosen(setting.on == on);
         let row = match &self.account {
             Some(account) => row.note(account.clone(), NoteKind::Detail),
             None => row,

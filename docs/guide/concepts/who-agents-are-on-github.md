@@ -42,7 +42,7 @@ Removing the app, from its row's `…` menu, has the hub forget its key, and del
 
 In **Settings → Machine providers → Local → Credentials**, choose which login **GitHub** uses. The menu names the account behind each choice.
 
-- **This Mac** uses the computer’s Git settings. Roundhouse shows who’s signed in to `gh` and whose SSH key GitHub accepts if they differ. When you connect to another hub, look for its name here.
+- **Machine login** uses the Git settings on the hub computer. Roundhouse shows who’s signed in to `gh` and whose SSH key GitHub accepts if they differ.
 - **Project accounts** gives each local workspace its project’s account for Git and for `gh` if installed. Git works without `gh`. Change the hub default in **Git**, or choose an account in a project’s **Credentials** settings.
 
 ![Local using the hub’s bot by default and a different account for signal-box](../../spec/screens/settings-local-project-accounts.png)
@@ -107,4 +107,4 @@ Renewing a login updates workspaces using it. Disconnecting an account blocks ac
 - **A few repositories, or an organization that hasn't approved Roundhouse:** a fine-grained token.
 - **Agents' work told apart from yours, in pull requests you can approve:** a GitHub App.
 - **An organization's repositories, as the organization's bot:** a GitHub App, made under it.
-- To keep using your own Git configuration on **Local**, leave the hub computer selected under **GitHub access**.
+- To keep using your own Git configuration on **Local**, leave **GitHub** set to **Machine login** under **Local → Credentials**.

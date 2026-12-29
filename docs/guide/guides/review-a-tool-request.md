@@ -9,7 +9,7 @@ If you've scrolled away, choose **Review** to return to the request in the chat.
 Read why the agent is asking, then what happens if you approve. Roundhouse writes everything on the card except the reason and the new value.
 
 - **An image script** can run again on every rebuild. Check the project, machine provider and edits. Keep keys and logins out of it.
-- **An AWS role** is for every agent in the project, except on Local while it’s set to use the machine’s AWS login. Check the account and what the role’s policies allow in IAM, since Roundhouse can’t see them.
+- **An AWS role** is for every agent in the project, except on Local while it’s set to use the machine login. Check the account and what the role’s policies allow in IAM, since Roundhouse can’t see them.
 - **The hub’s public address** is shared by every project on the hub.
 
 ## Answer once
