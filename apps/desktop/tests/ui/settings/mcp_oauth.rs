@@ -89,7 +89,8 @@ fn share(ui: &mut Ui<'_>, service: &ToolServerStandIn, before: &str) {
     ui.click("oauth-confirm");
     let page = sign_in(ui, Some(before));
     assert!(page.contains("scope=read&") || page.ends_with("scope=read"));
-    ui.click("mcp-cancel");
+    ui.click_label("More for Gmail");
+    ui.click_menu_item("Back to setup");
     ui.wait("the approved choices after cancelling", |ui| ui.has("oauth-client") && ui.on("oauth-confirm"));
     let mut busy = None;
     ui.wait("the previous callback listener to release its port", |_| {
@@ -229,15 +230,18 @@ fn automatic_sign_in_asks_for_all_server_scopes_and_keeps_edits_after_a_refusal(
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
     assert!(page.contains("scope=read+write") && !page.contains("unrelated"));
-    assert_eq!(super::git_app::label_of(&mut ui, "mcp-cancel"), "Back to setup");
+    assert!(!ui.labelled("More for Reports").is_empty());
     let mut response = sent_back_to(&service, &page);
     response.query.push_str("&error=invalid_scope&error_description=private");
     assert!(!response.follow().body.contains("Approval received"));
-    ui.wait("the refusal in setup", |ui| ui.has("oauth-problem"));
-    let why = super::git_app::label_of(&mut ui, "oauth-problem");
+    ui.wait("the warning on the draft", |ui| ui.has("mcp-sign-in-details"));
+    assert!(!ui.has("oauth-client") && ui.on("mcp-add"));
+    ui.click("mcp-sign-in-details");
+    let why = super::git_app::label_of(&mut ui, "mcp-sign-in-reason");
     assert!(why.contains("Edit Reports permissions") && !why.contains("private"), "{why}");
     assert!(service.asked_for("POST /token").is_empty());
-    ui.click("oauth-permissions");
+    ui.click("mcp-edit-permissions");
+    assert!(!ui.has("oauth-problem"));
     ui.click("oauth-scope-1");
     ui.click("oauth-confirm");
     ui.click("oauth-back");
@@ -247,12 +251,80 @@ fn automatic_sign_in_asks_for_all_server_scopes_and_keeps_edits_after_a_refusal(
     assert!(sent_back_to(&service, &retry).follow().body.contains("Approval received"));
     ui.wait("the Reports server menu button", |ui| {
         ui.on("mcp-add")
-            && !ui.has("mcp-panel-says")
+            && !ui.has("mcp-open-page")
             && named(ui, "Reports").is_some_and(|server| ui.has(more(&server.id)))
     });
     ui.click(more(&named(&ui, "Reports").unwrap().id));
     ui.click_menu_item("Sign in again");
     let again = page_opened(&mut ui, Some(&retry));
     assert!(again.contains("scope=read") && !again.contains("write"));
-    ui.click("mcp-cancel");
+    ui.click(more(&named(&ui, "Reports").unwrap().id));
+    ui.click_menu_item("Cancel sign-in");
+}
+
+#[gpui_kit::test]
+fn a_saved_login_with_rejected_permissions_opens_review_instead_of_repeating_the_request(cx: &mut TestAppContext) {
+    let hub = project_hub();
+    let service = TestHub::start_tool_server(ToolServerScript {
+        challenge_scope: Some("read"),
+        server_scopes: Some(vec!["read", "write"]),
+        ..ToolServerScript::default()
+    });
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    to_servers(&mut ui);
+    fill_in(&mut ui, "Reports", service.server().as_str());
+    ui.click("mcp-panel-go");
+    let first = page_opened(&mut ui, None);
+    ui.tab_to(&"mcp-open-page".into());
+    assert_eq!(super::git_app::label_of(&mut ui, "tooltip-words"), "Reopen approval at 127.0.0.1");
+    ui.press("escape");
+    assert!(ui.has("mcp-open-page") && !ui.has("tooltip-words"));
+    assert_eq!(ui.labelled("Waiting for approval. Reopen approval at 127.0.0.1")[0].focused(), Some(true));
+    ui.press("enter");
+    assert_eq!(ui.cx.opened_url(), Some(first.clone()));
+    sent_back_to(&service, &first).follow();
+    ui.wait("saved", |ui| named(ui, "Reports").is_some() && ui.on("mcp-add"));
+    ui.click(more(&named(&ui, "Reports").unwrap().id));
+    ui.click_menu_item("Sign in again");
+    let page = page_opened(&mut ui, Some(&first));
+    let mut response = sent_back_to(&service, &page);
+    response.query.push_str("&error=invalid_scope");
+    response.follow();
+    ui.wait("the warning", |ui| ui.has("mcp-sign-in-details"));
+    ui.click("mcp-sign-in-details");
+    ui.click("mcp-review");
+    ui.wait("the saved permissions", |ui| ui.has("oauth-permissions"));
+    assert_eq!(ui.cx.opened_url(), Some(page));
+}
+
+#[gpui_kit::test]
+fn two_projects_can_approve_the_same_service_in_reverse_order(cx: &mut TestAppContext) {
+    let hub = project_hub();
+    hub.project("second");
+    let service = TestHub::start_tool_server(ToolServerScript::default());
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    to_servers(&mut ui);
+    fill_in(&mut ui, "Work", service.server().as_str());
+    ui.click("mcp-panel-go");
+    let first = page_opened(&mut ui, None);
+    ui.click("settings-page-project-repo-2");
+    ui.click("settings-page-mcp");
+    fill_in(&mut ui, "Personal", service.server().as_str());
+    ui.click("mcp-panel-go");
+    let second = page_opened(&mut ui, Some(&first));
+    assert_ne!(redirect_of(&first), redirect_of(&second));
+    sent_back_to(&service, &second).follow();
+    ui.wait("the second project to have its login", |ui| {
+        named(ui, "Personal").is_some_and(|s| ui.on(more(&s.id))) && ui.on("mcp-add")
+    });
+    assert!(named(&ui, "Work").is_none());
+    ui.click("settings-page-project-repo-1");
+    ui.click("settings-page-mcp");
+    assert!(ui.has("mcp-open-page"));
+    sent_back_to(&service, &first).follow();
+    ui.wait("the first project to have its login", |ui| {
+        named(ui, "Work").is_some_and(|s| ui.on(more(&s.id))) && ui.on("mcp-add")
+    });
 }

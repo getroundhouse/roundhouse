@@ -1,53 +1,23 @@
 use client_core::mcp_oauth::{DECLINED, Draft, REJECTED_CLIENT, busy, problem, refusal};
-use client_core::records::Snapshot;
-use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
+use client_core::tool_sign_ins::{Begun, NoPage, begun, couldnt_finish, couldnt_start};
 use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
-use protocol::client::mcp_oauth::{Finish, Finished, McpOAuthClient, OAuthErrorCode, Problem, Started, Target};
+use protocol::client::mcp_oauth::{Finish, Finished, McpOAuthClient, OAuthErrorCode, Problem, Review, Started, Target};
 use protocol::client::tool_sign_ins::{
-    REDIRECT_PORTS, SIGN_IN_WAITS, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned,
-    ToolSignInStart, redirect,
+    REDIRECT_PORTS, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned, ToolSignInStart, redirect,
 };
-use protocol::model::ToolSignInId;
+use protocol::model::{ProjectId, ToolSignInId};
 
 use super::page::SignInPage;
 use super::under_way::{Finishing, SignInTo, Stands, Starting, UnderWay, Waiting};
-use super::{sent_back, words};
+use super::{ToolSigningIn, sent_back, words};
 use crate::loopback::{Bound, Ended};
 use crate::timers::Timers;
 
-#[derive(Default)]
-pub(crate) struct ToolSigningIn {
-    hub: Option<Hub>,
-    under_way: Option<UnderWay>,
-}
-
 impl ToolSigningIn {
-    /// The sign-in under way, from its start until it has signed in or it's put away.
-    pub(crate) fn under_way(&self) -> Option<&UnderWay> {
-        self.under_way.as_ref()
-    }
-
-    pub(crate) fn pending(&self, id: &ToolSignInId) -> bool {
-        self.under_way.as_ref().is_some_and(|current| current.id == *id && current.stands.may_wait())
-    }
-
-    /// A failed add or edit still holds the person's draft until Settings restores it.
-    /// A failed sign-in to an existing account can be retried from either place.
-    pub(crate) fn blocking(&self) -> Option<&UnderWay> {
-        self.under_way().filter(|current| current.stands.may_wait() || !matches!(current.to, SignInTo::Again { .. }))
-    }
-
-    /// A project or server removed elsewhere no longer has a page to cancel from.
-    pub(crate) fn follow(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
-        if self.under_way().is_some_and(|current| current.project(records).is_none()) {
-            self.put_away(cx);
-        }
-    }
-
     /// The card or dialog may have been drawn before another sign-in started.
-    pub(crate) fn start(&mut self, to: SignInTo, cx: &mut Context<Self>) -> bool {
-        if self.blocking().is_some() {
+    pub(crate) fn start(&mut self, project: &ProjectId, to: SignInTo, cx: &mut Context<Self>) -> bool {
+        if self.blocking_for(project, to.server_id()).is_some() {
             return false;
         }
         if let SignInTo::Again { id, .. } = &to
@@ -57,7 +27,7 @@ impl ToolSigningIn {
             let Some(server) = records.tool_server(id) else {
                 return false;
             };
-            let Some(project) = records.projects().iter().find(|p| p.has_tool_server(id)) else {
+            let Some(project) = records.project(project).filter(|p| p.has_tool_server(id)) else {
                 return false;
             };
             let target = Target {
@@ -70,59 +40,70 @@ impl ToolSigningIn {
             let asked = hub.send(|api: McpOAuthClient| api.inspect(target.clone()));
             let id = new_tool_sign_in_id();
             let stands = Stands::Starting(Starting { bound: None });
-            self.under_way = Some(UnderWay { id: id.clone(), to, stands, oauth: None });
+            self.remember(project.id.clone(), UnderWay { id: id.clone(), to, stands, oauth: None });
             cx.spawn(async move |this, cx| {
-                let answer = asked
-                    .await
-                    .map_err(|e| couldnt_start(&e.into()))
-                    .and_then(|review| Draft::reviewed(target, review));
-                let _ = this.update(cx, |this, cx| this.resume(&id, answer, cx));
+                let answer = asked.await.map_err(ClientError::from);
+                let _ = this.update(cx, |this, cx| this.resume(&id, target, answer, cx));
             })
             .detach();
             cx.notify();
             return true;
         }
-        self.start_with(to, None, cx)
+        self.start_with(project, to, None, cx).is_some()
     }
 
-    fn resume(&mut self, id: &ToolSignInId, answer: Result<Draft, String>, cx: &mut Context<Self>) {
-        let Some(mut current) = self.under_way.take_if(|u| &u.id == id) else { return };
-        match answer {
-            Ok(draft) if draft.ready() && (!draft.supplied() || draft.settings.current.is_some()) => {
-                self.start_with(current.to, Some(draft), cx);
-                return;
-            }
-            Ok(_) => {
-                current.stands = Stands::Failed("Review OAuth settings for this server in MCP servers first.".into());
-            }
-            Err(why) => current.stands = Stands::Failed(why),
-        }
-        self.under_way = Some(current);
+    fn resume(
+        &mut self,
+        id: &ToolSignInId,
+        target: Target,
+        answer: client_core::Result<Review>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((project, mut current)) = self.take(id) else { return };
+        current.stands = match answer {
+            Err(error) => Stands::Failed(couldnt_start(&error)),
+            Ok(Review::Failed(why)) => Stands::Failed(problem(why).into()),
+            Ok(review) => match Draft::reviewed(target, review) {
+                Ok(draft) if draft.ready() && (!draft.supplied() || draft.settings.current.is_some()) => {
+                    self.start_with(&project, current.to, Some(draft), cx);
+                    return;
+                }
+                Ok(_) => Stands::Review("Check the client and permissions before signing in again.".into()),
+                Err(why) => Stands::NoWay(NoPage::CantSignIn(why)),
+            },
+        };
+        self.remember(project, current);
         cx.notify();
     }
 
-    pub(crate) fn start_with(&mut self, to: SignInTo, oauth: Option<Draft>, cx: &mut Context<Self>) -> bool {
-        if self.blocking().is_some() {
-            return false;
+    pub(crate) fn start_with(
+        &mut self,
+        project: &ProjectId,
+        to: SignInTo,
+        oauth: Option<Draft>,
+        cx: &mut Context<Self>,
+    ) -> Option<ToolSignInId> {
+        if self.blocking_for(project, to.server_id()).is_some() {
+            return None;
         }
         let id = new_tool_sign_in_id();
         let stands = match self.ask_to_start(&id, &to, oauth.as_ref(), cx) {
             Ok(starting) => Stands::Starting(starting),
             Err(why) => Stands::Failed(why),
         };
-        self.under_way = Some(UnderWay { id, to, stands, oauth });
+        self.remember(project.clone(), UnderWay { id: id.clone(), to, stands, oauth });
         cx.notify();
-        true
+        Some(id)
     }
 
-    pub(crate) fn open_page(&self, cx: &mut Context<Self>) {
-        if let Some(UnderWay { stands: Stands::Waiting(waiting), .. }) = &self.under_way {
+    pub(crate) fn open_page(&self, id: &ToolSignInId, cx: &mut Context<Self>) {
+        if let Some(UnderWay { stands: Stands::Waiting(waiting), .. }) = self.find(id) {
             cx.open_url(waiting.page.url());
         }
     }
 
-    pub(crate) fn put_away(&mut self, cx: &mut Context<Self>) {
-        let Some(ended) = self.under_way.take() else { return };
+    pub(crate) fn put_away(&mut self, id: &ToolSignInId, cx: &mut Context<Self>) {
+        let Some((_, ended)) = self.take(id) else { return };
         if ended.stands.may_wait() {
             self.cancel_at_hub(ended.id, ended.oauth.is_some());
         }
@@ -177,7 +158,7 @@ impl ToolSigningIn {
             Ok(Started::Page(page)) => return self.started(id, Ok(Begun::Page(page)), true, cx),
             Err(e) => return self.started(id, Err(e), true, cx),
             Ok(Started::RegistrationRequired) => {
-                if let Some(current) = self.under_way.as_mut().filter(|u| u.id == id)
+                if let Some(current) = self.attempt(&id)
                     && let Some(draft) = current.oauth.as_mut()
                 {
                     draft.registration_required();
@@ -186,11 +167,17 @@ impl ToolSigningIn {
             }
             Ok(Started::Failed(why)) => return self.oauth_failed(&id, why, cx),
         };
-        self.failed(&id, message.into(), cx);
+        self.end(&id, Stands::Review(message.into()), cx);
     }
 
     fn oauth_failed(&mut self, id: &ToolSignInId, why: Problem, cx: &mut Context<Self>) {
-        self.failed(id, problem(why).into(), cx);
+        let message = problem(why).into();
+        let stands = match why {
+            Problem::CheckServer => Stands::NoWay(NoPage::CantSignIn(message)),
+            Problem::StartAgain | Problem::ProjectMissing => Stands::Failed(message),
+            _ => Stands::Review(message),
+        };
+        self.end(id, stands, cx);
         // A draft with stale discovery or a stale client revision would reopen without asking the hub again.
         if matches!(
             why,
@@ -199,14 +186,14 @@ impl ToolSigningIn {
                 | Problem::ReviewPermissions
                 | Problem::CheckServer
                 | Problem::MissingSecret
-        ) && let Some(current) = self.under_way.as_mut().filter(|u| &u.id == id)
+        ) && let Some(current) = self.attempt(id)
         {
             current.oauth = None;
         }
     }
 
     fn started(&mut self, id: ToolSignInId, answer: client_core::Result<Begun>, seven: bool, cx: &mut Context<Self>) {
-        let Some(UnderWay { to, stands, oauth, .. }) = self.under_way.take_if(|under_way| under_way.id == id) else {
+        let Some((project, UnderWay { to, stands, oauth, .. })) = self.take(&id) else {
             // Put away before the hub answered, which may have been before the hub had it to forget.
             if matches!(answer, Ok(Begun::Page(_))) {
                 self.cancel_at_hub(id, seven);
@@ -219,7 +206,7 @@ impl ToolSigningIn {
             Ok(Begun::NoPage(no_page)) => Stands::NoWay(no_page),
             Err(e) => Stands::Failed(couldnt_start(&e)),
         };
-        self.under_way = Some(UnderWay { id, to, stands, oauth });
+        self.remember(project, UnderWay { id, to, stands, oauth });
         cx.notify();
     }
 
@@ -254,44 +241,60 @@ impl ToolSigningIn {
     fn sent_back(&mut self, id: &ToolSignInId, ended: Option<Ended<ToolSignInReturned>>, cx: &mut Context<Self>) {
         match ended {
             Some(Ended::Heard(returned)) => {
-                let Some(under_way) = self.under_way.as_mut().filter(|under_way| under_way.id == *id) else { return };
+                let Some(under_way) = self.attempt(id) else { return };
                 under_way.stands = Stands::Finishing(Finishing { returned, sent: None });
                 self.finish(cx);
                 cx.notify();
             }
             // Nothing heard is the listener let go of, which only the sign-in going does, with this wait.
-            Some(Ended::TimedOut) | None => self.failed(id, words::timed_out(SIGN_IN_WAITS), cx),
+            Some(Ended::TimedOut) => self.end(id, Stands::TimedOut, cx),
+            None => self.failed(id, "The sign-in page closed before approval.".into(), cx),
         }
     }
 
     /// The hub answers the same again when it's sent twice.
     fn finish(&mut self, cx: &mut Context<Self>) {
         let Some(hub) = self.hub.clone() else { return };
-        let Some(UnderWay { id, stands: Stands::Finishing(finishing), oauth, .. }) = &mut self.under_way else {
-            return;
-        };
-        let round = hub.round();
-        if finishing.sent.as_ref().is_some_and(|(sent_in, _)| *sent_in == round) {
-            return;
+        for (_, UnderWay { id, stands, oauth, .. }) in &mut self.attempts {
+            let Stands::Finishing(finishing) = stands else { continue };
+            let round = hub.round();
+            if finishing.sent.as_ref().is_some_and(|(sent_in, _)| *sent_in == round) {
+                continue;
+            }
+            let returned = finishing.returned.clone();
+            let seven = oauth.is_some();
+            let id = id.clone();
+            let hub = hub.clone();
+            let answering = cx.spawn(async move |this, cx| {
+                let answer = if seven {
+                    let finish = Finish { id: id.clone(), returned };
+                    hub.send(|api: McpOAuthClient| api.finish(finish)).await.map_err(ClientError::from)
+                } else {
+                    hub.ask(ToolSignInFinish { id: id.clone(), returned })
+                        .recv()
+                        .await
+                        .map(|s| Finished::SignedIn(s.id))
+                };
+                let _ = this.update(cx, |this, cx| this.finished(&id, answer, cx));
+            });
+            finishing.sent = Some((round, answering));
         }
-        let returned = finishing.returned.clone();
-        let seven = oauth.is_some();
-        let id = id.clone();
-        let answering = cx.spawn(async move |this, cx| {
-            let answer = if seven {
-                let finish = Finish { id: id.clone(), returned };
-                hub.send(|api: McpOAuthClient| api.finish(finish)).await.map_err(ClientError::from)
-            } else {
-                hub.ask(ToolSignInFinish { id: id.clone(), returned }).recv().await.map(|s| Finished::SignedIn(s.id))
-            };
-            let _ = this.update(cx, |this, cx| this.finished(&id, answer, cx));
-        });
-        finishing.sent = Some((round, answering));
     }
 
     fn refused(&mut self, id: &ToolSignInId, code: &OAuthErrorCode, cx: &mut Context<Self>) {
-        if let Some(draft) = self.under_way.as_ref().filter(|u| &u.id == id).and_then(|u| u.oauth.as_ref()) {
-            self.failed(id, refusal(draft, code), cx);
+        let Some(current) = self.find(id) else { return };
+        if let Some(draft) = &current.oauth {
+            let why = refusal(draft, code);
+            let stands = match code.as_str() {
+                "invalid_scope" if current.setup().is_some() => Stands::Permissions(why),
+                "invalid_scope"
+                | "unauthorized_client"
+                | "invalid_request"
+                | "unsupported_response_type"
+                | "unsupported_grant_type" => Stands::Review(why),
+                _ => Stands::Failed(why),
+            };
+            self.end(id, stands, cx);
         }
     }
 
@@ -306,9 +309,9 @@ impl ToolSigningIn {
             Ok(Finished::Failed(why, None)) => self.oauth_failed(id, why, cx),
             Ok(Finished::Failed(_, Some(code))) => self.refused(id, &code, cx),
             Ok(Finished::Declined) => self.failed(id, DECLINED.into(), cx),
-            Ok(Finished::RejectedClient) => self.failed(id, REJECTED_CLIENT.into(), cx),
+            Ok(Finished::RejectedClient) => self.end(id, Stands::Review(REJECTED_CLIENT.into()), cx),
             Ok(Finished::SignedIn(_)) => {
-                self.under_way.take_if(|under_way| under_way.id == *id);
+                self.take(id);
                 cx.notify();
             }
             Err(e) if e.is_disconnected() => {}
@@ -318,9 +321,13 @@ impl ToolSigningIn {
 
     /// The hub forgets it, in case it has it waiting still.
     fn failed(&mut self, id: &ToolSignInId, why: String, cx: &mut Context<Self>) {
-        let Some(under_way) = self.under_way.as_mut().filter(|under_way| under_way.id == *id) else { return };
+        self.end(id, Stands::Failed(why), cx);
+    }
+
+    fn end(&mut self, id: &ToolSignInId, stands: Stands, cx: &mut Context<Self>) {
+        let Some(under_way) = self.attempt(id) else { return };
         let seven = under_way.oauth.is_some();
-        under_way.stands = Stands::Failed(why);
+        under_way.stands = stands;
         self.cancel_at_hub(id.clone(), seven);
         cx.notify();
     }

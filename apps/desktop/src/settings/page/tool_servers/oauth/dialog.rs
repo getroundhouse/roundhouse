@@ -25,20 +25,16 @@ pub(in super::super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> 
         draft: state.draft.as_ref(),
         problem: state.problem.as_deref(),
         loading: state.loading.is_some(),
-        saving: state.saving.is_some(),
+        saving: state.saving.is_some() || page.form.as_ref().is_some_and(|f| f.stands.is_waiting()),
         can_confirm: page.can_ask()
-            && (!matches!(screen, Screen::Settings) || page.signing_in.read(cx).blocking().is_none()),
+            && (!matches!(screen, Screen::Settings) || page.signing_in.read(cx).blocking(&page.project.id).is_none()),
         act: Rc::new(move |action, window, cx| go.update(cx, |page, cx| page.oauth_action(action, window, cx))),
         window,
         cx,
     }
     .dialog(screen)
     .on_close(move |_, cx| {
-        close.update(cx, |page, cx| {
-            page.oauth.reset();
-            page.form = None;
-            cx.notify();
-        });
+        close.update(cx, Kept::cancel_form);
     })
 }
 

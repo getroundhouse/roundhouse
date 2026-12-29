@@ -1,6 +1,6 @@
 // Open apps/desktop/src/tool_sign_in/approved.html in a browser to see the return page.
 use board::prelude::*;
-use client_ui::on_boards::{CatalogName, CatalogView, OAuthExample, OAuthPermissions, OAuthRefusal, OAuthView};
+use client_ui::on_boards::{CatalogName, CatalogView, McpIssue, McpSignIn, OAuthExample, OAuthPermissions, OAuthView};
 
 fn catalog(id: &'static str, view: CatalogView) -> Part {
     frame(id, client_ui::on_boards::mcp_catalog(view, look::shown_dialog))
@@ -99,19 +99,31 @@ fn consent() -> Part {
 
 fn retry() -> Part {
     section("Return to setup without losing your choices").id("retry").of([
-        says("Some services explain a refusal only in the browser. While adding or editing a server, Back to setup ends the attempt and restores OAuth settings. Reopen browser continues the same attempt."),
-        stack().width(746).of([catalog("waiting", CatalogView::Waiting)]),
-        says("A verified refusal reopens OAuth settings with the same client and permissions. Keep the message together in a rounded banner above the buttons. Leave off the border so it looks distinct from the controls."),
-        says("For standard OAuth errors, explain what happened and how to recover. An invalid_scope error gives no specific permission to remove."),
+        says("Choose Waiting for approval in the server row to reopen the same request. Back to setup in the row menu ends the attempt and restores the draft."),
+        says("After the browser request starts, keep a failure on its row. Never reopen setup automatically. Sign-in timed out starts a fresh request with the same choices. Back to setup restores them without the error."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("The service rejects the requested permissions").of([oauth("invalid-scopes", OAuthView::RefusedSignIn(OAuthRefusal::Scopes))]),
-            part("Edit permissions and keep read access").of([oauth("reduce", OAuthView::Permissions(OAuthPermissions::Drive))]),
+            part("Approval expires on a new server").of([frame("expired-add", client_ui::on_boards::sign_in_rows(McpSignIn::ExpiredDraft, 746))]),
+            part("Back to setup").of([oauth("restored", OAuthView::Entered(OAuthExample::Drive))]),
+        ]),
+        across().gap(Space::XXLarge).align(Align::Start).of([
+            part("The saved connection still works").of([frame("edit-failed", client_ui::on_boards::sign_in_rows(McpSignIn::StillConnected, 746))]),
+            part("Discard only the changes").of([frame("expired-edit", client_ui::on_boards::sign_in_problem(McpIssue::ExpiredEdit))]),
+        ]),
+        says("If the service rejects a set of permissions, open the picker with the original choices. The error doesn’t identify a particular permission to remove."),
+        across().gap(Space::XXLarge).align(Align::Start).of([
+            part("The request needs a change").of([
+                frame("review-draft", client_ui::on_boards::sign_in_rows(McpSignIn::Rejected, 746)),
+                frame("invalid-scopes", client_ui::on_boards::sign_in_problem(McpIssue::Permissions)),
+            ]),
+            part("Review all three choices").of([oauth("chosen", OAuthView::Permissions(OAuthPermissions::DriveAll))]),
+            part("Keep read access").of([oauth("reduce", OAuthView::Permissions(OAuthPermissions::Drive))]),
         ]),
         says("Done returns to OAuth settings. Sign in starts a fresh attempt with the edited selection. If all permissions are required, direct the person to check the registered app or contact the administrator."),
         says("For a service’s own error, show the service name and its exact error code. Only show short identifiers. Keep descriptions and redirect URLs private because they can contain credentials."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Google returns its own error code").of([oauth("provider-error", OAuthView::RefusedSignIn(OAuthRefusal::Provider))]),
-            part("The access_denied code leaves the cause open").of([oauth("denied", OAuthView::RefusedSignIn(OAuthRefusal::Denied))]),
+            part("The service refused access").of([frame("failed-draft", client_ui::on_boards::sign_in_rows(McpSignIn::Denied, 746))]),
+            part("Google returns its own error code").of([frame("provider-error", client_ui::on_boards::sign_in_problem(McpIssue::Provider))]),
+            part("The access_denied code leaves the cause open").of([frame("denied", client_ui::on_boards::sign_in_problem(McpIssue::Denied))]),
         ]),
         says("If the service reports an error without a usable code, say that sign-in failed."),
         says("Leave a working connection alone until sign-in succeeds. A partial grant is a successful sign-in. Keep the permissions the service granted and let the person request more later."),

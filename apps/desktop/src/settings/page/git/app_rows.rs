@@ -48,7 +48,7 @@ fn app_row(drawing: &Drawing<'_>, app: &GithubApp, window: &Window, cx: &App) ->
         picture: Picture::Mark(Lucide::Bot),
         name: drawing.records.github_app_name(app),
         dim: false,
-        default: false,
+        marker: None,
         how: Some(app_words::APP.into()),
         detail: Some(Detail::Said(app_words::NOT_INSTALLED.to_string(), Tone::Warning)),
         menu: Some(app_menu(drawing, app, cx)),

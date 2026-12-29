@@ -10,6 +10,7 @@ mod goals;
 mod local_storage;
 mod mcp_catalog;
 mod mcp_oauth;
+mod mcp_sign_in;
 mod model_selection;
 mod notices;
 mod performance;
@@ -38,8 +39,9 @@ pub use local_storage::{FolderChange, storage_dialog, unavailable_storage};
 pub use mcp_catalog::{CatalogName, CatalogView, mcp_catalog};
 pub use mcp_oauth::{
     ClientExample, ClientScene, ClientTask, DirectoryCase, DirectoryView, Example as OAuthExample, OAuthView,
-    Permissions as OAuthPermissions, Refusal as OAuthRefusal, directory, mcp_oauth, oauth_clients,
+    Permissions as OAuthPermissions, directory, mcp_oauth, oauth_clients,
 };
+pub use mcp_sign_in::{McpIssue, McpSignIn, approval_host, approval_menu, sign_in_problem, sign_in_rows};
 pub use model_selection::{
     CatalogStudy, LevelStudy, ModelLayout, ModelScene, ModelWindow, QueueStudy, model_selection,
 };

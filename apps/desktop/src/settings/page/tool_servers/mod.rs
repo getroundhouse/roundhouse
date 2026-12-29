@@ -9,7 +9,7 @@ mod oauth;
 mod server_menu;
 mod servers_page;
 mod sign_in;
-mod sign_in_panel;
+mod sign_in_cell;
 mod words;
 
 use servers_page::Drawing;

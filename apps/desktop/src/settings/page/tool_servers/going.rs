@@ -6,6 +6,7 @@ use client_core::tool_server_checks::Saved;
 use client_core::tool_server_edits::Does;
 use gpui_kit::{App, Context, Task, Window};
 use protocol::client::tool_server_saves::SaveWhen;
+use protocol::model::ToolSignInId;
 
 use super::kept::Kept;
 use super::words;
@@ -14,6 +15,8 @@ use super::words;
 pub(super) enum FormStands {
     /// It's open, to be filled in and sent.
     Open,
+    /// Until the browser opens, only this form owns the attempt.
+    Starting(ToolSignInId),
     /// Being saved, which ends once the hub has asked the server for its tools where it asks.
     Saving { when: SaveWhen, _saving: ToolServerSaving, _wait: Task<()> },
     /// It was refused, with why, for the person to read.
@@ -25,7 +28,7 @@ pub(super) enum FormStands {
 impl FormStands {
     pub(super) fn is_waiting(&self) -> bool {
         match self {
-            FormStands::Saving { .. } => true,
+            FormStands::Starting(_) | FormStands::Saving { .. } => true,
             FormStands::Open | FormStands::Refused(_) | FormStands::NotListed(_) => false,
         }
     }
@@ -33,7 +36,7 @@ impl FormStands {
     pub(super) fn why_not(&self) -> Option<&str> {
         match self {
             FormStands::Refused(why) | FormStands::NotListed(why) => Some(why),
-            FormStands::Open | FormStands::Saving { .. } => None,
+            FormStands::Open | FormStands::Starting(_) | FormStands::Saving { .. } => None,
         }
     }
 
@@ -41,7 +44,7 @@ impl FormStands {
     pub(super) fn way_chosen(&mut self) {
         match self {
             FormStands::Refused(_) | FormStands::NotListed(_) => *self = FormStands::Open,
-            FormStands::Open | FormStands::Saving { .. } => {}
+            FormStands::Open | FormStands::Starting(_) | FormStands::Saving { .. } => {}
         }
     }
 
@@ -49,7 +52,7 @@ impl FormStands {
     pub(super) fn field_changed(&mut self) {
         match self {
             FormStands::NotListed(_) => *self = FormStands::Open,
-            FormStands::Open | FormStands::Saving { .. } | FormStands::Refused(_) => {}
+            FormStands::Open | FormStands::Starting(_) | FormStands::Saving { .. } | FormStands::Refused(_) => {}
         }
     }
 
@@ -57,7 +60,7 @@ impl FormStands {
     pub(super) fn asks(&self, is_asked: impl FnOnce() -> bool) -> bool {
         match self {
             FormStands::Saving { when, .. } => *when == SaveWhen::Listed && is_asked(),
-            FormStands::Open | FormStands::Refused(_) | FormStands::NotListed(_) => false,
+            FormStands::Starting(_) | FormStands::Open | FormStands::Refused(_) | FormStands::NotListed(_) => false,
         }
     }
 }
@@ -70,7 +73,7 @@ impl Kept {
             && !form.stands.is_waiting()
             && form.filled(cx)
             && self.conflict(form, cx).is_none()
-            && (form.does(cx) != Does::SignIn || self.signing_in.read(cx).blocking().is_none())
+            && (form.does(cx) != Does::SignIn || self.signing_in.read(cx).blocking(&self.project.id).is_none())
     }
 
     /// It's what Try again does too.
@@ -80,11 +83,8 @@ impl Kept {
         }
         let Some(form) = self.form.as_ref() else { return };
         match form.does(cx) {
-            Does::SignIn if self.has_oauth() => self.inspect(true, window, cx),
-            Does::SignIn => {
-                let to = form.signs_in_to(&self.project.id, cx);
-                self.sign_in(to, window, cx);
-            }
+            Does::SignIn if self.has_oauth() => self.inspect(true, cx),
+            Does::SignIn => self.launch(None, cx),
             Does::Add | Does::Save => self.save(SaveWhen::Listed, window, cx),
         }
     }

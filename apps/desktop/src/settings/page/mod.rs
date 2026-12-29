@@ -1,4 +1,4 @@
-mod account_row;
+use client_ui::collections::account_row;
 mod agents;
 mod archive;
 mod computer_access;

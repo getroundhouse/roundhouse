@@ -1,15 +1,16 @@
 use std::rc::Rc;
 
-use client_core::mcp_oauth::{Draft, Permissions as Choices, REJECTED_CLIENT, SERVERS_CHANGED, busy};
-use gpui_kit::{AnyElement, App, IntoElement as _, Window};
+use client_core::mcp_catalog::DRIVE;
+use client_core::mcp_oauth::{Draft, Permissions as Choices, SERVERS_CHANGED, busy};
+use gpui_kit::{AnyElement, App, Window};
 use look::Dialog;
 use look::on_boards::Undecided;
-use protocol::client::mcp_oauth::{OAuthErrorCode, Review, Saved};
+use protocol::client::mcp_oauth::{Review, Saved};
 use protocol::client::tool_sign_ins::REDIRECT_PORTS;
 
 use super::examples::input;
-use super::refusal::Refusal;
-use crate::mcp_oauth::{Screen, View, problem};
+use crate::mcp_oauth::{Screen, View};
+use crate::on_boards::mcp_catalog::connection;
 
 #[derive(Clone, Copy)]
 pub enum OAuthView {
@@ -19,7 +20,6 @@ pub enum OAuthView {
     Filled(Example),
     GoogleBranding,
     DriveSetup,
-    RefusedSignIn(Refusal),
     Entered(Example),
     GmailReady,
     CalendarReady,
@@ -28,7 +28,6 @@ pub enum OAuthView {
     Permissions(Permissions),
     Unverified,
     Busy,
-    Refused,
 }
 
 #[derive(Clone, Copy)]
@@ -64,12 +63,9 @@ pub(super) struct Sample {
 }
 
 impl Sample {
-    fn drive_setup(&mut self, entered: bool) -> Screen {
+    fn drive_setup(&mut self) -> Screen {
         let mut draft = Example::Drive.draft();
         draft.settings.selected.clone_from(&draft.settings.offered);
-        if entered {
-            draft.client = Some(Example::Drive.entered());
-        }
         self.draft = Some(draft);
         Screen::Settings
     }
@@ -121,14 +117,7 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             | V::Filled(example)
             | V::Empty(example) => sample.setup(example, view, window, cx),
             V::GoogleBranding => sample.setup(Example::Drive, V::Filled(Example::Drive), window, cx),
-            V::DriveSetup => sample.drive_setup(false),
-            V::RefusedSignIn(refusal) => {
-                let screen = sample.drive_setup(true);
-                let code = OAuthErrorCode::parse(refusal.code());
-                sample.problem =
-                    sample.draft.as_ref().zip(code).map(|(draft, code)| client_core::mcp_oauth::refusal(draft, &code));
-                screen
-            }
+            V::DriveSetup => sample.drive_setup(),
             V::GmailReady | V::CalendarReady => {
                 sample.draft =
                     Some(if matches!(view, V::GmailReady) { Example::Gmail } else { Example::Calendar }.draft());
@@ -148,14 +137,13 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             V::Unverified => {
                 let target = Example::Drive.draft().target;
                 let Err(why) = Draft::reviewed(target, Review::Unverified) else { unreachable!() };
-                return problem("mcp-refused", why).into_any_element();
+                return show(connection(&DRIVE, Some(why), window, cx), window, cx);
             }
-            V::Busy | V::Refused => {
+            V::Busy => {
                 let mut draft = Example::Drive.draft();
                 draft.client = Some(Example::Drive.entered());
                 sample.draft = Some(draft);
-                sample.problem =
-                    Some(if matches!(view, V::Busy) { busy(REDIRECT_PORTS[0]) } else { REJECTED_CLIENT.into() });
+                sample.problem = Some(busy(REDIRECT_PORTS[0]));
                 Screen::Settings
             }
         };

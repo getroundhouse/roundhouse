@@ -1,5 +1,5 @@
 //! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
-use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
 use scenes::support::open_menu_item;
 
@@ -17,6 +17,22 @@ fn click_menu_item_drawn(window: &mut Window, label: &str, cx: &mut App) {
 }
 
 impl Ui<'_> {
+    pub(crate) fn tab_to(&mut self, id: &ElementId) {
+        self.bring_to_front();
+        for _ in 0..80 {
+            self.press("tab");
+            if self
+                .cx
+                .update_window(self.handle, |_, window, _| window.try_find(id.clone()).and_then(|e| e.focused()))
+                .unwrap()
+                == Some(true)
+            {
+                return;
+            }
+        }
+        panic!("{id:?} was never reached by Tab");
+    }
+
     pub(crate) fn choose_model(&mut self, picker: &'static str, search: &str) {
         self.click(picker);
         self.input(search);

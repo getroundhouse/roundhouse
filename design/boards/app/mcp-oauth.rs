@@ -306,10 +306,12 @@ fn editing() -> Part {
 fn retrying() -> Part {
     section("Try again").id("recovery").of([
         says("Check the issuer before asking for credentials or offering a saved client. Keep the draft after a failed attempt. Use the exact redirect URI the person registered, even if another port is free. Leave an existing sign-in alone until a new one succeeds."),
+        says("When the issuer check fails, explain it in the form that started the check. If the port is busy, keep the client and permissions visible above the explanation. If the service rejects the client after approval, show the reason in the server row. Review settings restores the draft."),
+        part("Keep setup in place during the check").of([frame("checking", client_ui::on_boards::mcp_catalog(client_ui::on_boards::CatalogView::Checking, look::shown_dialog))]),
         across().id("errors").gap(Space::XXLarge).align(Align::Start).of([
             part("The service names a different issuer").of([dialog("mismatch", OAuthView::Unverified)]),
             part("The registered port is busy").of([dialog("busy", OAuthView::Busy)]),
-            part("The service refuses the client").of([dialog("refused", OAuthView::Refused)]),
+            part("The service refuses the client").of([frame("refused", client_ui::on_boards::sign_in_problem(client_ui::on_boards::McpIssue::RejectedClient))]),
         ]),
     ])
 }

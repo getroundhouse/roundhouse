@@ -274,9 +274,10 @@ fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_s
     open_settings(&mut ui);
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
+    ui.wait("the sign-in from the card", |ui| ui.has("mcp-open-page"));
+    ui.click("mcp-more-linear");
+    ui.click_menu_item("Cancel sign-in");
     assert!(ui.shows_label("mcp-server-linear", "Sign in for more access"));
-    ui.wait("the sign-in from the card", |ui| ui.has("mcp-cancel"));
-    ui.click("mcp-cancel");
     ui.click("mcp-more-linear");
     ui.click_menu_item("Sign in again");
     ui.wait("another", |ui| ui.has("mcp-open-page"));

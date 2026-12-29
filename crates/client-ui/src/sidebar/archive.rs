@@ -1,19 +1,14 @@
 //! An archive can finish after the person has moved on to another workspace.
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
 };
-use look::{Button, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, Type, Typeset as _};
+use look::{Button, ButtonKind, ControlSize, Type, Typeset as _};
+
+use crate::recovery::{Recovery, warning};
 
 pub fn archiving(window: &Window, cx: &App) -> impl IntoElement {
     div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child("Archiving…")
-}
-
-fn warning(window: &Window, cx: &App) -> Icon {
-    Icon::new(IconName::TriangleAlert).sized(IconSize::Regular, window).text_color(look::colors(cx).warning)
 }
 
 /// Open the explanation without pressing the workspace row.
@@ -60,23 +55,13 @@ impl ArchiveDetails {
 }
 
 impl RenderOnce for ArchiveDetails {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let heading = h_flex()
-            .gap(Space::Small)
-            .child(warning(window, cx))
-            .child(div().typeset(Type::Body, window).emphasis().child(self.reason));
-        let advice = div()
-            .id("archive-reason")
-            .role(Role::Label)
-            .aria_label(self.advice.clone())
-            .max_h(px(160.0))
-            .overflow_y_scroll()
-            .typeset(Type::Body, window)
-            .text_color(look::colors(cx).text_muted)
-            .child(self.advice)
-            .test_support();
-        let actions = h_flex().justify_end().gap(Space::Small).child(self.dismiss).child(self.retry);
-        let body = v_flex().gap(Space::Small).child(heading).child(advice).child(actions);
-        look::over(cx).w(px(266.0)).p(Space::Medium).child(body)
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        Recovery {
+            id: "archive-reason",
+            reason: self.reason,
+            advice: self.advice,
+            dismiss: self.dismiss,
+            action: self.retry,
+        }
     }
 }

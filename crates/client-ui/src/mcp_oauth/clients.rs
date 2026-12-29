@@ -99,14 +99,16 @@ impl View<'_> {
         } else {
             "Sign in"
         };
-        look::dialog(format!("OAuth settings for {}", draft.target.name))
-            .child(card)
-            .child(
-                v_flex()
-                    .gap(Space::XSmall)
-                    .child(address("MCP server", &draft.target.url))
-                    .child(address("OAuth issuer", &draft.settings.issuer)),
-            )
+        let dialog = look::dialog(format!("OAuth settings for {}", draft.target.name)).child(card).child(
+            v_flex()
+                .gap(Space::XSmall)
+                .child(address("MCP server", &draft.target.url))
+                .child(address("OAuth issuer", &draft.settings.issuer)),
+        );
+        if self.saving {
+            return dialog.closes(crate::mcp_catalog::cancel()).confirms(crate::mcp_catalog::checking());
+        }
+        dialog
             .answer(self.button("oauth-back", ButtonKind::Quiet, "Back", Action::Back))
             .confirms(self.confirm(action, !draft.ready()))
     }

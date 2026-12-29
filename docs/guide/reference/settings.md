@@ -329,17 +329,20 @@ Change what's wrong in the dialog, and the button is **Add server** again. [Savi
 
 ### Sign in
 
-When you click **Sign in**, the hub asks the server how it's signed in to, which can take half a minute. Your browser then opens on the page of the service that knows you, on the machine you're at, wherever the hub is. Your password goes there, and Roundhouse never sees it.
+When you click **Sign in**, the hub asks the server how to sign in. This can take half a minute. Setup stays open while the hub checks. If the check fails, the form explains why.
+
+When the browser opens, follow the service’s instructions there. Your password goes to the service. Roundhouse never sees it. A new server appears as a **Draft** until you approve it.
 
 ![Waiting for a sign-in to an MCP server](../../spec/screens/settings-mcp-waiting.png)
 
 - **On Client 7**, Roundhouse selects all the permissions a new MCP server lists and any others it requires. Open **OAuth settings** before signing in to choose fewer. If the server names none, the service chooses its defaults. Roundhouse also asks to stay signed in when the service supports it.
-- **The project page says where you approve it,** and the server it's for where that's another address, as in `auth.notion.example for mcp.notion.example`. A server can send you to any service's page, so check that the page is the service you meant to sign in to.
-- **If you closed the page**, click **Reopen browser** to continue the same request. **Back to setup** ends the attempt and restores your choices in **OAuth settings**. Where you see **Cancel**, it ends the sign-in.
-- **You have 15 minutes.** After that, or if you refuse it, the dialog says so, and you can try again.
-- **If the service refuses access**, check the message in your browser and [review the client and permissions](../guides/find-an-mcp-server.md#if-the-service-refuses-access) before trying again.
-- **You can close Settings meanwhile.** You can also switch projects. Approval adds the server to the original project. Return there to cancel, reopen the browser or see why a sign-in failed.
-- **Finish or cancel one sign-in before starting another.** This applies to Settings and chats on the same hub in this window. If a sign-in failed while you were adding or editing a server, return to that project's **MCP servers** page to review the form. You can still add a server with **Key** or **None** in another project.
+- **Check the approval site.** Hover over **Waiting for approval** or tab to it to see where you’ll sign in. The service can use a different address from the server. Check that you recognize it before granting access.
+- **If you closed the page**, click **Waiting for approval** to reopen the same request.
+- **You have 15 minutes.** After that, click **Sign-in timed out** to start a new request with the same choices. If your previous account still works, click the warning beside **Signed in**.
+- **To change your choices**, open the row’s **…** menu and choose **Back to setup**. This ends the request and restores your entries. **Discard setup** removes the draft. **Discard changes** keeps the saved connection. If you chose **Sign in again** without editing anything, choose **Cancel sign-in**.
+- **If the service refuses access**, click the warning in the row to [check what happened](../guides/find-an-mcp-server.md#if-the-service-refuses-access).
+- **You can close Settings or switch projects.** Return to the original project’s **MCP servers** page in this window to retry or finish setup. The form only opens when you ask.
+- **Each project can have one sign-in open** in this window, whether you started it in Settings or a chat. You can sign in to a different project at the same time. If both services require the same browser callback port, finish the first sign-in and try the second again.
 - **The browser sends you back to the app,** which listens only on `127.0.0.1`, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
 
 The hub keeps the sign-in in its own data, and renews it, as [Where data is kept](where-data-is-kept.md) says. No agent is given it: its calls go through Roundhouse on its machine, which adds the token of the moment.
@@ -350,7 +353,7 @@ The hub keeps the sign-in in its own data, and renews it, as [Where data is kept
 
 Roundhouse says who it is by [a document on its site](https://getroundhouse.dev/oauth/client.json). Where a service doesn't take that, the hub registers Roundhouse with the service as you sign in, which can take half a minute more, and uses the same registration each time you sign in to that server again.
 
-Some servers can't be signed in to. One whose service takes only apps it was told of beforehand, or only apps with a secret, can't be, and nor can one whose service won't register Roundhouse, that doesn't keep a sign-in safe with PKCE, or that doesn't say where to sign in. The dialog is then there again as you typed it, and says why. Choose **Key** in it if the server gave you one. If it says that the server has no sign-in, anyone who can reach it can use it, so choose **None**, or **Key** if it gave you one. A server over plain HTTP can be signed in to only on the hub's machine or a private network. An agent sends that sign-in over plain HTTP only where the server's name comes to such an address on the agent's own machine, so one on a laptop away from the network is told to give the server an https URL.
+Some servers can't be signed in to. One whose service takes only apps it was told of beforehand, or only apps with a secret, can't be, and nor can one whose service won't register Roundhouse, that doesn't keep a sign-in safe with PKCE, or that doesn't say where to sign in. The dialog stays open and says why. Choose **Key** in it if the server gave you one. If it says that the server has no sign-in, anyone who can reach it can use it, so choose **None**, or **Key** if it gave you one. A server over plain HTTP can be signed in to only on the hub's machine or a private network. An agent sends that sign-in over plain HTTP only where the server's name comes to such an address on the agent's own machine, so one on a laptop away from the network is told to give the server an https URL.
 
 ### Sign in again
 

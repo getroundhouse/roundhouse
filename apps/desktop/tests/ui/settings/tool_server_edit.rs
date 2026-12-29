@@ -222,17 +222,22 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
 
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
+    assert!(ui.shows_label(&row(&linear), "More for Linear (Europe)"));
+    assert_eq!(the_hubs(&hub), ["Linear"]);
     sent_back_to(&moved, &page).follow();
 
-    assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");
-    typed(&mut ui);
+    ui.wait("the warning on the saved server", |ui| ui.has("mcp-sign-in-details"));
+    assert!(ui.shows_label(&row(&linear), "More for Linear"));
+    assert_eq!(label_of(&mut ui, "mcp-auth-status"), "Signed in");
+    ui.click("mcp-sign-in-details");
+    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
     assert_eq!(
         (url_of(&ui, "Linear"), auth_of(&ui, "Linear")),
         (serving.server().as_str().to_owned(), Some(WORKS)),
         "nothing changes"
     );
     moved.change(|script| script.person = ToolServerPerson::Approves);
-    ui.click("mcp-panel-go");
+    ui.click("mcp-try-again");
     let again = page_opened(&mut ui, Some(&page));
     assert_eq!(the_hubs(&hub), ["Linear"], "until it's approved");
     sent_back_to(&moved, &again).follow();

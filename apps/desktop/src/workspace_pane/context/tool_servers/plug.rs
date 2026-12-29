@@ -4,13 +4,13 @@ use client_core::tool_servers::{ChatToolServers, Offered, Reload, ReloadBy, Relo
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::{
-    Context, FocusHandle, InteractiveElement as _, MouseButton, ParentElement as _, Pixels, Role, SharedString,
+    App, Context, FocusHandle, InteractiveElement as _, MouseButton, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use look::{ButtonKind, ControlSize, IconSizing as _, Side};
 use protocol::capability::setup::ServerName;
 use protocol::client::agent::SessionReloadToolServer;
-use protocol::model::{RunId, ToolServerId, ToolSignInId};
+use protocol::model::{ProjectId, RunId, ToolServerId, ToolSignInId};
 
 use super::super::usage::card_over;
 use super::inspector::Inspector;
@@ -25,7 +25,7 @@ impl WorkspacePane {
     /// It's one of Tab's stops, since its card has buttons.
     pub(in crate::workspace_pane) fn plug(&self, window: &Window, cx: &mut Context<Self>) -> Option<Slot> {
         let signing_in = self.tool_sign_in.read(cx);
-        let sign_in = signing_in.under_way().and_then(UnderWay::of_a_server);
+        let sign_in = signing_in.under_way(&self.workspace().project_id).and_then(UnderWay::of_a_server);
         let session = self.session()?;
         let servers = ChatToolServers::of(self.shown.all(), session, sign_in.as_ref(), self.reload_request)?;
         let id = session.id.clone();
@@ -42,7 +42,7 @@ impl WorkspacePane {
         let offers = Offers {
             pane: cx.weak_entity(),
             signing_in: self.tool_sign_in.downgrade(),
-            why_wait: signing_in.blocking().map(|current| current.why_wait(self.shown.all())),
+            project: self.workspace().project_id.clone(),
             off: self.hub == Hub::Away,
             records: self.shown.all().clone(),
             agent_name: self.agent().map(|agent| agent.name),
@@ -58,7 +58,7 @@ impl WorkspacePane {
     fn sign_in_to(&mut self, server: &ToolServerId, cx: &mut Context<Self>) {
         if let Some(server) = self.shown.all().tool_server(server) {
             let again = SignInTo::again(server);
-            self.tool_sign_in.update(cx, |signing_in, cx| signing_in.start(again, cx));
+            self.tool_sign_in.update(cx, |signing_in, cx| signing_in.start(&self.workspace().project_id, again, cx));
         }
     }
 
@@ -89,7 +89,7 @@ impl WorkspacePane {
 pub(super) struct Offers {
     pane: WeakEntity<WorkspacePane>,
     signing_in: WeakEntity<ToolSigningIn>,
-    why_wait: Option<SharedString>,
+    project: ProjectId,
     off: bool,
     pub(super) records: Snapshot,
     pub(super) agent_name: Option<String>,
@@ -101,11 +101,14 @@ pub(super) enum ReloadAt {
 }
 
 impl Offers {
-    pub(super) fn sign_in(&self, server: &ToolServerId, name: &str) -> look::Button {
+    pub(super) fn sign_in(&self, server: &ToolServerId, name: &str, cx: &App) -> look::Button {
         let (pane, to) = (self.pane.clone(), server.clone());
         let id = SharedString::from(format!("mcp-sign-in-{server}"));
         let button = look::button(id, ButtonKind::Outlined, ControlSize::Small, "Sign in");
-        if let Some(why) = &self.why_wait {
+        if let Some(signing) = self.signing_in.upgrade()
+            && let Some(current) = signing.read(cx).blocking_for(&self.project, server)
+        {
+            let why = current.why_wait();
             return button.off(true).tooltip(why.clone()).accessibility_label(format!("Sign in to {name}. {why}"));
         }
         button.accessibility_label(format!("Sign in to {name}")).off(self.off).on_click(move |_, _, cx| {
@@ -119,12 +122,12 @@ impl Offers {
         can_reopen: bool,
         name: &str,
     ) -> (Option<look::Button>, look::Button) {
-        let during = |button: look::Button, act: fn(&mut ToolSigningIn, &mut Context<ToolSigningIn>)| {
+        let during = |button: look::Button, act: fn(&mut ToolSigningIn, &ToolSignInId, &mut Context<ToolSigningIn>)| {
             let (signing_in, id) = (self.signing_in.clone(), id.clone());
             button.on_click(move |_, _, cx| {
                 let _ = signing_in.update(cx, |signing_in, cx| {
                     if signing_in.pending(&id) {
-                        act(signing_in, cx);
+                        act(signing_in, &id, cx);
                     }
                 });
             })
@@ -134,7 +137,7 @@ impl Offers {
                 .stands_out(&[Side::Left, Side::Right])
                 .tooltip("Open sign-in page again")
                 .accessibility_label(format!("Open sign-in page for {name} again"));
-            during(button, |signing_in, cx| signing_in.open_page(cx))
+            during(button, |signing_in, id, cx| signing_in.open_page(id, cx))
         });
         let cancel = look::button("mcp-end-sign-in", ButtonKind::Outlined, ControlSize::Small, "Cancel")
             .accessibility_label(format!("Cancel sign-in to {name}"));

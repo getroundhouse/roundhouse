@@ -94,7 +94,7 @@ fn row(
     let mut body = h_flex().min_h(RowSize::Small.height(window)).gap(Space::Small).child(icon).child(name.flex_1());
     if let Some(to) = server.stands.to_sign_in_to() {
         let focus = Open::Server(server.id.clone()).focus(index, state, window, cx);
-        body = body.child(offers.sign_in(to, &server.name).track_focus(&focus));
+        body = body.child(offers.sign_in(to, &server.name, cx).track_focus(&focus));
     } else if let Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { id, can_reopen }), .. } = &server.stands
     {
         let focus = Open::Server(server.id.clone()).focus(index, state, window, cx);

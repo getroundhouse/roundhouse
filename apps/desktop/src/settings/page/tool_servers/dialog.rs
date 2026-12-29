@@ -24,13 +24,9 @@ pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
     let Some(form) = &page.form else { return look::dialog("MCP server") };
     let close = kept.clone();
     let mut dialog = setup(kept, form, window, cx).on_close(move |_, cx| {
-        close.update(cx, |page, cx| {
-            page.form = None;
-            page.oauth.reset();
-            cx.notify();
-        });
+        close.update(cx, Kept::cancel_form);
     });
-    if matches!(form.page, Page::Connect { .. }) {
+    if matches!(form.page, Page::Connect { .. }) && !page.checking() {
         let back = kept.clone();
         dialog = dialog.answer(
             mcp_catalog::back().on_click(move |_, window, cx| back.update(cx, |page, cx| page.browse(window, cx))),
@@ -41,7 +37,7 @@ pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
     if !form.has_details() {
         return dialog.on_confirm(|_, _| false);
     }
-    actions(kept, form, dialog, cx)
+    actions(kept, form, dialog, window, cx)
 }
 
 fn setup(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> Dialog {
@@ -62,7 +58,9 @@ fn setup(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> Dialog 
         Page::Connect { service, .. } if page.conflict(form, cx).is_none() => {
             let edit = kept.clone();
             catalog
-                .connect(service, move |window, cx| edit.update(cx, |page, cx| page.edit_details(window, cx)))
+                .connect(service, page.checking(), move |window, cx| {
+                    edit.update(cx, |page, cx| page.edit_details(window, cx));
+                })
                 .child(note(page, form, window, cx))
         }
         Page::Details | Page::Connect { .. } => {
@@ -77,21 +75,25 @@ fn setup(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> Dialog 
     }
 }
 
-fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, cx: &App) -> Dialog {
+fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, window: &Window, cx: &App) -> Dialog {
     let page = kept.read(cx);
     if let Some(why) = form.stands.why_not() {
-        dialog = dialog.child(problem("mcp-refused", why.to_owned()));
+        dialog = if form.does(cx) == Does::SignIn {
+            dialog.child(client_ui::mcp_sign_in::explanation("mcp-refused", why.to_owned(), window, cx))
+        } else {
+            dialog.child(problem("mcp-refused", why.to_owned()))
+        };
     }
     if page.has_oauth() && matches!(form.auth, AuthFields::SignIn) {
         let open = kept.clone();
         dialog = dialog.start(
             mcp_catalog::oauth_settings()
                 .off(!page.can_review(cx))
-                .on_click(move |_, window, cx| open.update(cx, |page, cx| page.inspect(false, window, cx))),
+                .on_click(move |_, _, cx| open.update(cx, |page, cx| page.inspect(false, cx))),
         );
-        if page.oauth.checking.is_some() {
-            dialog = dialog.child(waiting_line("Checking OAuth settings…", cx));
-        }
+    }
+    if page.checking() {
+        return dialog.confirms(mcp_catalog::checking()).on_confirm(|_, _| false);
     }
     let off = !page.can_go(cx);
     let retry = matches!(form.stands, FormStands::NotListed(_));
@@ -155,9 +157,10 @@ fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl g
 
 fn note(page: &Kept, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::IntoElement + use<> {
     let says: SharedString = if form.does(cx) == Does::SignIn
-        && let Some(current) = page.signing_in.read(cx).blocking()
+        && !page.checking()
+        && let Some(current) = page.signing_in.read(cx).blocking(&page.project.id)
     {
-        current.why_wait(&page.records)
+        current.why_wait()
     } else if form.auth.way() == Way::Neither {
         "Roundhouse will connect without a key or sign-in.".into()
     } else if page.has_oauth()

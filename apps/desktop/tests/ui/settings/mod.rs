@@ -17,6 +17,7 @@ mod installations;
 mod machines;
 mod made_up;
 mod mcp_oauth;
+mod mcp_recovery;
 /// Only a Mac has a Permissions page.
 #[cfg(target_os = "macos")]
 mod permissions;

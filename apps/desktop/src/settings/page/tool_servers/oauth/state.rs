@@ -83,7 +83,7 @@ impl Kept {
         cx.notify();
     }
 
-    pub(in super::super) fn inspect(&mut self, direct: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in super::super) fn inspect(&mut self, direct: bool, cx: &mut Context<Self>) {
         if !self.can_review(cx) {
             return;
         }
@@ -102,17 +102,18 @@ impl Kept {
             existing: form.had().map(|s| s.rev),
         };
         if let Some(draft) = self.oauth.draft.as_ref().filter(|d| d.target == target) {
-            self.proceed(draft.clone(), direct, window, cx);
+            self.proceed(draft.clone(), direct, cx);
             cx.notify();
             return;
         }
+        self.oauth.draft = None;
         form.stands = FormStands::Open;
         let asked = asking.hub.send(|api: McpOAuthClient| api.inspect(target.clone()));
-        self.oauth.checking = Some(cx.spawn_in(window, async move |this, cx| {
+        self.oauth.checking = Some(cx.spawn(async move |this, cx| {
             let answer = asked.await.map_err(ClientError::from);
-            let _ = this.update_in(cx, |this, window, cx| {
+            let _ = this.update(cx, |this, cx| {
                 this.oauth.checking = None;
-                this.reviewed(target, answer, direct, window, cx);
+                this.reviewed(target, answer, direct, cx);
             });
         }));
         cx.notify();
@@ -122,21 +123,14 @@ impl Kept {
         self.has_oauth()
             && self.can_ask()
             && self.oauth.checking.is_none()
-            && self.signing_in.read(cx).blocking().is_none()
+            && self.signing_in.read(cx).blocking(&self.project.id).is_none()
             && self
                 .form
                 .as_ref()
                 .is_some_and(|f| !f.stands.is_waiting() && f.filled(cx) && self.conflict(f, cx).is_none())
     }
 
-    fn reviewed(
-        &mut self,
-        target: Target,
-        answer: client_core::Result<Review>,
-        direct: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn reviewed(&mut self, target: Target, answer: client_core::Result<Review>, direct: bool, cx: &mut Context<Self>) {
         let Some(form) = self.form.as_mut() else {
             return;
         };
@@ -144,15 +138,15 @@ impl Kept {
             .map_err(|e| words::couldnt("check OAuth settings", &e))
             .and_then(|review| Draft::reviewed(target, review));
         match reviewed {
-            Ok(draft) => self.proceed(draft, direct, window, cx),
+            Ok(draft) => self.proceed(draft, direct, cx),
             Err(why) => form.stands = FormStands::Refused(why),
         }
         cx.notify();
     }
 
-    fn proceed(&mut self, draft: Draft, direct: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn proceed(&mut self, draft: Draft, direct: bool, cx: &mut Context<Self>) {
         if direct && draft.ready() && !draft.supplied() {
-            self.launch(draft, window, cx);
+            self.launch(Some(draft), cx);
         } else {
             self.show_review(draft, None);
         }
@@ -166,16 +160,6 @@ impl Kept {
         self.oauth.draft = Some(draft);
         self.oauth.problem = why;
         self.oauth.screens.push(Screen::Settings);
-    }
-
-    pub(super) fn launch(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(form) = &self.form else {
-            return;
-        };
-        let to = form.signs_in_to(&self.project.id, cx);
-        if self.signing_in.update(cx, |signing, cx| signing.start_with(to, Some(draft), cx)) {
-            self.close_form(window, cx);
-        }
     }
 
     pub(super) fn manage(&mut self, app: Saved, change: Change, cx: &mut Context<Self>) {
@@ -198,7 +182,9 @@ impl Kept {
                 match answer {
                     Ok(Clients::List(list)) => state.managed(&app, list, changed),
                     Ok(Clients::Failed(why)) => state.problem = Some(problem(why).into()),
-                    Err(e) => state.problem = Some(words::couldnt("update this OAuth client", &e.into())),
+                    Err(e) => {
+                        state.problem = Some(words::couldnt("update this OAuth client", &e.into()));
+                    }
                 }
                 cx.notify();
             });

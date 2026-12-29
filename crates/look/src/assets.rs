@@ -62,6 +62,7 @@ gpui_kit::assets::icon_assets!(
         PinOff,
         Plug,
         Reply,
+        RotateCcw,
         Route,
         Server,
         Split,

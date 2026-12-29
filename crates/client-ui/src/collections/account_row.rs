@@ -6,50 +6,83 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Lined as _, Shaped as _, Typeset as _};
 
-use super::lists::default_badge;
+pub fn default_badge() -> look::Badge {
+    look::badge(look::BadgeKind::Plain, "Default")
+}
 
 /// About as tall as the name's line.
 const PICTURE: Pixels = px(24.0);
 
 #[derive(Clone, Copy)]
-pub(super) struct Columns {
-    pub(super) how: Pixels,
+pub struct Columns {
+    pub how: Pixels,
     /// Kept even where there's nothing to say, so the menus line up.
-    pub(super) detail: Pixels,
+    pub detail: Pixels,
 }
 
 impl Columns {
     /// Share the space before the status equally between the name (including its icon) and the host.
-    pub(super) fn balanced(width: Pixels, detail: Pixels, window: &Window) -> Self {
+    pub fn balanced(width: Pixels, detail: Pixels, window: &Window) -> Self {
         let how = (width - menu_space(window) - detail) / 2.0 - look::Space::Medium.size();
         Self { how, detail }
     }
 }
 
-pub(super) struct Row {
-    /// An ID for tests to find it by, and the start of its parts' IDs.
-    pub(super) id: SharedString,
-    pub(super) picture: Picture,
-    pub(super) name: String,
-    pub(super) dim: bool,
-    pub(super) default: bool,
-    pub(super) how: Option<SharedString>,
-    pub(super) detail: Option<Detail>,
-    pub(super) menu: Option<AnyElement>,
-    pub(super) card: Option<Card>,
-    pub(super) under: Vec<AnyElement>,
+#[derive(Clone, Copy)]
+pub enum Marker {
+    Default,
+    Draft,
 }
 
-pub(super) struct Card {
+impl Marker {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Draft => "Draft",
+        }
+    }
+
+    fn draw(self, id: &SharedString, window: &Window, cx: &App) -> AnyElement {
+        match self {
+            Self::Default => default_badge_of(id).into_any_element(),
+            Self::Draft => div()
+                .id(SharedString::from(format!("{id}-draft")))
+                .flex_none()
+                .role(Role::Label)
+                .aria_label(self.label())
+                .typeset(look::Type::Detail, window)
+                .text_color(look::colors(cx).text_muted)
+                .child("· Draft")
+                .test_support()
+                .into_any_element(),
+        }
+    }
+}
+
+pub struct Row {
+    /// An ID for tests to find it by, and the start of its parts' IDs.
+    pub id: SharedString,
+    pub picture: Picture,
+    pub name: String,
+    pub dim: bool,
+    pub marker: Option<Marker>,
+    pub how: Option<SharedString>,
+    pub detail: Option<Detail>,
+    pub menu: Option<AnyElement>,
+    pub card: Option<Card>,
+    pub under: Vec<AnyElement>,
+}
+
+pub struct Card {
     /// Assistive apps are told it as what the line is, whether or not it shows.
-    pub(super) said: String,
-    pub(super) shown: Shown,
+    pub said: String,
+    pub shown: Shown,
 }
 
 /// Draws the card in the window it opens in.
-pub(super) type Shown = Box<dyn FnOnce(&Window, &App) -> AnyElement>;
+pub type Shown = Box<dyn FnOnce(&Window, &App) -> AnyElement>;
 
-pub(super) enum Picture {
+pub enum Picture {
     /// The name's first letter, as for a GitHub account, since the app fetches nothing from GitHub.
     Initial(char),
     Nobody,
@@ -58,19 +91,21 @@ pub(super) enum Picture {
 }
 
 impl Picture {
-    pub(super) fn of(name: &str) -> Picture {
+    pub fn of(name: &str) -> Picture {
         name.chars().next().map_or(Picture::Nobody, |first| Picture::Initial(first.to_ascii_uppercase()))
     }
 }
 
-pub(super) enum Detail {
+pub enum Detail {
     Said(String, Tone),
     /// Keep this status beside the name even when the host moves beneath it.
     Beside(String, Tone),
+    /// A status with its own hit target stays beside the name at both widths.
+    Control(AnyElement),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Tone {
+pub enum Tone {
     Plain,
     /// For what isn't wrong yet, or may right itself.
     Warning,
@@ -82,7 +117,7 @@ fn menu_space(window: &Window) -> Pixels {
     look::Space::Large.size() + look::ControlSize::Small.height(window)
 }
 
-pub(super) fn headings(
+pub fn headings(
     labels: [&'static str; 3],
     columns: Option<Columns>,
     empty: bool,
@@ -103,11 +138,11 @@ pub(super) fn headings(
     )
 }
 
-pub(super) fn record(row: Row, columns: Option<Columns>, selected: bool, window: &Window, cx: &App) -> AnyElement {
+pub fn record(row: Row, columns: Option<Columns>, selected: bool, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // What the line is, to assistive apps, when it has a card, which they're told of as it takes the focus.
     let label =
-        [Some(row.name.clone()), row.default.then(|| "Default".to_string()), row.how.as_ref().map(ToString::to_string)];
+        [Some(row.name.clone()), row.marker.map(|m| m.label().to_string()), row.how.as_ref().map(ToString::to_string)];
     let label = label.into_iter().flatten().collect::<Vec<_>>().join(", ");
     let named = div().truncate().emphasis().text_color(if row.dim { colors.text_muted } else { colors.text });
     let name = h_flex()
@@ -115,20 +150,24 @@ pub(super) fn record(row: Row, columns: Option<Columns>, selected: bool, window:
         .min_w_0()
         .gap(look::Space::Small)
         .child(named.child(row.name))
-        .children(row.default.then(|| default_badge_of(&row.id)));
-    let beside = matches!(row.detail, Some(Detail::Beside(..)));
+        .children(row.marker.map(|m| m.draw(&row.id, window, cx)));
+    let control = matches!(row.detail, Some(Detail::Control(_)));
+    let beside = control || matches!(row.detail, Some(Detail::Beside(..)));
     let detail = row.detail.map(|detail| match detail {
+        Detail::Control(control) => control,
         Detail::Said(said, tone) | Detail::Beside(said, tone) => {
             said_as(&row.id, said, tone, window, cx).into_any_element()
         }
     });
     let cells = h_flex().flex_1().min_w_0().gap(look::Space::Medium).child(picture(row.picture, window, cx));
     let said = if let Some(columns) = columns {
+        // The button's padding and focus ring can extend into the gap between columns.
+        let status = if control { h_flex().flex_none().w(columns.detail) } else { column(columns.detail, window, cx) };
         cells
             .h(look::RowSize::Large.height(window) - look::EDGE)
             .child(name)
             .child(column(columns.how, window, cx).children(row.how))
-            .child(column(columns.detail, window, cx).children(detail))
+            .child(status.children(detail))
     } else {
         let notes = v_flex()
             .flex_1()
@@ -218,7 +257,7 @@ fn picture(picture: Picture, window: &Window, cx: &App) -> Div {
     }
 }
 
-pub(super) fn failed_line(id: &SharedString, said: &str, window: &Window, cx: &App) -> AnyElement {
+pub fn failed_line(id: &SharedString, said: &str, window: &Window, cx: &App) -> AnyElement {
     let line = div().id(SharedString::from(format!("{id}-failed"))).role(Role::Alert).aria_label(said.to_string());
     line.pb(look::Space::Medium)
         .typeset(look::Type::Body, window)
@@ -229,7 +268,7 @@ pub(super) fn failed_line(id: &SharedString, said: &str, window: &Window, cx: &A
 }
 
 /// Opens towards the left, so it stays inside the page's column.
-pub(super) fn menu(
+pub fn menu(
     id: SharedString,
     name: &str,
     off: bool,
