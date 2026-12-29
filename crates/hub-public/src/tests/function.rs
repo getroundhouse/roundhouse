@@ -93,6 +93,7 @@ impl Authority {
         Self { issuer: Issuer::new(params, key), root }
     }
 
+    /// Each answer says the connection closes after it, or the hub could send its next request into one that's closing.
     fn answer(&self, stream: &mut TcpStream, says: Says, address: Address, clock: &Clock) -> io::Result<()> {
         let request = match address {
             Address::On { certificate_request } => certificate_request.map(|request| request.0),
@@ -103,10 +104,13 @@ impl Authority {
             Says::AnothersCertificate => (200, Answer::Done { certificate: Some(self.another()) }),
             Says::NotYet(ask_again_s) => (200, Answer::NotYet { ask_again_s }),
             Says::Refuses(why) => (403, Answer::Refused { why }),
-            Says::Fails | Says::Holds => return write!(stream, "HTTP/1.1 500 Error\r\nContent-Length: 0\r\n\r\n"),
+            Says::Fails | Says::Holds => {
+                return write!(stream, "HTTP/1.1 500 Error\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            }
         };
         let answer = serde_json::to_string(&answer).unwrap();
-        write!(stream, "HTTP/1.1 {status} Answer\r\nContent-Length: {}\r\n\r\n{answer}", answer.len())
+        let length = answer.len();
+        write!(stream, "HTTP/1.1 {status} Answer\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n{answer}")
     }
 
     fn certificate(&self, request: Vec<u8>, clock: &Clock) -> String {
