@@ -22,7 +22,25 @@ Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a loc
 
 Providers have a separate build and publication. Use `cargo rh build --providers DIR`, then `cargo rh package --target TARGET --providers DIR --out OUT`. The provider list reads `OUT/providers.json`. Each provider describes its protocol on its native machine.
 
+## Run one Edge target
+
+In **Actions**, choose **Release · Apps · Edge** or **Release · Providers · Edge** with the target at the end of the name and select **Run workflow**. Choose `main` to publish to Edge or a different branch to rehearse. Each run builds and tests just that target. For example, to publish the Windows ARM64 app from the command line, run `gh workflow run release-app-win-arm64.yml --ref main`.
+
+| Target | App | Providers |
+|---|---|---|
+| Linux AMD64 | [App](../../.github/workflows/release-app-linux-amd64.yml) | [Providers](../../.github/workflows/release-providers-linux-amd64.yml) |
+| Linux ARM64 | [App](../../.github/workflows/release-app-linux-arm64.yml) | [Providers](../../.github/workflows/release-providers-linux-arm64.yml) |
+| macOS ARM64 | [App](../../.github/workflows/release-app-macos-arm64.yml) | [Providers](../../.github/workflows/release-providers-macos-arm64.yml) |
+| Windows AMD64 | [App](../../.github/workflows/release-app-win-amd64.yml) | — |
+| Windows ARM64 | [App](../../.github/workflows/release-app-win-arm64.yml) | — |
+
+[Release · Apps · Edge](../../.github/workflows/release.yml) runs all five app targets. [Release · Providers · Edge](../../.github/workflows/release-providers.yml) selects provider targets on pushes and runs all three on manual dispatch. Each workflow builds a Linux publisher for its targets to share. A target publishing on Linux builds the publisher from the same checkout if it runs alone or finishes before the shared tool is ready. The Mac app builds its native publisher.
+
+**Only a push to `main` records verification for Stable.** To recover a failed push for Stable qualification, rerun the failed jobs in the app or provider workflow for that push. A manual run can repair Edge, but Stable still checks the original push.
+
 ## Publish a release
+
+The [publisher setup](../../.github/actions/release-publisher/action.yml) configures the bucket, endpoint and region for Edge and Stable. All five Edge app targets [read the feed](../../.github/actions/release-app-prepare/action.yml) before packaging and [publish and verify](../../.github/actions/release-app-publish/action.yml) afterwards. On a Mac, the workflow signs, notarizes and tests a new package before signing the feed.
 
 Run the prebuilt publisher with the same `--target`, `--version` and `--work` throughout. Only the steps that talk to the store need its credentials. Give the private key to the signing step alone.
 
@@ -34,7 +52,7 @@ Run the prebuilt publisher with the same `--target`, `--version` and `--work` th
 
 ## Promote an app build to Stable
 
-[Promote · Stable apps](../../.github/workflows/stable.yml) runs nightly at 09:37 UTC. A manual run on `main` uses the same checks. Only one promotion runs at a time. New builds still publish to Edge independently for each target.
+[Release · Apps · Stable](../../.github/workflows/stable.yml) runs nightly at 09:37 UTC. A manual run on `main` uses the same checks. Only one promotion runs at a time. New builds still publish to Edge independently for each target.
 
 1. `cargo rh promote prepare --from edge --to stable --hold --store STORE --work WORK` selects the newest version ahead of Stable with a full package on every live Edge feed. Empty output ends the run. Pass `--version VERSION` to inspect a particular release locally. Use a fresh directory. It holds the signed inputs and a `candidate.json` with both channels and the exact version.
 2. `cargo rh qualify --version VERSION` finds the commit in a full checkout of `main` and reads GitHub Actions results with `gh`. Main CI and its required `checks` job must have passed on that commit. All five app publication jobs must have passed their public download checks. A missing, skipped or failed result stops promotion. Provider jobs and the advisory Windows suite are independent. The Actions summary links the runs and lists the results.
@@ -88,7 +106,7 @@ Signed build manifests, hub and worker archives and signed hub records stay avai
 
 ## Publish providers
 
-On pushes to main, `cargo rh providers changed` compares each target’s signed Edge version with the checkout. It needs full Git history and Cargo. It follows local build and runtime dependencies of the provider and publisher, including platform-specific dependencies. Shared inputs include the workspace manifest, lockfile, toolchain and packaging scripts. Missing or inconsistent metadata triggers a build. PR rehearsals and manual releases build every supported target.
+On pushes to main, `cargo rh providers changed` compares each target’s signed Edge version with the checkout. It needs full Git history and Cargo. It follows local build and runtime dependencies of the provider and publisher, including platform-specific dependencies. Shared inputs include the workspace manifest, lockfile, toolchain and packaging scripts. Missing or inconsistent metadata triggers a build. The result is a JSON array of target names, such as `["linux-arm64"]`. Each target tracks its workflow and the shared tools it uses. PR rehearsals and manual runs of **Release · Providers · Edge** build all three provider targets. Running one target directly bypasses the plan.
 
 Each signed record in `channels/providers/NAME/TARGET.json` selects releases for Stable and optionally Edge. Each channel keeps one archive per protocol version. Older hubs still read the signed Edge list in `channels/edge/providers/TARGET.json`. Replacing an archive keeps copies referenced by Stable, Edge or the frozen list.
 
@@ -97,7 +115,7 @@ Use `--target TARGET --work WORK` with each command. Start with a fresh director
 - **Publish Edge.** Run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check`, each with `--version VERSION`. If `list` prints nothing, skip the upload. On a retry, `check` verifies the existing signed release. Empty output means a newer release superseded it. Omit `--sign` to inspect the files locally.
 - **Promote Stable.** Add `--name NAME` to `providers qualify`, `providers promote --sign`, `providers advance --store STORE` and `providers verify`. Empty output from `promote` means Stable is current. Only the signing step needs `FEED_SIGNING_KEY`.
 
-The first promotion creates the provider record from the signed Edge list. [Promote · Stable providers](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
+The first promotion creates the provider record from the signed Edge list. [Release · Providers · Stable](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
 
 ## Rehearse a release
 
@@ -143,11 +161,11 @@ Serve the store locally and run `"$rh" check-channel --channel edge --target "$t
 
 ## Read a release report
 
-On a push to `main`, the report job saves `release-checks` before comparing sizes. Its `checks.json` records the commit, run attempt and targets whose publication jobs passed their public checks. Stable reads this artifact from the latest attempt for that commit. Release job and step labels can change independently. GitHub keeps the artifact for 90 days.
+On a push to `main`, each Edge workflow that runs targets saves `release-checks` before comparing sizes. Its `checks.json` records the commit, run attempt and targets whose publication jobs passed their public checks. Stable reads this artifact from the latest attempt of the corresponding app or provider run for that commit. For older releases, if GitHub lists no provider run for the commit, Stable checks the combined run in [release.yml](../../.github/workflows/release.yml). A provider run with missing checks fails qualification. GitHub keeps the artifact for 90 days.
 
-[Release · Edge](../../.github/workflows/release.yml) compares download and installed sizes by package and target. Each change is relative to an earlier successful push to `main`. A dash means there is no measurement or comparison. The `release-report` artifact keeps the summary and `report.json` for 90 days.
+Each workflow compares download and installed sizes by package and target against an earlier successful push to `main` in the same workflow. A dash means there is no measurement or comparison. The `release-report` artifact keeps the summary and `report.json` for 90 days.
 
-The status table separates the app and its archives from providers. A PR checks test packages, including the Mac app signed ad hoc. On `main`, a retry can verify an existing release without building another package. A newer merge can supersede one target while the others publish.
+The status table lists each target that ran. A PR checks test packages, including the Mac app signed ad hoc. On `main`, a retry can verify an existing release without building another package. A newer merge can supersede one target while the others publish.
 
 Run `cargo rh sizes --target TARGET --version VERSION --work OUT` on the output of `package`. Add `--providers` for a provider package. Download size counts file bytes. Installed size sums regular file lengths in a portable app or archive, or the AppImage itself. It excludes symbolic links, Mac resource metadata, filesystem overhead, old versions and prerequisites. Setup and update packages show only their download size.
 

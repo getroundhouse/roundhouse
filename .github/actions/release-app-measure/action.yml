@@ -1,0 +1,33 @@
+name: Record the app release result
+description: Report the job outcome and measure packages built in this job
+inputs:
+  package-outcome:
+    description: Outcome of the packaging step
+    required: true
+  feed-state:
+    description: Release state before publication, absent on rehearsals
+    default: ''
+outputs:
+  state:
+    description: Publication or rehearsal result
+    value: ${{ steps.result.outputs.state }}
+  sizes:
+    description: Download and installed sizes for a new package
+    value: ${{ steps.sizes.outputs.sizes }}
+runs:
+  using: composite
+  steps:
+    - id: result
+      shell: bash
+      env:
+        RESULT: >-
+          ${{ job.status != 'success' && job.status ||
+              github.ref != 'refs/heads/main' && 'packaged' ||
+              inputs.feed-state == 'published' && 'reverified' || 'verified' }}
+      run: echo "state=$RESULT" >> "$GITHUB_OUTPUT"
+    - id: sizes
+      if: inputs.package-outcome == 'success'
+      shell: bash
+      run: |
+        sizes="$("$PUBLISH" sizes --target "$TARGET" --version "$VERSION" --work "$RUNNER_TEMP/package")"
+        echo "sizes=$sizes" >> "$GITHUB_OUTPUT"

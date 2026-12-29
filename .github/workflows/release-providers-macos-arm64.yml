@@ -1,6 +1,7 @@
-name: Reusable · Build and sign macOS providers
+name: Release · Providers · Edge · macos-arm64
 
 on:
+  workflow_dispatch:
   workflow_call:
     secrets:
       APPLE_DEVELOPER_ID_P12: { required: true }
@@ -8,6 +9,16 @@ on:
       APPLE_API_KEY_P8: { required: true }
       APPLE_API_KEY_ID: { required: true }
       APPLE_API_ISSUER_ID: { required: true }
+      FEED_SIGNING_KEY: { required: true }
+      B2_BUILDS_KEY_ID: { required: true }
+      B2_BUILDS_KEY: { required: true }
+    outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
+      sizes:
+        value: ${{ jobs.publish.outputs.sizes }}
+      state:
+        value: ${{ jobs.publish.outputs.state }}
 
 permissions:
   contents: read
@@ -108,3 +119,18 @@ jobs:
           path: ${{ runner.temp }}/providers.tar
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    name: Edge
+    needs: [build, sign]
+    # Branch builds already hold the ad hoc package. Main needs the notarized one.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.ref != 'refs/heads/main' || needs.sign.result == 'success')
+    uses: ./.github/workflows/release-publish-providers.yml
+    with:
+      target: macos-arm64
+    secrets:
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}

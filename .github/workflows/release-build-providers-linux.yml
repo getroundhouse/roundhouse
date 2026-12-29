@@ -1,0 +1,45 @@
+name: Reusable · Build Linux providers
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-26.04-arm' }}
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The checkout needs git for the version history.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/release-linux-setup
+      - name: Build and package the providers
+        run: |
+          cargo rh build --providers "$RUNNER_TEMP/built"
+          cargo rh package --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
+      - name: Check the packaged providers
+        run: |
+          version="$(cargo rh version)"
+          cargo rh smoke --from providers "$RUNNER_TEMP/providers" --build "$version" --work "$RUNNER_TEMP/smoke"
+      - uses: ./.github/actions/release-linux-archive
+        with:
+          arch: ${{ inputs.arch }}
+          directory: providers

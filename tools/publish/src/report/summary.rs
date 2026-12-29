@@ -13,7 +13,7 @@ use crate::release::parse_version;
 
 #[derive(Args)]
 pub(crate) struct Report {
-    /// JSON from the report job's needs context.
+    /// JSON from the calling workflow’s needs context.
     #[arg(long)]
     needs: PathBuf,
     /// Earlier successful release's report.json, if available.
@@ -42,16 +42,12 @@ impl JobResult {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Status {
-    release: Option<String>,
-    providers: Option<String>,
-}
-
-#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Summary {
     version: Option<String>,
     sizes: BTreeMap<String, Vec<PackageSize>>,
-    status: BTreeMap<String, Status>,
+    // Comparisons need only sizes. Older reports kept app and provider statuses together.
+    #[serde(skip_deserializing)]
+    status: BTreeMap<String, String>,
 }
 
 impl Report {
@@ -73,22 +69,12 @@ impl Summary {
     pub(super) fn collect(needs: &BTreeMap<String, JobResult>) -> anyhow::Result<Self> {
         let mut report = Self::default();
         for name in Target::ALL.map(Target::name) {
-            // A failed or replaced builder skips publication, so there may be no step outputs.
-            let mut collect = |job: &str| -> anyhow::Result<Option<String>> {
-                let publish = needs.get(job);
-                if let Some(value) = publish.and_then(|job| job.output("sizes")) {
-                    report.add_sizes(name, value)?;
-                }
-                let state = publish
-                    .and_then(|job| job.output("state"))
-                    .or_else(|| needs.get(&format!("build-{job}")).and_then(JobResult::failure))
-                    .or_else(|| publish.and_then(JobResult::failure));
-                Ok(state.map(str::to_owned))
-            };
-            let providers = collect(&format!("providers-{name}"))?;
-            let release = collect(name)?;
-            if release.is_some() || providers.is_some() {
-                report.status.insert(name.into(), Status { release, providers });
+            let Some(target) = needs.get(name) else { continue };
+            if let Some(value) = target.output("sizes") {
+                report.add_sizes(name, value)?;
+            }
+            if let Some(state) = target.output("state").or_else(|| target.failure()) {
+                report.status.insert(name.into(), state.to_owned());
             }
         }
         Ok(report)
@@ -109,12 +95,10 @@ impl Summary {
         self.package_table(&mut text, previous)?;
         if !self.status.is_empty() {
             writeln!(text, "\n### Status\n")?;
-            writeln!(text, "| Target | App | Providers |")?;
-            writeln!(text, "| --- | --- | --- |")?;
+            writeln!(text, "| Target | Status |")?;
+            writeln!(text, "| --- | --- |")?;
             for (target, status) in &self.status {
-                let app = status.release.as_deref().unwrap_or("—");
-                let providers = status.providers.as_deref().unwrap_or("—");
-                writeln!(text, "| {target} | {app} | {providers} |")?;
+                writeln!(text, "| {target} | {status} |")?;
             }
         }
         Ok(text)

@@ -1,0 +1,16 @@
+name: Read the published app feed
+description: Verify the Edge feed and fetch the previous package before packaging or signing
+outputs:
+  state:
+    description: Whether the release is new, built or published
+    value: ${{ steps.feed.outputs.state }}
+runs:
+  using: composite
+  steps:
+    - id: feed
+      shell: bash
+      run: |
+        state="$("$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" \
+          --work "$PACKAGE")"
+        echo "$VERSION is $state"
+        echo "state=$state" >> "$GITHUB_OUTPUT"

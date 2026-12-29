@@ -1,6 +1,7 @@
-name: Reusable · Build and publish macOS app
+name: Release · Apps · Edge · macos-arm64
 
 on:
+  workflow_dispatch:
   workflow_call:
     secrets:
       APPLE_DEVELOPER_ID_P12: { required: true }
@@ -81,6 +82,7 @@ jobs:
         id: package
         run: |
           version="$("$PUBLISH" version)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           work="$RUNNER_TEMP/package"
           "$PUBLISH" package --prebuilt "$RUNNER_TEMP/binaries" --out "$work" --sign -
           "$PUBLISH" release rehearse --channel edge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
@@ -101,17 +103,12 @@ jobs:
       - name: Show the hubs' logs
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" "$RUNNER_TEMP/smoke-hub/home/hub.log" || true
-      - name: Record the result and measure new packages
-        id: sizes
+      - id: sizes
         if: always() && github.ref != 'refs/heads/main'
         continue-on-error: true
-        env:
-          RESULT: ${{ job.status == 'success' && 'packaged' || job.status }}
-        run: &measure |
-          echo "state=$RESULT" >> "$GITHUB_OUTPUT"
-          if [[ "${{ steps.package.outcome }}" != success ]]; then exit 0; fi
-          sizes="$("$PUBLISH" sizes --target "$TARGET" --version "$("$PUBLISH" version)" --work "$RUNNER_TEMP/package")"
-          echo "sizes=$sizes" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-app-measure
+        with:
+          package-outcome: ${{ steps.package.outcome }}
       - name: Keep the binaries for signing
         if: github.ref == 'refs/heads/main'
         run: tar -cf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries" .
@@ -145,9 +142,6 @@ jobs:
     concurrency:
       group: release-publish-macos-${{ github.ref }}
     env:
-      STORE: s3://${{ vars.BUILDS_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
       NOTARY_PROFILE: roundhouse
       TARGET: macos-arm64
     steps:
@@ -160,6 +154,8 @@ jobs:
           name: binaries-macos-arm64
           path: ${{ runner.temp }}
       - uses: ./.github/actions/release-publisher
+        with:
+          variables: ${{ toJSON(vars) }}
       # PACKAGE is outside the checkout, and empty, as roundhouse-publish needs.
       - run: |
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
@@ -169,17 +165,11 @@ jobs:
 
       # Checks the published feed's signature before any key is set up, so nothing else in the bucket gets into the feed
       # this signs.
-      - name: Read the published feed
-        id: feed
-        env: &store-credentials
+      - id: feed
+        uses: ./.github/actions/release-app-prepare
+        env:
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
-        run: |
-          state="$("$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" \
-            --work "$PACKAGE")"
-          echo "$VERSION is $state"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-
       - name: Put the Developer ID and the notarizing key in a separate keychain
         if: steps.feed.outputs.state == 'new'
         uses: ./.github/actions/mac-signing-keys
@@ -211,29 +201,17 @@ jobs:
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
 
-      - name: Write and sign the release metadata
-        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          "$PUBLISH" release merge --channel edge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
-            --floors "$RUNNER_TEMP/binaries/floors.json"
-      - name: Publish
-        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
-        env: *store-credentials
-        run: |
-          "$PUBLISH" release upload --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what apps read
-        id: verified
-        run: |
-          "$PUBLISH" check-channel --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
-          echo "target=app/$TARGET" >> "$GITHUB_OUTPUT"
-      - name: Record publication and measure new packages
-        id: sizes
+      - id: verified
+        uses: ./.github/actions/release-app-publish
+        with:
+          state: ${{ steps.feed.outputs.state }}
+          signing-key: ${{ secrets.FEED_SIGNING_KEY }}
+          key-id: ${{ secrets.B2_BUILDS_KEY_ID }}
+          key: ${{ secrets.B2_BUILDS_KEY }}
+      - id: sizes
         if: always()
         continue-on-error: true
-        env:
-          RESULT: >-
-            ${{ job.status != 'success' && job.status ||
-                steps.feed.outputs.state == 'published' && 'reverified' || 'verified' }}
-        run: *measure
+        uses: ./.github/actions/release-app-measure
+        with:
+          package-outcome: ${{ steps.package.outcome }}
+          feed-state: ${{ steps.feed.outputs.state }}

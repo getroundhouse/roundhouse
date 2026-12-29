@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const workflow = readFileSync(new URL('../../.github/workflows/renovate-refresh.yml', import.meta.url), 'utf8');
 const job = workflow.split('\n  auto-merge:\n')[1];
 // The job condition uses comparisons and startsWith, shared here with the Actions expression.
-const condition = job.match(/^    if: >-\n((?: {6}.*\n)+)/)[1];
+const condition = job.match(/^    if: >-\n((?: {6}.*\n)+)/m)[1];
 const eligible = new Function('github', 'startsWith', 'return (' + condition + ')');
 const startsWith = (value, prefix) => value.toLowerCase().startsWith(prefix.toLowerCase());
 

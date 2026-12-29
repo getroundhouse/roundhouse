@@ -7,44 +7,25 @@ use std::time::Duration;
 use anyhow::Context as _;
 use distributions::Target;
 use fetching::Fetcher;
-use serde::Serialize;
 use update_feed::{Document, Providers, Sources};
 
 use crate::{provider_inputs, release};
 
-#[derive(Default, Serialize)]
-pub(crate) struct Builds {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    linux: Vec<&'static str>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    macos: bool,
-}
-
-pub(crate) fn plan(url: &str) -> anyhow::Result<Builds> {
+pub(crate) fn plan(url: &str) -> anyhow::Result<Vec<Target>> {
     let sources = Sources::new(url);
     let fetcher = Fetcher::new(Duration::from_secs(10));
     let version = distributions::version(Path::new("."))?;
-    let mut builds = Builds::default();
+    let mut builds = Vec::new();
     for target in Target::ALL {
         let layout = sources.target(target.name());
         for provider in target.plan(&version).providers {
             let package = provider.archive.contents.single_program()?.package;
-            let changed =
-                needs_build(&layout, target.name(), &fetcher, provider.name, package).unwrap_or_else(|error| {
-                    eprintln!(
-                        "Building {} on {} because the comparison failed: {error:#}",
-                        provider.name,
-                        target.name()
-                    );
-                    true
-                });
+            let changed = needs_build(&layout, target, &fetcher, provider.name, package).unwrap_or_else(|error| {
+                eprintln!("Building {} on {} because the comparison failed: {error:#}", provider.name, target.name());
+                true
+            });
             if changed {
-                match target {
-                    Target::MacosArm64 => builds.macos = true,
-                    Target::LinuxArm64 => builds.linux.push("arm64"),
-                    Target::LinuxAmd64 => builds.linux.push("amd64"),
-                    Target::WinArm64 | Target::WinAmd64 => anyhow::bail!("no Windows provider builder"),
-                }
+                builds.push(target);
                 break;
             }
         }
@@ -54,15 +35,15 @@ pub(crate) fn plan(url: &str) -> anyhow::Result<Builds> {
 
 fn needs_build(
     layout: &update_feed::Layout<'_>,
-    target: &str,
+    target: Target,
     fetcher: &Fetcher,
     name: &str,
     package: &str,
 ) -> anyhow::Result<bool> {
-    let version = published(layout, target, fetcher, name, &update_feed::KEY)?;
+    let version = published(layout, target.name(), fetcher, name, &update_feed::KEY)?;
     let commit = distributions::release_commit(Path::new("."), &version)?;
-    let changed = provider_inputs::changed(package, &commit)?;
-    eprintln!("{target} {name} inputs changed since {version}: {changed}");
+    let changed = provider_inputs::changed(package, target, &commit)?;
+    eprintln!("{} {name} inputs changed since {version}: {changed}", target.name());
     Ok(changed)
 }
 
@@ -112,12 +93,10 @@ mod tests {
     }
 
     #[test]
-    fn the_workflow_skips_an_empty_plan_and_builds_only_the_requested_architectures() {
-        let mut builds = Builds::default();
-        assert_eq!(serde_json::to_string(&builds).unwrap(), "{}");
-        builds.linux.push("arm64");
-        assert_eq!(serde_json::to_value(&builds).unwrap(), serde_json::json!({"linux":["arm64"]}));
-        builds.macos = true;
-        assert_eq!(serde_json::to_value(&builds).unwrap(), serde_json::json!({"macos":true,"linux":["arm64"]}));
+    fn the_workflow_selects_providers_by_full_target_name() {
+        let mut builds = Vec::<Target>::new();
+        assert_eq!(serde_json::to_string(&builds).unwrap(), "[]");
+        builds.extend([Target::LinuxArm64, Target::MacosArm64]);
+        assert_eq!(serde_json::to_value(&builds).unwrap(), serde_json::json!(["linux-arm64", "macos-arm64"]));
     }
 }

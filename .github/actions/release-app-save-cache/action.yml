@@ -1,0 +1,19 @@
+name: Save the release build cache
+description: Clean workspace builds and prune unused dependencies before saving the restored paths
+inputs:
+  path:
+    description: Paths from the cache restore step
+    required: true
+  key:
+    description: Primary key from the cache restore step
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: cargo clean --workspace --release
+    - uses: zlangbert/homelab-ci-action/prune@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}

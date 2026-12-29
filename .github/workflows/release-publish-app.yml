@@ -30,12 +30,10 @@ jobs:
       state: ${{ steps.sizes.outputs.state }}
     environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Allow a standalone run to build the publisher too.
+    timeout-minutes: 60
     env:
       TARGET: ${{ inputs.target }}
-      STORE: s3://${{ vars.BUILDS_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +44,9 @@ jobs:
           name: binaries-${{ inputs.target }}
           path: ${{ runner.temp }}/binaries
       - uses: ./.github/actions/release-publisher
+        with:
+          variables: ${{ toJSON(vars) }}
+          build-if-missing: true
       - name: Unpack Linux binaries and install AppImage tools
         if: startsWith(inputs.target, 'linux-')
         env:
@@ -54,17 +55,12 @@ jobs:
           tar -xf "$RUNNER_TEMP/binaries/binaries.tar" -C "$RUNNER_TEMP/binaries"
           .github/install-linux-packages.sh
       - run: echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
-      - name: Read the published feed
-        id: feed
+      - id: feed
         if: github.ref == 'refs/heads/main'
-        env: &store-credentials
+        uses: ./.github/actions/release-app-prepare
+        env:
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
-        run: |
-          state="$("$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" \
-            --work "$PACKAGE")"
-          echo "$VERSION is $state"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
       - name: Package
         id: package
         if: github.ref != 'refs/heads/main' || steps.feed.outputs.state == 'new'
@@ -74,35 +70,18 @@ jobs:
         run: |
           "$PUBLISH" release rehearse --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
             --floors "$RUNNER_TEMP/binaries/floors.json"
-      - name: Write and sign the release metadata
-        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          "$PUBLISH" release merge --channel edge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
-            --floors "$RUNNER_TEMP/binaries/floors.json"
-      - name: Publish
-        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
-        env: *store-credentials
-        run: |
-          "$PUBLISH" release upload --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what apps read
-        id: verified
+      - id: verified
         if: github.ref == 'refs/heads/main'
-        run: |
-          "$PUBLISH" check-channel --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
-          echo "target=app/$TARGET" >> "$GITHUB_OUTPUT"
-      - name: Record publication and measure new packages
-        id: sizes
+        uses: ./.github/actions/release-app-publish
+        with:
+          state: ${{ steps.feed.outputs.state }}
+          signing-key: ${{ secrets.FEED_SIGNING_KEY }}
+          key-id: ${{ secrets.B2_BUILDS_KEY_ID }}
+          key: ${{ secrets.B2_BUILDS_KEY }}
+      - id: sizes
         if: always()
         continue-on-error: true
-        env:
-          RESULT: >-
-            ${{ job.status != 'success' && job.status ||
-                github.ref != 'refs/heads/main' && 'packaged' ||
-                steps.feed.outputs.state == 'published' && 'reverified' || 'verified' }}
-        run: |
-          echo "state=$RESULT" >> "$GITHUB_OUTPUT"
-          if [[ "${{ steps.package.outcome }}" != success ]]; then exit 0; fi
-          sizes="$("$PUBLISH" sizes --target "$TARGET" --version "$VERSION" --work "$PACKAGE")"
-          echo "sizes=$sizes" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-app-measure
+        with:
+          package-outcome: ${{ steps.package.outcome }}
+          feed-state: ${{ steps.feed.outputs.state }}

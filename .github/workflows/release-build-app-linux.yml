@@ -1,0 +1,62 @@
+name: Reusable · Build Linux apps
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+
+jobs:
+  # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
+  build:
+    name: Build
+    runs-on: ${{ inputs.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-26.04-arm' }}
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    concurrency: release-build-linux-${{ inputs.arch }}-${{ github.ref }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The checkout needs git for the version history.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/release-linux-setup
+      - id: toolchain
+        run: tools/ci/linux-toolchain.sh --zig
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cargo-paths |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: release-linux-${{ inputs.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-linux-${{ inputs.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-
+      - id: build
+        uses: ./.github/actions/release-app-build
+      - uses: ./.github/actions/release-app-smoke
+        timeout-minutes: 5
+        with:
+          build: ${{ steps.build.outputs.build }}
+      - uses: ./.github/actions/release-linux-archive
+        with:
+          arch: ${{ inputs.arch }}
+          directory: binaries
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/release-app-save-cache
+        with:
+          path: *cargo-paths
+          key: ${{ steps.cache.outputs.cache-primary-key }}

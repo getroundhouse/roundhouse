@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::Context as _;
+use distributions::{System, Target};
 use serde::Deserialize;
 
 use crate::{build, program};
 
-pub(crate) fn changed(package: &str, since: &str) -> anyhow::Result<bool> {
+pub(crate) fn changed(package: &str, target: Target, since: &str) -> anyhow::Result<bool> {
     let workspace: Workspace = build::metadata()?;
-    let inputs = workspace.inputs(package)?;
+    let inputs = workspace.inputs(package, target)?;
     // A move out of an input directory must count as a deletion there.
     let files =
         program::output(Command::new("git").args(["diff", "--name-only", "--no-renames", "-z", since, "HEAD", "--"]))?;
@@ -25,20 +26,17 @@ const SHARED: &[&str] = &[
     "rust-toolchain.toml",
     "tools/package",
     "tools/ci/pinned-mold.sh",
-    ".github/actions/zig",
     ".github/actions/release-cache",
+    ".github/actions/release-build-publisher",
     ".github/actions/release-publisher",
-    ".github/actions/mac-signing-keys",
-    ".github/workflows/release.yml",
-    ".github/workflows/release-linux.yml",
     ".github/workflows/release-providers.yml",
-    ".github/workflows/release-providers-macos.yml",
+    ".github/workflows/release-publish-providers.yml",
     ".github/workflows/release-publisher.yml",
 ];
 
-struct Inputs<'a>(BTreeSet<&'a Path>);
+struct Inputs(BTreeSet<PathBuf>);
 
-impl Inputs<'_> {
+impl Inputs {
     fn includes(&self, file: &Path) -> bool {
         file.extension().is_none_or(|ext| ext != "md") && file.ancestors().any(|path| self.0.contains(path))
     }
@@ -65,12 +63,12 @@ struct Dependency {
 }
 
 impl Workspace {
-    fn inputs(&self, provider: &str) -> anyhow::Result<Inputs<'_>> {
+    fn inputs(&self, provider: &str, target: Target) -> anyhow::Result<Inputs> {
         let mut paths = BTreeSet::new();
         let mut pending = vec![self.package(provider)?, self.package(env!("CARGO_PKG_NAME"))?];
         while let Some(package) = pending.pop() {
             let dir = package.manifest_path.parent().context("manifest has no parent directory")?;
-            if !paths.insert(dir.strip_prefix(&self.workspace_root)?) {
+            if !paths.insert(dir.strip_prefix(&self.workspace_root)?.to_owned()) {
                 continue;
             }
             for dep in &package.dependencies {
@@ -86,7 +84,21 @@ impl Workspace {
                 }
             }
         }
-        paths.extend(SHARED.iter().map(Path::new));
+        paths.extend(SHARED.iter().map(PathBuf::from));
+        paths.insert(format!(".github/workflows/release-providers-{}.yml", target.name()).into());
+        let platform: &[&str] = match target.system() {
+            System::Linux => &[
+                ".github/workflows/release-build-providers-linux.yml",
+                ".github/actions/release-linux-setup",
+                ".github/actions/release-linux-archive",
+                ".github/actions/zig",
+                "tools/ci/setup-rust.sh",
+                "tools/ci/rustup.json",
+            ],
+            System::Mac => &[".github/actions/mac-signing-keys"],
+            System::Windows => anyhow::bail!("no Windows provider builder"),
+        };
+        paths.extend(platform.iter().map(PathBuf::from));
         Ok(Inputs(paths))
     }
 
@@ -126,7 +138,7 @@ mod tests {
     #[test]
     fn a_provider_tracks_its_dependencies_and_what_builds_and_packages_it() {
         let workspace = workspace();
-        let inputs = workspace.inputs("sandbox").unwrap();
+        let inputs = workspace.inputs("sandbox", Target::LinuxArm64).unwrap();
 
         for path in [
             "apps/provider/src/setup.sh",
@@ -139,13 +151,24 @@ mod tests {
             "tools/package/minicbor.txt",
             "tools/publish/src/build.rs",
             "tools/distributions/src/contents.rs",
+            ".github/actions/release-build-publisher/action.yml",
             ".github/actions/release-publisher/action.yml",
+            ".github/workflows/release-build-providers-linux.yml",
+            ".github/actions/release-linux-setup/action.yml",
+            ".github/actions/release-linux-archive/action.yml",
+            ".github/workflows/release-providers-linux-arm64.yml",
+            ".github/workflows/release-publish-providers.yml",
             ".github/workflows/release-providers.yml",
-            ".github/workflows/release-providers-macos.yml",
         ] {
             assert!(inputs.includes(Path::new(path)), "{path}");
         }
         for path in [
+            ".github/workflows/release-providers-linux-amd64.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/release-app-linux-arm64.yml",
+            ".github/workflows/release-build-app-linux.yml",
+            ".github/workflows/release-providers-macos-arm64.yml",
+            ".github/actions/mac-signing-keys/action.yml",
             "apps/desktop/src/main.rs",
             "apps/provider-two/src/main.rs",
             "crates/testing/src/lib.rs",
@@ -157,11 +180,19 @@ mod tests {
     }
 
     #[test]
+    fn mac_providers_follow_their_signing_action_and_workflow() {
+        let inputs = workspace().inputs("sandbox", Target::MacosArm64).unwrap();
+        assert!(inputs.includes(Path::new(".github/actions/mac-signing-keys/action.yml")));
+        assert!(inputs.includes(Path::new(".github/workflows/release-providers-macos-arm64.yml")));
+        assert!(!inputs.includes(Path::new(".github/workflows/release-build-providers-linux.yml")));
+    }
+
+    #[test]
     fn an_unknown_provider_or_local_dependency_cannot_skip_a_build() {
         let mut workspace = workspace();
-        assert!(workspace.inputs("unknown").is_err());
+        assert!(workspace.inputs("unknown", Target::LinuxArm64).is_err());
 
         workspace.packages.retain(|p| p.name != "generator");
-        assert!(workspace.inputs("sandbox").is_err());
+        assert!(workspace.inputs("sandbox", Target::LinuxArm64).is_err());
     }
 }

@@ -107,55 +107,50 @@ fn changes_compare_the_same_target_and_package_across_versions() {
         }]})
         .to_string()
     };
-    let make = |version: &str, mib| {
+    let make = |kind, version: &str, mib| {
         report(json!({
-            "linux-amd64":{"outputs":{"sizes":sample("linux-amd64","Worker",version,3)}},
-            "linux-arm64":{"outputs":{"sizes":sample("linux-arm64","Worker",version,mib)}},
-            "providers-linux-arm64":{"outputs":{
-                "sizes":sample("linux-arm64","microsandbox",version,1),
-                "state":"verified"
-            }},
+            "linux-amd64":{"outputs":{"sizes":sample("linux-amd64",kind,version,3)}},
+            "linux-arm64":{"outputs":{"sizes":sample("linux-arm64",kind,version,mib),"state":"verified"}},
             "macos-arm64":{"outputs":{"sizes":""}}
         }))
     };
-    let old = make("0.1.9", 2);
-    let now = make(VERSION, 4);
+    for kind in ["Worker", "microsandbox"] {
+        let mut combined = serde_json::to_value(make(kind, "0.1.9", 2)).unwrap();
+        combined["status"] = json!({"linux-arm64":{"release":"verified","providers":"uploaded"}});
+        let old: Summary = serde_json::from_value(combined).unwrap();
+        let now = make(kind, VERSION, 4);
 
-    let text = now.markdown(Some(&old)).unwrap();
+        let text = now.markdown(Some(&old)).unwrap();
 
-    assert!(text.contains("Changes from 0.1.9"));
-    assert!(text.contains("linux-arm64 | Worker | 4.00 | +2.00 | 6.00 | −2.00"));
-    assert!(text.contains("linux-arm64 | microsandbox | 1.00 | 0 | 9.00 | 0"));
-    assert!(text.contains("| linux-arm64 | — | verified |"));
-    for earlier in [None, Some(&now)] {
-        assert!(old.markdown(earlier).unwrap().contains("No earlier release"));
+        assert!(text.contains("Changes from 0.1.9"));
+        assert!(text.contains(&format!("linux-arm64 | {kind} | 4.00 | +2.00 | 6.00 | −2.00")));
+        assert!(text.contains(&format!("linux-amd64 | {kind} | 3.00 | 0 | 7.00 | 0")));
+        assert!(text.contains("| linux-arm64 | verified |"));
+        for earlier in [None, Some(&now)] {
+            assert!(old.markdown(earlier).unwrap().contains("No earlier release"));
+        }
     }
 }
 
 #[test]
 fn target_results_survive_retries_and_skipped_packages() {
     let summary = report(json!({
-        "build-linux-arm64":{"result":"cancelled"},
-        "linux-arm64":{"result":"skipped","outputs":{"state":""}},
-        "build-linux-amd64":{"result":"failure"},
-        "linux-amd64":{"result":"skipped"},
+        "linux-arm64":{"result":"cancelled","outputs":{"state":""}},
+        "linux-amd64":{"result":"failure"},
         "macos-arm64":{"outputs":{"state":"reverified"}},
-        "win-amd64":{"result":"failure"},
+        "win-amd64":{"result":"skipped"},
         "win-arm64":{"outputs":{"state":"packaged"}},
-        "providers-linux-arm64":{"outputs":{"state":"verified"}},
-        "providers-linux-amd64":{"outputs":{"state":"uploaded"}},
-        "build-providers-macos-arm64":{"result":"failure"},
         "build-publisher":{"result":"success"}
     }));
 
     let text = summary.markdown(None).unwrap();
 
     assert!(text.contains("No packages measured"));
-    assert!(text.contains("| linux-arm64 | cancelled | verified |"));
-    assert!(text.contains("| linux-amd64 | failure | uploaded |"));
-    assert!(text.contains("| macos-arm64 | reverified | failure |"));
-    assert!(text.contains("| win-amd64 | failure | — |"));
-    assert!(text.contains("| win-arm64 | packaged | — |"));
+    assert!(text.contains("| linux-arm64 | cancelled |"));
+    assert!(text.contains("| linux-amd64 | failure |"));
+    assert!(text.contains("| macos-arm64 | reverified |"));
+    assert!(!text.contains("win-amd64"));
+    assert!(text.contains("| win-arm64 | packaged |"));
 }
 
 #[test]

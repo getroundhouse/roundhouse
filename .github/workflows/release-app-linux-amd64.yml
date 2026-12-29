@@ -1,0 +1,38 @@
+name: Release · Apps · Edge · linux-amd64
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      FEED_SIGNING_KEY: { required: true }
+      B2_BUILDS_KEY_ID: { required: true }
+      B2_BUILDS_KEY: { required: true }
+    outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
+      sizes:
+        value: ${{ jobs.publish.outputs.sizes }}
+      state:
+        value: ${{ jobs.publish.outputs.state }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Native
+    uses: ./.github/workflows/release-build-app-linux.yml
+    with:
+      arch: amd64
+
+  publish:
+    name: Edge
+    needs: build
+    concurrency: release-publish-linux-amd64-${{ github.ref }}
+    uses: ./.github/workflows/release-publish-app.yml
+    with:
+      target: linux-amd64
+    secrets:
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}

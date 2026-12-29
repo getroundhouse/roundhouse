@@ -8,11 +8,13 @@ Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.g
 
 The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. [Windows](../../.github/workflows/windows.yml) calls [its tests](../../.github/workflows/ci-windows.yml) separately. That keeps Windows advisory even when Stable checks the entire CI run on `main`.
 
-Keep the target and stage together in the job name. GitHub’s sidebar hides the middle of a name with multiple slashes. On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+The [Actions sidebar](../../docs/reference/github.md#job-names-in-github-actions) can hide the middle of a job name. CI keeps the target with the stage, as in `Workspace / linux-arm64 · Test`. Edge puts the target in the group, as in `App · win-amd64 / Native / Build`. That keeps the target visible even when GitHub skips the whole workflow.
+
+On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
 For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 · Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
 
-[Release · Edge](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The macOS job builds a native publisher for signing. Provider publication runs independently. Only jobs on `main` use the release environment.
+[Release · Apps · Edge](../../.github/workflows/release.yml) and [Release · Providers · Edge](../../.github/workflows/release-providers.yml) rehearse packaging independently. A PR that changes only an app target workflow or a `release-app-*` action rehearses the apps. Changes to shared release tools rehearse both. Each run builds a publisher for its [target workflows](../publish/README.md#run-one-edge-target) to share. Each target can also run on its own. Only jobs on `main` use the release environment.
 
 ## Comparing build memory and time
 
@@ -60,9 +62,11 @@ After a successful or failed job, the [sticky cache action](https://github.com/z
 
 On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
 
-Self-hosted macOS and Linux jobs share [installer checksums](rustup.json) with the [Linux release builds](../../.github/workflows/release-linux.yml). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
+Self-hosted macOS and Linux jobs share [installer checksums](rustup.json) with the [Linux release builds](../../.github/actions/release-linux-setup/action.yml). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
 
-The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. The Windows ARM64 build runs on a GitHub-hosted runner. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
+The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-build-app-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. The Windows ARM64 build runs on a GitHub-hosted runner. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
+
+Linux and Windows share the [native app build](../../.github/actions/release-app-build/action.yml) and [smoke test](../../.github/actions/release-app-smoke/action.yml). Separate steps give just the smoke test a five-minute limit. After uploading the binaries, Linux and Windows ARM64 [clean and save the Cargo cache](../../.github/actions/release-app-save-cache/action.yml) on `main` if the exact key was missing.
 
 ### Compiler cache
 
@@ -84,7 +88,7 @@ Two schedules limit when Renovate opens PRs. On Mondays it proposes a new Rust n
 
 Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the manifest only if the branch still points to the proposal.
 
-GitHub can still report the previous PR head after accepting a push. For agent CLIs, the bot requests auto-merge when GitHub sends the `synchronize` event for its push. The request requires the event’s `after` SHA. A later rebase gets its own refresh. If the request failed and the same commit still heads the PR, rerun the `auto-merge` job.
+GitHub can still report the previous PR head after accepting a push. For agent CLIs, the bot requests auto-merge when GitHub sends the `synchronize` event for its push. The request requires the event’s `after` SHA. A later rebase gets its own refresh. If the request failed and the same commit still heads the PR, rerun the `Request auto-merge` job.
 
 Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
 
@@ -122,7 +126,7 @@ Measure the wait for testers from workflow creation to the upload job's `App Sto
 
 Count PR and merge group jobs completed per hour while all macOS runners have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the self-hosted macOS runners. Only one release build for `main` runs at a time. PRs that change packaging or build tools can use the remaining capacity.
+Count [Edge’s `App · macos-arm64 / Build`](../../.github/workflows/release-app-macos-arm64.yml) and TestFlight’s `App · iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the self-hosted macOS runners. Only one release build for `main` runs at a time. PRs that change packaging or build tools can use the remaining capacity.
 
 Each job keeps a separate disk. A new PR can start with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 

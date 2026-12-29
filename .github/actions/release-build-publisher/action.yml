@@ -1,0 +1,12 @@
+name: Build the Linux publisher
+description: Compile the release tool from this checkout
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: tools/ci/pinned-mold.sh
+    - uses: ./.github/actions/release-cache
+    - shell: bash
+      env:
+        CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+      run: cargo build --release --locked -p publish

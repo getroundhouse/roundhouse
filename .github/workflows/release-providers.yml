@@ -1,108 +1,119 @@
-name: Reusable · Publish providers
+name: Release · Providers · Edge
 
 on:
-  workflow_call:
-    secrets:
-      FEED_SIGNING_KEY: { required: true }
-      B2_BUILDS_KEY_ID: { required: true }
-      B2_BUILDS_KEY: { required: true }
-    inputs:
-      target:
-        type: string
-        required: true
-    outputs:
-      verified:
-        value: ${{ jobs.publish.outputs.verified }}
-      sizes:
-        value: ${{ jobs.publish.outputs.sizes }}
-      state:
-        value: ${{ jobs.publish.outputs.state }}
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - docs/**
+      - site/**
+      - tools/site/**
+  pull_request:
+    # Cargo.lock changes on ordinary PRs too. A manual run on the branch can check a dependency's new build tools.
+    paths:
+      - tools/distributions/**
+      - tools/package/**
+      - tools/publish/**
+      - tools/ci/pinned-mold.sh
+      - tools/ci/pinned-zig.sh
+      - tools/ci/setup-rust.sh
+      - tools/ci/rustup.json
+      - rust-toolchain.toml
+      - .cargo/config.toml
+      - crates/update-feed/update-feed.*
+      - .github/workflows/release-providers.yml
+      - .github/workflows/release-providers-*.yml
+      - .github/workflows/release-build-providers-*.yml
+      - .github/workflows/release-publish-providers.yml
+      - .github/workflows/release-publisher.yml
+      - .github/workflows/release-report.yml
+      - .github/actions/release-*/**
+      - "!.github/actions/release-app-*/**"
+      - .github/actions/mac-signing-keys/**
+      - .github/actions/zig/**
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Replace stale PR runs. On main, published provider lists share a write queue with Stable.
+concurrency:
+  group: release-providers-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  publish:
-    name: Publish
-    outputs:
-      verified: ${{ steps.checked.outputs.target }}
-      sizes: ${{ steps.sizes.outputs.sizes }}
-      state: ${{ steps.checked.outputs.state || steps.uploaded.outputs.state || steps.rehearsal.outputs.state }}
-    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
+  build-publisher:
+    name: Publisher
+    uses: ./.github/workflows/release-publisher.yml
+
+  # Only pushes select targets by changed inputs. PRs and manual runs build all three.
+  plan:
+    name: Plan
+    if: github.event_name == 'push'
+    needs: build-publisher
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Edge and Stable share a write queue. Rehearsals have separate local stores.
-    concurrency:
-      group: >-
-        release-publish-providers-${{ github.ref == 'refs/heads/main' && github.ref || format('{0}-{1}', github.run_id, inputs.target) }}
-      queue: max
-    env:
-      TARGET: ${{ inputs.target }}
-      STORE: s3://${{ vars.BUILDS_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/release-publisher
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: providers-${{ inputs.target }}
-          path: ${{ runner.temp }}
-      - name: Unpack the providers
-        id: unpack
-        run: |
-          mkdir "$RUNNER_TEMP/package"
-          tar -xf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/package"
-          echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
-      - name: Check the provider list against an empty store
-        id: rehearsal
-        if: github.ref != 'refs/heads/main'
-        run: |
-          mkdir "$RUNNER_TEMP/bucket"
-          "$PUBLISH" providers read --target "$TARGET" --store "$RUNNER_TEMP/bucket" --work "$PACKAGE"
-          list="$("$PUBLISH" providers list --target "$TARGET" --version "$VERSION" --built "$PACKAGE/providers.json" --work "$PACKAGE")"
-          cat "$list"
-          echo "state=packaged" >> "$GITHUB_OUTPUT"
-      - name: Read and verify the published list
-        if: github.ref == 'refs/heads/main'
-        env: &store-credentials
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
-        run: '"$PUBLISH" providers read --target "$TARGET" --store "$STORE" --work "$PACKAGE"'
-      - name: Write and sign the provider list
-        id: listed
-        if: github.ref == 'refs/heads/main'
+      - id: plan
         env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+          CARGO_RESOLVER_FEATURE_UNIFICATION: selected
         run: |
-          list="$("$PUBLISH" providers list --sign --target "$TARGET" --version "$VERSION" --built "$PACKAGE/providers.json" --work "$PACKAGE")"
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-      - name: Publish
-        id: uploaded
-        if: steps.listed.outputs.list != ''
-        env: *store-credentials
-        run: |
-          "$PUBLISH" providers upload --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-          echo "state=uploaded" >> "$GITHUB_OUTPUT"
-      - name: Check what hubs read
-        id: checked
-        if: github.ref == 'refs/heads/main'
-        run: |
-          served="$("$PUBLISH" providers check --target "$TARGET" --version "$VERSION" --work "$PACKAGE")"
-          if [[ -n "$served" ]]; then
-            echo "$served"
-            echo "target=providers/$TARGET" >> "$GITHUB_OUTPUT"
-            echo "state=${{ steps.listed.outputs.list && 'verified' || 'reverified' }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "state=superseded" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Measure the providers
-        id: sizes
-        if: always() && steps.unpack.outcome == 'success'
-        continue-on-error: true
-        run: |
-          sizes="$("$PUBLISH" sizes --providers --target "$TARGET" --version "$VERSION" --work "$PACKAGE")"
-          echo "sizes=$sizes" >> "$GITHUB_OUTPUT"
+          builds="$("$PUBLISH" providers changed)"
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+
+  macos-arm64:
+    name: Providers · macos-arm64
+    needs: plan
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.builds), 'macos-arm64')))
+    uses: ./.github/workflows/release-providers-macos-arm64.yml
+    secrets:
+      APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+      APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}
+
+  linux-amd64:
+    name: Providers · linux-amd64
+    needs: plan
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.builds), 'linux-amd64')))
+    uses: ./.github/workflows/release-providers-linux-amd64.yml
+    secrets: &package-secrets
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_BUILDS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+      B2_BUILDS_KEY: ${{ secrets.B2_BUILDS_KEY }}
+
+  linux-arm64:
+    name: Providers · linux-arm64
+    needs: plan
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.builds), 'linux-arm64')))
+    uses: ./.github/workflows/release-providers-linux-arm64.yml
+    secrets: *package-secrets
+
+  report:
+    name: Providers
+    needs: [build-publisher, macos-arm64, linux-amd64, linux-arm64]
+    if: >-
+      always() && needs.build-publisher.result == 'success' &&
+      (needs.macos-arm64.result != 'skipped' || needs.linux-amd64.result != 'skipped' || needs.linux-arm64.result != 'skipped')
+    permissions:
+      actions: read
+    uses: ./.github/workflows/release-report.yml
+    with:
+      results: ${{ toJSON(needs) }}
