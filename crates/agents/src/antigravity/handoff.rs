@@ -22,11 +22,14 @@ use super::{control, execution, notifications, prompting, swap, wakeup};
 use crate::jsonrpc::{REPLY_WAIT, Rpc, RpcReply, refused};
 use crate::{AgentError, Handoff, HandoffOutcome, NotHandedOff, unattended};
 
-/// Kept until `agy` shows what came of it or its process has gone, however long that takes.
+/// Kept until the adapter can report the outcome, however long that takes.
 pub(super) struct InFlight {
     pub(super) rpc_id: u64,
     sent: Sent,
-    /// When to say that nothing is known. `None` once that's been said, which is once.
+    /// The last completed answer before this input. The file can get ahead of stdout.
+    preceding: Option<(u64, String)>,
+    recorded: Option<u64>,
+    /// Cleared once the outcome is known or we've reported that it's unknown.
     pub(super) unknown_at: Option<Instant>,
 }
 
@@ -37,7 +40,7 @@ pub(super) enum Sent {
 
 impl InFlight {
     pub(super) fn new(rpc_id: u64, sent: Sent) -> Self {
-        Self { rpc_id, sent, unknown_at: Some(Instant::now() + REPLY_WAIT) }
+        Self { rpc_id, sent, preceding: None, recorded: None, unknown_at: Some(Instant::now() + REPLY_WAIT) }
     }
 }
 
@@ -166,22 +169,31 @@ fn asked_for(selection: &ModelSelection) -> Result<(&ModelName, &Effort), Handof
     Ok((model, effort))
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Output {
+    Streaming,
+    Answered(u64),
+    Drained,
+}
+
 /// Reads what `agy` has recorded since the last look, and says what that shows of the prompt in flight. The caller
 /// mustn't be able to cut this short.
-pub(super) async fn look(shared: &Shared) {
+pub(super) async fn look(shared: &Shared, output: Output) {
     let _looking = shared.looking.lock().await;
     let cursor = {
         let state = shared.state.lock();
-        state.transcript.as_ref().filter(|_| !state.unrecorded.is_empty()).cloned()
+        let count = state.unrecorded.len();
+        state.transcript.as_ref().filter(|_| count > 0).map(|cursor| (cursor.clone(), count))
     };
-    if let Some(cursor) = cursor
+    if let Some((cursor, count)) = cursor
         && let Some(bytes) = wakeup::read_since(&cursor.path, cursor.inputs_from).await
     {
-        let (read, inputs) = inputs_in(&bytes);
-        let taken = shared.state.lock().recorded(cursor.inputs_from + read, &inputs);
-        if let Some((sent, step)) = taken {
-            accepted(shared, sent, Some(step)).await;
-        }
+        let (read, steps) = steps_in(&bytes, count);
+        shared.state.lock().recorded(cursor.inputs_from + read, steps);
+    }
+    let taken = shared.state.lock().ready_to_report(output);
+    if let Some((sent, step)) = taken {
+        accepted(shared, sent, Some(step)).await;
     }
     let overdue = {
         let state = shared.state.lock();
@@ -193,30 +205,99 @@ pub(super) async fn look(shared: &Shared) {
     }
 }
 
-/// How much of `bytes` is whole lines, and the step of each prompt they record.
-fn inputs_in(bytes: &[u8]) -> (u64, Vec<u64>) {
-    let whole = bytes.iter().rposition(|&byte| byte == b'\n').map_or(0, |end| end + 1);
-    let steps = bytes[..whole].split(|&byte| byte == b'\n').filter_map(|line| serde_json::from_slice(line).ok());
-    let inputs = steps.filter(|step: &Value| step["type"] == "USER_INPUT" && step["source"] == "USER_EXPLICIT");
-    let read = u64::try_from(whole).unwrap_or(u64::MAX);
-    (read, inputs.map(|step| step["step_index"].as_u64().unwrap_or(u64::MAX)).collect())
+enum Step {
+    Input(u64),
+    Answer(u64, String),
+}
+
+/// Stop at the last input we sent. A later answer may precede another steer.
+fn steps_in(bytes: &[u8], mut inputs: usize) -> (u64, Vec<Step>) {
+    let mut read = 0;
+    let mut steps = Vec::new();
+    for line in bytes.split_inclusive(|&byte| byte == b'\n') {
+        if inputs == 0 || !line.ends_with(b"\n") {
+            break;
+        }
+        read += line.len();
+        if let Some(step) = step_in(line) {
+            if matches!(step, Step::Input(_)) {
+                inputs -= 1;
+            }
+            steps.push(step);
+        }
+    }
+    (u64::try_from(read).unwrap_or(u64::MAX), steps)
+}
+
+fn step_in(line: &[u8]) -> Option<Step> {
+    let mut step: Value = serde_json::from_slice(line).ok()?;
+    let index = step["step_index"].as_u64();
+    match step["type"].as_str()? {
+        "USER_INPUT" if step["source"] == "USER_EXPLICIT" => Some(Step::Input(index.unwrap_or(u64::MAX))),
+        "PLANNER_RESPONSE" if step["status"] == "DONE" && !wakeup::has_tool_calls(&step) => {
+            let Value::String(text) = step.get_mut("content")?.take() else { return None };
+            (!text.is_empty()).then_some(Step::Answer(index?, text))
+        }
+        _ => None,
+    }
 }
 
 impl Conversation {
-    /// Each step is of the prompt sent longest ago that had none. A cancelled steer's comes only once the next prompt
-    /// is sent, just before that one's.
-    fn recorded(&mut self, inputs_from: u64, steps: &[u64]) -> Option<(Sent, u64)> {
+    /// A cancelled steer's input can arrive just before the next prompt's.
+    fn recorded(&mut self, inputs_from: u64, steps: Vec<Step>) {
+        for step in steps {
+            let Some(&id) = self.unrecorded.front() else { break };
+            let handoff = self.handoff.as_mut().filter(|handoff| handoff.rpc_id == id);
+            match step {
+                Step::Answer(index, text) => {
+                    if let Some(handoff) = handoff {
+                        handoff.preceding = Some((index, text));
+                    }
+                }
+                Step::Input(index) => {
+                    self.unrecorded.pop_front();
+                    if let Some(handoff) = handoff {
+                        handoff.recorded = Some(index);
+                        handoff.unknown_at = None;
+                    }
+                }
+            }
+        }
         if let Some(cursor) = &mut self.transcript {
             cursor.inputs_from = inputs_from;
         }
-        let mut taken = None;
-        for step in steps {
-            let Some(id) = self.unrecorded.pop_front() else { break };
-            if let Some(handoff) = self.handoff.take_if(|handoff| handoff.rpc_id == id) {
-                taken = Some((handoff.sent, *step));
-            }
+    }
+
+    /// The transcript proves intake. Wait for stdout to finish the preceding answer before reporting it.
+    /// The steer's own reply or the end of stdout leaves no more chunks to wait for.
+    fn ready_to_report(&mut self, output: Output) -> Option<(Sent, u64)> {
+        let handoff = self.handoff.as_ref()?;
+        let input = handoff.recorded?;
+        let finished = match output {
+            Output::Streaming => false,
+            Output::Answered(id) => id == handoff.rpc_id,
+            Output::Drained => true,
+        };
+        if !finished
+            && let Some((step, text)) = &handoff.preceding
+            && self.awaiting_answer(*step, text)
+        {
+            return None;
         }
-        taken
+        Some((self.handoff.take()?.sent, input))
+    }
+
+    fn awaiting_answer(&self, step: u64, expected: &str) -> bool {
+        if !self.turn_shown && self.idle_own_turn == wakeup::IdleOwnTurn::None {
+            return false;
+        }
+        if self.streaming_step != Some(step) {
+            return self.streaming_step < Some(step);
+        }
+        // ACP can put a paragraph break before the text in the file.
+        self.streaming_text
+            .as_ref()
+            .is_none_or(|(_, text)| text != expected && text.strip_prefix("\n\n") != Some(expected))
     }
 }
 

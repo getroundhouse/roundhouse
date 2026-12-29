@@ -1,9 +1,12 @@
 #![cfg(test)]
+use std::sync::Arc;
+
 use protocol::event::{ContentBlock, EventBody};
 use serde_json::{Value, json};
 
 use super::script::{answer, chunk, end, open, prompt, record, until};
-use crate::antigravity::tests::harness::Harness;
+use crate::antigravity::running::AntigravityProcess;
+use crate::antigravity::tests::harness::{Harness, append_transcript};
 use crate::testing::Asking as _;
 use crate::{AgentOutput, AgentProcess as _, ExecutionReport, HandoffOutcome};
 
@@ -40,16 +43,14 @@ async fn answers(h: &mut Harness) -> Vec<String> {
 }
 
 /// `agy` answers the first prompt as the steer reaches it, long before the model gets the steer.
-#[tokio::test]
-async fn a_steer_is_accepted_once_the_model_gets_it_and_goes_between_the_two_answers() {
+async fn steer(first: &str, actions: Value) -> (Harness, Arc<AntigravityProcess>) {
     let rules = json!([
-        {"on": "session/prompt", "at": 1, "actions": [chunk(1, "First half")]},
-        {"on": "session/prompt", "at": 2, "actions": [
-            answer(6, "end_turn"), chunk(1, ", second half."), "hold-while held", chunk(3, "\n\nSteered."), end()
-        ]},
+        {"on": "session/prompt", "at": 1, "actions": [chunk(1, first)]},
+        {"on": "session/prompt", "at": 2, "actions": actions},
     ]);
     let (mut h, agent) = open(&rules).await;
     std::fs::write(h.room.path().join("held"), "").unwrap();
+    std::fs::write(h.room.path().join("first"), "").unwrap();
     agent.hand_off(&prompt("a")).await.unwrap();
     record(&h, 0);
     until(&mut h, "a accepted in ?").await;
@@ -58,13 +59,81 @@ async fn a_steer_is_accepted_once_the_model_gets_it_and_goes_between_the_two_ans
     h.request("session/prompt").await;
     waiting::task::wait("the first prompt's answer", || agent.shared.state.lock().replaced.is_some()).await;
     assert!(agent.shared.state.lock().handoff.is_some(), "that answer says nothing of the steer");
-    record(&h, 2);
-    waiting::task::wait("the steer to be taken", || agent.shared.state.lock().handoff.is_none()).await;
-    std::fs::remove_file(h.room.path().join("held")).unwrap();
+    (h, agent)
+}
 
-    let said = answers(&mut h).await;
-    assert_eq!(said, ["First half, second half.", "b accepted", "Steered.", "Success: Steered."]);
-    agent.stop().await;
+fn record_answer(h: &Harness) {
+    let answer = json!({"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+        "content": "First half, second half."});
+    append_transcript(h.room.path(), &[answer]);
+}
+
+#[tokio::test]
+async fn a_steer_is_accepted_once_the_model_gets_it_and_goes_between_the_two_answers() {
+    for (first, before, after) in [
+        ("First half", ", second half.", ""),
+        ("First half", "", ", second half."),
+        ("", "", "First half, second half."),
+    ] {
+        let actions = json!([
+            answer(6, "end_turn"),
+            chunk(1, before),
+            "hold-while first",
+            chunk(1, after),
+            "hold-while held",
+            chunk(3, "\n\nSteered."),
+            end()
+        ]);
+        let (mut h, agent) = steer(first, actions).await;
+        if !before.is_empty() {
+            waiting::task::wait("the last chunk of the first answer", || {
+                agent.shared.state.lock().streaming_text.as_ref().is_some_and(|(_, text)| text.ends_with(before))
+            })
+            .await;
+        }
+
+        let cursor = || agent.shared.state.lock().transcript.as_ref().unwrap().inputs_from;
+        let start = cursor();
+        record_answer(&h);
+        if first.is_empty() {
+            // The answer and the steer can reach the transcript watcher in separate reads.
+            waiting::task::wait("the completed answer in the transcript", || cursor() > start).await;
+        }
+        record(&h, 2);
+        waiting::task::wait("the steer's record to be read", || agent.shared.state.lock().unrecorded.is_empty()).await;
+        std::fs::remove_file(h.room.path().join("first")).unwrap();
+        waiting::task::wait("the steer to be taken", || agent.shared.state.lock().handoff.is_none()).await;
+        std::fs::remove_file(h.room.path().join("held")).unwrap();
+
+        let said = answers(&mut h).await;
+        assert_eq!(said, ["First half, second half.", "b accepted", "Steered.", "Success: Steered."]);
+        agent.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn a_recorded_steer_is_accepted_even_if_stdout_omits_the_last_chunk() {
+    for (next, finish) in [("Steered.", end()), ("", end()), ("", json!("exit"))] {
+        let actions = json!([answer(6, "end_turn"), "hold-while held", chunk(3, next), finish]);
+        let (mut h, agent) = steer("First half", actions).await;
+        record_answer(&h);
+        record(&h, 2);
+        waiting::task::wait("the steer's record to be read", || agent.shared.state.lock().unrecorded.is_empty()).await;
+
+        std::fs::remove_file(h.room.path().join("held")).unwrap();
+
+        if finish == "exit" {
+            assert_eq!(until(&mut h, "exited").await, ["b accepted in ?", "exited"]);
+        } else {
+            let said = answers(&mut h).await;
+            if next.is_empty() {
+                assert_eq!(said, ["First half", "b accepted", "Success: First half"]);
+            } else {
+                assert_eq!(said, ["First half", "b accepted", "Steered.", "Success: Steered."]);
+            }
+            agent.stop().await;
+        }
+    }
 }
 
 #[tokio::test]

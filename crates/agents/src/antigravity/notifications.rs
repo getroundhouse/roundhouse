@@ -71,8 +71,8 @@ async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
     match update {
         SessionUpdate::AgentThoughtChunk { step, text } => {
             if !text.is_empty() && !shared.state.lock().is_compacting() {
-                turn_going(shared).await;
                 at_step(shared, step).await;
+                turn_going(shared).await;
                 flush_text(shared).await;
                 stream_chunk(shared, true, &text).await;
             }
@@ -128,8 +128,8 @@ async fn on_agent_message_chunk(shared: &Shared, step: Option<u64>, text: &str) 
         compacting
     };
     if !compacting {
-        turn_going(shared).await;
         at_step(shared, step).await;
+        turn_going(shared).await;
         flush_thought(shared).await;
         stream_chunk(shared, false, text).await;
     }
@@ -143,7 +143,7 @@ pub(super) async fn turn_going(shared: &Shared) {
         (state.handoff.is_some(), !state.prompts.is_empty())
     };
     if unsettled {
-        handoff::look(shared).await;
+        handoff::look(shared, handoff::Output::Streaming).await;
     }
     if prompted {
         handoff::show_turn(shared).await;
@@ -164,6 +164,7 @@ async fn at_step(shared: &Shared, step: Option<u64>) {
         step.is_some() && state.streaming_step != step
     };
     if another {
+        let _looking = shared.looking.lock().await;
         flush_streams(shared).await;
         shared.state.lock().streaming_step = step;
     }
@@ -173,6 +174,8 @@ async fn stream_chunk(shared: &Shared, thinking: bool, text: &str) {
     if text.is_empty() {
         return;
     }
+    // The transcript watcher can flush this block as soon as it sees the complete text. Send the delta first.
+    let _looking = shared.looking.lock().await;
     let (id, started) = {
         let mut state = shared.state.lock();
         let slot = if thinking { &mut state.streaming_thought } else { &mut state.streaming_text };

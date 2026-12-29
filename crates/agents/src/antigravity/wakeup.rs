@@ -120,7 +120,7 @@ impl TranscriptWatch {
     }
 }
 
-fn has_tool_calls(step: &Value) -> bool {
+pub(super) fn has_tool_calls(step: &Value) -> bool {
     step.get("tool_calls").and_then(Value::as_array).is_some_and(|calls| !calls.is_empty())
 }
 
@@ -132,7 +132,7 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
         interval.tick().await;
         // Supervision aborts this task, then looks once more itself.
         let looking = shared.clone();
-        unattended::whole(async move { handoff::look(&looking).await }).await;
+        unattended::whole(async move { handoff::look(&looking, handoff::Output::Streaming).await }).await;
         let (transcript, paused, active_idle) = {
             let state = shared.state.lock();
             (

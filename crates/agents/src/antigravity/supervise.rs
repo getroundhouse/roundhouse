@@ -56,7 +56,7 @@ async fn watch(pipes: ChildPipes, shared: Arc<Shared>) -> bool {
         exited_tx.send_replace(true);
         return true;
     }
-    super::handoff::look(&shared).await;
+    super::handoff::look(&shared, super::handoff::Output::Drained).await;
     super::turn::settle_all(&shared).await;
     let requested = shared.run.requested();
     if let Some(tap) = &shared.tap {
