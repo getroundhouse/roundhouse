@@ -1,6 +1,6 @@
 // Open apps/desktop/src/tool_sign_in/approved.html in a browser to see the return page.
 use board::prelude::*;
-use client_ui::on_boards::{CatalogView, OAuthExample, OAuthPermissions, OAuthRefusal, OAuthView};
+use client_ui::on_boards::{CatalogName, CatalogView, OAuthExample, OAuthPermissions, OAuthRefusal, OAuthView};
 
 fn catalog(id: &'static str, view: CatalogView) -> Part {
     frame(id, client_ui::on_boards::mcp_catalog(view, look::shown_dialog))
@@ -28,7 +28,22 @@ fn search() -> Part {
             part("Search by name").of([catalog("match", CatalogView::SearchOrPaste("drive"))]),
             part("Paste the catalog URL").of([catalog("exact", CatalogView::SearchOrPaste("https://drivemcp.googleapis.com/mcp/v1"))]),
         ]),
-        says("Edit opens the full form for a different name, URL or authentication method. If the name is taken, open the form to rename the second account. Editing an existing server skips the catalog."),
+        says("Edit opens the full form for a different name, URL or authentication method. Editing an existing server skips the catalog."),
+    ])
+}
+
+fn names() -> Part {
+    section("A second account").id("names").of([
+        says("If this project already has Gmail, open the form with the first free name, starting at Gmail 2. Keep the suggestion editable. Once the person types a name, leave it alone."),
+        across().align(Align::Start).gap(Space::XXLarge).of([
+            part("Choose Gmail again").of([catalog("suggested", CatalogView::Name(CatalogName::SecondAccount))]),
+            part("Delete the number").of([catalog("duplicate", CatalogView::Name(CatalogName::Duplicate))]),
+        ]),
+        says("Check the name agents use. If two names look different but mean the same thing to an agent, explain what to change. Clear the correction as soon as the name works."),
+        across().align(Align::Start).gap(Space::XXLarge).of([
+            part("Design_Docs already exists").of([catalog("normalized", CatalogView::Name(CatalogName::SameForAgents))]),
+            part("Only the city at the end differs").of([catalog("prefix", CatalogView::Name(CatalogName::SamePrefix))]),
+        ]),
     ])
 }
 
@@ -108,6 +123,7 @@ pub fn mcp_catalog() -> Board {
         says("Find one MCP server by name or URL, then choose how to connect it to your project."),
         browse(),
         search(),
+        names(),
         address(),
         automatic(),
         review(),

@@ -18,7 +18,7 @@ pub use brand::{Lockup, lockup};
 pub use chips::removable_file;
 pub use layers::surface_layers;
 pub use list::{RowState, row_sample};
-pub use notices::name_taken;
+pub use notices::{explained_field, field_warning, invalid_field, name_taken, scrolling_name};
 pub use preview::{PreviewState, preview_sample};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};
 pub use select::select;

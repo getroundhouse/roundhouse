@@ -104,7 +104,7 @@ pub use dialogs::{
 };
 pub use dimensions::{Around, Combination, DrawnFor, Input, Reach, Width};
 pub use empty_states::{Empty, EmptyKind, NothingToShow, empty, nothing_to_show};
-pub use fields::{Field, FieldKind, field};
+pub use fields::{Field, FieldKind, FieldNote, field};
 pub use file_icons::{FILE_ICON, file_icon, file_icon_asset, folder_icon};
 pub use find_bar::{Counted, FindBar, FindStep, Found, find_bar};
 pub use hand::{Hand, Off};

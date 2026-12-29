@@ -35,7 +35,7 @@ pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
 pub use local_storage::{FolderChange, storage_dialog, unavailable_storage};
-pub use mcp_catalog::{CatalogView, mcp_catalog};
+pub use mcp_catalog::{CatalogName, CatalogView, mcp_catalog};
 pub use mcp_oauth::{
     ClientExample, ClientScene, ClientTask, DirectoryCase, DirectoryView, Example as OAuthExample, OAuthView,
     Permissions as OAuthPermissions, Refusal as OAuthRefusal, directory, mcp_oauth, oauth_clients,
