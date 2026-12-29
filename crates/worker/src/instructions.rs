@@ -58,6 +58,15 @@ mod tests {
     }
 
     #[test]
+    fn agents_name_the_starting_branch_and_leave_pushed_branches_alone_unless_asked() {
+        let told = instructions(None);
+
+        assert!(told.contains("`<workspace>/start`"), "{told}");
+        assert!(told.contains("before your first commit or push"), "{told}");
+        assert!(told.contains("Once a branch has been pushed, rename it only if the person explicitly asks"), "{told}");
+    }
+
+    #[test]
     fn delegated_work_can_start_with_a_title_without_being_renamed() {
         let told = instructions(None);
         assert!(told.contains("use `initial_title`"), "{told}");
