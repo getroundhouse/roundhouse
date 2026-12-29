@@ -191,6 +191,29 @@ async fn stopping_ends_every_job_where_it_is_without_its_after_step_and_starts_n
     assert!(jobs.busy().is_empty());
 }
 
+#[test]
+fn starting_a_job_after_runtime_shutdown_returns_and_frees_the_key() {
+    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let handle = runtime.handle().clone();
+    drop(runtime);
+    let (done, finished) = std::sync::mpsc::channel();
+
+    let caller = std::thread::spawn(move || {
+        let _entered = handle.enter();
+        let jobs = Jobs::new();
+        let freed = jobs.slot_freed();
+
+        jobs.start(KIND, "w", LIMITS, async {}, |_| async {}).unwrap();
+
+        assert!(jobs.busy().is_empty());
+        assert!(freed.has_changed().unwrap());
+        done.send(()).unwrap();
+    });
+
+    finished.recv_timeout(waiting::LIMIT).expect("starting the job should return");
+    caller.join().unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_after_step_still_running_at_its_own_limit_is_stopped_and_frees_the_key() {
     let jobs = Jobs::<&'static str>::new();
