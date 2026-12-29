@@ -170,9 +170,11 @@ impl WorkspacePane {
         let composer = composer::new_input(None, window, cx);
         let composer_links = Links::for_editor(cx);
         composer_links.follow_records(records.clone());
-        let model_lookup = client_ui::FollowedModels::new(&linked, cx);
-        let limits = SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx);
         let mut this = Self {
+            level_preview: None,
+            model_picker: None,
+            model_lookup: client_ui::FollowedModels::new(&linked, cx),
+            limits: SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx),
             round: linked.round(),
             keeper: linked.drafts(),
             running_setup: Self::follow_setup(&linked, shown.workspace(), cx),
@@ -196,10 +198,6 @@ impl WorkspacePane {
             workspace_change: workspace_change.shared(cx),
             retitling: retitling.shared(cx),
             reading: Reading::default(),
-            level_preview: None,
-            model_picker: None,
-            model_lookup,
-            limits,
             dictation_chat: None,
             talking: None,
             conversations,
