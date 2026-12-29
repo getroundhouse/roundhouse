@@ -235,4 +235,6 @@ fn a_prompt_sent_as_the_agent_dies_goes_to_a_new_one_after_the_last_the_old_one_
         panic!("said {last_said:?}, exited {exited:?}, started {started:?}, taken {taken:?}: {events:#?}")
     };
     assert!(said < exit && exit < again && again < taken, "{events:#?}");
+    let read = std::fs::read_to_string(daemon.agent_state().join("read-prompts")).unwrap();
+    assert_eq!(read.lines().filter(|line| *line == "say:after").count(), 1, "{read}");
 }

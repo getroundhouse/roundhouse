@@ -275,6 +275,37 @@ async fn a_prompt_sent_to_a_launch_that_lost_its_conversation_goes_to_the_next_a
 }
 
 #[tokio::test]
+async fn a_broken_pipe_proves_a_miss_only_before_the_first_byte() {
+    let ready = r#"echo '{"type":"test/ready"}'"#;
+    let closed = format!("exec 0<&-\n{ready}");
+    let partial = format!("{ready}\ndd bs=1 count=1 of=/dev/null\nexec 0<&-");
+    for (close, expected, reports) in
+        [(closed, Err(NotHandedOff::Gone), &["exited"][..]), (partial, Ok(()), &["a unknown", "exited"][..])]
+    {
+        // Keep the CLI alive until the write has failed, so its supervisor can't report the exit first.
+        let script = format!(
+            r#"
+            mkfifo finish
+            echo '{{"type":"system","subtype":"init","session_id":"s"}}'
+            read -r context_request
+            {close}
+            exec cat finish
+        "#
+        );
+        let (_dir, agent, mut output) = started(&script, false).await;
+        crate::testing::heard(&mut output, &launched(), "test/ready").await;
+
+        // More than the pipe holds, so a CLI that reads one byte closes it mid-write.
+        let handoff = Handoff { prompt: Prompt::new("x".repeat(2 << 20)), ..prompt("a") };
+        let sent = agent.hand_off(&handoff).await;
+        assert!(agent.stop().await);
+
+        assert_eq!(sent, expected);
+        assert_eq!(crate::testing::heard(&mut output, &launched(), "exited").await, reports);
+    }
+}
+
+#[tokio::test]
 async fn an_exit_says_nothing_of_a_prompt_the_cli_never_answered() {
     let mut cli = open().await;
     let giving = cli.give(prompt("a"));
