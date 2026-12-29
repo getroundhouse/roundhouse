@@ -14,6 +14,8 @@ mod loopback;
 mod provider;
 mod serve;
 mod services;
+#[cfg(test)]
+mod session_tests;
 mod sessions;
 mod terminals;
 mod worker_reads;
