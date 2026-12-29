@@ -45,7 +45,7 @@ pub(super) enum Change {
     /// The connection a reply was being read out on.
     ReadingClosed,
     Lost(Lost),
-    Refused(SentCommand, rrpc::Error),
+    CommandFailed(SentCommand, rrpc::Error),
     Errand(Done),
 }
 
@@ -192,13 +192,14 @@ impl Owner {
             }
             Change::Progress | Change::Workspace(false) => {}
             Change::Workspace(true) => {
-                if let Err(error) = self.dispatch.stop_for_archive(self.worker.as_ref().map(|w| &w.link)) {
+                let link = self.worker.as_ref().and_then(Connection::link);
+                if let Err(error) = self.dispatch.stop_for_archive(link) {
                     tracing::warn!(name: "workspace.chat_failed", %error, "Couldn’t update the chat");
                 }
             }
             Change::ReadingClosed => self.dispatch.reading_closed(),
             Change::Lost(lost) => self.disconnect(lost),
-            Change::Refused(command, error) => {
+            Change::CommandFailed(command, error) => {
                 if !self.dispatch.awaits(&command) {
                     return;
                 }
@@ -226,7 +227,7 @@ impl Owner {
     /// Whoever is to hear once it has decided again.
     fn asked(&mut self, ask: Ask) -> Option<oneshot::Sender<()>> {
         match ask {
-            Ask::Change(change) => change(&mut self.dispatch, self.worker.as_ref().map(|w| &w.link)),
+            Ask::Change(change) => change(&mut self.dispatch, self.worker.as_ref().and_then(Connection::link)),
             Ask::Reopen(keep, saved) => {
                 let reopened = self.dispatch.change_closed(false, None);
                 if reopened.is_ok() {
@@ -274,7 +275,7 @@ impl Owner {
     fn finished(&mut self, done: Done) {
         match done {
             Done::Prepared(Wanted { what, selection, link }, login) => {
-                if self.worker.as_ref().is_some_and(|worker| worker.link.id == link) {
+                if self.worker.as_ref().and_then(Connection::link).is_some_and(|on| on.id == link) {
                     self.dispatch.prepared(what, selection, Some(login));
                 }
             }
@@ -292,29 +293,34 @@ impl Owner {
     /// After each decision, since it says what the chat waits for.
     fn ask_the_hub(&mut self, needs_a_worker: bool, to_prepare: Option<(PreparedFor, ModelSelection, ToPrepare)>) {
         let Some(hub) = self.registration.hub() else { return };
-        if needs_a_worker && self.worker.is_none() {
+        let link = || self.worker.as_ref().and_then(Connection::link);
+        if needs_a_worker && link().is_none() {
             self.errands.want_a_worker(hub.clone(), self.dispatch.chat.id.clone());
         } else {
             self.errands.needs_no_worker();
         }
-        match (to_prepare, &self.worker) {
-            (Some((what, selection, asked)), Some(worker)) => {
-                self.errands.want_prepared(hub, Wanted { what, selection, link: worker.link.id }, asked);
-            }
-            (Some(_), None) | (None, _) => self.errands.needs_nothing_prepared(),
+        if let Some((what, selection, asked)) = to_prepare
+            && let Some(link) = link()
+        {
+            self.errands.want_prepared(hub, Wanted { what, selection, link: link.id }, asked);
+        } else {
+            self.errands.needs_nothing_prepared();
         }
     }
 
     fn disconnect(&mut self, why: Lost) {
         self.dispatch.disconnected();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.lost.send(why);
+        if let Some(worker) = &mut self.worker {
+            worker.failed(why);
+            if !matches!(why, Lost::Command(_)) {
+                self.worker = None;
+            }
         }
     }
 
     fn decide(&mut self) {
         self.look_at_servers();
-        let link = self.worker.as_ref().map(|w| &w.link);
+        let link = self.worker.as_ref().and_then(Connection::link);
         let mut decided = self.dispatch.decide(link);
         #[cfg(any(test, feature = "testing"))]
         if self.registration.hub().is_none()
@@ -336,7 +342,7 @@ impl Owner {
             self.keep.take();
         }
         if let (Some(worker), Some(sent)) = (&mut self.worker, sent) {
-            if let Some(servers) = &worker.tool_servers
+            if let Some((_, servers)) = worker.servers()
                 && sent.command != SentCommand::Stop
             {
                 self.servers.launching_with(&servers.borrow());
@@ -358,10 +364,10 @@ impl Owner {
 
     fn look_at_servers(&mut self) {
         let (Some(hub), Some(worker)) = (self.registration.hub(), &mut self.worker) else { return };
-        let Some(servers) = &mut worker.tool_servers else { return };
+        let Some((link, servers)) = worker.servers() else { return };
         let now = servers.borrow_and_update().clone();
         let said = hub.observation_value::<SessionToolServers>(self.announcer.chat()).unwrap_or_default();
-        self.servers.look(&mut self.dispatch, &worker.link, &now, &said);
+        self.servers.look(&mut self.dispatch, link, &now, &said);
     }
 
     /// Clients hear of each commit in order, once the view and the transcript show it. This waits for no other chat.

@@ -27,18 +27,18 @@ use crate::scheduling::{Disposition, Lost, SessionHandle, Submission, Timing, Un
 use crate::store::{FromWorker, Schedule, Store};
 
 /// Past anything a test waits for, so only the connection's end can end the hub's wait.
-const NEVER: Duration = Duration::from_hours(1);
+pub(super) const NEVER: Duration = Duration::from_hours(1);
 
 /// The chat `s`, which the hub's scheduler runs and records.
-struct Chat {
-    hub: SessionHandle,
-    _lost: oneshot::Receiver<Lost>,
+pub(super) struct Chat {
+    pub(super) hub: SessionHandle,
+    pub(super) lost: oneshot::Receiver<Lost>,
 }
 
 impl Chat {
-    async fn on(link: &WorkerLinkV7) -> Self {
+    pub(super) async fn on(link: &WorkerLinkV7) -> Self {
         let (hub, lost) = link.connect_chat(&"s".into()).await.unwrap();
-        Self { hub, _lost: lost }
+        Self { hub, lost }
     }
 
     /// Returns once the worker has it. The worker says nothing of how it went.
@@ -52,7 +52,7 @@ impl Chat {
 }
 
 /// A hub with a worker, which has said that `s` runs nothing.
-async fn started(dir: &Path, sevens: &Arc<Sevens>, grace: Duration) -> (Started, Arc<WorkerLinkV7>) {
+pub(super) async fn started(dir: &Path, sevens: &Arc<Sevens>, grace: Duration) -> (Started, Arc<WorkerLinkV7>) {
     let started = Started::graced(dir, sevens, grace).await;
     let link = started.worker().await;
     says(sevens, WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent())));
@@ -60,34 +60,34 @@ async fn started(dir: &Path, sevens: &Arc<Sevens>, grace: Duration) -> (Started,
 }
 
 /// An agent has started a turn.
-fn working() -> WorkerEvent {
+pub(super) fn working() -> WorkerEvent {
     WorkerEvent::ExecutionChanged(Box::new(hub_scheduling::testing::running()))
 }
 
-fn says(sevens: &Sevens, event: WorkerEvent) {
+pub(super) fn says(sevens: &Sevens, event: WorkerEvent) {
     sevens.services.sessions().publish(&"s".into(), event);
 }
 
 /// As the worker ends the agent mid-turn.
-fn agent_goes(sevens: &Sevens) {
+pub(super) fn agent_goes(sevens: &Sevens) {
     let exited =
         WorkerEvent::RunExited { run: RunId::new(1), requested: true, during_a_turn: true, exit: RunExit::default() };
     says(sevens, exited);
     says(sevens, WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent())));
 }
 
-async fn recorded(sevens: &Sevens) {
+pub(super) async fn recorded(sevens: &Sevens) {
     for_signal("the hub to record it all", sevens.services.sessions().recorded()).await;
 }
 
 /// How often the chat's history says that the worker ended its agent.
-fn exits(store: &Store) -> usize {
+pub(super) fn exits(store: &Store) -> usize {
     let events = store.read_events(&"s".into(), Seq::new(1), 100, u64::MAX, false).unwrap();
     let ended = |body: &EventBody| matches!(body, EventBody::AgentExited { reason: ExitReason::Requested, .. });
     events.iter().filter(|event| ended(&event.body)).count()
 }
 
-fn runs_an_agent(store: &Store) -> bool {
+pub(super) fn runs_an_agent(store: &Store) -> bool {
     store.recorded_execution(&"s".into()).unwrap().is_some_and(|execution| execution.run.is_some())
 }
 

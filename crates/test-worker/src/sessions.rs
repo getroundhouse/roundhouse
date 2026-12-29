@@ -62,7 +62,10 @@ struct Worker {
     connection: u64,
 }
 
+type Admission = (oneshot::Sender<()>, oneshot::Receiver<rrpc::Result<()>>);
+
 struct State {
+    delivery: Option<Admission>,
     events: Publishers,
     sessions: HashMap<SessionId, Admitted>,
     /// It takes commands only from this one.
@@ -90,6 +93,7 @@ impl Default for ScriptedSessions {
     fn default() -> Self {
         let (commanded, commands) = mpsc::unbounded_channel();
         let state = State {
+            delivery: None,
             events: publishers(),
             sessions: HashMap::new(),
             connection: 0,
@@ -115,6 +119,14 @@ impl ScriptedSessions {
     /// What the chat's agent is writing when the hub next asks to watch it.
     pub fn writes(&self, session: &SessionId, writing: LiveOutput) {
         self.worker.state.lock().sessions.entry(session.clone()).or_default().writing = writing;
+    }
+
+    /// Holds the next prompt before admission until the test accepts or refuses it.
+    pub fn hold_delivery(&self) -> (oneshot::Receiver<()>, oneshot::Sender<rrpc::Result<()>>) {
+        let (notify, arrived) = oneshot::channel();
+        let (reply, result) = oneshot::channel();
+        self.worker.state.lock().delivery = Some((notify, result));
+        (arrived, reply)
     }
 
     /// Leaves every [`WorkerEvent::Outstanding`] from now on to the test.
@@ -312,13 +324,13 @@ impl Sessions for Worker {
         std::future::ready(Err(Error::Unavailable))
     }
 
-    fn deliver(
-        &self,
-        cx: Context,
-        session: SessionId,
-        delivery: PromptDelivery,
-    ) -> impl Future<Output = HandlerResult<()>> + Send {
-        self.command(cx, session, SessionCommand::Deliver(Box::new(delivery)))
+    async fn deliver(&self, cx: Context, session: SessionId, delivery: PromptDelivery) -> HandlerResult<()> {
+        let held = self.state()?.delivery.take();
+        if let Some((notify, result)) = held {
+            let _ = notify.send(());
+            result.await.map_err(|_| Error::Disconnected)??;
+        }
+        self.command(cx, session, SessionCommand::Deliver(Box::new(delivery))).await
     }
 
     fn stop(
