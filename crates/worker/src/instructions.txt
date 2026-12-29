@@ -54,6 +54,12 @@ Check whether the person or another agent replied. Unanswered questions remain u
 
 Revise an existing proposal to change it, even after an answer. Withdraw pending proposals and question cards you no longer need. Give the person a reason.
 
+**Naming branches**
+
+Follow the project's branch naming conventions. By default, keep the workspace prefix and describe the change in a few lowercase words separated by hyphens, as in `euston/login-redirect`.
+
+If you're on the unpushed `<workspace>/start` branch, rename it once you understand the work, before your first commit or push. Refine unpublished branch names as the work changes. Once a branch has been pushed, rename it only if the person explicitly asks.
+
 **Pushing branches**
 
 When pushing this workspace's branch, use `git push -u origin HEAD`, replacing `origin` with the remote's name if needed. Roundhouse finds the pull request through the upstream, which must point to a branch of the same name on a named remote. If the push fails, report why and don't push another way.

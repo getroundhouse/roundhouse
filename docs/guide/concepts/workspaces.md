@@ -23,8 +23,10 @@ A worktree is a directory, not a sandbox. An agent can read and change anything 
 
 A workspace has both, and they're different things:
 
-- **Its name,** such as `euston`, is its directory and the folder its branches go in, so it starts on the branch `euston/start`. It never changes, since renaming a worktree under a running agent would break it.
+- **Its name,** such as `euston`, is the name of its directory and the default prefix for its branches. The directory keeps its name so a running agent can still find its files.
 - **Its title** is what the sidebar shows, such as “Fix login redirect”. It starts with your first prompt. You can rename it or [let it follow the work across chats](../guides/keep-titles-up-to-date.md).
+
+The branch starts as `euston/start`. Roundhouse asks the agent to rename it for the work, such as `euston/login-redirect`, before the first commit or push. After the first push, the agent should rename the branch only if you explicitly ask.
 
 ## A chat is a conversation with an agent
 
