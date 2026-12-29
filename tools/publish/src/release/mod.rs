@@ -15,7 +15,9 @@ mod merge;
 mod prepare;
 pub(crate) mod promote;
 mod record;
+mod rehearsal;
 mod run;
+mod sample;
 #[cfg(test)]
 mod tests;
 mod upload;
@@ -29,5 +31,6 @@ use merge::merge;
 pub(crate) use merge::metadata;
 pub(crate) use prepare::prepare;
 use record::record;
+pub(crate) use rehearsal::rehearse;
 pub(crate) use run::Run;
 pub(crate) use upload::upload;

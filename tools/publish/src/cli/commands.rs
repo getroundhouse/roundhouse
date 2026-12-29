@@ -193,6 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn a_rehearsal_cannot_sign_or_write_to_a_store() {
+        let parse = |extra: &[&str]| {
+            let options = ["--target", "macos-arm64", "--channel", "edge", "--version", "0.1.2550"];
+            let paths = ["--work", "work", "--floors", "floors.json"];
+            let args = ["rh", "release", "rehearse"].into_iter().chain(options).chain(paths);
+            Cli::try_parse_from(args.chain(extra.iter().copied())).is_ok()
+        };
+        assert!(parse(&[]));
+        assert!(!parse(&["--sign"]));
+        assert!(!parse(&["--store", "bucket"]));
+    }
+
+    #[test]
     fn promotion_requires_both_channels_and_has_no_target_override() {
         let prepare = |args: &[&str]| {
             Cli::try_parse_from(

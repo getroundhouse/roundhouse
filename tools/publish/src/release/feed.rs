@@ -40,7 +40,6 @@ pub(crate) fn assets_of(feed: &[u8]) -> anyhow::Result<Vec<Value>> {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn feed_of(assets: Vec<Value>) -> anyhow::Result<Vec<u8>> {
     compact(&Value::Object([("Assets".to_owned(), Value::Array(assets))].into_iter().collect()))
 }

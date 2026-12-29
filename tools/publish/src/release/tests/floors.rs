@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::bench::{Bench, SPEAKS, each, floors, refused, these};
 use crate::release::feed::{UPDATES_FROM, WORKER_VERSIONS, text, version_of};
-use crate::release::{Floors, merge};
+use crate::release::{Floors, Run, merge, rehearse};
 
 /// What each of the published feed's packages says in `field`, by its release and whether it's whole.
 fn said(bench: &Bench, field: &str) -> Vec<(String, String, Option<Value>)> {
@@ -201,4 +201,43 @@ fn the_first_two_builds_accept_the_original_database_floor_without_republishing_
         let next = bench.packed("0.1.2357");
         refused(merge(&next, "0.1.2357", 10, &floors((7, 8), Some("0.1.870"))), "doesn't speak workers");
     });
+}
+
+#[test]
+fn a_rehearsal_can_reach_a_worker_7_only_build_through_the_last_release_for_worker_6() {
+    use update_feed::{Feed, HubRelease, Running};
+
+    each(|bench| {
+        let version = "0.1.2550";
+        let seven = floors((7, 7), Some("0.1.870"));
+        let empty = bench.packed(version);
+        refused(merge(&empty, version, 10, &seven), "bridge release");
+
+        let run = bench.work();
+        bench.pack(&run, version);
+        let channel = run.feed().join(bench.feed());
+        let files = rehearse(Run { dir: run.dir.clone(), ..run }, version, &seven).unwrap();
+
+        refused(merge(&run, version, 10, &seven), "previous feed isn't signed with the app's key");
+        assert!(files.contains(&channel));
+        assert!(files.iter().all(|path| path.is_file() && !path.with_added_extension("sig").exists()));
+        let feed: Feed = serde_json::from_slice(&fs::read(channel).unwrap()).unwrap();
+        let old = Running { version: "0.1.900", hub: HubRelease::On("0.1.900"), workers: Some(6) };
+        let mut upgrades = feed.taking_over(old);
+        let step = upgrades.next().expect("an upgrade from Worker 6");
+        assert!(upgrades.next().is_none());
+        assert!(step.speaks(7));
+        let next = Running { version: step.version, hub: HubRelease::On(step.version), workers: Some(7) };
+        assert!(feed.taking_over(next).any(|release| release.version == version));
+        assert!(bench.held().is_empty());
+    });
+}
+
+#[test]
+fn a_rehearsal_still_refuses_a_missing_step() {
+    let bench = Bench::new(distributions::Target::MacosArm64);
+    let version = "0.1.2550";
+    let run = bench.packed(version);
+    let skipped = u64::from(update_feed::FLOORS.workers.oldest) + 1;
+    refused(rehearse(run, version, &floors((skipped, skipped + 1), None)), "doesn't speak workers");
 }

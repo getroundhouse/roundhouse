@@ -54,10 +54,6 @@ jobs:
           tar -xf "$RUNNER_TEMP/binaries/binaries.tar" -C "$RUNNER_TEMP/binaries"
           .github/install-linux-packages.sh
       - run: echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
-      - name: Prepare an empty store
-        if: github.ref != 'refs/heads/main'
-        run: |
-          "$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$RUNNER_TEMP/bucket" --version "$VERSION" --work "$PACKAGE"
       - name: Read the published feed
         id: feed
         if: github.ref == 'refs/heads/main'
@@ -76,7 +72,7 @@ jobs:
       - name: Check the release metadata
         if: github.ref != 'refs/heads/main'
         run: |
-          "$PUBLISH" release merge --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
+          "$PUBLISH" release rehearse --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
             --floors "$RUNNER_TEMP/binaries/floors.json"
       - name: Write and sign the release metadata
         if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'

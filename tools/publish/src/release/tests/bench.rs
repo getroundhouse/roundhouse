@@ -9,19 +9,16 @@ use std::time::Duration;
 
 use distributions::Target;
 use fetching::serving::{Reply, Server, serve};
-use ring::rand::SystemRandom;
-use ring::signature::{Ed25519KeyPair, KeyPair as _};
-use serde_json::{Value, json};
+use ring::signature::Ed25519KeyPair;
+use serde_json::Value;
 use tempfile::TempDir;
 use update_feed::UpdateFeedKey;
 
 use crate::checking::Host;
-use crate::release::feed::{
-    HUB, assets_of, described, feed_of, file_matches, file_name, files_of, full_of, is_full, text, version_of,
-};
+use crate::release::feed::{HUB, assets_of, file_matches, file_name, files_of, full_of, is_full, text, version_of};
 use crate::release::prepare::Found;
-use crate::release::{Floors, Run, check, metadata, prepare, record, upload};
-use crate::signed::{read_pair, write};
+use crate::release::{Floors, Run, check, metadata, prepare, record, sample, upload};
+use crate::signed::read_pair;
 use crate::store::{Folder, Store};
 
 /// The worker versions a build's hub speaks, unless a test says others.
@@ -44,16 +41,7 @@ pub(super) fn refused<T>(done: anyhow::Result<T>, why: &str) {
 
 /// A key other than the one the bench signs with.
 pub(super) fn another_key() -> UpdateFeedKey {
-    public(&key_pair())
-}
-
-fn key_pair() -> Ed25519KeyPair {
-    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-    Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap()
-}
-
-fn public(pair: &Ed25519KeyPair) -> UpdateFeedKey {
-    UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap())
+    sample::public(&sample::signer().unwrap()).unwrap()
 }
 
 /// Runs a test on each channel, since each has its own feed and downloads, and only some publish a hub.
@@ -78,7 +66,8 @@ pub(super) struct Bench {
 
 impl Bench {
     pub(super) fn new(target: Target) -> Self {
-        let shared = Shared { dir: tempfile::tempdir().unwrap(), signer: key_pair(), runs: Cell::new(0) };
+        let shared =
+            Shared { dir: tempfile::tempdir().unwrap(), signer: sample::signer().unwrap(), runs: Cell::new(0) };
         fs::create_dir(shared.dir.path().join("bucket")).unwrap();
         Self { shared: Rc::new(shared), target }
     }
@@ -89,7 +78,7 @@ impl Bench {
     }
 
     pub(super) fn key(&self) -> UpdateFeedKey {
-        public(&self.shared.signer)
+        sample::public(&self.shared.signer).unwrap()
     }
 
     pub(super) fn dir(&self) -> &Path {
@@ -126,7 +115,7 @@ impl Bench {
 
     /// As vpk names a package, which says its channel.
     pub(super) fn package_name(&self, version: &str, kind: &str) -> String {
-        format!("Roundhouse-{version}-{}-{}.nupkg", self.target.name(), kind.to_lowercase())
+        sample::package_name(self.target, version, kind)
     }
 
     /// As packaging names the archive of a release's hub.
@@ -148,46 +137,11 @@ impl Bench {
 
     /// A package as vpk's feed describes it, of a file called `name` that holds `content`.
     pub(super) fn asset(&self, name: &str, version: &str, kind: &str, content: &str) -> Value {
-        let path = self.dir().join("described").join(name);
-        write(&path, content.as_bytes()).unwrap();
-        let said = described(&path).unwrap();
-        let of = |field: &str| said.get(field).unwrap().clone();
-        json!({
-            "PackageId": "Roundhouse",
-            "Version": version,
-            "Type": kind,
-            "FileName": of("FileName"),
-            "SHA1": of("SHA1"),
-            "SHA256": of("SHA256"),
-            "Size": of("Size"),
-        })
+        sample::asset(&self.dir().join("described").join(name), version, kind, content).unwrap()
     }
 
-    /// What vpk and packaging do: add a full package and, given an earlier one, a delta, to the feed in `releases`,
-    /// beside what people download and the archive of the hub.
     pub(super) fn pack(&self, run: &Run, version: &str) {
-        let (releases, made_by) = (run.releases(), self.shared.runs.get());
-        let feed = releases.join(self.target.feed());
-        let mut assets = fs::read(&feed).map_or_default(|feed| assets_of(&feed).unwrap());
-        let kinds = if assets.iter().any(|asset| is_full(asset).unwrap()) { 2 } else { 1 };
-        for kind in ["Full", "Delta"].into_iter().take(kinds) {
-            let name = self.package_name(version, kind);
-            let content = format!("{} {version} of run {made_by}", kind.to_lowercase());
-            write(&releases.join(&name), content.as_bytes()).unwrap();
-            assets.push(self.asset(&name, version, kind, &content));
-        }
-        for item in self.target.downloads(version) {
-            let download = item.file;
-            write(&releases.join(&download), format!("{download} {version}").as_bytes()).unwrap();
-        }
-        if self.target.has_hub() {
-            let hub = format!("hub {version} of run {made_by}");
-            write(&releases.join(self.hub_name(version)), hub.as_bytes()).unwrap();
-            if let Some(name) = self.target.worker_archive(version) {
-                write(&releases.join(name), b"worker").unwrap();
-            }
-        }
-        write(&feed, &feed_of(assets).unwrap()).unwrap();
+        sample::pack(run, version, self.shared.runs.get()).unwrap();
     }
 
     /// What the workflow does with a file a step wrote.
