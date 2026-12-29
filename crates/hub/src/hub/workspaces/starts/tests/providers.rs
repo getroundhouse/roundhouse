@@ -293,9 +293,11 @@ async fn a_running_worker_on_another_provider_is_stopped_if_it_cannot_block_gith
     waiting::task::for_signal("the hub to stop the worker", link.closed()).await;
 
     assert!(link.state().ending());
+    let is_blocked = |credential: &GithubCredential| matches!(credential, GithubCredential::Blocked { .. });
+    // The hub may have started a replacement by now, which has to be blocked too.
     assert!(matches!(
         asked.credentials(&workspace.instance_id).as_slice(),
-        [GithubCredential::Account(_), GithubCredential::Blocked { .. }]
+        [GithubCredential::Account(_), blocked @ ..] if !blocked.is_empty() && blocked.iter().all(is_blocked)
     ));
 }
 
