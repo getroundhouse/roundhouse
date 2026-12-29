@@ -149,25 +149,27 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
 }
 
 #[gpui_kit::test]
-fn the_changes_slide_in_after_the_first_prompt_lands(cx: &mut TestAppContext) {
+fn the_editor_lands_beside_files_and_stays_put_as_the_workspace_details_appear(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     hub.project("signals");
+    let making = hub.hold_worker().of::<protocol::worker::PrepareWorkspace>();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.allow_motion();
     ui.input("Find the badges");
     ui.press("enter");
+    ui.play(look::motion::LIFT);
+    let landing = ui.bounds("new-workspace");
+    making.release();
     ui.wait_for_a_new_workspace(0);
-    assert!(!ui.has(RIGHT_EDGE), "the chat starts at the width of the preview");
-    let before = ui.bounds("composer");
-    slide_on(&mut ui, 0.5);
-    let part = right_shown(&mut ui);
-    assert!(px(0.0) < part && part < RIGHT_USUALLY, "partway open: {part:?}");
-    let during = ui.bounds("composer");
-    slide_on(&mut ui, 0.5);
-    assert_eq!(right_shown(&mut ui), RIGHT_USUALLY);
-    assert!(before.right() > during.right() && during.right() > ui.bounds("composer").right());
+    for step in 0..=2 {
+        if step > 0 {
+            slide_on(&mut ui, 0.5);
+        }
+        assert_eq!(right_shown(&mut ui), RIGHT_USUALLY);
+        assert_eq!(ui.bounds("composer"), landing);
+    }
 }
 
 #[gpui_kit::test]

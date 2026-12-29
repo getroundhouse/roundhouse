@@ -112,7 +112,7 @@ impl WorkspacePane {
                     .track_scroll(&self.chat_scroll)
                     .children(tabs),
             )
-            .child(self.new_tab_menu(cx))
+            .child(div().flex_none().opacity(self.arrival.value(cx)).child(self.new_tab_menu(cx)))
             .when_some(closed, look::Bar::end)
     }
 
@@ -303,7 +303,9 @@ impl Render for WorkspacePane {
             use_subscription(key, api.configurations(), window, cx).configurations(self.shown.all()).ok().flatten()
         };
         let providers = providers.as_ref().map(|list| list.value.as_ref());
-        let header = self.header(sidebar, providers, &line_text, window, cx).into_any_element();
+        let arrival = self.arrival.draw(window, cx);
+        let header = self.header(sidebar, providers, &line_text, window, cx);
+        let header = div().w_full().flex_none().opacity(arrival).child(header);
         let tabs = self.tab_row(window, cx).into_any_element();
         let tab =
             self.diff.as_ref().filter(|_| self.showing() == Showing::File).map(|diff| match self.file_tab_opened() {

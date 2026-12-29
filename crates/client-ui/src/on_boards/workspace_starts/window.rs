@@ -115,7 +115,11 @@ impl StartView {
     fn pane(self, width: Pixels, window: &Window, cx: &App) -> Div {
         let mut pane = StartPane::new(self.composer(window, cx));
         if self.in_chat() {
-            let elapsed = if self == Self::Lifting { look::motion::LIFT * 3 / 8 } else { look::motion::LIFT };
+            let elapsed = if self == Self::Lifting {
+                look::motion::LIFT * 3 / 8
+            } else {
+                look::motion::LIFT + look::motion::OPENS
+            };
             let flight = Flight::at(elapsed, false);
             let chat = self.chat(flight, width, window, cx);
             if self == Self::Lifting {
@@ -146,10 +150,12 @@ impl StartView {
         pane.draw(width, window)
     }
 
-    fn chat(self, flight: Flight, width: Pixels, window: &Window, cx: &App) -> Div {
-        let title = if matches!(self, Self::Lifting | Self::Creating) { "New workspace" } else { "euston" };
+    fn bars(self, flight: Flight, window: &Window, cx: &App) -> Div {
+        if matches!(self, Self::Lifting | Self::Creating) {
+            return flight.bars(PROMPT, window, cx);
+        }
         let signal = if self.has_prompt() { Signal::SettingUp } else { Signal::Idle };
-        let header = strip(window, cx).px(Space::Large).child(title).child(div().flex_1()).child(look::icon_button(
+        let header = strip(window, cx).px(Space::Large).child("euston").child(div().flex_1()).child(look::icon_button(
             "right",
             ButtonKind::Quiet,
             ControlSize::Small,
@@ -158,10 +164,15 @@ impl StartView {
         let tab = look::tab("chat", self.title(), look::TabWidth::Even)
             .mark(look::chat_mark(signal, look::Size::Inline, cx))
             .showing(true);
+        let tab = tab.when(self == Self::Setup, |tab| tab.reserve_close(window));
         let tabs = strip(window, cx).pl(Space::XSmall).child(tab).when(!self.has_prompt(), |row| {
             row.child(look::icon_button("new-tab", ButtonKind::Borderless, ControlSize::Small, Glyph::Plus))
         });
-        let chrome = v_flex().w_full().opacity(flight.chrome()).child(header).child(tabs);
+        v_flex().w_full().child(header).child(tabs)
+    }
+
+    fn chat(self, flight: Flight, width: Pixels, window: &Window, cx: &App) -> Div {
+        let chrome = self.bars(flight, window, cx);
         v_flex().w_full().h_full().items_center().child(chrome).when(self.has_prompt(), |pane| {
             let status = if self == Self::Setup {
                 setup(SetupState::Running, None).into_any_element()

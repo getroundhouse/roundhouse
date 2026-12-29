@@ -85,9 +85,9 @@ impl WorkspacePane {
             return;
         }
         self.finish_start(window, cx);
-        if self.lists_changes() {
-            crate::sides::Side::Right.slide_in(cx);
-        }
+        // Reveal the workspace details in the space already set aside for them.
+        self.arrival = look::motion::Sliding::at(0.0);
+        self.arrival.go(1.0, cx);
     }
 
     fn finish_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {

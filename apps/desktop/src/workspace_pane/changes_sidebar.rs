@@ -219,7 +219,7 @@ impl WorkspacePane {
     }
 
     pub(crate) fn lists_changes(&self) -> bool {
-        self.start.is_none() && self.diff.is_some()
+        self.starting_chat() || self.diff.is_some()
     }
 
     /// `None` while none of it shows, or there's nothing to show in it yet.
@@ -250,7 +250,13 @@ impl WorkspacePane {
         let tabs = sidebar_tabs::bar(chosen, changed, controls, on_pick, cx);
         let colors = look::colors(cx);
         let column = v_flex().size_full().line_left(cx).bg(colors.sidebar);
-        let column = column.child(bar).child(tabs).child(div().flex_1().min_h_0().children(list));
-        Some(sides::frame(Side::Right, shown, column, cx).into_any_element())
+        let contents = v_flex()
+            .size_full()
+            .opacity(self.arrival.value(cx))
+            .child(bar)
+            .child(tabs)
+            .child(div().flex_1().min_h_0().children(list));
+        let column = column.child(contents);
+        Some(sides::frame(Side::Right, shown, column, cx))
     }
 }

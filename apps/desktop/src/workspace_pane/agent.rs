@@ -89,7 +89,9 @@ impl WorkspacePane {
 }
 
 impl ModelHost for WorkspacePane {
-    const TARGET: Target = Target::Chat;
+    fn model_target(&self) -> Target {
+        Target::Chat
+    }
 
     fn picker(&self) -> Option<&Entity<Picker>> {
         self.model_picker.as_ref()

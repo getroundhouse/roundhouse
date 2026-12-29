@@ -111,6 +111,12 @@ impl Tab {
         self
     }
 
+    /// A preview keeps the same text width as the live tab before it can be closed.
+    pub fn reserve_close(mut self, window: &Window) -> Self {
+        self.closes = Some(div().size(crate::ControlSize::Small.height(window)).into_any_element());
+        self
+    }
+
     /// Where its name is cut short.
     pub fn tooltip(mut self, words: impl Into<SharedString>) -> Self {
         self.tooltip = Some(words.into());

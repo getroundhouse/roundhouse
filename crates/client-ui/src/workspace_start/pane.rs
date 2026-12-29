@@ -5,13 +5,28 @@ use gpui_kit::{
     AnyElement, App, Bounds, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
     Styled as _, TestSupportExt as _, Window, deferred, div, px,
 };
-use look::{Button, Corner, IconSize, IconSizing as _, Shaped as _, Signal, Space, Type, Typeset as _};
+use look::{
+    BarKind, BarSize, Button, Corner, IconSize, IconSizing as _, Shaped as _, Signal, Space, Type, Typeset as _,
+};
+use protocol::model::Title;
 
 use super::{Destination, Flight, Part};
 
 const DRAFT_WIDTH: Pixels = px(728.0);
 
 impl Flight {
+    pub fn bars(self, prompt: &str, window: &Window, cx: &App) -> Div {
+        // The live header fades in once the workspace has its own name and branch.
+        let header = div().flex_none().h(BarSize::Regular.height(window));
+        let title = Title::from_first_line(prompt);
+        let tab = look::tab("first-chat", title.as_deref().unwrap_or("Untitled").to_owned(), look::TabWidth::Even)
+            .mark(look::chat_mark(Signal::SettingUp, look::Size::Inline, cx))
+            .reserve_close(window)
+            .showing(true);
+        let tabs = look::bar(BarKind::Tabs, BarSize::Regular).child(tab);
+        v_flex().w_full().flex_none().opacity(self.chrome()).child(header).child(tabs)
+    }
+
     /// The first line of text lands below the workspace bar, tabs and the prompt's own padding.
     pub fn text_top(window: &Window) -> Pixels {
         look::BarSize::Regular.height(window) * 2.0 + crate::chat_column::top(window).size() + Space::Medium.size()
@@ -57,11 +72,19 @@ pub struct StartPane {
     above: Option<AnyElement>,
     notice: Option<AnyElement>,
     flight: Option<(Flight, Pixels)>,
+    beside: Option<(Pixels, AnyElement)>,
 }
 
 impl StartPane {
     pub fn new(composer: impl IntoElement) -> Self {
-        Self { composer: composer.into_any_element(), destination: None, above: None, notice: None, flight: None }
+        Self {
+            composer: composer.into_any_element(),
+            destination: None,
+            above: None,
+            notice: None,
+            flight: None,
+            beside: None,
+        }
     }
 
     pub fn destination(mut self, destination: Destination) -> Self {
@@ -76,6 +99,12 @@ impl StartPane {
         self
     }
 
+    /// The prompt already uses the chat's width. Move the editor across to meet it during Lift.
+    pub fn beside(mut self, width: Pixels, sidebar: impl IntoElement) -> Self {
+        self.beside = Some((width, sidebar.into_any_element()));
+        self
+    }
+
     pub fn notice(mut self, content: impl IntoElement) -> Self {
         self.notice = Some(content.into_any_element());
         self
@@ -86,7 +115,8 @@ impl StartPane {
         let wider = self.flight.map_or(0.0, |(f, _)| f.wider());
         let heading = self.flight.map_or(1.0, |(f, _)| f.heading());
         let limit = DRAFT_WIDTH + (crate::chat_column::COMPOSER_WIDTH - DRAFT_WIDTH) * wider;
-        let width = (pane_width - Space::Large.size() * 2.0).min(limit);
+        let beside = self.beside.as_ref().map_or(px(0.0), |(w, _)| *w * wider);
+        let width = (pane_width - beside - Space::Large.size() * 2.0).min(limit);
         let top = div()
             .relative()
             .w_full()
@@ -98,7 +128,8 @@ impl StartPane {
         let column = v_flex()
             .flex_none()
             .w_full()
-            .max_w(limit + Space::Large.size() * 2.0)
+            .mr(beside)
+            .max_w(width + Space::Large.size() * 2.0)
             .p(Space::Large)
             .when(heading > 0.0, |column| {
                 column.children(self.destination.map(|destination| {
@@ -117,6 +148,9 @@ impl StartPane {
             .size_full()
             .items_center()
             .overflow_hidden()
+            .children(self.beside.map(|(width, sidebar)| {
+                div().absolute().top_0().bottom_0().right(beside - width).w(width).child(sidebar)
+            }))
             .child(top)
             .child(column)
             .child(div().flex_1().flex_grow(1.0 - down))
@@ -145,6 +179,7 @@ pub(super) fn progress_with(
     cx: &App,
 ) -> Div {
     h_flex()
+        .h(look::RowSize::Small.height(window))
         .gap(Space::Small)
         .text_color(look::colors(cx).text_muted)
         .child(mark)

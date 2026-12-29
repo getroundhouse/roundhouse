@@ -157,7 +157,7 @@ where
 
 /// The popup holds tentative edits. A level shortcut and a finished pick take the same path back to the draft.
 pub(crate) trait ModelHost: Sized + 'static {
-    const TARGET: Target;
+    fn model_target(&self) -> Target;
 
     fn picker(&self) -> Option<&Entity<Picker>>;
     fn set_picker(&mut self, picker: Option<Entity<Picker>>);
@@ -195,7 +195,7 @@ pub(crate) trait ModelHost: Sized + 'static {
             let this = cx.weak_entity();
             let width = self.picker_width(window, cx);
             let picker = cx.new(|cx| {
-                Picker::new(choices, Self::TARGET, width, window, cx, move |decision, window, cx| {
+                Picker::new(choices, self.model_target(), width, window, cx, move |decision, window, cx| {
                     let _ = this.update(cx, |host, cx| host.finish(decision, window, cx));
                 })
             });
@@ -228,7 +228,7 @@ pub(crate) trait ModelHost: Sized + 'static {
 
     fn model_control(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let choices = self.choices(cx);
-        let mut control = choices.control(Self::TARGET, self.picker().is_some());
+        let mut control = choices.control(self.model_target(), self.picker().is_some());
         control.preview = self.showing_levels();
         if let Some(picker) = self.picker() {
             let width = self.picker_width(window, cx);
