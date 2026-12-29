@@ -44,6 +44,9 @@ mod wake_tests;
 #[cfg(test)]
 mod refusal_tests;
 
+#[cfg(test)]
+mod rest_tests;
+
 mod outbox;
 pub use outbox::Publishers;
 
