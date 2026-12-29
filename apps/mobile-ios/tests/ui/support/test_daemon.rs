@@ -69,9 +69,15 @@ impl TestDaemon {
             .unwrap();
         self.hub = Some(hub);
         keep_this_processs_client_key_apart();
-        waiting::thread::wait("timed out waiting for the hub to start", || {
-            local_hub::connect_local(self.runtime.handle(), &self.paths, "test").is_ok()
-        });
+        waiting::thread::wait("the hub to start", || self.try_client().is_ok());
+    }
+
+    /// A restart leaves the worker and its agent running. Stop ends both.
+    pub(crate) fn leave_for_restart(&mut self) {
+        self.client().restart_and_wait().unwrap();
+        let hub = self.hub.as_mut().unwrap();
+        waiting::thread::wait("the old hub to exit", || hub.try_wait().unwrap().is_some());
+        self.hub.take();
     }
 
     pub(crate) fn stop_hub(&mut self) {
@@ -85,7 +91,11 @@ impl TestDaemon {
     }
 
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_local(self.runtime.handle(), &self.paths, "test").unwrap()
+        self.try_client().unwrap()
+    }
+
+    pub(super) fn try_client(&self) -> client_core::Result<Connection> {
+        local_hub::connect_local(self.runtime.handle(), &self.paths, "test")
     }
 
     /// The link in the hub's QR code, which names where the hub is on loopback, since it has no relay.

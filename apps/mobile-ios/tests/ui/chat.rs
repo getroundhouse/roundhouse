@@ -194,13 +194,12 @@ fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
     phone.open_chat(&workspace);
 
     daemon.stop_hub();
-    phone.wait("the connection to go", |phone| !phone.is_connected());
-    daemon.start_hub();
-    phone.wait("the connection to come back", |phone| phone.is_connected());
-    phone.send("say:after the restart");
+    let first = phone.ask_when_hub_returns(&mut daemon, "after a stop");
 
-    phone.wait("the agent's answer", |phone| phone.assistant_text().contains("after the restart"));
-    assert!(phone.has("composer"), "still in the chat");
+    daemon.leave_for_restart();
+    let second = phone.ask_when_hub_returns(&mut daemon, "after the restart");
+
+    assert_eq!(second, first, "the same agent answered both prompts");
 }
 
 #[gpui_kit::test]

@@ -1,10 +1,10 @@
 use gpui_kit::AppContext as _;
 use mobile::MobileApp;
 use protocol::client::chat_view::ChatStatus;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::Seq;
+use protocol::event::{ContentBlock, EventBody, ExitReason, SessionEvent};
+use protocol::model::{RunId, Seq};
 
-use super::Phone;
+use super::{Phone, TestDaemon};
 
 impl Phone<'_> {
     /// Stop also shows during preparation, before there's a turn to steer or interrupt.
@@ -45,6 +45,38 @@ impl Phone<'_> {
         self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
     }
 
+    /// Send as soon as the phone reconnects. Read the hub separately only if the answer never shows.
+    #[track_caller]
+    pub(crate) fn ask_when_hub_returns(&mut self, daemon: &mut TestDaemon, answer: &str) -> RunId {
+        let before = self.shown_record().unwrap();
+        self.wait("the connection to go", |phone| !phone.is_connected());
+        daemon.start_hub();
+        self.wait("the connection to come back", |phone| phone.is_connected());
+
+        let turn_ended = |phone: &Self| {
+            phone.shown_record().is_some_and(|chat| chat.id == before.id && chat.reply_seq > before.reply_seq)
+        };
+        self.send(&format!("say:{answer}"));
+        self.wait_saying(
+            "the agent's answer",
+            |phone| turn_ended(phone) && phone.assistant_text().contains(answer),
+            |phone| {
+                let from = before.reply_seq.next();
+                let hub = daemon.try_client().and_then(|client| client.session_read(&before.id, from, 100, false));
+                let recorded = hub.map(|(events, _)| event_kinds(&events, from));
+                let loaded = event_kinds(&phone.events(), from);
+                format!(
+                    ", from event {from} the hub recorded {recorded:?}, the phone loaded {loaded:?}, \
+                     turn ended on the phone {}, chat error {}",
+                    turn_ended(phone),
+                    phone.chat_says().is_some()
+                )
+            },
+        );
+        assert!(self.has("composer"), "still in the chat");
+        self.shown_record().unwrap().agent_capabilities.unwrap().run
+    }
+
     pub(crate) fn assistant_text(&self) -> String {
         let mut text = String::new();
         for event in self.events() {
@@ -67,4 +99,18 @@ impl Phone<'_> {
         };
         self.events().into_iter().filter_map(prompt).collect()
     }
+}
+
+fn event_kinds(events: &[SessionEvent], from: Seq) -> Vec<&'static str> {
+    use protocol::event::diagnostic::Report;
+
+    events
+        .iter()
+        .filter(|event| event.seq >= from)
+        .map(|event| match &event.body {
+            EventBody::AgentExited { reason: ExitReason::StartFailed, .. } => "start_failed",
+            EventBody::Diagnostic { fact } if matches!(**fact, Report::PromptDispatched { .. }) => "prompt_dispatched",
+            body => body.kind(),
+        })
+        .collect()
 }
