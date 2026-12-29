@@ -1,6 +1,6 @@
 use std::future::ready;
 use std::num::NonZeroU16;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use protocol::client::ApiError;
@@ -43,6 +43,15 @@ pub(in crate::hub) struct Peer {
     pub(super) listen: Pause<u16>,
 }
 
+/// Lets a chat check the dial it attached to without keeping the worker or the hub alive.
+pub(crate) struct WorkerDial(Weak<Peer>);
+
+impl WorkerDial {
+    pub(crate) fn is_open(&self) -> bool {
+        self.0.upgrade().is_some_and(|peer| peer.is_open())
+    }
+}
+
 pub struct WorkerLinkV7 {
     peer: Arc<Peer>,
     pub(super) rpc: Arc<rrpc_runtime::Connection<WorkerV7>>,
@@ -68,6 +77,10 @@ impl Hub {
 }
 
 impl Peer {
+    fn is_open(&self) -> bool {
+        !self.state.ending() && self.connected().is_ok()
+    }
+
     pub(in crate::hub) async fn current(
         &self,
         deadline: Instant,
@@ -174,7 +187,7 @@ impl WorkerLinkV7 {
         let owner = hub.scheduled_session(id).await.map_err(|_| Error::Unavailable)?;
         self.connected()?;
         let client = SessionsClient::new(self.session.client());
-        let lost = owner.connect_on(self.peer.id, client).await.map_err(|_| Error::Unavailable)?;
+        let lost = owner.connect_worker(self, client).await.map_err(|_| Error::Unavailable)?;
         Ok((owner, lost))
     }
 
@@ -186,6 +199,14 @@ impl WorkerLinkV7 {
     #[cfg(test)]
     pub(in crate::hub) fn sessions(&self) -> SessionsClient {
         SessionsClient::new(self.session.client())
+    }
+
+    pub(crate) fn dial(&self) -> WorkerDial {
+        WorkerDial(Arc::downgrade(&self.peer))
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.peer.is_open()
     }
 
     pub(crate) fn id(&self) -> WorkerLinkId {

@@ -124,6 +124,7 @@ pub(crate) use observations::{
     Keeper, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal, SessionKey,
     SessionTodos, SessionToolServers,
 };
+pub(crate) use worker_v7::WorkerDial;
 pub use worker_v7::WorkerLinkV7;
 
 mod devices;

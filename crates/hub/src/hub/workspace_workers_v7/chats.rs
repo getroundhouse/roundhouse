@@ -113,6 +113,10 @@ impl WorkerLinkV7 {
         let watching = async move {
             let Ok(why) = lost.await else { return };
             let Some(link) = link.upgrade().filter(|link| link.connected().is_ok()) else { return };
+            // A worker asked to stop closes the link once the hub has recorded its last reports.
+            if matches!(why, Lost::Command(_)) && link.state().ending() {
+                return;
+            }
             warn!(name: "chat.detached", session_id = %chat, error = %why, "A chat lost its worker's events");
             match why {
                 // On this connection a command can still arrive after the worker says what it has. A new one settles

@@ -3,6 +3,8 @@
 mod acquiring;
 mod chats;
 #[cfg(test)]
+mod command_tests;
+#[cfg(test)]
 mod final_events_tests;
 #[cfg(test)]
 mod leaving_tests;
