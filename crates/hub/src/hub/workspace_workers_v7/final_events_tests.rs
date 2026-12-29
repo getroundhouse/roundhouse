@@ -92,6 +92,23 @@ fn runs_an_agent(store: &Store) -> bool {
 }
 
 #[tokio::test]
+async fn the_hub_refreshes_an_idle_report_but_leaves_an_unused_chat_alone() {
+    let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
+    let (started, link) = started(dir.path(), &sevens, NEVER).await;
+    let hub = &started.hub;
+    let workspace = &started.workspace.id;
+    let id = "s".into();
+    let _opened = hub.scheduled_session(&id).await.unwrap();
+
+    assert!(hub.chats_to_follow(workspace.clone()).await.is_empty());
+
+    let _chat = Chat::on(&link).await;
+    recorded(&sevens).await;
+    assert_eq!(hub.chats_to_follow(workspace.clone()).await, [id]);
+    started.close().await;
+}
+
+#[tokio::test]
 async fn an_exit_after_the_worker_answers_or_fails_to_is_recorded_before_its_provider_ends_it() {
     for how in [Stops::Properly, Stops::WithoutAnswering] {
         let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());

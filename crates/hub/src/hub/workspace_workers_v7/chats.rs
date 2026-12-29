@@ -14,27 +14,29 @@ use crate::scheduling::Lost;
 use crate::worker_link::WorkerLinkId;
 
 impl Hub {
-    /// For a link that's held, so a chat that opens meanwhile finds it. Only follows what each chat's agent does, and
-    /// launches nothing.
+    /// Hold the link first so a chat that opens meanwhile can find it.
     pub(crate) fn chats_taken_up(self: &Arc<Self>, workspace: &Workspace, link: &Arc<WorkerLinkV7>) {
         let (hub, id, link) = (self.clone(), workspace.id.clone(), link.clone());
         let connecting = async move {
-            let mut chats = hub.unfinished_chats(Some(&id)).await;
-            match hub.blocking(move |store| store.list_sessions(&id)).await {
-                Ok(all) => chats
-                    .extend(all.into_iter().map(|chat| chat.id).filter(|chat| hub.sessions.resident(chat).is_some())),
-                Err(e) => {
-                    warn!(name: "workspace_worker.chats_unread", error = e.message, "Couldn't list the open chats");
-                }
-            }
             let mut connecting = JoinSet::new();
-            for chat in chats {
+            for chat in hub.chats_to_follow(id).await {
                 let link = link.clone();
                 connecting.spawn(async move { link.attach(&chat).await }.in_current_span());
             }
             connecting.join_all().await;
         };
         tokio::spawn(connecting.in_current_span());
+    }
+
+    pub(super) async fn chats_to_follow(&self, id: WorkspaceId) -> Vec<SessionId> {
+        let mut chats = self.unfinished_chats(Some(&id)).await;
+        match self.blocking(move |store| store.chats_with_execution(&id)).await {
+            Ok(previous) => chats.extend(previous.into_iter().filter(|chat| self.sessions.resident(chat).is_some())),
+            Err(e) => {
+                warn!(name: "workspace_worker.chats_unread", error = e.message, "Couldn't list the open chats");
+            }
+        }
+        chats
     }
 
     /// Only for a worker its provider says has gone, before another starts, since a lost connection doesn't show that
