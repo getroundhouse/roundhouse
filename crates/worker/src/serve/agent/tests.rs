@@ -1,13 +1,25 @@
 use std::path::Path;
 
 use protocol::model::{AgentKind, AgentLogin, CliSource, GithubToken, LoginToken};
-use protocol::prompt::Prompt;
+use protocol::prompt::ModelSelection;
+use protocol::worker::one_off::CheckTitle;
 use protocol::worker::{GitCredential, GithubCredential};
 use tokio::sync::watch;
 
 use super::super::State;
 use super::super::tests::config;
-use super::{account_for, title_for};
+use super::{account_for, check_title};
+
+fn title(cli_source: CliSource, login: Option<AgentLogin>) -> CheckTitle {
+    CheckTitle {
+        cli_source,
+        selection: ModelSelection::execution(&protocol::fixtures::session("title")),
+        instructions: "Name this".into(),
+        context: "Fix it".into(),
+        images: None,
+        login,
+    }
+}
 
 const PROGRAM: &str = env!("CARGO_BIN_FILE_LOGIN_STANDIN_login_standin");
 
@@ -26,7 +38,7 @@ async fn a_title_and_an_account_read_run_under_their_own_login_and_one_without_i
     let (claude, managed) = (AgentKind::Claude, CliSource::Managed);
 
     let account = account_for(&state, claude, managed, Some(login("for-the-account"))).await.unwrap();
-    title_for(&state, claude, managed, &Prompt::new("Fix it"), Some(login("for-the-title"))).await.unwrap();
+    check_title(&state, title(managed, Some(login("for-the-title"))), Vec::new()).await.unwrap();
     account_for(&state, claude, managed, None).await.unwrap();
 
     assert_eq!((account.logged_in, account.login.as_deref(), account.id), (true, Some("Long-lived token"), None));
@@ -58,8 +70,7 @@ async fn a_title_and_an_account_read_are_given_the_projects_credential_only_whil
     // The CLI answers neither, and only what each is given matters.
     for credential in [GithubCredential::Account(account), GithubCredential::MachineLogin] {
         state.git_environment.set(credential).await.unwrap();
-        let prompt = Prompt::new("Fix it");
-        let _unanswered = title_for(&state, AgentKind::Claude, CliSource::System, &prompt, None).await;
+        let _unanswered = check_title(&state, title(CliSource::System, None), Vec::new()).await;
         let _unanswered = account_for(&state, AgentKind::Claude, CliSource::System, None).await;
     }
 

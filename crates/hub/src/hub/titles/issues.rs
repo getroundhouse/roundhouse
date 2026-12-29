@@ -14,49 +14,25 @@ fn issue_in(prompt: &str) -> Option<ReferenceAsk> {
 }
 
 impl Hub {
-    pub(super) async fn with_headline(&self, workspace: &WorkspaceId, prompt: String) -> String {
-        if self.title_updates.enabled()
-            && let Some(ask) = issue_in(&prompt)
-        {
+    pub(super) async fn issue_headline(&self, workspace: &WorkspaceId, prompt: &str) -> Option<String> {
+        if let Some(ask) = issue_in(prompt) {
             let read = self.references_read(workspace, vec![ask]);
             if let Ok(Ok(found)) = tokio::time::timeout(Duration::from_secs(2), read).await
                 && let Some(ReferenceRead::Found { reference }) = found.first()
                 && let Reference::Issue(issue) = reference.as_ref()
             {
-                let title = one_line(&issue.summary.said.about.title, 240);
-                return format!("{prompt}\n\nLinked GitHub issue title: {title}");
+                return Some(one_line(&issue.summary.said.about.title, 240));
             }
         }
-        prompt
+        None
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use github::{References, Script, StandIn};
-    use protocol::client::switches::Switch;
     use protocol::model::GithubRepositoryName;
 
     use super::*;
-    use crate::hub::tests::hub_reading_github;
-
-    #[tokio::test]
-    async fn only_the_headline_of_a_readable_issue_is_added_when_updates_are_on() {
-        let dir = tempfile::tempdir().unwrap();
-        let references = References::default();
-        references.set(protocol::fixtures::issue("example/project", 15, "Sign-in emails arrive too late"));
-        let github = StandIn::with(Script { references: Some(references.clone()), ..Script::default() }).await;
-        let hub = hub_reading_github(dir.path(), github.api());
-        let workspace = "w".into();
-        let prompt = "Fix https://github.com/example/project/issues/15";
-        assert_eq!(hub.with_headline(&workspace, prompt.into()).await, prompt);
-        assert_eq!(references.queries(), 0);
-        hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
-        let headline = hub.with_headline(&workspace, prompt.into()).await;
-        assert_eq!(headline, format!("{prompt}\n\nLinked GitHub issue title: Sign-in emails arrive too late"));
-        let missing = "Fix https://github.com/example/project/issues/17";
-        assert_eq!(hub.with_headline(&workspace, missing.into()).await, missing);
-    }
 
     #[test]
     fn only_an_issue_link_goes_to_the_hubs_github_lookup() {

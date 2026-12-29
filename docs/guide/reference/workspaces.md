@@ -62,12 +62,12 @@ Setup runs in the background once the worktree exists.
 
 A workspace's name never changes. Its title is what the sidebar and the header show.
 
-- **The first title comes from the opening prompt and its images.** A separate model call leaves the agent's context intact.
+- **The workspace and its first chat share an initial title.** An [agent starting the workspace](../concepts/orchestration.md#name-delegated-work) can supply it.
+- **Otherwise Roundhouse uses the opening prompt and its images.** A separate [level 1 call](../guides/keep-titles-up-to-date.md#which-model-sees-the-work) leaves the agent’s context intact. While it runs, the title is the prompt’s first line, cut at a word after 48 characters.
 - **[Keep up to date](../guides/keep-titles-up-to-date.md)** lets the workspace title follow the work across chats.
-- **Until it arrives, the title is the prompt's first line,** cut at a word after 48 characters.
 - **A generated title is a few words in sentence case,** such as "Fix login redirect".
 - **Rename… is in the menu a right-click on a workspace's row opens.** A title typed by hand is never replaced by a generated one nobody asked for.
-- **Regenerate title asks for a new one from everything asked in the workspace,** since the work can move on from its first prompt. It's in the same menu, and a button beside the title in the header.
+- **Regenerate title** asks a level 1 model for a new title from the workspace’s prompts and images. It's in the same menu, and a button beside the title in the header.
 - **A title is one line of at most 120 characters.**
 
 ![Renaming a workspace](../../spec/screens/rename.png)

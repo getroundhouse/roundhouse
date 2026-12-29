@@ -57,7 +57,11 @@ fn turns() -> Part {
         stack().width(1024).of([
             explained(
                 "First prompt",
-                "For a GitHub issue link, the hub can add its headline. “Sign-in delays” can become “Sign-in link expiry” as the agent learns more, even if the lookup missed.",
+                "Both settings use the same level 1 check for the chat’s agent. Use the prompt, images and any GitHub issue headline. Save the title and the first summary together.",
+            ),
+            explained(
+                "Delegated work",
+                "An agent can supply an initial title instead of a model call. For a new workspace the title names both the workspace and its first chat. For a new chat alone it names just that tab. The title can still update.",
             ),
             explained(
                 "Each completed turn",
@@ -65,15 +69,15 @@ fn turns() -> Part {
             ),
             explained(
                 "Recent work",
-                "Send the current title and up to five recent requests paired with final replies from that agent. Give the newest pair the most space. Leave out tool output.",
+                "Send the current title and up to five recent requests paired with final replies, even across agent switches. Give the newest pair the most space. Leave out tool output.",
             ),
             explained(
                 "Assignment",
-                "Save a short summary even if the title stays. Keep the responsibility, goal, current step and up to two earlier assignments with that provider.",
+                "Keep one summary per chat, even when the title stays. Save the responsibility, goal, current step and up to two earlier assignments. Record which agent wrote each summary.",
             ),
             explained(
                 "Workspace",
-                "Use the first available level 1 choice. Consider all generated chat titles and who started each chat. Only include current goals from that provider. Omit transcripts and manually named chats’ text.",
+                "Use the first available level 1 choice. Consider generated titles and who started each chat. Include a goal only if that agent wrote the latest summary and still handles the chat. Omit transcripts and manual titles.",
             ),
         ]),
     ])
@@ -93,7 +97,7 @@ fn triggers() -> Part {
                 "Keep one pending check. Use the latest titles when it runs. Start checks at least two minutes apart.",
             ),
         ]),
-        says("Ignore answers that arrive after the inputs change, a manual rename or regeneration, or a switch back to First prompt only. Progress messages and tool calls never trigger checks.").width(1024),
+        says("Ignore late answers after inputs change or someone renames or regenerates a title. Switching back to First prompt only cancels later checks and lets the first check finish. Progress messages and tool calls never trigger checks.").width(1024),
     ])
 }
 

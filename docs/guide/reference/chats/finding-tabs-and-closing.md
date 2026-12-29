@@ -41,7 +41,7 @@ A chat scrolled away from its end also shows a button at its bottom left, which 
 ## Titles
 
 - **A chat is called Untitled until it has a title.**
-- **The first prompt supplies the title.** A workspace and its first chat start with the same generated title.
+- **The workspace and its first chat start with the same title.** An [agent starting a chat](../../concepts/orchestration.md#name-delegated-work) can supply a title. Otherwise Roundhouse generates one from the first prompt.
 - **[Keep up to date](../../guides/keep-titles-up-to-date.md)** lets each tab follow its task while the workspace title covers the work across chats.
 - **Right-click a tab and choose Rename…** to change it. A title typed by hand is never replaced by a generated one.
 

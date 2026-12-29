@@ -26,6 +26,8 @@ If a command printed a secret, the new provider could receive it too. Open a sep
 
 Each switch starts a fresh conversation for the agent, even when you switch back. If Claude Code plans a change and Codex implements it, Claude Code can review what Codex did when you switch back. Each prompt keeps the model, effort and speed you chose when you sent or queued it.
 
+With [Keep up to date](keep-titles-up-to-date.md#which-model-sees-the-work) on, the new agent’s title model can also receive the chat’s latest summary and excerpts from up to five recent turns. When you switch back to Claude Code, its title check can pick up where Codex left off.
+
 The full transcript stays in the chat. If the conversation is too long, Roundhouse keeps the most recent exchanges and may shorten long messages. An early decision or the contents of an attachment can be missing. You can ask the agent to look up an earlier exchange, repeat a constraint or attach a file again.
 
 To start with the same files and a separate conversation, open a new chat with the `+` beside the chat tabs.

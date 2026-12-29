@@ -3,9 +3,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use super::super::sessions::session_from_row;
 use super::super::workspaces::workspace_from_row;
-use super::super::{
-    ByColumn, Columns, MadeByRequest, Saved, Store, StoreError, StoredSession, columns, lock, text_at, text_of,
-};
+use super::super::{MadeByRequest, Saved, Store, StoreError, StoredSession, lock, text_of};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {
@@ -18,27 +16,6 @@ pub enum Retitle<'a> {
     Regenerated { over: Option<&'a Title>, set: TitleSource },
     /// Over any title.
     ByHand,
-}
-
-impl Retitle<'_> {
-    pub(super) fn source(self) -> TitleSource {
-        match self {
-            Retitle::FirstLine => TitleSource::FirstLine,
-            Retitle::Generated | Retitle::Regenerated { .. } => TitleSource::Generated,
-            Retitle::ByHand => TitleSource::ByHand,
-        }
-    }
-
-    /// The titles this replaces, as an SQL condition. [`Retitle::Regenerated`] also needs the title to be the one it
-    /// names, which [`TitleTarget::write`] checks.
-    pub(super) fn replaces(self) -> &'static str {
-        match self {
-            Retitle::FirstLine => "title IS NULL",
-            Retitle::Generated => "title IS NULL OR title_source = 'first_line'",
-            Retitle::Regenerated { .. } => "TRUE",
-            Retitle::ByHand => "title IS NOT ?1 OR title_source IS NOT ?2",
-        }
-    }
 }
 
 pub struct Retitled<T> {
@@ -117,7 +94,7 @@ impl TitleTarget {
     }
 
     /// Reads the record back on the writer, so what comes back is what the update left.
-    pub(super) fn write<T>(
+    pub(in crate::store) fn write<T>(
         &self,
         conn: &Transaction<'_>,
         title: &Title,
@@ -125,26 +102,19 @@ impl TitleTarget {
         from_row: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Retitled<T>, StoreError> {
         let Table { id, name, kind, select } = self.table();
-        // Read on the writer, which stays locked until the update is done, so no title is set in between.
-        let still_there = match how {
-            Retitle::Regenerated { over, set } => {
-                columns! {
-                    struct Titled { title, title_source }
-                }
-                let c = Titled::at(0);
-                let read = format!("SELECT {} FROM {name} WHERE id = ?", Titled::LIST);
-                let now = conn.query_row(&read, [id], |row| {
-                    Ok((row.at::<Option<String>>(c.title)?, text_at::<TitleSource>(row, c.title_source)?))
-                });
-                // One that's missing is found missing below.
-                now.optional()?
-                    .is_none_or(|(title, source)| title.as_deref() == over.map(Title::as_str) && source == set)
-            }
-            Retitle::FirstLine | Retitle::Generated | Retitle::ByHand => true,
+        let sql = |condition: &str| {
+            format!("UPDATE {name} SET title = ?1, title_source = ?2 WHERE id = ?3 AND ({condition})")
         };
-        // In brackets, so a rule with an OR in it can't reach past this record.
-        let update = format!("UPDATE {name} SET title = ?1, title_source = ?2 WHERE id = ?3 AND ({})", how.replaces());
-        let changed = still_there && conn.execute(&update, params![title.as_str(), text_of(&how.source()), id])? > 0;
+        let write = |source, condition| conn.execute(&sql(condition), params![title.as_str(), text_of(&source), id]);
+        let changed = match how {
+            Retitle::FirstLine => write(TitleSource::FirstLine, "title IS NULL"),
+            Retitle::Generated => write(TitleSource::Generated, "title IS NULL OR title_source = 'first_line'"),
+            Retitle::ByHand => write(TitleSource::ByHand, "title IS NOT ?1 OR title_source IS NOT ?2"),
+            Retitle::Regenerated { over, set } => conn.execute(
+                &sql("title IS ?4 AND title_source = ?5"),
+                params![title.as_str(), text_of(&TitleSource::Generated), id, over.map(Title::as_str), text_of(&set)],
+            ),
+        }? > 0;
         let record = conn
             .query_row(&select("WHERE id = ?"), [id], from_row)
             .optional()?

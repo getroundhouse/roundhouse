@@ -40,7 +40,10 @@ fn control(
 static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
     let chat = object(&["chat"], json!({"chat":link("chat")}));
     let workspace = object(&["workspace"], json!({"workspace":link("workspace")}));
-    let title = json!({"type":"string","minLength":1,"maxLength":Title::MOST_TYPED_CHARS});
+    let title = json!({
+        "type":"string", "minLength":1, "maxLength":Title::MOST_TYPED_CHARS,
+        "description":"Only rename when the person asks. A rename stops automatic title updates. Use initial_title at startup to allow updates."
+    });
     let rename = object(&["workspace", "title"], json!({"workspace":link("workspace"), "title":title}));
     let mut change = object(
         &["chat"],

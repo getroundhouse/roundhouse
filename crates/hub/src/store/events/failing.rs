@@ -49,7 +49,9 @@ pub(in crate::store) fn again_on(
 /// Whether the agent's failures go on being in a row after `body`. One that only says how the chat is going keeps it.
 fn keeps(body: &EventBody) -> bool {
     match body {
-        EventBody::Diagnostic { .. }
+        EventBody::ChatTitleChecked(_)
+        | EventBody::WorkspaceTitleChecked(_)
+        | EventBody::Diagnostic { .. }
         | EventBody::AgentInit { .. }
         | EventBody::AgentState { .. }
         | EventBody::AgentTasks { .. }

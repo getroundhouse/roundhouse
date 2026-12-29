@@ -1,10 +1,10 @@
 # Automatic title eval
 
-Check whether a title keeps the work recognizable, follows an independent request and recovers a previous task. The [cases](cases.py) use made-up conversations. The [hub](../../crates/hub/src/hub/titles/answers.rs) uses these same [chat](chat.txt) and [workspace](workspace.txt) prompts for updates. Editing either file changes the next build. Running the eval leaves the app and the hub alone.
+Check whether a title keeps the work recognizable, follows an independent request and recovers a previous task. The [cases](cases.py) use made-up conversations. The [hub](../../crates/hub/src/hub/titles/answers.rs) uses these same [chat](chat.txt) and [workspace](workspace.txt) prompts for first titles and updates. Editing either file changes the next build. Running the eval leaves the app and the hub alone.
 
 The hub and the eval both test [the same sequence of answers](answers.jsonl). It covers malformed replies, title cleanup, changes of assignment and a return to an earlier goal.
 
-The eval starts with empty titles to test what the prompts infer on their own. In the app, the first prompt usually supplies a title before the first check. The [hub tests](../../crates/hub/src/hub/titles/tests/updates.rs) cover that handoff, late answers and grouping updates across chats. The [store](../../crates/hub/src/store/titles/updates.rs) limits the latest exchange to 1,400 characters and each of the preceding four to 650. It stops at a change of agent.
+The eval starts with empty titles to test what the prompts infer on their own. The eval replays completed exchanges. In the app, an earlier call with `first_prompt`, optional `issue_headline` and any images can supply the first title and summary before the first turn ends. The [hub tests](../../crates/hub/src/hub/titles/tests/updates.rs) cover that handoff, switching agents and late answers. The [store](../../crates/hub/src/store/titles/updates.rs) limits the latest exchange to 1,400 characters and each of the preceding four to 650. The chat keeps its latest summary and five-exchange window across agent switches.
 
 ## Compare titles offline
 

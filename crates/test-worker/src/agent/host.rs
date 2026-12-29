@@ -6,11 +6,9 @@ use agents::{AgentOutput, AgentProcess};
 use parking_lot::Mutex;
 use protocol::capability::turns::OwnTurn;
 use protocol::capability::{Capabilities, Report};
-use protocol::client::ApiError;
 use protocol::event::EventBody;
 use protocol::model::{RunId, SessionId};
 use protocol::worker::AgentSpec;
-use protocol::worker::one_off::{TitleFor, TitleReply};
 
 use super::capabilities::{default_prompt_handler, scripted_capabilities};
 use super::process::{Launched, Run};
@@ -18,9 +16,6 @@ use super::turn::AgentTurn;
 
 type TurnFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub(super) type TurnHandler = Arc<dyn Fn(AgentTurn) -> TurnFuture + Send + Sync>;
-
-/// Answers a request for a title.
-pub type TitleHook = Arc<dyn Fn(&TitleFor) -> Result<TitleReply, ApiError> + Send + Sync>;
 
 /// What every agent of a test's workers does. Clones share it.
 #[derive(Clone)]
@@ -39,7 +34,6 @@ struct Script {
     /// `None` leaves every prompt unanswered.
     on_prompt: Option<TurnHandler>,
     queued_turns: VecDeque<TurnHandler>,
-    title_hook: Option<TitleHook>,
 }
 
 impl Default for ScriptedAgents {
@@ -68,7 +62,6 @@ impl ScriptedAgents {
             capabilities: scripted_capabilities(),
             on_prompt: None,
             queued_turns: VecDeque::new(),
-            title_hook: None,
         })))
     }
 
@@ -92,10 +85,6 @@ impl ScriptedAgents {
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.0.lock().queued_turns.push_back(Arc::new(move |turn| Box::pin(handler(turn))));
-    }
-
-    pub fn set_title_hook(&self, hook: Option<TitleHook>) {
-        self.0.lock().title_hook = hook;
     }
 
     pub fn set_capabilities(&self, capabilities: Capabilities) {
@@ -164,11 +153,6 @@ impl ScriptedAgents {
 
     pub(super) fn file(&self, path: &str) -> Option<Vec<u8>> {
         self.0.lock().attachments.get(path).cloned()
-    }
-
-    pub(crate) fn title_for(&self, asked: &TitleFor) -> Option<Result<TitleReply, ApiError>> {
-        let hook = self.0.lock().title_hook.clone()?;
-        Some(hook(asked))
     }
 
     pub(super) fn start(&self, launched: Launched) -> Arc<dyn AgentProcess> {

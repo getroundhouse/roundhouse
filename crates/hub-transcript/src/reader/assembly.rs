@@ -66,6 +66,8 @@ pub fn context_only(body: &EventBody) -> bool {
             | E::CommandStarted { .. }
             | E::CommandEnded { .. }
             | E::AgentCompacting { .. }
+            | E::ChatTitleChecked(_)
+            | E::WorkspaceTitleChecked(_)
             | E::Diagnostic { .. }
     )
 }

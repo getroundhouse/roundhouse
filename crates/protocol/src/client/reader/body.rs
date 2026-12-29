@@ -10,6 +10,10 @@ use crate::prompt::{Prompt, PromptFrom};
 #[rrpc::message(open)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Body {
+    #[n(41)]
+    ChatTitleChecked(#[n(1)] Box<crate::event::titles::ChatTitleCheck>),
+    #[n(42)]
+    WorkspaceTitleChecked(#[n(1)] Box<crate::event::titles::WorkspaceTitleCheck>),
     #[n(1)]
     Diagnostic {
         #[n(1)]

@@ -29,6 +29,8 @@ macro_rules! choices {
     )+}
 }
 
+pub(super) use choices;
+
 choices! {
     LoginSource { 1 Machine => "machine", 2 HubToken => "hub_token", 3 HubChatgpt => "hub_chatgpt" }
     Route { 1 LaunchCache => "launch_cache", 2 Hub => "hub" }

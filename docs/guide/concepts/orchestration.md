@@ -22,6 +22,12 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.
 
+## Name delegated work
+
+When an agent starts several chats, it can give each one a short title that distinguishes its assignment, such as “Security review” or “Migration tests”. The optional `initial_title` on `start_chat` names the new chat. On `start_workspace` it names both the workspace and its first chat.
+
+If the agent leaves out the title, Roundhouse generates one from the first prompt. Either way, [automatic updates](../guides/keep-titles-up-to-date.md) can follow the work. If you ask the agent to rename an existing chat or workspace, the title stays as you set it.
+
 ## Choose a model for delegated work
 
 You can give the same [level](../guides/choose-a-model.md#choose-by-level) to several agents while keeping your own chat on another model.

@@ -58,6 +58,13 @@ mod tests {
     }
 
     #[test]
+    fn delegated_work_can_start_with_a_title_without_being_renamed() {
+        let told = instructions(None);
+        assert!(told.contains("use `initial_title`"), "{told}");
+        assert!(told.contains("Rename an existing chat or workspace only when the person asks"), "{told}");
+    }
+
+    #[test]
     fn delegated_work_uses_the_persons_model_preferences_unless_directed() {
         let told = instructions(None);
 

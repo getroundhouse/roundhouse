@@ -1,12 +1,16 @@
+use protocol::client::switches::Switch;
 use protocol::event::EventBody;
+use protocol::event::titles::Outcome;
+use protocol::fixtures::events::replied;
 use protocol::link::Link;
-use protocol::model::{AgentKind, FollowOf, Seq, StartedBy};
+use protocol::model::{AgentKind, FollowOf, Seq, StartedBy, TitleSource};
 use protocol::prompt::PromptFrom;
-use protocol::worker::{AttachmentWrite, TitleFor};
+use protocol::worker::one_off::CheckTitle;
+use protocol::worker::{AttachmentWrite, TitleReply};
 use serde_json::json;
 
 use super::*;
-use crate::hub::stand_in_workers::TIMEOUT;
+use crate::hub::stand_in_workers::{TIMEOUT, the_agent_says};
 
 fn in_worktree() -> Server {
     let server = Server::new();
@@ -38,11 +42,14 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     let [chat] = chats.as_slice() else { panic!("expected one chat") };
     assert_eq!(chat.title.as_deref(), Some("Review the parser"));
     assert_eq!(store.get_workspace(&target.id).unwrap().title.as_deref(), Some("Review the parser"));
-    waiting::task::until(TIMEOUT, "the worker to be asked for a title", || !asked.requests::<TitleFor>().is_empty())
+    waiting::task::until(TIMEOUT, "the worker to be asked for a title", || !asked.requests::<CheckTitle>().is_empty())
         .await;
-    let titles = asked.requests::<TitleFor>();
+    let titles = asked.requests::<CheckTitle>();
     assert_eq!(titles.len(), 1);
-    assert_eq!(titles[0].prompt, "Review the parser");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&titles[0].context).unwrap()["first_prompt"],
+        "Review the parser"
+    );
     let record = json!({"chat": Link::Session(chat.id.clone()).to_string(),"following":false});
     assert_eq!(result["structuredContent"], record);
     assert_eq!(result["content"][0]["text"], record.to_string());
@@ -65,6 +72,47 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     assert_eq!(from, PromptFrom::Session { session: "s".into() });
     assert_eq!(prompt.files[0].name, "parser.log");
     assert_eq!(asked.requests::<AttachmentWrite>().len(), 1, "the agent's worker was given it");
+}
+
+#[tokio::test]
+async fn a_supplied_chat_title_skips_the_first_call_and_the_next_check_can_change_it() {
+    let (server, asked) = Server::with_log().await;
+    let hub = &server.hub;
+    let store = &hub.store;
+    let workspace = store.get_workspace(&"w".into()).unwrap();
+    hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
+    let args = json!({"prompt":"Review the migration", "initial_title":" Migration  tests ", "model_scale_level":1});
+    let started = server.success("review", "start_chat", &args).await;
+    assert_eq!(server.success("review", "start_chat", &args).await, started);
+    let Link::Session(id) = started["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
+    let chat = store.get_session(&id).unwrap().session;
+    assert_eq!((chat.title.as_deref(), chat.title_source), (Some("Migration tests"), TitleSource::Generated));
+    assert_eq!(store.get_workspace(&workspace.id).unwrap().title, workspace.title);
+    let [(_, initial)] = &hub.title_events(&id)[..] else { panic!("one title for the retried start") };
+    assert_eq!(initial.check.outcome, Outcome::Supplied);
+    assert!(initial.context.is_none() && initial.check.selection.is_none() && !initial.workspace_named);
+    assert!(asked.requests::<CheckTitle>().is_empty());
+
+    asked.worker(&workspace.id).on(|_: &CheckTitle| {
+        let title = r#"{"chat":"Schema rollback","goal":"Verify rollback","focus":null,"transition":"same"}"#.into();
+        Some(test_worker::WorkerAnswer::Now(Ok(TitleReply { title })))
+    });
+    waiting::task::until(TIMEOUT, "the agent to get the prompt", || !asked.prompts_given(&id).is_empty()).await;
+    let prompt = asked.prompts_given(&id)[0];
+    let events = [EventBody::PromptTaken { prompt }, replied("Testing rollback", 1, 0.0)];
+    the_agent_says(hub, &asked, &id, events).await;
+    waiting::task::until(TIMEOUT, "the first turn to establish a summary", || hub.title_events(&id).len() == 2).await;
+    let [call] = &asked.requests::<CheckTitle>()[..] else { panic!("one call after the first turn") };
+    let input: serde_json::Value = serde_json::from_str(&call.context).unwrap();
+    assert_eq!(input["current"], "Migration tests");
+    assert!(input.get("first_prompt").is_none());
+    let (_, turn) = hub.title_events(&id).pop().unwrap();
+    assert!(turn.prior_summary_seq.is_none());
+    assert_eq!(turn.context.unwrap().responsibility.as_deref(), Some("Verify rollback"));
+    assert_eq!(store.get_session(&id).unwrap().session.title.as_deref(), Some("Schema rollback"));
+
+    server.success("manual", "change_chat", &json!({"chat":started["chat"], "title":"Schema rollback"})).await;
+    assert_eq!(store.get_session(&id).unwrap().session.title_source, TitleSource::ByHand);
 }
 
 #[tokio::test]
@@ -103,6 +151,8 @@ async fn an_unavailable_model_or_file_leaves_no_chat() {
         json!({"prompt":"Go","model":"missing"}),
         json!({"prompt":"Go","model_scale_level":1,"files":["missing"]}),
         json!({"prompt":"Go","follow":"true"}),
+        json!({"prompt":"Go","initial_title":"  "}),
+        json!({"prompt":"Go","initial_title":"x".repeat(121)}),
     ] {
         let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
         let answer = server.forward(&crate::hub::new_id(), said(), &call).await;

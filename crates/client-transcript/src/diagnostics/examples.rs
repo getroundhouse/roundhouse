@@ -6,9 +6,9 @@ use gpui_kit::{ParentElement as _, Styled as _, component::v_flex};
 use look::{Space, Type, Typeset as _};
 use protocol::event::diagnostic::Report;
 
-#[cfg(any(feature = "testing", test))]
-use super::bar;
 use super::row::DiagnosticRow;
+#[cfg(any(feature = "testing", test))]
+use super::{TitleExample, bar};
 
 /// The same incident on the board and in the desktop gallery.
 pub(crate) fn example_rows(expand_failure: bool, window: &Window, cx: &App) -> [Div; 3] {
@@ -54,14 +54,28 @@ pub(crate) fn example_rows(expand_failure: bool, window: &Window, cx: &App) -> [
         });
         let Some(entry) = history.record(entry) else { return div() };
         let open = expand_failure && matches!(entry.fact, Fact::RequestFailed { .. });
-        DiagnosticRow { chat: &"example".into(), entry: &entry, agent: Some("Codex"), open }.draw(|_| {}, window, cx)
+        DiagnosticRow { chat: &"example".into(), entry: &entry, agent: Some("Codex"), open }.draw(
+            None,
+            |_| {},
+            window,
+            cx,
+        )
     })
 }
 
 /// Event rows alone, at the width of the gallery window.
 #[cfg(any(feature = "testing", test))]
 pub fn diagnostic_examples(expand_failure: bool, window: &Window, cx: &App) -> Div {
-    let rows = example_rows(expand_failure, window, cx);
+    sheet(example_rows(expand_failure, window, cx), window, cx)
+}
+
+#[cfg(any(feature = "testing", test))]
+pub fn title_diagnostic_examples(view: TitleExample, window: &Window, cx: &App) -> Div {
+    sheet(view.rows(window, cx), window, cx)
+}
+
+#[cfg(any(feature = "testing", test))]
+fn sheet(rows: impl IntoIterator<Item = Div>, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     v_flex()
         .size_full()

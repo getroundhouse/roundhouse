@@ -2,19 +2,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use protocol::attachment::NewAttachment;
-use protocol::capability::conversation::Start;
-use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentAccount, AgentKind, ModelName, RunId};
+use protocol::model::AgentAccount;
 use protocol::prompt::Prompt;
-use protocol::worker::AgentSpec;
 use serde_json::json;
 use tokio::sync::mpsc;
 
-use super::description::TITLE_MODEL;
 use super::launch::Purpose;
 use super::probe::Probe;
 use super::{claims, control, running};
-use crate::title::{read_answer, task};
+use crate::title::read_answer;
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
 
 /// How an account is signed in, in the words a person reads.
@@ -158,21 +154,18 @@ pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
     scratch_dir: &Path,
-    check: Option<&crate::title::Check>,
+    check: &crate::title::Check,
 ) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
-    let mut spec = title_spec(room.path());
-    if let Some(check) = check {
-        spec.settings = check.selection.clone().into_settings(spec.settings.mode);
-    }
+    let spec = check.spec(room.path(), Some(claims::plan()));
     let (tx, mut rx) = mpsc::channel(128);
     let local_options = AgentOptions { tools: None, ..options.clone() };
     // Starting `agy` counts against the title's time too, since each of its requests has a separate time limit.
     let deadline = tokio::time::Instant::now() + TITLE_WAIT;
     let timed_out = || AgentError::NoTitle(NoTitle::Call(CallFailed::TimedOut(TITLE_WAIT)));
     let bin = running::binary(&local_options)?;
-    let (instructions, ask_text) = task(&prompt.text, check);
-    let purpose = Purpose::Title(instructions.to_owned());
+    let ask_text = prompt.text.clone();
+    let purpose = Purpose::Title(check.instructions.clone());
     let started = running::start_conversation(&bin, &spec, tx, &local_options, purpose, None);
     let process = tokio::time::timeout_at(deadline, started).await.map_err(|_| timed_out())??;
     let ask = async {
@@ -195,32 +188,6 @@ pub(super) async fn close(shared: &running::Shared) {
     let id = shared.state.lock().session_id.clone();
     if let Some(id) = id {
         let _ = tokio::time::timeout(CLOSE_WAIT, shared.rpc().ask("session/close", json!({ "sessionId": id }))).await;
-    }
-}
-
-fn title_spec(cwd: &Path) -> AgentSpec {
-    AgentSpec {
-        cli_source: protocol::model::CliSource::Managed,
-        session_id: "title".into(),
-        run: RunId::new(1),
-        agent: AgentKind::Antigravity,
-        cwd: cwd.to_string_lossy().into_owned(),
-        start: Start::New { conversation: None },
-        settings: Settings {
-            model: Some(ModelName::named(TITLE_MODEL)),
-            mode: Some(claims::plan()),
-            effort: Some(Effort::Low),
-            ..Settings::default()
-        },
-        env: Vec::new(),
-        tools_token: None,
-        chat_questions: false,
-        login: None,
-        repository: None,
-        interaction: protocol::model::InteractionMode::Typing,
-        browser: false,
-        computer: false,
-        codex_apps: false,
     }
 }
 
@@ -262,22 +229,6 @@ mod tests {
             "Signed in as dev@example.com (unrecognized).",
         ] {
             assert_eq!(login_status(true, text, ""), None, "{text}");
-        }
-    }
-
-    /// As `session/new` listed them on `agy` 1.6.1, which refuses a model it doesn't list.
-    #[test]
-    fn a_title_is_made_with_a_model_a_google_account_and_an_api_key_are_both_offered() {
-        let google_account = json!(["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"]);
-        let api_key =
-            json!(["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash"]);
-        let Some(model) = title_spec(Path::new("/room")).settings.model else { panic!("a title names its model") };
-
-        for offered in [google_account, api_key] {
-            let models: Vec<_> = offered.as_array().unwrap().iter().map(|model| json!({ "value": model })).collect();
-            let options: Vec<acp::ConfigOption> =
-                serde_json::from_value(json!([{ "id": "model", "options": models }])).unwrap();
-            assert!(running::ensure_sign_in_offers_model(&options, &model).is_ok(), "{offered}");
         }
     }
 

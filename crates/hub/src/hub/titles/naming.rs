@@ -3,23 +3,17 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{AgentKind, PromptLine, Session, SessionId, Title, Workspace, WorkspaceId};
+use protocol::model::{PromptLine, Session, SessionId, Title, Workspace, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
-use protocol::worker::one_off::OneOffsClient;
-use protocol::worker::{TitleFor, TitleReply};
 use tracing::warn;
 
-use super::super::Hub;
 use super::super::ready::ReadyWorkspace;
+use super::super::{Hub, ModelContext};
+use super::answers;
 use crate::attachment_files::FileFor;
-use crate::jobs::JobKind;
+use crate::store::titles::updates::ChatInput;
 use crate::store::{Retitle, SessionLogin};
-use crate::worker_link::worker_calls;
-
-worker_calls!(OneOffsClient {
-    TitleFor => title -> TitleReply,
-});
 
 /// Enough of a prompt to say what it's about. Past this it's usually a pasted log, which only costs more to send and
 /// to ask about.
@@ -71,21 +65,23 @@ impl Hub {
                 format!("nothing has been asked in {} yet, so there's nothing to title it from", workspace.name);
             return Err(ApiError::new(ErrorCode::Conflict, message));
         };
-        let title = self.title_for(&id, agent, on, asked, images).await?;
+        let selection = self.title_selection(ModelContext::Workspace(id.clone()), Some(agent)).await?;
+        let prompt = Prompt::carrying(asked, images);
+        let raw = self.ask_for_title(&id, on, selection, answers::WORKSPACE, prompt).await?;
+        let title = answers::workspace(&raw)
+            .ok()
+            .flatten()
+            .ok_or_else(|| ApiError::new(ErrorCode::Worker, "The model gave no workspace title."))?;
         let (over, set) = (workspace.title, workspace.title_source);
         let retitled = self
             .blocking(move |store| {
                 store.retitle_workspace(&id, &title, Retitle::Regenerated { over: over.as_ref(), set })
             })
             .await?;
-        if retitled.changed {
-            self.notify(HubNotice::Workspace(retitled.record.clone()));
-        }
-        Ok(retitled.record)
+        Ok(self.publish_title(retitled, HubNotice::Workspace))
     }
 
-    /// Doesn't wait for the generated title. A failure is only logged, since the prompt matters more than what it's
-    /// called.
+    /// Show a first line immediately, without waiting for the model to name the work.
     pub(crate) async fn title_from_prompt(
         self: &Arc<Self>,
         session: &SessionId,
@@ -93,151 +89,49 @@ impl Hub {
         prompt: &Prompt<Attachment>,
     ) {
         let images = chosen_images(prompt.files.iter().map(|attachment| (session.clone(), attachment.clone())));
-        let titled = match Title::from_first_line(&prompt.text) {
-            Some(title) => self.title_from_first_line(session, workspace, title).await,
-            None if !images.is_empty() => self.untitled(session, workspace).await,
-            None => return,
-        };
-        let titled = match titled {
-            Ok(titled) => titled,
-            Err(e) => {
-                warn!(name: "title.unmade", error = %e, "Couldn't title a chat or workspace from its prompt");
-                return;
-            }
-        };
-        if titled.session.is_some() || titled.workspace.is_some() {
-            let asked = start_of(&prompt.text, MOST_PROMPT_CHARS).0.to_owned();
-            let work = self.clone().generate_title(workspace.clone(), titled, asked, images);
-            let _ = self.title_updates.initial.start(
-                JobKind::FirstTitle,
-                session.clone(),
-                super::checking::CHECK,
-                work,
-                |_| async {},
-            );
-        }
-    }
-
-    pub(super) async fn title_from_first_line(
-        &self,
-        session: &SessionId,
-        workspace: &WorkspaceId,
-        title: Title,
-    ) -> Result<Titled, ApiError> {
-        let (session, workspace_id) = (session.clone(), workspace.clone());
-        let (chat, titled_workspace) = self
-            .blocking(move |store| {
-                let chat = store.retitle_session(&session, &title, Retitle::FirstLine)?;
-                Ok((chat, store.retitle_workspace(&workspace_id, &title, Retitle::FirstLine)?))
-            })
-            .await?;
-        let titled = Titled {
-            agent: chat.record.agent,
-            on: SessionLogin::of_record(&chat.record),
-            session: chat.changed.then(|| chat.record.id.clone()),
-            workspace: titled_workspace.changed.then(|| workspace.clone()),
-        };
-        if titled_workspace.changed {
-            self.notify(HubNotice::Workspace(titled_workspace.record));
-        }
-        if chat.changed {
-            self.notify(HubNotice::Session(chat.record));
-        }
-        Ok(titled)
-    }
-
-    pub(super) async fn untitled(&self, session: &SessionId, workspace: &WorkspaceId) -> Result<Titled, ApiError> {
-        let (session, workspace) = (session.clone(), workspace.clone());
-        self.blocking(move |store| {
-            let chat = store.get_session(&session)?.session;
-            let untitled_workspace = store.get_workspace(&workspace)?.title.is_none();
-            Ok(Titled {
-                agent: chat.agent,
-                on: SessionLogin::of_record(&chat),
-                session: chat.title.is_none().then_some(chat.id),
-                workspace: untitled_workspace.then_some(workspace),
-            })
-        })
-        .await
-    }
-
-    /// Generates a title from `prompt`, and keeps it only where the prompt's first line still is, or there's still
-    /// none, so a title typed meanwhile stays.
-    pub(super) async fn generate_title(
-        self: Arc<Self>,
-        workspace: WorkspaceId,
-        titled: Titled,
-        prompt: String,
-        images: Vec<(SessionId, Attachment)>,
-    ) {
-        let Ok(_permit) = self.title_updates.calls.acquire().await else { return };
-        let images = self.read_images(images).await;
-        if images.is_empty() && Title::from_first_line(&prompt).is_none() {
-            warn!(
-                name: "title.images_gone",
-                workspace_id = %workspace,
-                "Couldn't generate a title, as the hub no longer has the images of a prompt with no words"
-            );
+        let first_line = Title::from_first_line(&prompt.text);
+        if first_line.is_none() && images.is_empty() {
             return;
         }
-        let prompt = self.with_headline(&workspace, prompt).await;
-        let title = match self.title_for(&workspace, titled.agent, titled.on, prompt, images).await {
-            Ok(title) => title,
-            Err(e) => {
-                warn!(name: "title.ungenerated", workspace_id = %workspace, code = ?e.code, "Couldn't generate a title");
-                return;
+        match self.first_targets(session.clone(), workspace.clone(), first_line).await {
+            Ok(Some((chat, name_workspace))) => {
+                let input = ChatInput::first(&chat, start_of(&prompt.text, MOST_PROMPT_CHARS).0.to_owned());
+                self.first_title(&chat, input, images, name_workspace);
             }
-        };
-        let replaced = self
-            .blocking(move |store| {
-                // The workspace first, so once the chat has its title, the workspace's is settled too.
-                let workspace = match &titled.workspace {
-                    Some(id) => Some(store.retitle_workspace(id, &title, Retitle::Generated)?),
-                    None => None,
-                };
-                let chat = match &titled.session {
-                    Some(id) => Some(store.retitle_session(id, &title, Retitle::Generated)?),
-                    None => None,
-                };
-                Ok((workspace, chat))
-            })
-            .await;
-        match replaced {
-            Ok((workspace, chat)) => {
-                let shared = workspace.as_ref().is_some_and(|edit| edit.changed);
-                if let Some(workspace) = workspace.filter(|w| w.changed) {
-                    self.notify(HubNotice::Workspace(workspace.record));
-                }
-                if let Some(chat) = chat.filter(|c| c.changed) {
-                    if !shared {
-                        self.chat_title_changed(&chat.record, None);
-                    }
-                    self.notify(HubNotice::Session(chat.record));
-                }
-            }
+            Ok(None) => {}
             Err(e) => {
-                warn!(name: "title.unsaved", workspace_id = %workspace, error = %e, "Couldn't save a generated title");
+                warn!(name: "title.unmade", error = %e, "Couldn't title a chat or workspace from its prompt");
             }
         }
     }
 
-    /// The answer is kept only as a [`Title`], since a model can answer anything. A title call puts the chat on no
-    /// login, which only its launches do.
-    pub(super) async fn title_for(
-        self: &Arc<Self>,
-        workspace: &WorkspaceId,
-        agent: AgentKind,
-        on: SessionLogin,
-        prompt: String,
-        images: Vec<NewAttachment>,
-    ) -> Result<Title, ApiError> {
-        let link = self.ensure_worker(workspace).await?;
-        let login = self.login_for(agent, on).await?.map(|handed| handed.login);
-        let cli_source = self.cli_source(workspace, agent).await?;
-        let held = if images.is_empty() { None } else { Some(link.hold(images)?) };
-        let (images, _offer) = held.unzip();
-        let title = link.call(TitleFor { agent, cli_source, prompt, images, login }).await?.title;
-        Title::from_first_line(&title).ok_or_else(|| ApiError::new(ErrorCode::Worker, "the worker gave an empty title"))
+    /// A prompt with only images has no first line to publish. In either case, ask once if either title is missing.
+    async fn first_targets(
+        &self,
+        id: SessionId,
+        workspace: WorkspaceId,
+        first_line: Option<Title>,
+    ) -> Result<Option<(Session, bool)>, ApiError> {
+        let Some(title) = first_line else {
+            return self
+                .blocking(move |store| {
+                    let chat = store.get_session(&id)?.session;
+                    let empty = store.get_workspace(&workspace)?.title.is_none();
+                    Ok((chat.title.is_none() || empty).then_some((chat, empty)))
+                })
+                .await;
+        };
+        let (chat, space) = self
+            .blocking(move |store| {
+                let chat = store.retitle_session(&id, &title, Retitle::FirstLine)?;
+                Ok((chat, store.retitle_workspace(&workspace, &title, Retitle::FirstLine)?))
+            })
+            .await?;
+        let name_workspace = space.changed;
+        let needed = chat.changed || name_workspace;
+        self.publish_title(space, HubNotice::Workspace);
+        let chat = self.publish_title(chat, HubNotice::Session);
+        Ok(needed.then_some((chat, name_workspace)))
     }
 
     /// One the hub no longer has, or can't read, is left out, since a title from only the words is better than none.
@@ -301,11 +195,4 @@ pub(super) fn work_so_far(prompts: &[PromptLine]) -> Option<String> {
         let _ = write!(asked, "\n{}. {text}", place + 2);
     }
     Some(asked)
-}
-
-pub(super) struct Titled {
-    pub(super) agent: AgentKind,
-    pub(super) on: SessionLogin,
-    pub(super) session: Option<SessionId>,
-    pub(super) workspace: Option<WorkspaceId>,
 }

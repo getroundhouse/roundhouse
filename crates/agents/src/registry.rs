@@ -1,11 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
-use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService, Title};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService};
+use protocol::prompt::ModelSelection;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
@@ -189,17 +188,6 @@ pub async fn preflight_until<T>(
         AgentKind::Antigravity => antigravity::preflight_until(options, cwd, stop).await,
         AgentKind::Unknown => Ok(Err(AgentError::UnknownKind)),
     }
-}
-
-/// The one-off call runs in an empty directory made inside `scratch_dir`.
-pub async fn title_for(
-    kind: AgentKind,
-    prompt: &Prompt<NewAttachment>,
-    options: &AgentOptions,
-    scratch_dir: &Path,
-) -> Result<Title, AgentError> {
-    let answer = crate::title::answer(kind, prompt, options, scratch_dir, None).await?;
-    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
 }
 
 #[cfg(test)]

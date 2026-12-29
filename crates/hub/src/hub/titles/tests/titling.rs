@@ -7,23 +7,19 @@ use protocol::client::sessions::SessionRename;
 use protocol::client::titles::{ChatsClient, RenameOutcome};
 use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AttachmentId, Session, SessionId, TitleSource, Workspace};
+use protocol::event::EventBody;
+use protocol::event::titles::ChatTitleCheck;
+use protocol::model::{AttachmentId, Seq, Session, SessionId, TitleSource, Workspace};
 use protocol::prompt::Prompt;
-use protocol::worker::TitleFor;
+use protocol::worker::one_off::{CheckTitle, TitleReply};
+use test_worker::WorkerAnswer;
 
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, sends, titling};
+use crate::hub::stand_in_workers::{
+    Asked, TIMEOUT, a_chat, first_prompt, first_reply, hub_with_stand_in_workers, sends, titling,
+};
 use crate::store::AddedBy;
-
-pub(super) fn answering(title: &str) -> impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static {
-    let title = title.to_string();
-    move |_| Ok(title.clone())
-}
-
-pub(super) fn no_title() -> ApiError {
-    ApiError::new(ErrorCode::Worker, "the CLI gave no title")
-}
 
 /// Until a test says how its worker answers a call for a title, the answer is empty, so it isn't taken for one.
 pub(super) struct Named {
@@ -33,6 +29,20 @@ pub(super) struct Named {
     pub(super) chat: Session,
 }
 
+impl Hub {
+    pub(in crate::hub) fn title_events(&self, id: &SessionId) -> Vec<(Seq, ChatTitleCheck)> {
+        self.store
+            .read_events(id, Seq::FIRST, u32::MAX, u64::MAX, false)
+            .unwrap()
+            .into_iter()
+            .filter_map(|event| {
+                let EventBody::ChatTitleChecked(check) = event.body else { return None };
+                Some((event.seq, *check))
+            })
+            .collect()
+    }
+}
+
 impl Named {
     pub(super) async fn new(dir: &Path) -> Self {
         let (hub, asked) = hub_with_stand_in_workers(dir);
@@ -40,8 +50,37 @@ impl Named {
         Self { hub, asked, made, chat }
     }
 
-    pub(super) fn answers(&self, title: impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static) {
-        titling(&self.asked, &self.made.id, title);
+    pub(super) fn answers(&self, title: &'static str) {
+        titling(&self.asked, &self.made.id, move |_| Ok(title.to_owned()));
+    }
+
+    pub(super) fn refuses(&self) {
+        titling(&self.asked, &self.made.id, |_| Err(ApiError::new(ErrorCode::Worker, "the CLI gave no title")));
+    }
+
+    pub(super) fn hold(&self) -> impl FnOnce(TitleReply) + use<> {
+        let (send, wait) = tokio::sync::oneshot::channel();
+        let wait = Mutex::new(Some(wait));
+        self.asked.worker(&self.made.id).on(move |_: &CheckTitle| wait.lock().take().map(WorkerAnswer::Later));
+        move |reply| send.send(Ok(reply)).unwrap()
+    }
+
+    pub(super) fn updates(
+        &self,
+        initial: &'static str,
+        later: impl Fn(&CheckTitle) -> Option<WorkerAnswer<TitleReply>> + Send + Sync + 'static,
+    ) {
+        self.asked.worker(&self.made.id).on(move |call: &CheckTitle| {
+            if first_prompt(call).is_some() { Some(WorkerAnswer::Now(Ok(first_reply(initial)))) } else { later(call) }
+        });
+    }
+
+    pub(super) fn title_events(&self) -> Vec<(Seq, ChatTitleCheck)> {
+        self.hub.title_events(&self.chat.id)
+    }
+
+    pub(super) fn later_calls(&self) -> Vec<CheckTitle> {
+        self.calls().into_iter().filter(|c| first_prompt(c).is_none()).collect()
     }
 
     pub(super) async fn prompt(&self, chat: &SessionId, prompt: Prompt<AttachmentId>) {
@@ -70,7 +109,7 @@ impl Named {
         self.hub.store.get_session(id).unwrap().session
     }
 
-    pub(super) fn calls(&self) -> Vec<TitleFor> {
+    pub(super) fn calls(&self) -> Vec<CheckTitle> {
         self.asked.requests()
     }
 
@@ -95,29 +134,6 @@ pub(super) fn png() -> Vec<u8> {
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     png.resize(300, 7);
     png
-}
-
-pub(super) struct LetGo(std::sync::mpsc::Sender<()>);
-
-impl LetGo {
-    pub(super) fn now(&self) {
-        self.0.send(()).unwrap();
-    }
-}
-
-/// Answers only once the test lets it go, holding the stand-in's task, which only a test on more than one thread can
-/// do. One never let go answers that it waited too long, at twice what a test gives a rename, so a rename that waits
-/// fails first.
-pub(super) fn held(title: &str) -> (LetGo, impl Fn(&TitleFor) -> Result<String, ApiError> + Send + Sync + 'static) {
-    let (let_go, waiting) = std::sync::mpsc::channel();
-    let waiting = Mutex::new(waiting);
-    let title = title.to_string();
-    let answer = move |_: &TitleFor| {
-        tokio::task::block_in_place(|| waiting.lock().recv_timeout(TIMEOUT * 2))
-            .map_err(|_| ApiError::new(ErrorCode::Worker, "the test never let the call for a title go"))?;
-        Ok(title.clone())
-    };
-    (LetGo(let_go), answer)
 }
 
 impl Named {

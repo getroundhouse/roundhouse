@@ -41,6 +41,7 @@ sections! {
     Run, "run", Chat;
     Delivery, "delivery", Chat;
     Model, "model", Chat;
+    Titles, "titles", Chat;
     Login, "login", Chat;
     Tools, "tools", Chat;
     Resources, "resources", Workspace;
@@ -63,7 +64,10 @@ impl Selection {
 
     pub(super) fn reads_history(&self) -> bool {
         self.requested(false).any(|section| {
-            matches!(section, Section::Run | Section::Delivery | Section::Model | Section::Login | Section::Failure)
+            matches!(
+                section,
+                Section::Run | Section::Delivery | Section::Model | Section::Titles | Section::Login | Section::Failure
+            )
         })
     }
 }

@@ -5,6 +5,7 @@ use protocol::event::diagnostic::{LoginSource, Report};
 use protocol::fixtures;
 use protocol::model::{RunId, Seq};
 
+use super::TitleExample;
 use super::row::{DiagnosticRow, source, summary, title, values};
 
 #[test]
@@ -14,7 +15,8 @@ fn a_failure_with_no_recorded_agent_never_names_the_current_agent() {
     let log = crate::fixtures::log([event]);
     let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
     let entry = Entry::from_items(&document, log.loaded_items()).unwrap();
-    assert_eq!(source(&entry, model.recorded_agent(&log.loaded_items()[0])), "Agent");
+    let (agent, _) = model.diagnostic_source(&log.loaded_items()[0]);
+    assert_eq!(source(&entry, agent), "Agent");
 }
 
 fn failure() -> Entry {
@@ -56,6 +58,7 @@ impl Render for Example {
         let this = cx.weak_entity();
         let row = DiagnosticRow { entry: &self.entry, chat: &"chat".into(), agent: Some("Codex"), open: self.open };
         row.draw(
+            None,
             move |cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.open = !this.open;
@@ -99,6 +102,41 @@ fn the_failure_line_and_its_copy_use_the_same_reference_and_expiry_as_the_agent(
     assert!(!text.contains("private"));
     click(cx, "diagnostic-858");
     assert!(closed(cx));
+}
+
+impl Render for TitleExample {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        super::title_diagnostic_examples(*self, window, cx)
+    }
+}
+
+#[gpui_kit::test]
+fn copying_an_open_title_check_keeps_references_and_omits_the_words(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        look::Combination::give_the_apps_to(window, cx);
+        TitleExample::Changed
+    });
+    cx.run_until_parked();
+    let mut copy = |id: &'static str| {
+        cx.update(|window, cx| window.click(id, cx));
+        cx.run_until_parked();
+        let text = cx.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap());
+        assert!(!text.contains("Sign-in links"));
+        assert!(!text.contains("CSV"));
+        assert!(!text.contains("Quote fields"));
+        assert!(!text.contains("reliable"));
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()
+    };
+    let chat = copy("copy-diagnostic-516");
+    assert_eq!(chat["seq"], 516);
+    assert_eq!(chat["data"]["prior_summary_seq"], 482);
+    assert_eq!(chat["data"]["input_turn_seqs"], serde_json::json!([417, 438, 454, 481, 515]));
+    let workspace = copy("copy-diagnostic-517");
+    assert_eq!(workspace["seq"], 517);
+    assert_eq!(workspace["data"]["chats"], 3);
+    assert_eq!(workspace["data"]["changed_titles"], 2);
 }
 
 #[test]

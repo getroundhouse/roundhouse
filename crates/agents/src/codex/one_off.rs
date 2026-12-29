@@ -2,17 +2,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use protocol::attachment::NewAttachment;
-use protocol::capability::conversation::Start;
-use protocol::capability::settings::Settings;
-use protocol::model::{AgentAccount, AgentKind, ModelName, RunId};
+use protocol::model::{AgentAccount, AgentKind, ModelName};
 use protocol::prompt::Prompt;
-use protocol::worker::AgentSpec;
 use serde_json::json;
 use tokio::sync::mpsc;
 
 use super::launch::Purpose;
 use super::running;
-use crate::title::{read_answer, task};
+use crate::title::read_answer;
 use crate::{AgentError, AgentOptions, AgentProcess};
 
 /// A small model, which needn't be one a chat is offered, since a one-off call starts no chat.
@@ -71,43 +68,21 @@ pub(crate) async fn title_answer(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,
     scratch_dir: &Path,
-    check: Option<&crate::title::Check>,
+    check: &crate::title::Check,
 ) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
-    let settings = match check {
-        Some(c) => c.selection.clone().into_settings(None),
-        None => Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
-    };
-    let spec = AgentSpec {
-        cli_source: protocol::model::CliSource::Managed,
-        session_id: "title".into(),
-        run: RunId::new(1),
-        agent: AgentKind::Codex,
-        cwd: room.path().to_string_lossy().into_owned(),
-        start: Start::New { conversation: None },
-        settings,
-        env: Vec::new(),
-        tools_token: None,
-        chat_questions: false,
-        login: None,
-        repository: None,
-        interaction: protocol::model::InteractionMode::Typing,
-        browser: false,
-        computer: false,
-        codex_apps: false,
-    };
+    let spec = check.spec(room.path(), None);
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };
-    let (instructions, text) = task(&prompt.text, check);
-    let purpose = Purpose::Title(instructions);
+    let purpose = Purpose::Title(&check.instructions);
     let process = running::start_conversation(&binary(&options)?, &spec, tx, &options, purpose, None).await?;
     let response = async {
         let (thread, settings) = {
             let state = process.shared.state.lock();
             (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone())
         };
-        let effort = if check.is_some() { settings.effort.as_str() } else { Some("low") };
-        let mut input = vec![json!({"type":"text","text":text,"text_elements":[]})];
+        let effort = settings.effort.as_str();
+        let mut input = vec![json!({"type":"text","text":prompt.text,"text_elements":[]})];
         input.extend(files.iter().map(|file| json!({"type":"localImage","path":file.path})));
         process
             .shared

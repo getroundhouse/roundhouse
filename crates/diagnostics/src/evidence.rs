@@ -40,6 +40,8 @@ pub struct History {
     through: Seq,
     delivery: Option<Entry>,
     last_turn: Option<Entry>,
+    chat_title: Option<Entry>,
+    workspace_title: Option<Entry>,
     started: Option<Entry>,
     exited: Option<Entry>,
 }
@@ -55,6 +57,14 @@ impl History {
 
     pub fn last_turn(&self) -> Option<&Entry> {
         self.last_turn.as_ref()
+    }
+
+    pub fn chat_title(&self) -> Option<&Entry> {
+        self.chat_title.as_ref()
+    }
+
+    pub fn workspace_title(&self) -> Option<&Entry> {
+        self.workspace_title.as_ref()
     }
 
     pub fn delivery(&self) -> Option<&Entry> {
@@ -113,7 +123,7 @@ impl History {
 
     #[expect(
         clippy::wildcard_enum_match_arm,
-        reason = "only prompt progress, the last turn and the run boundaries are summarized"
+        reason = "only delivery, title checks, the last turn and run boundaries are summarized"
     )]
     fn note(&mut self, entry: &Entry) {
         let slot = match &entry.fact {
@@ -123,6 +133,8 @@ impl History {
             | Fact::PromptUnconfirmed { .. }
             | Fact::Report(Report::PromptDispatched { .. }) => &mut self.delivery,
             Fact::TurnEnded { .. } => &mut self.last_turn,
+            Fact::ChatTitleChecked { .. } => &mut self.chat_title,
+            Fact::WorkspaceTitleChecked { .. } => &mut self.workspace_title,
             Fact::AgentStarted { .. } => &mut self.started,
             Fact::AgentExited { .. } => &mut self.exited,
             _ => return,

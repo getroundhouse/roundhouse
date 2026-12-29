@@ -13,7 +13,7 @@ use super::harness::{Harness, program};
 use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, HubToolServer, ToolServers};
 
 #[tokio::test]
-async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_session_files() {
+async fn a_title_check_runs_in_plan_mode_without_asking_and_cleans_up_session_files() {
     let room = tempfile::tempdir().unwrap();
     let home = room.path().join("home");
     let cli_root = seed_title_session_files(&home, "title-sess");
@@ -22,7 +22,7 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
         {
             "on": "session/prompt",
             "actions": [
-                {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "title-sess", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "**Title: Fix login redirect.**\n"}}}},
+                {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "title-sess", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": r#"{"workspace":"Sign-in redirects"}"#}}}},
                 {"result": {"stopReason": "end_turn"}}
             ]
         }
@@ -45,11 +45,8 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
         }),
         ..Default::default()
     };
-    let title =
-        crate::title_for(AgentKind::Antigravity, &Prompt::new("Fix the broken login redirect"), &options, room.path())
-            .await
-            .unwrap();
-    assert_eq!(title.as_str(), "Fix login redirect");
+    let title = check_title(&options, room.path()).await.unwrap();
+    assert_eq!(title.as_str(), r#"{"workspace":"Sign-in redirects"}"#);
 
     let recorded: Vec<Value> = std::fs::read_to_string(room.path().join("native-requests.jsonl"))
         .unwrap()
@@ -65,7 +62,7 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
     assert!(
         session_new["params"]["_meta"]["antigravity"]["systemPrompt"]["append"]
             .as_str()
-            .is_some_and(|s| s.contains("You name tasks"))
+            .is_some_and(|s| s.contains("Check the title"))
     );
     let session_close = recorded.iter().find(|entry| entry["method"] == "session/close").expect("session/close");
     assert_eq!(session_close["params"]["sessionId"], "title-sess");
@@ -73,10 +70,6 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
     assert!(!cli_root.join("conversations").join("title-sess.db").exists());
     assert!(!cli_root.join("annotations").join("title-sess.pbtxt").exists());
     assert!(!cli_root.join("brain").join("title-sess").exists());
-
-    let next = AgentOptions { binary: options.binary, ..Default::default() };
-    let answer = check_title(&next, room.path()).await.unwrap();
-    assert_eq!(answer.trim(), "**Title: Fix login redirect.**");
 }
 
 #[tokio::test]
@@ -105,7 +98,7 @@ async fn check_title(options: &AgentOptions, scratch: &Path) -> Result<String, c
         effort: Effort::Low,
         speed: Speed::Standard,
     };
-    crate::check_title(selection, "Check the title".into(), "sample".into(), options, scratch).await
+    crate::check_title(selection, "Check the title".into(), Prompt::new("sample"), options, scratch).await
 }
 
 fn seed_title_session_files(home: &Path, id: &str) -> PathBuf {

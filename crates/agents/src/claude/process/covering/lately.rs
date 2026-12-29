@@ -37,10 +37,7 @@ impl Lately {
             EventBody::SubagentStarted { description, in_background, .. } => {
                 self.subagent_started(description.as_deref(), *in_background);
             }
-            EventBody::SubagentEnded { report, .. } => {
-                let found = report.as_deref().map_or_else(String::new, |report| format!(": {}", clip(report, 200)));
-                self.note(format!("a subagent finished{found}"));
-            }
+            EventBody::SubagentEnded { report, .. } => self.subagent_ended(report.as_deref()),
             EventBody::Assistant { subagent: None, blocks, .. } => self.assistant(blocks),
             EventBody::UserPrompt { .. }
             | EventBody::PromptDropped { .. }
@@ -75,6 +72,8 @@ impl Lately {
             | EventBody::CommandAsked { .. }
             | EventBody::CommandStarted { .. }
             | EventBody::CommandEnded { .. }
+            | EventBody::ChatTitleChecked(_)
+            | EventBody::WorkspaceTitleChecked(_)
             | EventBody::Diagnostic { .. }
             | EventBody::Unknown => {}
         }
@@ -83,6 +82,11 @@ impl Lately {
     fn subagent_started(&mut self, description: Option<&str>, in_background: bool) {
         let place = if in_background { " in the background" } else { "" };
         self.note(format!("started a subagent{place}: {}", clip(description.unwrap_or("a task"), 120)));
+    }
+
+    fn subagent_ended(&mut self, report: Option<&str>) {
+        let found = report.map_or_else(String::new, |report| format!(": {}", clip(report, 200)));
+        self.note(format!("a subagent finished{found}"));
     }
 
     fn assistant(&mut self, blocks: &[ContentBlock]) {

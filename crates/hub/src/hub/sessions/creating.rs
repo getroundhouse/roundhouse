@@ -71,8 +71,14 @@ impl Hub {
             let (chat, saved) =
                 made.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the workspace is no longer ready"))?;
             let workspace = chat.workspace_id.clone();
+            let supplied = chat.title.is_some();
+            if supplied {
+                self.chat_title_changed(&chat, None);
+            }
             self.notify(HubNotice::Session(chat));
-            self.title_from_prompt(&id, &workspace, &prompt).await;
+            if !supplied {
+                self.title_from_prompt(&id, &workspace, &prompt).await;
+            }
             Ok((id.clone(), saved))
         }
         .await;

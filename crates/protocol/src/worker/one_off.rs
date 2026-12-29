@@ -9,32 +9,11 @@ use crate::model::{AgentAccount, AgentKind, AgentLogin, CliSource};
 
 #[rrpc::service]
 pub trait OneOffs {
-    /// Asks a small model of the agent's for a title for a prompt.
-    #[rpc(timeout = UNTIL_DONE)]
-    fn title(request: TitleFor) -> Query<Result<TitleReply, ApiError>>;
-
     #[rpc(timeout = UNTIL_DONE)]
     fn account(request: AccountFor) -> Query<Result<AgentAccount, ApiError>>;
 
-    /// A separate operation so an older worker never treats a transcript excerpt as a first prompt.
     #[rpc(timeout = UNTIL_DONE)]
     fn check_title(request: CheckTitle) -> Query<Result<TitleReply, ApiError>>;
-}
-
-#[rrpc::message]
-#[derive(Clone, Debug, PartialEq)]
-pub struct TitleFor {
-    #[n(1)]
-    pub cli_source: CliSource,
-    #[n(2)]
-    pub agent: AgentKind,
-    #[n(3)]
-    pub prompt: String,
-    /// Read with its words, since a prompt such as "how do we fix this?" can be about a screenshot.
-    #[n(4)]
-    pub images: Option<Held<Vec<NewAttachment>>>,
-    #[n(5)]
-    pub login: Option<AgentLogin>,
 }
 
 #[rrpc::message]
@@ -58,7 +37,7 @@ pub struct AccountFor {
 }
 
 #[rrpc::message]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CheckTitle {
     #[n(1)]
     pub cli_source: CliSource,
@@ -70,4 +49,6 @@ pub struct CheckTitle {
     pub context: String,
     #[n(5)]
     pub login: Option<AgentLogin>,
+    #[n(6)]
+    pub images: Option<Held<Vec<NewAttachment>>>,
 }

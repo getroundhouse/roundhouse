@@ -2,13 +2,15 @@
 //! then the prompt sent there, from the asking chat. Each finds the start the follow `follow` is of, so nothing is
 //! written once it's gone, as when the person archived the workspace meanwhile.
 
-use protocol::model::{FollowId, SessionId, WorkspaceId};
+use protocol::model::{FollowId, SessionId, Title, TitleSource, WorkspaceId};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, params};
 
 use super::super::attachments::{AddedBy, add_on};
 use super::super::scheduling::submit_on;
-use super::super::sessions::session_on;
+use super::super::sessions::{session_from_row, session_on};
+use super::super::titles::decisions::supplied;
+use super::super::titles::{Retitle, TitleTarget};
 use super::super::{Judged, OneValue, Store, StoreError, StoredSession, lock};
 use super::pending::{PendingStart, pending_on, set_pending_on};
 use crate::scheduling::{Submission, Timing};
@@ -46,12 +48,23 @@ impl Store {
             follow_started_chat(&tx, follow, session, self.clock.now_ms())?;
         }
         start.session = Some(session.clone());
-        set_pending_on(&tx, workspace, Some(&start))?;
         tx.execute(
             "UPDATE chats SET started_by = (SELECT started_by FROM workspaces WHERE id = ?1) WHERE id = ?2",
             params![workspace.as_str(), session.as_str()],
         )?;
-        let session = session_on(&tx, session)?;
+        let session = if let Some(title) = &start.initial_title {
+            // A client can have opened and named the first chat while setup was running.
+            let empty = Retitle::Regenerated { over: None, set: TitleSource::FirstLine };
+            let target = TitleTarget::Chat(session.clone());
+            let edit = target.write(&tx, &Title::stored(title.clone()), empty, session_from_row)?;
+            if !edit.changed {
+                start.initial_title = None;
+            }
+            edit.record
+        } else {
+            session_on(&tx, session)?
+        };
+        set_pending_on(&tx, workspace, Some(&start))?;
         tx.commit()?;
         Ok(Some(session))
     }
@@ -80,7 +93,8 @@ impl Store {
         }
         let text = Prompt::carrying(text, files.into_iter().map(|file| file.id).collect());
         let submission = Submission::new(prompt, text, PromptFrom::Session { session: asking.into() }, Timing::Now);
-        submit_on(&tx, &session, at_ms, &submission)?;
+        let title = start.initial_title.map(|name| supplied(start.agent, Title::stored(name), true));
+        submit_on(&tx, &session, at_ms, &submission, title)?;
         set_pending_on(&tx, workspace, None)?;
         tx.commit()?;
         let mut judged = Judged::default();

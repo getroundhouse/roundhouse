@@ -68,6 +68,7 @@ impl Hub {
         }
         let (owned, follow) = (workspace.clone(), start.follow.clone());
         match self.judging(move |store| store.send_start_prompt(&owned, &follow)).await {
+            Ok(true) if start.initial_title.is_some() => {}
             Ok(true) => {
                 let prompt = Prompt::carrying(start.prompt, start.files);
                 self.title_from_prompt(&chat.id, workspace, &prompt).await;

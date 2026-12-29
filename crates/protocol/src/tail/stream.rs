@@ -284,6 +284,8 @@ impl Tail {
             | EventBody::CacheExpired { .. }
             | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
+            | EventBody::ChatTitleChecked(_)
+            | EventBody::WorkspaceTitleChecked(_)
             | EventBody::Diagnostic { .. }
             | EventBody::Unknown => {}
         }

@@ -16,6 +16,9 @@ use super::super::{OneValue, StoreError};
 pub struct PendingStart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follow_chat: bool,
+    /// Keep the original for the first chat even if the workspace is renamed during setup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_title: Option<String>,
     /// The asking chat's follow of the start, which the prompt is sent under.
     pub follow: FollowId,
     pub prompt: String,

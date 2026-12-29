@@ -1,7 +1,7 @@
 //! A direct start saves the chat and its first prompt together. The next hub can deliver it if this one stops.
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{SessionId, TitleSource, ToolUseId, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::worker::ToolFileKind;
 use serde_json::{Map, Value, json};
@@ -105,6 +105,10 @@ async fn create(
     let context = crate::hub::ModelContext::Workspace(workspace.clone());
     let chosen = hub.select_start(context, brief.model, brief.mode).await?;
     let mut chat = hub.fresh_session(workspace, chosen.agent, chosen.settings)?;
+    if let Some(title) = brief.initial_title {
+        chat.session.title = Some(title);
+        chat.session.title_source = TitleSource::Generated;
+    }
     if let Some(choice) = chat.session.composer.as_mut() {
         choice.origin = chosen.origin;
     }

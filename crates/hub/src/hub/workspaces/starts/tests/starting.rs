@@ -21,6 +21,7 @@ use crate::store::{PendingStart, StartRecorded};
 pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
     StartWorkspace {
         follow_chat: false,
+        initial_title: None,
         prompt: prompt.into(),
         attachments: Vec::new(),
         project_id: None,
@@ -123,6 +124,7 @@ pub(super) async fn left_ready(
     };
     let start = pending(PendingStart {
         follow_chat: false,
+        initial_title: None,
         follow: follow.id.clone(),
         prompt: "Make the build faster".into(),
         files: Vec::new(),

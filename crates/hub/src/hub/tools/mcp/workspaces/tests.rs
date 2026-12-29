@@ -33,6 +33,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         inputs,
         [
             "prompt",
+            "initial_title",
             "files",
             "follow",
             "repository",
@@ -57,6 +58,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         described,
         [
             "What the new chat's agent is sent first.",
+            "One short title for both the new workspace and its first chat. Omit to generate one from the prompt. Each can update independently.",
             "Files in your worktree that the prompt carries, by path.",
             "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone.",
             "Repository name from list_projects. Needed only when the selected project has more than one.",
@@ -79,7 +81,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     let key = "post".into();
     let arguments = |params: &Map<String, Value>| super::calls::arguments(params, &key);
     let named = json!({
-        "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "project": "roundhouse://project/p-1", "repository": "api",
+        "arguments": { "prompt": "Fix it", "initial_title": " Parser   errors ", "files": ["notes.md", "logs/parser.log"], "project": "roundhouse://project/p-1", "repository": "api",
             "model_scale_level": 3, "speed": "fast", "mode": "plan", "base": "origin/main", "provider": "local" },
         "_meta": { "claudecode/toolUseId": "toolu_1" },
     });
@@ -88,6 +90,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
 
     let expected = StartWorkspace {
         follow_chat: false,
+        initial_title: protocol::model::Title::tidied("Parser errors"),
         prompt: "Fix it".into(),
         attachments: Vec::new(),
         project_id: Some("p-1".into()),
@@ -110,6 +113,9 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     for wrong in [
         json!({}),
         json!({ "prompt": 1 }),
+        json!({ "prompt": "Fix it", "initial_title": 1 }),
+        json!({ "prompt": "Fix it", "initial_title": "   " }),
+        json!({ "prompt": "Fix it", "initial_title": "x".repeat(121) }),
         json!({ "prompt": "Fix it", "project": "p-1" }),
         json!({ "prompt": "Fix it", "project_id": "p-1" }),
         json!({ "prompt": "Fix it", "project": "roundhouse://workspace/p-1" }),

@@ -1,71 +1,109 @@
 //! Read a bounded title request and check its inputs again in the transaction that applies the answer.
 use std::collections::HashMap;
 
+use protocol::event::titles::{ChatTitleCheck, Reason, TitleContext};
 use protocol::model::{
     AgentKind, Seq, Session, SessionId, StartedBy, Title, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
-use protocol::short_text::start_of;
 use rusqlite::{Connection, OptionalExtension as _, params};
-use serde::{Deserialize, Serialize};
+use serde::{Serialize, Serializer};
 
-use super::title_rows::{Retitle, TitleTarget, session};
+use super::exchanges::{Exchange, exchanges};
+use super::title_rows::Retitle;
 use crate::store::sessions::session_on;
 use crate::store::started_by::started_by_at;
-use crate::store::workspaces::{workspace_from_row, workspace_on};
+use crate::store::workspaces::workspace_on;
 use crate::store::{
     ByColumn as _, Columns as _, OneValue, Store, StoreError, columns, lock, required_json_at, seq_column, text_of,
 };
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Task {
-    pub goal: Option<String>,
-    pub focus: Option<String>,
-    pub responsibility: Option<String>,
-    pub earlier_goals: Vec<String>,
+pub(crate) fn check_workspace(workspace: &Workspace) -> Result<(), Reason> {
+    automatic(workspace.title_source)?;
+    if workspace.status == WorkspaceStatus::Ready { Ok(()) } else { Err(Reason::Unavailable) }
 }
 
-pub(crate) fn can_update_workspace(workspace: &Workspace) -> bool {
-    workspace.status == WorkspaceStatus::Ready && can_update(workspace.title_source)
-}
-
-pub(crate) fn can_update(source: TitleSource) -> bool {
-    matches!(source, TitleSource::FirstLine | TitleSource::Generated)
+pub(super) fn automatic(source: TitleSource) -> Result<(), Reason> {
+    match source {
+        TitleSource::FirstLine | TitleSource::Generated => Ok(()),
+        TitleSource::ByHand => Err(Reason::Manual),
+        TitleSource::Unknown => Err(Reason::Unavailable),
+    }
 }
 
 #[derive(PartialEq, Eq)]
-pub(crate) struct Previous {
-    pub title: Option<Title>,
-    source: TitleSource,
+pub(super) struct Previous {
+    pub(super) title: Option<Title>,
+    pub(super) source: TitleSource,
+}
+
+impl Serialize for Previous {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.generated().serialize(serializer)
+    }
 }
 
 impl Previous {
-    fn replacement(&self) -> Retitle<'_> {
+    // A first line protects against a concurrent rename but isn't a title for the model to keep.
+    pub(super) fn generated(&self) -> Option<&Title> {
+        self.title.as_ref().filter(|_| self.source == TitleSource::Generated)
+    }
+
+    pub(super) fn replacement(&self) -> Retitle<'_> {
         Retitle::Regenerated { over: self.title.as_ref(), set: self.source }
     }
 }
 
 #[derive(Serialize)]
 pub(crate) struct ChatInput {
+    #[serde(rename = "current")]
+    before: Previous,
     #[serde(skip)]
-    pub before: Previous,
-    current: Option<Title>,
+    pub prior_summary_seq: Option<Seq>,
     #[serde(flatten)]
-    pub task: Task,
+    pub task: TitleContext,
     started_by: &'static str,
     turns: Vec<Exchange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue_headline: Option<String>,
 }
 
-#[derive(Serialize)]
-struct Exchange {
-    user: String,
-    assistant: String,
+impl ChatInput {
+    pub(crate) fn first(chat: &Session, prompt: String) -> Self {
+        Self {
+            before: Previous { title: None, source: chat.title_source },
+            prior_summary_seq: None,
+            task: TitleContext::default(),
+            started_by: starter(&chat.started_by),
+            turns: Vec::new(),
+            first_prompt: Some(prompt),
+            issue_headline: None,
+        }
+    }
+
+    pub(crate) fn record(&self, event: &mut ChatTitleCheck, model: &protocol::prompt::ModelSelection) {
+        event.check.selection = Some(model.clone());
+        event.previous_title.clone_from(&self.before.title);
+        event.previous_source = self.before.source;
+        event.input_turn_seqs = self.turns.iter().map(|e| e.end).collect();
+        event.prior_summary_seq = self.prior_summary_seq;
+        event.issue_headline_included = self.issue_headline.is_some();
+    }
+}
+
+fn starter(by: &StartedBy) -> &'static str {
+    match by {
+        StartedBy::Person => "person",
+        StartedBy::Session { .. } => "chat",
+        StartedBy::Unknown => "unknown",
+    }
 }
 
 #[derive(Serialize, PartialEq, Eq)]
 pub(crate) struct WorkspaceInput {
-    #[serde(skip)]
-    pub before: Previous,
-    current: Option<Title>,
+    #[serde(rename = "current")]
+    pub(super) before: Previous,
     chats: Vec<Brief>,
 }
 
@@ -77,31 +115,70 @@ struct Brief {
     started_by: String,
 }
 
+impl WorkspaceInput {
+    pub(crate) fn counts(&self) -> (u64, u64) {
+        (self.chats.len() as u64, self.chats.iter().filter(|c| c.summary.is_some()).count() as u64)
+    }
+}
+
 fn enabled(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row("SELECT keep_titles_up_to_date FROM hub_settings", [], OneValue::read)
 }
 
-fn task(conn: &Connection, id: &SessionId, agent: AgentKind) -> rusqlite::Result<Option<Task>> {
-    conn.query_row(
-        "SELECT context FROM chat_title_context WHERE chat=? AND agent=?",
-        params![id.as_str(), text_of(&agent)],
-        |row| required_json_at(row, OneValue),
-    )
+fn task(conn: &Connection, id: &SessionId) -> rusqlite::Result<(TitleContext, Option<Seq>)> {
+    columns! { struct Saved { context, summary_seq } }
+    let c = Saved::at(0);
+    let sql = format!("SELECT {} FROM chat_title_context WHERE chat=?", Saved::LIST);
+    conn.query_row(&sql, [id.as_str()], |row| {
+        let seq = row.at::<Option<i64>>(c.summary_seq)?.map(|s| Seq::new(s.cast_unsigned()));
+        Ok((required_json_at(row, c.context)?, seq))
+    })
     .optional()
+    .map(Option::unwrap_or_default)
 }
 
-fn current(conn: &Connection, chat: &Session, end: Seq) -> Result<bool, StoreError> {
-    if !enabled(conn)? || !can_update(chat.title_source) || !chat.is_open() {
-        return Ok(false);
+pub(super) fn blocked(
+    conn: &Connection,
+    chat: &Session,
+    agent: AgentKind,
+    end: Seq,
+) -> Result<Option<Reason>, StoreError> {
+    if !enabled(conn)? {
+        return Ok(Some(Reason::Disabled));
     }
-    let newer: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM events WHERE session_id=?1 AND seq>?2
-            AND kind IN ('agent_changed','user_prompt','prompt_taken','turn_ended'))
-         OR EXISTS(SELECT 1 FROM chat_title_context WHERE chat=?1 AND through>=?2)",
+    if let Err(reason) = automatic(chat.title_source) {
+        return Ok(Some(reason));
+    }
+    if !chat.is_open() || workspace_on(conn, &chat.workspace_id)?.status != WorkspaceStatus::Ready {
+        return Ok(Some(Reason::Unavailable));
+    }
+    if chat.agent != agent {
+        return Ok(Some(Reason::AgentChanged));
+    }
+    if chat.reply_seq != end {
+        return Ok(Some(Reason::NewTurn));
+    }
+    let newer: Option<String> = conn
+        .query_row(
+            "SELECT kind FROM events WHERE session_id=?1 AND seq>?2
+            AND kind IN ('agent_changed','user_prompt','prompt_taken','turn_ended') ORDER BY seq DESC LIMIT 1",
+            params![chat.id.as_str(), seq_column(end)],
+            OneValue::read,
+        )
+        .optional()?;
+    if let Some(kind) = newer {
+        return Ok(Some(match kind.as_str() {
+            "agent_changed" => Reason::AgentChanged,
+            "turn_ended" => Reason::NewTurn,
+            _ => Reason::NewPrompt,
+        }));
+    }
+    let applied: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM chat_title_context WHERE chat=?1 AND through>=?2)",
         params![chat.id.as_str(), seq_column(end)],
         OneValue::read,
     )?;
-    Ok(!newer && chat.reply_seq == end && workspace_on(conn, &chat.workspace_id)?.status == WorkspaceStatus::Ready)
+    Ok(applied.then_some(Reason::InputsChanged))
 }
 
 impl Store {
@@ -110,64 +187,28 @@ impl Store {
         id: &SessionId,
         agent: AgentKind,
         end: Seq,
-    ) -> Result<Option<ChatInput>, StoreError> {
+    ) -> Result<Result<ChatInput, Reason>, StoreError> {
         let conn = lock(&self.reader);
         let tx = conn.unchecked_transaction()?;
         let chat = session_on(&tx, id)?.session;
-        if chat.agent != agent || !current(&tx, &chat, end)? {
-            return Ok(None);
+        if let Some(reason) = blocked(&tx, &chat, agent, end)? {
+            return Ok(Err(reason));
         }
         let turns = exchanges(&tx, id, end)?;
         if turns.is_empty() {
-            return Ok(None);
+            return Ok(Err(Reason::NoExchange));
         }
+        let (task, prior_summary_seq) = task(&tx, id)?;
         let input = ChatInput {
-            current: chat.title.clone().filter(|_| chat.title_source == TitleSource::Generated),
             before: Previous { title: chat.title, source: chat.title_source },
-            task: task(&tx, id, agent)?.unwrap_or_default(),
-            started_by: match chat.started_by {
-                StartedBy::Person => "person",
-                StartedBy::Session { .. } => "chat",
-                StartedBy::Unknown => "unknown",
-            },
+            task,
+            prior_summary_seq,
+            started_by: starter(&chat.started_by),
             turns,
+            first_prompt: None,
+            issue_headline: None,
         };
-        Ok(Some(input))
-    }
-
-    /// A keep decision still updates the responsibility. Neither write can outlive the turn it describes.
-    pub(crate) fn apply_chat_title(
-        &self,
-        id: &SessionId,
-        agent: AgentKind,
-        end: Seq,
-        before: &Previous,
-        title: Option<&Title>,
-        task: &Task,
-    ) -> Result<Option<Session>, StoreError> {
-        self.transaction(|tx| {
-            let chat = session_on(tx, id)?.session;
-            if chat.agent != agent
-                || chat.title != before.title
-                || chat.title_source != before.source
-                || !current(tx, &chat, end)?
-            {
-                return Ok(None);
-            }
-            tx.execute(
-                "INSERT INTO chat_title_context(chat, agent, through, context) VALUES(?,?,?,?)
-                ON CONFLICT(chat,agent) DO UPDATE SET through=excluded.through, context=excluded.context",
-                params![id.as_str(), text_of(&agent), seq_column(end), serde_json::to_string(task)?],
-            )?;
-            let Some(title) =
-                title.filter(|t| Some(*t) != before.title.as_ref() || before.source != TitleSource::Generated)
-            else {
-                return Ok(None);
-            };
-            let how = before.replacement();
-            let updated = TitleTarget::Chat(id.clone()).write(tx, title, how, session)?;
-            Ok(updated.changed.then_some(updated.record))
-        })
+        Ok(Ok(input))
     }
 
     pub(crate) fn workspace_title_input(
@@ -179,36 +220,19 @@ impl Store {
         let tx = conn.unchecked_transaction()?;
         workspace_input(&tx, id, agent)
     }
-
-    pub(crate) fn apply_workspace_title(
-        &self,
-        id: &WorkspaceId,
-        agent: AgentKind,
-        input: &WorkspaceInput,
-        title: &Title,
-    ) -> Result<Option<Workspace>, StoreError> {
-        self.transaction(|tx| {
-            if workspace_input(tx, id, agent)?.as_ref() != Some(input) || input.current.as_ref() == Some(title) {
-                return Ok(None);
-            }
-            let how = input.before.replacement();
-            let edit = TitleTarget::Workspace(id.clone()).write(tx, title, how, workspace_from_row)?;
-            Ok(edit.changed.then_some(edit.record))
-        })
-    }
 }
 
-fn workspace_input(
+pub(super) fn workspace_input(
     conn: &Connection,
     id: &WorkspaceId,
     agent: AgentKind,
 ) -> Result<Option<WorkspaceInput>, StoreError> {
     let workspace = workspace_on(conn, id)?;
-    if !enabled(conn)? || !can_update_workspace(&workspace) {
+    if !enabled(conn)? || check_workspace(&workspace).is_err() {
         return Ok(None);
     }
-    // Keep a label for every starter, including manually named chats. Only generated titles and
-    // the selected agent's current goals can leave the hub.
+    // Keep a label for every starter, including manually named chats. Share a goal only if the
+    // workspace agent wrote the latest summary and still handles that chat.
     columns! {
         struct Tab {
             id, started_by,
@@ -245,149 +269,7 @@ fn workspace_input(
         chats.push(Brief { label, title, summary, started_by });
     }
     Ok((!chats.is_empty()).then_some(WorkspaceInput {
-        current: workspace.title.clone().filter(|_| workspace.title_source == TitleSource::Generated),
         before: Previous { title: workspace.title, source: workspace.title_source },
         chats,
     }))
-}
-
-columns! {
-    struct Line {
-        kind = "e.kind",
-        prompt = "CASE WHEN json_extract(p.body,'$.from.from') IS NULL OR json_extract(p.body,'$.from.from')='session'
-                THEN substr(json_extract(p.body,'$.text'),1,1400) END",
-        reply = "CASE WHEN json_extract(e.body,'$.outcome')='success'
-              AND NOT coalesce(json_extract(e.body,'$.only_compacted'),0)
-              AND NOT coalesce(json_extract(e.body,'$.request_failed'),0)
-                THEN substr(json_extract(e.body,'$.result'),1,1400) END",
-    }
-}
-
-/// Pair a prompt at delivery, even if it waited across a turn boundary. A steer joins that turn. A change of
-/// agent ends the window, and only the final reply at a successful turn end can supply the agent's words.
-fn exchanges(conn: &Connection, id: &SessionId, end: Seq) -> Result<Vec<Exchange>, StoreError> {
-    let mut query = conn.prepare_cached(&format!(
-        "SELECT {}
-         FROM events e LEFT JOIN events p ON e.kind='prompt_taken' AND p.session_id=e.session_id
-            AND p.seq=json_extract(e.body,'$.prompt') AND p.kind='user_prompt' AND p.subagent IS NULL
-            AND NOT EXISTS (SELECT 1 FROM events d WHERE d.session_id=e.session_id AND d.kind='prompt_dropped'
-                AND d.seq<=?2 AND json_extract(d.body,'$.prompt')=p.seq)
-         WHERE e.session_id=?1 AND e.seq<=?2 AND e.subagent IS NULL
-           AND e.kind IN ('agent_changed','turn_ended','prompt_taken')
-         ORDER BY e.seq DESC LIMIT 96",
-        Line::LIST,
-    ))?;
-    let c = Line::at(0);
-    let mut rows = query.query(params![id.as_str(), seq_column(end)])?;
-    let mut turns = Vec::new();
-    let Some(last) = rows.next()? else { return Ok(turns) };
-    let Some(answer) = last.at::<Option<String>>(c.reply)? else { return Ok(turns) };
-    let mut reply = Some(answer);
-    let mut requests = Vec::new();
-    while let Some(row) = rows.next()? {
-        let kind: String = row.at(c.kind)?;
-        if kind == "prompt_taken" {
-            if let Some(prompt) = row.at::<Option<String>>(c.prompt)? {
-                requests.push(prompt);
-            }
-            continue;
-        }
-        if let Some(answer) = reply.take() {
-            if !requests.is_empty() {
-                turns.push(exchange(&mut requests, &answer, turns.is_empty()));
-            } else if turns.is_empty() {
-                return Ok(turns);
-            }
-        }
-        if kind == "agent_changed" || turns.len() == 5 {
-            break;
-        }
-        requests.clear();
-        reply = row.at::<Option<String>>(c.reply)?;
-    }
-    if let Some(answer) = reply
-        && !requests.is_empty()
-        && turns.len() < 5
-    {
-        turns.push(exchange(&mut requests, &answer, turns.is_empty()));
-    }
-    turns.reverse();
-    Ok(turns)
-}
-
-fn exchange(requests: &mut [String], answer: &str, newest: bool) -> Exchange {
-    requests.reverse();
-    let prompt = requests.join("\n");
-    let budget: usize = if newest { 1400 } else { 650 };
-    let user = start_of(&prompt, budget.saturating_sub(answer.chars().count().min(budget / 2))).0.to_owned();
-    let assistant = start_of(answer, budget - user.chars().count()).0.to_owned();
-    Exchange { user, assistant }
-}
-
-#[cfg(test)]
-mod tests {
-    use protocol::capability::conversation::HistoryFormat;
-    use protocol::event::{EventBody, TurnOutcome};
-    use protocol::fixtures::events::{replied, taken, text, user_prompt};
-    use protocol::fixtures::turn_ended;
-    use protocol::model::RunId;
-
-    use super::*;
-    use crate::store::tests::store_with_session;
-
-    #[test]
-    fn only_known_automatic_titles_can_change() {
-        assert!(can_update(TitleSource::FirstLine));
-        assert!(can_update(TitleSource::Generated));
-        assert!(!can_update(TitleSource::ByHand));
-        assert!(!can_update(TitleSource::Unknown));
-    }
-
-    #[test]
-    fn the_window_starts_at_the_agent_switch_and_pairs_at_delivery() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
-        let id = SessionId::from("s");
-        let add = |body| store.append(&id, Some(RunId::new(1)), &body).unwrap().event.seq;
-        let first = add(user_prompt("Previous provider"));
-        add(taken(first));
-        add(replied("Previous answer", 1, 0.0));
-        add(EventBody::AgentChanged {
-            from: AgentKind::Claude,
-            to: AgentKind::Codex,
-            from_name: "First".into(),
-            to_name: "Next".into(),
-            history: HistoryFormat::Messages,
-        });
-        let prompt = add(user_prompt("Export"));
-        add(taken(prompt));
-        let queued = add(user_prompt("Import"));
-        add(text("progress", "Only a progress message"));
-        add(replied("Exported", 1, 0.0));
-        add(taken(queued));
-        let steer = add(user_prompt("Include quotes"));
-        add(taken(steer));
-        let end = add(replied("Imported", 1, 0.0));
-        let read = |end| exchanges(&lock(&store.reader), &id, end).unwrap();
-        let turns = read(end);
-        assert_eq!(turns.len(), 2);
-        assert_eq!(turns[0].user, "Export");
-        assert_eq!(turns[0].assistant, "Exported");
-        assert_eq!(turns[1].user, "Import\nInclude quotes");
-        assert_eq!(turns[1].assistant, "Imported");
-        let prompt = add(user_prompt("No answer"));
-        add(taken(prompt));
-        assert!(read(add(turn_ended(TurnOutcome::Success))).is_empty());
-    }
-
-    #[test]
-    fn excerpts_bound_unicode_text_and_give_the_newest_exchange_more_room() {
-        let prompt = "新".repeat(1800);
-        let answer = "答".repeat(1800);
-        for (latest, limit) in [(true, 1400), (false, 650)] {
-            let pair = exchange(&mut [prompt.clone()], &answer, latest);
-            assert_eq!(pair.user.chars().count(), limit / 2);
-            assert_eq!(pair.assistant.chars().count(), limit / 2);
-        }
-    }
 }

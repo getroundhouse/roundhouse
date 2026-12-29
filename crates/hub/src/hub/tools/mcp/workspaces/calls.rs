@@ -22,6 +22,9 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
         "repository",
         &json!({"type":"string", "description":"Repository name from list_projects. Needed only when the selected project has more than one."}),
     );
+    fields["initial_title"]["description"] = json!(
+        "One short title for both the new workspace and its first chat. Omit to generate one from the prompt. Each can update independently."
+    );
     fields["follow"]["description"] = json!(
         "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone."
     );
@@ -77,6 +80,7 @@ pub(super) fn arguments(
     let call = call_of(params);
     let asked = StartWorkspace {
         follow_chat: brief.follow,
+        initial_title: brief.initial_title,
         prompt: brief.prompt,
         attachments: Vec::new(),
         project_id: match args.get("project") {

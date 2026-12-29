@@ -35,6 +35,8 @@ macro_rules! no_line {
             | protocol::client::reader::Body::TaskChanged { .. }
             | protocol::client::reader::Body::CompactionAsked { .. }
             | protocol::client::reader::Body::AgentCompacting { .. }
+            | protocol::client::reader::Body::ChatTitleChecked(_)
+            | protocol::client::reader::Body::WorkspaceTitleChecked(_)
             | protocol::client::reader::Body::Diagnostic { .. }
             | protocol::client::reader::Body::Unknown
     };

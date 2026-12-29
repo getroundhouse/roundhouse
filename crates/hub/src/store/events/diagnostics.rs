@@ -8,7 +8,7 @@ use crate::store::{Columns, Store, StoreError, lock, seq_column};
 
 impl Store {
     /// Bound each hold of the shared reader. A snapshot skips message bodies entirely except
-    /// for delivery, lifecycle and failure evidence. Never fetch the raw provider log.
+    /// for delivery, lifecycle, title and failure evidence. Never fetch the raw provider log.
     pub(crate) fn diagnostics(
         &self,
         id: &SessionId,
@@ -20,7 +20,8 @@ impl Store {
             ""
         } else {
             "AND subagent IS NULL AND kind IN ('diagnostic','agent_started','agent_exited','user_prompt',
-            'prompt_taken','prompt_dropped','prompt_unconfirmed','request_failed','turn_ended')"
+            'prompt_taken','prompt_dropped','prompt_unconfirmed','request_failed','turn_ended',
+            'chat_title_checked','workspace_title_checked')"
         };
         let sql = format!(
             "SELECT {}, NULL FROM events WHERE session_id=?1 AND seq>?2 AND seq<=?3 {restriction} ORDER BY seq LIMIT 128",

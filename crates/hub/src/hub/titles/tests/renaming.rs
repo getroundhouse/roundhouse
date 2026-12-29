@@ -2,14 +2,14 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, no_title};
+use super::titling::Named;
 
 /// Here the agent gives no title, so each keeps its first line.
 #[tokio::test]
 async fn the_first_prompt_titles_the_workspace_and_each_chat() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    named.answers(|_| Err(no_title()));
+    named.refuses();
     let (made, first) = (named.made.clone(), named.chat.id.clone());
     assert_eq!((made.title.as_deref(), made.label()), (None, made.name.as_str()), "the name until a prompt");
 
@@ -30,7 +30,7 @@ async fn the_first_prompt_titles_the_workspace_and_each_chat() {
 async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    named.answers(|_| Err(no_title()));
+    named.refuses();
     let mut feed = named.hub.subscribe_feed();
 
     named.prompt(&named.chat.id, Prompt::new("fix the login")).await;
@@ -47,7 +47,7 @@ async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
 async fn a_title_typed_by_hand_stays_through_the_first_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    named.answers(|_| Err(no_title()));
+    named.refuses();
     let (made, chat) = (named.made.clone(), named.chat.id.clone());
 
     let renamed = named.hub.workspace_rename(made.id.clone(), "  Login\n bug ").await.unwrap();
@@ -65,7 +65,7 @@ async fn a_title_typed_by_hand_stays_through_the_first_prompt() {
 async fn renaming_to_nothing_or_something_missing_is_refused_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let named = Named::new(dir.path()).await;
-    named.answers(|_| Err(no_title()));
+    named.refuses();
     let (made, chat) = (named.made.id.clone(), named.chat.id.clone());
     named.hub.workspace_rename(made.clone(), "Kept").await.unwrap();
     named.hub.session_rename(chat.clone(), "Kept too").await.unwrap();

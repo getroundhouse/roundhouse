@@ -15,6 +15,10 @@ One [subscription](protocol.md#subscriptions) can carry all four kinds. The hub 
 
 ## History
 
+**If a decision helps explain how a chat behaved, record it as a chat event.** An unchanged title alone can't tell you whether a check kept it, failed or never ran.
+
+Record the outcome and the evidence a later write would erase. Refer to earlier events by `seq`. [Derive diagnostics](observability.md#what-belongs-in-a-chat) from the same event. A [record](#records) can keep the latest result for quick access.
+
 - **Only the hub [appends events](../../crates/hub/src/store/events/recording.rs).** Only a migration may rewrite them. Preserve each event's position in the chat (`seq`) and among the agent's or subagent's events (`place`) so references still work. Archiving keeps the history. [Deleting the workspace](../guide/guides/archive-a-project.md#delete-permanently) erases it.
 - **Acknowledge only durable progress.** [Commit the worker's cursor](../../crates/hub/src/store/scheduling/reporting.rs) with any events and record changes in one transaction. If the hub crashes [before acknowledging a report](../../crates/hub/src/scheduling/tests/recovering.rs), the cursor identifies the source and the last position the hub applied.
 - **Resolve each prompt, approval and run only once.** [Replaying a report](../../crates/hub/src/store/scheduling/tests/recording.rs) can't repeat its effects. If the worker disappears before confirming delivery, [preserve the uncertainty](../decisions/prompt-delivery.md).
