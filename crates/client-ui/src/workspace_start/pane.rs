@@ -2,17 +2,21 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Bounds, Div, IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, deferred,
-    div, px,
+    AnyElement, App, Bounds, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
+    Styled as _, TestSupportExt as _, Window, deferred, div, px,
 };
 use look::{Button, Corner, IconSize, IconSizing as _, Shaped as _, Signal, Space, Type, Typeset as _};
 
 use super::{Destination, Flight, Part};
 
 const DRAFT_WIDTH: Pixels = px(728.0);
-const CHAT_WIDTH: Pixels = px(896.0);
 
 impl Flight {
+    /// The first line of text lands below the workspace bar, tabs and the prompt's own padding.
+    pub fn text_top(window: &Window) -> Pixels {
+        look::BarSize::Regular.height(window) * 2.0 + crate::chat_column::top(window).size() + Space::Medium.size()
+    }
+
     /// Paint traveling words over the editor only until they reach the prompt. Text that wraps
     /// differently stays inside the chat viewport, so even a long prompt clears the controls.
     pub fn words(
@@ -28,8 +32,10 @@ impl Flight {
         let traveling = at.origin != to.origin;
         let background = if traveling { self.background(false) } else { 1.0 };
         #[expect(clippy::disallowed_methods, reason = "the prompt background fades in behind the moving text")]
-        let fill = look::colors(cx).prompt.opacity(background);
+        let fill = look::surfaces(cx).prompt.opacity(background);
         let first = div()
+            .id("lifting-prompt")
+            .test_support()
             .relative()
             .left(at.origin.x - to.origin.x)
             .top(at.origin.y - to.origin.y)
@@ -79,7 +85,7 @@ impl StartPane {
         let down = self.flight.map_or(0.5, |(f, _)| f.down());
         let wider = self.flight.map_or(0.0, |(f, _)| f.wider());
         let heading = self.flight.map_or(1.0, |(f, _)| f.heading());
-        let limit = DRAFT_WIDTH + (CHAT_WIDTH - DRAFT_WIDTH) * wider;
+        let limit = DRAFT_WIDTH + (crate::chat_column::COMPOSER_WIDTH - DRAFT_WIDTH) * wider;
         let width = (pane_width - Space::Large.size() * 2.0).min(limit);
         let top = div()
             .relative()
@@ -129,9 +135,18 @@ pub fn feedback(message: impl Into<SharedString>, action: Button, window: &Windo
 }
 
 pub fn progress(message: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
+    progress_with(look::chat_mark(Signal::SettingUp, look::Size::Inline, cx), message, window, cx)
+}
+
+pub(super) fn progress_with(
+    mark: impl IntoElement,
+    message: impl Into<SharedString>,
+    window: &Window,
+    cx: &App,
+) -> Div {
     h_flex()
         .gap(Space::Small)
         .text_color(look::colors(cx).text_muted)
-        .child(look::chat_mark(Signal::SettingUp, look::Size::Inline, cx))
+        .child(mark)
         .child(div().typeset(Type::Body, window).child(message.into()))
 }

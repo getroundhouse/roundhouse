@@ -54,7 +54,7 @@ pub use rows::{
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
-pub use transcript::{Headings, Transcript, TranscriptEvent, chat_disconnected};
+pub use transcript::{Headings, SetupAction, Transcript, TranscriptEvent, chat_disconnected};
 pub use videos::{Still, VideoPlayer, VideoSource, still};
 
 /// Such as its workspace, whose words the field favours after its own hint words.

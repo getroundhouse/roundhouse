@@ -9,7 +9,7 @@ use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, Signa
 
 use super::writing::PROMPT;
 use crate::sidebar::{ROW_SIZE, WorkspaceRow};
-use crate::workspace_start::{Flight, StartPane, feedback, progress};
+use crate::workspace_start::{Flight, SetupState, StartPane, feedback, progress, setup};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StartView {
@@ -117,7 +117,7 @@ impl StartView {
         if self.in_chat() {
             let elapsed = if self == Self::Lifting { look::motion::LIFT * 3 / 8 } else { look::motion::LIFT };
             let flight = Flight::at(elapsed, false);
-            let chat = self.chat(flight, window, cx);
+            let chat = self.chat(flight, width, window, cx);
             if self == Self::Lifting {
                 pane = pane.destination(self.destination());
             }
@@ -146,7 +146,7 @@ impl StartView {
         pane.draw(width, window)
     }
 
-    fn chat(self, flight: Flight, window: &Window, cx: &App) -> Div {
+    fn chat(self, flight: Flight, width: Pixels, window: &Window, cx: &App) -> Div {
         let title = if matches!(self, Self::Lifting | Self::Creating) { "New workspace" } else { "euston" };
         let signal = if self.has_prompt() { Signal::SettingUp } else { Signal::Idle };
         let header = strip(window, cx).px(Space::Large).child(title).child(div().flex_1()).child(look::icon_button(
@@ -163,24 +163,28 @@ impl StartView {
         });
         let chrome = v_flex().w_full().opacity(flight.chrome()).child(header).child(tabs);
         v_flex().w_full().h_full().items_center().child(chrome).when(self.has_prompt(), |pane| {
-            let label = if self == Self::Setup { "Running setup…" } else { "Creating workspace…" };
-            let first = bubble(flight, cx);
+            let status = if self == Self::Setup {
+                setup(SetupState::Running, None).into_any_element()
+            } else {
+                progress("Creating workspace…", window, cx).opacity(flight.progress()).into_any_element()
+            };
+            let first = bubble(flight, window, cx);
             pane.child(
                 v_flex()
                     .w_full()
-                    .max_w(px(848.0))
-                    .pt(Space::Medium)
-                    .gap(Space::Large)
+                    .max_w(crate::chat_column::width(width))
+                    .pt(crate::chat_column::top(window))
+                    .gap(crate::chat_column::ROW_GAP)
                     .child(h_flex().justify_end().child(first))
-                    .child(progress(label, window, cx).opacity(flight.progress())),
+                    .child(status),
             )
         })
     }
 }
 
-fn bubble(flight: Flight, cx: &App) -> AnyElement {
-    let sample = |x, y| Bounds::new(point(px(x), px(y)), size(px(366.0), px(22.0)));
-    flight.words(PROMPT, sample(148.0, 386.0), sample(537.0, 104.0), true, false, cx)
+fn bubble(flight: Flight, window: &Window, cx: &App) -> AnyElement {
+    let sample = |x, y| Bounds::new(point(px(x), y), size(px(366.0), px(22.0)));
+    flight.words(PROMPT, sample(148.0, px(386.0)), sample(537.0, Flight::text_top(window)), true, false, cx)
 }
 
 fn strip(window: &Window, cx: &App) -> Div {

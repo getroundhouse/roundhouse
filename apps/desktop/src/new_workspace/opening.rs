@@ -1,3 +1,4 @@
+use client_ui::chat_column;
 use client_ui::workspace_start::{Flight, Lift, StartPane, progress};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::{h_flex, v_flex};
@@ -93,8 +94,8 @@ impl Opening {
             .opacity(flight.chrome())
             .child(strip().child("New workspace"))
             .child(strip().child(tab));
-        let column = (width - Space::Large.size() * 2.0).clamp(px(1.0), px(848.0));
-        let mut body = v_flex().w(column).pt(Space::Medium).gap(Space::Large);
+        let column = chat_column::width(width);
+        let mut body = v_flex().w(column).pt(chat_column::top(window)).gap(chat_column::ROW_GAP);
         if !self.files.is_empty() {
             let images = self.files.iter().any(client_ui::attached::SentPreview::image);
             let mut group = v_flex().w_full().gap(Space::Small);
@@ -118,7 +119,7 @@ impl Opening {
 
     fn bubble(&self, flight: Flight, width: Pixels, column: Pixels, window: &Window, cx: &App) -> Div {
         let pad = Space::Large.size();
-        let available = (column - pad * 2.0).max(px(1.0));
+        let available = (column * chat_column::PROMPT_SHARE - pad * 2.0).max(px(1.0));
         let words = &self.words;
         // Moving text through a different wrap would change the shape of the prompt mid-flight.
         let lines = words.split('\n').take(13).fold(0_u16, |n, _| n + 1);
@@ -137,7 +138,7 @@ impl Opening {
         let same = fits && length <= available.min(self.from.size.width - pad * 2.0);
         let extent = size(length, Type::Body.default_lines(window) * f32::from(lines));
         let from = Bounds::new(self.from.origin + point(pad, pad), extent);
-        let top = (look::BarSize::Regular.height(window) + Space::Medium.size()) * 2.0;
+        let top = Flight::text_top(window);
         let to = Bounds::new(point((width + column) / 2.0 - pad - length, top), extent);
         let text = div().max_w(available).typeset(Type::Body, window).child(words.clone());
         h_flex().w_full().justify_end().child(flight.words(text, from, to, same, !fits, cx))

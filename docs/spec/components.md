@@ -74,7 +74,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **Every button is one of a control's sizes, for where it sits,** as the Space and shape board has them. So the buttons in the same kind of place are the same size, wherever it is. Its words are the kind of text its size says. An icon beside them has the size of the same name. So a small button has a small icon, a regular button a regular one and a large button a large one. A button that's only an icon is a square, as wide as it's tall. Its icon is regular, or large on a large button. *Unconfirmed.*
 - **An edged button is 2px wider than a filled one with the same words,** as the owner decided, since its edge is drawn inside it.
-- **A borderless button that's in line with text or marks under it or across from it stands out past its own room,** so its words or its icon line up with them, rather than that room in from them. Setup's last button does so across from its message, as far in from the strip's end as the message is from its start. So do the arrows over a question, on the panel's edge inside, and the button that sets out Changes' files, over the marks of the rows under it. Its fill, as the pointer lights it, then reaches past them by that room. *Unconfirmed.*
+- **A borderless button that's in line with text or marks under it or across from it stands out past its own room,** so its words or its icon line up with them, rather than that room in from them. Examples include the arrows over a question, on the panel's edge inside, and the button that sets out Changes' files, over the marks of the rows under it. Its fill, as the pointer lights it, then reaches past them by that room. *Unconfirmed.*
 
 ## Keys
 
@@ -511,9 +511,14 @@ The mark has three layers, and each is about one thing, so several facts can sho
 
 [Toasts](../../design/boards/components/toasts.rs) shows all four kinds, a longer name, a way back, the close button’s states and the stack at two window widths. [Notices](../../design/boards/patterns/notices.rs) shows where to keep recovery after the toast closes.
 
+## Workspace setup
+
+- **Setup shares the progress line in the desktop chat.** It follows the first prompt, or starts at the top of the chat without one. Put **View log** and **Skip setup** beside **Running setup…** as small quiet buttons.
+- **Keep recovery in the same place when the agent replies.** An amber warning sign replaces the moving mark. Use **Setup failed** for a script error and **Setup didn’t finish** after a skip or interruption. **Run again** replaces **Skip setup**. Opening the log explains what the agent may be missing and shows the output below the line.
+
 ## Banners
 
-- **A banner runs across a pane, or the window's top, and says something about all of it, washed in its kind's colour.** The wash is at 9%, and the banner has its kind's icon in that colour and its words in the text colour. The owner chose this from pictures of three ways. It's washed as a card in the chat that needs you is. An error is red, along the window's top, such as what the hub refused. A warning is amber, over the composer, such as setup that failed, a workspace whose agents can't push or an account using its reserve. A note is grey and needs nothing done. Setup that's running has one over the composer, and All files listing only some files has one under its tabs. Each was drawn its own way. The error was red words on a stronger red. The setup, pushing and reserve banners were in a detail's text under a line, and All files' banner in a detail's text with no line. *Unconfirmed.*
+- **A banner runs across a pane, or the window's top, and says something about all of it, washed in its kind's colour.** The wash is at 9%, and the banner has its kind's icon in that colour and its words in the text colour. The owner chose this from pictures of three ways. It's washed as a card in the chat that needs you is. An error is red, along the window's top, such as what the hub refused. A warning is amber, over the composer, such as a workspace whose agents can't push or an account using its reserve. A note is grey and needs nothing done. All files shows one under its tabs when it lists only some files. Each was drawn its own way. The error was red words on a stronger red. The pushing and reserve banners were in a detail's text under a line, and All files' banner in a detail's text with no line. *Unconfirmed.*
 - **What's in a banner starts 16px in and ends 12px in, as what's in a bar does, and it's at least as tall as a small bar, 32px,** with its words in body text. Words that wrap make it taller, with its icon and its buttons at their first line, so it reads from its top. What's done about it is small borderless buttons at its end, the last out past its own room, so its words end as far in as the banner's words start. `look::banner` draws one, and `look::BannerKind` holds the kinds. *Unconfirmed.*
 
 **Every kind of banner, by its name.** Each is a kind in `look::BannerKind`. *Unconfirmed.*
@@ -521,10 +526,10 @@ The mark has three layers, and each is about one thing, so several facts can sho
 | Name | Colour | For |
 |---|---|---|
 | `Error` | `error` | Something went wrong, such as a change the hub refused, with a crossed circle |
-| `Warning` | `warning` | Something's wrong that may cost something later, such as setup that failed, agents that can't push or an account using its reserve, with a warning sign |
-| `Note` | `text_muted` | Something to know, which needs nothing done, such as setup that's running or files left out of a list, with an info sign |
+| `Warning` | `warning` | Something's wrong that may cost something later, such as agents that can't push or an account using its reserve, with a warning sign |
+| `Note` | `text_muted` | Something to know, which needs nothing done, such as files left out of a list, with an info sign |
 
-**Every kind of banner, as the hub's error, setup that failed and All files' note.** *Unconfirmed.*
+**Every kind of banner, as the hub's error, a project without push access and All files' note.** *Unconfirmed.*
 
 ![Every kind of banner](screens/banner-kinds.png)
 

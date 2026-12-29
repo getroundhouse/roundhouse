@@ -33,3 +33,6 @@ mod task;
 mod tests;
 mod timing;
 mod tokens;
+
+/// The hub uses this exact message as the identity of the once-per-chat notice in stored history.
+pub const SETUP_WARNING: &str = "This workspace's setup didn't finish, so the agent may find things missing.";

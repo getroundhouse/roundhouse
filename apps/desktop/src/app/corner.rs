@@ -13,7 +13,12 @@ impl AppView {
     pub(super) fn place_sidebars(&self, window: &mut Window, cx: &mut Context<Self>) {
         // Fit the underlying layout even in Settings so the switcher keeps its width in a narrow window.
         let pane = self.pane_to_draw().filter(|_| self.workspace_showing());
-        let changes = pane.is_some_and(|pane| pane.read(cx).lists_changes());
+        let changes = pane.is_some_and(|pane| {
+            if pane.read(cx).starting_chat() && !self.settings_open() {
+                pane.update(cx, |pane, cx| pane.open_when_ready(window, cx));
+            }
+            pane.read(cx).lists_changes()
+        });
         let buttons = title_bar::buttons_in_this_frame(window, cx);
         let above_the_header = self.error.is_some()
             || matches!(self.linking, Linking::Failed(ConnectionFailure::Unreachable) | Linking::Stopped(_))

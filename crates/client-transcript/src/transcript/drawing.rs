@@ -30,7 +30,9 @@ impl Transcript {
             .workspace(&self.workspace_id)
             .and_then(|workspace| workspace.path.clone())
             .map(SharedString::from);
+        let tail = self.list.row_count().saturating_sub(1);
         let shared = crate::rows::Shared {
+            tail,
             session: self.session_id.clone(),
             read_only: self.read_only,
             worktree,
@@ -42,15 +44,15 @@ impl Transcript {
             selection: self.selection.clone(),
             moving: self.moving.clone(),
             goal: self.goal.clone(),
+            setup: self.setup.clone(),
             speaking: log.tail().speaking.clone(),
             hub: self.hub.clone(),
         };
-        let tail = self.list.row_count().saturating_sub(1);
         let list = self.list.clone();
         move |ix, window, cx| {
             let (row, parsing) = shared.texts.measuring(|| {
                 let place = log.drawn(ix)?;
-                Some(crate::rows::render_row(&model, &place, &shared, crate::rows::Item { ix, tail }, window, cx))
+                Some(crate::rows::render_row(&model, &place, &shared, ix, window, cx))
             });
             // Scrolling back to a long reply starts a fresh parse. Keep its measured
             // space until then so one turn of the wheel cannot skip the entire reply.

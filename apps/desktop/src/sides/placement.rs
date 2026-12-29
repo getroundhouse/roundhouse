@@ -218,6 +218,16 @@ impl Side {
         }
     }
 
+    /// Coming from a page with no sidebar leaves the person's choice and width alone.
+    pub(crate) fn slide_in(self, cx: &mut App) {
+        let mut chosen = self.chosen(cx);
+        if chosen.sidebar == Sidebar::Open {
+            chosen.open = Sliding::at(0.0);
+            chosen.open.go(1.0, cx);
+            self.choose(chosen, cx);
+        }
+    }
+
     /// The view that draws it has to be told to draw again.
     pub(crate) fn toggle(self, cx: &mut App) {
         let mut sides = Sides::of(cx);

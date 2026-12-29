@@ -4,7 +4,7 @@ use std::time::Duration;
 use client_core::refusals::worded;
 use client_core::{Hub, ListWatch, chat_waits};
 use gpui_kit::{Context, SharedString, Task};
-use protocol::client::chat_view::{ChatView, ChatViewsClient};
+use protocol::client::chat_view::{ChatView, ChatViewsClient, Hold, Waiting};
 use protocol::client::reader::Body;
 use protocol::model::SessionId;
 
@@ -80,7 +80,10 @@ impl Transcript {
     pub(super) fn follow_waits(&mut self, cx: &mut Context<Self>) {
         let mut m = self.model.borrow_mut();
         let agent = m.agent.as_deref().unwrap_or("the agent");
-        let waits = self.chat_view().map_or_default(|view| chat_waits::of_prompts(view, agent, self.wait_lasts()));
+        let waits = self
+            .chat_view()
+            .filter(|view| self.setup.is_none() || view.waiting != Some(Waiting::Held(Hold::SetupRunning)))
+            .map_or_default(|view| chat_waits::of_prompts(view, agent, self.wait_lasts()));
         let now = waits.into_iter().map(|(seq, why)| (seq, SharedString::from(why))).collect();
         if m.waits == now {
             return;

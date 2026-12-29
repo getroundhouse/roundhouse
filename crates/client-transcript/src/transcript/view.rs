@@ -46,6 +46,7 @@ pub struct Transcript {
     pub(super) texts: Texts,
     pub(super) selection: Selection,
     pub(super) list: TranscriptList,
+    pub(super) setup: Option<super::SetupInChat>,
     pub(super) goal: Option<super::GoalInChat>,
     /// `None` for a subagent's work.
     pub(super) following: Option<super::standing::Following>,
@@ -149,6 +150,7 @@ impl Transcript {
             texts,
             selection,
             list,
+            setup: None,
             goal: None,
             following,
             _changes: changes,
@@ -260,6 +262,7 @@ impl Transcript {
         self.passages.retain(&self.log);
         let errors = self.session.take_errors();
         self.list.set_rows(&self.log);
+        self.place_setup();
         self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry(cx);
         self.texts.let_go(&self.log, self.selection.held().as_ref());

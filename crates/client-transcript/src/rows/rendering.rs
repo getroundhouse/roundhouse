@@ -33,14 +33,9 @@ use crate::texts::{Of, TextAt, Texts};
 use crate::transcript::{Model, Transcript, TranscriptEvent};
 use crate::{attachments, find};
 
-#[derive(Clone, Copy)]
-pub(crate) struct Item {
-    pub(crate) ix: usize,
-    pub(crate) tail: usize,
-}
-
 /// Made once for each frame, since it's the same for every row.
 pub(crate) struct Shared {
+    pub(crate) tail: usize,
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) session: protocol::model::SessionId,
     pub(crate) read_only: bool,
@@ -51,6 +46,7 @@ pub(crate) struct Shared {
     pub(crate) texts: Texts,
     pub(crate) selection: Selection,
     pub(crate) moving: MovingMarks,
+    pub(crate) setup: Option<crate::transcript::SetupInChat>,
     pub(crate) goal: Option<crate::transcript::GoalInChat>,
     /// How far this device has read a reply out.
     pub(crate) speaking: Option<SpokenThrough>,
@@ -82,11 +78,11 @@ pub(crate) fn render_row(
     model: &Rc<RefCell<Model>>,
     place: &Drawn,
     shared: &Shared,
-    item: Item,
+    ix: usize,
     window: &Window,
     cx: &mut App,
 ) -> AnyElement {
-    let Item { ix, tail } = item;
+    let tail = shared.tail;
     let find = model.borrow().find.clone();
     let drawn = match place {
         Drawn::Row(row) => render_events(model, *row, shared, &find, window, cx),
@@ -95,6 +91,15 @@ pub(crate) fn render_row(
     let m = model.borrow();
     let drawn = crate::diagnostics::under_row(&m, place, drawn, &shared.this, window, cx);
     if m.alone.is_none() {
+        let drawn = if let Some(setup) = shared.setup.as_ref().filter(|s| s.row == ix && ix != tail) {
+            v_flex()
+                .w_full()
+                .child(drawn)
+                .child(row().child(setup.controls().moving(&shared.moving)))
+                .into_any_element()
+        } else {
+            drawn
+        };
         if let Some(card) = shared.goal.as_ref().and_then(|goal| goal.in_row(ix, window, cx)) {
             return column(v_flex().w_full().child(card).child(drawn)).into_any_element();
         }
@@ -181,7 +186,7 @@ pub(super) fn drawn_in_row(item: &Entry) -> bool {
 }
 
 pub(super) fn row() -> Div {
-    v_flex().w_full().pb(look::Space::Large).gap(look::Space::Small)
+    v_flex().w_full().pb(client_ui::chat_column::ROW_GAP).gap(look::Space::Small)
 }
 
 pub(super) fn empty() -> AnyElement {
@@ -270,7 +275,7 @@ pub(super) fn render_item(
         },
         Body::AgentMode { mode, from } => muted_line(mode::mode_change(*from, *mode), window, cx),
         Body::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
-        Body::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
+        Body::Notice { level, message } => notice(item, *level, message, shared, find, window, cx),
         Body::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(item, ended, around, shared, cx),
     }
 }

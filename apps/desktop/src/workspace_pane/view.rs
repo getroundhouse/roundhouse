@@ -15,7 +15,6 @@ use look::{InRegion as _, LineText, Region, Typeset as _};
 use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::model::{Session, SessionStatus};
 
-use super::setup::setup_log_view;
 use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab, workspace_card};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
 use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
@@ -266,8 +265,8 @@ impl WorkspacePane {
 
 impl Render for WorkspacePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(page) = self.opening(window, cx) {
-            return h_flex().size_full().child(page);
+        if let Some(start) = &self.start {
+            return h_flex().size_full().child(start.page.clone());
         }
         self.keep_focus_drawn(window, cx);
         let line_text = LineText::new(window, cx);
@@ -321,14 +320,15 @@ impl WorkspacePane {
         let interrupted = self.session().is_some_and(|s| s.status == SessionStatus::Interrupted && !s.needs_an_account);
         let cache_expired =
             self.session().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
-        let setup_line = self.setup_line(cx);
         let push_line = providers.and_then(|list| self.push_line(list, cx));
         let usage = self.usage(cx);
         let reserve_line = reserving::reserve_line(usage.as_ref(), cx);
         let account_wait = self.account_wait(window, cx);
         let composer = self.composer_row(window, cx).into_any_element();
-        let log = self.setup_log.clone();
         let transcript = self.transcript();
+        if let Some(chat) = &transcript {
+            self.sync_setup(chat, cx);
+        }
         let chat = v_flex()
             .flex_1()
             .min_h_0()
@@ -340,8 +340,6 @@ impl WorkspacePane {
                     .w_full()
                     .when_some(transcript, |d, t| d.child(client_transcript::Transcript::drawn(&t, cx))),
             )
-            .when_some(log, |d, text| d.child(setup_log_view(text, window, cx)))
-            .children(setup_line)
             .children(account_wait)
             .children(push_line)
             .children(reserve_line)
