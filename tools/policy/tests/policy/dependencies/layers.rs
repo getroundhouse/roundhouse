@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::super::workspace::{Graph, built_by, built_by_any, metadata};
+use super::super::workspace::{Graph, built_by, built_by_any, metadata, target_cfg};
 
 impl Graph<'_> {
     /// Checks `package` needs none of our crates but `but`, no async runtime and no UI.
@@ -34,18 +34,28 @@ impl Graph<'_> {
     }
 }
 
-/// Every layer rule from `docs/principles/layers.md` in one test so nextest runs `cargo metadata` once rather than
-/// spawning nineteen processes that contend on Cargo's lock and each parse the full graph.
+/// One test so nextest reads the graph once. Separate metadata calls wait on Cargo's cache lock. Follow each
+/// target's paths separately so, for example, js-sys only pulls in Tokio on Emscripten.
 #[test]
 fn layer_dependencies_follow_the_architecture() {
-    let graph = Graph::new(metadata());
-    let mut violations = Vec::new();
-    check_boundary_layers(&graph, &mut violations);
-    check_standalone_crates(&graph, &mut violations);
-    check_the_app_builds_the_kit_from_its_copy(&graph, &mut violations);
-    check_no_production_crate_depends_on_test_hub(&graph, &mut violations);
-    super::rrpc::check(&graph, &mut violations);
-    assert!(violations.is_empty(), "layer dependency violations:\n{}", violations.join("\n"));
+    let metadata = metadata();
+    for target in [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
+    ] {
+        let graph = Graph::new(metadata).on_target(target, &target_cfg(target));
+        let mut violations = Vec::new();
+        check_boundary_layers(&graph, &mut violations);
+        check_standalone_crates(&graph, &mut violations);
+        check_the_app_builds_the_kit_from_its_copy(&graph, &mut violations);
+        check_no_production_crate_depends_on_test_hub(&graph, &mut violations);
+        super::rrpc::check(&graph, &mut violations);
+        assert!(violations.is_empty(), "layer dependency violations on {target}:\n{}", violations.join("\n"));
+    }
 }
 
 fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
