@@ -135,7 +135,25 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-hub-general"),
-            Step::WaitFor("Keep computer awake while agents are working"),
+            Step::WaitFor("first-prompt"),
+        ],
+    },
+    Screen {
+        name: "settings-hub-title-updates",
+        hub: Some(|| {
+            use protocol::client::switches::{SetOutcome, Switch};
+            let hub = updates_itself();
+            let client = hub.connector_with_seven()(&"test".into()).unwrap();
+            assert_eq!(client.set_switch(Switch::KeepTitlesUpToDate, true).unwrap(), SetOutcome::Applied);
+            hub
+        }),
+        frame: Frame::Layout,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-hub-general"),
+            Step::WaitFor("keep-up-to-date"),
         ],
     },
     Screen {

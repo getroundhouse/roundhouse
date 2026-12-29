@@ -15,6 +15,10 @@ pub trait OneOffs {
 
     #[rpc(timeout = UNTIL_DONE)]
     fn account(request: AccountFor) -> Query<Result<AgentAccount, ApiError>>;
+
+    /// A separate operation so an older worker never treats a transcript excerpt as a first prompt.
+    #[rpc(timeout = UNTIL_DONE)]
+    fn check_title(request: CheckTitle) -> Query<Result<TitleReply, ApiError>>;
 }
 
 #[rrpc::message]
@@ -50,5 +54,29 @@ pub struct AccountFor {
     pub agent: AgentKind,
     /// `None` reads the account this machine's CLI is logged in to.
     #[n(3)]
+    pub login: Option<AgentLogin>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleScope {
+    #[n(1)]
+    Chat,
+    #[n(2)]
+    Workspace,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckTitle {
+    #[n(1)]
+    pub cli_source: CliSource,
+    #[n(2)]
+    pub selection: crate::prompt::ModelSelection,
+    #[n(3)]
+    pub scope: TitleScope,
+    #[n(4)]
+    pub context: String,
+    #[n(5)]
     pub login: Option<AgentLogin>,
 }

@@ -1,7 +1,7 @@
 //! A direct start saves the chat and its first prompt together. The next hub can deliver it if this one stops.
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{Session, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{SessionId, ToolUseId, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::worker::ToolFileKind;
 use serde_json::{Map, Value, json};
@@ -77,9 +77,7 @@ async fn start_once(
     let args = (workspace, brief, call.clone());
     let saved = caller
         .write_chat(NAME, call.as_ref(), args, async |(workspace, brief, call), operation| {
-            let (chat, saved) = create(caller, workspace, brief, call, operation).await?;
-            let id = chat.id.clone();
-            caller.hub.notify(HubNotice::Session(chat));
+            let (id, saved) = create(caller, workspace, brief, call, operation).await?;
             // The chat and its prompt are saved. If its task can't open now, the prompt goes when it next does.
             if let Err(e) = caller.hub.scheduled_session(&id).await {
                 tracing::warn!(name: "mcp.start_chat.unopened", session_id = %id, error = %e, "Couldn't open a new chat");
@@ -100,7 +98,7 @@ async fn create(
     brief: Brief,
     call: Option<ToolUseId>,
     operation: Operation,
-) -> Result<(Session, Saved), ApiError> {
+) -> Result<(SessionId, Saved), ApiError> {
     let hub = caller.hub;
     let target = hub.target_workspace(&workspace).await?;
     ReadyWorkspace::new(target)?;
@@ -137,11 +135,11 @@ mod tests {
         let hub = hub_in_again(dir.path());
         let follows = hub.store.get_session(&session.id).unwrap().session.follows;
         assert_eq!(follows.len(), 1);
-        assert_eq!(receipt, Saved::FollowedChat(made.id.clone(), follows[0].id.clone()));
+        assert_eq!(receipt, Saved::FollowedChat(made.clone(), follows[0].id.clone()));
         assert_eq!(hub.recorded(operation).await.unwrap(), Some(receipt));
-        let chat = hub.scheduled_session(&made.id).await.unwrap();
+        let chat = hub.scheduled_session(&made).await.unwrap();
         assert_eq!(chat.view().borrow().prompts.len(), 1);
-        let saved = hub.store.saved_session(&made.id).unwrap().queue;
+        let saved = hub.store.saved_session(&made).unwrap().queue;
         assert_eq!(saved.iter().map(|waiting| waiting.prompt.text.as_str()).collect::<Vec<_>>(), ["Review the parser"]);
     }
 }

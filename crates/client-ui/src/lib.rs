@@ -46,6 +46,7 @@ mod stand_in;
 mod stations;
 mod status_box;
 mod subscription;
+pub mod title_timing;
 mod tool_server_icon;
 mod transcript_card;
 pub mod usage_card;

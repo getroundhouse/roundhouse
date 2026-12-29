@@ -57,7 +57,7 @@ pub use request_icons::request_icons;
 pub use settings_rows::{LoginSet, ProviderSet, build_rows, image_actions, login_rows, machine_table, provider_rows};
 pub use stations::{StationView, station_view};
 pub use switching_agents::{AgentMenu, agent_picker};
-pub use titles::{TitleSettings, TitleTiming, title_setting, title_settings, title_tabs};
+pub use titles::{title_setting, title_tabs};
 pub use usage_card::{UsageChat, usage_card};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
 pub use workspace_starts::{StartView, StartWindow, workspace_start};

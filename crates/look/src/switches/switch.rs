@@ -6,16 +6,24 @@ use crate::{Button, ButtonKind, ControlSize, Corner, Shaped as _, Space, button,
 
 /// [`Switch::words`] and [`Switch::icon`] add its segments, in order.
 pub fn switch(kind: SwitchKind) -> Switch {
-    Switch { kind, segments: Vec::new() }
+    Switch { kind, segments: Vec::new(), off: false }
 }
 
 #[derive(IntoElement)]
 pub struct Switch {
     kind: SwitchKind,
     segments: Vec<Button>,
+    off: bool,
 }
 
 impl Switch {
+    /// Disable all choices together while a change is waiting for the hub.
+    #[must_use]
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
+    }
+
     fn segment_size(&self) -> ControlSize {
         match self.kind {
             SwitchKind::Tracked => ControlSize::Small,
@@ -66,13 +74,14 @@ impl Switch {
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let switch = h_flex().flex_none();
+        let segments = self.segments.into_iter().map(|button| button.off(self.off));
         match self.kind {
             SwitchKind::Tracked => {
                 // The room that makes the track as tall as a regular button, around and between its small segments.
                 let room = (ControlSize::Regular.height(window) - ControlSize::Small.height(window)) / 2.0;
-                switch.p(room).gap(room).corners(Corner::Control).bg(colors(cx).raised).children(self.segments)
+                switch.p(room).gap(room).corners(Corner::Control).bg(colors(cx).raised).children(segments)
             }
-            SwitchKind::Trackless => switch.gap(Space::XSmall).children(self.segments),
+            SwitchKind::Trackless => switch.gap(Space::XSmall).children(segments),
         }
     }
 }

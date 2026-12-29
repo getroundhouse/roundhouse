@@ -120,6 +120,7 @@ pub struct Hub {
     pub(super) computers: super::computers::Computers,
     pub(super) codex_apps_on: AtomicBool,
     pub(super) local_project_github: AtomicBool,
+    pub(super) title_updates: super::titles::Updates,
     pub(crate) public_address: Arc<PublicAddress>,
     pub(super) aws: super::aws::Aws,
     pub(super) configuring: Mutex<()>,
@@ -257,6 +258,7 @@ impl Hub {
         self.own_reads.stop();
         self.line_reads.stop();
         self.sign_ins.stop();
+        self.title_updates.enable(false);
         self.model_lists.stop();
     }
 

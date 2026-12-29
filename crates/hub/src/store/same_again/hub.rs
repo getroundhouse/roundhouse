@@ -46,6 +46,10 @@ pub(super) fn public_address(store: &Store) -> Said {
     Said::record(&store.seed_switch(Switch::PublicAddress, true).unwrap())
 }
 
+pub(super) fn title_updates(store: &Store) -> Said {
+    Said::record(&store.seed_switch(Switch::KeepTitlesUpToDate, true).unwrap())
+}
+
 pub(super) fn credit_models(store: &Store) -> Said {
     Said::record(&store.seed_switch(Switch::UsageCreditModels, true).unwrap())
 }

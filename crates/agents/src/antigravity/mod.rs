@@ -29,6 +29,7 @@ mod wakeup;
 
 pub use catalog::{preflight, preflight_until};
 pub use description::description;
+pub(crate) use one_off::title_answer;
 pub use one_off::{account, title_for};
 #[cfg(any(test, feature = "testing"))]
 pub use running::spawn_tapped;

@@ -64,7 +64,7 @@ def parse(raw, kind, state):
     move = answer["transition"]
     if move not in ("same", "refine", "new", "resume_1", "resume_2"):
         raise ValueError("Unknown transition")
-    if move in ("new", "refine") and not answer["goal"]:
+    if not answer["goal"]:
         raise ValueError("Missing goal for " + move)
     return advance(state, answer), move
 

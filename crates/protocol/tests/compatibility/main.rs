@@ -50,6 +50,7 @@ mod sessions;
 mod started_by;
 mod subagents;
 mod subscribe;
+mod switches;
 mod terminal_fit;
 mod terminal_rows;
 mod terminal_typed;

@@ -34,7 +34,6 @@ These are part of the design, and the app is built to take them. None is built.
 ## Smaller things that aren't built
 
 - **A workspace from another branch or a pull request,** and linking one to an issue.
-- **Automatic updates to workspace and chat titles** as the work changes.
 - **A page of what each update changes.**
 - **A sound on Windows and Linux,** when an agent needs you.
 - **Alt opening the menus on Windows and Linux,** as `F10` does.

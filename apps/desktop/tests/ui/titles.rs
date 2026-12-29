@@ -6,15 +6,53 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{SessionStatus, Title, TitleSource};
+use protocol::worker::one_off::{CheckTitle, TitleScope};
 use protocol::worker::{TitleFor, TitleReply};
-use test_hub::TestHub;
 use test_hub::events::user_prompt;
+use test_hub::{TestHub, WorkerAnswer};
 
 use crate::support::{Ui, direct_source, one_chat, scripted_workspace};
 
 fn rename(ui: &mut Ui, id: &str) {
     ui.right_click(SharedString::from(id.to_string()));
     ui.click_label("Rename…");
+}
+
+#[gpui_kit::test]
+fn keeping_titles_up_to_date_changes_the_tab_on_the_next_turn_without_a_chat_message(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let chat = ui.active_chat();
+    let tab = format!("chat-{chat}");
+    hub.agent().set_title_hook(Some(Arc::new(|_| Ok(TitleReply { title: "Fix sign-in".into() }))));
+    hub.on_worker_request(|call: &CheckTitle| {
+        if call.scope != TitleScope::Chat {
+            return None;
+        }
+        let title = r#"{"chat":"Sign-in link expiry","goal":"Restore access","focus":"Email","transition":"same"}"#;
+        Some(WorkerAnswer::Now(Ok(TitleReply { title: title.into() })))
+    });
+    ui.paste_text("say:Checking the sign-in issue");
+    ui.press("enter");
+    ui.wait_idle_with("the first reply", |text| text.contains("Checking the sign-in issue"));
+    ui.wait("the opening title", |ui| ui.shows_label(&tab, "Fix sign-in"));
+
+    crate::settings::open_settings(&mut ui);
+    ui.click("settings-page-hub-general");
+    ui.wait("the automatic title options", |ui| ui.on("keep-up-to-date"));
+    let calls = hub.asked().count("HubSwitches.set");
+    ui.click("keep-up-to-date");
+    ui.wait("the title setting to save", |ui| hub.asked().count("HubSwitches.set") > calls && ui.on("first-prompt"));
+    ui.click("settings-back");
+    ui.wait("the chat", |ui| ui.transcript().is_some());
+    ui.paste_text("say:Links expire before the email arrives");
+    ui.press("enter");
+    ui.wait_idle_with("the diagnosis", |text| text.contains("Links expire before the email arrives"));
+    ui.wait("the more specific title in the tab", |ui| ui.shows_label(&tab, "Sign-in link expiry"));
+
+    assert_eq!(ui.active_chat(), chat);
+    assert!(!ui.assistant_text().contains("Restore access"));
+    let replies = ui.events().into_iter().filter(|e| matches!(e.body, protocol::event::EventBody::TurnEnded { .. }));
+    assert_eq!(replies.count(), 2);
 }
 
 #[gpui_kit::test]

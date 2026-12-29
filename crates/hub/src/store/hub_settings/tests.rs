@@ -109,6 +109,19 @@ fn the_public_address_starts_off_new_or_updated_and_is_remembered() {
 }
 
 #[test]
+fn title_updates_start_with_the_first_prompt_only_and_remember_the_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let updated_dir = tempfile::tempdir().unwrap();
+    let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
+    assert!(!store.preferences().unwrap().keep_titles_up_to_date);
+    assert!(!updated.preferences().unwrap().keep_titles_up_to_date);
+    store.seed_switch(Switch::KeepTitlesUpToDate, true).unwrap();
+    drop(store);
+    assert!(reopened(dir.path()).preferences().unwrap().keep_titles_up_to_date);
+}
+
+#[test]
 fn migrating_to_channels_selects_stable_and_leaves_automatic_updates_off_when_disabled() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("hub.db");

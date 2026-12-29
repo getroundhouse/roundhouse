@@ -1,6 +1,6 @@
 // A title has to make sense in the sidebar or a tab, away from the conversation that supplied it.
 use board::prelude::*;
-use client_ui::on_boards::TitleTiming;
+use client_ui::title_timing::TitleTiming;
 
 fn workspace(title: &'static str) -> Part {
     stack()
@@ -177,7 +177,7 @@ fn setting() -> Part {
             frame("updates", client_ui::on_boards::title_setting(TitleTiming::KeepUpToDate)),
         ]),
         says("Both options name workspaces and chats from the first prompt. Keep up to date follows the work from the next turn. Going back to First prompt only leaves current titles in place.").width(880),
-        holder("default", client_ui::on_boards::title_settings()).of([scene("settings-hub-general").window().id("general")]),
+        scene("settings-hub-general").window().id("general"),
     ])
 }
 

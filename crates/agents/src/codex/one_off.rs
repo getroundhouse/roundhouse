@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::launch::Purpose;
 use super::running;
-use crate::title::{NAMING, read_title};
+use crate::title::{NAMING, read_answer};
 use crate::{AgentError, AgentOptions, AgentProcess};
 
 /// A small model, which needn't be one a chat is offered, since a one-off call starts no chat.
@@ -72,7 +72,23 @@ pub async fn title_for(
     options: &AgentOptions,
     scratch_dir: &Path,
 ) -> Result<Title, AgentError> {
+    let answer = title_answer(prompt, options, scratch_dir, None).await?;
+    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
+}
+
+pub(crate) async fn title_answer(
+    prompt: &Prompt<NewAttachment>,
+    options: &AgentOptions,
+    scratch_dir: &Path,
+    check: Option<&crate::title::Check>,
+) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
+    let model = check.map_or(ONE_OFF_MODEL, |c| c.selection.model.clone());
+    let mut settings = Settings { model: Some(model.clone()), ..Settings::default() };
+    if let Some(check) = check {
+        settings.effort = Some(check.selection.effort.clone());
+        settings.speed = Some(check.selection.speed.clone());
+    }
     let spec = AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
         session_id: "title".into(),
@@ -80,7 +96,7 @@ pub async fn title_for(
         agent: AgentKind::Codex,
         cwd: room.path().to_string_lossy().into_owned(),
         start: Start::New { conversation: None },
-        settings: Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
+        settings,
         env: Vec::new(),
         tools_token: None,
         chat_questions: false,
@@ -93,13 +109,20 @@ pub async fn title_for(
     };
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };
-    let process =
-        running::start_conversation(&binary(&options)?, &spec, tx, &options, Purpose::Title(NAMING), None).await?;
+    let process = running::start_conversation(
+        &binary(&options)?,
+        &spec,
+        tx,
+        &options,
+        Purpose::Title(check.map_or(NAMING, |c| c.instructions)),
+        None,
+    )
+    .await?;
     let response = async {
         let thread = process.shared.state.lock().thread.clone().ok_or(AgentError::Exited)?;
-        let mut input = vec![
-            json!({"type":"text","text":format!("Write a short title for this task description:\n\n{}", prompt.text),"text_elements":[]}),
-        ];
+        let effort = check.map_or(Some("low"), |c| c.selection.effort.as_str());
+        let tier = check.and_then(|c| c.selection.speed.id()).unwrap_or("default");
+        let mut input = vec![json!({"type":"text","text":crate::title::task(&prompt.text, check),"text_elements":[]})];
         input.extend(files.iter().map(|file| json!({"type":"localImage","path":file.path})));
         process
             .shared
@@ -107,11 +130,11 @@ pub async fn title_for(
             .ask(
                 "turn/start",
                 json!({"threadId":thread,"input":input,
-            "model":ONE_OFF_MODEL.as_str(),"effort":"low","approvalPolicy":"never",
+            "model":model.as_str(),"effort":effort,"serviceTier":tier,"approvalPolicy":"never",
             "sandboxPolicy":{"type":"readOnly"}}),
             )
             .await?;
-        read_title(&mut rx).await
+        read_answer(&mut rx).await
     };
     let result = tokio::time::timeout(Duration::from_secs(90), response).await.unwrap_or(Err(AgentError::NoAnswer));
     drop(rx);

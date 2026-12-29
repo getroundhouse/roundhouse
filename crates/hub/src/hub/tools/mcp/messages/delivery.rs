@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{ClientMessageId, SessionId};
+use protocol::model::{ClientMessageId, Session, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::ToolFileKind;
 use serde::{Deserialize, Serialize};
@@ -37,11 +37,12 @@ pub(super) struct Message {
 
 pub(super) async fn queue(
     caller: &Caller<'_>,
-    chat: &SessionId,
+    target: &Session,
     message: Message,
     operation: Operation,
 ) -> Result<Saved, ApiError> {
     let hub = caller.hub;
+    let chat = &target.id;
     let mut prompt = Prompt::carrying(message.text, message.files);
     prompt.check()?;
     let timing = match message.deliver {
@@ -69,7 +70,9 @@ pub(super) async fn queue(
         prompt.check()?;
         let from = PromptFrom::Session { session: caller.session.id.clone() };
         let submission = Submission::new(new_id().into(), prompt, from, timing);
-        Ok(operation.run(owner.message(submission, files, follower)).await?)
+        let (saved, prompt) = operation.run(owner.message(submission, files, follower)).await?;
+        hub.title_from_prompt(chat, &target.workspace_id, &prompt).await;
+        Ok(saved)
     }
     .await;
     if result.is_err() {

@@ -15,7 +15,7 @@ use super::files::ConversationFiles;
 use super::launch::Purpose;
 use super::probe::Probe;
 use super::{claims, control, running};
-use crate::title::{NAMING, read_title};
+use crate::title::{NAMING, read_answer};
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
 
 /// How an account is signed in, in the words a person reads.
@@ -160,24 +160,46 @@ pub async fn title_for(
     options: &AgentOptions,
     scratch_dir: &Path,
 ) -> Result<Title, AgentError> {
+    let answer = title_answer(prompt, options, scratch_dir, None).await?;
+    crate::title::tidy(&answer).ok_or_else(|| crate::NoTitle::Empty.into())
+}
+
+pub(crate) async fn title_answer(
+    prompt: &Prompt<NewAttachment>,
+    options: &AgentOptions,
+    scratch_dir: &Path,
+    check: Option<&crate::title::Check>,
+) -> Result<String, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
-    let spec = title_spec(room.path());
+    let mut spec = title_spec(room.path());
+    if let Some(check) = check {
+        spec.settings.model = Some(check.selection.model.clone());
+        spec.settings.effort = Some(check.selection.effort.clone());
+        spec.settings.speed = Some(check.selection.speed.clone());
+    }
     let (tx, mut rx) = mpsc::channel(128);
     let local_options = AgentOptions { tools: None, ..options.clone() };
     // Starting `agy` counts against the title's time too, since each of its requests has a separate time limit.
     let deadline = tokio::time::Instant::now() + TITLE_WAIT;
     let timed_out = || AgentError::NoTitle(NoTitle::Call(CallFailed::TimedOut(TITLE_WAIT)));
     let bin = running::binary(&local_options)?;
-    let started = running::start_conversation(&bin, &spec, tx, &local_options, Purpose::Title(NAMING), None);
+    let started = running::start_conversation(
+        &bin,
+        &spec,
+        tx,
+        &local_options,
+        Purpose::Title(check.map_or(NAMING, |c| c.instructions)),
+        None,
+    );
     let process = tokio::time::timeout_at(deadline, started).await.map_err(|_| timed_out())??;
     let session_id = process.shared.state.lock().session_id.clone();
-    let ask_text = format!("Write a short title for this task description:\n\n{}", prompt.text);
+    let ask_text = crate::title::task(&prompt.text, check);
     let ask = async {
         let blocks = tokio::task::spawn_blocking(move || acp::prompt_blocks(&Prompt::carrying(ask_text, files), None))
             .await
             .map_err(|_| AgentError::Exited)?;
         control::send_prompt_rpc(&process.shared, blocks).await?;
-        read_title(&mut rx).await
+        read_answer(&mut rx).await
     };
     let result = tokio::time::timeout_at(deadline, ask).await.unwrap_or_else(|_| Err(timed_out()));
     drop(rx);

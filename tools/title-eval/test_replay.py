@@ -84,7 +84,7 @@ class Memory(unittest.TestCase):
 
     def test_a_bad_answer_leaves_the_last_good_state_for_the_next_turn(self):
         for bad in ("not json", "{}", '{"workspace":null}', answer(None, "Unknown", "resume_1"),
-                    answer("Other work", None, "new")):
+                    answer("Other work", None, "new"), answer(None, None, "same")):
             with self.subTest(bad=bad):
                 replies = iter([answer("Orders CSV", "Orders"), bad, answer(None, "Orders")])
                 first, invalid, recovery = replay("downloads", lambda *_: next(replies))

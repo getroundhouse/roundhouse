@@ -63,7 +63,7 @@ async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_
     };
     assert_eq!(asked.requests::<ReadToolFiles>(), [read]);
     // No worker has reached the next hub, so reading them again would fail.
-    let server = server.restarted();
+    let server = server.restarted().await;
 
     let replay = server.forward("key", said(), &call(input.clone())).await;
     assert_eq!(made, replay);

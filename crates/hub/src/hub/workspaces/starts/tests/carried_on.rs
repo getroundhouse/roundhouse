@@ -15,10 +15,16 @@ async fn a_hub_carries_on_a_start_whose_workspace_was_ready_and_sends_its_prompt
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
     let id = followed(&left_ready(&hub, &chat, |start| start).await);
+    crate::hub::stand_in_workers::titling(&asked, &id, |_| Ok("Faster builds".into()));
 
     hub.clone().carry_on_starts().await;
     let (started, _) = given_a_prompt(&hub, &asked, &id).await;
 
+    waiting::task::until(TIMEOUT, "the prompt to title the chat and workspace", || {
+        hub.store.get_session(&started.id).unwrap().session.title.as_deref() == Some("Faster builds")
+            && hub.store.get_workspace(&id).unwrap().title.as_deref() == Some("Faster builds")
+    })
+    .await;
     let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
     assert_eq!(hub.store.pending_start(&id).unwrap(), None);

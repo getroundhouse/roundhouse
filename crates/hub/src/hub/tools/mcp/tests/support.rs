@@ -117,8 +117,12 @@ impl Server {
     }
 
     /// The same database and files, under a new hub no worker has reached yet.
-    pub(super) fn restarted(self) -> Self {
+    pub(super) async fn restarted(self) -> Self {
         let Self { hub, dir, .. } = self;
+        // A title request can still own the old hub. Finish its chat writes before the new hub
+        // opens the same queue, just as a restart does.
+        hub.stop_jobs();
+        hub.leave_workers().await;
         drop(hub);
         Self::on(hub_in_again(dir.path()), dir)
     }
@@ -162,8 +166,8 @@ impl Working {
         }
     }
 
-    pub(super) fn restarted(self) -> Self {
-        Self { server: self.server.restarted(), ..self }
+    pub(super) async fn restarted(self) -> Self {
+        Self { server: self.server.restarted().await, ..self }
     }
 
     /// What each prompt sent to `chat` said, and who it was from.

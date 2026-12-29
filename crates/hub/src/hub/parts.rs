@@ -145,6 +145,7 @@ impl Hub {
             computers: super::computers::Computers::default(),
             codex_apps_on: AtomicBool::new(false),
             local_project_github: AtomicBool::new(false),
+            title_updates: super::titles::Updates::default(),
             public_address: Arc::new(PublicAddress::new(None)),
             aws: super::aws::Aws::default(),
             configuring: Mutex::new(()),

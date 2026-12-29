@@ -8,7 +8,7 @@ columns! {
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, update_channel, rev,
         github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
-        public_address_on,
+        public_address_on, keep_titles_up_to_date,
         usage_credit_models,
     }
 }
@@ -23,6 +23,7 @@ pub struct Preferences {
     pub settings: HubSettings,
     pub channel: Channel,
     pub public_address_on: bool,
+    pub keep_titles_up_to_date: bool,
     pub usage_credit_models: bool,
 }
 
@@ -73,6 +74,7 @@ pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
             settings,
             channel: text_at(row, c.update_channel)?,
             public_address_on: row.at(c.public_address_on)?,
+            keep_titles_up_to_date: row.at(c.keep_titles_up_to_date)?,
             usage_credit_models: row.at(c.usage_credit_models)?,
         })
     })
