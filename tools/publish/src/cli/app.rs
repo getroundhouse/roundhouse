@@ -53,6 +53,13 @@ pub(super) enum Release {
         #[arg(long)]
         store: String,
     },
+    /// Check a fresh package against simulated release history. Leave its metadata unsigned.
+    Rehearse {
+        #[command(flatten)]
+        build: Build,
+        #[arg(long)]
+        floors: PathBuf,
+    },
     /// Write the feed and supporting metadata for this target.
     Merge {
         #[command(flatten)]
@@ -84,6 +91,10 @@ impl Release {
                 let found = release::prepare(store.as_ref(), &build.job(), &build.version)?;
                 println!("{found}");
                 Ok(())
+            }
+            Self::Rehearse { build, floors } => {
+                let floors = release::Floors::read(&floors)?;
+                metadata(release::rehearse(build.job(), &build.version, &floors)?, false)
             }
             Self::Merge { build, keep, floors, sign } => {
                 let floors = release::Floors::read(&floors)?;

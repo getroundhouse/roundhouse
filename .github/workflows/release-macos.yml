@@ -82,9 +82,8 @@ jobs:
         run: |
           version="$("$PUBLISH" version)"
           work="$RUNNER_TEMP/package"
-          "$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$RUNNER_TEMP/bucket" --version "$version" --work "$work"
           "$PUBLISH" package --prebuilt "$RUNNER_TEMP/binaries" --out "$work" --sign -
-          "$PUBLISH" release merge --channel edge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
+          "$PUBLISH" release rehearse --channel edge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
       # Short, since a hub a failed step left running could hold it open.
       - name: Run the packaged CLI, hub and worker
         timeout-minutes: 5

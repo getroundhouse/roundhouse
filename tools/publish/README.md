@@ -99,12 +99,25 @@ Use `--target TARGET --work WORK` with each command. Start with a fresh director
 
 The first promotion creates the provider record from the signed Edge list. [Promote · Stable providers](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
 
+## Rehearse a release
+
+After packaging into a fresh directory, run the same check as the ad hoc Mac build and the Linux and Windows PR jobs.
+
+```sh
+cargo rh release rehearse --channel edge --target TARGET --version "$(cargo rh version)" --work OUT --floors DIR/floors.json
+```
+
+Use the package directory for `OUT` and the native build directory for `DIR`. The publisher signs simulated earlier releases with a temporary key, starting with the release that connects Worker 6 to Worker 7. It checks the new package and writes unsigned metadata without contacting the store. [The update check](../update-steps/src/platforms.rs) verifies the actual published history separately.
+
 ## Try a local release
 
-This example uses the repository's throwaway key and a local directory. Run it on Apple silicon from a clean checkout. Never distribute a build that trusts the test key.
+To test signing and uploading too, set `TEST_STORE` to a disposable local copy of a store signed with the repository's throwaway key. Its feed must include the Worker 6–7 release. Velopack also needs the newest full package. An empty store fails the upgrade check.
+
+Run this example on Apple silicon from a clean checkout. Never distribute a build that trusts the test key.
 
 ```sh
 set -eu
+store="${TEST_STORE:?Set TEST_STORE to the local copy of the test store}"
 scratch=$(mktemp -d)
 export ROUNDHOUSE_UPDATE_KEY="$(cat crates/update-feed/fixture/throwaway-key.pub)"
 cargo build --locked -p publish
@@ -113,8 +126,6 @@ version="$("$rh" version)"
 target=macos-arm64
 build="$("$rh" build "$scratch/bins")"
 work="$scratch/package"
-store="$scratch/store"
-mkdir "$store"
 release_step() {
   step=$1
   shift
