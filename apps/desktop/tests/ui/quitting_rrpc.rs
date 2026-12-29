@@ -3,7 +3,7 @@
 use desktop::app::Quitting;
 use gpui_kit::{App, TestAppContext};
 use protocol::client::titles::RenameOutcome;
-use protocol::model::{SessionStatus, WorkspaceId};
+use protocol::model::{SessionStatus, WorkspaceId, WorktreeFiles};
 use test_hub::{HeldList, TestHub, rename_workspace};
 
 use crate::menus::{QUIT, choose};
@@ -162,8 +162,13 @@ fn quit_disconnect_unblocks_rename_and_reconnect_never_replays(cx: &mut TestAppC
 #[gpui_kit::test]
 fn quit_timeout_keeps_rename_alive_and_keep_working_gets_a_fresh_deadline(cx: &mut TestAppContext) {
     let (_dir, hub, workspace, mut ui) = open_with_control(cx);
-    let held = hub.wire().held_replies.clone();
-    ui.leave_unsent_draft(&held);
+    let draft = ui.leave_unsent_draft(&hub);
+
+    hub.worker(&workspace).set_worktree(WorktreeFiles { paths: vec!["new.txt".into()], ..Default::default() });
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to refresh while the draft is unsent", |ui| ui.has("all-file-new.txt"));
+    assert_eq!(draft.held(), 1);
+
     let first = start_dropped_rename(&hub, &workspace, "Kept", &mut ui);
 
     choose(&mut ui, QUIT.0, QUIT.1);
@@ -177,7 +182,7 @@ fn quit_timeout_keeps_rename_alive_and_keep_working_gets_a_fresh_deadline(cx: &m
     assert_eq!(ui.cx.read(desktop::shutdown_deadline), None);
     first.let_go();
     wait_until("the first rename to commit", || hub.workspace_record(&workspace).title.as_deref() == Some("Kept"));
-    held.let_go();
+    draft.let_go();
     let flushed = ui.view().hub().drafts().flushed();
     ui.wait("the unsent draft to finish flushing", |_| flushed.try_recv().is_ok());
 
