@@ -58,7 +58,7 @@ impl WorkspacePane {
 
     /// Every request makes a chat, as `Cmd-T` opens a tab every time elsewhere. One made while another is on its way
     /// waits for it.
-    pub(super) fn new_chat_with(&mut self, agent: protocol::model::AgentKind, cx: &mut Context<Self>) {
+    fn new_chat_with(&mut self, agent: protocol::model::AgentKind, cx: &mut Context<Self>) {
         if self.creating_chat {
             self.chats_asked_for.push_back(agent);
             return;

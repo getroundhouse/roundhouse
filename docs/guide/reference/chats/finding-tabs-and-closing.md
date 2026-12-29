@@ -59,7 +59,7 @@ Every tab is the same width, with its mark and as much of its title as fits. The
 | `Cmd-Shift-]`, `Cmd-Shift-[` | Move between tabs |
 | `Ctrl-Tab`, `Ctrl-Shift-Tab` | Move between tabs too |
 
-The `+` after the tabs opens a new chat or a new terminal, and offers a chat with each of the available agents when there is more than one. `Cmd-T` creates a chat with the agent, model and effort shown in the current chat’s picker.
+Click the `+` after the tabs and choose **New chat** or **New terminal**. Like `Cmd-T`, **New chat** keeps the agent, model and effort shown in the current chat’s picker. To [choose another agent](../../guides/switch-agents.md), click the model name in the new chat before sending your first prompt.
 
 The file tab, the subagent tab and the proposal tab sit at the far left, before the chats, and the terminals come after them.
 
