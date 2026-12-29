@@ -3,6 +3,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Weak};
 
 use protocol::model::SessionId;
+use protocol::worker::sessions::SessionsClient;
 use rrpc::{Cursor, ProcessedWatch};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -10,12 +11,38 @@ use super::dispatch::{Sent, SentCommand};
 use super::link::{self, Link, Lost};
 use super::owner::Change;
 use super::preview::Preview;
-use crate::hub::Hub;
+use crate::hub::{Hub, WorkerDial};
 use crate::session::Transcript;
 use crate::tool_servers::ServersAsSent;
-use crate::worker_link::WorkerLink;
+use crate::worker_link::{WorkerLink, WorkerLinkId};
 
 type Opening = Pin<Box<dyn Future<Output = Result<ProcessedWatch, Lost>> + Send>>;
+
+/// An admitted worker can already speak for a chat before its workspace holds the link.
+pub(super) struct Connecting {
+    pub(super) id: WorkerLinkId,
+    client: SessionsClient,
+    worker: Option<WorkerDial>,
+    build: Option<String>,
+    tool_servers: Option<watch::Receiver<ServersAsSent>>,
+}
+
+impl Connecting {
+    pub(super) fn on(link: &WorkerLink, client: SessionsClient) -> Self {
+        Self {
+            id: link.id(),
+            client,
+            worker: Some(link.dial()),
+            build: link.said_build().map(str::to_owned),
+            tool_servers: Some(link.tool_servers()),
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn standalone(id: WorkerLinkId, client: SessionsClient) -> Self {
+        Self { id, client, worker: None, build: None, tool_servers: None }
+    }
+}
 
 /// Replacing a connection drops every way the old worker could still reach this chat.
 pub(super) struct Connection {
@@ -30,7 +57,7 @@ pub(super) struct Connection {
 
 struct Commands {
     // Standalone schedulers in tests have no workspace worker.
-    worker: Option<Weak<WorkerLink>>,
+    worker: Option<WorkerDial>,
     /// Those the worker has, as the hub sent them.
     tool_servers: Option<watch::Receiver<ServersAsSent>>,
     lost: oneshot::Sender<Lost>,
@@ -43,16 +70,14 @@ impl Connection {
     pub(super) fn open(
         chat: SessionId,
         cursor: Result<Option<Cursor>, Lost>,
-        link: Link,
+        connecting: Connecting,
         hub: Option<&Arc<Hub>>,
         transcript: Arc<Transcript>,
         lost: oneshot::Sender<Lost>,
     ) -> Self {
         let (send, records) = mpsc::channel(1);
-        let held = hub.and_then(|hub| hub.held_link(link.id));
-        let build = held.as_ref().and_then(|held| held.said_build().map(str::to_owned));
-        let worker = hub.map(|_| held.as_ref().map_or_else(Weak::new, Arc::downgrade));
-        let tool_servers = held.map(|held| held.tool_servers());
+        let Connecting { id, client, worker, build, tool_servers } = connecting;
+        let link = Link { id, client, watch: None };
         let hub = hub.map_or_else(Weak::new, Arc::downgrade);
         let opening = Box::pin(link::open(chat.clone(), cursor, link.client.clone(), send, hub));
         let preview = Preview::start(chat, link.client.clone(), transcript);
@@ -63,9 +88,7 @@ impl Connection {
     /// The workspace can stop using the link before the worker closes it.
     pub(super) fn link(&self) -> Option<&Link> {
         let commands = self.commands.as_ref()?;
-        if let Some(worker) = &commands.worker
-            && !worker.upgrade()?.is_open()
-        {
+        if commands.worker.as_ref().is_some_and(|worker| !worker.is_open()) {
             return None;
         }
         Some(&self.link)

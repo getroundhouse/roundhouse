@@ -65,10 +65,6 @@ impl WorkerLink {
         self.workspace() == Some(workspace) && self.is_open()
     }
 
-    pub(crate) fn is_open(&self) -> bool {
-        !self.state().ending() && self.rpc().is_ok()
-    }
-
     pub(crate) fn said_build(&self) -> Option<&str> {
         self.state().build.get().map(String::as_str)
     }

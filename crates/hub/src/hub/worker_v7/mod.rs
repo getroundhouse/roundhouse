@@ -5,4 +5,5 @@ mod admitting;
 mod link;
 
 pub(super) use link::Service;
+pub(crate) use link::WorkerDial;
 pub use link::WorkerLinkV7;

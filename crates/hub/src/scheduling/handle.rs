@@ -10,11 +10,14 @@ use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::sessions::SessionsClient;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
+use super::connection::Connecting;
 use super::dispatch::Dispatch;
 use super::link::{Link, Lost};
 use crate::session::Transcript;
 use crate::store::operations::{Operation, Saved, for_operation};
 use crate::store::{InTheWay, Schedule, Store, StoreError, Submitted};
+use crate::worker_link::WorkerLink;
+#[cfg(any(test, feature = "testing"))]
 use crate::worker_link::WorkerLinkId;
 
 #[derive(Debug, thiserror::Error)]
@@ -52,7 +55,7 @@ pub(super) enum Ask {
     Change(Work),
     /// The sender keeps the chat resident if it reopens, even if the caller goes away before the write.
     Reopen(mpsc::Sender<Ask>, oneshot::Sender<Result<(), StoreError>>),
-    Connect(WorkerLinkId, SessionsClient, oneshot::Sender<Lost>),
+    Connect(Connecting, oneshot::Sender<Lost>),
     WorkerGone(oneshot::Sender<Result<(), StoreError>>),
     #[cfg(any(test, feature = "testing"))]
     Prepared(ClientMessageId, ModelSelection),
@@ -133,13 +136,26 @@ impl SessionHandle {
         self.connect_on(WorkerLinkId::next(), client).await
     }
 
-    pub(crate) async fn connect_on(
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) async fn connect_on(
         &self,
         link: WorkerLinkId,
         client: SessionsClient,
     ) -> Result<oneshot::Receiver<Lost>, SubmitError> {
+        self.attach(Connecting::standalone(link, client)).await
+    }
+
+    pub(crate) async fn connect_worker(
+        &self,
+        link: &WorkerLink,
+        client: SessionsClient,
+    ) -> Result<oneshot::Receiver<Lost>, SubmitError> {
+        self.attach(Connecting::on(link, client)).await
+    }
+
+    async fn attach(&self, connecting: Connecting) -> Result<oneshot::Receiver<Lost>, SubmitError> {
         let (lost, told) = oneshot::channel();
-        self.ask(Ask::Connect(link, client, lost)).await?;
+        self.ask(Ask::Connect(connecting, lost)).await?;
         Ok(told)
     }
 

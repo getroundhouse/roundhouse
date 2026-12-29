@@ -75,7 +75,7 @@ impl Hub {
     ) -> Result<SessionHandle, ApiError> {
         let chat = self.scheduled_session(id).await?;
         chat.let_go().await?;
-        let _lost = chat.connect_on(link.id(), sessions).await?;
+        let _lost = chat.connect_worker(link, sessions).await?;
         Ok(chat)
     }
 

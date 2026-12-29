@@ -12,7 +12,7 @@ use super::connection::Connection;
 use super::dispatch::{Dispatch, SentCommand};
 use super::errands::{Done, Errands, Wanted};
 use super::handle::{Ask, SessionHandle};
-use super::link::{self, Link, Lost};
+use super::link::{self, Lost};
 use super::tool_servers::RunServers;
 use crate::hub::{Registration, SessionToolServers, ToPrepare};
 use crate::session::{Announcer, Transcript};
@@ -235,7 +235,8 @@ impl Owner {
                 }
                 let _ = saved.send(reopened);
             }
-            Ask::Connect(link, client, lost) => {
+            Ask::Connect(connecting, lost) => {
+                let link = connecting.id;
                 // A caller can have waited behind a newer dial, even one that's since gone away.
                 if self.latest.is_some_and(|latest| link < latest || link == latest && self.worker.is_some()) {
                     // The other caller owns recovery. Closing this receiver asks for no retry.
@@ -245,14 +246,7 @@ impl Owner {
                 self.dispatch.disconnected();
                 let (chat, cursor) = (self.dispatch.chat.id.clone(), self.dispatch.cursor());
                 let (hub, transcript) = (self.registration.hub(), self.transcript.clone());
-                self.worker = Some(Connection::open(
-                    chat,
-                    cursor,
-                    Link { id: link, client, watch: None },
-                    hub.as_ref(),
-                    transcript,
-                    lost,
-                ));
+                self.worker = Some(Connection::open(chat, cursor, connecting, hub.as_ref(), transcript, lost));
             }
             Ask::WorkerGone(saved) => {
                 self.worker = None;
