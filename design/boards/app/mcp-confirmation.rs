@@ -63,10 +63,9 @@ fn phone(_: Combination, _: Width) -> Part {
 }
 
 fn sharing(_: Combination, _: Width) -> Part {
-    pane("project", 402, Space::Large).gap(Space::XSmall).of([
-        request("access", Confirmation::Sharing),
-        frame("audience", client_transcript::on_boards::sharing_answers()),
-    ])
+    pane("project", 402, Space::Large)
+        .gap(Space::XSmall)
+        .of([request("access", Confirmation::Sharing), frame("audience", client_transcript::on_boards::sharing_answers())])
 }
 
 fn surface(id: &'static str, width: u16, content: Part) -> Part {
