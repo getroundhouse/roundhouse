@@ -131,6 +131,8 @@ impl AgentTurn {
     ) -> Result<serde_json::Value, ApiError> {
         use protocol::fixtures::mcp;
 
+        // The script can call a tool before the worker reads Begin and assigns this turn its number.
+        self.agent.published().await;
         let mut body = mcp::current("tools/call", &serde_json::json!({"name":name, "arguments":arguments}));
         body["params"]["_meta"]["claudecode/toolUseId"] = call.into();
         let request = protocol::worker::ForwardMcp {
