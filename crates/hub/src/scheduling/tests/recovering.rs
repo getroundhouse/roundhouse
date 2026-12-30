@@ -4,7 +4,7 @@ use protocol::client::chat_controls::Suspension;
 use protocol::event::{AgentTask, EventBody, NoticeLevel, TaskKind, TurnOutcome};
 use protocol::model::{RunId, Seq, StoppedBy};
 use protocol::worker::executions::{Execution, Intent, RunExit, WorkerEvent};
-use protocol::worker::v7::RPC_TIMEOUT;
+use protocol::worker::v8::RPC_TIMEOUT;
 use rrpc::{Error, ProcessingError};
 
 use super::super::{ChatStatus, Disposition, Failure, Lost, PromptState, ScheduleControl, Waiting};

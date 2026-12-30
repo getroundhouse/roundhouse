@@ -1,4 +1,4 @@
-use hub::WorkerLinkV7;
+use hub::WorkerLinkV8;
 use hub::scheduling::SchedulerHandle;
 use hub::store::ChatSeed;
 use protocol::capability::output::TodoList;
@@ -62,7 +62,7 @@ impl TestHub {
 
     /// Has the hub hear over `link` that the chat's agent is on `run`, for a worker the test runs itself, which has
     /// none.
-    pub async fn runs_over(&self, link: &WorkerLinkV7, id: &ChatId, run: RunId) -> SchedulerHandle {
+    pub async fn runs_over(&self, link: &WorkerLinkV8, id: &ChatId, run: RunId) -> SchedulerHandle {
         let executions = ScriptedExecutions::default();
         let api = self.client::<ChatControlsClient>();
         let chat = api.state(id.clone()).snapshot().await.unwrap();

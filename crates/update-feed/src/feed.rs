@@ -60,7 +60,7 @@ enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Release<'a> {
     pub version: &'a str,
-    /// Which versions of the worker protocol its hub speaks. `None` from a release from before releases said.
+    /// Worker versions this release updates from, including any it retires. Older feeds can omit this.
     pub worker_versions: Option<Versions>,
     /// `None` when it updates from any.
     pub updates_from: Option<&'a str>,
@@ -69,7 +69,7 @@ pub struct Release<'a> {
 }
 
 /// Where an update goes from: the running release, the release of the hub whose database it migrates next, and the
-/// oldest worker protocol among the workers it has to keep, if any.
+/// oldest worker protocol among its running workers, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Running<'a> {
     pub version: &'a str,
@@ -149,8 +149,7 @@ impl Feed {
     /// would.
     pub fn stranded_by(&self, floors: Floors) -> Result<Option<Stranded<'_>>, BadVersion> {
         let Some(newest) = self.newest()? else { return Ok(None) };
-        let newest_speaks = newest.worker_versions.map(|its| its.newest);
-        if newest_speaks.is_some_and(|its| floors.workers.oldest > its) {
+        if newest.worker_versions.is_some_and(|its| floors.workers.oldest > its.newest) {
             return Ok(Some(Stranded::Workers(newest)));
         }
         let Some(floor) = floors.release else { return Ok(None) };
@@ -197,8 +196,8 @@ impl Feed {
     fn steps(&self) -> Result<HashSet<[u64; 3]>, BadVersion> {
         let mut steps: HashMap<(u32, Option<[u64; 3]>), [u64; 3]> = HashMap::new();
         for release in self.releases() {
-            let Some(speaks) = release.worker_versions else { continue };
-            let floor = (speaks.oldest, release.updates_from.map(order_of).transpose()?);
+            let Some(workers) = release.worker_versions else { continue };
+            let floor = (workers.oldest, release.updates_from.map(order_of).transpose()?);
             let order = order_of(release.version)?;
             steps.entry(floor).and_modify(|newest| *newest = order.max(*newest)).or_insert(order);
         }
@@ -208,30 +207,26 @@ impl Feed {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stranded<'a> {
-    /// The build's hub can't talk to the workers of the newest release, which an app with those at work is on.
+    /// An app on the newest release with its workers running can't take this update.
     Workers(Release<'a>),
     /// The newest release is older than the oldest release the build updates from.
     Release(Release<'a>),
     /// The feed doesn't keep the build's oldest release to update from for an app to step to.
     NotKept,
-    /// The oldest release the build updates from is past the last release whose hub doesn't speak the build's oldest
-    /// workers, or there's none.
+    /// The database floor is past the last release before the worker floor, or there's none.
     PastTheWorkerStep(Option<Release<'a>>),
 }
 
 impl Release<'_> {
-    /// Whether an update from `running` can take it: its hub speaks the workers the update has to keep, and `running`
-    /// and its hub are at least the oldest release it updates from. A hub not heard from yet is past no floor.
+    /// Both the app and its hub must meet the database floor. A hub not heard from yet is past no floor.
     pub fn takes_over(&self, running: Running<'_>) -> bool {
         let hub = match running.hub {
             HubRelease::NotHeard => self.updates_from.is_none(),
             HubRelease::On(hub) => self.updates_from(hub),
         };
-        running.workers.is_none_or(|oldest| self.speaks(oldest)) && self.updates_from(running.version) && hub
-    }
-
-    pub fn speaks(&self, version: u32) -> bool {
-        self.worker_versions.is_some_and(|versions| versions.speaks(version))
+        let workers =
+            running.workers.is_none_or(|oldest| self.worker_versions.is_some_and(|range| range.speaks(oldest)));
+        workers && self.updates_from(running.version) && hub
     }
 
     /// Whether this release updates from `version`, comparing them by version rather than as text. A version that isn't

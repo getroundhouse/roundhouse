@@ -1,4 +1,4 @@
-//! Worker 7 serves chats, tools, worktree reads and preflight jobs on an admitted Iroh link.
+//! Worker 8 serves chats, tools, worktree reads and preflight jobs on an admitted Iroh link.
 
 use std::future::ready;
 use std::io;
@@ -13,7 +13,7 @@ use protocol::worker::connection::{StopOutcome, Worker as Control};
 use protocol::worker::metrics::MetricsClient;
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, Preflight};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxy};
-use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
+use protocol::worker::v8::{HubToWorker, WorkerToHub, WorkerV8};
 use protocol::worker::{ReadToolFiles, ToolFiles};
 use rrpc::{Admission, Context, Error, EventFeed, HandlerResult};
 use rrpc_iroh::Iroh;
@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 use worker_execution::{ConnectedExecutions, OpenExecutions};
 
 use super::super::{Config, DialFailed, State, dialing, usage};
-use super::link::HubLinkV7;
+use super::link::HubLinkV8;
 use super::preflight::{PreflightJobs, StatusFeed};
 use super::preparing::Revisions;
 use super::stopping::Shutdown;
@@ -36,8 +36,8 @@ use crate::tools::ServeError;
 const SNAPSHOT_BYTES: usize = 160 << 20;
 
 /// What the worker keeps across its connections.
-pub struct WorkerToolsV7 {
-    connected: watch::Sender<Option<HubLinkV7>>,
+pub struct WorkerToolsV8 {
+    connected: watch::Sender<Option<HubLinkV8>>,
     pub(super) state: Arc<State>,
     pub(super) preflight: Arc<PreflightJobs>,
     pub(super) executions: Arc<OpenExecutions>,
@@ -45,7 +45,7 @@ pub struct WorkerToolsV7 {
     pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
 }
 
-impl WorkerToolsV7 {
+impl WorkerToolsV8 {
     pub fn new(config: Config) -> Self {
         let (connected, links) = watch::channel(None);
         let state = Arc::new(State::new(config, links));
@@ -65,17 +65,17 @@ impl WorkerToolsV7 {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn subscribe(&self) -> watch::Receiver<Option<HubLinkV7>> {
+    pub fn subscribe(&self) -> watch::Receiver<Option<HubLinkV8>> {
         self.connected.subscribe()
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn tools_for_test(&self) -> crate::TestToolsV7 {
-        crate::TestToolsV7(self.state.tools.clone())
+    pub fn tools_for_test(&self) -> crate::TestToolsV8 {
+        crate::TestToolsV8(self.state.tools.clone())
     }
 }
 
-impl Drop for WorkerToolsV7 {
+impl Drop for WorkerToolsV8 {
     fn drop(&mut self) {
         self.connected.send_replace(None);
         drop(self.state.tools.stop_accepting());
@@ -168,11 +168,11 @@ impl Jobs for Service {
     }
 }
 
-/// Serves Worker 7 connections while the caller holds the instance claim for the entire loop.
-pub async fn serve_dialing_v7<F>(
+/// Serves Worker 8 connections while the caller holds the instance claim for the entire loop.
+pub async fn serve_dialing_v8<F>(
     dial: impl FnMut() -> F,
     _claim: &InstanceClaim,
-    owner: WorkerToolsV7,
+    owner: WorkerToolsV8,
     idle_limit: Duration,
     stops_with: impl Future<Output = ()>,
 ) -> io::Result<()>
@@ -201,7 +201,7 @@ where
 }
 
 async fn serve(
-    owner: &WorkerToolsV7,
+    owner: &WorkerToolsV8,
     github: Arc<OnceLock<GithubCredentials>>,
     wire: connection_iroh::Connection,
 ) -> io::Result<ControlFlow<()>> {
@@ -220,7 +220,7 @@ async fn serve(
         stop: stop.clone(),
     };
     let drain = ServerDrain::default();
-    let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire))
+    let rpc = rrpc_runtime::Connection::<WorkerV8>::builder(Iroh::new(wire))
         .serve(HubToWorker::server(service))
         .with_server_drain(drain.clone())
         .with_limits(Limits { snapshot_bytes: SNAPSHOT_BYTES, ..Limits::default() })
@@ -243,9 +243,9 @@ async fn serve(
     Ok(if stopping { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
 }
 
-fn link_on(hub: rrpc::Client, stop: &Arc<Shutdown>) -> HubLinkV7 {
+fn link_on(hub: rrpc::Client, stop: &Arc<Shutdown>) -> HubLinkV8 {
     let shutdown = stop.clone();
-    let link = HubLinkV7::new(hub, move || !shutdown.requested() && shutdown.wire.close_reason().is_none());
+    let link = HubLinkV8::new(hub, move || !shutdown.requested() && shutdown.wire.close_reason().is_none());
     #[cfg(any(test, feature = "testing"))]
     let link = link.dialed_with(stop.clone());
     link

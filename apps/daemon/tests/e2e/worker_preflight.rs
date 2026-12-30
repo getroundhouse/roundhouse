@@ -1,4 +1,4 @@
-//! Cancelling a Worker 7 preflight over a real Iroh link. `model_discovery` runs one to its end.
+//! Cancelling a Worker 8 preflight over a real Iroh link. `model_discovery` runs one to its end.
 
 #![cfg(test)]
 
@@ -13,7 +13,7 @@ use rrpc::Admission;
 use rrpc_jobs::{Cancellation, Job, Phase, StatusWatch};
 use test_hub::TestHub;
 
-use crate::worker_seven::{BUILD, WITHIN, accept, listen, start_with_env, ticket, within};
+use crate::worker_eight::{BUILD, WITHIN, accept, listen, start_with_env, ticket, within};
 
 fn machine_with_fake_codex(dir: &Path, body: &str) -> process::Environment {
     let bin = dir.join("bin");
@@ -38,11 +38,11 @@ async fn wait_phase(mut watch: StatusWatch<ModelDiscovery>) -> Phase<ModelDiscov
 }
 
 #[test]
-fn cancelling_a_worker_seven_preflight_job_stops_the_cli_and_reaches_cancelled() {
+fn cancelling_a_worker_eight_preflight_job_stops_the_cli_and_reaches_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("codex.pid");
     let test = TestHub::new();
-    let instance = InstanceId::from("preflight-v7-cancel");
+    let instance = InstanceId::from("preflight-v8-cancel");
     let hub = test.hub();
     hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
     hub.store().instance_made(&instance).unwrap();

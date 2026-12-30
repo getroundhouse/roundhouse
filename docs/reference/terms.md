@@ -11,7 +11,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Roundhouse | The desktop and mobile apps, the CLI, and the hubs and workers behind them | `roundhouse-desktop`, `roundhouse-ios`, `roundhouse`, `roundhoused`, `roundhouse-worker` |
 | Release target | The operating system and processor that run a build, such as Linux on ARM64. Velopack uses the target name as its feed key | `distributions::Target` |
 | Distribution | The programs and resources shipped together for a target, such as the desktop app, standalone hub, sandbox worker or a provider | `distributions::Plan`, `distributions::Contents` |
-| Update floors | The oldest worker protocol a hub supports and the oldest release it can update from. A client below a floor needs an intermediate release | `roundhoused floors`, `WorkerVersions`, `UpdatesFrom` |
+| Update floors | The oldest worker protocol an update can take over and the oldest release it can update from. An update may explicitly retire the previous worker version. A client below a floor needs an intermediate release | `roundhoused floors`, `WorkerVersions`, `UpdatesFrom` |
 | Hub | The server that clients connect to. It owns workspaces, chats and their logs, and leaves the work itself to workers | `hub` |
 | Hub installed as a service | A hub that `roundhouse hub install` registered with the machine's service manager, from the hub's archive, often on its own machine, such as a server. A client updates it when someone says, and never starts one in its place. Not a hub a client starts, which the app updates, nor one someone runs themselves, which nothing updates | `roundhouse hub install`, `Paths::service_current`, `local_hub::service`, `ConnectError::ServiceStopped` |
 | Roundhouse Link | What Roundhouse runs for hubs, outside a person's infrastructure: the relays, and the gateway that carries a hub's public address. It's a page of the hub's settings. Always the full name, since a link alone is one a person follows | `RoundhouseLink` |
@@ -225,7 +225,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Transcript | What a person sees: the log and tail, drawn as rows | `crates/client-transcript` |
 | Frame | One message on a connection. The JSON protocols use one line per frame | `protocol::frame`, `HubFrame` |
 | Hello | The first request on a JSON connection. The peers choose the newest version they share | `ClientRequest::Hello`, `ProviderRequest::Hello` |
-| Protocol version | A compatibility number for clients, workers or providers. Each protocol changes independently | `Versions`, `ClientV7`, `WorkerV7` |
+| Protocol version | A compatibility number for clients, workers or providers. Each protocol changes independently | `Versions`, `ClientV7`, `WorkerV8` |
 | On-demand hub | One a client started because it needed one, as opposed to one someone chose to run. Only this kind can be restarted from a client | `HubStatus::on_demand`, `roundhoused hub --on-demand` |
 | Build version | Which build a binary is, for people to read, for a hub to tell a worker of another build, and for a client to tell a hub of another build: a package's published version, `0.1.N`, or `-dev` for any other. Whether two binaries can talk is up to the protocol version | `protocol::Build::version` |
 | Build number | Puts packaged builds in order, so the app can tell a hub is older. Any other build has none, so it's never replaced | `protocol::Build::number` |

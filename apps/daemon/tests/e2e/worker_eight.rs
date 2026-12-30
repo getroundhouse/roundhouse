@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hub::{Hub, WorkerLinkV7};
+use hub::{Hub, WorkerLinkV8};
 use hub_endpoint::HubEndpoint;
 use protocol::Build;
 use protocol::dialing::{Admission, Ticket};
@@ -17,7 +17,7 @@ use test_hub::TestHub;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-use worker::{ComputerHelper, Config, HubLinkV7, TestToolsV7, Timers, WorkerToolsV7};
+use worker::{ComputerHelper, Config, HubLinkV8, TestToolsV8, Timers, WorkerToolsV8};
 use worker_endpoint::{DialError, WorkerEndpoint};
 
 pub(super) const WITHIN: Duration = waiting::LIMIT;
@@ -29,16 +29,16 @@ pub(super) fn within(test: impl Future<Output = ()>) {
 }
 
 pub(super) async fn listen(dir: &Path) -> HubEndpoint {
-    HubEndpoint::bind_worker_v7(&dir.join("hub.key")).await.unwrap()
+    HubEndpoint::bind_worker_v8(&dir.join("hub.key")).await.unwrap()
 }
 
 pub(super) async fn ticket(hub: &Hub, listener: &HubEndpoint, instance: &InstanceId) -> Ticket {
-    hub.worker_ticket_v7(instance, listener.address().await.unwrap()).await.unwrap().read().unwrap()
+    hub.worker_ticket_v8(instance, listener.address().await.unwrap()).await.unwrap().read().unwrap()
 }
 
-pub(super) async fn accept(hub: &Arc<Hub>, listener: &HubEndpoint) -> Option<WorkerLinkV7> {
+pub(super) async fn accept(hub: &Arc<Hub>, listener: &HubEndpoint) -> Option<WorkerLinkV8> {
     let wire = listener.accept().await.unwrap().await.unwrap();
-    hub.admit_worker_v7(wire).await.unwrap()
+    hub.admit_worker_v8(wire).await.unwrap()
 }
 
 async fn endpoint(ticket: &Ticket) -> WorkerEndpoint {
@@ -46,8 +46,8 @@ async fn endpoint(ticket: &Ticket) -> WorkerEndpoint {
 }
 
 pub(super) struct Running {
-    pub(super) tools: TestToolsV7,
-    pub(super) connected: watch::Receiver<Option<HubLinkV7>>,
+    pub(super) tools: TestToolsV8,
+    pub(super) connected: watch::Receiver<Option<HubLinkV8>>,
     pub(super) task: JoinHandle<std::io::Result<()>>,
     pub(super) endpoint: Arc<WorkerEndpoint>,
 }
@@ -76,18 +76,18 @@ async fn start_with(
     let endpoint = Arc::new(endpoint(&given).await);
     let worker = endpoint.clone();
     let config = Config { build, computer_helper: ComputerHelper(helper), ..Config::for_test(dir, machine) };
-    let owner = WorkerToolsV7::new(config);
+    let owner = WorkerToolsV8::new(config);
     let tools = owner.tools_for_test();
     let connected = owner.subscribe();
     let claim = worker::claim_instance(&dir.join("state")).unwrap();
     let task = tokio::spawn(async move {
-        let dial = || async { worker.dial_admitted_v7(&given.secret).await.map_err(Into::into) };
-        worker::serve_dialing_v7(dial, &claim, owner, WITHIN, std::future::pending()).await
+        let dial = || async { worker.dial_admitted_v8(&given.secret).await.map_err(Into::into) };
+        worker::serve_dialing_v8(dial, &claim, owner, WITHIN, std::future::pending()).await
     });
     Running { tools, connected, task, endpoint }
 }
 
-pub(super) async fn next(connected: &mut watch::Receiver<Option<HubLinkV7>>) -> HubLinkV7 {
+pub(super) async fn next(connected: &mut watch::Receiver<Option<HubLinkV8>>) -> HubLinkV8 {
     loop {
         connected.changed().await.unwrap();
         if let Some(client) = connected.borrow_and_update().clone() {
@@ -226,7 +226,7 @@ fn a_delayed_admission_cannot_displace_a_newer_link_or_spend_a_replacement_ticke
         let listener = listen(dir.path()).await;
         let given = ticket(hub, &listener, &instance).await;
         let worker = endpoint(&given).await;
-        let (admitted, first) = tokio::join!(worker.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (admitted, first) = tokio::join!(worker.dial_admitted_v8(&given.secret), accept(hub, &listener));
         assert_eq!(admitted.unwrap().0, instance);
         drop(first.unwrap());
 
@@ -234,16 +234,16 @@ fn a_delayed_admission_cannot_displace_a_newer_link_or_spend_a_replacement_ticke
         let unused = ticket(hub, &listener, &instance).await;
         for (late, secret, keep_open) in [(&worker, &given.secret, false), (&replacement, &unused.secret, true)] {
             let (old, incoming) =
-                tokio::join!(late.dial_v7(), async { listener.accept().await.unwrap().await.unwrap() });
+                tokio::join!(late.dial_v8(), async { listener.accept().await.unwrap().await.unwrap() });
             let old = old.unwrap();
             // Hold the first bytes until a newer connection has been admitted.
-            let mut pending = std::pin::pin!(hub.admit_worker_v7(incoming));
+            let mut pending = std::pin::pin!(hub.admit_worker_v8(incoming));
             tokio::select! {
                 biased;
                 _ = &mut pending => panic!("no ticket has arrived"),
                 () = std::future::ready(()) => {}
             }
-            let (newer, link) = tokio::join!(worker.dial_admitted_v7(&given.secret), accept(hub, &listener));
+            let (newer, link) = tokio::join!(worker.dial_admitted_v8(&given.secret), accept(hub, &listener));
             let (id, wire) = newer.unwrap();
             assert_eq!(id, instance);
             let active = keep_open.then_some(link.unwrap());
@@ -257,13 +257,13 @@ fn a_delayed_admission_cannot_displace_a_newer_link_or_spend_a_replacement_ticke
                     request = wire.accept_bi() => { request.unwrap(); }
                 }
             }
-            let (again, current) = tokio::join!(worker.dial_admitted_v7(&given.secret), accept(hub, &listener));
+            let (again, current) = tokio::join!(worker.dial_admitted_v8(&given.secret), accept(hub, &listener));
             assert_eq!(again.unwrap().0, instance);
             drop(current.unwrap());
         }
         // Use a fresh key so key-based readmission cannot hide a spent ticket.
         let fresh = endpoint(&unused).await;
-        let (replaced, link) = tokio::join!(fresh.dial_admitted_v7(&unused.secret), accept(hub, &listener));
+        let (replaced, link) = tokio::join!(fresh.dial_admitted_v8(&unused.secret), accept(hub, &listener));
         assert_eq!(replaced.unwrap().0, instance);
         drop(link.unwrap());
         listener.close().await;
@@ -284,7 +284,7 @@ fn a_disconnect_before_admission_recovers_only_the_same_key_and_a_new_worker_dis
         let worker = endpoint(&given).await;
         let different = endpoint(&given).await;
         let present = async {
-            let wire = worker.dial_v7().await.unwrap();
+            let wire = worker.dial_v8().await.unwrap();
             let (mut send, unread) = wire.open_bi().await.unwrap();
             connection_iroh::write_frame(&mut send, &Admission { secret: given.secret.clone() }).await.unwrap();
             (wire, send, unread)
@@ -294,31 +294,31 @@ fn a_disconnect_before_admission_recovers_only_the_same_key_and_a_new_worker_dis
         drop(unread);
         drop(admitted);
 
-        let (other_key, refused) = tokio::join!(different.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (other_key, refused) = tokio::join!(different.dial_admitted_v8(&given.secret), accept(hub, &listener));
         assert!(matches!(other_key, Err(DialError::Refused(_))));
         assert!(refused.is_none());
-        let (retry, previous) = tokio::join!(worker.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (retry, previous) = tokio::join!(worker.dial_admitted_v8(&given.secret), accept(hub, &listener));
         let (id, _original) = retry.unwrap();
         assert_eq!(id, first);
         let another = ticket(hub, &listener, &other).await;
-        let (recovered, held) = tokio::join!(worker.dial_admitted_v7(&another.secret), accept(hub, &listener));
+        let (recovered, held) = tokio::join!(worker.dial_admitted_v8(&another.secret), accept(hub, &listener));
         let (id, _kept) = recovered.unwrap();
         assert_eq!(id, first);
         let held = held.unwrap();
         assert_eq!(previous.as_ref().unwrap().bind_github().await, Err(rrpc::Error::Disconnected));
         assert_eq!(previous.unwrap().shutdown().await, Err(rrpc::Error::Disconnected));
-        let (fresh, second) = tokio::join!(different.dial_admitted_v7(&another.secret), accept(hub, &listener));
+        let (fresh, second) = tokio::join!(different.dial_admitted_v8(&another.secret), accept(hub, &listener));
         assert_eq!(fresh.unwrap().0, other, "the known key left the other instance's ticket untouched");
         drop(second);
 
         let replacement = endpoint(&given).await;
         let new = ticket(hub, &listener, &first).await;
-        let (accepted, replacing) = tokio::join!(replacement.dial_admitted_v7(&new.secret), accept(hub, &listener));
+        let (accepted, replacing) = tokio::join!(replacement.dial_admitted_v8(&new.secret), accept(hub, &listener));
         let (id, _replacement) = accepted.unwrap();
         assert_eq!(id, first);
         assert_eq!(held.closed().await, rrpc::Error::Disconnected);
         assert_eq!(held.shutdown().await, Err(rrpc::Error::Unauthorized));
-        let (old, refused) = tokio::join!(worker.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (old, refused) = tokio::join!(worker.dial_admitted_v8(&given.secret), accept(hub, &listener));
         assert!(matches!(old, Err(DialError::Refused(_))));
         assert!(refused.is_none());
         drop(replacing);
@@ -341,9 +341,9 @@ fn a_worker_that_dials_again_before_its_link_is_taken_doesnt_hold_up_the_hub() {
             let given = ticket(hub, &listener, &instance).await;
             let worker = endpoint(&given).await;
             for _ in 0..2 {
-                let (link, dialed) = tokio::join!(accept(hub, &listener), worker.dial_admitted_v7(&given.secret));
+                let (link, dialed) = tokio::join!(accept(hub, &listener), worker.dial_admitted_v8(&given.secret));
                 assert_eq!(dialed.unwrap().0, instance);
-                hub.accept_worker_v7(link.unwrap());
+                hub.accept_worker_v8(link.unwrap());
             }
             listener.close().await;
         });

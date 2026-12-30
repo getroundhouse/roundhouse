@@ -1,7 +1,7 @@
 //! Empties a worker's workspace so its files can be archived.
 
 use super::ArchiveScript;
-use super::v7::RPC_TIMEOUT;
+use super::v8::RPC_TIMEOUT;
 
 #[rrpc::service]
 pub trait Archiving {

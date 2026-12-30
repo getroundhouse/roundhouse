@@ -19,13 +19,13 @@ use crate::instructions::instructions;
 use crate::tools::{Addresses, Caller, Given, Lease};
 
 #[derive(Clone)]
-pub(in crate::serve::v7) struct Ready {
-    pub(in crate::serve::v7) cli: AgentCli,
-    pub(in crate::serve::v7) inputs: LaunchInputs,
+pub(in crate::serve::v8) struct Ready {
+    pub(in crate::serve::v8) cli: AgentCli,
+    pub(in crate::serve::v8) inputs: LaunchInputs,
 }
 
 /// The agent the request asks for, which starts only once the chat has none running.
-pub(in crate::serve::v7) fn launch(
+pub(in crate::serve::v8) fn launch(
     state: &Arc<State>,
     chat: &ChatId,
     ready: Result<Ready, String>,

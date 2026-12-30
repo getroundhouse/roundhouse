@@ -163,7 +163,6 @@ crate::tokens!(
 /// Nothing reads it.
 ///
 /// [`EventBody::AgentLimits`]: crate::event::EventBody::AgentLimits
-// Goes at worker protocol 8 with the event.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
     pub window: LimitWindow,

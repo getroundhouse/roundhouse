@@ -40,8 +40,8 @@ impl Hub {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Heard {
-    /// The oldest worker protocol among the workers the update will restart its hub with, so the update ends none of
-    /// them. `None` when the restart leaves no worker running.
+    /// The oldest worker protocol the new hub must continue or explicitly retire. `None` when the restart leaves no
+    /// worker running.
     pub(crate) workers: Option<u32>,
     pub(crate) hub: String,
 }
@@ -53,9 +53,8 @@ impl Keeping {
 }
 
 impl ToKeep {
-    /// What to keep until the app has heard from its hub: workers as old as its own build's hub speaks, so the update
-    /// crosses no break in the worker protocol, and no hub release, so it takes no release that says the oldest release
-    /// it updates from. *Unconfirmed.*
+    /// Until the hub answers, assume the oldest workers this build can run and require an update that can
+    /// migrate any database. *Unconfirmed.*
     pub(crate) fn until_heard() -> Self {
         Self::oldest_at(Some(HUB_SPEAKS.oldest))
     }

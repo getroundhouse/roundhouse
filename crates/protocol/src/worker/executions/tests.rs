@@ -8,7 +8,7 @@ use crate::capability::settings::{Effort, LiveChanges, Speed, Takes};
 use crate::event::AgentTask;
 use crate::model::{InteractionMode, RunId};
 use crate::prompt::ModelSelection;
-use crate::worker::v7::RPC_TIMEOUT;
+use crate::worker::v8::RPC_TIMEOUT;
 
 fn run() -> AgentRun {
     AgentRun {

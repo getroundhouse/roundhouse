@@ -84,12 +84,12 @@ mod tool_servers;
 mod tools;
 mod updates;
 mod wall_clock;
-mod worker_links_v7;
-mod worker_v7;
+mod worker_links_v8;
+mod worker_v8;
 mod workers;
 mod workspace_lines;
 mod workspace_scripts;
-mod workspace_workers_v7;
+mod workspace_workers_v8;
 mod workspaces;
 mod worktree;
 mod worktree_watches;
@@ -122,8 +122,8 @@ pub(crate) use observations::{
     RepositoryReach, RepositoryUnlinked, WorkspaceBranches, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
     WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
-pub(crate) use worker_v7::WorkerDial;
-pub use worker_v7::WorkerLinkV7;
+pub(crate) use worker_v8::WorkerDial;
+pub use worker_v8::WorkerLinkV8;
 
 mod devices;
 mod dirs;

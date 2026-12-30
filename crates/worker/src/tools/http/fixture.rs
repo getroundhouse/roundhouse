@@ -19,9 +19,9 @@ use super::connection::{METHOD_HEADER, VERSION_HEADER, respond};
 use crate::tools::{Caller, Tools};
 
 #[derive(Clone)]
-pub struct TestToolsV7(pub(crate) Arc<Tools>);
+pub struct TestToolsV8(pub(crate) Arc<Tools>);
 
-impl TestToolsV7 {
+impl TestToolsV8 {
     pub fn launch(
         &self,
         session: ToolsToken,

@@ -15,7 +15,7 @@ use connection_iroh::{
 use protocol::worker::connection::{StopOutcome, WorkerClient};
 use protocol::worker::executions::ExecutionsClient;
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
-use protocol::worker::v7::{HubToWorker, WorkerV7};
+use protocol::worker::v8::{HubToWorker, WorkerV8};
 use rrpc_iroh::Iroh;
 use rrpc_runtime::Connection;
 use tokio::sync::{Notify, mpsc};
@@ -25,7 +25,7 @@ use worker_execution::OpenExecutions;
 
 use super::worker_ending::{Agent, delivery, is_pending};
 use crate::tools::stand_in_hub::{self, Call};
-use crate::{ComputerHelper, Config, DialFailed, TestToolsV7, WorkerToolsV7, claim_instance, serve_dialing_v7};
+use crate::{ComputerHelper, Config, DialFailed, TestToolsV8, WorkerToolsV8, claim_instance, serve_dialing_v8};
 
 struct Listening;
 
@@ -38,7 +38,7 @@ impl BindEndpoint for Listening {
     type Error = TransportError;
 
     async fn bind(&self, binder: &EndpointBinder) -> Result<Endpoint, TransportError> {
-        binder.bind(spec(vec![WorkerV7::ALPN.to_vec()])).await
+        binder.bind(spec(vec![WorkerV8::ALPN.to_vec()])).await
     }
 }
 
@@ -68,14 +68,14 @@ pub(super) struct Running {
     hub: RecoveringListener<Listening, Listening>,
     pub(super) dials: Arc<AtomicUsize>,
     pub(super) executions: Arc<OpenExecutions>,
-    pub(super) tools: TestToolsV7,
+    pub(super) tools: TestToolsV8,
     pub(super) task: JoinHandle<io::Result<()>>,
     pub(super) room: tempfile::TempDir,
 }
 
 /// The hub's end of one of its connections.
 pub(super) struct Hub {
-    pub(super) rpc: Connection<WorkerV7>,
+    pub(super) rpc: Connection<WorkerV8>,
     pub(super) link: ExecutionsClient,
     /// What the worker's agents ask of it.
     pub(super) asked: mpsc::UnboundedReceiver<Call>,
@@ -96,7 +96,7 @@ impl Starting {
         let address = at.bound_sockets().into_iter().fold(EndpointAddr::new(at.id()), EndpointAddr::with_ip_addr);
         let dials = Arc::new(AtomicUsize::new(0));
         let claim = claim_instance(&config.state_dir).unwrap();
-        let mut owner = WorkerToolsV7::new(config);
+        let mut owner = WorkerToolsV8::new(config);
         let (executions, tools) = (owner.executions(), owner.tools_for_test());
         owner.hold_reply = hold_reply;
         for (id, agent) in chats {
@@ -106,11 +106,11 @@ impl Starting {
         let task = tokio::spawn(async move {
             let dial = || async {
                 counted.fetch_add(1, Ordering::SeqCst);
-                let answer = dialer.dial(address.clone(), &[WorkerV7::ALPN], DialOptions::default()).await;
+                let answer = dialer.dial(address.clone(), &[WorkerV8::ALPN], DialOptions::default()).await;
                 let hub = answer.map_err(|error| DialFailed::Unreachable(error.to_string()))?;
                 Ok(("w".into(), hub.connection))
             };
-            let served = serve_dialing_v7(dial, &claim, owner, waiting::LIMIT, stops_with).await;
+            let served = serve_dialing_v8(dial, &claim, owner, waiting::LIMIT, stops_with).await;
             // As the worker's program does. Otherwise the hub may never hear that the connection closed.
             dialer.close().await;
             served
@@ -128,7 +128,7 @@ impl Running {
     pub(super) async fn dialed(&self) -> Hub {
         let wire = for_signal("the worker to dial", self.hub.accept()).await.unwrap().await.unwrap();
         let (router, asked) = stand_in_hub::served();
-        let rpc = Connection::<WorkerV7>::builder(Iroh::new(wire)).serve(router).start().unwrap();
+        let rpc = Connection::<WorkerV8>::builder(Iroh::new(wire)).serve(router).start().unwrap();
         let mut calls = rrpc_runtime::Session::new(HubToWorker::spec());
         calls.authenticated(rpc.channel()).unwrap();
         Hub { link: ExecutionsClient::new(calls.client()), rpc, asked, calls }

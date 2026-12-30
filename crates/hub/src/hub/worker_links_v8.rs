@@ -1,4 +1,4 @@
-//! What the hub has of each instance's Worker 7, from its start to its last connection.
+//! What the hub has of each instance's Worker 8, from its start to its last connection.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -7,14 +7,14 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use protocol::client::ApiError;
 use protocol::model::InstanceId;
-use protocol::worker::v7::WorkerV7;
+use protocol::worker::v8::WorkerV8;
 use rrpc::Error;
 use rrpc_runtime::Connection;
 use tokio::sync::{oneshot, watch};
 
-use super::WorkerLinkV7;
+use super::WorkerLinkV8;
 use super::stopping::shutting_down;
-use super::workspace_workers_v7::Start;
+use super::workspace_workers_v8::Start;
 use crate::worker_link::WorkerLinkId;
 
 #[derive(Default)]
@@ -22,11 +22,11 @@ pub(super) struct InstanceWorker {
     /// The last dial admitted, or what the next has to come after. Kept once its connection closes, since an earlier
     /// dial can still be waiting to present its ticket.
     newest: Option<WorkerLinkId>,
-    connection: Weak<Connection<WorkerV7>>,
+    connection: Weak<Connection<WorkerV8>>,
     /// Nothing has taken it yet.
-    waiting: Option<WorkerLinkV7>,
+    waiting: Option<WorkerLinkV8>,
     /// Taken up for a workspace.
-    held: Option<Arc<WorkerLinkV7>>,
+    held: Option<Arc<WorkerLinkV8>>,
     start: Option<Arc<Start>>,
 }
 
@@ -36,12 +36,12 @@ impl InstanceWorker {
     }
 
     /// The link its workspace uses, unless its worker has dropped it or dialed again since.
-    fn in_use(&self) -> Option<&Arc<WorkerLinkV7>> {
+    fn in_use(&self) -> Option<&Arc<WorkerLinkV8>> {
         self.held.as_ref().filter(|link| self.is_connected(link.id()))
     }
 
     /// Its last link, whose connection may still be open.
-    pub(super) fn take_link(&mut self) -> Option<Arc<WorkerLinkV7>> {
+    pub(super) fn take_link(&mut self) -> Option<Arc<WorkerLinkV8>> {
         // A worker that has dialed again has its newer link waiting.
         self.waiting.take().map(Arc::new).or(self.held.take())
     }
@@ -125,8 +125,8 @@ impl Links {
         &self,
         instance: &InstanceId,
         id: WorkerLinkId,
-        start: impl FnOnce() -> Result<(WorkerLinkV7, Weak<Connection<WorkerV7>>), E>,
-    ) -> Result<Option<WorkerLinkV7>, E> {
+        start: impl FnOnce() -> Result<(WorkerLinkV8, Weak<Connection<WorkerV8>>), E>,
+    ) -> Result<Option<WorkerLinkV8>, E> {
         let connected = self.of(instance, |worker| {
             if worker.newest != Some(id) {
                 return Ok(None);
@@ -142,7 +142,7 @@ impl Links {
         self.of(instance, |worker| worker.is_connected(id)).unwrap_or_default()
     }
 
-    pub(super) fn arrive(&self, link: WorkerLinkV7) {
+    pub(super) fn arrive(&self, link: WorkerLinkV8) {
         let (instance, id) = (link.instance().clone(), link.id());
         self.of(&instance, |worker| {
             if worker.newest == Some(id) {
@@ -152,7 +152,7 @@ impl Links {
         self.arrived.send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    pub(super) async fn take(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV7> {
+    pub(super) async fn take(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV8> {
         let mut arrived = self.arrived.subscribe();
         let waiting = async {
             loop {
@@ -171,24 +171,24 @@ impl Links {
     }
 
     /// Has the instance's workspace use the link.
-    pub(super) fn hold(&self, link: WorkerLinkV7) -> Result<Arc<WorkerLinkV7>, ApiError> {
+    pub(super) fn hold(&self, link: WorkerLinkV8) -> Result<Arc<WorkerLinkV8>, ApiError> {
         let link = Arc::new(link);
         self.change(link.instance(), |worker| worker.held = Some(link.clone()))?;
         Ok(link)
     }
 
     /// Unless another has replaced it.
-    pub(super) fn let_go(&self, link: &Arc<WorkerLinkV7>) {
+    pub(super) fn let_go(&self, link: &Arc<WorkerLinkV8>) {
         self.of(link.instance(), |worker| worker.held.take_if(|held| Arc::ptr_eq(held, link)));
     }
 
     /// The link the instance's workspace uses, while it's connected.
-    pub(super) fn held(&self, instance: &InstanceId) -> Option<Arc<WorkerLinkV7>> {
+    pub(super) fn held(&self, instance: &InstanceId) -> Option<Arc<WorkerLinkV8>> {
         self.of(instance, |worker| worker.in_use().cloned()).flatten()
     }
 
     /// Every workspace's link that's connected.
-    pub(super) fn all_held(&self) -> Vec<Arc<WorkerLinkV7>> {
+    pub(super) fn all_held(&self) -> Vec<Arc<WorkerLinkV8>> {
         let instances = self.instances.lock();
         instances.iter().flat_map(HashMap::values).filter_map(InstanceWorker::in_use).cloned().collect()
     }

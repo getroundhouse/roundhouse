@@ -79,7 +79,7 @@ async fn request(
             let tool = named(params.get("name").and_then(Value::as_str), legacy)?;
             Ok(tool.call(caller, params).await.result(legacy))
         }
-        // Goes at worker protocol 8: a resumed CLI can still ask about a wait an older worker started.
+        // A resumed CLI can still ask about a saved wait after its original worker has gone.
         "tasks/get" if !legacy => wait::get(caller, task_in(params, method)?).await,
         "tasks/update" if !legacy => {
             wait::get(caller, task_in(params, method)?).await?;

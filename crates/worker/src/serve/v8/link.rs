@@ -11,7 +11,7 @@ use super::stopping::Shutdown;
 
 /// Each clone stays on the connection that issued it, including across a redial.
 #[derive(Clone)]
-pub struct HubLinkV7 {
+pub struct HubLinkV8 {
     pub(crate) calls: AgentCallsClient,
     computer: ComputerClient,
     pub(crate) workloads: WorkloadIdentityClient,
@@ -20,7 +20,7 @@ pub struct HubLinkV7 {
     stop: Option<Arc<Shutdown>>,
 }
 
-impl HubLinkV7 {
+impl HubLinkV8 {
     /// `current` says whether the connection is still open, with the hub not having asked the worker to stop.
     pub(crate) fn new(hub: rrpc::Client, current: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         Self {
@@ -47,7 +47,7 @@ impl HubLinkV7 {
 }
 
 #[cfg(any(test, feature = "testing"))]
-impl HubLinkV7 {
+impl HubLinkV8 {
     pub(super) fn dialed_with(self, stop: Arc<Shutdown>) -> Self {
         Self { stop: Some(stop), ..self }
     }

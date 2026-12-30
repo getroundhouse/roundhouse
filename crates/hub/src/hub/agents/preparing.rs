@@ -11,7 +11,7 @@ use protocol::model::{AgentKind, ChatId, WorkspaceId};
 use protocol::worker::preparation::{ChatPreparation, LaunchInputs, PreparationClient, PrepareRefusal};
 
 use crate::error::internal;
-use crate::hub::{Hub, WorkerLinkV7};
+use crate::hub::{Hub, WorkerLinkV8};
 use crate::logins::{Handed, Launching, NO_ACCOUNT_TO_SPARE};
 use crate::store::LaunchLogin;
 use crate::worker_link::WorkerLinkId;
@@ -89,7 +89,7 @@ impl Hub {
 
     async fn launch_inputs(
         &self,
-        link: &WorkerLinkV7,
+        link: &WorkerLinkV8,
         key: &crate::hub::ChatKey,
         agent: AgentKind,
         login: Option<Handed>,

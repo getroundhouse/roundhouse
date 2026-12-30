@@ -69,7 +69,7 @@ pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
 #[cfg(any(test, feature = "testing"))]
 pub use crate::hub::PreflightStandIn;
 pub use crate::hub::{
-    AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, PreflightAnswer, UpdateFeed, WorkerLinkV7,
+    AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, PreflightAnswer, UpdateFeed, WorkerLinkV8,
 };
 pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;

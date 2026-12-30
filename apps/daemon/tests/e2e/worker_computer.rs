@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use agents::testing::Process;
-use hub::{Hub, WorkerLinkV7};
+use hub::{Hub, WorkerLinkV8};
 use hub_endpoint::HubEndpoint;
 use process::Program;
 use protocol::client::switches::{SetOutcome, Switch};
@@ -15,10 +15,10 @@ use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
 use serde_json::{Value, json};
 use test_hub::TestHub;
-use worker::TestToolsV7;
+use worker::TestToolsV8;
 
+use crate::worker_eight::{BUILD, Running, WITHIN, accept, listen, next, start_with_helper, ticket, within};
 use crate::worker_reconnect::rebind;
-use crate::worker_seven::{BUILD, Running, WITHIN, accept, listen, next, start_with_helper, ticket, within};
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
 const RUN: RunId = RunId::new(41);
@@ -48,7 +48,7 @@ impl Example {
         self.test.hub()
     }
 
-    async fn dial(&self, helper: Program) -> (Running, HubEndpoint, WorkerLinkV7, TestToolsV7) {
+    async fn dial(&self, helper: Program) -> (Running, HubEndpoint, WorkerLinkV8, TestToolsV8) {
         let dir = self.dir.path();
         let listener = listen(dir).await;
         let given = ticket(self.hub(), &listener, &self.instance).await;
@@ -60,7 +60,7 @@ impl Example {
         (worker, listener, link, tools)
     }
 
-    fn launch(&self, tools: &TestToolsV7, run: RunId) -> (ToolsToken, impl Drop + use<>) {
+    fn launch(&self, tools: &TestToolsV8, run: RunId) -> (ToolsToken, impl Drop + use<>) {
         tools.launch(ToolsToken::new("session"), self.chat.clone(), run, Arc::new(Process::default()))
     }
 
@@ -72,7 +72,7 @@ impl Example {
     }
 }
 
-async fn call(tools: &TestToolsV7, token: &ToolsToken, name: &str, arguments: Value) -> (bool, String) {
+async fn call(tools: &TestToolsV8, token: &ToolsToken, name: &str, arguments: Value) -> (bool, String) {
     let (status, bytes) = tools.post(token, name, arguments, || {}).await.unwrap();
     assert_eq!(status, 200);
     let reply: Value = serde_json::from_slice(&bytes).unwrap();
@@ -80,17 +80,17 @@ async fn call(tools: &TestToolsV7, token: &ToolsToken, name: &str, arguments: Va
     (result["isError"].as_bool().unwrap(), result["content"][0]["text"].as_str().unwrap().to_owned())
 }
 
-async fn open(tools: &TestToolsV7, token: &ToolsToken) -> (bool, String) {
+async fn open(tools: &TestToolsV8, token: &ToolsToken) -> (bool, String) {
     call(tools, token, "open_app", json!({"app": "Notes"})).await
 }
 
-async fn windows(tools: &TestToolsV7, token: &ToolsToken) -> usize {
+async fn windows(tools: &TestToolsV8, token: &ToolsToken) -> usize {
     let (error, text) = call(tools, token, "list_windows", json!({})).await;
     assert!(!error, "{text}");
     text.matches("- window").count()
 }
 
-async fn finish(link: WorkerLinkV7, worker: Running, listener: HubEndpoint) {
+async fn finish(link: WorkerLinkV8, worker: Running, listener: HubEndpoint) {
     assert_eq!(link.shutdown().await, Ok(StopOutcome::Stopping));
     worker.task.await.unwrap().unwrap();
     listener.close().await;

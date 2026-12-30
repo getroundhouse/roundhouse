@@ -159,5 +159,5 @@ async fn a_login_that_isnt_renewed_says_whether_the_account_the_hub_or_the_time_
 #[test]
 fn a_first_use_of_an_app_ends_inside_claudes_limit() {
     let computer::Limits { start, action, .. } = computer::Limits::PRODUCT;
-    assert!(protocol::worker::v7::RPC_TIMEOUT + start + action < Duration::from_mins(1));
+    assert!(protocol::worker::v8::RPC_TIMEOUT + start + action < Duration::from_mins(1));
 }

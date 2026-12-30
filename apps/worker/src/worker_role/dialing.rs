@@ -56,9 +56,9 @@ pub(crate) fn dial(
         let endpoint = WorkerEndpoint::bind(&ticket.hub, port, advertise, timers.hub_silent_within).await?;
         info!(name: "hub.dialing", key = endpoint.key(), port = ?port, advertise = ?advertise, "Dialing the hub");
         let hub = LookingUp { endpoint: &endpoint, file: hub_address_file, told_of_another: AtomicBool::new(false) };
-        let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
-        let tools = worker::WorkerToolsV7::new(config);
-        let served = worker::serve_dialing_v7(dial, &claim, tools, timers.without_a_hub, stops_with).await;
+        let dial = || hub.dial(|| endpoint.dial_admitted_v8(&ticket.secret));
+        let tools = worker::WorkerToolsV8::new(config);
+        let served = worker::serve_dialing_v8(dial, &claim, tools, timers.without_a_hub, stops_with).await;
         endpoint.close().await;
         served.map_err(anyhow::Error::from)
     })?;

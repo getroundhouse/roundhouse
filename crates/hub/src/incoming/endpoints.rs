@@ -61,7 +61,7 @@ pub(crate) struct Endpoints {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
     pub(super) routes: Arc<Routes>,
-    workers_v7: Mutex<Option<mpsc::UnboundedReceiver<connection_iroh::Connection>>>,
+    workers_v8: Mutex<Option<mpsc::UnboundedReceiver<connection_iroh::Connection>>>,
     arrived: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
 }
 
@@ -91,7 +91,7 @@ impl Endpoints {
             bound: OnceCell::new(),
         };
         let (clients, arrived) = mpsc::unbounded_channel();
-        let (dialed, workers_v7) = mpsc::unbounded_channel();
+        let (dialed, workers_v8) = mpsc::unbounded_channel();
         Self {
             discovery: super::discovery::Discovery::new(dir, client_list),
             loopback: one(
@@ -103,7 +103,7 @@ impl Endpoints {
             ),
             relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, true),
             routes: Arc::new(Routes::new(store, dialed, clients)),
-            workers_v7: Mutex::new(Some(workers_v7)),
+            workers_v8: Mutex::new(Some(workers_v8)),
             arrived: Mutex::new(Some(arrived)),
         }
     }
@@ -141,11 +141,11 @@ impl Endpoints {
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
     }
 
-    /// Admits each Worker 7 that dials for as long as it's polled. The hub takes it once, before it carries on with
-    /// what an earlier hub left. A Worker 6 needs only the store, so it's admitted from when an endpoint binds.
-    pub(crate) fn admit_workers_v7(&self, hub: Arc<Hub>) -> Option<impl Future<Output = ()> + Send + use<>> {
-        let dialed = self.workers_v7.lock().take()?;
-        Some(routing::admit_workers_v7(hub, dialed))
+    /// Admits each Worker 8 that dials for as long as it's polled. The hub takes it once, before it carries on with
+    /// what an earlier hub left. A Worker 7 needs only the store, so it's admitted from when an endpoint binds.
+    pub(crate) fn admit_workers_v8(&self, hub: Arc<Hub>) -> Option<impl Future<Output = ()> + Send + use<>> {
+        let dialed = self.workers_v8.lock().take()?;
+        Some(routing::admit_workers_v8(hub, dialed))
     }
 
     /// The hub takes this receiver once, when it is ready to serve clients and pairing requests.

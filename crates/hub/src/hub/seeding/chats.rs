@@ -9,7 +9,7 @@ use protocol::tail::Tail;
 use protocol::worker::executions::{ExecutionsClient, LiveOutput};
 use tokio::sync::watch;
 
-use super::super::{Hub, WorkerLinkV7};
+use super::super::{Hub, WorkerLinkV8};
 use crate::scheduling::SchedulerHandle;
 use crate::store::StoreError;
 
@@ -42,7 +42,7 @@ impl Hub {
     pub async fn speak_for_chat(
         self: &Arc<Self>,
         id: &ChatId,
-        link: &WorkerLinkV7,
+        link: &WorkerLinkV8,
         executions: ExecutionsClient,
     ) -> Result<SchedulerHandle, ApiError> {
         let chat = self.scheduler(id).await?;

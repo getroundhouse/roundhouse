@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use process::testing::WholeEnvironment;
-use protocol::worker::HUB_SPEAKS;
+use protocol::worker::{HUB_SPEAKS, RETIRES};
 
 /// The release workflow writes what this prints in the update feed, where the app reads it, so the form is what's
 /// tested, as well as the floors.
@@ -14,7 +14,7 @@ fn the_daemon_says_its_build_s_floors() {
 
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let said: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let mut floors = serde_json::json!({"oldest": HUB_SPEAKS.oldest, "newest": HUB_SPEAKS.newest});
+    let mut floors = serde_json::json!({"oldest": RETIRES.unwrap_or(HUB_SPEAKS.oldest), "newest": HUB_SPEAKS.newest});
     if let Some(floor) = update_feed::FLOOR {
         floors["updatesFrom"] = floor.release.into();
     }

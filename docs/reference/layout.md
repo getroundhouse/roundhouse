@@ -23,7 +23,7 @@ The [hub](../../crates/hub/src/run/startup.rs) runs the local provider in proces
 
 Each workspace has one worker. It runs Claude Code, Codex or Antigravity and forwards Roundhouse tool calls to the hub. Local workers can use a [managed or system CLI](../guide/guides/choose-agents-and-machines.md).
 
-[Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 7](../../crates/protocol/src/worker/v7.rs) use [rRPC](../../crates/rrpc/README.md). The worker and hub make calls in both directions over one connection. See [the version exceptions](../principles/versions.md#exceptions) for Worker 6 upgrades.
+[Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 8](../../crates/protocol/src/worker/v8.rs) use [rRPC](../../crates/rrpc/README.md). The worker and hub make calls in both directions over one connection. See [the version exceptions](../principles/versions.md#exceptions) for upgrades that stop older workers.
 
 Client 6 uses JSON alongside Client 7. For [retryable calls](../../crates/protocol/src/rpc.rs), the [hub](../../crates/hub/src/retries.rs) joins concurrent attempts by operation ID. The [store](../../crates/hub/src/store/operations.rs) commits the receipt with the change.
 

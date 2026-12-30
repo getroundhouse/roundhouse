@@ -30,7 +30,7 @@ pub enum PreflightAnswer {
     NotLoggedIn,
 }
 
-/// Test-only stand-in for ephemeral Worker 7 preflight on an [`InMemoryHub`](crate::InMemoryHub),
+/// Test-only stand-in for ephemeral Worker 8 preflight on an [`InMemoryHub`](crate::InMemoryHub),
 /// which has no Iroh worker endpoints.
 #[cfg(any(test, feature = "testing"))]
 pub type PreflightStandIn = Arc<
@@ -317,7 +317,7 @@ impl Hub {
                 let login = self.login_for(*agent, on).await?.map(|handed| handed.login);
                 let timeout_ms = u64::try_from(lookup::PREFLIGHT_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
                 let request = ModelDiscoveryRequest { agent: *agent, cli_source, login, timeout_ms };
-                self.preflight_models_v7(provider, request, cli_version.as_ref(), slot).await
+                self.preflight_models_v8(provider, request, cli_version.as_ref(), slot).await
             }
         }
     }

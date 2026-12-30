@@ -9,7 +9,7 @@ use protocol::mcp;
 use protocol::model::{ChatId, RunId};
 use protocol::worker::agent_calls::AgentCalls;
 use protocol::worker::computer::Permission;
-use protocol::worker::v7::RPC_TIMEOUT;
+use protocol::worker::v8::RPC_TIMEOUT;
 use protocol::worker::{
     AskForToolAccess, BrowserAnswer, ForwardMcp, ProxiedServer, RenewAgentLogin, RenewToolServer, RenewedLogin,
     ToolAccess, UseBrowser,
@@ -19,7 +19,7 @@ use tokio::time::{Instant, timeout_at};
 use tracing::{Instrument as _, error_span};
 
 use super::Hub;
-use super::worker_v7::Service;
+use super::worker_v8::Service;
 use crate::browser_sessions::{BrowserCall, NotACall};
 use crate::scheduling::RunCaller;
 use crate::store::WorkerScope;

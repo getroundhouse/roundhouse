@@ -13,7 +13,7 @@ use protocol::worker::repo_url::RepositoriesService;
 use protocol::worker::setup::WorkspaceSetupService;
 use protocol::worker::terminals::TerminalsService;
 use protocol::worker::tool_proxy::ToolProxyService;
-use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
+use protocol::worker::v8::{HubToWorker, WorkerToHub, WorkerV8};
 use protocol::worker::workspaces::WorkspacesService;
 use protocol::worker::worktree_reads::WorktreeReadsService;
 use protocol::worker::worktree_watches::WorktreeWatchesService;
@@ -32,7 +32,7 @@ use crate::handle::WorkerHandle;
 pub(crate) struct Links(Mutex<Option<Link>>);
 
 struct Link {
-    connection: Arc<Connection<WorkerV7>>,
+    connection: Arc<Connection<WorkerV8>>,
     hub: Session,
 }
 
@@ -64,7 +64,7 @@ impl WorkerHandle {
         let executions = self.chats();
         let chats = Arc::new(executions.connect());
         let router = self.router(Serves { worker: self.clone(), chats, stopping: stopping.clone() });
-        let connection = Connection::<WorkerV7>::builder(transport).serve(router).with_server_drain(drain.clone());
+        let connection = Connection::<WorkerV8>::builder(transport).serve(router).with_server_drain(drain.clone());
         let connection = Arc::new(connection.start()?);
         let mut hub = Session::new(WorkerToHub::spec());
         hub.authenticated(connection.channel())?;

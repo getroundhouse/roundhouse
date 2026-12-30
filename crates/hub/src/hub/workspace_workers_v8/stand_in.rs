@@ -1,4 +1,4 @@
-//! A provider whose workers normally speak Worker 7. A worker dials the hub's real endpoint as it starts, and again
+//! A provider whose workers normally speak Worker 8. A worker dials the hub's real endpoint as it starts, and again
 //! only as a test has it dial, and goes as the provider ends it or the test ends.
 
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ use protocol::model::InstanceId;
 use protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE;
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::connection::{StopOutcome, Worker as Control, WorkerService};
-use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerV7};
+use protocol::worker::v8::{HubToWorker, RPC_TIMEOUT, WorkerV8};
 use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerLiveness, WorkerReach};
 use rrpc::{Context, Error, HandlerResult, Router};
 use rrpc_runtime::ServerDrain;
@@ -85,7 +85,7 @@ pub(super) struct Worker {
     ticket: Ticket,
     instance: InstanceId,
     asked: Arc<Asked>,
-    links: Mutex<Vec<Arc<rrpc_runtime::Connection<WorkerV7>>>>,
+    links: Mutex<Vec<Arc<rrpc_runtime::Connection<WorkerV8>>>>,
     services: WorkerHandle,
     before_closing: Arc<Pause<()>>,
 }
@@ -97,8 +97,8 @@ impl Worker {
     }
 
     async fn try_to_dial(&self) -> Result<(), DialError> {
-        let (_, wire) = self.endpoint.dial_admitted_v7(&self.ticket.secret).await?;
-        let link = rrpc_runtime::Connection::<WorkerV7>::builder(rrpc_iroh::Iroh::new(wire));
+        let (_, wire) = self.endpoint.dial_admitted_v8(&self.ticket.secret).await?;
+        let link = rrpc_runtime::Connection::<WorkerV8>::builder(rrpc_iroh::Iroh::new(wire));
         let mut links = self.links.lock();
         let (asked, instance, stopping) = (self.asked.clone(), self.instance.clone(), Arc::new(Notify::new()));
         let serves = Serves { asked, instance, connection: links.len() + 1, stopping: stopping.clone() };
@@ -139,13 +139,13 @@ impl Worker {
         self.dial().await;
     }
 
-    pub(super) async fn dial_as_six(&self, dir: &Path) -> connection_iroh::Connection {
+    pub(super) async fn dial_as_seven(&self, dir: &Path) -> connection_iroh::Connection {
         use connection_iroh::{read_frame, write_frame};
         use protocol::client::Outcome;
         use protocol::dialing::{Admission, Admitted};
 
         self.moved_to(dir);
-        let connection = self.endpoint.dial().await.unwrap();
+        let connection = self.endpoint.dial_v7().await.unwrap();
         let (mut send, mut recv) = connection.open_bi().await.unwrap();
         write_frame(&mut send, &Admission { secret: self.ticket.secret.clone() }).await.unwrap();
         let admitted: Outcome<Admitted> =
@@ -161,7 +161,7 @@ impl Worker {
     }
 }
 
-pub(super) struct Sevens {
+pub(super) struct TestProvider {
     workers: Mutex<HashMap<InstanceId, Arc<Worker>>>,
     asked: Arc<Asked>,
     started: AtomicUsize,
@@ -184,7 +184,7 @@ pub(super) struct Sevens {
     pub(super) ends_together: Mutex<Option<Arc<Barrier>>>,
 }
 
-impl Default for Sevens {
+impl Default for TestProvider {
     fn default() -> Self {
         Self {
             workers: Mutex::default(),
@@ -204,7 +204,7 @@ impl Default for Sevens {
     }
 }
 
-impl Sevens {
+impl TestProvider {
     /// As a provider's program is, whose workers aren't on the hub's machine.
     pub(super) fn relayed() -> Arc<Self> {
         Arc::new(Self { relayed: true, ..Self::default() })
@@ -245,7 +245,7 @@ impl Sevens {
 }
 
 #[async_trait]
-impl Provider for Sevens {
+impl Provider for TestProvider {
     fn name(&self) -> &'static str {
         if self.relayed { "machines" } else { "local" }
     }

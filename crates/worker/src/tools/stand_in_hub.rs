@@ -11,7 +11,7 @@ use protocol::worker::aws::{SignedForAws, WorkloadIdentity};
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
 use protocol::worker::metrics::{Batch, Metrics, Receipt};
-use protocol::worker::v7::WorkerToHub;
+use protocol::worker::v8::WorkerToHub;
 use protocol::worker::{
     AskForToolAccess, BrowserAnswer, ForwardMcp, ProxiedServer, RenewAgentLogin, RenewToolServer, RenewedLogin,
     ToolAccess, UseBrowser,
@@ -20,12 +20,12 @@ use rrpc::{Admission, Context, Error, Feed, HandlerResult};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::HubCalls;
-use crate::HubLinkV7;
+use crate::HubLinkV8;
 
 pub(crate) struct Hub {
     heard: mpsc::UnboundedSender<Call>,
     calls: mpsc::UnboundedReceiver<Call>,
-    links: watch::Sender<Option<HubLinkV7>>,
+    links: watch::Sender<Option<HubLinkV8>>,
     /// Ends its connection when it's dropped.
     session: Option<test_worker::Loopback>,
 }
@@ -98,7 +98,7 @@ impl Hub {
     pub(crate) fn reconnect(&mut self) {
         self.disconnect();
         let session = test_worker::Loopback::to(WorkerToHub::server(Serves(self.heard.clone())));
-        self.links.send_replace(Some(HubLinkV7::new(session.client(), || true)));
+        self.links.send_replace(Some(HubLinkV8::new(session.client(), || true)));
         self.session = Some(session);
     }
 

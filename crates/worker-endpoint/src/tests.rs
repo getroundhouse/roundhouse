@@ -25,7 +25,7 @@ async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let worker = WorkerEndpoint::bind(&hub.address().await.unwrap(), None, None, SILENT_WITHIN).await.unwrap();
 
-    let (dialed, accepted) = dial_and_accept(&hub, worker.dial()).await;
+    let (dialed, accepted) = dial_and_accept(&hub, worker.dial_v8()).await;
 
     assert_eq!(remote_key(&dialed), hub.address().await.unwrap().key);
     assert_eq!(remote_key(&accepted), worker.key());
@@ -48,13 +48,13 @@ async fn a_worker_rebinds_with_the_same_key_when_its_endpoint_stops() {
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let worker = WorkerEndpoint::bind(&hub.address().await.unwrap(), None, None, SILENT_WITHIN).await.unwrap();
     let first_key = worker.key();
-    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial()).await;
+    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial_v8()).await;
     assert_eq!(remote_key(&first_dial), hub.address().await.unwrap().key);
     assert_eq!(remote_key(&first_accept), first_key);
     drop((first_dial, first_accept));
 
     worker.simulate_driver_stop().await;
-    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial()).await;
+    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial_v8()).await;
 
     let bound = worker.bound_sockets();
     assert_eq!(worker.key(), first_key);
@@ -66,17 +66,17 @@ async fn a_worker_rebinds_with_the_same_key_when_its_endpoint_stops() {
 }
 
 #[tokio::test]
-async fn a_worker_v7_rebinds_with_the_same_key_when_its_endpoint_stops() {
+async fn a_worker_v8_rebinds_with_the_same_key_when_its_endpoint_stops() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = HubEndpoint::bind_worker_v7(&dir.path().join("endpoint.json")).await.unwrap();
+    let hub = HubEndpoint::bind_worker_v8(&dir.path().join("endpoint.json")).await.unwrap();
     let worker = WorkerEndpoint::bind(&hub.address().await.unwrap(), None, None, SILENT_WITHIN).await.unwrap();
     let first_key = worker.key();
-    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial_v7()).await;
+    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial_v8()).await;
     assert_eq!(remote_key(&first_accept), first_key);
     drop((first_dial, first_accept));
 
     worker.simulate_driver_stop().await;
-    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial_v7()).await;
+    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial_v8()).await;
 
     assert_eq!(worker.key(), first_key);
     assert_eq!(remote_key(&redialed), hub.address().await.unwrap().key);
@@ -105,12 +105,12 @@ async fn a_fixed_port_worker_rebinds_on_the_same_port_when_its_endpoint_stops() 
     let port = free_fixed_port();
     let worker = WorkerEndpoint::bind(&hub.address().await.unwrap(), Some(port), None, SILENT_WITHIN).await.unwrap();
     let first_key = worker.key();
-    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial()).await;
+    let (first_dial, first_accept) = dial_and_accept(&hub, worker.dial_v8()).await;
     assert_eq!(remote_key(&first_accept), first_key);
     drop((first_dial, first_accept));
 
     worker.simulate_driver_stop().await;
-    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial()).await;
+    let (redialed, reaccepted) = dial_and_accept(&hub, worker.dial_v8()).await;
 
     let bound = worker.bound_sockets();
     assert_eq!(worker.key(), first_key);
@@ -127,7 +127,7 @@ async fn a_worker_does_not_rebind_after_close() {
     let worker = WorkerEndpoint::bind(&hub.address().await.unwrap(), None, None, SILENT_WITHIN).await.unwrap();
 
     worker.close().await;
-    let failed = worker.dial().await;
+    let failed = worker.dial_v8().await;
 
     assert!(matches!(failed, Err(DialError::Transport(TransportError::Dial(_)))), "{failed:?}");
     assert!(worker.is_inner_closed());
@@ -151,7 +151,7 @@ async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub(
     let refused = worker.moved_to(&other.address().await.unwrap());
     let moved = worker.moved_to(&connection_iroh::address_file::read(&address_file).unwrap()).unwrap();
     let again = worker.moved_to(&connection_iroh::address_file::read(&address_file).unwrap()).unwrap();
-    let (dialed, accepted) = dial_and_accept(&next, worker.dial()).await;
+    let (dialed, accepted) = dial_and_accept(&next, worker.dial_v8()).await;
 
     assert!(matches!(refused, Err(DialError::OtherHub { .. })), "{refused:?}");
     assert!(moved, "the next hub is somewhere else");
@@ -171,7 +171,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     // Only the key and relay, as a worker that can't reach the hub's own addresses has.
     let ticket = protocol::dialing::HubAddress { direct: Vec::new(), ..address.clone() };
     let worker = WorkerEndpoint::bind(&ticket, None, None, SILENT_WITHIN).await.unwrap();
-    let (dialed, accepted) = dial_and_accept(&hub, worker.dial()).await;
+    let (dialed, accepted) = dial_and_accept(&hub, worker.dial_v8()).await;
 
     let named: Option<connection_iroh::RelayUrl> = address.relay.map(|relay| relay.parse().unwrap());
     assert_eq!(named, Some(relay.url().parse().unwrap()));

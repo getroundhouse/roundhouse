@@ -21,7 +21,7 @@ use worker_execution::PreparedChat;
 use worker_execution::testing::{Launches, stand_in};
 
 use super::running::config;
-use crate::{TestToolsV7, WorkerToolsV7};
+use crate::{TestToolsV8, WorkerToolsV8};
 
 /// An agent that takes no prompt and, told to exit, does once it's let go.
 #[derive(Clone, Default)]
@@ -70,14 +70,14 @@ pub(super) async fn is_pending(mut wait: Pin<&mut impl Future>) -> bool {
 }
 
 /// Asks the server, since a program another test starts can keep its port open for a while.
-pub(super) async fn serves(tools: &TestToolsV7) -> bool {
+pub(super) async fn serves(tools: &TestToolsV8) -> bool {
     tools.0.serve(None).await.is_ok()
 }
 
 #[tokio::test]
 async fn a_worker_with_no_hub_left_waits_for_its_agent_and_only_then_stops_its_tools() {
     let (room, agent) = (tempfile::tempdir().unwrap(), Agent::default());
-    let owner = WorkerToolsV7::new(config(room.path()));
+    let owner = WorkerToolsV8::new(config(room.path()));
     let tools = owner.tools_for_test();
     let executions = owner.executions();
     executions.prepare("s".into(), agent.clone().prepared()).unwrap();

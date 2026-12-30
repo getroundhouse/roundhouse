@@ -12,7 +12,6 @@ mod worker;
 
 pub use admission::{
     Admission, Admitted, CLIENT_ALPN, DevicePaired, HubProtocol, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED,
-    WORKER_ALPN,
 };
 pub use client::ClientProtocol;
 pub use ticket::{HubAddress, Ticket, TicketError, TicketSecret, WorkerTicket};

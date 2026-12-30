@@ -37,7 +37,7 @@ fn over(dir: &std::path::Path, relays: Relays) -> (Arc<Endpoints>, Incoming) {
 }
 
 async fn dial_as(worker: &WorkerEndpoint, ticket: &Ticket) -> (Connection, Outcome<Admitted>) {
-    let connection = worker.dial().await.unwrap();
+    let connection = worker.dial_v7().await.unwrap();
     let (mut send, recv) = connection.open_bi().await.unwrap();
     let admission = Admission { secret: ticket.secret.clone() };
     send.write_all(&protocol::frame::encode(&admission).unwrap()).await.unwrap();
@@ -60,7 +60,8 @@ async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     let another = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_first, first) = dial_as(&worker, &ticket).await;
-    let _arrived = older(&incoming).await;
+    let arrived = older(&incoming).await;
+    assert_eq!(arrived.alpn(), b"roundhouse/worker/7/rrpc/2");
     let (_refused, reused) = dial_as(&another, &ticket).await;
     let (_again, again) = dial_as(&worker, &ticket).await;
 

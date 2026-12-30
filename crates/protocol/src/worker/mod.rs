@@ -24,7 +24,7 @@ pub mod terminals;
 pub mod tool_proxy;
 mod tool_servers;
 mod tools;
-pub mod v7;
+pub mod v8;
 pub mod workspaces;
 mod worktree;
 pub mod worktree_reads;
@@ -41,7 +41,7 @@ pub use ask::{
 };
 pub use aws::AwsSet;
 pub use base_images::{BaseImagePrepared, ImageScriptEnded, PrepareBaseImage, RunImageScript};
-pub use connection::{HUB_SPEAKS, WORKER_PROTOCOL_VERSION};
+pub use connection::{HUB_SPEAKS, RETIRES, WORKER_PROTOCOL_VERSION};
 pub use git_credential::{GitCredential, GitCredentialSet, GitIdentity, GithubCredential};
 pub use held_files::Held;
 pub use one_off::{AccountFor, TitleReply};

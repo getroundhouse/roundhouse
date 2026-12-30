@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use protocol::model::InstanceId;
 use tokio::sync::watch;
 
-/// Workers from before Worker 7 that an earlier hub left. This hub can't use one, but its dialing shows that it's
+/// Workers from before Worker 8 that an earlier hub left. This hub can't use one, but its dialing shows that it's
 /// running, so its provider can be asked to end it. It's kept connected until then, so it doesn't dial again.
 #[derive(Default)]
 pub(super) struct Older {

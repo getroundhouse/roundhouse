@@ -335,7 +335,7 @@ async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_pre
     let slot_task = Arc::clone(&slot);
     let req_task = request.clone();
     let lookup = tokio::spawn(async move {
-        hub_task.preflight_models_v7(&ProviderName::from("blocking"), req_task, None, &slot_task).await
+        hub_task.preflight_models_v8(&ProviderName::from("blocking"), req_task, None, &slot_task).await
     });
 
     entered.notified().await;
@@ -356,7 +356,7 @@ async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_pre
 
     let late_slot = super::super::ephemeral::EphemeralSlot::default();
     let err = hub
-        .preflight_models_v7(&ProviderName::from("blocking"), request, None, &late_slot)
+        .preflight_models_v8(&ProviderName::from("blocking"), request, None, &late_slot)
         .await
         .expect_err("preflight after stop_preflight_workers must be rejected");
     assert_eq!(err.code, protocol::client::ErrorCode::Unavailable);

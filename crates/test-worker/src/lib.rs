@@ -1,4 +1,4 @@
-//! Dev-only in-memory stand-in worker speaking Worker 7 over any [`rrpc_runtime::Duplex`].
+//! Dev-only in-memory stand-in worker speaking Worker 8 over any [`rrpc_runtime::Duplex`].
 //!
 //! Zero dependency on `hub` or `client-core`: used by `hub`'s unit tests, `test-hub`, desktop UI tests, and iPhone UI
 //! tests alike.

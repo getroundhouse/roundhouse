@@ -9,13 +9,13 @@ use protocol::model::{ChatId, Workspace, WorkspaceId};
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, warn};
 
-use crate::hub::{Hub, WorkerLinkV7};
+use crate::hub::{Hub, WorkerLinkV8};
 use crate::scheduling::Lost;
 use crate::worker_link::WorkerLinkId;
 
 impl Hub {
     /// Hold the link first so a chat that opens meanwhile can find it.
-    pub(crate) fn chats_taken_up(self: &Arc<Self>, workspace: &Workspace, link: &Arc<WorkerLinkV7>) {
+    pub(crate) fn chats_taken_up(self: &Arc<Self>, workspace: &Workspace, link: &Arc<WorkerLinkV8>) {
         let (hub, id, link) = (self.clone(), workspace.id.clone(), link.clone());
         let connecting = async move {
             let mut connecting = JoinSet::new();
@@ -72,7 +72,7 @@ impl Hub {
         let id = self.blocking(move |store| store.chat_workspace(&requested)).await?;
         let link = if start {
             loop {
-                match self.ensure_worker_v7(&id).await {
+                match self.ensure_worker_v8(&id).await {
                     Ok(link) => break Some(link),
                     Err(_) if self.shutting_down.load(Ordering::SeqCst) => return pending().await,
                     Err(_) if self.is_disconnected(&id) => self.until_worker_reachable(&id).await,
@@ -80,7 +80,7 @@ impl Hub {
                 }
             }
         } else {
-            self.worker_v7.held(&self.workspace(&id).await?.instance_id)
+            self.worker_v8.held(&self.workspace(&id).await?.instance_id)
         };
         if let Some(link) = link {
             link.attach(chat).await;
@@ -88,8 +88,8 @@ impl Hub {
         Ok(())
     }
 
-    pub(crate) fn held_link(&self, id: WorkerLinkId) -> Option<Arc<WorkerLinkV7>> {
-        self.worker_v7.all_held().into_iter().find(|link| link.id() == id)
+    pub(crate) fn held_link(&self, id: WorkerLinkId) -> Option<Arc<WorkerLinkV8>> {
+        self.worker_v8.all_held().into_iter().find(|link| link.id() == id)
     }
 
     async fn unfinished_chats(&self, workspace: Option<&WorkspaceId>) -> Vec<ChatId> {
@@ -102,7 +102,7 @@ impl Hub {
     }
 }
 
-impl WorkerLinkV7 {
+impl WorkerLinkV8 {
     /// Safe to repeat. A chat that's already on this link or a newer one stays there.
     pub(crate) async fn attach(self: &Arc<Self>, chat: &ChatId) {
         let lost = match self.connect_chat(chat).await {

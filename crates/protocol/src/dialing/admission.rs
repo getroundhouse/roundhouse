@@ -3,10 +3,6 @@ use serde::{Deserialize, Serialize};
 use super::{ClientProtocol, TicketSecret, WorkerProtocol};
 use crate::model::InstanceId;
 
-/// What a worker's connection to its hub says it speaks, as iroh's ALPN. The worker protocol's own hello says which
-/// version of it, so this changes only if what comes before the hello does.
-pub const WORKER_ALPN: &[u8] = b"roundhouse/worker";
-
 /// Original client ALPN, retained for hubs and clients that only negotiate versions in hello.
 pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 

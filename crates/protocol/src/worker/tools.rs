@@ -78,8 +78,7 @@ impl ForwardMcp {
     }
 
     pub fn waits_for_review(&self) -> bool {
-        // An older hub has `update_project` in place of these. Goes at worker protocol 8.
-        self.calls(CONFIGURE_PROJECT) || self.calls(CONFIGURE_HUB) || self.calls("update_project")
+        self.calls(CONFIGURE_PROJECT) || self.calls(CONFIGURE_HUB)
     }
 
     /// Whether it's a call of the tool named `tool`.

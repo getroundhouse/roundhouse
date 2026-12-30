@@ -155,7 +155,7 @@ impl Computers {
         Ok(running.helper.act(action).await?)
     }
 
-    /// Worker 7 must keep the original connection through dispatch to the helper.
+    /// Worker 8 must keep the original connection through dispatch to the helper.
     pub(super) async fn act_on(
         self: &Arc<Self>,
         caller: &Caller,

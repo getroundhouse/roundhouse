@@ -11,7 +11,7 @@ use protocol::worker::executions::{
     ControlId, ControlRequest, Executions, ExecutionsClient, ExecutionsService, FilePart, LiveOutput, LiveUpdate,
     PromptDelivery, SentCommand, StopRequest, WorkerEvent,
 };
-use protocol::worker::v7::{INITIAL_READ, RPC_TIMEOUT, WorkerV7};
+use protocol::worker::v8::{INITIAL_READ, RPC_TIMEOUT, WorkerV8};
 use rrpc::{Context, Cursor, Error, EventFeed, Feed, HandlerResult, Router};
 use rrpc_runtime::{Limits, Publishers};
 use tokio::sync::{mpsc, oneshot};
@@ -22,7 +22,7 @@ use crate::Loopback;
 const HISTORY_BYTES: usize = 1 << 20;
 
 #[rrpc::protocol(
-    profile = WorkerV7,
+    profile = WorkerV8,
     caller = rrpc::Side::Responder,
     subscription_open_timeout = RPC_TIMEOUT,
     subscription_read_timeout = INITIAL_READ,

@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! A worker asked to stop over a real connection, as Worker 7 serves it.
+//! A worker asked to stop over a real connection, as Worker 8 serves it.
 
 use std::pin::pin;
 use std::sync::Arc;

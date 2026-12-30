@@ -2,7 +2,7 @@
 //! offers one prompt and one control at a time, and can always ask for Stop. Only the ordered stream answers those
 //! commands. A connection can change without losing the chat. A replacement stream cannot answer for the old one.
 //!
-//! [`HubToWorker`](super::v7::HubToWorker) carries this service alongside the workspace's other calls.
+//! [`HubToWorker`](super::v8::HubToWorker) carries this service alongside the workspace's other calls.
 //! The worker must have a launch prepared for a chat before it serves it.
 
 mod events;

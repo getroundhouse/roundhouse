@@ -6,4 +6,4 @@ mod link;
 
 pub(super) use link::Service;
 pub(crate) use link::WorkerDial;
-pub use link::WorkerLinkV7;
+pub use link::WorkerLinkV8;

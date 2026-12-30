@@ -19,7 +19,7 @@ use super::super::service::Service;
 
 /// The newest revision of each chat that one connection has asked for.
 #[derive(Default)]
-pub(in crate::serve::v7) struct Revisions(Mutex<HashMap<ChatId, u64>>);
+pub(in crate::serve::v8) struct Revisions(Mutex<HashMap<ChatId, u64>>);
 
 impl Revisions {
     pub(super) fn begin(&self, id: &ChatId, revision: u64) -> Result<(), PrepareRefusal> {

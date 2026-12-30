@@ -1,12 +1,12 @@
 //! How a worker that its hub asks to stop ends what it runs, and then the connection.
 
-use protocol::worker::v7::{RPC_TIMEOUT, WorkerV7};
+use protocol::worker::v8::{RPC_TIMEOUT, WorkerV8};
 use rrpc::Error;
 use rrpc_runtime::{Connection, ServerDrain};
 use tokio::sync::watch;
 use tracing::warn;
 
-use super::service::WorkerToolsV7;
+use super::service::WorkerToolsV8;
 
 /// Whether the hub has asked the worker to stop on this connection.
 pub(super) struct Shutdown {
@@ -50,7 +50,7 @@ impl Shutdown {
     }
 }
 
-impl WorkerToolsV7 {
+impl WorkerToolsV8 {
     /// Ends everything the worker runs, and refuses more. The hub has until `hub_gone` to record what its executions
     /// did. Can be called again, which waits for whatever is left.
     pub(crate) async fn end(&self, hub_gone: impl Future<Output = ()>) {
@@ -88,7 +88,7 @@ impl WorkerToolsV7 {
 
     /// Keeps the connection until everything has ended, and then closes it, which is how the hub knows that nothing
     /// more will come on it.
-    pub(super) async fn end_and_close(&self, rpc: &Connection<WorkerV7>, drain: &ServerDrain) {
+    pub(super) async fn end_and_close(&self, rpc: &Connection<WorkerV8>, drain: &ServerDrain) {
         self.end(async {
             rpc.closed().await;
         })

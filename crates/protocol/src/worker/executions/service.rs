@@ -50,17 +50,17 @@ pub trait Executions {
     /// A reply says only that the chat's owner on the worker has the command. What came of it is an event. Reply
     /// without waiting for the handoff, since a call that times out blocks every later one for the chat, Stop
     /// included, until the connection is replaced.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
     fn deliver(chat: ChatId, delivery: PromptDelivery) -> Command<()>;
 
     /// Stops work or ends a particular run. Replies as [`Executions::deliver`] does.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
     fn stop(chat: ChatId, request: StopRequest) -> Command<()>;
 
     /// Asks one thing of a run, launches the agent, or both. The hub sends one at a time, and it can overtake a prompt
     /// the agent has yet to answer, since the prompt may be waiting for an approval. Replies as [`Executions::deliver`]
     /// does.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT, ordering = ExecutionCommands(chat))]
     fn control(chat: ChatId, request: ControlRequest) -> Command<()>;
 }
 

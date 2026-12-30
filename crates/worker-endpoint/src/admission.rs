@@ -1,5 +1,4 @@
-//! What a worker says first on its connection, and what the hub answers. Each frame is read a byte at a time, so
-//! nothing after it is read too: the stream goes on with the worker protocol.
+//! Ticket admission uses the first stream. Worker calls use fresh streams on the same connection.
 
 use connection_iroh::{RecvStream, SendStream, read_frame, write_frame};
 use protocol::client::Outcome;

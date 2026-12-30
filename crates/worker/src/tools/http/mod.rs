@@ -20,4 +20,4 @@ use connection::{METHOD_HEADER, Route, VERSION_HEADER, decoded, respond};
 #[cfg(any(test, feature = "testing"))]
 mod fixture;
 #[cfg(any(test, feature = "testing"))]
-pub use fixture::TestToolsV7;
+pub use fixture::TestToolsV8;

@@ -28,6 +28,6 @@ mod worktree_watches;
 mod worktree_writes;
 
 pub(super) use archiving::Archive;
-pub use link::HubLinkV7;
-pub use service::{WorkerToolsV7, serve_dialing_v7};
+pub use link::HubLinkV8;
+pub use service::{WorkerToolsV8, serve_dialing_v8};
 pub(super) use setup::SetupRuns;

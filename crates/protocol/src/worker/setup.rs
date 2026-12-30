@@ -2,7 +2,7 @@
 //! [`WorkspaceSetup::status`] and never from a lost call.
 
 use super::repo_source::RepoSource;
-use super::v7::RPC_TIMEOUT;
+use super::v8::RPC_TIMEOUT;
 use crate::model::SetupAttempt;
 
 #[rrpc::service]

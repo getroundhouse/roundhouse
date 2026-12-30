@@ -21,4 +21,4 @@ pub(crate) use reaching::dial_unless_gone;
 pub(crate) use serves::Serves;
 pub(crate) use state::LinkState;
 
-pub(crate) use crate::hub::WorkerLinkV7 as WorkerLink;
+pub(crate) use crate::hub::WorkerLinkV8 as WorkerLink;

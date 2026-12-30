@@ -12,7 +12,7 @@ use tokio::sync::watch;
 
 use super::moves::Moves;
 use super::usage::RunningAgents;
-use super::v7::{Archive, HubLinkV7, SetupRuns};
+use super::v8::{Archive, HubLinkV8, SetupRuns};
 use super::worktrees::Watches;
 use crate::aws::{AwsCredentialHelper, AwsEnvironment};
 use crate::deleting::Deleter;
@@ -101,7 +101,7 @@ pub(super) struct State {
 
 impl State {
     /// Removes the git and AWS settings that the instance's last worker left, if it was killed.
-    pub(super) fn new(config: Config, hub: watch::Receiver<Option<HubLinkV7>>) -> Self {
+    pub(super) fn new(config: Config, hub: watch::Receiver<Option<HubLinkV8>>) -> Self {
         let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, config.machine.clone());
         git_environment.remove();
         git::start_lookup(git_environment.current());

@@ -140,7 +140,7 @@ pub(super) fn saw_first_turn(workspace: &protocol::model::Workspace, model: &Mod
 }
 
 #[test]
-fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any_project() {
+fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_eight_before_any_project() {
     let mut daemon = codex_daemon(true);
     let model = ModelName::named("model-from-this-login");
     offer_models(&daemon, &model);
@@ -157,7 +157,7 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
     assert_eq!(claude_catalog.default_model, Some(ModelName::named("opus")));
     let (effort, no_effort) = as_offered(&catalog, &model);
 
-    // Proactively discovered before any project or workspace exists, over Worker 7, with ephemeral instance torn down.
+    // Proactively discovered before any project or workspace exists, over Worker 8, with ephemeral instance torn down.
     let client = daemon.client();
     assert!(test_hub::listed_workspaces(&client).workspaces.is_empty());
     wait_until("ephemeral preflight instance destroyed", || live_provider_instances(&daemon).is_empty());

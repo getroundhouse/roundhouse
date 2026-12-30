@@ -1,6 +1,6 @@
 # What a call promises
 
-**A call's type says what the caller can count on.** Use [Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 7](../../crates/protocol/src/worker/v7.rs) for new calls. Keep storage-only fields in the hub. A [policy test](../../tools/policy/tests/policy/client_six.rs) blocks new Client 6 calls and settings.
+**A call's type says what the caller can count on.** Use [Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 8](../../crates/protocol/src/worker/v8.rs) for new calls. Keep storage-only fields in the hub. A [policy test](../../tools/policy/tests/policy/client_six.rs) blocks new Client 6 calls and settings.
 
 **Use [typed rRPC calls](../../crates/client-core/src/link/mod.rs) as soon as the connection authenticates.** Wait for the legacy records feed to catch up only when the operation needs those records.
 

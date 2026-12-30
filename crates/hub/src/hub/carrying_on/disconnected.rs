@@ -27,10 +27,17 @@ impl Hub {
         while self.disconnected.contains(id) {
             let next_look = tokio::time::sleep(LOOKS_AT_LEAST_APART);
             let look = tokio::select! {
-                look = self.worker_v7_left_running(id) => look,
-                _older = self.incoming.workers().older_dialed(&workspace.instance_id) => {
-                    info!(name: "worker.older_ended", workspace_id = %id, "Ending a worker from before this hub's protocol");
-                    return self.end_unusable_worker(&workspace).await;
+                look = self.worker_v8_left_running(id) => look,
+                older = self.incoming.workers().older_dialed(&workspace.instance_id) => {
+                    if self.shutting_down.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let key = connection_iroh::remote_key(&older);
+                    if let Err(e) = self.retire_older_worker(&workspace, key).await {
+                        warn!(name: "worker.retirement_failed", workspace_id = %id, error = e.message, "Couldn't retire an older worker");
+                        next_look.await;
+                    }
+                    continue;
                 }
             };
             // A stopping hub needs the disconnected entry to end the worker through its provider.
@@ -67,6 +74,22 @@ impl Hub {
                 }
             }
         }
+    }
+
+    /// A second dial can still be waiting when the replacement loses its connection. Check the key under
+    /// the same gate that keeps the provider from starting a worker until its predecessor has gone.
+    async fn retire_older_worker(self: &Arc<Self>, workspace: &Workspace, key: String) -> Result<(), ApiError> {
+        let gate = self.worker_gate(&workspace.id);
+        let mut cleared = gate.lock().await;
+        let instance = workspace.instance_id.clone();
+        if self.blocking(move |store| store.worker_scope(&instance, &key, None)).await?.is_none() {
+            return Ok(());
+        }
+        let provider = self.provider(&workspace.provider)?;
+        info!(name: "worker.older_ended", workspace_id = %workspace.id, "Ending a worker from before this hub's protocol");
+        self.stop_and_clear(workspace, provider.as_ref(), &mut cleared).await;
+        self.disconnected.clear(&workspace.id);
+        Ok(())
     }
 
     async fn end_unusable_worker(self: &Arc<Self>, workspace: &Workspace) {

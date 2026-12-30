@@ -4,7 +4,7 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 
 use agents::testing::Process;
-use hub::WorkerLinkV7;
+use hub::WorkerLinkV8;
 use hub_endpoint::HubEndpoint;
 use protocol::model::{ChatId, RunId, WorkspaceId};
 use protocol::worker::ToolsToken;
@@ -15,7 +15,7 @@ use test_hub::TestHub;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::worker_seven::{BUILD, Running, WITHIN, accept, listen, next, start, ticket, within};
+use crate::worker_eight::{BUILD, Running, WITHIN, accept, listen, next, start, ticket, within};
 
 struct Example {
     dir: tempfile::TempDir,
@@ -35,7 +35,7 @@ impl Example {
         Self { dir, test, workspace, chat }
     }
 
-    async fn dial(&self, listener: &HubEndpoint) -> (Running, WorkerLinkV7) {
+    async fn dial(&self, listener: &HubEndpoint) -> (Running, WorkerLinkV8) {
         let hub = self.test.hub();
         let instance = self.test.workspace_record(&self.workspace).instance_id;
         let given = ticket(hub, listener, &instance).await;
@@ -311,7 +311,7 @@ fn a_redial_with_the_same_key_also_fences_a_delayed_port_write() {
             port = served => port.unwrap(),
             _ = &mut late => panic!("the reply was held"),
         };
-        let (admitted, current) = tokio::join!(worker.endpoint.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (admitted, current) = tokio::join!(worker.endpoint.dial_admitted_v8(&given.secret), accept(hub, &listener));
         let (instance, _wire) = admitted.unwrap();
         assert_eq!(&instance, link.instance());
         let current = current.unwrap();

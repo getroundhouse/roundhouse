@@ -91,9 +91,9 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
     .await
     .unwrap();
 
-    let admitting = tokio::spawn(endpoints.admit_workers_v7(hub.clone()).unwrap());
-    let (seven, _wire) = timeout(WITHIN, worker.dial_admitted_v7(&ticket.secret)).await.unwrap().unwrap();
-    let link = hub.take_worker_v7(&seven, WITHIN).await.expect("the shipped listener admits Worker 7");
+    let admitting = tokio::spawn(endpoints.admit_workers_v8(hub.clone()).unwrap());
+    let (instance, _wire) = timeout(WITHIN, worker.dial_admitted_v8(&ticket.secret)).await.unwrap().unwrap();
+    let link = hub.take_worker_v8(&instance, WITHIN).await.expect("the shipped listener admits Worker 8");
     assert_eq!(link.instance(), &InstanceId::from("w"));
     assert_eq!(hub.clients.load(Ordering::Relaxed), 0);
 
@@ -113,13 +113,13 @@ async fn stopping_refuses_both_clients_and_workers_at_the_handshake() {
     let client = listed(dir.path()).await;
     let address = dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE);
     let _waiting = client.dial(&address).await.unwrap();
-    let _connected = worker.dial().await.unwrap();
+    let _connected = worker.dial_v7().await.unwrap();
 
     hub.incoming.refuse_more();
 
     assert!(timeout(WITHIN, client.dial(&address)).await.unwrap().is_err());
-    assert!(timeout(WITHIN, worker.dial()).await.unwrap().is_err());
     assert!(timeout(WITHIN, worker.dial_v7()).await.unwrap().is_err());
+    assert!(timeout(WITHIN, worker.dial_v8()).await.unwrap().is_err());
 }
 
 #[tokio::test]
@@ -127,7 +127,7 @@ async fn a_worker_connected_before_shutdown_keeps_its_unused_ticket_for_the_next
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (worker, ticket) = worker(&hub.incoming).await;
-    let connection = worker.dial().await.unwrap();
+    let connection = worker.dial_v7().await.unwrap();
     let (mut send, _recv) = connection.open_bi().await.unwrap();
 
     hub.incoming.refuse_more();
@@ -224,7 +224,7 @@ async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints
     assert!(recovered_relayed.relay.is_some(), "expected local relay URL after recovery: {recovered_relayed:?}");
 
     let (rebound_worker, ticket) = worker(&incoming).await;
-    let connection = timeout(WITHIN, rebound_worker.dial()).await.unwrap().unwrap();
+    let connection = timeout(WITHIN, rebound_worker.dial_v7()).await.unwrap().unwrap();
     let (mut send, mut recv) = connection.open_bi().await.unwrap();
     write_frame(&mut send, &Admission { secret: ticket.secret }).await.unwrap();
     let admitted: Outcome<Admitted> = timeout(WITHIN, read_frame(&mut recv)).await.unwrap().unwrap();
@@ -236,7 +236,7 @@ async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints
     let relay_only = HubAddress { direct: Vec::new(), ..relayed_ticket.hub };
     assert!(relay_only.relay.is_some(), "relayed ticket must carry the relay URL");
     let relayed_worker = WorkerEndpoint::bind(&relay_only, None, None, WITHIN).await.unwrap();
-    let relayed_conn = waiting::task::until_ok_async(WITHIN, || relayed_worker.dial()).await;
+    let relayed_conn = waiting::task::until_ok_async(WITHIN, || relayed_worker.dial_v7()).await;
     let (mut send, mut recv) = relayed_conn.open_bi().await.unwrap();
     write_frame(&mut send, &Admission { secret: relayed_ticket.secret }).await.unwrap();
     let admitted: Outcome<Admitted> = timeout(WITHIN, read_frame(&mut recv)).await.unwrap().unwrap();

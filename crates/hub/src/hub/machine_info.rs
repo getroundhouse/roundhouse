@@ -32,7 +32,6 @@ impl Hub {
             if !store.get_workspace(&id)?.provider.is_local() {
                 return Ok(CliSource::Managed);
             }
-            // Goes at worker protocol 8. We send System even to workers on 6 that ignore it and run Managed.
             store.cli_source(agent)
         })
         .await

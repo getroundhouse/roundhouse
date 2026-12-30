@@ -120,7 +120,7 @@ impl Hub {
             provider_changes: watch::Sender::new(()),
             provider_records: AsyncMutex::default(),
             agents: parts.agents,
-            worker_v7: super::worker_links_v7::Links::default(),
+            worker_v8: super::worker_links_v8::Links::default(),
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
             base_image_gates: super::base_images::Gates::default(),

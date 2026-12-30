@@ -3,13 +3,13 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use connection_iroh::{
-    BindSockets, Connection, DialError as IrohDialError, DialOptions, Dialer, EndpointAddr, EndpointSpec, RecvStream,
-    RelayMode, SecretKey, SendStream, TransportError, direct_address, loopback_only, no_relay_transport, relay_url,
+    BindSockets, Connection, DialError as IrohDialError, DialOptions, Dialer, EndpointAddr, EndpointSpec, RelayMode,
+    SecretKey, TransportError, direct_address, loopback_only, no_relay_transport, relay_url,
 };
 use parking_lot::Mutex;
-use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
+use protocol::dialing::{HubAddress, TicketSecret, WorkerProtocol};
 use protocol::model::InstanceId;
-use protocol::worker::v7::WorkerV7;
+use protocol::worker::v8::WorkerV8;
 use tracing::warn;
 
 use crate::DialError;
@@ -18,14 +18,6 @@ use crate::DialError;
 /// the connection's silence limit before the worker reads the hub's address file, against the 5 s the next hub waits
 /// for it.
 const NO_RELAY_HANDSHAKE_WITHIN: Duration = Duration::from_millis(250);
-
-pub struct Admitted {
-    pub instance_id: InstanceId,
-    /// Closes once it's dropped, so it's held as long as the streams are.
-    pub connection: Connection,
-    pub send: SendStream,
-    pub recv: RecvStream,
-}
 
 pub struct WorkerEndpoint {
     dialer: Dialer,
@@ -69,12 +61,12 @@ impl WorkerEndpoint {
         Ok(Self { dialer, hub: Mutex::new(addr) })
     }
 
-    pub async fn dial(&self) -> Result<Connection, DialError> {
-        self.connect(WORKER_ALPN).await
+    pub async fn dial_v7(&self) -> Result<Connection, DialError> {
+        self.connect(WorkerProtocol::V7.alpn()).await
     }
 
-    pub async fn dial_v7(&self) -> Result<Connection, DialError> {
-        self.connect(WorkerV7::ALPN).await
+    pub async fn dial_v8(&self) -> Result<Connection, DialError> {
+        self.connect(WorkerV8::ALPN).await
     }
 
     async fn connect(&self, alpn: &'static [u8]) -> Result<Connection, DialError> {
@@ -125,21 +117,12 @@ impl WorkerEndpoint {
         Ok(true)
     }
 
-    /// The hub admits it by `secret`, or by the key it admitted this worker by before.
-    pub async fn dial_admitted(&self, secret: &TicketSecret) -> Result<Admitted, DialError> {
-        Self::admit(self.dial().await?, secret).await
-    }
-
     /// The first stream carries only ticket admission. Both directions use fresh streams on this connection.
-    pub async fn dial_admitted_v7(&self, secret: &TicketSecret) -> Result<(InstanceId, Connection), DialError> {
-        let Admitted { instance_id, connection, .. } = Self::admit(self.dial_v7().await?, secret).await?;
-        Ok((instance_id, connection))
-    }
-
-    async fn admit(connection: Connection, secret: &TicketSecret) -> Result<Admitted, DialError> {
+    pub async fn dial_admitted_v8(&self, secret: &TicketSecret) -> Result<(InstanceId, Connection), DialError> {
+        let connection = self.dial_v8().await?;
         let (mut send, mut recv) = connection.open_bi().await.map_err(|e| TransportError::Dial(e.to_string()))?;
         let admitted = crate::admission::say(&mut send, &mut recv, secret.clone()).await?;
-        Ok(Admitted { connection, send, recv, instance_id: admitted.instance_id })
+        Ok((admitted.instance_id, connection))
     }
 
     pub fn key(&self) -> String {

@@ -27,7 +27,7 @@ pub(super) const CLOSED_WITHIN: Duration = Duration::from_secs(1);
 /// The accept tasks can run before the hub finishes recovery. Holding the hub here would also keep it alive.
 pub(super) struct Routes {
     pub(super) workers: Workers,
-    workers_v7: mpsc::UnboundedSender<Connection>,
+    workers_v8: mpsc::UnboundedSender<Connection>,
     clients: mpsc::UnboundedSender<Arrived>,
     stopping: AtomicBool,
 }
@@ -35,10 +35,10 @@ pub(super) struct Routes {
 impl Routes {
     pub(super) fn new(
         store: Arc<Store>,
-        workers_v7: mpsc::UnboundedSender<Connection>,
+        workers_v8: mpsc::UnboundedSender<Connection>,
         clients: mpsc::UnboundedSender<Arrived>,
     ) -> Self {
-        Self { workers: Workers::new(store), workers_v7, clients, stopping: AtomicBool::new(false) }
+        Self { workers: Workers::new(store), workers_v8, clients, stopping: AtomicBool::new(false) }
     }
 
     pub(super) fn refuse_more(&self) {
@@ -66,14 +66,14 @@ impl Routes {
             }
         };
         let arrived = match HubProtocol::selected(connection.alpn()) {
-            Some(HubProtocol::Worker(WorkerProtocol::Legacy)) => {
+            Some(HubProtocol::Worker(WorkerProtocol::V7)) => {
                 if let Err(e) = self.workers.admit_older(connection, &self.stopping).await {
                     warn!(name: "dialed.failed", error = e.message, "A worker's connection to the hub failed");
                 }
                 return;
             }
-            Some(HubProtocol::Worker(WorkerProtocol::V7)) => {
-                if let Err(unserved) = self.workers_v7.send(connection) {
+            Some(HubProtocol::Worker(WorkerProtocol::V8)) => {
+                if let Err(unserved) = self.workers_v8.send(connection) {
                     unserved.0.close(REFUSED.into(), b"the hub is no longer admitting workers");
                 }
                 return;
@@ -94,15 +94,15 @@ impl Routes {
 }
 
 /// Runs from before recovery, which waits for the workers an earlier hub left.
-pub(super) async fn admit_workers_v7(hub: Arc<Hub>, mut dialed: mpsc::UnboundedReceiver<Connection>) {
+pub(super) async fn admit_workers_v8(hub: Arc<Hub>, mut dialed: mpsc::UnboundedReceiver<Connection>) {
     while let Some(connection) = dialed.recv().await {
         let hub = hub.clone();
         tokio::spawn(async move {
-            match hub.admit_worker_v7(connection).await {
-                Ok(Some(link)) => hub.accept_worker_v7(link),
+            match hub.admit_worker_v8(connection).await {
+                Ok(Some(link)) => hub.accept_worker_v8(link),
                 Ok(None) => {}
                 Err(e) => {
-                    warn!(name: "dialed.failed", error = e.message, "A Worker 7 connection to the hub failed");
+                    warn!(name: "dialed.failed", error = e.message, "A Worker 8 connection to the hub failed");
                 }
             }
         });

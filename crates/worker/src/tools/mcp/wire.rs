@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::super::{Caller, HubCalls, Tools, browser, computer};
 use super::{Called, Served};
-use crate::HubLinkV7;
+use crate::HubLinkV8;
 
 pub(in super::super) async fn forward(
     hub: &HubCalls,
@@ -50,7 +50,7 @@ pub(in super::super) async fn forward(
 pub(in super::super) async fn local(
     served: Served,
     tools: &Tools,
-    link: Option<HubLinkV7>,
+    link: Option<HubLinkV8>,
     caller: &Caller,
     headers: &Headers,
     body: &[u8],

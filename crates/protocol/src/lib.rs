@@ -1,6 +1,6 @@
 //! No IO and no async runtime, so everything can depend on this crate.
 //!
-//! Client 7, Worker 7 and Provider 2 use rRPC. Each profile supplies the application name and version.
+//! Client 7, Worker 8 and Provider 2 use rRPC. Each profile supplies the application name and version.
 //! Iroh selects the full identifier during the handshake. A provider checks it in the stdio preface.
 //!
 //! The JSON protocols use Hello to agree on a version, as [`versions`] describes. Client 6 can carry

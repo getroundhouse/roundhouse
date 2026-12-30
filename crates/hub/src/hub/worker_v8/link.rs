@@ -16,7 +16,7 @@ use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
 use protocol::worker::metrics::{Batch, Metrics, Receipt};
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, PreflightClient};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
-use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
+use protocol::worker::v8::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV8};
 use rrpc::{Admission, Context, Error, Feed, HandlerResult};
 use rrpc_jobs::{Cancellation, Job, JobsClient, Refusal, Run, StatusWatch};
 use rrpc_runtime::{ConnectionBuilder, Limits};
@@ -52,27 +52,27 @@ impl WorkerDial {
     }
 }
 
-pub struct WorkerLinkV7 {
+pub struct WorkerLinkV8 {
     peer: Arc<Peer>,
-    pub(super) rpc: Arc<rrpc_runtime::Connection<WorkerV7>>,
+    pub(super) rpc: Arc<rrpc_runtime::Connection<WorkerV8>>,
     session: Arc<rrpc_runtime::Session>,
 }
 
 impl Hub {
-    pub async fn worker_ticket_v7(&self, instance: &InstanceId, address: HubAddress) -> Result<WorkerTicket, ApiError> {
+    pub async fn worker_ticket_v8(&self, instance: &InstanceId, address: HubAddress) -> Result<WorkerTicket, ApiError> {
         self.incoming.workers().ticket(instance, address).await
     }
 
-    pub fn accept_worker_v7(&self, link: WorkerLinkV7) {
-        self.worker_v7.arrive(link);
+    pub fn accept_worker_v8(&self, link: WorkerLinkV8) {
+        self.worker_v8.arrive(link);
     }
 
-    pub(crate) async fn take_worker_v7(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV7> {
-        self.worker_v7.take(instance, within).await
+    pub(crate) async fn take_worker_v8(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV8> {
+        self.worker_v8.take(instance, within).await
     }
 
-    pub(crate) fn retire_worker_v7(&self, instance: &InstanceId) {
-        self.worker_v7.retire(instance);
+    pub(crate) fn retire_worker_v8(&self, instance: &InstanceId) {
+        self.worker_v8.retire(instance);
     }
 }
 
@@ -98,7 +98,7 @@ impl Peer {
     }
 
     pub(in crate::hub) fn connected(&self) -> rrpc::Result<()> {
-        if self.hub.worker_v7.is_connected(&self.instance, self.id) { Ok(()) } else { Err(Error::Disconnected) }
+        if self.hub.worker_v8.is_connected(&self.instance, self.id) { Ok(()) } else { Err(Error::Disconnected) }
     }
 }
 
@@ -142,8 +142,8 @@ impl WorkloadIdentity for Service {
     }
 }
 
-impl WorkerLinkV7 {
-    pub(super) fn start(peer: Arc<Peer>, transport: ConnectionBuilder<WorkerV7>) -> rrpc::Result<Self> {
+impl WorkerLinkV8 {
+    pub(super) fn start(peer: Arc<Peer>, transport: ConnectionBuilder<WorkerV8>) -> rrpc::Result<Self> {
         let rpc = transport
             .with_limits(Limits { snapshot_bytes: LARGEST_SNAPSHOT, ..Limits::default() })
             .serve(WorkerToHub::server(Service(peer.clone())))
@@ -192,7 +192,7 @@ impl WorkerLinkV7 {
     }
 
     #[cfg(test)]
-    pub(in crate::hub) fn connection(&self) -> std::sync::Weak<rrpc_runtime::Connection<WorkerV7>> {
+    pub(in crate::hub) fn connection(&self) -> std::sync::Weak<rrpc_runtime::Connection<WorkerV8>> {
         Arc::downgrade(&self.rpc)
     }
 
@@ -352,7 +352,7 @@ impl WorkerLinkV7 {
     }
 }
 
-impl Drop for WorkerLinkV7 {
+impl Drop for WorkerLinkV8 {
     fn drop(&mut self) {
         self.session.end(Error::Disconnected);
         // The task that ends the session shares it.

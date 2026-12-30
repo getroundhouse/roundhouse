@@ -18,12 +18,12 @@ impl Hub {
 
     /// `None` where there's no worker, and while there's one that isn't connected.
     pub(crate) fn running_worker(&self, workspace_id: &WorkspaceId) -> Option<Arc<WorkerLink>> {
-        self.worker_v7.all_held().into_iter().find(|link| link.serves_now(workspace_id))
+        self.worker_v8.all_held().into_iter().find(|link| link.serves_now(workspace_id))
     }
 
     /// Of workspaces, and connected.
     pub(in crate::hub) fn running_workers(&self) -> Vec<Arc<WorkerLink>> {
-        self.worker_v7.all_held()
+        self.worker_v8.all_held()
     }
 
     pub(crate) async fn ensure_worker(
@@ -34,7 +34,7 @@ impl Hub {
             return Ok(running);
         }
         jobs::step("starting the workspace's worker");
-        self.ensure_worker_v7(workspace_id).await
+        self.ensure_worker_v8(workspace_id).await
     }
 
     pub(in crate::hub) fn worker_log(&self, instance_id: &InstanceId) -> Option<PathBuf> {

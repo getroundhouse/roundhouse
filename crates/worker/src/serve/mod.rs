@@ -9,11 +9,11 @@ mod server_icons;
 mod tests;
 mod tool_reports;
 mod usage;
-mod v7;
+mod v8;
 mod worker;
 mod worktrees;
 
 pub use dialing::DialFailed;
-pub use v7::{HubLinkV7, WorkerToolsV7, serve_dialing_v7};
+pub use v8::{HubLinkV8, WorkerToolsV8, serve_dialing_v8};
 pub use worker::Config;
 use worker::State;

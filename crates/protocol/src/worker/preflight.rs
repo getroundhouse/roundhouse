@@ -1,4 +1,4 @@
-//! One-off preflight jobs run on an ephemeral Worker 7 instance.
+//! One-off preflight jobs run on an ephemeral Worker 8 instance.
 
 use rrpc_jobs::{Cancellable, Job, JobKind};
 
@@ -89,7 +89,7 @@ pub enum ModelDiscoverySubmission {
 #[rrpc::service]
 pub trait Preflight {
     /// Admit a model-discovery job into the worker's ledger. Observe progress and result via `Jobs.status`.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT)]
     fn start_models(job: Job<ModelDiscovery>, request: ModelDiscoveryRequest) -> Command<ModelDiscoverySubmission>;
 }
 

@@ -139,7 +139,7 @@ mod tests {
         };
         for named in [calling, in_body] {
             assert_eq!(named("get_project").answer_within(), ANSWER_WITHIN);
-            for change in [CONFIGURE_PROJECT, CONFIGURE_HUB, "update_project"] {
+            for change in [CONFIGURE_PROJECT, CONFIGURE_HUB] {
                 assert_eq!(named(change).answer_within(), ANSWER_WITHIN + REVIEW_WITHIN);
             }
         }
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn every_call_is_attempted_once() {
-        let spec = crate::worker::v7::WorkerToHub::spec();
+        let spec = crate::worker::v8::WorkerToHub::spec();
         for (name, within) in [
             ("AgentCalls.forward_mcp", FORWARD_WITHIN),
             ("AgentCalls.use_browser", BROWSER_WITHIN),

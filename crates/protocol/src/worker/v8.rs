@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-pub struct WorkerV7;
+pub struct WorkerV8;
 
-impl rrpc::Profile for WorkerV7 {
-    const WIRE: rrpc::Wire = rrpc::Wire::new("roundhouse/worker/7", 8 << 20).zstd();
+impl rrpc::Profile for WorkerV8 {
+    const WIRE: rrpc::Wire = rrpc::Wire::new("roundhouse/worker/8", 8 << 20).zstd();
 }
 
-impl WorkerV7 {
+impl WorkerV8 {
     pub const ALPN: &'static [u8] = rrpc::protocol_id::<Self>().as_bytes();
 }
 
@@ -18,7 +18,7 @@ pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
 pub const INITIAL_READ: Duration = Duration::from_secs(5);
 
 #[rrpc::protocol(
-    profile = WorkerV7,
+    profile = WorkerV8,
     caller = rrpc::Side::Responder,
     subscription_open_timeout = RPC_TIMEOUT,
     subscription_read_timeout = INITIAL_READ,
@@ -45,7 +45,7 @@ pub trait HubToWorker:
 }
 
 #[rrpc::protocol(
-    profile = WorkerV7,
+    profile = WorkerV8,
     caller = rrpc::Side::Initiator,
     subscription_open_timeout = RPC_TIMEOUT,
     subscription_read_timeout = INITIAL_READ,
@@ -70,8 +70,8 @@ mod tests {
     fn one_worker_profile_has_two_callers() {
         let worker = HubToWorker::spec();
         let hub = WorkerToHub::spec();
-        assert_eq!(WorkerV7::ALPN, b"roundhouse/worker/7/rrpc/2");
-        assert_eq!(worker.profile, Some(WorkerV7::WIRE));
+        assert_eq!(WorkerV8::ALPN, b"roundhouse/worker/8/rrpc/2");
+        assert_eq!(worker.profile, Some(WorkerV8::WIRE));
         assert_eq!(hub.profile, worker.profile);
         assert_eq!(worker.caller, Some(Side::Responder));
         assert_eq!(hub.caller, Some(Side::Initiator));
@@ -102,9 +102,9 @@ mod tests {
         let sign = hub.method("WorkloadIdentity.sign_for_aws").unwrap();
         assert_eq!(sign.kind, Kind::Query);
         assert_eq!(sign.timeout, Some(crate::worker::aws::SIGN_WITHIN));
-        assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 7);
-        assert!(crate::worker::HUB_SPEAKS.speaks(7));
-        assert!(!crate::worker::HUB_SPEAKS.speaks(6));
-        assert_eq!(HubProtocol::selected(WorkerV7::ALPN), Some(HubProtocol::Worker(WorkerProtocol::V7)));
+        assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 8);
+        assert!(crate::worker::HUB_SPEAKS.speaks(8));
+        assert!(!crate::worker::HUB_SPEAKS.speaks(7));
+        assert_eq!(HubProtocol::selected(WorkerV8::ALPN), Some(HubProtocol::Worker(WorkerProtocol::V8)));
     }
 }

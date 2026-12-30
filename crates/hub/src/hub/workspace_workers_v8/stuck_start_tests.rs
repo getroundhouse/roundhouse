@@ -11,19 +11,19 @@ use providers::Provider;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::stand_in::Sevens;
+use super::stand_in::TestProvider;
 use super::tests::Started;
 use crate::hub::tests::hub_provided_again_by;
-use crate::hub::worker_links_v7::InstanceWorker;
-use crate::hub::{Hub, WorkerLinkV7};
+use crate::hub::worker_links_v8::InstanceWorker;
+use crate::hub::{Hub, WorkerLinkV8};
 use crate::provider_set::ProviderSet;
 use crate::store::WorkspacePlacement;
 
-pub(super) type Acquiring = JoinHandle<Result<Arc<WorkerLinkV7>, ApiError>>;
+pub(super) type Acquiring = JoinHandle<Result<Arc<WorkerLinkV8>, ApiError>>;
 
 pub(super) fn acquiring(hub: &Arc<Hub>, workspace: &Workspace) -> Acquiring {
     let (hub, id) = (hub.clone(), workspace.id.clone());
-    tokio::spawn(async move { hub.ensure_worker_v7(&id).await })
+    tokio::spawn(async move { hub.ensure_worker_v8(&id).await })
 }
 
 pub(super) async fn given_up_on(acquiring: Acquiring) {
@@ -47,19 +47,19 @@ pub(super) fn also_on(hub: &Hub, machines: Arc<dyn Provider>) -> Workspace {
 
 /// As a hub that's stopping has it, while the hub goes on.
 fn last(hub: &Hub, workspace: &Workspace) -> InstanceWorker {
-    hub.worker_v7.remove(&workspace.instance_id).unwrap()
+    hub.worker_v8.remove(&workspace.instance_id).unwrap()
 }
 
 #[tokio::test]
-async fn a_stop_ends_the_worker_7_of_a_start_still_going_after_the_grace() {
+async fn a_stop_ends_the_worker_of_a_start_still_going_after_the_grace() {
     for never_dials in [false, true] {
-        let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
-        let Started { hub, workspace, .. } = &Started::graced(dir.path(), &sevens, Duration::ZERO).await;
-        sevens.next_is_silent.store(never_dials, Ordering::SeqCst);
-        let (begun, _held) = sevens.before_started.next();
+        let (dir, provider) = (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default());
+        let Started { hub, workspace, .. } = &Started::graced(dir.path(), &provider, Duration::ZERO).await;
+        provider.next_is_silent.store(never_dials, Ordering::SeqCst);
+        let (begun, _held) = provider.before_started.next();
         let starting = acquiring(hub, workspace);
         begun.await.unwrap();
-        assert_eq!((sevens.running(), sevens.counts()), (1, (1, 1)), "the instance was cleared before the start");
+        assert_eq!((provider.running(), provider.counts()), (1, (1, 1)), "the instance was cleared before the start");
         let behind_it = acquiring(hub, workspace);
         let gate = hub.worker_gate(&workspace.id);
         // The map, the start and this hold it too.
@@ -67,33 +67,33 @@ async fn a_stop_ends_the_worker_7_of_a_start_still_going_after_the_grace() {
 
         waiting::task::for_signal("the hub to stop", hub.stop_all_workers()).await;
 
-        assert_eq!((sevens.running(), sevens.counts()), (0, (1, 2)), "never_dials: {never_dials}");
+        assert_eq!((provider.running(), provider.counts()), (0, (1, 2)), "never_dials: {never_dials}");
         given_up_on(starting).await;
         given_up_on(behind_it).await;
-        assert_eq!(sevens.counts(), (1, 2), "only the stop ended anything");
+        assert_eq!(provider.counts(), (1, 2), "only the stop ended anything");
     }
 }
 
 #[tokio::test]
-async fn a_start_a_stopped_hub_was_making_cant_end_the_next_hubs_worker_7() {
+async fn a_start_a_stopped_hub_was_making_cant_end_the_next_hubs_worker() {
     // One still clearing the instance would end whatever is there once it goes on.
     for (clearing, never_dials) in [(true, false), (false, false), (false, true)] {
-        let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
-        let started = Started::graced(dir.path(), &sevens, Duration::ZERO).await;
-        sevens.next_is_silent.store(never_dials, Ordering::SeqCst);
-        let (begun, held) = if clearing { sevens.before_ending.next() } else { sevens.before_started.next() };
+        let (dir, provider) = (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default());
+        let started = Started::graced(dir.path(), &provider, Duration::ZERO).await;
+        provider.next_is_silent.store(never_dials, Ordering::SeqCst);
+        let (begun, held) = if clearing { provider.before_ending.next() } else { provider.before_started.next() };
         let starting = acquiring(&started.hub, &started.workspace);
         begun.await.unwrap();
         waiting::task::for_signal("the hub to stop", started.hub.stop_all_workers()).await;
         started.close().await;
-        sevens.next_is_silent.store(false, Ordering::SeqCst);
+        provider.next_is_silent.store(false, Ordering::SeqCst);
 
-        let next = Started::on(hub_provided_again_by(dir.path(), sevens.clone())).await;
+        let next = Started::on(hub_provided_again_by(dir.path(), provider.clone())).await;
         let link = next.worker().await;
         drop(held);
         given_up_on(starting).await;
 
-        assert_eq!(sevens.running(), 1, "clearing: {clearing}, never_dials: {never_dials}");
+        assert_eq!(provider.running(), 1, "clearing: {clearing}, never_dials: {never_dials}");
         assert!(next.answers(&link).await);
         assert_eq!(next.hub.store.instances_with_dialing_workers().unwrap(), ["w".into()]);
     }
@@ -116,7 +116,8 @@ async fn a_stop_leaves_an_instance_a_providers_program_may_still_be_at_work_on()
     let cases = [(Clearing, (0, 1)), (Starting, (1, 1)), (ClearingAgain, (1, 2))];
     for (asked, counts) in cases {
         for caller_leaves in [false, true] {
-            let (dir, local, machines) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default(), Sevens::relayed());
+            let (dir, local, machines) =
+                (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default(), TestProvider::relayed());
             let Started { hub, workspace, .. } = &Started::graced(dir.path(), &local, Duration::ZERO).await;
             machines.next_is_silent.store(asked == ClearingAgain, Ordering::SeqCst);
             let (local_begun, _local_held) = local.before_started.next();
@@ -156,7 +157,8 @@ async fn a_stop_leaves_an_instance_a_providers_program_may_still_be_at_work_on()
 
 #[tokio::test]
 async fn giving_up_on_a_workspaces_start_leaves_another_workspaces_to_finish() {
-    let (dir, local, machines) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default(), Sevens::relayed());
+    let (dir, local, machines) =
+        (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default(), TestProvider::relayed());
     let Started { hub, workspace, .. } = &Started::first(dir.path(), &local).await;
     let other = also_on(hub, machines.clone());
     let (begun, _held) = local.before_started.next();
@@ -165,7 +167,7 @@ async fn giving_up_on_a_workspaces_start_leaves_another_workspaces_to_finish() {
     begun.await.unwrap();
     other_begun.await.unwrap();
 
-    hub.stop_worker_v7(workspace, last(hub, workspace), Instant::now()).await;
+    hub.stop_worker_v8(workspace, last(hub, workspace), Instant::now()).await;
 
     given_up_on(starting).await;
     assert_eq!((local.running(), local.counts()), (0, (1, 2)));
@@ -179,31 +181,31 @@ async fn giving_up_on_a_workspaces_start_leaves_another_workspaces_to_finish() {
 /// It runs on tokio's paused clock.
 #[tokio::test(start_paused = true)]
 async fn a_start_has_the_whole_grace_before_its_given_up_on() {
-    let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
-    let Started { hub, workspace, .. } = &Started::first(dir.path(), &sevens).await;
+    let (dir, provider) = (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default());
+    let Started { hub, workspace, .. } = &Started::first(dir.path(), &provider).await;
     let (began, grace) = (Instant::now(), hub.timers.shutdown_grace);
     let gate = hub.worker_gate(&workspace.id);
     let held = gate.lock().await;
-    let (_start, given_up) = hub.worker_v7.begin(&workspace.instance_id).unwrap();
+    let (_start, given_up) = hub.worker_v8.begin(&workspace.instance_id).unwrap();
     let start = async {
         given_up.await.unwrap();
         drop(held);
         began.elapsed() >= grace
     };
 
-    let (had_it, ()) = tokio::join!(start, hub.stop_worker_v7(workspace, last(hub, workspace), began + grace));
+    let (had_it, ()) = tokio::join!(start, hub.stop_worker_v8(workspace, last(hub, workspace), began + grace));
 
     assert!(had_it);
-    assert_eq!(sevens.counts(), (0, 1), "the stop then has the gate");
+    assert_eq!(provider.counts(), (0, 1), "the stop then has the gate");
 }
 
 /// It runs on tokio's paused clock.
 #[tokio::test(start_paused = true)]
 async fn whatever_else_has_a_workspaces_gate_can_let_go_late_but_doesnt_hold_up_a_stop_for_good() {
-    let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
-    let Started { hub, workspace, .. } = &Started::first(dir.path(), &sevens).await;
+    let (dir, provider) = (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default());
+    let Started { hub, workspace, .. } = &Started::first(dir.path(), &provider).await;
     let gate = hub.worker_gate(&workspace.id);
-    let stop = |last| tokio::time::timeout(waiting::LIMIT, hub.stop_worker_v7(workspace, last, Instant::now()));
+    let stop = |last| tokio::time::timeout(waiting::LIMIT, hub.stop_worker_v8(workspace, last, Instant::now()));
 
     let held = gate.lock().await;
     let lets_go_late = async {
@@ -212,10 +214,10 @@ async fn whatever_else_has_a_workspaces_gate_can_let_go_late_but_doesnt_hold_up_
     };
     let (stopped, ()) = tokio::join!(stop(InstanceWorker::default()), lets_go_late);
     stopped.expect("it went on waiting");
-    assert_eq!(sevens.counts(), (0, 1), "the stop then had the gate");
+    assert_eq!(provider.counts(), (0, 1), "the stop then had the gate");
 
     let held = gate.lock().await;
-    let (_start, given_up) = hub.worker_v7.begin(&workspace.instance_id).unwrap();
+    let (_start, given_up) = hub.worker_v8.begin(&workspace.instance_id).unwrap();
     let next_for_it = async {
         let _held = gate.lock().await;
         pending::<()>().await;
@@ -232,5 +234,5 @@ async fn whatever_else_has_a_workspaces_gate_can_let_go_late_but_doesnt_hold_up_
         stopped = stop(last(hub, workspace)) => stopped.expect("it went on waiting for what came first"),
     }
 
-    assert_eq!(sevens.counts(), (0, 1), "the instance may be in use");
+    assert_eq!(provider.counts(), (0, 1), "the instance may be in use");
 }

@@ -45,6 +45,6 @@ async fn misbehave(ticket: &WorkerTicket, how: &str) {
     let ticket = ticket.read().unwrap();
     let silent_within = worker::Timers::from_env(|name| std::env::var(name).ok()).hub_silent_within;
     let endpoint = WorkerEndpoint::bind(&ticket.hub, None, None, silent_within).await.unwrap();
-    let _admitted = endpoint.dial_admitted_v7(&ticket.secret).await.unwrap();
+    let _admitted = endpoint.dial_admitted_v8(&ticket.secret).await.unwrap();
     std::future::pending::<()>().await;
 }

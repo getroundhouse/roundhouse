@@ -15,6 +15,6 @@ pub enum Permission {
 
 #[rrpc::service]
 pub trait Computer {
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT)]
     fn allowed(chat: crate::model::ChatId, run: crate::model::RunId) -> Query<Permission>;
 }

@@ -26,14 +26,14 @@ impl Hub {
         let id = &workspace.id;
         let serves = Serves::Workspace { id: id.clone(), project: workspace.project_id.clone() };
         let settings = self.set_up_link(&link, provider.as_ref(), serves, left_running).await?;
-        let link = self.worker_v7.hold(link)?;
+        let link = self.worker_v8.hold(link)?;
         let span = spans::worker(id, &workspace.instance_id);
         tokio::spawn(self.clone().attend(workspace.clone(), link.clone(), settings).instrument(span.clone()));
         self.chats_taken_up(workspace, &link);
         let terminals = self.terminals_taken_up(id, &link).await;
         self.worktree_taken_up(id, &link);
         tokio::spawn(self.clone().read_repo_urls(id.clone(), link.clone()).instrument(span));
-        if link.is_another_build(self.build) || !self.worker_v7.started_here(&workspace.instance_id) {
+        if link.is_another_build(self.build) || !self.worker_v8.started_here(&workspace.instance_id) {
             self.stop_once_idle(workspace.clone(), link.clone()).await;
         }
         info!(name: "worker.taken_up", workspace_id = %id, link = %link, left_running, terminals, "Connected to a workspace's worker");
@@ -76,11 +76,11 @@ impl Hub {
                 self.end_failed_worker(&workspace, &link).await;
             }
             link.closed().await;
-            self.worker_v7.let_go(&link);
+            self.worker_v8.let_go(&link);
             let instance = &workspace.instance_id;
             let expected = self.shutting_down.load(Ordering::SeqCst) || link.state().ending();
             let disconnected = !expected
-                && self.disconnected.mark_unless(&workspace.id, instance, || self.worker_v7.held(instance).is_some());
+                && self.disconnected.mark_unless(&workspace.id, instance, || self.worker_v8.held(instance).is_some());
             self.keeper_went(Keeper::Worker(link.id())).await;
             if disconnected {
                 warn!(name: "worker.disconnected", link = %link, "A worker's connection ended, so its workspace is disconnected until it dials again");

@@ -30,7 +30,7 @@ async fn looking_for(hub: &Hub, workspace: &Workspace, for_how_long: Duration) {
     let provider = hub.provider(&workspace.provider).unwrap();
     let (within, until) = (Duration::from_secs(5), Instant::now() + for_how_long);
     while Instant::now() < until {
-        let dialed = hub.take_worker_v7(&workspace.instance_id, within);
+        let dialed = hub.take_worker_v8(&workspace.instance_id, within);
         let dialed = dial_unless_gone(hub, provider.as_ref(), &workspace.instance_id, within, dialed).await;
         assert!(matches!(dialed, Ok(None)), "nothing dialed, and nothing said it was gone");
     }

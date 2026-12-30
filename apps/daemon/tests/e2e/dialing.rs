@@ -45,7 +45,7 @@ async fn dialed(hub: &HubEndpoint) -> Connection {
 
 /// A hub's endpoint, which admits nobody, and a ticket for a worker to dial it with.
 async fn hub_and_ticket(dir: &Path) -> (HubEndpoint, WorkerTicket) {
-    let hub = HubEndpoint::bind_worker_v7(&dir.join("endpoint.json")).await.unwrap();
+    let hub = HubEndpoint::bind_worker_v8(&dir.join("endpoint.json")).await.unwrap();
     let ticket = WorkerTicket::from(&Ticket {
         hub: hub.address().await.unwrap(),
         secret: TicketSecret::from("the-secret".to_string()),

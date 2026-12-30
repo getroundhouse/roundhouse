@@ -48,7 +48,7 @@ fn client_protocols_keep_their_names_across_releases() {
     assert_eq!(ClientProtocol::selected(b"roundhouse/admin/1"), None);
     assert_eq!(ClientProtocol::Legacy.alpn(), b"roundhouse/client");
     assert_eq!(ClientProtocol::selected(PAIR_ALPN), None);
-    assert_eq!(ClientProtocol::selected(WORKER_ALPN), None);
+    assert_eq!(ClientProtocol::selected(WorkerProtocol::V7.alpn()), None);
 }
 
 #[test]
@@ -63,8 +63,12 @@ fn client_seven_needs_a_listed_key_and_cannot_be_selected_by_json() {
 
 #[test]
 fn only_the_worker_and_pairing_protocols_can_start_without_a_listed_key() {
-    assert_eq!(HubProtocol::selected(WORKER_ALPN), Some(HubProtocol::Worker(WorkerProtocol::Legacy)));
+    assert_eq!(crate::worker::RETIRES, Some(7));
+    assert_eq!(WorkerProtocol::V7.alpn(), b"roundhouse/worker/7/rrpc/2");
+    assert_eq!(HubProtocol::selected(b"roundhouse/worker"), None);
+    assert_eq!(HubProtocol::selected(b"roundhouse/worker/7/rrpc/1"), None);
     assert_eq!(HubProtocol::selected(WorkerProtocol::V7.alpn()), Some(HubProtocol::Worker(WorkerProtocol::V7)));
+    assert_eq!(HubProtocol::selected(WorkerProtocol::V8.alpn()), Some(HubProtocol::Worker(WorkerProtocol::V8)));
     assert_eq!(HubProtocol::selected(PAIR_ALPN), Some(HubProtocol::Pair));
     for &client in ClientProtocol::SUPPORTED {
         assert_eq!(HubProtocol::selected(client.alpn()), Some(HubProtocol::Listed(client)));
