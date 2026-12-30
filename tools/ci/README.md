@@ -1,157 +1,86 @@
-# CI builds and caches
+# CI tests, builds and caches
 
-Run `node --test tools/ci/*.test.mjs` to test job selection in [ci.yml](../../.github/workflows/ci.yml), Rust setup, Renovate proposals and publication, the Linux build cache and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `Plan` job needs no checkout or write permission.
+## Which tests run on each platform
 
-## PR checks and releases
+**Change which tests run in [`ci-tests`](../ci-tests/src/selection.rs).** The Rust selection gives `list`, regular CI and [stress runs](../../docs/reference/commands.md#stress-tests) the same set of nextest tests. A `--filter` can narrow that set.
 
-[CI](../../.github/workflows/ci.yml) selects jobs for a PR, merge group or push to `main`. It passes the event commit to [Linux](../../.github/workflows/ci-linux.yml) and [macOS](../../.github/workflows/ci-macos.yml). On a PR this is the proposed merge. Each platform owns its runners, caches and commands. Both use the same [nextest version](../../.github/actions/nextest/action.yml).
+**Change how tests run in the [nextest profiles](../../.config/nextest.toml).** Profiles set concurrency, timeouts, retries and JUnit output. Leave `default-filter` unset. Use a filter in an override to apply a setting to specific tests, such as limiting how many Chrome tests run together.
 
-The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. [Windows](../../.github/workflows/windows.yml) calls [its tests](../../.github/workflows/ci-windows.yml) separately. That keeps Windows advisory even when Stable checks the entire CI run on `main`.
+For example, `cargo nextest run --profile windows` applies Windows settings alone. To see which tests Windows CI selects, run `cargo run --locked -p ci-tests -- list windows` on Windows. See [local commands](../../docs/reference/commands.md#run-cis-tests-locally) for building and running a suite.
 
-The [Actions sidebar](../../docs/reference/github.md#job-names-in-github-actions) can hide the middle of a job name. CI keeps the target with the stage, as in `Workspace / linux-arm64 · Test`. Edge puts the target in the group, as in `App · win-amd64 / Native / Build`. That keeps the target visible even when GitHub skips the whole workflow.
+- [Linux](../../.github/workflows/ci-linux.yml) runs the whole workspace.
+- [macOS](../../.github/workflows/ci-macos.yml) builds the workspace. The [Mac selection](../ci-tests/src/macos/selection.rs) covers tests near platform-specific code, desktop UI tests and agent contracts. It excludes galleries. Regular CI can also run `macos-apps` when changes affect opening apps.
+- [Windows](../../.github/workflows/ci-windows.yml) builds selected packages because some test targets need Unix. It runs only the contracts in `agents-managed` and selected end-to-end tests in `daemon`. Regular CI also runs doctests for packages tested in full and a [CLI smoke test](windows-smoke.sh).
 
-On PRs and merge groups, `Workspace / linux-arm64 · Test` runs the workspace tests. On pushes to `main`, `Workspace / linux-arm64 · Build tests` compiles them to refresh the cache. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+To reproduce the smoke test in Git Bash, run `cargo build --locked -p daemon -p worker-app -p cli --bins`, then `tools/ci/windows-smoke.sh .context/windows-smoke`. Pass a new directory each time.
 
-For Rust and build input changes, `checks` also requires `Workspace / linux-arm64 · Check release builds`. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. The Linux jobs use their internal IDs (`lint`, `shipping` and `test`) in the Cargo and Zig cache keys.
+## Which jobs run
 
-[Release · Apps · Edge](../../.github/workflows/release.yml) and [Release · Providers · Edge](../../.github/workflows/release-providers.yml) rehearse packaging independently. A PR that changes only an app target workflow or a `release-app-*` action rehearses the apps. Changes to shared release tools rehearse both. Each run builds a publisher for its [target workflows](../publish/README.md#run-one-edge-target) to share. Each target can also run on its own. Only jobs on `main` use the release environment.
+[Plan](../../.github/workflows/ci.yml) selects checks for the proposed merge. The queue requires `checks` and can reuse a passing PR result for the exact Git tree. Otherwise it selects checks from the merge group's diff. [Windows](../../.github/workflows/windows.yml) runs separately so it stays advisory even when Stable checks the entire CI run on `main`.
 
-## Comparing build memory and time
+Rust and build input changes also require [`cargo rh check`](../publish/README.md#build-and-check). Edge rehearses [app](../../.github/workflows/release.yml) and [provider](../../.github/workflows/release-providers.yml) packaging independently. See [running one Edge target](../publish/README.md#run-one-edge-target).
 
-[Build profile](../../.github/workflows/build-profile.yml) runs on `main` at 3:17 a.m. Pacific and on PRs that change the profiler or its workflow. To compare another branch, use **Run workflow** in GitHub Actions or run `gh workflow run build-profile.yml --ref BRANCH`. PR and manual runs leave the nightly history and issues alone.
+Run `node --test tools/ci/*.test.mjs` to check workflow logic and setup scripts. Run `cargo test --locked -p ci-tests` to check selection, command arguments and [reports](../ci-tests/src/report.rs).
 
-Each run compiles the workspace and its tests from an empty `target/` with four Cargo jobs on Linux ARM64. The summary compares the largest workspace targets with the previous successful night and the readings seven and thirty days earlier. Check the toolchain hashes before attributing a change to a commit.
+## Linux builds
 
-**Read the two peaks separately.** [Cargo](https://doc.rust-lang.org/nightly/cargo/reference/timings.html) reports the highest resident memory of one process per compilation, including linking. The compiler and linker columns sample each process's high-water mark. A dash means a sample was missing or ambiguous.
+Add shared packages to [linux-packages.sh](linux-packages.sh). If a tool affects compiled output, include its version in [linux-toolchain.sh](linux-toolchain.sh). Cargo can reuse a binary after its linker changes. Keep the toolchain hash in every cache restore prefix for `target/`.
 
-For sandbox sizing, compare the peak [anonymous memory](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory) of Cargo and its children. It counts overlapping work and excludes the sampler and file cache. A crate split can lower individual peaks while leaving this one high. A large linker peak can include reclaimable file pages.
-
-**Investigate increases.** The first 14 successful nights collect observations. After that, a new crossing of 2 GiB or a newly added target above it can open a tracking issue. A target already above 2 GiB must grow by both 10% and 256 MiB. Dependencies appear separately and never trigger an issue.
-
-The comparison uses the median of up to seven previous nights, taking the lower middle reading for an even count. It holds that reference fixed until the increase clears. Two successive scheduled readings must confirm an increase. The workflow updates the same open issue when another increase qualifies. PR checks stay independent.
-
-Download the `build-profile` artifact within 90 days for Cargo's HTML timings, tool versions and `profile.json` with every compilation, its features, duration and memory in bytes. Scheduled runs also carry a month of comparisons in `history.json`. Run `cargo test --locked -p build-profile` to test the [collector and reporting rules](../build-profile/).
-
-## Linux build tools
-
-[linux-packages.sh](linux-packages.sh) lists the packages shared by CI, its runner image, the build profiler and the development sandbox. Jobs that need a subset pass `LINUX_PACKAGES` to [the installer](../../.github/install-linux-packages.sh).
-
-Cargo can reuse a binary after its linker changes. Each Linux job that caches `target/` runs [linux-toolchain.sh](linux-toolchain.sh) after installing its tools and before restoring the cache. The script logs the versions it hashes. Every restore prefix keeps that hash, so jobs can reuse builds across commits while a tool upgrade forces a fresh build.
-
-When adding a tool that affects compiled output, include its version in the script. Jobs that build Ghostty pass `--zig`. Only x86-64 builds include NASM. Tools that run tests, such as nextest, can change without forcing a rebuild.
+On `main`, the Linux workspace job builds tests to warm the cache. On PRs and merge groups it builds and runs them in separate steps to keep disk reads out of test times.
 
 ### Timing the Linux policy tests
 
-The Linux test job caches crate archives. Each runner unpacks them into `~/.cargo/registry/src`. The Linux build alone leaves out crates that the license and dependency checks need for other targets. Cargo holds its package cache lock while unpacking them.
+License and dependency checks read manifests for other targets. Cargo holds the package cache lock while unpacking missing crates. CI runs `cargo fetch --locked` before building. A large build can evict those manifests from memory, so the second Cargo invocation reads them back before nextest starts timing.
 
-A big build pushes the unpacked manifests out of memory, even if plenty is free once it ends. The job builds the tests in one step and runs them in the next. The second step's Cargo check reads the manifests back before nextest starts timing.
+To reproduce a restore, copy the cached index, archives and Git databases into a fresh `CARGO_HOME`. Compare fetching all targets with `cargo fetch --locked --target aarch64-unknown-linux-gnu`. Start each run from a fresh copy.
 
-To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
+## Home Lab caches
 
-## Home Lab checkouts and Rust setup
+Run [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout) before [Rust setup](../../.github/actions/homelab-rust/action.yml) so it can read the checkout's toolchain pin. The sticky disk keeps the checkout and `target/`. Temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
 
-CI and release builds for macOS ARM64 and Windows AMD64 use [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout), as does TestFlight. It maps only the checkout onto the sticky disk before fetching the commit. The runner's temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
+**Cold build or full disk.** Look for `Sticky workspace` or `Continuing cold` in the checkout log. A missing PR number after merge or a change in disk size can prevent reuse. Check which volume held the checkout before resizing it.
 
-Checkout defaults to `clean: false` to keep `target/` and `persist-credentials: false` to remove Git credentials after the fetch. Run the tool cache presets afterwards so they can read the checkout's toolchain pin.
-
-**If a build starts cold**, look for `Sticky workspace` or `Continuing cold` in the checkout log. A PR run can lose its PR number in GitHub's workflow run metadata after merge. Without that number Home Lab skips the disk and the build uses the VM's root disk. Changing the sticky disk size also prevents reuse until a branch or `main` saves a disk of the requested size.
-
-[Home Lab Rust](../../.github/actions/homelab-rust/action.yml) uses the `rustup` preset on every Home Lab build. CI and release builds for macOS ARM64 and Windows AMD64 also cache Zig. The macOS release build adds the .NET SDK. TestFlight keeps the iOS app's Cargo output separate from the helper's.
-
-After a successful or failed job, the [sticky cache action](https://github.com/zlangbert/homelab-ci-action#unused-cargo-build-units) prunes unused Cargo build units in each target directory the job used. If Windows CI stops at lint, the next job may have to rebuild test binaries. Cancelled jobs skip this pruning.
-
-On Mac and Linux, [Rust setup](setup-rust.sh) installs rustup if missing and checks the checkout's [toolchain and components](../../rust-toolchain.toml) on every run. Without a disk, it installs in the runner's home.
-
-Self-hosted macOS and Linux jobs share [installer checksums](rustup.json) with the [Linux release builds](../../.github/actions/release-linux-setup/action.yml). They apply when installing rustup. Rustup itself verifies the compiler, components and targets.
-
-The self-hosted Windows AMD64 image supplies a verified rustup installer, Zig and NASM. [Windows Rust setup](setup-rust.ps1) runs the installer only when rustup is missing and checks the checkout's toolchain every time. The [AMD64 release build](../../.github/workflows/release-build-app-windows.yml) uses a separate `release` disk so Cargo pruning leaves CI's test builds intact. The Windows ARM64 build runs on a GitHub-hosted runner. Both targets run the built programs before sending the binaries to Linux for packaging and publication.
-
-Linux and Windows share the [native app build](../../.github/actions/release-app-build/action.yml) and [smoke test](../../.github/actions/release-app-smoke/action.yml). Separate steps give just the smoke test a five-minute limit. After uploading the binaries, Linux and Windows ARM64 [clean and save the Cargo cache](../../.github/actions/release-app-save-cache/action.yml) on `main` if the exact key was missing.
+**Missing test binaries.** [Pruning](https://github.com/zlangbert/homelab-ci-action#unused-cargo-build-units) runs after successful and failed jobs. If Windows stops at lint, the next build may need to recompile tests. Cancelled jobs skip pruning.
 
 ### Compiler cache
 
-When Cargo needs to compile, [sccache](https://github.com/zlangbert/homelab-ci-action#sccache) checks the local disk first. The action caps `cache/sccache` at 4 GiB per sticky disk by default. Without the disk, it uses temporary storage for that job.
+Expand **sccache** in the job summary. Compare cache size with the limit and hit rates by language and tier. On Windows, check C/C++ hits to see whether tests reused DuckDB objects from Clippy. A Rust cache hit restores a library but leaves incremental state local. The first edit can still require a full rebuild.
 
-Home Lab sets `SCCACHE_ALLOW_INCREMENTAL=cache` so sccache can reuse the outputs of incrementally compiled Rust libraries. A hit restores the compiled library but leaves rustc's incremental state local. After a cold checkout, the first edit to that library can still trigger a full recompile.
+The [shared cache](https://github.com/zlangbert/homelab-ci-action#sccache) needs `id-token: write` from the caller. PRs can read it. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use only the local cache.
 
-Give the build job `id-token: write` for the shared cache. A reusable workflow can inherit this permission from its caller. The Windows build does so because only its AMD64 caller needs the cache token. A PR can read the cache. Pushes, scheduled builds and manual runs on `main` can also write. Merge groups and jobs without an identity use the local cache alone.
+## Comparing build memory and time
 
-The Linux guide starts with a fresh checkout and `target/`. It skips pushes to `main`, so it never seeds the shared cache. Reruns on a PR can reuse the compiler cache, toolchain and Cargo downloads on that PR's disk.
+Run `gh workflow run build-profile.yml --ref BRANCH` for a clean Linux ARM64 workspace and test build. Only scheduled [Build profile](../../.github/workflows/build-profile.yml) runs update history and [report sustained increases](../build-profile/src/history.rs). The `build-profile` artifact includes Cargo timings, tool versions and per-compilation data in `profile.json`. Check toolchain hashes before comparing commits.
 
-Expand **sccache** in the job summary for the full report. Check `Cache size` against `Max cache size` and compare hit rates by language and tier. A remote hit also fills the local cache. A local hit leaves the remote cache unchanged. GitHub-hosted release jobs use [GitHub's cache](../../.github/actions/release-cache/action.yml) separately.
-
-## Refreshing Renovate manifests
-
-The [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) lists updates and their status. [Renovate](../../.github/renovate.json5) can open PRs on any run once releases meet their age requirements and there's room under the PR limits. No update needs dashboard approval. Only agent CLI updates use auto-merge.
-
-Two schedules limit when Renovate opens PRs. On Mondays it proposes a new Rust nightly and includes any update to the Rust Docker image in the command examples. Every third day of the month (the 1st, 4th and so on), it can open separate PRs for compatible crates, `Cargo.lock` maintenance and microsandbox. Both schedules use UTC. Renovate can update an open PR any day.
-
-Use Renovate's own digest updates when it can identify the release asset. For [agent packages](../../docs/reference/agent-contract-tests.md#choosing-a-cli-package) and rustup, a version determines a whole manifest. The [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts a single commit from Renovate changing only that version on the [matching branch](renovate-proposal.mjs). It runs the generator and tests from the base checkout. [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the manifest only if the branch still points to the proposal.
-
-GitHub can still report the previous PR head after accepting a push. For agent CLIs, the bot requests auto-merge when GitHub sends the `synchronize` event for its push. The request requires the event’s `after` SHA. A later rebase gets its own refresh. If the request failed and the same commit still heads the PR, rerun the `Request auto-merge` job.
-
-Renovate can open a rustup PR any day. It waits for a manual merge. The [installer update](refresh-rustup.mjs) checks every download against Rust's published SHA-256. A version alone fails setup even on a warm disk. If a download is missing, rerun the refresh once Rust publishes it. To regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION` from the repository root.
-
-If an action tag moves, the PR warns reviewers to verify the change with the publisher. PR checks can run the changed code before review.
-
-## Measuring Windows CI
-
-To run the [CLI smoke test](windows-smoke.sh) in Git Bash, build with `cargo build --locked -p daemon -p worker-app -p cli --bins`, then run `tools/ci/windows-smoke.sh .context/windows-smoke`. Pass a new directory each time. The script starts a hub in an isolated home, checks that it started on demand and stops it.
-
-The sticky disk keeps the checkout, including Cargo's `target/`, Chrome and the agent packages. The `zig` preset keeps Zig's build cache. A new PR can start from the last main disk. A rerun on that PR can reuse its own disk.
-
-The `cc` crate uses Cargo's wrapper, so the tests can reuse C++ objects from Clippy even when Cargo runs DuckDB's build script twice. Look for `Cache hits (C/C++)` in the [compiler cache report](#compiler-cache).
-
-To measure incremental compilation, compare rebuild time and disk use after the same source edit on two warm trees, one built with `CARGO_INCREMENTAL=1` and one with `0`. An unchanged checkout lets Cargo skip both builds.
-
-Compare the full job with an empty disk, an unchanged checkout and a change to a shared crate. Hold the image, toolchain, source change and starting cache contents fixed across VM sizes. Check the test counts and Cargo's `Compiling` lines.
-
-Use the GitHub job ID in SigNoz's **CI Runners - Guest Telemetry** dashboard. Compare busy cores, minimum available memory, page file use and disk latency during Clippy, compilation and tests. Vary Cargo's build jobs separately from vCPUs. For a burst, time how long it takes to finish the same pair of jobs, including VM startup and any wait for capacity.
-
-## Measuring macOS CI
-
-For a disk space failure, check which volume held the checkout. The [Mac workspace job](../../.github/workflows/ci-macos.yml) requests extra root space for a build without a sticky disk. On a reused disk, compare free space with the previous job on the same PR.
-
-In addition to Rust, every Mac job that builds [installs mold](pinned-mold.sh) to link with. CI and Release [install Zig](../../.github/mac-tools/zig.sh) for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
-
-### Timing a TestFlight build
-
-Build the commits from two consecutive [TestFlight](../../.github/workflows/testflight.yml) uploads in order on each runner. In a fresh checkout with the iOS target installed, set `CARGO_TARGET_DIR` to a directory outside the checkout for the app. Time `cargo build --locked -p iphone --target-dir target`, `target/debug/iphone compile OUT` and `target/debug/iphone what-to-test --since PREVIOUS`. Keep both directories when checking out the second commit. Building the same commit twice measures how quickly Cargo can skip the work.
-
-To check pruning on the `testflight` disk, run an unchanged scheduled check between builds. The cache action should prune the helper's `target/` and keep all the app's build units in `cargo-target`. Check the action's post step for both counts.
-
-Measure the wait for testers from workflow creation to the upload job's `App Store Connect processed it` line. The earlier `Uploaded` line marks the start of the processing wait. Use existing logs for both times. Running `iphone upload` publishes a build.
-
-### What a refresh buys
-
-Count PR and merge group jobs completed per hour while all macOS runners have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
-
-Count [Edge’s `App · macos-arm64 / Build`](../../.github/workflows/release-app-macos-arm64.yml) and TestFlight’s `App · iOS / Build` jobs alongside CI's `Workspace / macos-arm64 · Lint and test` jobs, including failures. They share the self-hosted macOS runners. Only one release build for `main` runs at a time. PRs that change packaging or build tools can use the remaining capacity.
-
-Each job keeps a separate disk. A new PR can start with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
-
-For the macOS app build, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
-
-- Each available slot gives 3,600 slot seconds per hour. Subtract the time spent refreshing main and divide by the **mean** occupancy of a PR or merge group to estimate capacity. Include startup and teardown. GitHub's job time alone misses both.
-- A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.
-- Compare bursts with similar arrival rates, changes to shared crates and proportions of PRs, merge groups and repeat builds. Separate jobs that reuse a PR's disk from those that start from main. Check cancellations, failures and tests over the time limit too.
-
-In `Plan`, look for the notice about shared crates. The first Rust push after a quiet spell can refresh main if it changes source in `protocol`, `fetching` or `process`. The 30-minute window serves as both a cooldown and a lookback. No timer retries a change that landed during the cooldown, so it can age out before the next push.
-
-The window uses `updated_at` on completed main runs as an estimate of when the workflow finished. GitHub also returns a job record for a skipped Mac build. Its conclusion distinguishes a skip from a build that took a slot.
+- **For a single target**, Cargo reports the largest resident set of one process, including linking. A dash in the compiler or linker column means a sample was missing or ambiguous.
+- **For sandbox sizing**, use peak anonymous memory across Cargo and its children. It includes overlapping work and excludes the file cache. Splitting a crate can reduce individual peaks while leaving this peak high.
 
 ### What Cargo rebuilt
 
-Read the previous and new revisions in the checkout log. In each Cargo step, compare the packages listed under `Checking` and `Compiling`. For nextest, separate Cargo's `Finished` time from nextest's `Summary` time. The filter chooses tests after Cargo builds the workspace.
-
-On a Mac with a warm checkout, repeat the affected command with `CARGO_LOG=cargo::compiler::fingerprint=info`. Look for the first changed input. A change to a shared crate can leave every dependent with a stale fingerprint even with incremental compilation enabled. Touching an unchanged Rust source leaves its checksum intact. Build scripts can still watch modification times.
-
-To see which targets depend on a crate, run `cargo test --workspace --locked --no-run -Z unstable-options --unit-graph` on the pinned nightly. Follow the dependency indices backwards from the crate. Check the mode, profile and features before treating two builds as duplicates.
+Compare `Checking` and `Compiling` lines. Separate Cargo's `Finished` time from nextest's `Summary` time. To find the first changed input, repeat the command on a warm checkout with `CARGO_LOG=cargo::compiler::fingerprint=info`. For dependencies, inspect `cargo test --workspace --locked --no-run -Z unstable-options --unit-graph` on the pinned nightly.
 
 ### Comparing VM sizes
 
-Use two VMs of the same size. Alternate the order of the configurations across pairs of runs. Use the same two changes and independent copies of the same starting disk in fresh VMs each time. Keep the image, checkout, toolchains, test selection and 12 nextest threads fixed.
+Use independent copies of the same starting disk and the same source edits. Include a shared crate change. An unchanged checkout measures how quickly Cargo skips work. Vary CPUs, memory and Cargo jobs separately. Keep nextest concurrency fixed and compare test counts, slow tests and failures.
 
-1. Compare 12 and 14 CPUs at 16 GiB if both VMs can run at once at each size. Measure the time to finish **both** jobs and the total occupied slot seconds.
-2. At the better CPU count, compare 16 and 20 GiB. Try 24 GiB if there is memory pressure. Sample `df -k /tmp` throughout the run to catch peaks on the RAM-backed volume. Track memory pressure and swap on the host and each guest. Temporary files and compilers compete for guest memory.
-3. Repeat across both small and widely shared changes. Check the test counts, slow tests and failures. Verify any improvement under sustained load with the same cache policy.
+- **Windows.** Find the GitHub job ID in SigNoz's **CI Runners - Guest Telemetry** dashboard. Compare busy cores, available memory, page file use and disk latency.
+- **macOS.** Time a pair of jobs through completion, including startup and queueing. Check memory pressure and swap on the host and guests. Sample `df -k /tmp` during builds because temporary files share guest RAM with compilers.
+
+### What a Mac cache refresh buys
+
+Compare completed jobs per hour and median and 95th percentile queue waits under sustained load. Include [Edge](../../.github/workflows/release-app-macos-arm64.yml) and [TestFlight](../../.github/workflows/testflight.yml) jobs. They share runners with CI but keep separate disks. A refresh pays for itself when later jobs save more runner time than it occupied, including startup and teardown.
+
+Check **Plan** for the shared crate refresh notice. The 30-minute window is both a cooldown and a lookback. A change can age out before the next Rust push. GitHub lists skipped Mac jobs too, so check the conclusion before counting them.
+
+### Timing a TestFlight build
+
+Build two consecutive upload commits in order. Keep the helper's `target/` separate from the app's `CARGO_TARGET_DIR` and reuse both. An unchanged scheduled check between builds should leave the app's build units intact.
+
+Measure the wait for testers from workflow creation to `App Store Connect processed it` in the upload log. `Uploaded` marks the start of processing. Use existing logs since `iphone upload` publishes a build.
+
+## Refreshing Renovate manifests
+
+See [Renovate configuration](../../.github/renovate.json5) for schedules and PR limits. For agent CLIs and rustup, the [refresh workflow](../../.github/workflows/renovate-refresh.yml) accepts [a single version change](renovate-proposal.mjs) from Renovate. It runs generators and tests from the base checkout. [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the manifest only if the branch still points to that proposal.
+
+- **Agent CLIs.** GitHub can report the previous PR head just after a push. The bot waits for the push's `synchronize` event to request auto-merge. If that fails, rerun **Request auto-merge** only while the same commit heads the PR.
+- **Rustup.** A version change alone fails setup even on a warm disk. If an installer is missing, retry once Rust publishes it. To verify downloads and regenerate locally, run `node tools/ci/refresh-rustup.mjs VERSION`. Merge manually.

@@ -1,6 +1,6 @@
 use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of};
 use protocol::model::{
-    CheckState, FollowNews, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber,
+    CheckState, FailedCheck, FollowNews, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber,
     QueueRemovalReason, QueueState, WaitRead,
 };
 
@@ -72,7 +72,11 @@ fn a_follow_with_no_reading_says_what_it_follows_until() {
 #[test]
 fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
     let failed = FollowNews::ChecksFailed { pull_request: number(12), checks: vec!["lint".into(), "test".into()] };
-    let passed = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number(6), number(7)] };
+    let passed = FollowNews::Reached {
+        until: FollowUntil::RequiredChecks,
+        pull_requests: vec![number(6), number(7)],
+        merged: vec![],
+    };
     let closed = FollowNews::Closed { pull_request: number(7) };
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![number(12)], workspace: None };
     let timed_out = FollowNews::TimedOut { pull_requests: vec![number(12)] };
@@ -88,7 +92,15 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
             detail: Some(Detail::Summary("lint, test".into())),
         }
     );
+    let warning = FollowNews::CheckFailure {
+        pull_request: number(12),
+        checks: vec![FailedCheck { name: "lint".into(), source: "ci".into(), required: Some(false) }],
+        check_revision: Some("head".into()),
+        until: FollowUntil::RequiredChecks,
+        early: true,
+    };
     let lines = [
+        words(&warning).unwrap(),
         failed,
         words(&passed).unwrap(),
         words(&closed).unwrap(),
@@ -105,6 +117,7 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
     assert_eq!(
         lines,
         [
+            "Early warning #12: lint (not directly required) failed while required checks were pending",
             "Checks failed #12: lint, test",
             "Checks passed #6, #7",
             "Closed #7",
@@ -179,4 +192,54 @@ fn failed_creation_keeps_the_last_name() {
     let records = Snapshot::default();
     assert_eq!(words(&missing).unwrap().in_a_line(&records), "Couldn’t create lisbon: Branch missing");
     assert_eq!(words(&restart).unwrap().in_a_line(&records), "Couldn’t create lisbon ·\u{a0}hub restarted");
+}
+
+#[test]
+fn the_preview_takes_the_first_failure_the_line_names_and_ignores_a_stale_read() {
+    let follow = following(FollowUntil::RequiredChecks);
+    let mut reading = read(vec![pull_request(4), failing(5, "test"), failing(6, "lint")]);
+    assert_eq!(super::preview(&follow, Some(&reading)), Some((number(5), Some("test failed".into()))));
+    assert_eq!(stands(&follow, Some(&reading)), format!("#5: test failed {}#6: lint failed", super::APART));
+    reading.read_error = Some("offline".into());
+    assert_eq!(super::preview(&follow, Some(&reading)), Some((number(7), None)));
+}
+
+#[test]
+fn the_line_and_preview_skip_a_closed_pr_when_another_is_still_waiting() {
+    let mut follow = following(FollowUntil::Merged);
+    let requested = vec![number(7), number(8)];
+    follow.watch.as_mut().unwrap().requested = requested.try_into().unwrap();
+    let mut reading = read(vec![pull_request(7), pull_request(8)]);
+    reading.pull_requests[0].summary.said.state = PrState::Closed;
+    assert_eq!(stands(&follow, Some(&reading)), "#8: 1 check running");
+    assert_eq!(super::preview(&follow, Some(&reading)), Some((number(8), None)));
+    follow.until = FollowUntil::RequiredChecks;
+    assert_eq!(stands(&follow, Some(&reading)), "1 required check running");
+    reading.pull_requests[0].summary.said.state = PrState::Open;
+    reading.pull_requests[0].checks.as_mut().unwrap().said.checks[0].state = CheckState::Passed;
+    assert_eq!(super::preview(&follow, Some(&reading)), Some((number(8), None)));
+    let mixed = FollowNews::FinishedWithClosures {
+        until: FollowUntil::Merged,
+        satisfied: vec![number(8)],
+        closed: vec![number(7)],
+        merged: vec![],
+    };
+    assert_eq!(words(&mixed).unwrap().in_a_line(&Snapshot::default()), format!("Merged #8 {}Closed #7", super::APART));
+}
+
+#[test]
+fn a_check_follow_distinguishes_merges_from_passing_checks_and_closures() {
+    let line = |news| words(&news).unwrap().in_a_line(&Snapshot::default());
+    let until = FollowUntil::AllChecks;
+    let merged = vec![number(7)];
+    let only = FollowNews::Reached { until, pull_requests: merged.clone(), merged: merged.clone() };
+    let mixed = FollowNews::FinishedWithClosures {
+        until,
+        satisfied: vec![number(7), number(8)],
+        merged,
+        closed: vec![number(9)],
+    };
+
+    assert_eq!(line(only), "Merged #7");
+    assert_eq!(line(mixed), format!("Checks passed #8 {0}Merged #7 {0}Closed #9", super::APART));
 }

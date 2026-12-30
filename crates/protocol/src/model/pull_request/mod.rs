@@ -8,8 +8,8 @@ mod standing;
 mod status;
 mod unseen;
 pub use facets::{
-    CheckCounts, CheckState, Checks, ChecksRollup, History, Mergeability, ObservedCheck, PullRequest, Read, Stack,
-    Summary,
+    CheckCounts, CheckFailure, CheckState, Checks, ChecksRollup, History, Mergeability, ObservedCheck, PullRequest,
+    Read, Stack, Summary,
 };
 pub use link::{PullRequestLink, PullRequestLinked};
 pub use phase::Phase;

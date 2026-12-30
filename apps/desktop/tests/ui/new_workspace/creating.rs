@@ -270,6 +270,7 @@ fn return_never_creates_an_empty_workspace(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_prompt_lands_where_the_chat_draws_it_even_in_a_narrow_window(cx: &mut TestAppContext) {
     let (hub, mut ui) = open_with_a_repo(cx);
+    let detail = hub.wire().hold_seven_requests("Workspaces.detail");
     let making = hub.hold_worker().of::<PrepareWorkspace>();
     ui.cx.simulate_window_resize(ui.handle, size(px(950.0), px(800.0)));
     ui.frame();
@@ -281,8 +282,12 @@ fn the_prompt_lands_where_the_chat_draws_it_even_in_a_narrow_window(cx: &mut Tes
     let preview = ui.bounds("lifting-prompt");
     making.release();
     ui.wait("the first prompt in the chat", |ui| ui.shown("bubble/").len() == 1);
+    ui.wait("the request for the detail", |_| detail.held() > 0);
+    assert!(!ui.has("sidebar-tab-all-files"));
     for step in 0..=1 {
         if step > 0 {
+            detail.let_go();
+            ui.wait("the files", |ui| ui.has("sidebar-tab-all-files"));
             ui.play(look::motion::PANEL);
         }
         let bubble = ui.shown("bubble/").remove(0);

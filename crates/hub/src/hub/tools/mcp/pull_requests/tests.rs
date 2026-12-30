@@ -25,3 +25,18 @@ fn a_queue_check_names_its_test_merge_and_does_not_guess_which_checks_are_requir
     assert!(item["checks"]["items"][0].get("required").is_none());
     assert_eq!(item["stack"]["destination"], "main");
 }
+
+#[test]
+fn a_pr_read_names_the_failure_reason_only_for_failed_checks() {
+    use protocol::model::CheckFailure;
+
+    let mut pr = protocol::fixtures::checked(protocol::fixtures::pull_request(7), 1, 2, 1);
+    pr.checks.as_mut().unwrap().said.checks[1].failure = Some(CheckFailure::Cancelled);
+    let item = record(&pr);
+    let checks = &item["checks"]["items"];
+    assert!(checks[0].get("failure").is_none());
+    assert_eq!(checks[1]["state"], "failed");
+    assert_eq!(checks[1]["failure"], "cancelled");
+    assert_eq!(checks[2]["failure"], "unknown");
+    assert!(checks[3].get("failure").is_none());
+}

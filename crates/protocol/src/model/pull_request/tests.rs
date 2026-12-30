@@ -10,6 +10,7 @@ fn checks(passed: u32, failed: u32, pending: u32) -> Read<Checks> {
         url: None,
         state,
         required: true,
+        failure: None,
     };
     let states = [(CheckState::Passed, passed), (CheckState::Failed, failed), (CheckState::Pending, pending)];
     let checks = states.into_iter().flat_map(|(state, n)| (0..n).map(move |_| check(state))).collect();

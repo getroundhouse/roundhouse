@@ -95,12 +95,43 @@ CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-package
 cargo test --workspace --locked
 ```
 
+## Run CI’s tests locally
+
+[ci-tests](../../tools/ci-tests/) uses [cargo-nextest](../../.github/actions/nextest/action.yml). Choose `linux`, `macos` or `windows`. The name selects the suite. The local machine determines which platform-specific code compiles. Use the matching platform to reproduce CI.
+
 ```sh
-# Mac CI's selection of tests, with cargo-nextest
-cargo nextest run --profile mac --workspace --locked -E "($(cargo run --quiet --locked -p mac-tests)) & not test(/^gallery::/)"
+cargo run --locked -p ci-tests -- build linux
+cargo run --locked -p ci-tests -- list windows
+cargo run --locked -p ci-tests -- run macos
+cargo run --locked -p ci-tests -- run linux --repetitions 50 --filter 'package(daemon) & binary(e2e)'
 ```
 
-To reuse the workspace build on a Mac, select tests with nextest's `-E`. Cargo's `--test e2e` builds `windows-resources` only as a build dependency, without the line tables it gets in the full workspace tests. That changes the hashes of the daemon and worker builds even with workspace feature unification.
+`build` compiles the test binaries. `list` also discovers the tests without running them. `run` makes one pass by default. Use `--filter` to narrow any selection and `--repetitions` for 2 to 100 passes. A stress run prints the same summary as GitHub Actions.
+
+The [platform selections](../../tools/ci/README.md#which-tests-run-on-each-platform) include two exceptions. An unfiltered Windows list or single pass includes doctests. The Mac tests that open apps have their own suite, `macos-apps`, which runs once.
+
+To reuse the workspace build on a Mac, select tests with `--filter`. Cargo's `--test e2e` builds `windows-resources` only as a build dependency, without the line tables it gets in the full workspace tests. That changes the hashes of the daemon and worker builds even with workspace feature unification.
+
+## Stress tests
+
+Agents can run [Stress tests](../../.github/workflows/stress.yml) after a large refactor, to look for flaky tests on `main` or to check a fix. In GitHub Actions, choose **Run workflow** and select a branch. From a terminal, use a pushed branch.
+
+```sh
+gh workflow run stress.yml --ref main -f platform=linux -f repetitions=10
+gh workflow run stress.yml --ref BRANCH -f repetitions=50 -f 'filter=package(daemon) & binary(e2e)'
+gh workflow run stress.yml --ref BRANCH -f platform=all -f 'filter=package(agents-managed) & binary(contracts)'
+```
+
+The default is 10 passes on Linux. Choose 2 to 100 passes and a platform. Each job has a 150-minute limit. Use a [nextest filter](https://nexte.st/docs/filtersets/) to narrow the selection. A filter that matches nothing on a selected platform fails that job.
+
+| `platform` | Tests repeated |
+| --- | --- |
+| `linux` | The Linux workspace suite |
+| `macos` | Mac CI’s workspace selection, excluding galleries and the separate tests that open apps |
+| `windows` | Windows CI’s packages, agent contracts, browser tests and selected daemon tests |
+| `all` | All three selections in parallel |
+
+Nextest finishes the remaining passes after a failure and marks the run as failed. The Actions summary and each job’s test log show how often each test failed. A separate table lists tests over 10 seconds. Slow passes alone leave a stress run green. Regular Linux and Mac CI still enforce the time limit.
 
 ## A checkout's own data
 

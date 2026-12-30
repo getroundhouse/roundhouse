@@ -6,7 +6,7 @@ use protocol::model::{
     PullRequestNumber, PullRequestsSnapshot,
 };
 
-use super::outcomes::{keep_read, rescoped, satisfied};
+use super::outcomes::{GroupProgress, keep_read, rescoped};
 use super::told_problems::newly_told;
 use crate::store::{StackPlace, Told, ToldProblem};
 
@@ -24,9 +24,7 @@ pub(in crate::hub::follows) fn follow_on(
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of else {
         return Vec::new();
     };
-    // One that has left its stack open is followed no more, since the follow goes on past the change. One that merged
-    // still counts toward its `until`.
-    keep_read(watch, scoped, snapshot, at_ms, |left| left.said().state == PrState::Merged);
+    keep_read(watch, scoped, snapshot, at_ms);
     told.pull_requests.retain(|of| watch.snapshot.get(of.number).is_some());
     let mut news = restacked(follow, told, snapshot);
     news.extend(judged(follow, told, at_ms));
@@ -41,12 +39,15 @@ pub(in crate::hub::follows) fn start(
     snapshot: &PullRequestsSnapshot,
     at_ms: i64,
 ) {
-    restacked(follow, told, snapshot);
-    judged(follow, told, at_ms);
+    // The receipt carries the initial observation, so only later reads enqueue prompts.
+    follow_on(follow, told, snapshot, at_ms);
 }
 
 /// The problems its pull requests have as it last read them, which its start knows without telling.
 pub(in crate::hub::follows) fn already(follow: &Follow) -> Vec<FollowNews> {
+    if follow.ended.is_some() {
+        return Vec::new();
+    }
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), until, .. }) = &follow.of else {
         return Vec::new();
     };
@@ -90,7 +91,7 @@ pub(in crate::hub::follows) fn unread(
     let mut newly = Vec::new();
     for number in numbers {
         let of = told.of_mut(number);
-        if of.of_kind(&ToldProblem::Unavailable).is_none() {
+        if of.previous(&ToldProblem::Unavailable).is_none() {
             of.keep(ToldProblem::Unavailable);
             newly.push(number);
         }
@@ -112,7 +113,7 @@ fn restacked(follow: &Follow, told: &mut Told, snapshot: &PullRequestsSnapshot) 
     let merged = |number| snapshot.get(number).is_some_and(|row| row.said().state == PrState::Merged);
     let mut news = Vec::new();
     for row in &watch.snapshot.pull_requests {
-        let Some(stack) = row.stack_said().filter(|_| !merged(row.number)) else { continue };
+        let Some(stack) = row.stack_said().filter(|_| row.said().state == PrState::Open) else { continue };
         let placed = open_under(&stack.destination, &stack.dependencies, merged);
         let of = told.of_mut(row.number);
         if of.placed.as_ref().is_some_and(|was| open_under(&was.destination, &was.dependencies, merged) != placed) {
@@ -132,34 +133,30 @@ fn open_under(
     StackPlace { destination: destination.clone(), dependencies }
 }
 
-/// Its problems not told yet, then its end, if a pull request closed, or every one is at `until`.
+/// Tell problems before the final result. That result already names every closure on the last read.
 fn judged(follow: &mut Follow, told: &mut Told, at_ms: i64) -> Vec<FollowNews> {
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), until, .. }) = &mut follow.of else {
         return Vec::new();
     };
-    let until = *until;
+    let progress = GroupProgress::of(watch, *until);
     let mut news = Vec::new();
-    let (mut done, mut closed) = (true, None);
     for row in &watch.snapshot.pull_requests {
-        if row.said().state == PrState::Closed {
-            closed.get_or_insert(row.number);
+        if matches!(progress, GroupProgress::Waiting) || row.said().state == PrState::Open {
+            news.extend(newly_told(told.of_mut(row.number), row, *until));
         }
-        news.extend(newly_told(told.of_mut(row.number), row, until));
-        done &= satisfied(row, until);
     }
-    let how = match closed {
-        Some(number) => {
-            watch.affected = vec![number];
+    let how = match progress {
+        GroupProgress::Waiting => return news,
+        GroupProgress::Satisfied if *until == FollowUntil::Merged => FollowEnd::Merged,
+        GroupProgress::Satisfied => FollowEnd::ChecksPassed,
+        GroupProgress::PartiallyCompleted(closed) => {
+            watch.affected = closed;
+            FollowEnd::PartiallyCompleted
+        }
+        GroupProgress::Closed(closed) => {
+            watch.affected = closed;
             FollowEnd::Closed
         }
-        None if done && !watch.snapshot.pull_requests.is_empty() => {
-            if until == FollowUntil::Merged {
-                FollowEnd::Merged
-            } else {
-                FollowEnd::ChecksPassed
-            }
-        }
-        None => return news,
     };
     news.extend(end(follow, how, at_ms));
     news
