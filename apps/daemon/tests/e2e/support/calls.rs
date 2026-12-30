@@ -57,6 +57,16 @@ pub(crate) fn run(
     ended(daemon, client, chat, turn)
 }
 
+/// The worker checks the turn at the start of the HTTP request. The fake CLI can reach
+/// the socket before the worker has read the turn start from the CLI's output.
+#[cfg(unix)]
+pub(crate) fn ask_computer(daemon: &TestDaemon, client: &Connection, chat: &ChatId, script: &str, turn: usize) {
+    let gate = Gate::new(daemon, &format!("computer-{turn}"));
+    client.chat_prompt(chat, &format!("request-until:{gate}; {script}"), None).unwrap();
+    wait_until("the worker to report the turn", || test_hub::listed_chat(client, chat).activity.turn.is_some());
+    gate.open();
+}
+
 /// As [`run`], for a script whose one call asks a person about a computer, who gives `answer`.
 #[cfg(unix)]
 pub(crate) fn run_asking(
@@ -66,7 +76,7 @@ pub(crate) fn run_asking(
     (script, turn): (&str, usize),
     answer: Answer,
 ) -> Vec<(String, bool)> {
-    client.chat_prompt(chat, script, None).unwrap();
+    ask_computer(daemon, client, chat, script, turn);
     answer_computer(daemon, client, chat, answer);
     ended(daemon, client, chat, turn)
 }

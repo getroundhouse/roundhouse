@@ -70,14 +70,23 @@ impl WorkerHandle {
         hub.authenticated(connection.channel())?;
         self.links.close();
         *self.links.0.lock() = Some(Link { connection: connection.clone(), hub });
+        let manual = self.executions.clone();
         tokio::spawn(async move {
             let ends = async {
                 stopping.notified().await;
                 executions.close();
                 let _left_running = executions.exited().await;
                 executions.recorded().await;
-                // The hub has read the answer once this returns.
-                drain.begin_shutdown().await;
+                // A manually driven chat holds each reply until the test drops the command.
+                // Release any the test left queued so shutdown can finish sending replies.
+                let done = drain.begin_shutdown();
+                tokio::pin!(done);
+                loop {
+                    tokio::select! {
+                        () = &mut done => break,
+                        command = manual.commanded() => drop(command),
+                    }
+                }
                 connection.close(Error::Disconnected);
             };
             tokio::select! {

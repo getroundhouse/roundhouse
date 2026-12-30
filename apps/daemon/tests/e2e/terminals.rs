@@ -222,6 +222,7 @@ async fn subscribe(
     // from either terminal.
     let mut start: Vec<_> =
         (0..connection_rpc::feeds::MAX_FEEDS).map(|i| Subscription::new(i as u64 + 3, Subject::Hub)).collect();
+    let mut pending: std::collections::HashSet<_> = start.iter().map(|s| s.subscription_id).collect();
     start.extend([
         Subscription::new(1, Subject::Terminal { id: first }),
         Subscription::new(2, Subject::Terminal { id: second }),
@@ -229,16 +230,16 @@ async fn subscribe(
     let request = ClientRequest::Subscribe(Subscribe { start, stop: vec![] });
     connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 2, request }).await.unwrap();
     let mut lines = BufReader::new(&mut peer.recv).lines();
-    let mut lists = 0;
-    loop {
+    // Each hub subscription sends its list from a separate task. The reply can arrive first.
+    let mut subscribed = false;
+    while !subscribed || !pending.is_empty() {
         let line = lines.next_line().await.unwrap().unwrap();
         match protocol::frame::decode::<HubFrame>(line.as_bytes()).unwrap() {
-            HubFrame::Listed { subscription_id: 3.., .. } => lists += 1,
+            HubFrame::Listed { subscription_id, .. } => assert!(pending.remove(&subscription_id)),
             HubFrame::Notice { subscription_id: 3.., .. } => {}
             HubFrame::Reply { id: 2, outcome: Outcome::Response(ClientResponse::Subscribed(answer)) } => {
                 assert!(answer.refused.is_empty());
-                assert_eq!(lists, connection_rpc::feeds::MAX_FEEDS);
-                return;
+                subscribed = true;
             }
             other => panic!("unexpected frame on control: {other:?}"),
         }

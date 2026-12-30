@@ -103,11 +103,13 @@ fn an_agent_runs_an_approved_command_on_a_desktop_its_person_connected() {
     let ran = asking(&command("cat note.txt"), turn + 1, Answer::RunOnce);
     let denied = asking(&command("touch made"), turn + 2, Answer::Deny);
     let allowed = asking(&command("echo granted"), turn + 3, Answer::CommandsForChat);
-    let again = calls::run(&daemon, &client, &chat.id, &command("echo again"), turn + 4);
+    calls::ask_computer(&daemon, &client, &chat.id, &command("echo again"), turn + 4);
+    let again = calls::ended(&daemon, &client, &chat.id, turn + 4);
 
     desk.host.allow(None);
     let (turn, _) = listing(&daemon, &client, &chat.id, turn + 4, false);
-    let off = calls::run(&daemon, &client, &chat.id, &command("cat note.txt"), turn + 1);
+    calls::ask_computer(&daemon, &client, &chat.id, &command("cat note.txt"), turn + 1);
+    let off = calls::ended(&daemon, &client, &chat.id, turn + 1);
     desk.host.allow(Some(client_core::new_access_id()));
     let (turn, _) = listing(&daemon, &client, &chat.id, turn + 1, true);
     drop(desk.connection);
@@ -142,7 +144,7 @@ fn restarting_before_approval_withdraws_the_request_and_the_same_agent_can_ask_a
         let asked = json!({"computer":computer, "command":script, "reason":"Check the tide"});
         format!("mcp:roundhouse/run_on_computer {asked}")
     };
-    client.chat_prompt(&chat.id, &command(found.unwrap().0, "touch first"), None).unwrap();
+    calls::ask_computer(&daemon, &client, &chat.id, &command(found.unwrap().0, "touch first"), turn + 1);
     let waiting = wait_for_approval(&client, &chat.id);
     let agent = latest_started_pid(&daemon.events(&chat.id)).unwrap();
 
@@ -182,7 +184,7 @@ fn a_command_running_as_the_hub_goes_finishes_and_the_next_hub_is_never_asked_to
     let script = "echo ran >> times; until [ -e go ]; do sleep 0.05; done; touch finished";
     std::fs::write(home.path().join("work.sh"), script).unwrap();
     let asked = json!({"computer":found.unwrap().0, "command":"sh work.sh", "reason":"Check the tide"});
-    client.chat_prompt(&chat.id, &format!("mcp:roundhouse/run_on_computer {asked}"), None).unwrap();
+    calls::ask_computer(&daemon, &client, &chat.id, &format!("mcp:roundhouse/run_on_computer {asked}"), turn + 1);
     calls::answer_computer(&daemon, &client, &chat.id, Answer::CommandsForChat);
     wait_until("the chat to say it runs", || {
         daemon.events(&chat.id).iter().any(|event| matches!(event.body, EventBody::CommandStarted { .. }))

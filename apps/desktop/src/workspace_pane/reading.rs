@@ -69,9 +69,9 @@ impl WorkspacePane {
     }
 
     fn read_showing(&mut self, cx: &mut Context<Self>) {
-        // Without a hub, nothing is read. A chat that isn't in front any more, because another app or chat is, is
-        // forgotten, so coming back reads it again once the hub is back.
-        if self.hub == Hub::Away {
+        // The link can come back before the selected chat. Keep the same reply marked unread
+        // while its metadata reloads, unless the person has gone elsewhere.
+        if self.hub == Hub::Away || (self.drawn() && self.reads.open.is_none()) {
             let in_front = self
                 .active
                 .as_ref()
