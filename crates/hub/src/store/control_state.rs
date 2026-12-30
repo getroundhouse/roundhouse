@@ -258,6 +258,8 @@ mod tests {
             .unwrap();
         assert!(store.saved_schedule(&chat).is_err());
         assert_eq!(controls(), expected);
+        let risks = store.work_at_risk(&"w".into(), &[chat.clone()].into()).unwrap();
+        assert_eq!(risks, [(chat.clone(), crate::lifecycle::Work::Prompt)]);
     }
 
     #[test]

@@ -3,11 +3,11 @@ use protocol::event::diagnostic::Report;
 use protocol::model::{AgentKind, ChatId, ClientMessageId, PromptDrop, RunId, StoppedBy};
 use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
-use super::super::chats::{change_closed_on, chat_login_of, set_settings};
+use super::super::chats::{chat_login_of, close_on, set_settings};
 use super::super::database::bump;
 use super::super::events::{change_agent, insert_scheduled};
 use super::super::follows::stopped_on;
-use super::super::lifecycle::warn_if_setup_failed;
+use super::super::lifecycle::{inspect, warn_if_setup_failed};
 use super::super::prompts::settled_on;
 use super::super::run_logins::record_run_login;
 use super::super::{Fact, LaunchLogin, Store, StoreError};
@@ -18,8 +18,16 @@ use super::said::cancel_approvals;
 use super::submitting::log_prompt;
 use super::{FromWorker, Schedule};
 use crate::scheduling::{
-    Agents, Attempt, Disposition, Ending, Failure, Hold, PromptRecord, SavedSchedule, ScheduleControl,
+    Agents, Attempt, Disposition, Ending, Failure, Hold, PromptRecord, SavedSchedule, ScheduleControl, Stream,
 };
+
+/// What closing a chat may interrupt.
+#[derive(Clone, Copy)]
+pub(crate) enum Closing {
+    /// Nothing. An idle agent is only known to be once its worker has caught up.
+    Safely(Stream),
+    Anyway,
+}
 
 pub(super) struct Stop {
     pub(super) by: StoppedBy,
@@ -120,36 +128,54 @@ impl Store {
         })
     }
 
-    /// For a used chat. Closing it is also a Stop. Reopening it leaves that in force.
-    pub(crate) fn change_closed(
+    /// For a used chat. Closing it is also a Stop.
+    pub(crate) fn close_chat(
         &self,
         chat: &mut Schedule,
-        close: bool,
+        closing: Closing,
         may_be_running: bool,
     ) -> Result<(), StoreError> {
         chat.change(self, |tx, chat, now, saved| {
-            let (files, mut told) = change_closed_on(tx, chat, close.then_some(now))?;
+            if let Closing::Safely(stream) = closing
+                && saved.hold != Some(Hold::ChatClosed)
+                && !inspect(tx, std::slice::from_ref(chat), |_| stream == Stream::CaughtUp)?.at_risk.is_empty()
+            {
+                return Err(StoreError::WorkAtRisk);
+            }
+            let (files, mut told) = close_on(tx, chat, now)?;
             if !files.is_empty() {
                 told.files.chats.push((chat.clone(), files));
             }
             tx.told(told);
             saved.hold = read_hold(tx, chat)?;
-            if close {
-                let why = PromptDrop::ChatClosed;
-                stop(tx, chat, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
-                tx.changed(Fact::Draft);
-                tx.changed(Fact::Decision);
-            }
+            let why = PromptDrop::ChatClosed;
+            stop(tx, chat, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
+            tx.changed(Fact::Draft);
+            tx.changed(Fact::Decision);
             tx.changed(Fact::Reading);
             if saved.interaction.device().is_some() {
                 tx.changed(Fact::Conversation);
             }
             Ok::<_, StoreError>(())
         })?;
-        if close {
-            self.grant_changes.send_replace(());
-        }
+        self.grant_changes.send_replace(());
         Ok(())
+    }
+
+    /// Leaves the chat stopped.
+    pub(crate) fn reopen_chat(&self, chat: &mut Schedule) -> Result<(), StoreError> {
+        chat.change(self, |tx, chat, _, saved| {
+            tx.execute(
+                "UPDATE chats SET closed_at_ms = NULL WHERE id = ? AND closed_at_ms IS NOT NULL",
+                [chat.as_str()],
+            )?;
+            saved.hold = read_hold(tx, chat)?;
+            tx.changed(Fact::Reading);
+            if saved.interaction.device().is_some() {
+                tx.changed(Fact::Conversation);
+            }
+            Ok::<_, StoreError>(())
+        })
     }
 
     /// A delayed wakeup can't stop a chat after the workspace has reopened.

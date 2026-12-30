@@ -48,7 +48,7 @@ async fn a_chats_view_follows_what_its_sent_until_the_client_is_revoked() {
     let chats = ChatsClient::new(connection.client());
     assert_eq!(chats.meta("nowhere".into()).snapshot().await, Err(Error::Expired));
     let mut meta = chats.meta("s".into()).watch().await.unwrap();
-    hub.close_chat("s".into()).await.unwrap();
+    hub.close_chat("s".into(), true).await.unwrap();
     let closed = until_chat(&mut meta, |chat| !chat.is_open()).await;
     assert_eq!(chats.meta(closed.id.clone()).snapshot().await.unwrap(), closed);
     waiting::task::wait("the scheduler to leave while the reader stays", || !hub.has_scheduler(&closed.id)).await;
@@ -141,7 +141,7 @@ async fn a_draft_saved_during_delivery_reaches_the_reader_and_deletion_expires_i
     let picked = until_chat(&mut watch, |chat| chat.composer == choice).await;
     assert_eq!(picked.agent.selection, watch.initial.agent.selection);
     assert!(!hub.has_scheduler(&id));
-    hub.close_chat(id.clone()).await.unwrap();
+    hub.close_chat(id.clone(), false).await.unwrap();
     assert!(matches!(for_signal("controls expired", watch.next()).await, Err(Error::Expired)));
     assert!(matches!(for_signal("draft expired", editor.next()).await, Err(Error::Expired)));
     let expired = for_signal("decision expired", async {

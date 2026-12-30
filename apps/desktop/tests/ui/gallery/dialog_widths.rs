@@ -23,10 +23,10 @@ const MARGIN: f32 = 24.0;
 fn asked(width: DialogWidth) -> look::Dialog {
     let answer = |id: &str, kind, words| look::button(format!("{width:?}-{id}"), kind, ControlSize::Large, words);
     match width {
-        DialogWidth::Small => look::dialog("Close this chat?")
-            .lead("Its agent is still working, and closing the chat stops it. The history stays.")
+        DialogWidth::Small => look::dialog("Close “Fix the login redirect”?")
+            .lead("Closing this chat could interrupt work. Its history stays.")
             .closes(answer("keep", ButtonKind::Edged, "Cancel"))
-            .confirms(answer("act", ButtonKind::Main, "Close chat")),
+            .confirms(answer("act", ButtonKind::Removes, "Close chat")),
         DialogWidth::Regular => look::dialog("Disconnect Personal?")
             .lead("The hub forgets its token, so connecting it again takes pasting one again.")
             .closes(answer("keep", ButtonKind::Edged, "Cancel"))

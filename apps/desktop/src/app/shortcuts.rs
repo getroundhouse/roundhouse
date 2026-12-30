@@ -139,8 +139,8 @@ fn with_workspace_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
         }))
         .on_action(cx.listener(|t, _: &NewChat, _, cx| t.update_selected_pane(cx, WorkspacePane::new_chat)))
         .on_action(cx.listener(|t, _: &NewTerminal, _, cx| t.update_selected_pane(cx, WorkspacePane::new_terminal)))
-        .on_action(cx.listener(|t, _: &CloseChat, window, cx| {
-            t.update_selected_pane(cx, |pane, cx| pane.close_tab(window, cx));
+        .on_action(cx.listener(|t, _: &CloseChat, _, cx| {
+            t.update_selected_pane(cx, WorkspacePane::close_tab);
         }))
         .on_action(cx.listener(|t, _: &NextChat, _, cx| t.update_selected_pane(cx, |pane, cx| pane.step_chat(1, cx))))
         .on_action(

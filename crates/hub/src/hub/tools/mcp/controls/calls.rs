@@ -53,6 +53,8 @@ enum Request {
     },
     CloseChat {
         chat: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        force: bool,
     },
     ReopenChat {
         chat: String,
@@ -95,7 +97,9 @@ impl Control {
                 let record = json!({"workspace":Link::Workspace(id).to_string(), "after_turn":text});
                 Called { text: text.to_owned(), ..Called::record(record) }
             }
-            Ok(Saved::NeedsForce(message)) => Called::error("needs_force", message),
+            Ok(Saved::NeedsForce(message)) | Err(ApiError { code: ErrorCode::NeedsForce, message, .. }) => {
+                Called::error("needs_force", message)
+            }
             Ok(Saved::Unconfirmed(pending)) => Called::error("unconfirmed", pending.message()),
             Ok(_) => messages::answer(Err(internal("wrong receipt for a chat or workspace change"))),
             Err(e) => messages::answer(Err(e)),
@@ -128,9 +132,9 @@ impl Request {
             Self::CancelSelfArchive {} => hub.archive_request(&caller.chat, caller.from, op, true).await,
             Self::RestoreWorkspace { workspace } => restore(caller, op, &workspace).await,
             Self::ReopenChat { chat } => reopen(caller, op, &chat).await,
-            Self::CloseChat { chat } => {
+            Self::CloseChat { chat, force } => {
                 let id = open_chat(caller, &chat).await?.id;
-                op.run(hub.close_chat(id.clone())).await?;
+                op.run(hub.close_chat(id.clone(), force)).await?;
                 Ok(Saved::Chat(id))
             }
             Self::StopChat { chat } => {

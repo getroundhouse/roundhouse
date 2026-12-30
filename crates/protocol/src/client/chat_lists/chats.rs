@@ -68,9 +68,6 @@ pub struct ChatRow {
     pub expiration: Option<Expiration>,
     #[n(14)]
     pub run: Option<crate::model::RunId>,
-    /// Includes follows and tasks that closing the chat would stop.
-    #[n(15)]
-    pub active: bool,
     /// Cards awaiting a reply, counted once per group of questions.
     #[n(16)]
     pub open_questions: u32,

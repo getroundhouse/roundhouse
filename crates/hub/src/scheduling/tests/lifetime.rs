@@ -15,7 +15,7 @@ use waiting::task::for_signal;
 use super::super::{Attempt, Hold, Refusal, ScheduleControl, SubmitError, Timing};
 use super::bench::{Bench, busy, idle, pending, queued, submission, withdrawn};
 use crate::hub::tests::hub_in;
-use crate::store::Store;
+use crate::store::{Store, StoreError};
 
 #[tokio::test]
 async fn concurrent_callers_share_one_queue() {
@@ -39,7 +39,11 @@ async fn closing_a_used_chat_withdraws_pending_input_and_releases_the_task_with_
     b.send("a").await;
     b.queue("later").await;
     let mut work = b.owners.observe_work(&"s".into()).unwrap();
-    b.chat.close().await.unwrap();
+    let before = b.saved();
+    assert!(matches!(b.chat.close().await, Err(SubmitError::Store(StoreError::WorkAtRisk))));
+    assert_eq!(b.saved(), before);
+    b.send("sent since").await;
+    b.chat.close_anyway().await.unwrap();
     assert_eq!(b.saved_queue(), [queued("later")]);
     assert_eq!(b.saved().hold, Some(Hold::ChatClosed));
     assert_eq!(b.saved().control, ScheduleControl::Stopped);
@@ -48,6 +52,8 @@ async fn closing_a_used_chat_withdraws_pending_input_and_releases_the_task_with_
     for_signal("the closed chat to leave memory", async { while work.changed().await.is_ok() {} }).await;
     let id = "s".into();
     let reopened = b.owners.open(&b.store, &id, || [super::bench::claude()].into()).await.unwrap();
+    reopened.reopen().await.unwrap();
+    reopened.close().await.expect("a held queue alone isn't work");
     reopened.reopen().await.unwrap();
     reopened.submit(submission("fresh", Timing::Now)).await.unwrap();
     let saved = b.store.saved_schedule(&id).unwrap();
@@ -60,7 +66,7 @@ async fn a_file_that_arrives_after_reopening_cant_revive_the_withdrawn_prompt() 
     for warm in [false, true] {
         let mut b = if warm { Bench::running_a().await } else { Bench::new().await };
         b.wait_for_file("picture").await;
-        b.chat.close().await.unwrap();
+        b.chat.close_anyway().await.unwrap();
         b.chat.reopen().await.unwrap();
         b.chat.prepared("picture".into(), super::bench::run().selection).await.unwrap();
         if warm {
@@ -84,7 +90,7 @@ async fn reopening_while_stopping_keeps_the_task_and_never_withdraws_the_next_pr
     b.settled().await;
     assert_eq!(b.saved_queue(), [pending("blocked")]);
 
-    b.chat.close().await.unwrap();
+    b.chat.close_anyway().await.unwrap();
     b.told_to_stop().await;
     assert!(b.saved_queue().is_empty());
     assert_eq!(b.log().last().unwrap(), "blocked dropped");
@@ -96,7 +102,7 @@ async fn reopening_while_stopping_keeps_the_task_and_never_withdraws_the_next_pr
         Err(SubmitError::Refused(Refusal::Stopping))
     ));
     reopened.submit(submission("later", Timing::Later)).await.unwrap();
-    reopened.close().await.unwrap();
+    reopened.close_anyway().await.unwrap();
     reopened.reopen().await.unwrap();
     b.runs(idle());
     b.report(WorkerEvent::Stopped);
@@ -117,11 +123,11 @@ async fn a_failed_close_rolls_back_the_withdrawal_and_leaves_the_same_task_ready
             "CREATE TEMP TRIGGER refuse BEFORE INSERT ON scheduled_sessions BEGIN SELECT RAISE(ABORT, 'stop'); END",
         )
         .unwrap();
-    assert!(b.chat.close().await.is_err());
+    assert!(b.chat.close_anyway().await.is_err());
     assert_eq!(b.saved(), before);
     assert_eq!(b.log(), ["a sent"]);
     b.store.holding_writes().execute_batch("DROP TRIGGER refuse").unwrap();
-    b.chat.close().await.unwrap();
+    b.chat.close_anyway().await.unwrap();
     let b = b.restart_the_hub().await;
     assert_eq!(b.saved().hold, Some(Hold::ChatClosed));
     assert_eq!(b.saved().control, ScheduleControl::Stopped);
@@ -159,13 +165,16 @@ async fn shutdown_waits_for_the_prompt_and_the_close_already_behind_it_even_with
     let sending = tokio::spawn(async move { chat.submit(submission("a", Timing::Now)).await });
     for_signal("the uncommitted prompt", inside).await.unwrap();
     assert!(b.saved().queue.is_empty());
-    let mut close = pin!(b.chat.close());
+    let mut refused = pin!(b.chat.close());
+    pending_once(refused.as_mut()).await;
+    let mut close = pin!(b.chat.close_anyway());
     pending_once(close.as_mut()).await;
     let mut finish = pin!(b.owners.finish());
     pending_once(finish.as_mut()).await;
     go.send(()).unwrap();
     for_signal("the hub to drain both writes", finish).await;
     sending.await.unwrap().unwrap();
+    assert!(matches!(refused.await, Err(SubmitError::Store(StoreError::WorkAtRisk))));
     close.await.unwrap();
     assert_eq!(b.log(), ["a sent", "a dropped"]);
     assert_eq!(b.saved().hold, Some(Hold::ChatClosed));
@@ -212,7 +221,7 @@ async fn shutdown_waits_for_the_cursor_so_a_replacement_cannot_write_an_older_on
 #[tokio::test]
 async fn a_warm_agent_keeps_a_closed_chat_until_the_run_and_the_request_to_end_it_are_both_over() {
     let mut b = Bench::running_a().await;
-    b.chat.close().await.unwrap();
+    b.chat.close_anyway().await.unwrap();
     b.told_to_stop().await;
     b.runs(idle());
     b.report(WorkerEvent::Stopped);
@@ -235,7 +244,7 @@ async fn failing_to_end_a_closed_chats_agent_waits_for_a_person_even_across_a_re
     b.runs(idle());
     b.report(WorkerEvent::Stopped);
     b.settled().await;
-    b.chat.close().await.unwrap();
+    b.chat.close_anyway().await.unwrap();
     let run = RunId::new(1);
     assert_eq!(b.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(run)));
     b.report(WorkerEvent::EndRunCompleted { run, outcome: EndRunOutcome::Failed("still here".into()) });
@@ -261,7 +270,7 @@ async fn failing_to_end_a_closed_chats_agent_waits_for_a_person_even_across_a_re
 async fn a_prompt_admitted_behind_reopen_keeps_the_task_after_the_last_caller_goes_away() {
     let b = Bench::offline().await;
     b.send("a").await;
-    b.chat.close().await.unwrap();
+    b.chat.close_anyway().await.unwrap();
     b.chat.reconsider().await.unwrap();
     let (inside, go) = pause_insert(&b.store, "scheduled_sessions");
     {

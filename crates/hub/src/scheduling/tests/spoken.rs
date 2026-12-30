@@ -136,7 +136,7 @@ async fn the_log_has_a_rule_each_time_the_mode_comes_on_and_none_as_it_moves() {
     assert_eq!(bench.rules(), [studio(), air()]);
 
     bench.stops_conversing().await;
-    bench.chat.close().await.unwrap();
+    bench.chat.close_anyway().await.unwrap();
     assert_eq!(refusal(bench.converses_on(studio()).await), Some(Refusal::ChatClosed));
 }
 

@@ -9,6 +9,7 @@ use waiting::task::for_signal;
 use super::super::{Attempt, ChatStatus, Disposition, Ending, Hold, ScheduleControl, SubmitError, Timing, Waiting};
 use super::bench::{Bench, claude, codex, idle, pending, queued, running, submission};
 use crate::lifecycle::{Action, Change, Evidence, Input, Phase, Risks, Work, WorkspaceHandle};
+use crate::store::StoreError;
 
 impl Bench {
     async fn lifecycle(&self) -> WorkspaceHandle {
@@ -246,7 +247,7 @@ async fn restart_during_archive_keeps_the_claim_and_never_accepts_a_result_from_
 }
 
 #[tokio::test]
-async fn a_disconnected_idle_agent_cannot_rule_out_work_at_risk() {
+async fn a_disconnected_idle_agent_cannot_rule_out_work_at_risk_until_its_worker_is_back() {
     let mut b = Bench::running_a().await;
     b.runs(idle());
     b.settled().await;
@@ -256,6 +257,12 @@ async fn a_disconnected_idle_agent_cannot_rule_out_work_at_risk() {
     let checked = workspace.report(Evidence::Inspected { files_at_risk: false }).await;
     assert_eq!(checked.warning, Some(Risks { files: false, work: vec![("s".into(), Work::Unknown)] }));
     assert_eq!(b.workspace(), WorkspaceStatus::Ready);
+
+    assert!(matches!(b.chat.close().await, Err(SubmitError::Store(StoreError::WorkAtRisk))));
+    b.connect().await;
+    b.caught_up().await;
+    b.chat.close().await.unwrap();
+    b.chat.close().await.expect("closing again while it stops is harmless");
 }
 
 #[tokio::test]

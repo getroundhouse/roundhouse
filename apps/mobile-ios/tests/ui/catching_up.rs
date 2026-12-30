@@ -86,7 +86,7 @@ fn workspace_start_news_opens_the_receiving_chat_before_the_list_and_a_deleted_c
     phone.wait("the other chat, from the list", |phone| phone.chat_shown().as_ref() == Some(&newer));
 
     let other = hub.connect("desktop").unwrap();
-    other.send(|api: ChatsClient| api.close(newer.clone())).wait().unwrap().unwrap();
+    other.send(|api: ChatsClient| api.close(newer.clone(), false)).wait().unwrap().unwrap();
     phone.wait("the chat that's left", |phone| phone.chat_shown().as_ref() == Some(&receiver));
     assert_eq!(phone.chat_says(), None);
 }

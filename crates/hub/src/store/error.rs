@@ -62,6 +62,8 @@ pub enum StoreError {
     Question(#[from] protocol::model::QuestionProblem),
     #[error("{0}")]
     ArchiveBlocked(&'static str),
+    #[error("Closing this chat would interrupt its work, or its agent can't be reached to check.")]
+    WorkAtRisk,
 }
 
 impl From<serde_json::Error> for StoreError {
@@ -99,6 +101,7 @@ impl From<StoreError> for ApiError {
             None => ErrorCode::NotFound,
             Some(Error::Unavailable) => ErrorCode::Unavailable,
             Some(Error::Malformed) => ErrorCode::InvalidRequest,
+            Some(Error::Conflict) if matches!(failure, StoreError::WorkAtRisk) => ErrorCode::NeedsForce,
             Some(Error::Conflict) => ErrorCode::Conflict,
             Some(_) => {
                 log_database_failure(&message);
@@ -142,6 +145,7 @@ impl StoreError {
             | Self::LevelChanged
             | Self::TypedEarlier
             | Self::ArchiveBlocked(_)
+            | Self::WorkAtRisk
             | Self::ProviderUnavailable
             | Self::ChatIdTaken
             | Self::WorkspaceIdTaken => Error::Conflict,

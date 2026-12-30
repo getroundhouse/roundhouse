@@ -67,7 +67,7 @@ mod run_logins;
 mod same_again;
 pub(crate) mod scheduling;
 pub use scheduling::Submitted;
-pub(crate) use scheduling::{Committed, FromWorker, InTheWay, Report, RunLaunch, Schedule};
+pub(crate) use scheduling::{Closing, Committed, FromWorker, InTheWay, Report, RunLaunch, Schedule};
 mod schema;
 mod search;
 #[cfg(test)]

@@ -239,7 +239,7 @@ fn a_chat_closed_or_a_key_revoked_during_listen_gets_no_token_or_port() {
                 _ = &mut late => panic!("the reply was held"),
             }
             if close_chat {
-                chat.close().await.unwrap();
+                chat.close_anyway().await.unwrap();
             } else {
                 hub.store().forget_dialing_worker(link.instance()).unwrap();
             }

@@ -233,38 +233,34 @@ impl WorkspacePane {
         view.update(cx, |transcript, cx| transcript.records_changed(&records, cx));
     }
 
-    pub fn close_chat(&mut self, id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
-        let working = self.row(&id).is_some_and(|row| row.active);
-        if !working {
-            self.finish_closing(id, cx);
-            return;
-        }
-        let asked = Question {
-            id: "close-chat",
-            title: "Close this chat?".into(),
-            says: "Its agent is still working, and closing the chat stops it. The history stays.".into(),
-            keep: "Cancel",
-            act: "Close chat",
-            removes: false,
-        };
-        let this = cx.weak_entity();
-        asking::ask(asked, window, cx, move |_, cx| {
-            let _ = this.update(cx, |t, cx| t.finish_closing(id.clone(), cx));
-        });
-    }
-
-    fn finish_closing(&mut self, id: ChatId, cx: &mut Context<Self>) {
-        let closing = self.linked.send(|api: ChatsClient| api.close(id));
+    /// Asks first only once the hub says that closing it could interrupt work.
+    pub fn close_chat(&mut self, id: ChatId, force: bool, cx: &mut Context<Self>) {
+        let label = self.chat_label(&id);
+        let closing = self.linked.send(|api: ChatsClient| api.close(id.clone(), force));
         cx.spawn(async move |this, cx| {
-            let result = closing.await;
-            if matches!(result, Ok(Err(protocol::client::chats::ChatRefusal::Missing(_)))) {
-                return;
-            }
-            if let Err(e) = edited(result) {
-                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(couldnt("close the chat", &e))));
-            }
+            let Err(e) = edited(closing.await) else { return };
+            let _ = this.update(cx, |t, cx| match t.chat_label(&id).or(label) {
+                Some(label) if !force && e.would_lose().is_some() => Self::confirm_closing(id, &label, cx),
+                _ if e.is_not_found() => {}
+                _ => cx.emit(PaneEvent::Error(couldnt("close the chat", &e))),
+            });
         })
         .detach();
+    }
+
+    fn confirm_closing(id: ChatId, label: &str, cx: &mut Context<Self>) {
+        let asked = Question {
+            id: "close-chat",
+            title: format!("Close “{label}”?").into(),
+            says: "Closing this chat could interrupt work. Its history stays.".into(),
+            keep: "Cancel",
+            act: "Close chat",
+            removes: true,
+        };
+        let this = cx.weak_entity();
+        asking::ask_over_the_app(asked, cx, move |_, cx| {
+            let _ = this.update(cx, |t, cx| t.close_chat(id.clone(), true, cx));
+        });
     }
 
     pub(super) fn reopen_chat(

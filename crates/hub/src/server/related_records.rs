@@ -331,7 +331,7 @@ mod tests {
         revoke.send_replace(true);
         assert!(matches!(timeout(WAIT, revoked.next()).await.unwrap(), Err(Error::Unauthorized)));
         assert_eq!(client.related(id.clone()).snapshot().await, Err(Error::Unauthorized));
-        hub.close_chat(id).await.unwrap();
+        hub.close_chat(id, false).await.unwrap();
         assert!(matches!(timeout(WAIT, gone.next()).await.unwrap(), Err(Error::Expired)));
     }
 }

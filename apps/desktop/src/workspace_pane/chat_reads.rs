@@ -66,6 +66,12 @@ impl WorkspacePane {
         self.chats().iter().find(|row| &row.id == id)
     }
 
+    /// A chat can be open here before its tab arrives.
+    pub(super) fn chat_label(&self, id: &ChatId) -> Option<String> {
+        let open = || self.chat().filter(|chat| chat.id == *id).map(SelectedChat::label);
+        self.row(id).map(ChatRow::label).or_else(open).map(str::to_owned)
+    }
+
     pub(super) fn controls(&self) -> Option<&ChatControlState> {
         self.chat().map(|chat| chat.controls.as_ref())
     }

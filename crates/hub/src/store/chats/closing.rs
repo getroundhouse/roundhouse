@@ -14,28 +14,17 @@ fn chat_closed_on(tx: &Transaction<'_>, id: &ChatId, at_ms: i64) -> Result<Judge
     Ok(told)
 }
 
-pub(in crate::store) fn change_closed_on(
+pub(in crate::store) fn close_on(
     tx: &Transaction<'_>,
     id: &ChatId,
-    closed_at_ms: Option<i64>,
+    at_ms: i64,
 ) -> Result<(Vec<AttachmentId>, Judged), StoreError> {
-    let told = match closed_at_ms {
-        Some(at_ms) => {
-            computer_grants::chat_closed_on(tx, id)?;
-            let mut told = stopped_on(tx, id, at_ms)?;
-            told.extend(chat_closed_on(tx, id, at_ms)?);
-            told
-        }
-        None => Judged::default(),
-    };
-    let changed = tx.execute(
-        "UPDATE chats SET closed_at_ms = ?1 WHERE id = ?2 AND (closed_at_ms IS NULL) <> (?1 IS NULL)",
-        params![closed_at_ms, id.as_str()],
-    )?;
-    let let_go_of = match closed_at_ms {
-        Some(at_ms) if changed > 0 => forget_drafts(tx, id, at_ms)?,
-        _ => Vec::new(),
-    };
+    computer_grants::chat_closed_on(tx, id)?;
+    let mut told = stopped_on(tx, id, at_ms)?;
+    told.extend(chat_closed_on(tx, id, at_ms)?);
+    let close = "UPDATE chats SET closed_at_ms = ? WHERE id = ? AND closed_at_ms IS NULL";
+    let closed = tx.execute(close, params![at_ms, id.as_str()])? > 0;
+    let let_go_of = if closed { forget_drafts(tx, id, at_ms)? } else { Vec::new() };
     Ok((let_go_of, told))
 }
 

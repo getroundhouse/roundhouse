@@ -50,7 +50,7 @@ fn closing_a_chat_stops_only_its_agent_and_reopening_continues_it() {
     let closing_pid = started_pid(&daemon.wait_for_turn_end(&client, &closing.id, 1)).unwrap();
     let staying_pid = started_pid(&daemon.wait_for_turn_end(&client, &staying, 1)).unwrap();
 
-    client.send(|api: ChatsClient| api.close(closing.id.clone())).wait().unwrap().unwrap();
+    client.send(|api: ChatsClient| api.close(closing.id.clone(), false)).wait().unwrap().unwrap();
     let closed = test_hub::chat_meta(&client, &closing.id);
     assert!(closed.closed_at_ms.is_some());
     wait_until("its agent to exit", || !is_alive(closing_pid));

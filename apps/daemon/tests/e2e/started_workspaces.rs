@@ -107,7 +107,7 @@ fn claude_starts_a_codex_chat_in_an_existing_workspace() {
     let target = test_hub::create_workspace(&client, &source.project_id).unwrap();
     let initial =
         client.send(|api: ChatsClient| api.ensure_open(target.id.clone(), AgentKind::Claude)).wait().unwrap().unwrap();
-    client.send(|api: ChatsClient| api.close(initial)).wait().unwrap().unwrap();
+    client.send(|api: ChatsClient| api.close(initial, false)).wait().unwrap().unwrap();
     let args = json!({
         "selection_id":"codex/reviewer/deliberate/standard",
         "workspace": Link::Workspace(target.id.clone()).to_string(),

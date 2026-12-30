@@ -233,6 +233,7 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
         ..pull_request_wait("f")
     };
     hub.add_wait(&follow);
+    hub.set_title(&showing, Title::tidied("Follow it"));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the selected chat", |ui| ui.transcript().is_some() && ui.active_chat() == showing);
     let close = |chat: &ChatId| SharedString::from(format!("close-chat-{chat}"));
@@ -246,7 +247,9 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
 
     ui.click(close(&working));
 
-    ui.wait("the question", |ui| ui.asked().is_some());
+    let says = "Closing this chat could interrupt work. Its history stays.";
+    let question = |title: &str| Some((format!("Close “{title}”?"), says.to_string()));
+    ui.wait("the question", |ui| ui.asked() == question("Untitled"));
     assert_eq!(ui.active_chat(), showing, "pressing a tab's close button doesn't also show its chat");
     ui.click("close-chat-keep");
     ui.frame();
@@ -254,25 +257,28 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     let status =
         ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.chats().iter().find(|s| s.id == working).map(|s| s.work));
     assert_eq!(status, Some(protocol::client::chat_lists::Work::Working), "and working");
-    assert_eq!(asked.count("Chats.close"), 0);
+    let last = || asked.last_input::<(ChatId, bool)>("Chats.close");
+    assert_eq!((asked.count("Chats.close"), last()), (1, Some((working.clone(), false))));
+
+    let held = hub.wire().hold_seven_requests("Chats.close");
+    ui.close_from_tab(&showing);
+    ui.wait("the hub to be asked", |_| held.held() == 1);
+    ui.click(SharedString::from(format!("chat-{working}")));
+    ui.wait("the other chat", |ui| ui.active_chat() == working);
+    held.let_go();
+    ui.wait("the question for the chat that follows", |ui| ui.asked() == question("Follow it"));
+    ui.click("close-chat-act");
+    ui.wait("the hub to be told to close the chat asked about", |_| last() == Some((showing.clone(), true)));
+    ui.wait("only it to close", |ui| ui.open_chats() == [working.clone()]);
+    assert_eq!(ui.active_chat(), working);
 
     ui.close_from_tab(&working);
 
-    ui.wait("the question again", |ui| ui.asked().is_some());
+    ui.wait("the question again", |ui| ui.asked() == question("Untitled"));
     ui.click("close-chat-act");
-    ui.wait("the hub to be asked to close it", |_| {
-        asked.last_input::<(ChatId,)>("Chats.close").is_some_and(|(id,)| id == working)
-    });
+    ui.wait("the hub to be told to close it anyway", |_| last() == Some((working.clone(), true)));
     hub.complete_stop(&working);
-    ui.wait("it to close", |ui| ui.open_chats() == [showing.clone()]);
-    assert_eq!(ui.active_chat(), showing);
-
-    ui.close_from_tab(&showing);
-    ui.wait("the question for the chat that follows", |ui| ui.asked().is_some());
-    ui.click("close-chat-keep");
-    ui.frame();
-    assert_eq!(ui.open_chats(), std::slice::from_ref(&showing), "keeping leaves it open");
-    assert_eq!(asked.count("Chats.close"), 1, "only the chat that was working");
+    ui.wait("it to close", |ui| !ui.open_chats().contains(&working));
 }
 
 #[gpui_kit::test]

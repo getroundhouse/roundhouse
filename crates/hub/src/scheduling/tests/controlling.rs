@@ -198,7 +198,7 @@ async fn closing_or_archiving_a_stopped_chat_ends_the_agent_that_a_goal_starts_m
             let action = workspace.view().borrow().action().unwrap();
             workspace.apply(Input::Observed(action, Evidence::AdmissionClosed)).await.unwrap().unwrap();
         } else {
-            bench.chat.close().await.unwrap();
+            bench.chat.close_anyway().await.unwrap();
         }
 
         let run = asked.run;

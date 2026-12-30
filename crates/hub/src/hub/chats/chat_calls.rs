@@ -39,11 +39,13 @@ impl Hub {
     }
 
     /// Deleting an unused chat never allocates an owner. For a used chat Stop may outlive the close.
-    pub(crate) async fn close_chat(self: &Arc<Self>, id: ChatId) -> Result<(), ApiError> {
+    pub(crate) async fn close_chat(self: &Arc<Self>, id: ChatId, force: bool) -> Result<(), ApiError> {
         let key = id.clone();
         let deleted = self.committing(move |store| store.delete_unused_chat(&key)).await?;
         let Some((chat, _rev, told)) = deleted else {
-            self.scheduler(&id).await?.close().await?;
+            let chat = self.scheduler(&id).await?;
+            let closed = if force { chat.close_anyway().await } else { chat.close().await };
+            closed?;
             return self.announce_questions(id).await;
         };
         self.schedulers.lock().forget(&id);

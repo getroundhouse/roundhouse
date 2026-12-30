@@ -5,7 +5,7 @@ mod chat;
 pub(crate) use chat::{Chat, Creation, NewChat};
 pub(super) use chat::{ChatColumns, chat_on};
 mod closing;
-pub(super) use closing::change_closed_on;
+pub(super) use closing::close_on;
 mod composer;
 #[cfg(any(test, feature = "testing"))]
 pub(super) use composer::seed_composer;

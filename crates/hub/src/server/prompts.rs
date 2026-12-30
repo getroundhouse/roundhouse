@@ -242,7 +242,7 @@ mod tests {
         let mut watch = api.queue("s".into(), None).watch().await.unwrap();
         assert!(watch.initial.rows.is_empty());
 
-        hub.close_chat("s".into()).await.unwrap();
+        hub.close_chat("s".into(), false).await.unwrap();
 
         assert!(matches!(for_signal("the queue to expire", watch.next()).await, Err(Error::Expired)));
         assert_eq!(api.queue("s".into(), None).snapshot().await, Err(Error::Expired));

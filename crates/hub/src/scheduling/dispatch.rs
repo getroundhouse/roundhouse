@@ -24,7 +24,7 @@ use crate::chat::{Now, Transcript, read_as_compaction};
 use crate::hub;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
 use crate::store::operations::for_operation;
-use crate::store::{FromWorker, LaunchLogin, Report, RunLaunch, Schedule, Store, StoreError};
+use crate::store::{Closing, FromWorker, LaunchLogin, Report, RunLaunch, Schedule, Store, StoreError};
 
 /// Every method can wait for the database, so none runs on an async thread.
 pub(super) struct Dispatch {
@@ -136,12 +136,12 @@ impl Dispatch {
         Ok(())
     }
 
-    pub(super) fn change_closed(&mut self, close: bool, link: Option<&Link>) -> Result<(), StoreError> {
-        let may_be_running = close && self.facts_on(link)?.may_be_running();
-        self.store.change_closed(&mut self.chat, close, may_be_running)?;
-        if close {
-            self.callers.stops.send_replace(());
-        }
+    pub(super) fn close(&mut self, force: bool, link: Option<&Link>) -> Result<(), StoreError> {
+        let facts = self.facts_on(link)?;
+        let closing = if force { Closing::Anyway } else { Closing::Safely(facts.stream) };
+        let may_be_running = facts.may_be_running();
+        self.store.close_chat(&mut self.chat, closing, may_be_running)?;
+        self.callers.stops.send_replace(());
         Ok(())
     }
 

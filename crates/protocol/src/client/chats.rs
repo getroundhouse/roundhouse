@@ -34,9 +34,10 @@ pub trait Chats {
     #[rpc(timeout = RPC_TIMEOUT)]
     fn ensure_open(workspace: WorkspaceId, agent: AgentKind) -> Command<Result<ChatId, ChatRefusal>>;
 
-    /// Deletes an unused chat. Otherwise Stop can still be in progress when the call returns.
+    /// Deletes an unused chat. Otherwise Stop can still be in progress when the call returns. `NeedsForce` changes
+    /// nothing. `force` interrupts whatever the chat is doing by then.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn close(id: ChatId) -> Command<Result<(), ChatRefusal>>;
+    fn close(id: ChatId, force: bool) -> Command<Result<(), ChatRefusal>>;
 
     /// Leaves queued prompts on hold.
     #[rpc(timeout = RPC_TIMEOUT)]
@@ -100,6 +101,9 @@ pub enum ChatRefusal {
     #[n(5)]
     #[error("{0}")]
     Unsupported(#[n(1)] String),
+    #[n(6)]
+    #[error("{0}")]
+    NeedsForce(#[n(1)] String),
     #[n(4)]
     #[error("The hub couldn’t accept this.")]
     Unknown,
@@ -113,6 +117,7 @@ impl From<ChatRefusal> for super::ApiError {
             ChatRefusal::Conflict(_) => ErrorCode::Conflict,
             ChatRefusal::Invalid(_) => ErrorCode::InvalidRequest,
             ChatRefusal::Unsupported(_) => ErrorCode::Unsupported,
+            ChatRefusal::NeedsForce(_) => ErrorCode::NeedsForce,
             ChatRefusal::Unknown => ErrorCode::Unknown,
         };
         Self::new(code, reason.to_string())

@@ -98,7 +98,7 @@ mod tests {
         for (name, closing) in [("mac", None), ("phone", None), ("phone", Some(true)), ("phone", Some(false))] {
             let speaker = device(name);
             if let Some(closed) = closing {
-                store.change_closed(&mut chat, closed, false).unwrap();
+                store.closes("s", closed);
             } else {
                 store.start_conversation(&mut chat, &speaker).unwrap();
             }

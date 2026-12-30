@@ -147,7 +147,7 @@ fn a_live_run_needs_fresh_permission_and_only_an_explicit_stop_ends_the_worker()
         assert_eq!(current.computer_permission(chat.clone(), newer).await, Ok(Permission::ChatUnavailable));
         let open = test.runs_over(&again, &chat, newer).await;
         assert_eq!(current.computer_permission(chat.clone(), newer).await, Ok(Permission::Allowed));
-        open.close().await.unwrap();
+        open.close_anyway().await.unwrap();
         assert_eq!(current.computer_permission(chat, newer).await, Ok(Permission::ChatUnavailable));
         assert_eq!(again.build().await.unwrap(), BUILD.version());
         assert_eq!(again.shutdown().await, Ok(StopOutcome::Stopping));

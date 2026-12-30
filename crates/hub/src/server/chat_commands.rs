@@ -26,7 +26,8 @@ fn refusal<T>(result: Result<T, ApiError>) -> rrpc::Result<Result<T, ChatRefusal
         Err(e) => Err(match e.code {
             ErrorCode::NotFound => ChatRefusal::Missing(e.message),
             ErrorCode::InvalidRequest => ChatRefusal::Invalid(e.message),
-            ErrorCode::Conflict | ErrorCode::NeedsForce | ErrorCode::Worker => ChatRefusal::Conflict(e.message),
+            ErrorCode::Conflict | ErrorCode::Worker => ChatRefusal::Conflict(e.message),
+            ErrorCode::NeedsForce => ChatRefusal::NeedsForce(e.message),
             ErrorCode::Unsupported => ChatRefusal::Unsupported(e.message),
             ErrorCode::Unauthorized
             | ErrorCode::VersionMismatch

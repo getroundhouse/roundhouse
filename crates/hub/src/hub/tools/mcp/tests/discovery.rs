@@ -121,6 +121,11 @@ async fn each_roundhouse_tool_has_an_output_schema_and_both_versions_agree_on_sh
     for tool in tools.iter().chain(older) {
         assert_eq!(tool["outputSchema"]["type"], "object", "{}", tool["name"]);
     }
+    let forced = tools.iter().filter(|tool| tool["inputSchema"]["properties"]["force"]["type"] == "boolean");
+    assert_eq!(
+        forced.map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["close_chat", "archive_workspace"]
+    );
     for tool in tools {
         if matches!(tool["name"].as_str(), Some("get_workspace" | "get_chat")) {
             assert!(tool["inputSchema"].get("required").is_none(), "{} should work without a link", tool["name"]);

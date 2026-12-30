@@ -57,7 +57,7 @@ impl SchedulerHandle {
         };
         match kept {
             Kept::AtWork { .. } if why == Why::FreshContext => {
-                Err(ApiError::new(ErrorCode::NeedsForce, "the agent is still at work"))
+                Err(ApiError::new(ErrorCode::Conflict, "the agent is still at work"))
             }
             Kept::AtWork { turn, background } => Ok(LetGo::Interrupts { turn, background }),
             Kept::Stopping => Err(ApiError::new(ErrorCode::Conflict, hub_scheduling::Refusal::Stopping.to_string())),

@@ -124,7 +124,7 @@ async fn a_proposal_in_a_closed_chat_cannot_be_answered() {
     let w = Working::new().await;
     let hub = &w.server.hub;
     let made = propose(&w, &w.id).await;
-    hub.close_chat(w.id.clone()).await.unwrap();
+    hub.close_chat(w.id.clone(), true).await.unwrap();
     let link = Link::Proposal(made.id.clone()).to_string();
     let input = json!({"proposal":link,"revision":1,"note":"Do it."});
     assert_eq!(w.call("closed", ANSWER, &input).await["isError"], true);
