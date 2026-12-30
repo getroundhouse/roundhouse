@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_title_that_reads_as_empty_does_not_lose_the_creation_reply() {
+    fn a_blank_stored_title_decodes_as_no_title_in_the_creation_reply() {
         let mut made = NewWorkspaceMade {
             workspace: crate::fixtures::workspace("w"),
             first_chat: "s".into(),

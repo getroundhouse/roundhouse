@@ -102,7 +102,7 @@ fn reconnecting_while_saving_the_draft_does_not_start_creation_on_either_connect
 }
 
 #[test]
-fn a_lost_archive_reply_never_replays_and_an_unsupported_restore_leaves_the_workspace_archived() {
+fn reconnecting_does_not_repeat_archive_and_an_unsupported_restore_leaves_the_workspace_archived() {
     let hub = TestHub::scripted();
     let id = hub.workspace(&hub.project("maple"), "elm");
     let connect = hub.connector_with_seven();
@@ -122,7 +122,7 @@ fn a_lost_archive_reply_never_replays_and_an_unsupported_restore_leaves_the_work
 }
 
 #[test]
-fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
+fn repeating_create_does_not_move_the_workspace_back_to_its_original_section() {
     use protocol::client::sidebar::{Edit, EditOutcome, SidebarClient};
 
     let hub = TestHub::scripted();

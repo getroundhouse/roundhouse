@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_lost_reply_does_not_repeat_creation_even_after_deletion_and_restart() {
+    async fn the_hub_remembers_a_create_request_even_after_chat_deletion_and_restart() {
         let dir = tempfile::tempdir().unwrap();
         let request = request();
         let id = request.id.clone();

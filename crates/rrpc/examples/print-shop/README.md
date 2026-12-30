@@ -63,7 +63,7 @@ assert!(matches!(catalog.rename(title("Atlas")).await?, Rename::Accepted(_)));
 assert!(matches!(titles.next().await?, Update::Value(name) if name == title("Atlas")));
 ```
 
-The `?` propagates an rRPC failure. `Rename::Empty` confirms the shop refused the edit. A lost reply leaves the result uncertain. The client never resends the command automatically.
+The `?` propagates an rRPC failure. `Rename::Empty` confirms the shop refused the edit. A timeout or disconnect leaves the outcome unknown. The client never resends the command automatically.
 
 The watch and the command reply can arrive in either order. If the watch already shows another counter's edit to `Harbor`, a late acknowledgment of `Atlas` leaves `Harbor` on screen.
 

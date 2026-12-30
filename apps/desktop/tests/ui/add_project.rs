@@ -108,7 +108,7 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_lost_reply_leaves_the_project_visible_and_trying_again_never_adds_a_second_copy(cx: &mut TestAppContext) {
+fn after_a_disconnect_the_project_stays_visible_and_trying_again_adds_no_second_copy(cx: &mut TestAppContext) {
     let repos = GithubRepositories::default();
     repos.set("R_notes", "ada/notes");
     let hub = with_an_account(repos);
@@ -119,7 +119,7 @@ fn a_lost_reply_leaves_the_project_visible_and_trying_again_never_adds_a_second_
     ui.click("github-repository-R_notes");
     ui.click("add-project-confirm");
 
-    ui.wait("the saved project and missing reply", |ui| {
+    ui.wait("the saved project and the disconnect message", |ui| {
         ui.view().records().projects().len() == 1 && ui.has("add-project-failure")
     });
     assert_eq!(

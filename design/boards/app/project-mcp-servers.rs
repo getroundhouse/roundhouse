@@ -58,7 +58,7 @@ fn approval() -> Part {
 
 fn recovery() -> Part {
     section("When a new sign-in fails on a saved server").id("recovery").of([
-        says("If approval expired and the server needs access, let the person start a fresh request from the whole status. Say what will happen on hover and focus. Never infer that approval expired from a lost response."),
+        says("If approval expired and the server needs access, let the person start a fresh request from the whole status. Say what will happen on hover and focus. A timeout or disconnect alone doesn’t mean approval expired."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("Start a new request").of([frame("expired", client_ui::on_boards::sign_in_rows(McpSignIn::Expired, 746))]),
             part("In a smaller window").of([frame("expired-compact", client_ui::on_boards::sign_in_rows(McpSignIn::Expired, 432))]),

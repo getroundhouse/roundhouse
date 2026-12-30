@@ -259,7 +259,7 @@ fn losing_the_link_drops_an_action_waiting_behind_one_already_sent() {
         let (mut worker, listener, link, tools) = e.dial(Program::new(STAND_IN, ["ready"])).await;
         let (token, _lease) = e.launch(&tools, RUN);
         let dir = e.dir.path();
-        // Lose the local reply after dispatch. The helper can still finish that first action.
+        // Stop waiting after dispatch. The helper can still finish that first action.
         let first = json!({"app":format!("held {}", dir.display())});
         tokio::select! {
             answer = call(&tools, &token, "open_app", first) => panic!("{answer:?}"),

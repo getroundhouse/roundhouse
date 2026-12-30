@@ -66,7 +66,7 @@ impl Failures {
 
 impl AppView {
     pub(super) fn archive_failed(&mut self, id: &WorkspaceId, error: &ClientError, cx: &mut Context<Self>) {
-        // A lost reply doesn't tell us whether the move happened. Never offer a retry on that evidence.
+        // Offer a retry only on refusal. A timeout or disconnect leaves the outcome unknown.
         if matches!(error, ClientError::Api(_))
             && !error.is_not_found()
             && let Some(workspace) = self.records.workspace(id).filter(|w| crate::sidebar::lists(w))

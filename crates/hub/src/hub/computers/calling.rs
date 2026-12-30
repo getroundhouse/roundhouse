@@ -1,4 +1,4 @@
-//! A lost reply can mean a command started. Look it up by its job ID without submitting it again.
+//! After a timeout or disconnect, look up the command by job ID. It may already be running.
 
 use protocol::computer::{ClientCommand, ClientTarget, CommandResult, Refusal};
 use protocol::model::{AskKey, ChatId};
@@ -47,7 +47,7 @@ impl Offers {
     }
 }
 
-/// A cancel RPC has its own deadline. A lost reply leaves the status watch and further stop requests intact.
+/// If a cancel RPC times out, keep watching the job and accepting stop requests.
 async fn stops(client: &JobsClient, job: Job<ClientCommand>, running: &Command) {
     let mut stop = running.stop.subscribe();
     if *stop.borrow() {

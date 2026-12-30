@@ -31,8 +31,8 @@ pub trait AgentCalls {
     #[rpc(timeout = FORWARD_WITHIN)]
     fn forward_mcp(chat: ChatId, run: RunId, request: ForwardMcp) -> Command<Result<mcp::Response, ApiError>>;
 
-    /// Never send a call that [changes](super::BrowserTool::changes) something again once its answer is lost, since
-    /// the page can have moved on.
+    /// After a timeout or disconnect, never repeat a call that [changes](super::BrowserTool::changes) the page.
+    /// It may already have taken effect.
     #[rpc(timeout = BROWSER_WITHIN)]
     fn use_browser(chat: ChatId, run: RunId, request: UseBrowser) -> Command<Result<BrowserAnswer, ApiError>>;
 

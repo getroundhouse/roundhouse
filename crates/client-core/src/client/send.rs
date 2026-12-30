@@ -132,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn after_a_reconnect_a_command_keeps_its_answer_a_query_loses_it_and_neither_is_sent_again() {
+    fn reconnecting_preserves_only_the_command_result_and_resends_neither_call() {
         let (first, mut heard) = connect();
         let hub = Hub::caught_up_on(&first);
         let (renaming, reading) = (hub.send(rename()), hub.send(gh_login()));
@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_query_refused_as_the_connection_closes_says_so_and_any_other_answer_is_lost() {
+    fn a_query_reports_revocation_even_as_the_connection_closes() {
         for (answer, taken) in
             [(Err(Error::Unauthorized), Error::Unauthorized), (Ok(GhLogin::LoggedOut), Error::Disconnected)]
         {
