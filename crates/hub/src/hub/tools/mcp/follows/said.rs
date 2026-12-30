@@ -2,6 +2,7 @@
 use protocol::link::Link;
 use protocol::model::{Follow, FollowEnd, FollowOf};
 use protocol::worker::FollowAnswer;
+use protocol::worker::reads::follow_event;
 use serde_json::{Value, json};
 
 use crate::hub::tools::mcp::values::time;
@@ -29,7 +30,7 @@ pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) 
         body["previous_until"] = json!(previous);
     }
     if follow.ended.is_none() && !already.is_empty() {
-        body["existing_problems"] = json!(already);
+        body["existing_problems"] = already.iter().map(follow_event).collect();
     }
     receipt(body, follow)
 }
@@ -61,6 +62,17 @@ pub(in crate::hub::tools::mcp) fn receipt(mut body: Value, follow: &Follow) -> C
     body["follow_ended"] = json!(follow.ended.is_some());
     if let Some(ended) = follow.ended {
         body["end_reason"] = json!(ended.how);
+        if matches!(ended.how, FollowEnd::ChecksPassed | FollowEnd::PartiallyCompleted)
+            && let FollowOf::PullRequests(of) = &follow.of
+        {
+            let merged = of.merged_during_checks();
+            if !merged.is_empty() {
+                if ended.how == FollowEnd::ChecksPassed {
+                    body["end_reason"] = json!("reached");
+                }
+                body["merged"] = json!(merged);
+            }
+        }
         body["ended_at"] = json!(time(ended.at_ms));
     }
     Called::record(body)

@@ -42,7 +42,17 @@ While it's waiting on GitHub or on someone else, such as checks running or a rev
 
 ## Let the agent wait for you
 
-An agent starts a follow on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to follow the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive. Asking it to follow the same pull requests again changes what that follow waits for, rather than starting another.
+An agent starts a follow when its next step depends on a pull request. You can keep talking to it meanwhile. You can also ask it to follow specific PR numbers until their required checks pass, all reported checks pass, or the PRs merge.
+
+A follow includes lower PRs in the same stack, so a conflict below your PR wakes the agent while CI is still running. The same follow tracks new pushes. Asking the agent to follow the same PRs again changes what the follow waits for.
+
+**If you follow several PRs together**, the agent hears when one closes without merging. The follow keeps watching the others. If the closed PR reopens while the follow is active, it counts again. A push to a PR whose checks passed can also put it back in the running.
+
+The follow ends when each PR you asked about has reached the goal or closed. The agent hears which PRs passed their checks, merged or closed without merging. A merge satisfies a follow for checks even if some checks failed. A lower PR only holds up the follow while an open PR you asked about depends on it, unless you asked to follow that lower PR too.
+
+**A job can fail long before a required check reports the result.** For example, a required check might wait for every test to finish. When the agent waits for required checks or merging, Roundhouse warns it once per revision if a job fails or times out while required checks are pending.
+
+The agent can investigate while other jobs run. A job marked “not directly required” can still cause a required check to fail. The agent hears separately if that happens. Once the merge queue takes the PR, Roundhouse waits for the queue’s decision before reporting failures.
 
 When the chat [groups work in the background](../reference/chats/what-a-chat-shows.md#work-in-the-background), the follows share one line. It shows as many PR chips as fit, with failed checks first. Click a chip to open that PR. Click the count or a number such as `+3` to see each follow and its `Stop` button.
 

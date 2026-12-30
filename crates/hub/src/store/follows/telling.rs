@@ -106,6 +106,9 @@ fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> Submission {
     told.count += 1;
     let id = &follow.id;
     let text = match news.ends_it() {
+        Some(true) if matches!(news, FollowNews::FinishedWithClosures { .. }) => {
+            format!("Follow {id} ended. {}.", news.said())
+        }
         Some(true) => format!("{}, which ended follow {id}.", news.said()),
         Some(false) | None => format!("{} (follow {id}).", news.said()),
     };

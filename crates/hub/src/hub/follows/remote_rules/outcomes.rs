@@ -1,20 +1,32 @@
 use std::collections::BTreeSet;
 
 use protocol::model::{
-    CheckState, Follow, FollowOf, FollowUntil, Mergeability, PrState, PullRequest, PullRequestFollow,
-    PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, QueueState,
+    Follow, FollowOf, FollowUntil, PrState, PullRequestFollow, PullRequestNumber, PullRequestProgress,
+    PullRequestSelection, PullRequestWatch, PullRequestsSnapshot,
 };
 
+/// A requested PR stays in scope even when closed, since it can reopen. Only an open one needs its stack.
 fn scope(snapshot: &PullRequestsSnapshot, requested: &PullRequestSelection) -> Option<PullRequestsSnapshot> {
     let mut numbers: BTreeSet<_> = requested.numbers().iter().copied().collect();
     for number in requested.numbers() {
-        numbers.extend(snapshot.get(*number)?.stack_said()?.dependencies.iter().copied());
+        let row = snapshot.get(*number)?;
+        if row.said().state == PrState::Open {
+            for lower in &row.stack_said()?.dependencies {
+                if snapshot.get(*lower)?.said().state != PrState::Closed {
+                    numbers.insert(*lower);
+                }
+            }
+        }
     }
     let mut pull_requests = Vec::new();
     for number in numbers {
         pull_requests.push(snapshot.get(number)?.clone());
     }
-    Some(PullRequestsSnapshot { pull_requests, ..snapshot.clone() })
+    Some(PullRequestsSnapshot {
+        repository: snapshot.repository.clone(),
+        observed_at_ms: snapshot.observed_at_ms,
+        pull_requests,
+    })
 }
 
 /// The read as the follow's scope has it now, unless it says nothing newer than what the follow has.
@@ -36,19 +48,17 @@ pub(super) fn rescoped(follow: &Follow, snapshot: &PullRequestsSnapshot) -> Opti
     scope(snapshot, &watch.requested)
 }
 
-/// What the follow last read, `scoped`, with each it watched before that has left its scope and is `kept`, as
-/// `snapshot` has it.
+/// Keep the current scope and any previously watched dependencies that merged.
 pub(super) fn keep_read(
     watch: &mut PullRequestWatch,
     mut scoped: PullRequestsSnapshot,
     snapshot: &PullRequestsSnapshot,
     at_ms: i64,
-    kept: impl Fn(&PullRequest) -> bool,
 ) {
-    // Keep merged lower entries in the result, and record the current state of removed entries for diagnosis.
+    // A merged dependency still counts as satisfied. Drop others that left the stack.
     for previous in &watch.snapshot.pull_requests {
         if scoped.get(previous.number).is_none()
-            && let Some(now) = snapshot.get(previous.number).filter(|now| kept(now))
+            && let Some(now) = snapshot.get(previous.number).filter(|now| now.said().state == PrState::Merged)
         {
             scoped.pull_requests.push(now.clone());
         }
@@ -58,35 +68,32 @@ pub(super) fn keep_read(
     watch.read_error = None;
 }
 
-pub(super) fn satisfied(row: &PullRequest, until: FollowUntil) -> bool {
-    let pr = row.said();
-    if pr.state == PrState::Merged {
-        return true;
-    }
-    if pr.state != PrState::Open {
-        return false;
-    }
-    let structural = queued(row) || (pr.mergeable == Mergeability::Mergeable && linear(row) == Some(true));
-    let Some(checks) = row.checks_said().filter(|_| structural) else { return false };
-    match until {
-        FollowUntil::RequiredChecks => {
-            checks.requirements_known
-                && (checks.checks.iter()).filter(|check| check.required).all(|check| check.state == CheckState::Passed)
-        }
-        FollowUntil::AllChecks => {
-            checks.revision.is_some()
-                && !checks.checks.is_empty()
-                && checks.checks.iter().all(|check| check.state == CheckState::Passed)
-        }
-        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Checks | FollowUntil::Unknown => false,
-    }
+/// Recomputed from a complete read. An open PR that passed may have a new push before its peers finish.
+pub(super) enum GroupProgress {
+    Waiting,
+    Satisfied,
+    PartiallyCompleted(Vec<PullRequestNumber>),
+    Closed(Vec<PullRequestNumber>),
 }
 
-/// Whether the one under it is an ancestor of its head, where its stack was read.
-pub(super) fn linear(row: &PullRequest) -> Option<bool> {
-    row.stack_said().and_then(|stack| stack.linear)
-}
-
-pub(super) fn queued(row: &PullRequest) -> bool {
-    row.said().queue.is_some_and(QueueState::holds)
+impl GroupProgress {
+    pub(super) fn of(watch: &PullRequestWatch, until: FollowUntil) -> Self {
+        let mut closed = Vec::new();
+        for row in &watch.snapshot.pull_requests {
+            match until.progress(row) {
+                PullRequestProgress::Waiting => return Self::Waiting,
+                PullRequestProgress::Satisfied => {}
+                PullRequestProgress::Closed => closed.push(row.number),
+            }
+        }
+        if watch.snapshot.pull_requests.is_empty() {
+            Self::Waiting
+        } else if closed.is_empty() {
+            Self::Satisfied
+        } else if closed.len() == watch.requested.numbers().len() {
+            Self::Closed(closed)
+        } else {
+            Self::PartiallyCompleted(closed)
+        }
+    }
 }

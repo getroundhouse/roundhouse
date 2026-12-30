@@ -51,7 +51,7 @@ pub(super) async fn open(
     let (tx, rx) = mpsc::channel(1);
     drop(rx);
     let settings = crate::registry::on(AgentKind::Codex, ONE_OFF_MODEL)?;
-    running::transport(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
+    running::transport(&binary(options)?, cwd, &[], settings, tx, options, false, false, None).await
 }
 
 pub(super) async fn open_uninitialized(

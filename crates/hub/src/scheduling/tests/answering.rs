@@ -20,6 +20,7 @@ impl Bench {
         let claims = waiting.run.as_mut().unwrap().capabilities.as_mut().unwrap();
         claims.approvals.requests = Some(Requests { parts: vec![DecisionPart::Words], kept: Vec::new() });
         claims.asking.questions = Some(Claimed {});
+        claims.asking.server_requests = Some(Claimed {});
         waiting.foreground = Foreground::WaitingApproval { turn: 1 };
         bench.says(body.into());
         bench.runs(waiting);
@@ -159,4 +160,58 @@ async fn stop_withdraws_a_kept_answer() {
     bench.report(WorkerEvent::Stopped);
     bench.settled().await;
     bench.send_to_worker("b").await;
+}
+
+#[tokio::test]
+async fn a_server_form_only_records_an_answer_that_matches_the_saved_fields() {
+    use protocol::capability::approvals::Asks;
+    use protocol::capability::asking::{Field, FieldKind, Required, ServerAnswer, ServerRequest, ServerWants};
+    use protocol::client::{ApiError, ErrorCode};
+
+    let seats = Field {
+        key: "seats".into(),
+        title: "Seats".into(),
+        required: Required::Yes,
+        description: None,
+        kind: FieldKind::Number {
+            integer: true,
+            default: Some(2.into()),
+            minimum: Some(1.into()),
+            maximum: Some(8.into()),
+        },
+    };
+    let notes = Field {
+        key: "notes".into(),
+        title: "Notes".into(),
+        required: Required::No,
+        description: None,
+        kind: FieldKind::Text { default: None, format: None, min_length: None, max_length: None },
+    };
+    let server = ServerRequest {
+        server: "bookings".into(),
+        message: "Reserve seats?".into(),
+        wants: ServerWants::Form { fields: vec![seats, notes] },
+    };
+    let request = approval_request("form", Asks::Server(server));
+    let mut bench = Bench::asking(request).await;
+    let reserve =
+        |count: i32| Decision::Respond(ServerAnswer::Accept { values: [("seats".to_owned(), count.into())].into() });
+    let oversized = Decision::Respond(ServerAnswer::Accept {
+        values: [("seats".into(), 4.into()), ("notes".into(), "a".repeat(512 * 1024).into())].into(),
+    });
+    for invalid in [reserve(9), oversized] {
+        let error = answer(bench.decide("form", invalid)).await.unwrap_err();
+        assert_eq!(ApiError::from(error).code, ErrorCode::InvalidRequest);
+    }
+    assert_eq!(bench.answers_logged(), 0);
+    assert_eq!(bench.open(), ["form".into()]);
+    let deciding = bench.decide("form", reserve(4));
+    let asked = bench.asked().await;
+    bench.completes(asked, ControlOutcome::Done);
+    answer(deciding).await.unwrap();
+    let restarted = bench.restart_the_hub().await;
+    assert!(restarted.open().is_empty());
+    assert_eq!(restarted.answers_logged(), 1);
+    assert!(restarted.bodies().iter().any(|body| matches!(body,
+        EventBody::ApprovalResolved {decision:Some(answer),..} if **answer==reserve(4))));
 }

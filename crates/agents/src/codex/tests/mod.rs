@@ -5,6 +5,8 @@ mod background;
 mod commands;
 mod compaction;
 mod decisions;
+mod elicitation;
+mod forms;
 mod goals;
 mod handoff;
 mod harness;

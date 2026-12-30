@@ -18,7 +18,8 @@ fn icon(news: &FollowNews) -> IconName {
     match news {
         FollowNews::Chat { event, .. } if event.ends_it() == Some(true) => IconName::BellOff,
         FollowNews::StoppedByPerson { .. } | FollowNews::TimedOut { .. } => IconName::BellOff,
-        FollowNews::ChecksFailed { .. }
+        FollowNews::CheckFailure { .. }
+        | FollowNews::ChecksFailed { .. }
         | FollowNews::Conflicts { .. }
         | FollowNews::ChangesRequested { .. }
         | FollowNews::LeftQueue { .. }
@@ -27,6 +28,9 @@ fn icon(news: &FollowNews) -> IconName {
         | FollowNews::StackChanged { .. }
         | FollowNews::Unavailable { .. }
         | FollowNews::Reached { .. }
+        | FollowNews::PullRequestClosed { .. }
+        | FollowNews::Reopened { .. }
+        | FollowNews::FinishedWithClosures { .. }
         | FollowNews::Closed { .. }
         | FollowNews::Gone { .. } => IconName::GitPullRequest,
         FollowNews::Chat { .. }

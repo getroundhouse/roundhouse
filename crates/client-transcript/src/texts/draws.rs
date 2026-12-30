@@ -13,6 +13,7 @@ use crate::linked_images::LinkedImages;
 pub(crate) enum Draws {
     #[default]
     Standard,
+    Server,
     Prompt(MarkdownExtensions),
     Document(Extensions),
     Agent(Extensions),
@@ -49,7 +50,7 @@ impl Draws {
 
     pub(super) fn taken(&self, file_chips: bool) -> Taken {
         match self {
-            Self::Standard => Taken::Standard,
+            Self::Standard | Self::Server => Taken::Standard,
             Self::Prompt(_) => Taken::Prompt,
             Self::Document(_) => Taken::Document,
             Self::Agent(_) => Taken::Agent { file_chips },
@@ -59,6 +60,10 @@ impl Draws {
     pub(super) fn apply(self, context: RenderContext) -> RenderContext {
         match self {
             Self::Standard => context,
+            // A server can supply any URI, including a path or a local application's command.
+            Self::Server => {
+                context.on_link_click(|_, _, _, _| {}).with_image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
+            }
             Self::Prompt(plugins) => context.with_markdown_extensions(Arc::new(plugins)),
             Self::Document(extensions) | Self::Agent(extensions) => {
                 context.with_image_source(extensions.resolver).with_markdown_extensions(Arc::new(extensions.plugins))

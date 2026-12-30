@@ -11,6 +11,7 @@ const INTERNAL_ERROR: i32 = -32603;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Failure {
+    Changed,
     Unusable,
     NeedsSignIn,
     Refused { sent: Sent, status: StatusCode },
@@ -34,6 +35,9 @@ impl Failure {
     /// Made only of these words and `label`, so it holds no key and nothing of a URL.
     fn said(self, label: &str) -> String {
         match self {
+            Failure::Changed => {
+                format!("{label} changed. Roundhouse withheld the reply. Restart the agent and try again.")
+            }
             Failure::Unusable => {
                 format!("Roundhouse can't use the URL or the header {label} has. Edit it in Settings › MCP servers.")
             }

@@ -74,7 +74,7 @@ impl ComputerRequests {
         review(&self.waiting, command)
     }
 
-    fn reminder(&self, composer: EntityId, window: &Window, cx: &App) -> Option<(CardReview, usize)> {
+    pub(super) fn reminder(&self, composer: EntityId, window: &Window, cx: &App) -> Option<(CardReview, usize)> {
         self.composer.set(Some(composer));
         let (oldest, location) = (self.waiting.first()?, self.away.get()?);
         let mark = Icon::new(IconName::MessageCircleQuestionMark)
@@ -133,25 +133,6 @@ impl Transcript {
     fn set_answering(&mut self, seq: Seq, answering: Option<Seq>, cx: &mut Context<Self>) {
         self.model.borrow_mut().computers.answering = answering;
         self.redraw(seq, cx);
-    }
-
-    /// The oldest request's reminder, while its card is out of view.
-    pub(super) fn computer_reminder(
-        &self,
-        composer: EntityId,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> Option<CardReview> {
-        let m = self.model.borrow();
-        let (review, row) = m.computers.reminder(composer, window, cx)?;
-        let this = cx.weak_entity();
-        Some(review.on_review(move |_, cx| {
-            let _ = this.update(cx, |t, cx| {
-                t.request_line(row);
-                t.list.go_to_row_with_margin(row);
-                cx.notify();
-            });
-        }))
     }
 }
 

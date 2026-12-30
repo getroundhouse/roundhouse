@@ -1,156 +1,59 @@
 //! Keep one editor per open group. A page leaving the viewport doesn't take the user's typing with it.
 
-use std::cell::Cell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::records::Snapshot;
-use client_core::transcript_log::Position;
 use client_core::{DraftChange, Drafts, KeptDraft};
-use client_ui::{CardLocation, CardVisibility, FrontReminder, QuestionReview};
-use gpui_kit::base::ScrollbarHandle as _;
-use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Pixels, Window, px};
+use client_ui::QuestionReview;
+use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Window};
 use protocol::client::chats::ChatMeta;
 use protocol::client::drafts::ChatQuestionAnswers;
 use protocol::model::{OpenQuestion, Seq};
 
+use super::pending::PendingCards;
 use super::{Transcript, TranscriptEvent};
 use crate::{QuestionCard, QuestionEdit, QuestionPages};
 
-#[derive(Default)]
-pub(crate) struct ChatQuestions {
-    groups: Vec<Group>,
-    composer: Cell<Option<EntityId>>,
-    reported: Cell<Option<QuestionReview>>,
-    room: Cell<ReviewRoom>,
-    pub(super) front: Cell<FrontReminder>,
-}
+pub(crate) type ChatQuestions = PendingCards<Group>;
 
 pub(crate) struct Group {
     open: Arc<OpenQuestion>,
     pub(crate) card: Option<Entity<QuestionCard>>,
-    row: usize,
-    drawn: Rc<Cell<Option<CardVisibility>>>,
-    away: Cell<Option<CardLocation>>,
     showing: usize,
 }
 
-// Review shortens the chat. If that alone made a tall card fill it, Review would disappear and reappear every frame.
-#[derive(Clone, Copy, Default)]
-enum ReviewRoom {
-    #[default]
-    Hidden,
-    Adding(Pixels),
-    Shown(Pixels),
-}
-
-impl ReviewRoom {
-    fn reserved(self, height: Pixels) -> Pixels {
-        match self {
-            Self::Hidden => px(0.0),
-            Self::Adding(before) => (before - height).max(px(0.0)),
-            Self::Shown(space) => space,
-        }
-    }
-}
-
-fn location(shown: CardVisibility, reserved: Pixels) -> Option<CardLocation> {
-    let CardVisibility { card, view, .. } = shown;
-    let bottom = view.bottom() + reserved;
-    // A jump leaves the chat's usual gap above the card.
-    if card.top() <= view.top() + crate::list::EDGE.size() && card.bottom() >= bottom {
-        None
-    } else if card.top() < view.top() {
-        Some(CardLocation::Above)
-    } else if card.bottom() > bottom {
-        Some(CardLocation::Below)
-    } else {
-        None
-    }
-}
-
 impl ChatQuestions {
-    pub(crate) fn group(&self, seq: Seq) -> Option<&Group> {
-        self.groups.iter().find(|g| g.open.seq == seq)
-    }
-
     pub(super) fn reminder(&self, composer: EntityId) -> Option<(QuestionReview, usize, String)> {
-        self.composer.set(Some(composer));
-        let review = QuestionReview::next(self.groups.iter().map(|g| (g.open.questions.len(), g.away.get())))?;
-        let group = self.groups.get(review.target)?;
-        Some((review, group.row, group.open.questions.first()?.question.text.clone()))
+        let (review, row, group) = self.target(composer)?;
+        Some((review, row, group.open.questions.first()?.question.text.clone()))
     }
 
-    pub(super) fn after_draw(&self, list: &crate::list::TranscriptList, recorded: usize, cx: &mut App) {
-        let height = list.viewport_bounds().size.height;
-        let reserved = self.room.get().reserved(height);
-        // With another question outside the chat the shortcut stays in place anyway.
-        let extra = if self.groups.len() < 2 { reserved } else { px(0.0) };
-        for g in &self.groups {
-            g.away.set(match g.drawn.take() {
-                Some(shown) => location(shown, extra),
-                // The question can arrive before its row. There is nowhere to jump until the log catches up.
-                None if g.row >= recorded => None,
-                None if list.below_view(g.row) => Some(CardLocation::Below),
-                None => Some(CardLocation::Above),
-            });
-        }
-        let now = QuestionReview::next(self.groups.iter().map(|g| (g.open.questions.len(), g.away.get())));
-        self.room.set(match (self.reported.get(), now) {
-            (_, None) => ReviewRoom::Hidden,
-            (None, Some(_)) => ReviewRoom::Adding(height),
-            (Some(_), Some(_)) => ReviewRoom::Shown(reserved),
-        });
-        if self.reported.replace(now) != now {
-            self.notify(cx);
-        }
-    }
-
-    fn notify(&self, cx: &mut App) {
-        if let Some(id) = self.composer.get() {
-            cx.defer(move |cx| cx.notify(id));
-        }
-    }
-
-    fn sync(&mut self, records: &Snapshot, chat: &ChatMeta, drafts: &Drafts, cx: &mut App) -> Vec<Seq> {
-        let mut old = std::mem::take(&mut self.groups);
+    fn read(&mut self, records: &Snapshot, chat: &ChatMeta, drafts: &Drafts, cx: &mut App) -> Vec<Seq> {
         let mut changed = Vec::new();
-        if chat.is_open() {
-            for q in records.open_questions(&chat.id) {
-                let Some(row) = Position::of_place(q.place).row() else { continue };
-                let previous = old.iter().position(|g| g.open.seq == q.seq).map(|i| old.swap_remove(i));
-                if let Some(mut group) = previous {
-                    let kept = KeptDraft::question(q);
-                    if drafts.from_elsewhere(&kept) {
-                        changed.push(q.seq);
-                        if let Some(card) = group.card.take() {
-                            group.showing = card.read(cx).draft(cx).0;
-                        }
-                        drafts.took(kept);
+        let open = if chat.is_open() { records.open_questions(&chat.id) } else { &[] };
+        let groups = open.iter().map(|q| (q.seq, q.place, q.questions.len(), q));
+        let removed = self.sync(
+            groups,
+            |q, previous, cx| {
+                let kept = KeptDraft::question(q);
+                let showing = if let Some(mut group) = previous {
+                    if !drafts.from_elsewhere(&kept) {
+                        group.open.clone_from(q);
+                        return group;
                     }
-                    group.open = q.clone();
-                    self.groups.push(group);
+                    group.card.map_or(group.showing, |card| card.read(cx).draft(cx).0)
                 } else {
-                    changed.push(q.seq);
-                    drafts.took(KeptDraft::question(q));
-                    self.groups.push(Group {
-                        open: q.clone(),
-                        card: None,
-                        row,
-                        // Measure first. Reserving space for Review can itself push the card out of view.
-                        drawn: Rc::default(),
-                        away: Cell::default(),
-                        showing: 0,
-                    });
-                }
-            }
-        }
-        for removed in old {
-            drafts.forget_question(&removed.open);
-            changed.push(removed.open.seq);
-        }
-        if !changed.is_empty() {
-            self.notify(cx);
+                    0
+                };
+                changed.push(q.seq);
+                drafts.took(kept);
+                Group { open: q.clone(), card: None, showing }
+            },
+            cx,
+        );
+        for removed in removed {
+            drafts.forget_question(&removed.state.open);
+            changed.push(removed.seq);
         }
         changed
     }
@@ -158,7 +61,8 @@ impl ChatQuestions {
 
 impl Transcript {
     pub fn for_each_drafted_question(&self, cx: &App, mut visit: impl FnMut(&protocol::model::ApprovalId)) {
-        for group in &self.model.borrow().questions.groups {
+        for pending in &self.model.borrow().questions.cards {
+            let group = &pending.state;
             if group.card.as_ref().is_some_and(|card| card.read(cx).has_answer(cx)) {
                 visit(&group.open.question_id);
             }
@@ -169,7 +73,7 @@ impl Transcript {
         if self.read_only || self.model.borrow().alone.is_some() {
             return;
         }
-        let changed = self.model.borrow_mut().questions.sync(records, chat, &self.hub.drafts(), cx);
+        let changed = self.model.borrow_mut().questions.read(records, chat, &self.hub.drafts(), cx);
         for seq in changed {
             self.redraw(seq, cx);
         }
@@ -178,7 +82,8 @@ impl Transcript {
     pub(super) fn make_cards(&self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         let mut m = self.model.borrow_mut();
-        for group in &mut m.questions.groups {
+        for pending in &mut m.questions.cards {
+            let group = &mut pending.state;
             if group.card.is_some() {
                 continue;
             }
@@ -187,7 +92,7 @@ impl Transcript {
             let Ok(pages) = QuestionPages::new(q.questions.clone(), &draft) else { continue };
             let card = cx.new(|cx| {
                 let mut card = QuestionCard::new(pages, group.showing, window, cx);
-                card.in_chat(this.clone(), group.drawn.clone());
+                card.in_chat(this.clone(), pending.drawn.clone());
                 card
             });
             let seq = q.seq;
@@ -199,7 +104,7 @@ impl Transcript {
 
     fn edit_question(&mut self, seq: Seq, card: &Entity<QuestionCard>, event: &QuestionEdit, cx: &mut Context<Self>) {
         let model = self.model.borrow();
-        let Some(g) = model.questions.groups.iter().find(|g| g.open.seq == seq && g.card.as_ref() == Some(card)) else {
+        let Some(g) = model.questions.get(seq).filter(|g| g.card.as_ref() == Some(card)) else {
             return;
         };
         let change = |answers| ChatQuestionAnswers {

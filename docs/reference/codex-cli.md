@@ -276,6 +276,22 @@ Samples used `thread/sample` with `disableMcp: true` and Low effort. Forks used 
 
 ## Worker tools over MCP
 
+**Codex 0.180.0 supports [multi-round tool calls](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) behind a [feature flag](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/features/src/lib.rs#L2121-L2127).** In scripted app-server turns against a local HTTP server, the default client advertised form and URL elicitation only in `initialize` on `2025-06-18`. It failed an `input_required` result with `Unexpected response type`. Setting `features.mcp_2026_07_28` to `true` in `thread/start` enabled `server/discover`, per-request capabilities and continuation with `inputResponses`. When a test server returned “Method not found” for `server/discover`, Codex fell back to `initialize` and called its tool over `2025-06-18`.
+
+**Full access treats an empty confirmation differently from a form with fields.** With `approvalPolicy: "never"` and `danger-full-access`, Codex [accepted an empty form automatically](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-mcp/src/elicitation.rs#L627-L670). It declined choice, boolean and text forms unless the client declared `openai/standard-form-input` in `initialize.capabilities.extensions` and set `threadSource` to `user` on the [root thread](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L1187-L1194). With both, the app-server sent `mcpServer/elicitation/request` and returned each answer to the server. Decline and Cancel each reached the server without field values. The empty form still passed without a prompt.
+
+A hub that preserves the whole form advertises `server_forms` in [launch inputs](../../crates/protocol/src/worker/preparation.rs). Only then does the adapter enable the MCP feature in the thread configuration and declare the form extension at initialization. It sets `threadSource` to `user` for new root chats, including fresh threads that recover missing conversations. Title generation omits the source. In a scripted trial on 0.180.0, after a turn and `thread/unsubscribe`, `thread/resume` preserved the original behavior. A thread started with the user source forwarded a choice form and one started without it declined the same form silently.
+
+The [adapter](../../crates/agents/src/codex/approvals.rs) uses the existing approval events for forms. The request has a server name and no reliable tool name. Codex handles the continuation and the server’s opaque state. Roundhouse still refuses URL requests and Codex’s own permission prompts tagged with `_meta.codex_approval_kind`.
+
+Roundhouse limits the incoming request, normalized form and submitted answer to 512 KiB each in JSON. This leaves room in a 2 MiB transcript item for the request, the answer and their metadata. A form can have up to 64 fields and 256 choices per field.
+
+The [transcript stream](../../crates/hub/src/server/readers/stream.rs) sends the open form once in the list of pending requests. Its row carries a notice an older app can display. A current app draws the matching card at that sequence. Once the request ends the row carries the original request and the outcome.
+
+The transcript [keeps each editor open](../../crates/client-transcript/src/transcript/pending.rs) by request event, so scrolling away and choosing Review preserves what the person typed. Chat question drafts sync across devices. Form edits stay on the device until submission.
+
+With granular approval and only `mcp_elicitations` enabled, the app-server asked twice for the same test tool. It first asked permission to run the tool, then forwarded the server’s form, even when empty.
+
 On 0.178.0, a thread connected to an HTTP server advertising [skills](https://modelcontextprotocol.io/extensions/skills/overview) and resources. Codex negotiated `2025-06-18` and listed tools. The app-server's `skills/list` omitted the server's skill. Asking `mcpServer/resource/read` for its `skill://` URI sent `resources/read` and returned the Markdown.
 
 On 0.177.4, the first `tools/list` request carried no thread ID. In two scripted starts it arrived before the `thread/start` reply once and after it once. Adding `ask_question` to `mcp_servers.roundhouse.disabled_tools` at `thread/start` removed the tool from the main thread. In plan mode and full access, the other tools remained visible and a scripted call to the removed tool never reached the server.

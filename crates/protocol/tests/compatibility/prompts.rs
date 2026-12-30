@@ -5,7 +5,8 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, RevisionNumber, SetupStatus,
+    FailedCheck, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, RevisionNumber,
+    SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -74,15 +75,51 @@ fn seven() -> PullRequestNumber {
     PullRequestNumber::try_from(7).unwrap()
 }
 
+#[test]
+fn a_check_failure_keeps_its_context_and_older_reports_keep_their_names() {
+    keeps_its_form_as_news(
+        FollowNews::CheckFailure {
+            pull_request: seven(),
+            checks: vec![FailedCheck { name: "test".into(), source: "ci".into(), required: Some(false) }],
+            check_revision: Some("rev".into()),
+            until: FollowUntil::Merged,
+            early: true,
+        },
+        &json!({"happened":"check_failure","pull_request":7,"checks":[{"name":"test","source":"ci","required":false}],
+            "check_revision":"rev","until":"merged","early":true}),
+    );
+    keeps_its_form_as_news(
+        FollowNews::ChecksFailed { pull_request: seven(), checks: vec!["test".into(), "lint".into()] },
+        &json!({"happened": "checks_failed", "pull_request": 7, "checks": ["test", "lint"]}),
+    );
+}
+
+#[test]
+fn closing_one_member_is_distinct_from_ending_the_follow() {
+    let closed = FollowNews::PullRequestClosed { pull_request: seven() };
+    let reopened = FollowNews::Reopened { pull_request: seven() };
+    let finished = FollowNews::FinishedWithClosures {
+        until: FollowUntil::Merged,
+        satisfied: vec![PullRequestNumber::try_from(8).unwrap()],
+        closed: vec![seven()],
+        merged: vec![],
+    };
+    assert_eq!(closed.ends_it(), Some(false));
+    assert_eq!(reopened.ends_it(), Some(false));
+    assert_eq!(finished.ends_it(), Some(true));
+    keeps_its_form_as_news(closed, &json!({"happened":"pull_request_closed","pull_request":7}));
+    keeps_its_form_as_news(reopened, &json!({"happened":"reopened","pull_request":7}));
+    keeps_its_form_as_news(
+        finished,
+        &json!({"happened":"finished_with_closures","until":"merged","satisfied":[8],"closed":[7]}),
+    );
+}
+
 /// The log keeps what happened as the hub told it, so each kind of news keeps its form.
 #[test]
 fn the_news_of_a_follow_keeps_its_form() {
     let pull_request = seven;
     let every = [
-        (
-            FollowNews::ChecksFailed { pull_request: pull_request(), checks: vec!["test".into(), "lint".into()] },
-            json!({"happened": "checks_failed", "pull_request": 7, "checks": ["test", "lint"]}),
-        ),
         (FollowNews::Conflicts { pull_request: pull_request() }, json!({"happened": "conflicts", "pull_request": 7})),
         (
             FollowNews::ChangesRequested { pull_request: pull_request() },
@@ -115,7 +152,11 @@ fn the_news_of_a_follow_keeps_its_form() {
         ),
         (FollowNews::Unavailable { pull_request: None }, json!({"happened": "unavailable"})),
         (
-            FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![pull_request()] },
+            FollowNews::Reached {
+                until: FollowUntil::RequiredChecks,
+                pull_requests: vec![pull_request()],
+                merged: vec![],
+            },
             json!({"happened": "reached", "until": "required_checks", "pull_requests": [7]}),
         ),
         (FollowNews::Closed { pull_request: pull_request() }, json!({"happened": "closed", "pull_request": 7})),
@@ -243,7 +284,7 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
         (json!({"happened": "reverted", "pull_request": 7, "by": "a"}), FollowNews::Unknown),
         (
             json!({"happened": "reached", "until": "deployed"}),
-            FollowNews::Reached { until: FollowUntil::Unknown, pull_requests: Vec::new() },
+            FollowNews::Reached { until: FollowUntil::Unknown, pull_requests: Vec::new(), merged: vec![] },
         ),
         (
             json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": "expired"}),

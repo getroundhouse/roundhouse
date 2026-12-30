@@ -54,6 +54,7 @@ pub(super) fn for_run(requests: Option<CredentialRequests>) -> Capabilities {
     });
     claims.asking.plan_approval = Some(Claimed {});
     claims.asking.questions = Some(Claimed {});
+    claims.asking.server_requests = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
     claims.settings.speed = Some(Claimed {});
     claims.settings.models = Some(Claimed {});

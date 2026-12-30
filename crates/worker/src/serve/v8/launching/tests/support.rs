@@ -93,6 +93,7 @@ pub(super) fn inputs(worktree: &Path) -> LaunchInputs {
         browser: false,
         computer: false,
         codex_apps: false,
+        server_forms: Some(true),
     }
 }
 

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::model::{ChatId, CheckState, FollowId, PrState, PullRequest, ToolUseId, WorkspaceId};
+use super::FollowUntil;
+use crate::model::{ChatId, FollowId, ToolUseId, WorkspaceId};
 
 /// Its serialized form is the one a wait had, with `kind` and that kind's fields after the rest, since a worker's wait
 /// asks carry it.
@@ -124,49 +125,6 @@ impl ToldBy {
     }
 }
 
-/// What ends a follow, beyond the pull request being done or needing the agent, which always do.
-#[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum FollowUntil {
-    /// Merged or closed, or something only the agent can deal with. *Unconfirmed*
-    #[default]
-    #[n(1)]
-    Done,
-    /// Ends as `Done` does, and also once its checks have run and none failed, so the agent can then queue it.
-    /// *Unconfirmed*
-    #[n(2)]
-    Checks,
-    #[n(3)]
-    RequiredChecks,
-    #[n(4)]
-    AllChecks,
-    #[n(5)]
-    Merged,
-    /// One a newer worker sent, which waits as `Done` does.
-    #[serde(other)]
-    #[n(6)]
-    Unknown,
-}
-
-impl FollowUntil {
-    /// The checks of `pull_request` that failed which a follow until this goes by: every check for one until all of
-    /// them pass, and otherwise the required ones. None while it isn't open, or while the merge queue has it, since the
-    /// queue owns one it's merging.
-    pub fn failed_checks(self, pull_request: &PullRequest) -> Vec<&str> {
-        let summary = pull_request.said();
-        if summary.state != PrState::Open || summary.queue.is_some_and(crate::model::QueueState::holds) {
-            return Vec::new();
-        }
-        let every = self == FollowUntil::AllChecks;
-        let checks = pull_request.checks_said().into_iter().flat_map(|checks| &checks.checks);
-        checks
-            .filter(|check| (every || check.required) && check.state == CheckState::Failed)
-            .map(|check| check.name.as_str())
-            .collect()
-    }
-}
-
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FollowEnded {
@@ -235,6 +193,9 @@ pub enum FollowEnd {
     ChatClosed,
     #[n(21)]
     WorkspaceArchived,
+    /// Some requested PRs reached the goal and the rest closed without merging.
+    #[n(23)]
+    PartiallyCompleted,
     #[serde(other)]
     #[n(22)]
     Unknown,
@@ -245,6 +206,7 @@ impl FollowEnd {
         match self {
             FollowEnd::Cancelled | FollowEnd::CalledOffByPerson | FollowEnd::Replaced => true,
             FollowEnd::Merged
+            | FollowEnd::PartiallyCompleted
             | FollowEnd::Closed
             | FollowEnd::Conflicts
             | FollowEnd::ChecksFailed
@@ -352,7 +314,8 @@ impl PullRequestFollow {
             | FollowEnd::WorkspaceArchived
             | FollowEnd::NotMade
             | FollowEnd::Unknown => crate::model::WaitOutcome::Unknown,
-            FollowEnd::Closed
+            FollowEnd::PartiallyCompleted
+            | FollowEnd::Closed
             | FollowEnd::Conflicts
             | FollowEnd::ChecksFailed
             | FollowEnd::ChangesRequested

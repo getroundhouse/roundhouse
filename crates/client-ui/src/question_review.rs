@@ -40,6 +40,16 @@ impl QuestionReview {
         Some(Self { target, count, more, location })
     }
 
+    pub fn server_requests(self) -> (Option<String>, CardLocation) {
+        let label = match (self.count, self.more) {
+            (1, false) => None,
+            (1, true) => Some("1 more request".to_owned()),
+            (n, false) => Some(format!("{n} requests")),
+            (n, true) => Some(format!("{n} more requests")),
+        };
+        (label, self.location)
+    }
+
     fn label(self) -> SharedString {
         match (self.count, self.more) {
             (1, false) => "Question".into(),

@@ -1,6 +1,6 @@
 [package]
-name = "mac-tests"
-description = "Prints the nextest filter for the tests CI runs on a Mac."
+name = "ci-tests"
+description = "Selects, runs and reports the tests for each CI platform."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -10,7 +10,9 @@ license.workspace = true
 anyhow.workspace = true
 cargo-platform.workspace = true
 cargo_metadata.workspace = true
+clap.workspace = true
 proc-macro2.workspace = true
+roxmltree.workspace = true
 syn.workspace = true
 
 [dev-dependencies]

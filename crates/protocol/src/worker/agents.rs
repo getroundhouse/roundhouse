@@ -26,6 +26,8 @@ pub struct AgentSpec {
     /// This hub can serve chat questions. An adapter switches off native questions only if it can
     /// uphold the main-agent restriction too. Absent on launches from older hubs.
     pub chat_questions: bool,
+    /// The hub can preserve defaults, constraints and labels when it records a form.
+    pub server_forms: bool,
     /// The worker keeps it only as long as the agent. `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,
     /// `None` for one that isn't on github.com.

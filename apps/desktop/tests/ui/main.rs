@@ -58,6 +58,7 @@ mod last_workspace;
 mod lost_release;
 #[cfg(target_os = "macos")]
 mod marks;
+mod mcp_forms;
 mod menu_bar;
 mod menus;
 mod model_levels;

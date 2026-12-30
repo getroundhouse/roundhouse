@@ -45,12 +45,15 @@ pub(super) fn arguments(options: &AgentOptions, allow_apps: bool) -> Vec<&'stati
     args
 }
 
-pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
+pub(super) async fn initialize(shared: &Shared, server_forms: bool) -> Result<(), AgentError> {
     let by = Instant::now() + REPLY_WAIT;
-    let params = json!({
+    let mut params = json!({
         "clientInfo":{"name":"roundhouse","version":env!("CARGO_PKG_VERSION")},
         "capabilities":{"experimentalApi":true,"optOutNotificationMethods":super::notifications::UNUSED}
     });
+    if server_forms {
+        params["capabilities"]["extensions"] = json!({"openai/standard-form-input":{}});
+    }
     shared.rpc.ask_by(by, "initialize", params).await?;
     shared.rpc.write_by(by, &json!({"method":"initialized"})).await
 }
@@ -68,6 +71,7 @@ pub(super) struct Opened {
     pub(super) cwd: String,
     pub(super) uses_plan: bool,
     pub(super) allow_apps: bool,
+    pub(super) server_forms: bool,
     pub(super) instructions: Option<String>,
     pub(super) tools: Option<ToolServers>,
     pub(super) required_environment: Vec<(String, String)>,
@@ -99,6 +103,7 @@ fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose<'_>) -> Op
         chat_id: spec.chat_id.clone(),
         cwd: spec.cwd.clone(),
         uses_plan,
+        server_forms: spec.server_forms,
         allow_apps: allow_apps(spec, options, purpose),
         instructions,
         tools: options.tools.clone(),
@@ -158,16 +163,22 @@ async fn open_thread(
     purpose: Purpose<'_>,
 ) -> Result<(Value, Vec<HistoryItem>), AgentError> {
     let mut recovered = Vec::new();
-    let mut params = configuration(opened, settings);
-    let response = match &spec.start {
-        Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => {
-            params["ephemeral"] = json!(matches!(purpose, Purpose::Title(_)));
-            if let Purpose::Title(instructions) = purpose {
+    let start = async || {
+        let mut params = configuration(opened, settings);
+        match purpose {
+            Purpose::Agent if opened.server_forms => params["threadSource"] = json!("user"),
+            Purpose::Agent => {}
+            Purpose::Title(instructions) => {
+                params["ephemeral"] = json!(true);
                 title_configuration(shared, &mut params, instructions).await?;
             }
-            ask(shared, "thread/start", params).await?
         }
+        ask(shared, "thread/start", params).await
+    };
+    let response = match &spec.start {
+        Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => start().await?,
         Start::Resume { conversation, history } => {
+            let mut params = configuration(opened, settings);
             params["threadId"] = json!(conversation);
             params["excludeTurns"] = json!(true);
             let resumed = match super::goals::before_resume(shared, conversation.as_str()).await {
@@ -183,7 +194,7 @@ async fn open_thread(
                     tell(shared, |shared| async move { shared.run.event(notice, None).await }).await;
                     tell(shared, |shared| async move { super::goals::forget_missing_thread(&shared).await }).await;
                     recovered.clone_from(history);
-                    ask(shared, "thread/start", configuration(opened, settings)).await?
+                    start().await?
                 }
                 Err(error) => return Err(error),
             }
@@ -212,6 +223,7 @@ pub(super) fn service_tier(settings: &Launch) -> &str {
 pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
     let mut config = json!({"features.memories":false,"features.goals":true,"features.default_mode_request_user_input":true,
+        "features.mcp_2026_07_28":opened.server_forms,
         "model_reasoning_summary":"auto"});
     if !opened.allow_apps {
         config["features.apps"] = json!(false);
@@ -286,6 +298,7 @@ fn opening_resuming_and_starting_turns_always_set_or_clear_the_tier() {
         cwd: "/work".into(),
         uses_plan: false,
         allow_apps: false,
+        server_forms: false,
         instructions: None,
         tools: None,
         required_environment: Vec::new(),

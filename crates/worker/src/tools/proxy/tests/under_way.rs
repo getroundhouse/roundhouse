@@ -38,6 +38,7 @@ async fn never_answering() -> (ProxiedServer, mpsc::UnboundedReceiver<()>) {
         url: url(&format!("http://127.0.0.1:{port}/mcp")),
         header: None,
         sign_in: None,
+        signed_in_by: None,
     };
     (server, taking)
 }

@@ -242,3 +242,44 @@ fn visible_rules_do_not_satisfy_a_hidden_stricter_provider_requirement() {
     assert_eq!(observed.len(), 2);
     assert!(observed.iter().all(|check| check.required && check.state == CheckState::Passed));
 }
+
+#[test]
+fn job_conclusions_and_commit_statuses_keep_the_reason_they_failed() {
+    use protocol::model::CheckFailure;
+
+    let status = |state| {
+        json!({"__typename":"StatusContext","context":state,"state":state,
+        "createdAt":"1","isRequired":false,"commit":{"oid":"head"}})
+    };
+    let cases = [
+        (run("1", "FAILURE"), CheckFailure::Failure),
+        (run("1", "TIMED_OUT"), CheckFailure::TimedOut),
+        (run("1", "CANCELLED"), CheckFailure::Cancelled),
+        (run("1", "ACTION_REQUIRED"), CheckFailure::ActionRequired),
+        (run("1", "STALE"), CheckFailure::Stale),
+        (run("1", "STARTUP_FAILURE"), CheckFailure::StartupFailure),
+        (status("FAILURE"), CheckFailure::StatusFailure),
+        (status("ERROR"), CheckFailure::StatusError),
+    ];
+    for (node, reason) in cases {
+        let mut reported = Vec::new();
+        parse::checks(&checks(&[node], "head"), &pr(), &mut reported).unwrap();
+        let observed = Policy::default().checks(reported);
+
+        assert_eq!(observed[0].state, CheckState::Failed);
+        assert_eq!(observed[0].failure_reason(), Some(reason));
+    }
+}
+
+#[test]
+fn simultaneous_failures_can_agree_on_the_result_without_agreeing_on_the_reason() {
+    let failed = run("1", "FAILURE");
+    let cancelled = run("1", "CANCELLED");
+    for nodes in [[failed.clone(), cancelled.clone()], [cancelled, failed]] {
+        let mut reported = Vec::new();
+        parse::checks(&checks(&nodes, "head"), &pr(), &mut reported).unwrap();
+        let observed = Policy::default().checks(reported);
+        assert_eq!(observed[0].state, CheckState::Failed);
+        assert_eq!(observed[0].failure_reason(), Some(protocol::model::CheckFailure::Unknown));
+    }
+}
