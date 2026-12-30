@@ -1,6 +1,7 @@
 use std::future::ready;
 
 use protocol::client::{ApiError, ErrorCode};
+use protocol::comparison::{BaseChoices, Compared};
 use protocol::model::{
     self, Branches, ChangeSummary, ChangedFilesPage, FileContents, FileDiff, FileOpened, FilePatched, FileRange,
     WorktreeFile, WorktreeFiles,
@@ -9,9 +10,9 @@ use protocol::worker::worktree_reads::WorktreeReads;
 use protocol::worker::worktree_watches::WorktreeWatches;
 use protocol::worker::worktree_writes::WorktreeWrites;
 use protocol::worker::{
-    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitStatus, ListChangedFiles, ListFiles, ReadBranches, SummarizeChanges, WatchBranches,
-    WorktreeThere,
+    AdvanceBase, AttachmentWrite, AttachmentWritten, Compare, CompareFile, DiffFile, FileOpenAt, FilePages, FilePatch,
+    FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus, ListChangedFiles, ListFiles, ReadBases, ReadBranches,
+    SummarizeChanges, WatchBranches, WorktreeThere,
 };
 use rrpc::{Context, Feed, HandlerResult, Message};
 
@@ -20,6 +21,10 @@ use crate::handle::WorkerState;
 use crate::serve::Serves;
 
 calls! {
+    AdvanceBase => (),
+    ReadBases => BaseChoices,
+    Compare => Compared,
+    CompareFile => FileDiff,
     WorktreeThere => bool,
     GitStatus => model::GitStatus,
     ReadBranches => Branches,
@@ -54,6 +59,23 @@ impl Serves {
 impl WorktreeReads for Serves {
     async fn there(&self, cx: Context, request: WorktreeThere) -> HandlerResult<Result<bool, ApiError>> {
         cx.reply(self.worker.answer(request, |_, _| Ok(true)).await)
+    }
+
+    fn bases(&self, _: Context, request: ReadBases) -> impl Future<Output = Read<BaseChoices>> {
+        self.read(request, |_, _| Ok(BaseChoices::default()))
+    }
+
+    fn compare(&self, _: Context, request: Compare) -> impl Future<Output = Read<Compared>> {
+        self.read(request, |worker, request| {
+            Ok(Compared { summary: worker.files.summarize_changes(), tip: request.range.tip })
+        })
+    }
+
+    fn compared_file(&self, _: Context, request: CompareFile) -> impl Future<Output = Read<FileDiff>> {
+        self.read(request, |worker, request| {
+            let diff = request.file;
+            worker.files.diff_file(diff.file, diff.untracked, diff.first_line)
+        })
     }
 
     fn status(&self, _: Context, request: GitStatus) -> impl Future<Output = Read<model::GitStatus>> {
@@ -114,6 +136,10 @@ impl WorktreeReads for Serves {
 }
 
 impl WorktreeWrites for Serves {
+    async fn update_base(&self, cx: Context, request: AdvanceBase) -> HandlerResult<Result<(), ApiError>> {
+        cx.reply(self.worker.answer(request, |_, _| Ok(())).await)
+    }
+
     async fn patch(&self, cx: Context, request: FilePatch) -> HandlerResult<Result<FilePatched, ApiError>> {
         let patch = match self.fetch(&request.patch).await {
             Ok(patch) => patch,

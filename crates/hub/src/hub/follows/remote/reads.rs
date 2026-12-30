@@ -114,7 +114,11 @@ impl Hub {
             let number = IssueNumber::try_from(pull_request.number.get()).ok()?;
             self.github_cache.pull_request(&Item::new(&pull_request.repository, number))
         });
-        PullRequestsSnapshot { pull_requests: kept.collect(), ..read.clone() }
+        PullRequestsSnapshot {
+            repository: read.repository.clone(),
+            observed_at_ms: read.observed_at_ms,
+            pull_requests: kept.collect(),
+        }
     }
 }
 

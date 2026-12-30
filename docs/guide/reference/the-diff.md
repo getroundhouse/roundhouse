@@ -13,16 +13,23 @@ Two tabs switch what it lists:
 | Tab | Lists |
 |---|---|
 | **All files** | Every file in the worktree, ignored ones too |
-| **Changes** | Every file the workspace changes against its base, with the lines each adds and removes |
+| **Changes** | Files in the selected comparison, starting with the workspace against its base |
 
 - **A workspace that changes nothing shows All files,** and switches to Changes when it first changes something. A tab you click stays.
-- **Changes shows as a list of paths, or in folders,** switched by the button at the sidebar's top right.
+- **Changes shows as a list of paths, or in folders,** switched by the button beside the line totals.
 - **Each changed file has an icon for how it changed:** added, modified, removed or renamed.
 - **While the workspace shows, Changes follows its files as they change,** whoever changes them: the agent, your editor or git, once something has started the workspace's worker, such as a turn or a terminal. Until then it lists them as they last were, and nothing is read as you show it. Clicking a file reads it, which starts the worker.
-- **A workspace that changes over 5,000 files lists 5,000,** the ones git tracks first, with a row at the end that says how many more there are, such as `1,204 more files not shown`. The Changes tab's count, and the lines added and removed at the right end of the tabs, cover every file.
+- **A workspace that changes over 5,000 files lists 5,000,** the ones git tracks first, with a row at the end that says how many more there are, such as `1,204 more files not shown`. The Changes tab's count, and the line totals beside the base, cover every file.
 - **Dragging the sidebar's inner edge changes its width,** from 300px to 800px.
 
 ![The same changes in folders](../../spec/screens/changes-tree.png)
+
+## Comparing changes
+
+- **The base** is the starting point for the diff. Git compares from the common ancestor of that base and the tip. To [choose a different base](../guides/review-its-changes.md#choose-what-to-compare), open the menu above the files. Search by branch or tag name, or enter a commit ID or its unique prefix.
+- **A pull request number** in a stack selects its committed tip. Its diff is read-only. Click **Checkout** to include local edits again and comment on the workspace's changes.
+- **Shift-click or drag** between two numbers to compare them. The lower one is the base. With the stack focused, use the arrow keys to move the tip, `Shift` and an arrow to move the base, or `Home` to return to the workspace.
+- **Update** is available in a project linked to your own checkout when its local default branch is behind its remote. It fast-forwards that branch to the remote commit Git last fetched. If Update is disabled, update the branch yourself or pick the remote as the base. A managed clone offers workspace branches and remote branches.
 
 ## All files
 

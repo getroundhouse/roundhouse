@@ -134,7 +134,7 @@ pub fn summary_of_diff(diff: &GitDiff) -> ChangeSummary {
     ChangeSummary::new(diff.base_commit.clone(), files)
 }
 
-fn file_diff_of_diff(diff: &GitDiff, path: &str) -> FileDiff {
+pub fn file_diff_of_diff(diff: &GitDiff, path: &str) -> FileDiff {
     let file = files_of(&diff.patch).into_iter().find(|file| file.path == path);
     let body = match file {
         Some(Patched { lines: None, .. }) => FileDiffBody::Binary,

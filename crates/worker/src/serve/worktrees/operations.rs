@@ -2,12 +2,21 @@ use std::path::Path;
 
 use protocol::client::ApiError;
 use protocol::worker::{
-    ArchivedGit, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
-    WorktreeThere,
+    AdvanceBase, ArchivedGit, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace,
+    RestoreWorkspace, WorktreeThere,
 };
 
 use super::super::State;
 use crate::git;
+
+pub(in super::super) async fn update_base(state: &State, asked: AdvanceBase) -> Result<(), ApiError> {
+    let path = Path::new(&asked.path);
+    let _alone = state.moves.alone(path).await;
+    git::bases::update(&state.given(), path, &asked.update).await?;
+    // A shared branch can move without touching the worktree, its index or its HEAD.
+    state.base_changed.send_replace(());
+    Ok(())
+}
 
 /// Makes the repository's clone first, if it's one, since a workspace is about to be made.
 pub(in super::super) async fn names_git_has(state: &State, asked: NamesGitHas) -> Result<NamesGitHasReply, ApiError> {

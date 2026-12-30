@@ -45,13 +45,18 @@ impl Checked {
     }
 }
 
-/// Puts `pr`, `number` of `stack`, in it, onto `main`. `state` gives each entry’s GitHub state.
-pub(super) fn stacked(pr: &mut Value, number: u64, stack: &[u64], state: impl Fn(u64) -> &'static str) {
+/// Puts `pr`, `number` of `stack`, in it, onto `main`.
+pub(super) fn stacked(pr: &mut Value, number: u64, stack: &[u64], member: impl Fn(u64) -> Option<Value>) {
     let entries: Vec<Value> = (1..)
         .zip(stack)
         .map(|(position, &entry)| {
-            let state = state(entry);
-            json!({"position": position, "pullRequest": {"number": entry, "state": state}})
+            let pull = match member(entry) {
+                Some(pr) => json!({"number": entry, "state": pr["state"], "title": pr["title"], "url": pr["url"],
+                    "headRefOid": pr["headRefOid"], "baseRefOid": pr["baseRefOid"],
+                    "statusCheckRollup": pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]}),
+                None => json!({"number": entry, "state": "OPEN"}),
+            };
+            json!({"position": position, "pullRequest": pull})
         })
         .collect();
     let position = stack.iter().position(|&entry| entry == number).map_or(0, |at| at + 1);

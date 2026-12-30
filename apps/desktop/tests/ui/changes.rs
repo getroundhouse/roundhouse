@@ -50,6 +50,7 @@ fn reviewing_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, Worksp
     hub.set_base_file("a.txt", FileContents::Text { text: "one\n".to_string(), version: None });
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    ui.wait("both chats", |ui| ui.open_chats().len() == 2);
     let showing = ui.view().selected().cloned().unwrap();
     let other = workspaces.into_iter().find(|w| *w != showing).unwrap();
     let diff = ui.open_changes();

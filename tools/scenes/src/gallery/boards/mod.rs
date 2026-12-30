@@ -3,6 +3,7 @@
 mod accounts;
 mod catalog;
 mod common;
+mod comparisons;
 mod edits;
 mod file_bar;
 mod lists;
@@ -15,6 +16,7 @@ mod updates;
 mod writing;
 
 pub(crate) use catalog::screens;
+pub(crate) use comparisons::COMPARISON_SCREENS;
 pub(crate) use ranges::RANGE_SCREENS;
 
 use super::frame::Frame;

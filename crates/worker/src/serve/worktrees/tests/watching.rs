@@ -2,13 +2,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::client::ErrorCode;
+use protocol::comparison::UpdateBase;
 use protocol::fixtures::aws_role;
 use protocol::model::{BranchName, ChangeSummary, Head};
-use protocol::worker::{SummarizeChanges, WatchBranches};
+use protocol::worker::{AdvanceBase, SummarizeChanges, WatchBranches};
 use rrpc::Error;
 
 use super::super::watches::{Of, Watches};
-use super::super::{remove, watch_branches, watch_changes};
+use super::super::{remove, update_base, watch_branches, watch_changes};
 use super::support::served;
 use crate::git::tests::run;
 use crate::latest::Following;
@@ -74,6 +75,26 @@ async fn a_watch_is_replaced_by_the_next_of_its_kind_and_ends_once_nobody_follow
         state.watches.0.lock().values().all(tokio::task::JoinHandle::is_finished)
     })
     .await;
+}
+
+#[tokio::test]
+async fn updating_the_base_refreshes_the_watch_without_editing_a_file() {
+    let served = served().await;
+    let own = Path::new(&served.own);
+    run(own, &["branch", "stable"]);
+    run(own, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    run(own, &["update-ref", "refs/remotes/origin/stable", "HEAD"]);
+    run(own, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/stable"]);
+    let update = UpdateBase {
+        branch: "stable".into(),
+        head: run(own, &["rev-parse", "stable"]).into(),
+        upstream: run(own, &["rev-parse", "HEAD"]).into(),
+    };
+    let mut summaries = watch_changes(&served.state, changes(&served.own, Some("stable"))).await;
+    assert_eq!(next(&mut summaries).await.unwrap().unwrap().base_commit, update.head);
+    let expected = update.upstream.clone();
+    update_base(&served.state, AdvanceBase { path: served.own, update }).await.unwrap();
+    assert_eq!(next(&mut summaries).await.unwrap().unwrap().base_commit, expected);
 }
 
 /// A repository can have git run its own code even to read.

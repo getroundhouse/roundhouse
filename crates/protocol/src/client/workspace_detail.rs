@@ -38,6 +38,9 @@ pub struct WorkspaceDetail {
     /// Skipping changes independently of the workspace revision.
     #[n(14)]
     pub running_setup: Option<RunningSetup>,
+    // Goes at client protocol 8. Early Client 7 hubs omit this and only offer the watched diff.
+    #[n(15)]
+    pub can_compare: Option<bool>,
 }
 
 #[rrpc::message]
@@ -120,6 +123,7 @@ impl From<Workspace> for WorkspaceDetail {
             comments: Vec::new(),
             summary: Observed::NotKnown,
             running_setup: None,
+            can_compare: None,
         }
     }
 }

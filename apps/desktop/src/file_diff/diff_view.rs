@@ -2,15 +2,15 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use client_transcript::Document;
+use client_transcript::{Document, FileLinks};
 use client_ui::diff::{Comparison, Host, Opened, Versions};
 use code_view::CodeView;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
+    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
 };
 use layout::Row;
 use view::{DiffView, WholeFile};
@@ -37,8 +37,8 @@ pub struct FileDiff {
     pub path: Option<SharedString>,
     pub(super) comparison: Comparison,
     pub image: Entity<ImageDiff>,
-    pub(super) document: Entity<Document>,
-    pub(super) rendered: Option<Arc<Versions>>,
+    pub(super) links: FileLinks,
+    pub(super) rendered: Option<(Arc<Versions>, Entity<Document>)>,
     /// The lines opened in each file, by path, kept while other files show, until the file tab closes.
     pub(super) opened: HashMap<SharedString, Opened>,
     pub(super) rows: Arc<[Row]>,
@@ -76,8 +76,9 @@ impl Host for FileDiff {
 }
 
 impl FileDiff {
-    fn show_file(&mut self, cx: &mut Context<Self>) {
-        self.comparison.show_file(&self.review, self.path.is_some(), cx);
+    /// Whether the new side is the checkout, including while the selected comparison is loading.
+    pub(crate) fn worktree(&self, cx: &App) -> bool {
+        self.review.read(cx).comparison().and_then(|range| range.tip.as_ref()).is_none()
     }
 
     pub fn is_ready(&self) -> bool {
@@ -89,15 +90,10 @@ impl FileDiff {
         self.comparison.has_read_the_base()
     }
 
-    pub fn new(
-        review: Entity<Review>,
-        comments: Entity<Comments>,
-        links: client_transcript::FileLinks,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(review: Entity<Review>, comments: Entity<Comments>, links: FileLinks, cx: &mut Context<Self>) -> Self {
         let loading = cx.subscribe(&review, |t, _, event: &ReviewEvent, cx| {
             if matches!(event, ReviewEvent::Loaded) {
-                t.show_file(cx);
+                t.show(t.path.clone(), cx);
             }
         });
         // Every workspace's diff shows as the one chosen last.
@@ -112,7 +108,7 @@ impl FileDiff {
             path: None,
             comparison: Comparison::default(),
             image,
-            document: cx.new(|cx| Document::new(cx).with_file_links(links)),
+            links,
             rendered: None,
             opened: HashMap::new(),
             rows: Arc::from([]),
@@ -127,15 +123,22 @@ impl FileDiff {
     }
 
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
-        if self.path != path {
+        // A new comparison clears the patch even when it keeps the same path. Drop all three
+        // views of the previous patch before the replacement arrives.
+        if self.path != path || self.file(cx).is_none() {
             self.path = path;
             self.near = None;
+            self.feeding = None;
+            self.rendered = None;
             self.rows = Arc::from([]);
             self.fresh = true;
             self.comparison.invalidate();
-            self.image.update(cx, |image, cx| image.show(self.path.clone(), cx));
-            self.show_file(cx);
+            self.image.update(cx, ImageDiff::clear);
         }
+        if let Some(path) = &self.path {
+            self.image.update(cx, |image, cx| image.read(path, cx));
+        }
+        self.comparison.show_file(&self.review, self.path.is_some(), cx);
         cx.notify();
     }
 
@@ -191,6 +194,24 @@ impl FileDiff {
         chosen::<DiffView>(cx).of(self.path.as_deref().unwrap_or_default())
     }
 
+    fn file_mode(&self, file: &FilePatch, cx: &Context<Self>) -> Option<AnyElement> {
+        if file.new_path().is_none() {
+            return Some(div().text_color(look::colors(cx).text_muted).child("Deleted").into_any_element());
+        }
+        if !self.worktree(cx) {
+            return None;
+        }
+        let diff = cx.weak_entity();
+        let mode = file_header::mode(false, move |cx| {
+            let _ = diff.update(cx, |t, cx| {
+                if t.worktree(cx) {
+                    cx.emit(FileDiffEvent::File);
+                }
+            });
+        });
+        Some(mode.into_any_element())
+    }
+
     /// The switch keeps its place beside File and Diff, so the button that comes and goes is before it.
     fn view_controls(&self, file: &FilePatch, cx: &App) -> gpui_kit::Div {
         let view = self.view(cx);
@@ -234,7 +255,7 @@ impl Render for FileDiff {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shows = self.drawn(cx);
         let pictured = shows.as_ref().is_ok_and(|file| shows_pictures(file, cx));
-        let showing = self.shows_lines(cx);
+        let showing = self.worktree(cx) && self.shows_lines(cx);
         self.comments.update(cx, |comments, cx| {
             let source = self.path.as_ref().zip(self.viewer.as_ref()).filter(|_| showing);
             comments.show(source, Some(self.between.borrow().at.clone()), &self.focus, window, cx);
@@ -247,16 +268,7 @@ impl Render for FileDiff {
         let content = match shows {
             Ok(file) => {
                 let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
-                let deleted = file.new_path().is_none();
-                let mode = if deleted {
-                    div().text_color(look::colors(cx).text_muted).child("Deleted").into_any_element()
-                } else {
-                    let diff = cx.weak_entity();
-                    file_header::mode(false, move |cx| {
-                        let _ = diff.update(cx, |_, cx| cx.emit(FileDiffEvent::File));
-                    })
-                    .into_any_element()
-                };
+                let mode = self.file_mode(&file, cx);
                 let rendered = self.view(cx) == DiffView::Rendered;
                 let (views, body) = if pictured {
                     let choices = ImageDiff::choices(&self.image, cx).map(IntoElement::into_any_element);
@@ -266,7 +278,7 @@ impl Render for FileDiff {
                     (Some(self.view_controls(&file, cx).into_any_element()), body)
                 };
                 let options = (!pictured).then(|| long_lines::menu(!rendered, window));
-                let tools = file_header::tools().children(views).child(mode).children(options);
+                let tools = file_header::tools().children(views).children(mode).children(options);
                 v_flex()
                     .size_full()
                     .child(file_header::header(

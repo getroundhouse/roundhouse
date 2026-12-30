@@ -28,6 +28,8 @@ async fn only_watching_detail_keeps_the_workspace_current_and_revocation_release
     let mut list = api.list().watch().await.unwrap();
     let mut terminals = api.terminals(id.clone()).watch().await.unwrap();
     let baseline = api.detail(id.clone()).snapshot().await.unwrap();
+    assert_eq!(baseline.can_compare, Some(true));
+    assert!(hub.running_worker(&id).is_none());
     assert!(!follows());
     let detail = api.detail(id.clone()).watch().await.unwrap();
     assert_eq!(detail.initial, baseline);

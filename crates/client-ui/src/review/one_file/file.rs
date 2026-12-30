@@ -1,3 +1,4 @@
+use gpui_kit::Task;
 use protocol::model::{ChangeStatus, ChangedFileAt, CommitId, FileVersion};
 
 use crate::patch::FilePatch;
@@ -8,24 +9,28 @@ use crate::review::listed::Diffed;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Key {
     pub(super) at: ChangedFileAt,
-    pub(super) base: CommitId,
-    pub(super) status: ChangeStatus,
+    pub(super) source: Source,
+    pub(super) status: Option<ChangeStatus>,
     pub(super) from: Option<String>,
     pub(super) version: Option<FileVersion>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Source {
+    Watched(Option<CommitId>),
+    Compared { base: CommitId, tip: Option<CommitId> },
+}
+
 pub(in crate::review) struct OneFile {
     pub(super) entry: ChangedEntry,
-    /// `None` where the summary lists it nowhere.
-    pub(super) key: Option<Key>,
+    pub(super) key: Key,
     pub(super) read: Read,
 }
 
-#[derive(Debug)]
 pub(super) enum Read {
     /// What was read of it before shows meanwhile.
     Reading {
+        _task: Task<()>,
         previous: Option<Taken>,
     },
     Taken(Taken),
@@ -50,10 +55,10 @@ impl OneFile {
 
     pub(in crate::review) fn diffed(&self) -> Diffed<'_> {
         match &self.read {
-            Read::Taken(taken) | Read::Reading { previous: Some(taken) } | Read::Failed { previous: Some(taken) } => {
-                taken.diffed()
-            }
-            Read::Reading { previous: None } => Diffed::Loading,
+            Read::Taken(taken)
+            | Read::Reading { previous: Some(taken), .. }
+            | Read::Failed { previous: Some(taken) } => taken.diffed(),
+            Read::Reading { previous: None, .. } => Diffed::Loading,
             Read::Failed { previous: None } => Diffed::Failed,
         }
     }
@@ -68,7 +73,7 @@ impl OneFile {
     pub(super) fn shown(&self) -> Option<&Taken> {
         match &self.read {
             Read::Taken(taken) => Some(taken),
-            Read::Reading { previous } | Read::Failed { previous } => previous.as_ref(),
+            Read::Reading { previous, .. } | Read::Failed { previous } => previous.as_ref(),
         }
     }
 }

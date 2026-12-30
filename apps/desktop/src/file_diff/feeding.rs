@@ -44,15 +44,15 @@ impl FileDiff {
         let opened = self.opened.get(&path).unwrap_or(&none);
         let fed_for = FedFor { path, view: self.view(cx), whole: chosen(cx) };
         let format = if fed_for.view.split() { Format::Split } else { Format::Unified };
-        let comments = self.comments.read(cx);
-        let written = comments.draft.as_ref().filter(|draft| self.path.as_ref() == Some(&draft.position.path));
+        let comments = self.worktree(cx).then(|| self.comments.read(cx));
+        let notes = comments.map_or_else(Vec::new, |comments| comments.notes(&fed_for.path, cx));
+        let written = comments.and_then(|c| c.draft.as_ref()).filter(|draft| fed_for.path == draft.position.path);
         let marked =
             written.filter(|d| d.position.range.is_none()).map(|draft| (draft.position.side, draft.position.line));
         // The base can finish loading while these lines are being built. Only a layout made with it can tell
         // whether a link to a line outside the patch needs to settle for a nearby line.
         let settled = self.comparison.is_ready();
-        let (rows, building) =
-            shown.layout(opened, format, fed_for.whole.0, &comments.notes(&fed_for.path, cx), marked, gutter(window));
+        let (rows, building) = shown.layout(opened, format, fed_for.whole.0, &notes, marked, gutter(window));
         self.rows = rows.clone();
         let fed = cx.background_spawn(building);
         self.feeding = Some(cx.spawn_in(window, async move |this, cx| {

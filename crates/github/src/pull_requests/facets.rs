@@ -1,7 +1,7 @@
 use protocol::client::ApiError;
 use protocol::model::{
     Checks as JudgedChecks, CommitId, GithubRepositoryName, History, LeftQueue, PrState, PullRequest,
-    PullRequestNumber, Read, Stack, Summary,
+    PullRequestNumber, Read, Stack, StackMember, Summary,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,11 +35,12 @@ pub(super) fn history(pr: &Value) -> Result<History, ApiError> {
     Ok(History { changes_requested_at_ms: last.map(|review| time(&review["submittedAt"])).transpose()?, left_queue })
 }
 
-pub(super) fn stack(pr: &Value, metadata: &Metadata) -> Result<Stack, ApiError> {
+pub(super) fn stack(pr: &Value, metadata: &Metadata, members: Option<Vec<StackMember>>) -> Result<Stack, ApiError> {
     Ok(Stack {
         destination: metadata.destination.as_str().into(),
         dependencies: metadata.dependencies.clone(),
         linear: linear(pr, metadata)?,
+        members,
     })
 }
 

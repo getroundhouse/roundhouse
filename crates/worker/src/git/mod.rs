@@ -2,10 +2,12 @@
 //! the user.
 
 mod base_image;
+pub(crate) mod bases;
 pub(crate) mod blob;
 pub(crate) mod branches;
 mod changes;
 mod clones;
+pub(crate) mod comparison;
 mod diff_file;
 pub(crate) mod files;
 pub(crate) mod ignored;

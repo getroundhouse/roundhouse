@@ -1,6 +1,6 @@
 use github::{Answer, PullRequestState, Script, StandIn};
 use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
-use protocol::model::{CheckState, PullRequestNumber, Standing};
+use protocol::model::{CheckState, FollowEnd, IssueNumber, PullRequestNumber, Standing};
 use protocol::worker::StartFollow;
 
 use super::*;
@@ -65,6 +65,40 @@ async fn a_cancelled_runs_failed_checks_leave_the_required_ones_waiting() {
     let states: Vec<_> = checks.checks.iter().map(|check| (check.name.as_str(), check.required, check.state)).collect();
     assert_eq!(states, [("build", false, CheckState::Pending), ("checks", true, CheckState::Pending)]);
     assert!(matches!(Standing::on_github_alone(pr.said(), Some(checks)), Standing::ChecksRunning(_)));
+}
+
+#[tokio::test]
+async fn only_the_cache_keeps_the_whole_stack_when_a_follow_starts_and_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pulls, _github) = hub_on_github(dir.path()).await;
+    pulls.set(3, PullRequestState::Passed);
+    pulls.set(7, PullRequestState::Open);
+    pulls.set(8, PullRequestState::Failed);
+    pulls.stack(&[3, 7, 8]);
+    let id = "w".into();
+    let started = hub.start_pull_request_follow(&id, "s".into(), request("first")).await.unwrap().follow;
+    let watch = pull_requests_of(&started).watch.as_ref().unwrap();
+    let seven = PullRequestNumber::try_from(7).unwrap();
+    let row = watch.snapshot.get(seven).unwrap();
+    let item = crate::github_cache::Item::new(&row.repository, IssueNumber::try_from(7).unwrap());
+    let cached = hub.github_cache.pull_request(&item).unwrap();
+    assert_eq!(cached.stack_said().unwrap().members.as_ref().unwrap().len(), 3);
+
+    pulls.set(7, PullRequestState::Queued);
+    hub.remote_for_agent(&id, ReadPullRequests { pull_requests: watch.requested.clone() }).await.unwrap();
+    let updated = hub.as_read(hub.store.follow(&started.id).unwrap());
+
+    assert_eq!(started.ended, None);
+    assert_eq!(updated.ended.map(|end| end.how), Some(FollowEnd::ChecksPassed));
+    for follow in [started, updated] {
+        let read = &pull_requests_of(&follow).watch.as_ref().unwrap().snapshot;
+        assert_eq!(read.pull_requests.len(), 2);
+        assert_eq!(
+            read.get(seven).unwrap().stack_said().unwrap().dependencies,
+            [PullRequestNumber::try_from(3).unwrap()]
+        );
+        assert!(read.pull_requests.iter().all(|pr| pr.stack_said().unwrap().members.is_none()));
+    }
 }
 
 #[tokio::test]

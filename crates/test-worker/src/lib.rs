@@ -24,7 +24,7 @@ mod worktree_texts;
 pub use agent::{AgentGate, AgentTurn, ScriptedAgents, scripted_capabilities};
 pub use calls::{Asked, Call, WorkerAnswer};
 pub use executions::{Chats, Commanded, ExecutionCommand, ExecutionsLink, ScriptedExecutions};
-pub use files::{WorktreeFilesState, summary_of_diff};
+pub use files::{WorktreeFilesState, file_diff_of_diff, summary_of_diff};
 pub use handle::{WorkerConfig, WorkerHandle};
 pub use loopback::Loopback;
 pub use provider::{ConnectWorker, InMemoryProvider, ProviderAsked, WorkerRegistry};

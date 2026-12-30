@@ -51,6 +51,7 @@ mod tests {
         let told = instructions(None);
 
         assert!(told.contains("Use the `roundhouse` tools when available"), "{told}");
+        assert!(told.contains("Use GitHub's native stacked pull requests where appropriate"), "{told}");
         assert!(told.contains("set `follow` to `true`"), "{told}");
         assert!(told.contains("Stop following when you no longer need updates"), "{told}");
         assert!(told.contains("Start the follow and end your turn"), "{told}");

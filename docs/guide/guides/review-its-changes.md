@@ -23,7 +23,19 @@ The sidebar on the right lists every file the workspace changes against its base
 
 ![The sidebar of changes, with a comment waiting](../../spec/screens/changes.png)
 
-The button at the sidebar's top right shows the files as a list of paths, or in folders. `Cmd-Shift-B` hides the sidebar and shows it again.
+The button beside the line totals shows the files as a list of paths or in folders.
+
+## Choose what to compare
+
+Click the base above the files to compare the workspace with another branch, tag or commit. Choose **Last commit** to see only uncommitted changes, including new files. Changing the comparison leaves your branch and files alone.
+
+If your pull request belongs to a stack, the numbers beside the files show the stack in order. Point to a number for its title.
+
+1. Click a number to see that pull request's committed changes against its parent.
+2. To include more of the stack, click the base above the files and point to a lower pull request. The highlighted numbers show what you'll include. The stronger highlight marks the last pull request in the comparison.
+3. Click to apply the range or press `Esc` to cancel. The pull request you pick as the base is excluded.
+
+**Checkout** marks your current branch. Click that label to return to the workspace diff, including local edits. **All files** always shows your checkout. Return to **Changes** to resume the comparison.
 
 ## Read a diff
 

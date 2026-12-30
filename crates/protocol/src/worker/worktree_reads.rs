@@ -3,10 +3,11 @@
 use std::time::Duration;
 
 use super::{
-    DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus, ListChangedFiles,
-    ListFiles, ReadBranches, SummarizeChanges, WorktreeThere,
+    Compare, CompareFile, DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus,
+    ListChangedFiles, ListFiles, ReadBases, ReadBranches, SummarizeChanges, WorktreeThere,
 };
 use crate::client::ApiError;
+use crate::comparison::{BaseChoices, Compared};
 use crate::model;
 
 /// An image of up to 64 MiB takes about 90 s at 6 Mbit/s, so this lets the largest come over a link that fast.
@@ -18,6 +19,15 @@ pub trait WorktreeReads {
     /// whether it's there.
     #[rpc(timeout = READ_WITHIN)]
     fn there(request: WorktreeThere) -> Query<Result<bool, ApiError>>;
+
+    #[subscription(read_timeout = READ_WITHIN)]
+    fn bases(request: ReadBases) -> Snapshot<Result<BaseChoices, ApiError>>;
+
+    #[subscription(read_timeout = READ_WITHIN)]
+    fn compare(request: Compare) -> Snapshot<Result<Compared, ApiError>>;
+
+    #[subscription(read_timeout = READ_WITHIN)]
+    fn compared_file(request: CompareFile) -> Snapshot<Result<model::FileDiff, ApiError>>;
 
     #[subscription(read_timeout = READ_WITHIN)]
     fn status(request: GitStatus) -> Snapshot<Result<model::GitStatus, ApiError>>;

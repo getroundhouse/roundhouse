@@ -6,4 +6,5 @@ mod pages;
 #[cfg(test)]
 mod tests;
 
+pub(super) use diffing::compare;
 pub(crate) use diffing::diff_file;

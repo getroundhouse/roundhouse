@@ -96,6 +96,7 @@ pub(super) struct State {
     pub(super) aws: Arc<AwsEnvironment>,
     pub(super) clones: Clones,
     pub(super) changes: ChangeSummaries,
+    pub(super) base_changed: watch::Sender<()>,
     pub(super) terminals: Terminals,
 }
 
@@ -128,6 +129,7 @@ impl State {
             tools: Arc::new(Tools::new(hub, config.build, computers)),
             clones: Clones::new(config.clones_dir.clone()),
             changes: ChangeSummaries::default(),
+            base_changed: watch::Sender::new(()),
             config,
             git_environment: Arc::new(git_environment),
             aws: Arc::new(aws),

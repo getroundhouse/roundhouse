@@ -33,6 +33,7 @@ gpui_kit::assets::icon_assets!(
         FolderPlus,
         Funnel,
         GitBranch,
+        GitCompare,
         GitMerge,
         GitPullRequest,
         GitPullRequestClosed,

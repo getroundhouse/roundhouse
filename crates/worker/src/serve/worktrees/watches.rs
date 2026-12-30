@@ -69,7 +69,11 @@ pub(in super::super) async fn watch_changes(
     let worktree = PathBuf::from(&asked.path);
     let _alone = state.moves.alone(&worktree).await;
     let (gives, changes) = (state.gives(), state.changes.clone());
-    state.watches.start(&worktree, Of::Changes, |latest| changes_watch::watch(gives, changes, asked, latest)).await
+    let base_changed = state.base_changed.subscribe();
+    state
+        .watches
+        .start(&worktree, Of::Changes, |latest| changes_watch::watch(gives, changes, asked, latest, base_changed))
+        .await
 }
 
 /// Starts once any removal or restore of the worktree has ended.

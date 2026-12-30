@@ -120,6 +120,9 @@ impl FileDiff {
 
     /// What's selected of the lines, on whichever side it's on, if anything is.
     pub fn selected_text(&self, cx: &App) -> Option<SharedString> {
+        if !self.shows_lines(cx) {
+            return None;
+        }
         self.viewer.as_ref().map(|viewer| viewer.read(cx).selected(cx)).filter(|selected| !selected.is_empty())
     }
 

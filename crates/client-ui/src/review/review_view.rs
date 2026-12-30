@@ -2,10 +2,11 @@ use std::collections::HashSet;
 
 use client_core::Hub;
 use gpui_kit::{Context, EventEmitter};
-use protocol::model::{CommentId, DiffComment, WorkspaceId};
+use protocol::model::{ChangeSummary, CommentId, DiffComment, Observed, WorkspaceId};
 
-use super::listed::Summary;
+use super::comparison::Comparison;
 use super::listing::{ChangedEntry, Listing};
+use super::one_file::OneFile;
 
 #[derive(Clone, Debug)]
 pub enum ReviewEvent {
@@ -19,12 +20,13 @@ pub enum ReviewEvent {
 pub struct Review {
     pub(super) hub: Hub,
     pub(super) workspace_id: WorkspaceId,
-    pub(super) listed: Option<Summary>,
-    /// Laid out again only when `listed` changes.
+    /// A custom range can be closed before another observation arrives.
+    pub(super) watched: Option<Observed<ChangeSummary>>,
+    pub(super) comparison: Option<Comparison>,
+    pub(super) unsupported: Option<client_core::Round>,
     pub(super) listing: Option<Listing>,
     pub(super) diffed: Option<ChangedEntry>,
-    /// Counts the reads of one file asked for, so only the newest answer is taken.
-    pub(super) one_file_asks: u64,
+    pub(super) file: Option<OneFile>,
     /// Client-core's copy, less what's being deleted here.
     pub comments: Vec<DiffComment>,
     pub(super) held: Vec<DiffComment>,
@@ -49,10 +51,12 @@ impl Review {
         let mut this = Self {
             hub,
             workspace_id,
-            listed: None,
+            watched: None,
+            comparison: None,
+            unsupported: None,
             listing: None,
             diffed: None,
-            one_file_asks: 0,
+            file: None,
             comments: Vec::new(),
             held: Vec::new(),
             deleting: HashSet::new(),
@@ -62,11 +66,14 @@ impl Review {
         this
     }
 
-    /// Nothing else is read, since what Changes lists came with the hub's records, so a reconnect doesn't start a
-    /// worker for every pane at once.
+    /// A reconnect mustn't start a worker for every pane. Only an explicit comparison needs a separate list.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.say_what_changes(cx);
-        self.read_the_file_again_if_it_moved(cx);
+        if self.comparison.as_ref().is_some_and(Comparison::needs_refresh) {
+            self.read_comparison(cx);
+        } else {
+            self.read_the_file_again_if_it_moved(cx);
+        }
     }
 
     pub(super) fn say_what_changes(&self, cx: &mut Context<Self>) {
@@ -79,6 +86,9 @@ impl Review {
     pub fn set_worktree_readable(&mut self, readable: bool, cx: &mut Context<Self>) {
         if self.worktree_readable != readable {
             self.worktree_readable = readable;
+            if readable && self.comparison.is_some() {
+                self.refresh(cx);
+            }
             cx.notify();
         }
     }
@@ -91,9 +101,9 @@ impl Review {
         (self.hub.clone(), self.workspace_id.clone())
     }
 
-    /// The workspace level arrived but the hub has no usable summary.
+    /// Hide totals until the selected comparison or the watched workspace has a usable summary.
     pub fn summary_unknown(&self) -> bool {
-        self.listed.as_ref().is_some_and(|listed| listed.summarized.is_none())
+        (self.comparison.is_some() || self.watched.is_some()) && self.summary().is_none()
     }
 
     pub fn has_no_changes(&self) -> bool {

@@ -274,14 +274,19 @@ impl Set {
     }
 
     fn pull_request(&self, number: u64) -> Option<Value> {
+        let mut pr = self.unstacked(number)?;
+        if let Some(stack) = self.stacks.iter().find(|stack| stack.contains(&number)) {
+            stacked(&mut pr, number, stack, |entry| self.unstacked(entry));
+        }
+        Some(pr)
+    }
+
+    fn unstacked(&self, number: u64) -> Option<Value> {
         let head = self.head(number);
         let mut pr = self.states.get(&number)?.json(number, &head);
         pr["url"] = json!(format!("https://github.com/{}/pull/{number}", self.named()));
         if let Some(checked) = self.checks.get(&number) {
             checked.put_in(&mut pr, &head);
-        }
-        if let Some(stack) = self.stacks.iter().find(|stack| stack.contains(&number)) {
-            stacked(&mut pr, number, stack, |entry| self.states.get(&entry).map_or("OPEN", |pr| pr.state()));
         }
         Some(pr)
     }

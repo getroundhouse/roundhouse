@@ -58,6 +58,7 @@ async fn detail(
         pull_request: hub.observation::<WorkspacePullRequestDetail>(id),
         unseen: hub.observation::<WorkspaceRepositoryUnseen>(id),
         build: hub.observation::<WorkspaceWorkerBuild>(id),
+        can_compare: Some(true),
         comments,
         ..workspace
     };

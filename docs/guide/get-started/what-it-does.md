@@ -38,7 +38,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 
 ## Review and merge
 
-- **The changes sit beside the chat.** Click a file to review its changes in one column or side by side. [Switch to the file](../guides/inspect-an-edit.md) to edit it yourself.
+- **The changes sit beside the chat.** [Choose a base or review a range of stacked pull requests](../guides/review-its-changes.md#choose-what-to-compare). Click a file to review its changes in one column or side by side. [Switch to the file](../guides/inspect-an-edit.md) to edit it yourself.
 - **Comment on lines of a file or its diff and have the agent read the comments.** See [Review its changes](../guides/review-its-changes.md).
 - **A changed image is compared,** side by side, by flipping, or as what changed.
 - **Every file in the workspace can be read,** ignored ones too, and a file's lines can be typed in, saved to the worktree as you leave them.

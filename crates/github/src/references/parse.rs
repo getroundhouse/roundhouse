@@ -91,7 +91,7 @@ fn issue_state(node: &Value) -> Result<IssueState, ApiError> {
 }
 
 /// GitHub's `StatusState` for a commit's checks together.
-fn checks(state: &str) -> ChecksRollup {
+pub(crate) fn checks(state: &str) -> ChecksRollup {
     match state {
         "SUCCESS" => ChecksRollup::Passed,
         "FAILURE" | "ERROR" => ChecksRollup::Failed,

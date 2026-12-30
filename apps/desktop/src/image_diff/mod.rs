@@ -1,5 +1,4 @@
-//! The hub reads each side: the one before from the commit the diff was taken from, and the one after from the
-//! worktree.
+//! The hub reads the image before from the base commit and the image after from the selected commit or worktree.
 
 mod difference;
 mod drawing;

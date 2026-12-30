@@ -9,6 +9,8 @@ pub(super) const FIELDS: &str = "headRefName potentialMergeCommit { oid } \
     timelineItems(itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT],last:1) { nodes { \
     ... on RemovedFromMergeQueueEvent { createdAt reason } } }";
 
+const MEMBER: &str = "title url headRefOid baseRefOid statusCheckRollup { state }";
+
 /// `Confirm` reads a pull request again to confirm none moved while it was read, and for one with lower pull requests,
 /// how far its head is behind its base's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,11 +51,11 @@ impl Part {
                 format!(
                     "{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {} {rollup} }}",
                     number.get(),
-                    stack(None)
+                    stack(None, MEMBER)
                 )
             }
             Part::Stack(number, after) => {
-                format!("{alias}: pullRequest(number:{}) {{ headRefOid {} }}", number.get(), stack(Some(after)))
+                format!("{alias}: pullRequest(number:{}) {{ headRefOid {} }}", number.get(), stack(Some(after), MEMBER))
             }
             Part::Checks { number, after, .. } => {
                 format!(
@@ -74,7 +76,7 @@ impl Part {
                 format!(
                     "{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {} {compare} }}",
                     number.get(),
-                    stack(None)
+                    stack(None, "")
                 )
             }
         }
@@ -117,10 +119,10 @@ fn cursor(after: Option<&str>) -> String {
     after.map_or_else(String::new, |after| format!(",after:{}", quote(after)))
 }
 
-fn stack(after: Option<&str>) -> String {
+fn stack(after: Option<&str>, details: &str) -> String {
     format!(
         "stackEntry {{ position }} stack {{ baseRefName entries(first:100{}) {{ totalCount nodes {{ position \
-        pullRequest {{ number state }} }} pageInfo {{ hasNextPage endCursor }} }} }}",
+        pullRequest {{ number state {details} }} }} pageInfo {{ hasNextPage endCursor }} }} }}",
         cursor(after)
     )
 }

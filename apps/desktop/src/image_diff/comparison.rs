@@ -10,7 +10,7 @@ use protocol::model::{CommitId, FileContents};
 use super::{difference, has_pictures};
 use crate::file_image::FileImage;
 use crate::file_view::{Read, Unshown, hash, is_drawing, what_it_gives};
-use crate::review::{Review, ReviewEvent};
+use crate::review::Review;
 use crate::shared_choice::{Chosen, chosen};
 
 /// The file diff has it only while it shows images.
@@ -77,7 +77,6 @@ impl Side {
 
 pub struct ImageDiff {
     pub(super) review: Entity<Review>,
-    pub(super) path: Option<SharedString>,
     pub(super) before: Side,
     pub(super) after: Side,
     /// What a commit holds can't change, so the image before isn't read again while these are the same.
@@ -87,17 +86,11 @@ pub struct ImageDiff {
     pub(super) shown: Shown,
     pub(super) compared: Option<Compared>,
     pub(super) comparing: Option<((u64, u64), Task<()>)>,
-    pub(super) _subscriptions: [Subscription; 3],
+    pub(super) _subscriptions: [Subscription; 2],
 }
 
 impl ImageDiff {
     pub fn new(review: Entity<Review>, cx: &mut Context<Self>) -> Self {
-        // The diff is loaded again when what it changes may have, mostly as a turn ends.
-        let loading = cx.subscribe(&review, |t, _, event: &ReviewEvent, cx| {
-            if matches!(event, ReviewEvent::Loaded) {
-                t.read(cx);
-            }
-        });
         // Comparing waits until it's drawn, so a workspace that isn't shown doesn't.
         let choosing = cx.observe_global::<Chosen<Comparison>>(|t, cx| {
             if comparison(cx) != Comparison::Difference {
@@ -111,10 +104,9 @@ impl ImageDiff {
             t.after.set(Side::Absent, cx);
         });
         let (before, after, shown) = (Side::Loading, Side::Loading, Shown::default());
-        let subscriptions = [loading, choosing, releasing];
+        let subscriptions = [choosing, releasing];
         Self {
             review,
-            path: None,
             before,
             after,
             before_from: None,
@@ -126,19 +118,12 @@ impl ImageDiff {
         }
     }
 
-    /// Shows the images of the file at `path`. Only a file the diff says isn't text, or an SVG, is read.
-    pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
-        if self.path == path {
-            return;
-        }
-        self.path = path;
-        // So what's being read of the file before is dropped when it comes.
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
         self.reads += 1;
         self.before.set(Side::Loading, cx);
         self.after.set(Side::Loading, cx);
         (self.before_from, self.shown) = (None, Shown::default());
         self.forget_difference(cx);
-        self.read(cx);
         cx.notify();
     }
 
@@ -253,11 +238,14 @@ impl ImageDiff {
     }
 
     /// Keeping what's shown until they're read, and what's shown of one that hasn't changed.
-    pub(super) fn read(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.path.as_ref() else { return };
+    pub(crate) fn read(&mut self, path: &str, cx: &mut Context<Self>) {
         let review = self.review.read(cx);
         let images = review.file_against().filter(|(file, _)| has_pictures(file) && file.path() == path);
         let Some((file, base)) = images else { return };
+        let tip = review.tip_commit().cloned();
+        if tip.is_none() && review.comparison().and_then(|range| range.tip.as_ref()).is_some() {
+            return;
+        }
         let drawn_with = is_drawing(path).then(|| cx.svg_renderer());
         let (before, after) = (file.old_path().map(ToString::to_string), file.new_path().map(ToString::to_string));
         let ((hub, id), base) = (review.source(), base.clone());
@@ -275,11 +263,13 @@ impl ImageDiff {
                     Some(path) => side(hub.call(WorkspaceFileReadAt { id: id.clone(), commit: base, path }), shown.0),
                 };
                 let after = after.map_or(Some(Side::Absent), |path| {
-                    side(
-                        hub.call(WorkspaceFileRead { id, path: protocol::model::FilePath::Worktree(path) })
+                    let contents = match tip {
+                        Some(commit) => hub.call(WorkspaceFileReadAt { id, commit, path }),
+                        None => hub
+                            .call(WorkspaceFileRead { id, path: protocol::model::FilePath::Worktree(path) })
                             .map(|file| file.contents),
-                        shown.1,
-                    )
+                    };
+                    side(contents, shown.1)
                 });
                 (before, after)
             });

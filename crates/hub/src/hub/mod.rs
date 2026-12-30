@@ -29,6 +29,7 @@ mod bundles;
 mod carrying_on;
 mod children;
 mod comments;
+mod comparisons;
 mod computers;
 mod counted;
 mod edit;

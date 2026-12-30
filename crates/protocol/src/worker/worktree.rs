@@ -180,3 +180,42 @@ pub struct FilePages {
     #[n(5)]
     pub pages: Vec<u32>,
 }
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadBases {
+    #[n(1)]
+    pub path: String,
+    #[n(2)]
+    pub query: String,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Compare {
+    #[n(1)]
+    pub path: String,
+    #[n(2)]
+    pub range: crate::comparison::DiffRange,
+    /// Only missing endpoints confirmed by the hub as part of this workspace's stack.
+    #[n(3)]
+    pub fetch: Vec<CommitId>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompareFile {
+    #[n(1)]
+    pub path: String,
+    #[n(2)]
+    pub file: crate::comparison::ComparedFile,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdvanceBase {
+    #[n(1)]
+    pub path: String,
+    #[n(2)]
+    pub update: crate::comparison::UpdateBase,
+}

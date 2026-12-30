@@ -11,8 +11,25 @@ use protocol::model::{
 };
 use protocol::worker::ListChangedFiles;
 
-use super::listing::{Listed, listed};
+use super::super::compared_base;
+use super::listing::{Listed, tracked, untracked};
+use super::reading::Read;
 use super::seen::Seen;
+
+pub(in crate::git) async fn compare(
+    given: &Environment,
+    worktree: &Path,
+    base: CommitId,
+    tip: Option<&CommitId>,
+) -> Result<ChangeSummary, ApiError> {
+    let (base, files) = if let Some(tip) = tip {
+        let listed = tracked(given, worktree, &base, Some(tip), &[]).await?;
+        (base, listed.into_iter().map(|file| changed_file(file, None)).collect())
+    } else {
+        ChangeSummaries::default().changed(given, worktree, std::future::ready(Ok(base))).await?
+    };
+    Ok(ChangeSummary::new(base, files))
+}
 
 /// Shared by every clone, so whatever summarizes a worktree or pages through its files reads only those changed since.
 #[derive(Clone)]
@@ -42,7 +59,7 @@ impl ChangeSummaries {
         worktree: &Path,
         base_ref: Option<&str>,
     ) -> Result<ChangeSummary, ApiError> {
-        let (base, files) = self.changed(given, worktree, base_ref).await?;
+        let (base, files) = self.changed(given, worktree, compared_base(given, worktree, base_ref)).await?;
         Ok(ChangeSummary::listing_at_most(base, files, self.most_listed))
     }
 
@@ -53,7 +70,9 @@ impl ChangeSummaries {
         given: &Environment,
         ListChangedFiles { path, base_ref, after, occurrence }: &ListChangedFiles,
     ) -> Result<ChangedFilesPage, ApiError> {
-        let (base, files) = self.changed(given, Path::new(path), base_ref.as_deref()).await?;
+        let worktree = Path::new(path);
+        let base = compared_base(given, worktree, base_ref.as_deref());
+        let (base, files) = self.changed(given, worktree, base).await?;
         Ok(ChangedFilesPage::after(base, files, after, *occurrence, self.most_listed))
     }
 
@@ -70,9 +89,16 @@ impl ChangeSummaries {
         &self,
         given: &Environment,
         worktree: &Path,
-        base_ref: Option<&str>,
+        base: impl Future<Output = Result<CommitId, ApiError>>,
     ) -> Result<(CommitId, Vec<ChangedFile>), ApiError> {
-        let (base, files) = listed(given, worktree, base_ref).await?;
+        let tracked = async {
+            let base = base.await?;
+            let files = tracked(given, worktree, &base, None, &[]).await?;
+            Ok::<_, ApiError>((base, files))
+        };
+        let ((base, mut files), untracked) = tokio::try_join!(tracked, untracked(given, worktree, &[]))?;
+        files.extend(untracked);
+
         // Taken out while the files are read, so the lock isn't held over reading them. Another summary of the
         // worktree meanwhile reads each of its files again, and whichever finishes last is kept.
         let before = self.seen.lock().remove(worktree).unwrap_or_default();
@@ -94,23 +120,27 @@ fn versioned(worktree: &Path, files: Vec<Listed>, before: &Seen) -> (Vec<Changed
             // One deleted from the index can be in the worktree still, untracked, as another entry here.
             let deleted = file.status == ChangeStatus::Deleted;
             let read = (!deleted).then(|| before.look(&mut seen, worktree, &file.path, at)).flatten();
-            let lines = if file.status == ChangeStatus::Untracked {
-                read.as_ref().and_then(|read| read.lines).map(new_lines)
-            } else {
-                file.lines
-            };
-            let name_not_utf8 = !is_utf8(&file.path) || file.from.as_deref().is_some_and(|from| !is_utf8(from));
-            ChangedFile {
-                path: lossy(file.path),
-                from: file.from.map(lossy),
-                status: file.status,
-                lines,
-                version: read.map(|read| read.version),
-                name_not_utf8,
-            }
+            changed_file(file, read)
         })
         .collect();
     (changed, seen)
+}
+
+fn changed_file(file: Listed, read: Option<Read>) -> ChangedFile {
+    let lines = if file.status == ChangeStatus::Untracked {
+        read.as_ref().and_then(|read| read.lines).map(new_lines)
+    } else {
+        file.lines
+    };
+    let name_not_utf8 = !is_utf8(&file.path) || file.from.as_deref().is_some_and(|from| !is_utf8(from));
+    ChangedFile {
+        path: lossy(file.path),
+        from: file.from.map(lossy),
+        status: file.status,
+        lines,
+        version: read.map(|read| read.version),
+        name_not_utf8,
+    }
 }
 
 fn new_lines(added: u64) -> LineCounts {

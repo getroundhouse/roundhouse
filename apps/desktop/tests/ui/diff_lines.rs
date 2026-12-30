@@ -7,8 +7,10 @@ use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, WorkspaceId};
-use test_hub::{TestHub, Turn};
+use protocol::comparison::DiffRange;
+use protocol::model::{CommitId, DiffSide, FileContents, FileDiffBody, GitDiff, WorkspaceId};
+use protocol::worker::{Compare, CompareFile};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 
 use crate::support::{Diff, Ui};
 
@@ -172,7 +174,7 @@ fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
+    let (hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
     // In its numbers, since its button to add a comment is over the start of its code.
     let start = |ui: &mut Ui<'_>, line: u32| {
         ui.frame();
@@ -188,6 +190,12 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
     let copied = "line 28\nline 29\nline 30\nline thirty\nline 31";
     assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::selected_text).as_deref(), Some(copied), "the line removed too");
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some(copied));
+
+    let held = hub.hold_worker().of::<Compare>();
+    let range = DiffRange { base: "main".into(), tip: Some("a".repeat(40).into()) };
+    ui.cx.update_entity(&diff.review, |review, cx| review.compare(Some(range), cx));
+    ui.wait("the new comparison", |_| held.runs() > 0);
+    assert_eq!(ui.cx.read_entity(&diff.file, FileDiff::selected_text), None);
 }
 
 #[gpui_kit::test]
@@ -250,6 +258,55 @@ index 0000000..9d8c7b6
 @@ -0,0 +1 @@
 +[A new file.](notes.md)
 ";
+
+#[gpui_kit::test]
+fn a_committed_diff_keeps_workspace_comments_and_edits_out_of_its_lines_and_rendered_document(cx: &mut TestAppContext) {
+    let notes = "# Notes\n\nOne.\n\nThe end.\n".to_string();
+    let (hub, mut ui, diff, _) = changed_on_a_hub(cx, MARKDOWN, &[("notes.md", notes)]);
+    hub.on_worker_request(|request: &CompareFile| {
+        let patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n\
+                     @@ -3 +3 @@\n-One.\n+[Committed.](new.md:1)\n";
+        Some(WorkerAnswer::Now(Ok(protocol::model::FileDiff {
+            base_commit: request.file.base.clone(),
+            version: None,
+            body: FileDiffBody::Patch { patch: patch.into(), next_line: None },
+        })))
+    });
+    ui.open_diff_of(&diff, "notes.md");
+    ui.click("add-comment-new-3");
+    ui.input("Check the edit");
+    ui.wait("the workspace draft", |ui| ui.has("comment-draft"));
+    let held = hub.hold_worker().of::<Compare>();
+    let range = DiffRange { base: "main".into(), tip: Some("a".repeat(40).into()) };
+
+    ui.cx.update_entity(&diff.review, |review, cx| review.compare(Some(range), cx));
+    ui.wait("the requested comparison", |_| held.runs() > 0);
+    assert!(!ui.has("diff-lines") && !ui.has("show-current-file") && !ui.has("comment-draft"));
+    held.release();
+
+    ui.wait("the committed lines", |ui| {
+        ui.cx.read_entity(&diff.file, |f, cx| {
+            f.shows_lines(cx) && f.shows_line(3).as_deref() == Some("[Committed.](new.md:1)")
+        })
+    });
+    assert!(!ui.has("show-current-file") && !ui.has("add-comment-new-3") && !ui.has("comment-draft"));
+    ui.click(DiffView::Rendered.id());
+    ui.wait("the committed changes rendered with their unchanged lines", |ui| {
+        ui.cx.read_entity(&diff.file, FileDiff::rendered).as_deref() == Some("Notes\n\nOne.\n\nCommitted.\n\nThe end.")
+    });
+    crate::file_links::click_words(&mut ui, "Committed.");
+    assert_eq!(ui.cx.opened_url(), None);
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.file_tab()).as_deref(), Some("notes.md"));
+
+    ui.cx.update_entity(&diff.review, |review, cx| review.compare(None, cx));
+    ui.wait("the workspace changes rendered again", |ui| {
+        ui.cx.read_entity(&diff.file, FileDiff::rendered).as_deref()
+            == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end.")
+    });
+    ui.click(DiffView::Unified.id());
+    ui.wait("the worktree controls and draft", |ui| ui.has("show-current-file") && ui.has("comment-draft"));
+    assert_eq!(ui.cx.read_entity(&diff.comments, Comments::writing).unwrap().text, "Check the edit");
+}
 
 #[gpui_kit::test]
 fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut TestAppContext) {

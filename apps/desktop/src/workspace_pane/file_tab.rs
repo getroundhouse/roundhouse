@@ -14,7 +14,7 @@ use super::{PaneEvent, Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
 use crate::file_view::{FileView, Leaving};
 use crate::patch::FileStatus;
-use crate::review::{ChangedEntry, Diffed};
+use crate::review::{ChangedEntry, ComparisonPanel, Diffed};
 use crate::sides::Side;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +83,7 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) {
         let Some(diff) = &self.diff else { return };
+        diff.comparison.update(cx, ComparisonPanel::home);
         let entry = diff
             .review
             .read(cx)
@@ -301,7 +302,7 @@ impl WorkspacePane {
                         crate::file_comments::current_line(at.side, at.line, at.range).is_some()
                             && diff.viewer.read(cx).lines_shown(cx).is_some()
                     }
-                    Opened::Diff { .. } => diff.file.read(cx).shows_lines(cx),
+                    Opened::Diff { .. } => diff.file.read(cx).worktree(cx) && diff.file.read(cx).shows_lines(cx),
                 }
         });
         Some(CommentRecovery { attempt: comments.attempt, draft, title, on_tab })
@@ -329,6 +330,7 @@ impl WorkspacePane {
         {
             self.go(TabTo::File(FilePath::Worktree(at.path.to_string()), Some(line..=line)), cx);
         } else {
+            diff.comparison.update(cx, ComparisonPanel::home);
             self.open_diff(ChangedEntry { path: at.path, untracked: false }, cx);
         }
     }

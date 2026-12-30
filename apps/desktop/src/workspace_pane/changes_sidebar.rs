@@ -2,7 +2,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div,
 };
-use look::{LineText, Lined as _};
+use look::Lined as _;
 use protocol::model::WorkspaceStatus;
 
 use super::{Diff, Opened, PaneEvent, WorkspacePane};
@@ -11,7 +11,7 @@ use crate::changes::{Changes, ChangesEvent};
 use crate::file_comments::{Comments, CommentsEvent};
 use crate::file_diff::{FileDiff, FileDiffEvent};
 use crate::file_view::{FileView, FileViewEvent};
-use crate::review::{Listing, Review, ReviewEvent};
+use crate::review::{ComparisonFiles, ComparisonPanel, Listing, Review, ReviewEvent};
 use crate::sidebar_tabs::{self, SidebarTab, TabShown};
 use crate::sides::{self, Side, Sidebar};
 
@@ -34,6 +34,7 @@ impl WorkspacePane {
     /// says without a read.
     pub fn show_sidebar_tab(&mut self, tab: SidebarTab, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
+        diff.comparison.update(cx, ComparisonPanel::close);
         diff.sidebar_tab.click(tab);
         self.load_changes(cx);
         cx.notify();
@@ -143,11 +144,24 @@ impl WorkspacePane {
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
         let all_files = cx.new(|cx| AllFiles::new(hub, id, review.clone(), cx));
         let (tab, leaving_for, files_behind, sidebar_tab, following) = (None, None, false, TabShown::default(), 0);
+        let list = changes.clone();
+        let comparison = cx.new(|cx| {
+            ComparisonPanel::new(
+                &self.shown,
+                review.clone(),
+                move |window, cx| {
+                    let controls = crate::changes::controls(&list, &look::LineText::new(window, cx).code, window, cx);
+                    ComparisonFiles { width: Side::Right.width(cx), controls, list: list.clone().into_any_element() }
+                },
+                cx,
+            )
+        });
         let diff = Diff {
             review,
             file,
             comments,
             viewer,
+            comparison,
             changes,
             all_files,
             sidebar_tab,
@@ -167,12 +181,19 @@ impl WorkspacePane {
     }
 
     fn follow_file_tab(&mut self, diff: &Diff, cx: &mut Context<Self>) {
+        let selected = cx.observe(&diff.comparison, |_, _, cx| cx.notify());
         let review_events = cx.subscribe(&diff.review, |this, _, event: &ReviewEvent, cx| match event {
             ReviewEvent::Error(message) => {
                 cx.emit(PaneEvent::Error(message.clone()));
                 this.tell_tab(TabShown::read_failed, cx);
             }
-            ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
+            ReviewEvent::Counted(files) => {
+                if this.diff.as_ref().is_some_and(|d| d.review.read(cx).comparison().is_some()) {
+                    cx.notify();
+                } else {
+                    this.tell_tab(|tab| tab.read(*files), cx);
+                }
+            }
             ReviewEvent::Loaded => this.inspected(cx),
         });
         let file_events = cx.subscribe(&diff.file, |this, _, event: &FileDiffEvent, cx| match event {
@@ -201,6 +222,7 @@ impl WorkspacePane {
             FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
         });
         self.subscriptions.extend([
+            selected,
             review_events,
             file_events,
             comment_events,
@@ -226,32 +248,27 @@ impl WorkspacePane {
     }
 
     /// `None` while none of it shows. It's blank until there's something to show in it.
-    pub(super) fn changes_sidebar(
-        &self,
-        line_text: &LineText,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    pub(super) fn changes_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = Side::Right.shown(cx).filter(|_| self.lists_changes())?;
         let column = v_flex().size_full().line_left(cx).bg(look::colors(cx).sidebar);
         let Some(diff) = &self.diff else { return Some(sides::frame(Side::Right, shown, column, cx)) };
         let act = cx.listener(|t, action, _, cx| t.act(*action, cx));
         let doing = client_core::moving::doing(self.workspace().status);
         let busy = self.workspace_change.status(cx).is_waiting();
-        let bar = crate::pull_request::bar(&self.pull_request(), busy, doing, act, window, cx);
-        let changed = diff.review.read(cx).listing().map(Listing::changed);
         let chosen = diff.sidebar_tab.tab();
-        let (controls, list) = match chosen {
-            Some(SidebarTab::Changes) => (
-                Some(crate::changes::controls(&diff.changes, &line_text.code, window, cx)),
-                Some(diff.changes.clone().into_any_element()),
-            ),
-            Some(SidebarTab::AllFiles) => (None, Some(diff.all_files.clone().into_any_element())),
-            // Neither, until the changes are read, rather than one that the other then replaces.
-            None => (None, None),
+        let clearance = sides::clearance(sides::AtTheTop::RightSidebar, window, cx).end;
+        let reviewing = diff.comparison.read(cx).status(clearance, window, cx);
+        let bar = reviewing
+            .filter(|_| chosen == Some(SidebarTab::Changes))
+            .unwrap_or_else(|| crate::pull_request::bar(&self.pull_request(), busy, doing, act, window, cx));
+        let changed = diff.review.read(cx).listing().map(Listing::changed);
+        let list = match chosen {
+            Some(SidebarTab::Changes) => Some(diff.comparison.clone().into_any_element()),
+            Some(SidebarTab::AllFiles) => Some(diff.all_files.clone().into_any_element()),
+            None => None,
         };
         let on_pick = cx.listener(|t, tab: &SidebarTab, _, cx| t.show_sidebar_tab(*tab, cx));
-        let tabs = sidebar_tabs::bar(chosen, changed, controls, on_pick, cx);
+        let tabs = sidebar_tabs::bar(chosen, changed, on_pick);
         let contents = v_flex()
             .size_full()
             .opacity(self.arrival.value(cx))
