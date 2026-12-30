@@ -113,7 +113,7 @@ impl Phone {
         );
         // The hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.allow_parking();
-        cx.update(gpui_kit::init);
+        cx.update(headless::init);
         // Nothing moves, so a mark holds still, and the time holds still too, so how long ago something was is the
         // same on every run.
         cx.update(|cx| {

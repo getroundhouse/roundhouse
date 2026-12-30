@@ -9,7 +9,7 @@ mod drawing;
 mod error;
 mod picture;
 
-pub use app::app;
+pub use app::{app, init};
 pub use drawing::{Pointer, draw, draw_and_measure, draw_at, draw_pointing, measure};
 pub use error::Error;
 pub use picture::Picture;

@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -12,7 +13,10 @@ use gpui::{
 };
 use gpui::{Corners, Pixels};
 
-use crate::{AxisExt, OngoingScrollExt as _, ScrollbarHandle, StyledExt as _};
+use crate::{
+    AxisExt, OngoingScrollExt as _, ScrollbarHandle, StyledExt as _,
+    scroll_bounce::note_taken_scroll,
+};
 
 thread_local! {
     static LAST_HORIZONTAL_SCROLL_CLAIM: Cell<Option<HorizontalScrollClaim>> =
@@ -530,6 +534,7 @@ impl<H: ScrollbarHandle + Clone> Element for ScrollableMask<H> {
 
                         offset.x = new_offset;
                         scroll_handle.set_offset(offset);
+                        note_taken_scroll(&scroll_handle, window, cx);
                         cx.notify(view_id);
                         cx.stop_propagation();
                         return;
@@ -585,6 +590,7 @@ impl<H: ScrollbarHandle + Clone> Element for ScrollableMask<H> {
 
                         offset.y = new_offset;
                         scroll_handle.set_offset(offset);
+                        note_taken_scroll(&scroll_handle, window, cx);
                         cx.notify(view_id);
                         cx.stop_propagation();
                         return;
@@ -616,6 +622,7 @@ impl<H: ScrollbarHandle + Clone> Element for ScrollableMask<H> {
                     // scroll.
                     if offset != scroll_handle.offset() {
                         scroll_handle.set_offset(offset);
+                        note_taken_scroll(&scroll_handle, window, cx);
                         cx.notify(view_id);
                         cx.stop_propagation();
                     }

@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/attachment.rs b/crates/component/src/attachment.rs
-index b0ade46..c937d63 100644
+index 3dd6cc3..e1caf59 100644
 --- a/crates/component/src/attachment.rs
 +++ b/crates/component/src/attachment.rs
-@@ -95,6 +95,9 @@ struct SlotLayout {
+@@ -96,6 +96,9 @@ struct SlotLayout {
      progress: Option<f32>,
      /// The attachment's identity, keying the progress ring's state.
      id: Option<ElementId>,
@@ -12,7 +12,7 @@ index b0ade46..c937d63 100644
  }
  
  /// How far the remove control rides outside the card's upper trailing corner.
-@@ -382,6 +385,7 @@ impl Attachment {
+@@ -389,6 +392,7 @@ impl Attachment {
              // indeterminate.
              progress: self.progress.filter(|_| self.status.is_uploading()),
              id: self.id.clone(),
@@ -20,16 +20,7 @@ index b0ade46..c937d63 100644
          };
  
          self.media = self.media.take().map(|media| media.layout(layout.clone()));
-@@ -397,7 +401,7 @@ impl Attachment {
- }
- 
- impl RenderOnce for Attachment {
--    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-         let tokens = cx.theme().semantic_tokens();
-         let size = self.size;
-         let axis = self.axis;
-@@ -411,7 +415,12 @@ impl RenderOnce for Attachment {
+@@ -418,7 +422,12 @@ impl RenderOnce for Attachment {
              .progress
              .filter(|_| status.is_uploading() && axis == Axis::Horizontal);
          let metrics = card_metrics(size);
@@ -41,9 +32,9 @@ index b0ade46..c937d63 100644
 +            |radius| radius.to_pixels(window.rem_size()),
 +        );
          let flush = axis == Axis::Vertical && !has_content;
- 
-         self.layout_slots();
-@@ -653,6 +662,8 @@ pub struct AttachmentMedia {
+         // A clickable card is a tab stop, so Enter and Space open it too.
+         let click_focus = self.id.clone().filter(|_| clickable).map(|id| {
+@@ -674,6 +683,8 @@ pub struct AttachmentMedia {
      axis: Axis,
      /// Whether the media fills a vertical card flush with its border.
      flush: bool,
@@ -52,7 +43,7 @@ index b0ade46..c937d63 100644
      retry: Option<Control>,
      /// Upload progress in percent, while uploading.
      progress: Option<f32>,
-@@ -672,6 +683,7 @@ impl AttachmentMedia {
+@@ -693,6 +704,7 @@ impl AttachmentMedia {
              status: AttachmentStatus::Complete,
              axis: Axis::Horizontal,
              flush: false,
@@ -60,7 +51,7 @@ index b0ade46..c937d63 100644
              retry: None,
              progress: None,
              id: None,
-@@ -709,6 +721,7 @@ impl AttachmentMedia {
+@@ -730,6 +742,7 @@ impl AttachmentMedia {
          self.status = layout.status;
          self.axis = layout.axis;
          self.flush = layout.flush;
@@ -68,7 +59,7 @@ index b0ade46..c937d63 100644
          self.retry = layout.retry;
          self.progress = layout.progress;
          self.id = layout.id;
-@@ -742,14 +755,18 @@ impl Styled for AttachmentMedia {
+@@ -763,14 +776,18 @@ impl Styled for AttachmentMedia {
  }
  
  impl RenderOnce for AttachmentMedia {
@@ -89,7 +80,7 @@ index b0ade46..c937d63 100644
          } else if resolved_size == Size::XSmall {
              tokens.radius.sm
          } else {
-@@ -1540,6 +1557,25 @@ mod tests {
+@@ -1614,6 +1631,25 @@ mod tests {
          assert!(!card.media.as_ref().unwrap().flush);
      }
  
@@ -115,7 +106,7 @@ index b0ade46..c937d63 100644
      #[test]
      fn test_attachment_defaults_and_status_helpers() {
          assert_eq!(Attachment::new().status, AttachmentStatus::Complete);
-@@ -1677,6 +1713,7 @@ mod tests {
+@@ -1751,6 +1787,7 @@ mod tests {
              retry: None,
              progress: None,
              id: None,

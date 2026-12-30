@@ -65,7 +65,7 @@ pub(super) fn open(
     );
     // The hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
     cx.allow_parking();
-    cx.update(gpui_kit::init);
+    cx.update(headless::init);
     // Nothing moves, so a mark holds still and anything else, such as a dialog's entrance, shows as it ends. The time
     // holds still too, so how long something took or how long ago it was is the same on every run.
     cx.update(|cx| {

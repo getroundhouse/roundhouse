@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index ce7c7b9..0f4147b 100644
+index 98ad32c..3cf354b 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -1115,8 +1115,13 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1160,8 +1160,13 @@ impl<M: InputModeKind> InputBaseState<M> {
                      }
                  }
              }),
@@ -18,7 +18,7 @@ index ce7c7b9..0f4147b 100644
              // Blink the cursor when the window is active, pause when it's not.
              cx.observe_window_activation(window, |input, window, cx| {
                  if !window.is_window_active() {
-@@ -4955,10 +4960,14 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5127,10 +5132,14 @@ impl<M: InputModeKind> InputBaseState<M> {
          self.clamp_offset_to_visible_forward(offset)
      }
  
@@ -35,7 +35,7 @@ index ce7c7b9..0f4147b 100644
              && self.blink_cursor.read(cx).visible()
              && window.is_window_active()
      }
-@@ -9102,6 +9111,46 @@ mod tests {
+@@ -9443,6 +9452,46 @@ mod tests {
          assert_eq!(seen.get(), Some((11, Some(2))));
      }
  
@@ -80,5 +80,5 @@ index ce7c7b9..0f4147b 100644
 +    }
 +
      #[gpui::test]
-     fn test_readonly_rejects_user_edits_only(cx: &mut TestAppContext) {
-         let input_view = InputView::new(cx);
+     fn show_context_menu_opens_below_the_caret_and_keeps_the_selection(cx: &mut TestAppContext) {
+         use std::{cell::Cell, rc::Rc};

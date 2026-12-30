@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index b914eb3..663fe60 100644
+index 13fe368..398e6d0 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -2292,6 +2292,46 @@ mod tests {
+@@ -2475,6 +2475,46 @@ mod tests {
          }
      }
  
@@ -50,10 +50,10 @@ index b914eb3..663fe60 100644
      /// space around it, and an empty cell has none.
      #[test]
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 92d20e1..3f28bbc 100644
+index ee76221..0a39c45 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1140,6 +1140,28 @@ fn source_range_for_segments(
+@@ -1197,6 +1197,28 @@ fn source_range_for_segments(
      (rendered_end >= selection.end).then_some(source_start..source_end)
  }
  
@@ -82,7 +82,7 @@ index 92d20e1..3f28bbc 100644
  /// One run of inline content in a [`Paragraph`]: marked text, an image or a
  /// custom inline node.
  #[derive(Default, Clone, Debug)]
-@@ -2625,6 +2647,58 @@ impl Paragraph {
+@@ -2692,6 +2714,58 @@ impl Paragraph {
          &self.children
      }
  

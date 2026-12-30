@@ -1,5 +1,5 @@
-use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Selectable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{App, Hsla, Styled};
 
@@ -37,6 +37,9 @@ impl ButtonKind {
             (Self::Main, Some(work)) => work.hue(colors),
             _ => None,
         };
+        if off && !waiting {
+            return self.dimmed(kit, fill, cx);
+        }
         match (fill, work) {
             // The kit draws a custom button's colour faintly, so the fill is set on the button itself, which hover and
             // press still change. Not while it's off, since the kit lays the button's own style over its greyed-out
@@ -54,7 +57,7 @@ impl ButtonKind {
             (None, _) if self == ButtonKind::Main && waiting => {
                 kit.bg(colors.button).text_color(colors.text_muted).border_color(colors.control_edge)
             }
-            (None, _) if self == ButtonKind::Main && !off => {
+            (None, _) if self == ButtonKind::Main => {
                 let s = crate::surfaces(cx);
                 let style = ButtonCustomVariant::new(cx)
                     .color(s.main)
@@ -69,6 +72,21 @@ impl ButtonKind {
                 kit.border_color(work.edge(colors)).text_color(work.text(colors))
             }
             _ => kit,
+        }
+    }
+
+    /// The words fade equally on every button. A filled button keeps only a tint of its colour.
+    #[expect(clippy::disallowed_methods, reason = "the disabled state fades the text by half and the fill to 15%")]
+    fn dimmed(self, kit: KitButton, fill: Option<Hsla>, cx: &App) -> KitButton {
+        let colors = colors(cx);
+        let kit = kit.text_color(colors.text_muted.opacity(0.5));
+        match self {
+            Self::Main | Self::Removes => {
+                let tint = fill.unwrap_or(colors.main).opacity(0.15);
+                kit.bg(tint).border_color(tint)
+            }
+            Self::Edged => kit.bg(cx.theme().input_background().opacity(0.5)),
+            Self::Borderless | Self::Quiet | Self::Faint | Self::Outlined => kit,
         }
     }
 

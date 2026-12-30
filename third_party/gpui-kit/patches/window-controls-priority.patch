@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/lib.rs b/crates/base/src/lib.rs
-index c33bee1..d853689 100644
+index c2ca69a..bbd47ef 100644
 --- a/crates/base/src/lib.rs
 +++ b/crates/base/src/lib.rs
-@@ -174,7 +174,9 @@ pub use otp_input::{OtpEvent, OtpInput, OtpState};
+@@ -175,7 +175,9 @@ pub use otp_input::{OtpEvent, OtpInput, OtpState};
  pub use pagination::{Pagination, PaginationItem, PaginationState};
  pub use plot::PlotMotion;
  pub use popover::{Popover, PopoverState};
@@ -28,10 +28,10 @@ index 6b021b2..8532a9e 100644
  }
  
 diff --git a/crates/component/src/root.rs b/crates/component/src/root.rs
-index 9cba369..8050ed6 100644
+index 50e0b7f..88649aa 100644
 --- a/crates/component/src/root.rs
 +++ b/crates/component/src/root.rs
-@@ -1246,12 +1246,20 @@ mod tests {
+@@ -1313,12 +1313,20 @@ mod tests {
                  window.open_dialog(cx, |dialog, _, _| dialog);
              }
              let lower = order.clone();
@@ -55,7 +55,7 @@ index 9cba369..8050ed6 100644
  
      #[derive(IntoElement)]
 diff --git a/crates/component/src/title_bar.rs b/crates/component/src/title_bar.rs
-index b47b4ea..40ca6ac 100644
+index 0da544c..d0187b7 100644
 --- a/crates/component/src/title_bar.rs
 +++ b/crates/component/src/title_bar.rs
 @@ -75,6 +75,19 @@ impl TitleBar {

@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index a669b2e..897caee 100644
+index dcb8bbc..33cfa21 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
 @@ -57,6 +57,12 @@ use crate::{AutoScroll, StepAction, TestSupportExt as _};
@@ -15,7 +15,7 @@ index a669b2e..897caee 100644
  /// Vertical clearance to retain when revealing a text position.
  pub(crate) enum ScrollPadding {
      Minimal,
-@@ -3832,7 +3838,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -3979,7 +3985,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              return;
          }
          if let Some(clipboard) = cx.read_from_clipboard() {
@@ -24,7 +24,7 @@ index a669b2e..897caee 100644
              return;
          }
          // The synchronous read is empty on platforms whose clipboard is
-@@ -3854,7 +3860,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4001,7 +4007,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                          && this.focus_handle.is_focused(window)
                          && this.paste_target() == target
                      {
@@ -33,7 +33,7 @@ index a669b2e..897caee 100644
                      }
                  })
                  .ok();
-@@ -3882,7 +3888,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4029,7 +4035,7 @@ impl<M: InputModeKind> InputBaseState<M> {
      /// selection with nothing.
      fn insert_clipboard(
          &mut self,
@@ -42,7 +42,7 @@ index a669b2e..897caee 100644
          window: &mut Window,
          cx: &mut Context<Self>,
      ) {
-@@ -5970,6 +5976,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -6203,6 +6209,12 @@ impl<M: InputModeKind> InputBaseState<M> {
  }
  
  impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
@@ -55,7 +55,7 @@ index a669b2e..897caee 100644
      fn accepts_text_input(&self, window: &mut Window, _cx: &mut Context<Self>) -> bool {
          self.focus_handle.is_focused(window)
      }
-@@ -6761,6 +6773,12 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -7033,6 +7045,12 @@ impl<M: InputModeKind> InputBaseState<M> {
                      .on_action(window.listener_for(&entity, InputBaseState::enter))
                      .on_action(window.listener_for(&entity, InputBaseState::escape))
                      .on_action(window.listener_for(&entity, InputBaseState::paste))
@@ -69,10 +69,10 @@ index a669b2e..897caee 100644
                      .on_action(window.listener_for(&entity, InputBaseState::correct_spelling))
                      .on_action(window.listener_for(&entity, InputBaseState::learn_spelling))
 diff --git a/crates/component/src/input/group/tests.rs b/crates/component/src/input/group/tests.rs
-index 20e862f..d9dc2f0 100644
+index 6036bd5..9fafdca 100644
 --- a/crates/component/src/input/group/tests.rs
 +++ b/crates/component/src/input/group/tests.rs
-@@ -267,6 +267,20 @@ mod interaction {
+@@ -269,6 +269,20 @@ mod interaction {
                      if ix < 2 { "" } else { "text" }
                  );
              }
@@ -94,10 +94,10 @@ index 20e862f..d9dc2f0 100644
                  probe.update(&mut cx, |probe, cx| {
                      probe.disabled = disabled;
 diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
-index 853b1bb..e2d1a5d 100644
+index 16e9ab5..a45a0b1 100644
 --- a/crates/component/src/input/input.rs
 +++ b/crates/component/src/input/input.rs
-@@ -534,11 +534,9 @@ impl Input {
+@@ -529,11 +529,9 @@ impl Input {
      /// belong in app-owned state beside the input (e.g. `Attachment`s), never
      /// inside it.
      ///
@@ -112,18 +112,25 @@ index 853b1bb..e2d1a5d 100644
      pub fn on_paste(
          mut self,
          handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
-@@ -1034,7 +1032,13 @@ impl RenderOnce for Input {
+@@ -1060,10 +1058,17 @@ impl RenderOnce for Input {
              })
              .when_some(list_popup, |this, popup| popup.attach(this, cx))
              .when_some(paste_handler, |this, handler| {
+-                let state = state.clone();
 -                this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {
+-                    // The fields in its popovers and search panel paste for themselves.
+-                    if state.presentation(cx).focus_handle().is_focused(window)
++                // The fields in its popovers and search panel paste for themselves.
++                let focus = state.presentation(cx).focus_handle().clone();
++                let native_focus = focus.clone();
 +                let native = handler.clone();
 +                this.capture_action(move |item: &gpui_base::input::PasteItem, window, cx| {
-+                    if native(&item.0, window, cx) {
++                    if native_focus.is_focused(window) && native(&item.0, window, cx) {
 +                        cx.stop_propagation();
 +                    }
 +                })
 +                .capture_action(move |_: &gpui_base::input::Paste, window, cx| {
-                     if let Some(clipboard) = cx.read_from_clipboard() {
-                         if handler(&clipboard, window, cx) {
-                             cx.stop_propagation();
++                    if focus.is_focused(window)
+                         && let Some(clipboard) = cx.read_from_clipboard()
+                         && handler(&clipboard, window, cx)
+                     {

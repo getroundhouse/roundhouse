@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index ba86ec0..d41498f 100644
+index 383d393..f625763 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -1967,7 +1967,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+@@ -2096,7 +2096,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
              return vec![];
          }
          let ranges = state.search_session.matcher.matched_ranges();
@@ -11,7 +11,7 @@ index ba86ec0..d41498f 100644
  
          // Matches are sorted and do not overlap, so only the ones that reach
          // into the visible range need a layout.
-@@ -1981,7 +1981,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+@@ -2110,7 +2110,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
              .take_while(|(_, range)| range.start < visible_range.end)
          {
              if let Some(path) = Self::layout_match_range(range.clone(), last_layout, bounds) {
@@ -21,10 +21,10 @@ index ba86ec0..d41498f 100644
          }
  
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index b0a80b9..71432bb 100644
+index b2c399c..57cd31c 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -9496,6 +9496,64 @@ mod tests {
+@@ -10243,6 +10243,64 @@ mod tests {
          });
      }
  
@@ -90,19 +90,19 @@ index b0a80b9..71432bb 100644
      /// viewport, which revealing it brings into view.
      #[gpui::test]
 diff --git a/crates/base/src/input/editor/search.rs b/crates/base/src/input/editor/search.rs
-index c89008b..7bccadc 100644
+index 9d6d67b..6196dd0 100644
 --- a/crates/base/src/input/editor/search.rs
 +++ b/crates/base/src/input/editor/search.rs
-@@ -15,6 +15,8 @@ pub struct SearchMatcher {
-     pub query: Option<AhoCorasick>,
+@@ -26,6 +26,8 @@ pub struct SearchMatcher {
+     case_insensitive: bool,
      matched_ranges: Rc<Vec<Range<usize>>>,
      current_match_ix: usize,
 +    /// Whether the match at `current_match_ix` shows as the current one.
 +    current_shown: bool,
      replacing: bool,
      whole_word: bool,
- }
-@@ -253,6 +255,27 @@ impl<M: InputModeKind> InputBaseState<M> {
+     regex: bool,
+@@ -289,6 +291,27 @@ impl<M: InputModeKind> InputBaseState<M> {
          Some(range)
      }
  
@@ -123,31 +123,31 @@ index c89008b..7bccadc 100644
 +        matcher.current_shown = chosen.is_some();
 +        cx.notify();
 +        let (ix, range) = chosen?;
-+        matcher.set_current_match_index(ix);
++        matcher.current_match_ix = ix;
 +        Some(range)
 +    }
 +
      pub fn next_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
          self.sync_search_matcher();
          let range = self.search_session.matcher.next()?;
-@@ -383,6 +406,7 @@ impl SearchMatcher {
-             query: None,
+@@ -444,6 +467,7 @@ impl SearchMatcher {
+             case_insensitive: false,
              matched_ranges: Rc::new(Vec::new()),
              current_match_ix: 0,
 +            current_shown: true,
              replacing: false,
              whole_word: false,
-         }
-@@ -405,6 +429,8 @@ impl SearchMatcher {
-                 .build([query])
-                 .expect("failed to build input search query")
-         });
+             regex: false,
+@@ -470,6 +494,8 @@ impl SearchMatcher {
+         self.source = SharedString::new(query);
+         self.case_insensitive = case_insensitive;
+         self.compile_query();
 +        // Another query shows its current match, whichever was hidden before.
 +        self.current_shown = true;
          self.update_matches();
      }
  
-@@ -437,9 +463,9 @@ impl SearchMatcher {
+@@ -566,9 +592,9 @@ impl SearchMatcher {
      }
  
      /// The index of the current match into [`SearchMatcher::matched_ranges`],
@@ -159,7 +159,7 @@ index c89008b..7bccadc 100644
      }
  
      pub fn len(&self) -> usize {
-@@ -546,6 +572,7 @@ impl Iterator for SearchMatcher {
+@@ -802,6 +828,7 @@ impl Iterator for SearchMatcher {
      fn next(&mut self) -> Option<Self::Item> {
          let ix = self.next_index()?;
          self.current_match_ix = ix;
@@ -167,7 +167,7 @@ index c89008b..7bccadc 100644
          self.matched_ranges.get(ix).cloned()
      }
  }
-@@ -559,6 +586,7 @@ impl DoubleEndedIterator for SearchMatcher {
+@@ -815,6 +842,7 @@ impl DoubleEndedIterator for SearchMatcher {
              self.current_match_ix = self.len();
          }
          self.current_match_ix -= 1;

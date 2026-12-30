@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 632cb5d..50ecf26 100644
+index 67afba6..5f65d07 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -12311,7 +12311,7 @@ mod tests {
+@@ -13737,7 +13737,7 @@ mod tests {
                  state.set_value("fn main() {}", window, cx);
                  let no_highlighter: InputHighlighterFactory = Rc::new(|_: &str| None);
                  state.set_highlighter_factory(no_highlighter, cx);
@@ -11,7 +11,7 @@ index 632cb5d..50ecf26 100644
  
                  state.replace_text_in_ranges(&[(12..12, "\n".to_string())], window, cx);
                  assert_eq!(state.value(), "fn main() {}\n");
-@@ -12340,10 +12340,10 @@ mod tests {
+@@ -13766,10 +13766,10 @@ mod tests {
          cx.update(|window, cx| {
              input.update(cx, |state, cx| {
                  state.replace_text_in_ranges(&[(5..5, "!".to_string())], window, cx);
@@ -24,11 +24,39 @@ index 632cb5d..50ecf26 100644
  
                  state.replace_text_in_ranges(&[(8..8, "?".to_string())], window, cx);
                  let edits = state.last_input_edits.as_slice();
+diff --git a/crates/base/src/input/editor/display_map/text_wrapper/char_widths.rs b/crates/base/src/input/editor/display_map/text_wrapper/char_widths.rs
+index 3cb3635..f349eb9 100644
+--- a/crates/base/src/input/editor/display_map/text_wrapper/char_widths.rs
++++ b/crates/base/src/input/editor/display_map/text_wrapper/char_widths.rs
+@@ -466,7 +466,7 @@ impl CharWidths {
+     }
+ 
+     /// How many lines and pieces matched the shaper, and how many did not.
+-    #[cfg(test)]
++    #[cfg(all(test, target_os = "linux"))]
+     pub(super) fn checked_texts(&self) -> (usize, usize) {
+         let results = self.checks.results.values();
+         let passed = results.filter(|difference| difference.is_some()).count();
+diff --git a/crates/base/src/plot/axis.rs b/crates/base/src/plot/axis.rs
+index 8d8a02a..5277a85 100644
+--- a/crates/base/src/plot/axis.rs
++++ b/crates/base/src/plot/axis.rs
+@@ -3,9 +3,7 @@ use gpui::{
+     Window, point, px,
+ };
+ 
+-use super::{
+-    label::PlotLabel, label::TEXT_GAP, label::TEXT_SIZE, label::Text, origin_point,
+-};
++use super::{label::PlotLabel, label::TEXT_GAP, label::TEXT_SIZE, label::Text, origin_point};
+ 
+ /// The x-axis gutter for labels at the default [`TEXT_SIZE`].
+ #[deprecated(
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 14044cc..4b70125 100644
+index d52997a..0883b73 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -2742,7 +2742,7 @@ mod tests {
+@@ -2842,7 +2842,7 @@ mod tests {
              .unwrap();
          }
  
@@ -37,16 +65,21 @@ index 14044cc..4b70125 100644
          let waker = futures::task::noop_waker();
          let mut task_cx = std::task::Context::from_waker(&waker);
  
-diff --git a/crates/component/src/searchable_list/vec.rs b/crates/component/src/searchable_list/vec.rs
-index acfc710..07276b7 100644
---- a/crates/component/src/searchable_list/vec.rs
-+++ b/crates/component/src/searchable_list/vec.rs
-@@ -52,7 +52,7 @@ impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {
-     }
+diff --git a/crates/component/src/chart/scatter_chart.rs b/crates/component/src/chart/scatter_chart.rs
+index 439e980..8627b12 100644
+--- a/crates/component/src/chart/scatter_chart.rs
++++ b/crates/component/src/chart/scatter_chart.rs
+@@ -766,10 +766,10 @@ mod tests {
  
-     fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
--        self.as_slice().get(ix.row)
-+        self.get(ix.row)
-     }
- 
-     fn position<V>(&self, value: &V) -> Option<IndexPath>
+     /// Paint a chart and return where its dots landed, from left to right and in
+     /// unscaled pixels.
+-    fn painted<'a>(
++    fn painted(
+         chart: impl Fn() -> Chart + 'static,
+-        cx: &'a mut TestAppContext,
+-    ) -> (Vec<Bounds<f32>>, &'a mut VisualTestContext) {
++        cx: &mut TestAppContext,
++    ) -> (Vec<Bounds<f32>>, &mut VisualTestContext) {
+         cx.update(crate::init);
+         let (_, cx) = cx.add_window_view(|_, _| View(Rc::new(chart)));
+         let mut dots: Vec<_> = cx.update(|window, cx| {

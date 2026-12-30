@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/chart/mod.rs b/crates/component/src/chart/mod.rs
-index 923780a..5104c74 100644
+index 02964e1..40aade1 100644
 --- a/crates/component/src/chart/mod.rs
 +++ b/crates/component/src/chart/mod.rs
-@@ -964,6 +964,7 @@ mod tests {
+@@ -1051,6 +1051,7 @@ mod tests {
      /// above the axis and grid, wick-before-body within each candle, and below
      /// the hover highlight and tooltip.
      #[gpui::test]

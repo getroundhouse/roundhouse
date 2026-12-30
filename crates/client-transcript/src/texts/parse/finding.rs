@@ -50,6 +50,8 @@ fn find_reads_each_leaf_as_the_renderer_highlights_it() {
         "A <q>quote <q>inside</q></q>.\n\n<p>A <q>quote <q>inside</q></q>.</p>",
         "An <q>unfinished quote.\n\nA <q/> tag.",
         "<p>Before <img alt='missing'>after</p>",
+        "<p>Before <img src='x'> after</p>",
+        "<div><img src='x'></div>",
         "See [](file.md)`  leading` and [end ](file.md)`  leading`.",
         "<br>\n word <!--hidden-->here\n\n<!--hidden-->first<!--hidden--> second",
         "![alone](a.png) ![other](b.png)\n\n**![alone](a.png)**\n\nText ![image][ref] here\n\n[ref]: a.png",
@@ -62,6 +64,7 @@ fn find_reads_each_leaf_as_the_renderer_highlights_it() {
         "A <em>simple</em> <!-- hidden --> example<br> after <img src='x'>.",
         "<p>Some <strong>HTML</strong> &amp; text<br>here</p><p>next</p>",
         "<ul><li>first</li><li>second</li></ul>\n<pre><code>a  b\n&amp; c\n</code></pre>",
+        "<div><title>Title</title><style>p { color: red }</style>Visible</div>",
         "<script>hidden()</script>\n\n<table><tr><td>one</td><td>two</td></tr></table>",
         "a\n===\n---\nb\n===\n\nmore  text",
     ] {

@@ -11,10 +11,10 @@ index 41c84ac..6a50992 100644
              let right_panel_focus = right_panel_focus.clone();
              let overlay_focus = overlay_focus.clone();
 diff --git a/crates/base/src/scrollbar.rs b/crates/base/src/scrollbar.rs
-index 670508e..882143a 100644
+index 067c22f..c0591f5 100644
 --- a/crates/base/src/scrollbar.rs
 +++ b/crates/base/src/scrollbar.rs
-@@ -3474,7 +3474,6 @@ mod tests {
+@@ -3822,7 +3822,6 @@ mod tests {
          handle.set_offset(point(px(-400.), px(0.)));
          let thumb = Rc::new(Cell::new(Bounds::default()));
          let (_, cx) = cx.add_window_view({
@@ -23,7 +23,7 @@ index 670508e..882143a 100644
              move |_, _| Root { handle, thumb }
          });
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index 4af9b17..17d786d 100644
+index 12d8cdf..0ed9cfa 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
 @@ -2580,7 +2580,7 @@ mod row_selection_tests {
@@ -48,10 +48,10 @@ index 124762b..5289ec1 100644
                  axis: Axis::Vertical,
                  item_sizes: Rc::new(vec![size(px(10.), px(20.)); 20]),
 diff --git a/crates/component/src/diff/header_tests.rs b/crates/component/src/diff/header_tests.rs
-index e318542..43bd6d0 100644
+index 10e1d9b..47a168e 100644
 --- a/crates/component/src/diff/header_tests.rs
 +++ b/crates/component/src/diff/header_tests.rs
-@@ -116,10 +116,7 @@ impl Render for Host {
+@@ -117,10 +117,7 @@ impl Render for Host {
  
  /// The text painted into a window showing the diff.
  fn painted_texts(cx: &mut TestAppContext, state: Entity<DiffState>) -> Vec<String> {
@@ -64,10 +64,10 @@ index e318542..43bd6d0 100644
          cx.run_until_parked();
          cx.update(|window, cx| {
 diff --git a/crates/component/src/dock/tab_panel.rs b/crates/component/src/dock/tab_panel.rs
-index 074ddf3..61150c9 100644
+index 214f258..09f1dac 100644
 --- a/crates/component/src/dock/tab_panel.rs
 +++ b/crates/component/src/dock/tab_panel.rs
-@@ -3374,7 +3374,7 @@ mod tests {
+@@ -3390,7 +3390,7 @@ mod tests {
              let wide_id = wide.panel_id(cx);
              let layout = DockLayout::tabs()
                  .panel_view(panel_handle(first.clone()), cx)

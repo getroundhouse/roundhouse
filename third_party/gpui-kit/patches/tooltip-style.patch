@@ -1,21 +1,5 @@
-diff --git a/crates/component/src/kbd.rs b/crates/component/src/kbd.rs
-index 7f40ad8..1358eb5 100644
---- a/crates/component/src/kbd.rs
-+++ b/crates/component/src/kbd.rs
-@@ -60,6 +60,11 @@ impl Kbd {
-     }
- 
-     /// Set the appearance of the keybinding, default is `true`.
-+    /// The keystroke it names.
-+    pub fn stroke(&self) -> &Keystroke {
-+        &self.stroke
-+    }
-+
-     pub fn appearance(mut self, appearance: bool) -> Self {
-         self.appearance = appearance;
-         self
 diff --git a/crates/component/src/tooltip.rs b/crates/component/src/tooltip.rs
-index ff952ec..a9633f6 100644
+index 107bb6d..72a9dec 100644
 --- a/crates/component/src/tooltip.rs
 +++ b/crates/component/src/tooltip.rs
 @@ -7,9 +7,9 @@ use std::{
@@ -44,7 +28,7 @@ index ff952ec..a9633f6 100644
 +pub struct TooltipStyle {
 +    /// Laid over the tooltip's own style, such as its text, room, corners, shadow or greatest width.
 +    pub style: Option<StyleRefinement>,
-+    /// Draws the key that does the same as what the tooltip is on, in place of the kit's key.
++    /// Draws a single keystroke. Labels and chords keep the default rendering.
 +    pub key: Option<TooltipKey>,
 +}
 +
@@ -74,9 +58,9 @@ index ff952ec..a9633f6 100644
                              .flex_shrink_0()
                              .text_color(cx.theme().muted_foreground)
 -                            .child(kbd.appearance(false)),
-+                            .map(|this| match &global.key {
-+                                Some(draw) => this.child(draw(kbd.stroke(), window, cx)),
-+                                None => this.child(kbd.appearance(false)),
++                            .map(|this| match (&global.key, kbd.keystrokes()) {
++                                (Some(draw), [stroke]) => this.child(draw(stroke, window, cx)),
++                                _ => this.child(kbd.appearance(false)),
 +                            }),
                      )
                  }),
