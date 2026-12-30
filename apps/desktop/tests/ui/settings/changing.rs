@@ -101,6 +101,7 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
     ui.press("escape");
 
     assert!(!settings_showing(&mut ui), "the keys still reach Settings");
+    ui.wait_for_editable_draft();
     ui.input("here");
     assert_eq!(ui.composer_text(), "here", "and then the workspace showing");
 }
