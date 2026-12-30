@@ -293,6 +293,8 @@ fn one_of_the_apps_fields_starting_to_dictate_ends_dictating_into_another_app(cx
     let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
+    // Closing Settings reloads the draft. Until it arrives, the composer ignores Option-Space.
+    ui.wait_for_editable_draft();
     hold(&mut ui, true);
     ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
     ui.cx.run_until_parked();
@@ -312,6 +314,7 @@ fn holding_the_key_ends_what_one_of_the_apps_fields_was_dictating(cx: &mut TestA
     let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
+    ui.wait_for_editable_draft();
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");

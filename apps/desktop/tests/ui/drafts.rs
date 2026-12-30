@@ -37,6 +37,7 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&drafted) && ui.pane().is_some());
+    ui.wait_for_editable_draft();
     ui.attach_a_file("build.log", "error at line 42\n");
     ui.input("half");
     ui.wait("the hub to keep it", |_| {
