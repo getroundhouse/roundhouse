@@ -71,7 +71,7 @@ pub fn toast(id: impl Into<ElementId>, kind: ToastKind, outcome: impl Into<Share
 }
 
 impl Toast {
-    pub const WIDTH: gpui_kit::Pixels = px(248.0);
+    pub const WIDTH: gpui_kit::Pixels = px(360.0);
 
     /// Continue the outcome in quieter text, with a space between the two.
     pub fn detail(mut self, words: impl Into<SharedString>) -> Self {
@@ -119,9 +119,9 @@ impl RenderOnce for Toast {
         let row = h_flex()
             .w_full()
             .when(with_action, Styled::items_start)
-            .pl(Space::Medium)
-            .pr(Space::Small.size() - half_step)
-            .py(Space::Medium.size() - half_step)
+            .pl(Space::Large)
+            .pr(Space::Medium.size() - half_step)
+            .py(Space::Large.size() - half_step)
             .gap(Space::XSmall)
             .child(copy.children(self.action))
             .child(self.dismiss);
