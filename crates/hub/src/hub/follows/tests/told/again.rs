@@ -4,10 +4,10 @@
 use github::PullRequestState;
 use protocol::client::background::BackgroundWork;
 use protocol::fixtures::pull_requests_of;
-use protocol::model::{FollowEnd, FollowNews, FollowOf, FollowUntil, PullRequestSelection};
+use protocol::model::{FollowEnd, FollowOf, FollowUntil, PullRequestSelection};
 use protocol::worker::{FollowAnswer, PullRequestWaitUntil, StartFollow};
 
-use super::following::{Following, asked, news, number};
+use super::following::{Following, asked, failure, news, number};
 
 /// It ends at the last `until` asked for, and what it told before stays told.
 #[tokio::test]
@@ -47,7 +47,7 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
     let [open] = &open[..] else { panic!("one open follow") };
     assert_eq!((&open.id, pull_requests_of(open).until), (&follow.id, FollowUntil::Merged));
     assert_eq!(announced.follows[0].id, follow.id, "as clients were told");
-    let checks_failed = FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["checks".into()] };
+    let checks_failed = failure(FollowUntil::Merged, false);
     assert_eq!(merging.already, [checks_failed], "said, and not told again");
     assert_eq!((failed, failing_still, passed), (vec![news(follow, 1)], Vec::new(), Vec::new()));
     assert_eq!(merged, [news(follow, 2)]);

@@ -58,3 +58,13 @@ pub(super) fn link(kind: &str) -> Value {
 pub(super) fn until() -> Value {
     choices(&["done", "checks", "required_checks", "all_checks", "merged", "unknown"])
 }
+
+pub(super) fn failed_checks() -> Value {
+    nonempty(object(
+        &["name", "source"],
+        json!({
+            "name":text(),"source":text(),
+            "required":{"type":"boolean","description":"Directly required by GitHub. A required check can depend on a job marked false. Omitted when unknown."}
+        }),
+    ))
+}

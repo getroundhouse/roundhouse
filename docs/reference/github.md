@@ -18,6 +18,12 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 
 **A successful merge also removes the pull request from the queue.** GitHub records a `RemovedFromMergeQueueEvent` with reason `merged`, which can appear before the merge itself. The [reason](https://docs.github.com/en/graphql/reference/pulls#removedfrommergequeueevent) is an optional string. Other values include `failed_checks`, `merge_conflict`, `manual` and `stack_invalidated`.
 
+## Required checks in GitHub Actions
+
+**GitHub marks the check a branch rule names as required.** If that check is a job that fails when any of its dependencies fails, those jobs can still report `isRequired: false` in the pull request's GraphQL `statusCheckRollup`.
+
+For example, [CI's `checks` job](../../.github/workflows/ci.yml) waits for its dependencies with `needs` and runs even after a failure with `if: always()`. In the [jobs API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run), GitHub created that job only when the last dependency finished. The earlier failure and the required check's failure had separate completion times.
+
 ## Job names in GitHub Actions
 
 GitHub documents the [workflow name](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#name) as the label in the Actions tab. It describes no grouping by slash there. We separate parts of a workflow name with `·`, as in `Release · Apps · Edge`.

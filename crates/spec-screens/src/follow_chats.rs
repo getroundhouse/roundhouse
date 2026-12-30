@@ -80,7 +80,8 @@ pub fn following() -> Vec<EventBody> {
 /// Its required checks passed, which ended it, and the agent queued it.
 pub fn followed() -> Vec<EventBody> {
     let mut events = following();
-    let passed = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number()] };
+    let passed =
+        FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number()], merged: vec![] };
     let queued = "#182's required checks passed, so I've added it to the merge queue.";
     turn_ending_with(
         &mut events,

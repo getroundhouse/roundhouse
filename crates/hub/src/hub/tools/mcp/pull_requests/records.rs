@@ -59,7 +59,7 @@ pub(in crate::hub::tools::mcp) fn record(row: &PullRequest) -> Value {
             .iter()
             .map(|c| {
                 optional(json!({
-                    "name":c.name,"source":c.source,"state":c.state,"url":c.url,
+                    "name":c.name,"source":c.source,"state":c.state,"failure":c.failure_reason(),"url":c.url,
                     "required":checks.requirements_known.then_some(c.required)
                 }))
             })

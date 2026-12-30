@@ -112,6 +112,7 @@ fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
     let endings = [
         (FollowEnd::Merged, "merged"),
         (FollowEnd::Closed, "closed"),
+        (FollowEnd::PartiallyCompleted, "partially_completed"),
         (FollowEnd::Conflicts, "conflicts"),
         (FollowEnd::ChecksFailed, "checks_failed"),
         (FollowEnd::ChangesRequested, "changes_requested"),

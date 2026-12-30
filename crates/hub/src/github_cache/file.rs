@@ -8,7 +8,7 @@ use crate::store::columns::{ByColumn, Columns, OneValue, columns};
 
 /// Another is emptied, and the cache read from GitHub again, rather than migrated. Raise it with any change to the
 /// table, or to the form of what's written in `said`.
-pub(super) const VERSION: i64 = 4;
+pub(super) const VERSION: i64 = 5;
 
 pub(super) struct GithubFile(Arc<CacheFile>);
 
