@@ -174,11 +174,14 @@ pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Rou
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
     use std::time::Instant;
 
+    use client_core::ApplicationChannel;
     use protocol::client::hub::HubClient;
+    use protocol::client::startup::Startup;
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Error, Link, Opening, Pending, Request, Result, Task};
+    use rrpc::{Delivery, Error, Incoming, Link, Opening, Pending, Request, Result, Task};
 
     struct OpeningRead(Instant);
 
@@ -199,5 +202,48 @@ mod tests {
         let deadline = Instant::now() + waiting::LIMIT;
         let client = rrpc::Client::new(ClientToHub::spec(), OpeningRead(deadline));
         assert_eq!(super::opening_read(HubClient::new(client).status(), deadline).await, Err(Error::Unsupported));
+    }
+
+    struct NoMore;
+
+    impl Incoming for NoMore {
+        fn ready(&self) -> bool {
+            true
+        }
+
+        fn next(&mut self) -> Task<'_, Delivery> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// Says it's ready, but never gives its status. Tells by when each read of it has to be answered.
+    struct Starting(mpsc::Sender<Instant>);
+
+    impl Link for Starting {
+        fn enqueue(&self, _: Request) -> Result<Pending<Vec<u8>>> {
+            panic!("admission must be a read")
+        }
+
+        fn exchange(&self, request: Request) -> Task<'_, Opening> {
+            let answer = if request.method.name == "HubStartup.current" {
+                assert_eq!(request.deadline, None, "it waits for as long as the hub takes");
+                let next: Option<Box<dyn Incoming>> = Some(Box::new(NoMore));
+                rrpc::encode(Startup::Ready).map(|initial| Opening::Accepted { initial, through: 0, next })
+            } else {
+                self.0.send(request.deadline.unwrap()).unwrap();
+                Err(Error::Unavailable)
+            };
+            Box::pin(async { answer })
+        }
+    }
+
+    #[tokio::test]
+    async fn waiting_for_the_hub_to_start_takes_none_of_the_dials_time() {
+        let (read, reads) = mpsc::channel();
+        let client = rrpc::Client::new(ClientToHub::spec(), Starting(read));
+        let deadline = Instant::now() + super::WITHIN / 2;
+        assert!(super::admit(&ApplicationChannel::new(client.into()), None, deadline).await.is_err());
+        assert_eq!(reads.recv(), Ok(deadline));
+        assert!(reads.recv().unwrap() >= deadline + super::WITHIN / 2);
     }
 }

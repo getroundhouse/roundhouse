@@ -113,3 +113,18 @@ async fn a_client_hears_why_a_hub_couldnt_start_even_if_it_connects_after() {
     assert_eq!(heard.recv().await, Some(Startup::Failed(StartupFailure::DiskFull)));
     for_signal("the hub to stop listening", saying).await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_whose_hub_goes_while_it_starts_finds_out_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = dir.path().join(AUTHORIZED_CLIENTS_FILE);
+    let endpoints = Arc::new(Endpoints::new(dir.path(), &list, Relays::None, EndpointPorts::PRODUCT));
+    endpoints.listen(Endpoint::Loopback).await.unwrap();
+    let (connecting, mut heard) = connecting(dir.path()).await;
+    assert_eq!(for_signal("the first step", heard.recv()).await, Some(Startup::Starting));
+
+    endpoints.close().await;
+
+    let error = for_signal("the client to find out", connecting).await.unwrap().err().unwrap();
+    assert!(error.is_disconnected(), "{error:?}");
+}

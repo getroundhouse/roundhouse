@@ -39,8 +39,16 @@ impl Channel {
         let serves = introduction.serves.as_ref().map(|serves| serves.on(self.endpoint.key().into()));
         let app = v7::Application::start(&self.runtime, wire.clone(), send, serves)?;
         let channel = app.channel();
-        let admitting = v7::admit(&channel, introduction.starting.as_ref(), deadline);
-        let (status, deadline) = block_on(&self.runtime, admitting)?.map_err(|error| {
+        let gone = |reason: &_| if not_listed(reason) { not_paired() } else { rrpc::Error::Disconnected.into() };
+        let admitted = block_on(&self.runtime, async {
+            tokio::select! {
+                biased;
+                admitted = v7::admit(&channel, introduction.starting.as_ref(), deadline) => admitted,
+                // Nothing else ends the calls when the connection does until `app` is watched, once it's admitted.
+                reason = wire.closed() => Err(gone(&reason)),
+            }
+        })?;
+        let (status, deadline) = admitted.map_err(|error| {
             if error.is_disconnected() && refused_by_key(&self.runtime, &wire) { not_paired() } else { error }
         })?;
         let version = status.reading.hub_version;
@@ -48,7 +56,7 @@ impl Channel {
         if introduction.control == ControlConnection::Omit {
             let connection = app.standalone(channel, self.endpoint, self.hub_runs, Some(version))?;
             if let Some(reason) = wire.close_reason() {
-                return Err(if not_listed(&reason) { not_paired() } else { rrpc::Error::Disconnected.into() });
+                return Err(gone(&reason));
             }
             return Ok(connection);
         }
@@ -57,7 +65,7 @@ impl Channel {
         let companion = block_on(&self.runtime, async {
             tokio::select! {
                 biased;
-                reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { rrpc::Error::Disconnected.into() }),
+                reason = wire.closed() => Err(gone(&reason)),
                 result = tokio::time::timeout_at(deadline.into(), companion.dial()) => {
                     result.map_err(|_| rrpc::Error::Timeout)?.map_err(refused_or_unreached)
                 }

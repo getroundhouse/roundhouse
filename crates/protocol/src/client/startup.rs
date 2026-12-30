@@ -18,7 +18,8 @@ pub enum Startup {
     /// This connection can make every call.
     #[n(3)]
     Ready,
-    /// The hub is about to exit. Its records are as they were before it started.
+    /// The hub is about to exit. No records are lost, and the next start goes on from the last step of the update that
+    /// finished.
     #[n(4)]
     Failed(#[n(1)] StartupFailure),
     /// A step from a newer hub, which is still starting.

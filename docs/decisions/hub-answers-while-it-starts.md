@@ -16,6 +16,6 @@ The hub checks a device against its list of keys in the handshake. That list is 
 
 ## What it costs
 
-- An app from before this that connects during an update is refused, and keeps trying until the hub is ready. Before this, it couldn't connect at all.
+- An app from before this that connects during an update is refused. It keeps trying a paired hub until it's ready. For the hub on its own computer it shows an error until someone chooses **Try again**.
 - A migration that takes long has to report its progress. One that doesn't leaves the percentage still.
-- A hub that can't start stays for three seconds to say why.
+- A hub that can't start stays for three seconds to say why. A paired device that's between attempts can miss it.

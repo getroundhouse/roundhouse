@@ -14,7 +14,7 @@ use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
-use super::opening::{Opened, open_while_telling};
+use super::opening::{Opened, open_while_telling, or_say_why};
 use super::public_entrance::relays_for_gateway;
 use super::shutdown::{Serving, asked_to_go, shut_down};
 use crate::browser_sessions::BrowserBuilds;
@@ -211,14 +211,19 @@ pub async fn run(
     let (relays, ports) = (config.relays.clone(), config.endpoint_ports.clone());
     let endpoints = Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, ports));
     listen_for_clients(&endpoints).await?;
+    let starting = async {
+        let opened = open_while_telling(paths, &endpoints).await?;
+        // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
+        // profile within its own time limit.
+        let machine = read_machine_environment(shell.as_deref(), home.as_deref(), worker_exe, path.as_deref()).await;
+        let providers = load_providers(&config, &machine, &opened.store)?;
+        Ok((opened, machine, providers))
+    };
     // On failure the lock is held until the clients have heard why, so none takes this hub for gone and starts another.
-    let Opened { store, unfinished, left_at_work, settings } = open_while_telling(paths, &endpoints).await?;
+    let (opened, machine, providers) = or_say_why(&endpoints, starting).await?;
+    let Opened { store, unfinished, left_at_work, settings } = opened;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
 
-    // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
-    // profile within its own time limit.
-    let machine = read_machine_environment(shell.as_deref(), home.as_deref(), worker_exe, path.as_deref()).await;
-    let providers = load_providers(&config, &machine, &store)?;
     let permissions = config.mac_start.map(|started| PermissionCheck { started, checker: worker_exe.clone() });
     let HubConfig { build, paths, start, agents, timers, github, update_feed, watchers, .. } = config;
     let browser = config.browser_builds.kept_in(paths.browser_dir.clone());

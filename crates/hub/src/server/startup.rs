@@ -50,18 +50,28 @@ impl HubStartup for Starting {
     fn current(&self, _: Context) -> impl Future<Output = Result<Feed<Startup, Startup>>> {
         let mut starting = self.clone();
         let feed = if *starting.ready.borrow() {
-            Feed::new(Startup::Ready, 0)
+            Feed::new(Startup::Ready, place(&Startup::Ready))
         } else {
             let now = starting.startup.borrow_and_update().clone();
-            Feed::new(now, 0).follow(Following { starting, told: 0, ready: false })
+            let through = place(&now);
+            Feed::new(now, through).follow(Following { starting, ready: false })
         };
         std::future::ready(Ok(feed))
     }
 }
 
+/// Where a step comes in a start, which only goes forward. It's the feed's revision, so a client that asks again on
+/// the same connection is never told less than it knows.
+fn place(step: &Startup) -> u64 {
+    match step {
+        Startup::Starting | Startup::Unknown => 0,
+        Startup::UpdatingDatabase { percent } => 1 + u64::from(*percent),
+        Startup::Ready | Startup::Failed(_) => 2 + u64::from(u8::MAX),
+    }
+}
+
 struct Following {
     starting: Starting,
-    told: u64,
     ready: bool,
 }
 
@@ -83,8 +93,7 @@ impl rrpc::FeedSource<Startup> for Following {
                 startup.borrow_and_update().clone()
             }
         };
-        self.told += 1;
-        Ok(Change::Value { value, through: self.told })
+        Ok(Change::Value { through: place(&value), value })
     }
 }
 

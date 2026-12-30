@@ -20,7 +20,19 @@ pub(super) struct Opened {
     pub(super) settings: Preferences,
 }
 
-/// The clients that are waiting hear how far the update has got, or why the hub can't start.
+/// The clients that are waiting hear why if `starting` fails.
+pub(super) async fn or_say_why<T>(
+    endpoints: &Endpoints,
+    starting: impl Future<Output = Result<T, HubError>>,
+) -> Result<T, HubError> {
+    let started = starting.await;
+    if let Err(error) = &started {
+        endpoints.say_failed(why(error)).await;
+    }
+    started
+}
+
+/// The clients that are waiting hear how far the update has got.
 pub(super) async fn open_while_telling(paths: &Paths, endpoints: &Arc<Endpoints>) -> Result<Opened, HubError> {
     let listening = async {
         let database = paths.database.clone();
@@ -33,11 +45,7 @@ pub(super) async fn open_while_telling(paths: &Paths, endpoints: &Arc<Endpoints>
         open(&paths, &mut |percent| telling.say(Startup::UpdatingDatabase { percent }))
     });
     let (opened, ()) = tokio::join!(opening, listening);
-    let opened = opened.map_err(|e| HubError::io("opening the database", std::io::Error::other(e)))?;
-    if let Err(error) = &opened {
-        endpoints.say_failed(why(error)).await;
-    }
-    opened
+    opened.map_err(|e| HubError::io("opening the database", std::io::Error::other(e)))?
 }
 
 pub(super) struct LeftHalfDone {

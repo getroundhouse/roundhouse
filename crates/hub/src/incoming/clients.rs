@@ -139,6 +139,10 @@ impl Hub {
 
 /// Serves a client whose connection has answered since before the hub was ready.
 pub(super) async fn serve_early(hub: Arc<Hub>, connection: Connection, endpoint: Endpoint, early: Early) {
+    // It gave up waiting, so it isn't recorded as a device that was here.
+    if connection.close_reason().is_some() {
+        return;
+    }
     let Some(client) = admitted(&hub, &connection, endpoint).await else { return };
     server::serve_early(&hub, &client, &connection, early).await;
     finish(&hub, client, &connection).await;

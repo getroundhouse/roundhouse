@@ -1,11 +1,13 @@
 //! A hub whose database is from an earlier version, reached as it starts.
 
-use client_core::{Connection, Introduction};
+use std::path::Path;
+
+use client_core::{ClientError, Connection, Introduction};
 use client_dial::PairedHub;
 use client_endpoint::{ClientKey, Route};
 use connection_iroh::TestRelay;
 use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, RelayUrls, Relays, client_list};
-use protocol::client::startup::Startup;
+use protocol::client::startup::{Startup, StartupFailure};
 use protocol::paths::{ENV_HOME, ENV_WORKSPACES, Paths, WORKER_ENDPOINT_FILE};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -14,6 +16,17 @@ use waiting::task::for_signal;
 
 use super::{HubConfig, run};
 use crate::store::{BEFORE_AUTO_UPDATE, migrate_to, open_connection};
+
+fn paths_in(dir: &Path) -> Paths {
+    let paths = protocol::paths::resolve(|name| match name {
+        ENV_HOME => Some(dir.join("data").display().to_string()),
+        ENV_WORKSPACES => Some(dir.join("workspaces").display().to_string()),
+        _ => None,
+    })
+    .unwrap();
+    std::fs::create_dir_all(&paths.data_dir).unwrap();
+    paths
+}
 
 fn config(paths: &Paths, relay: &TestRelay) -> HubConfig {
     HubConfig {
@@ -64,13 +77,7 @@ impl Waiting {
 #[tokio::test(flavor = "multi_thread")]
 async fn clients_here_and_away_hear_an_update_and_are_then_served_on_the_connection_they_waited_on() {
     let dir = tempfile::tempdir().unwrap();
-    let paths = protocol::paths::resolve(|name| match name {
-        ENV_HOME => Some(dir.path().join("data").display().to_string()),
-        ENV_WORKSPACES => Some(dir.path().join("workspaces").display().to_string()),
-        _ => None,
-    })
-    .unwrap();
-    std::fs::create_dir_all(&paths.data_dir).unwrap();
+    let paths = paths_in(dir.path());
     local_hub::use_client_keys(local_hub::ClientKeys::in_file_at(dir.path().join("cli.key")));
     let relay = TestRelay::start().await.unwrap();
     let config = config(&paths, &relay);
@@ -112,4 +119,34 @@ async fn clients_here_and_away_hear_an_update_and_are_then_served_on_the_connect
     }
     stop.send(()).unwrap();
     for_signal("the hub to stop", hub).await.unwrap().unwrap();
+}
+
+/// The migration can take the last of the disk, so what's written after it is what fails.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_hears_why_a_hub_couldnt_start_once_its_database_was_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_in(dir.path());
+    local_hub::use_client_keys(local_hub::ClientKeys::in_file_at(dir.path().join("cli.key")));
+    let relay = TestRelay::start().await.unwrap();
+    let config = config(&paths, &relay);
+    crate::store::Store::open(&paths.database, &paths.backups_dir).unwrap();
+    let no_room = "CREATE TRIGGER full BEFORE INSERT ON local_storage BEGIN SELECT RAISE(ABORT, 'no room'); END";
+    open_connection(&paths.database).unwrap().execute_batch(no_room).unwrap();
+
+    let hub = tokio::spawn(run(config, Box::pin(std::future::pending())));
+    let mut app = Waiting::on(move |runtime, introduction| {
+        waiting::thread::until_ok(waiting::LIMIT, || {
+            match local_hub::connect_local(runtime, &paths, introduction.clone()) {
+                Err(ClientError::DidntStart(why)) => Ok(Err(ClientError::DidntStart(why))),
+                connected => connected.map(Ok),
+            }
+        })
+    });
+
+    let refused = for_signal("the app to be told", &mut app.connecting).await.unwrap().err().unwrap();
+    assert!(
+        matches!(&refused, ClientError::DidntStart(StartupFailure::Other(why)) if why.contains("no room")),
+        "{refused:?}"
+    );
+    hub.abort();
 }
