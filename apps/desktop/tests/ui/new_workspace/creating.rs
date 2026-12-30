@@ -157,6 +157,7 @@ fn switching_workspaces_keeps_the_draft_and_moves_focus(cx: &mut TestAppContext)
     assert_eq!(ui.dialog_attached(), ["notes.txt", "plan.txt"]);
     assert!(ui.dialog_planning());
     ui.press("escape");
+    ui.wait_for_editable_draft();
     ui.input(" here");
     assert_eq!(ui.composer_text(), "another task here");
 }

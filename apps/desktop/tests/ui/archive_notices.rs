@@ -21,7 +21,7 @@ fn workspaces<'a, const N: usize>(cx: &'a mut TestAppContext, names: [&str; N]) 
     let repo = hub.project("signals");
     let ids = names.map(|name| with_a_chat(&hub, &repo, name));
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the chat", |ui| ui.view().selected() == ids.last() && ui.has("send"));
+    ui.wait("the editable chat", |ui| ui.view().selected() == ids.last() && ui.on("send"));
     (hub, ui, ids)
 }
 
