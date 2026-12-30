@@ -9,10 +9,10 @@ use tokio::sync::OnceCell;
 
 use super::Registry;
 use crate::chat::Transcript;
-use crate::hub::Hub;
+use crate::hub::{ChatKey, Hub};
 use crate::lifecycle::{self, WorkspaceHandle};
 use crate::scheduling::{Running, SchedulerHandle, SubmitError, blocking, prepare};
-use crate::store::Store;
+use crate::store::{Fact, Store};
 
 #[derive(Default)]
 pub struct Schedulers {
@@ -197,15 +197,12 @@ impl Schedulers {
                 .get_or_try_init(|| async {
                     let (workspace, view) = observe().await?;
                     let transcript = self.transcript(store, id).await?;
-                    let chat = crate::hub::ChatKey { workspace_id: workspace, chat_id: id.clone() };
-                    let start = prepare(store.clone(), chat, transcript, agents(), view).await?;
+                    let chat = ChatKey { workspace_id: workspace, chat_id: id.clone() };
+                    let start = prepare(store.clone(), chat.clone(), transcript, agents(), view).await?;
                     let registry = self.lock();
                     registry.check_chat(store, id)?;
-                    let registration = Registration {
-                        registry: Arc::downgrade(&self.registry),
-                        hub: self.hub.clone(),
-                        id: id.clone(),
-                    };
+                    let registration =
+                        Registration { registry: Arc::downgrade(&self.registry), hub: self.hub.clone(), chat };
                     let (running, handle) = start(registration);
                     first = Some(handle);
                     Ok::<_, SubmitError>(Some(running))
@@ -316,7 +313,7 @@ impl Registry {
 pub(crate) struct Registration {
     registry: Weak<Mutex<Registry>>,
     hub: Weak<Hub>,
-    id: ChatId,
+    chat: ChatKey,
 }
 
 impl Registration {
@@ -328,10 +325,10 @@ impl Registration {
 impl Drop for Registration {
     fn drop(&mut self) {
         if let Some(registry) = self.registry.upgrade() {
-            registry.lock().scheduled.remove(&self.id);
+            registry.lock().scheduled.remove(&self.chat.chat_id);
         }
         if let Some(hub) = self.hub() {
-            hub.store.chat_changed(&self.id);
+            hub.chat_changed(&self.chat, &[Fact::Connection]);
         }
     }
 }

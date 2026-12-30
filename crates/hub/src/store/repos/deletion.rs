@@ -9,13 +9,13 @@ use rusqlite::{Connection, Transaction};
 use super::archive::{checked, inactive};
 use super::rows::project_repositories;
 use crate::store::workspaces::workspace_on;
-use crate::store::{OneValue, Store, StoreError, current_rev, lock};
+use crate::store::{OneValue, Store, StoreError, WorkspaceFact, current_rev, lock};
 
 #[derive(Default)]
 pub(crate) struct Deleted {
     pub records: Vec<RecordKey>,
     pub server_files: Vec<crate::login_files::LoginFile>,
-    pub chats: Vec<ChatId>,
+    pub chats: Vec<(ChatId, WorkspaceId)>,
     callers: Vec<protocol::model::StartedBy>,
     pub workspaces: Vec<WorkspaceId>,
     pub instances: Vec<(ProviderName, InstanceId)>,
@@ -101,17 +101,15 @@ impl Store {
         let mut writer = lock(&self.writer);
         let deleted = Self::transaction_on(&mut writer, delete);
         if let Ok((_, gone, _)) = &deleted {
-            for chat in &gone.chats {
-                self.chat_deleted(chat);
+            for (chat, workspace) in &gone.chats {
+                self.chat_deleted(chat, workspace);
             }
             for caller in &gone.callers {
                 self.starts_changed(caller);
             }
             for workspace in &gone.workspaces {
-                self.chats_changed(workspace);
+                self.workspace_changed(workspace, WorkspaceFact::Deleted);
             }
-            self.needs_changed();
-            self.conversations_changed();
         }
         drop(writer);
         // Whether or not it says it deleted, since a commit that fails can still have been written.
@@ -172,7 +170,7 @@ impl Deleted {
             self.callers.push(start?);
         }
         for chat in ids(conn, "SELECT id FROM chats WHERE workspace_id = ?", key)? {
-            self.remove_chat(conn, chat.into())?;
+            self.remove_chat(conn, chat.into(), id)?;
         }
         conn.execute("DELETE FROM workspaces WHERE id = ?", [key])?;
         self.records.push(RecordKey::Workspace { id: id.clone() });
@@ -180,7 +178,7 @@ impl Deleted {
         Ok(())
     }
 
-    fn remove_chat(&mut self, conn: &Connection, id: ChatId) -> Result<(), StoreError> {
+    fn remove_chat(&mut self, conn: &Connection, id: ChatId, workspace: &WorkspaceId) -> Result<(), StoreError> {
         let key = id.as_str();
         for proposal in ids(conn, "SELECT id FROM proposals WHERE session_id = ?", key)? {
             self.records.push(RecordKey::Proposal { id: proposal.into() });
@@ -198,7 +196,7 @@ impl Deleted {
         conn.execute("DELETE FROM events WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM subagents WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM chats WHERE id = ?", [key])?;
-        self.chats.push(id);
+        self.chats.push((id, workspace.clone()));
         Ok(())
     }
 }

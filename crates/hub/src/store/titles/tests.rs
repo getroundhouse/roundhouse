@@ -1,10 +1,11 @@
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::Workspace;
 
 use super::updates::automatic;
 use super::*;
 use crate::store::schema::{self, BEFORE_TITLES_TIDIED};
 use crate::store::tests::{new_chat, store_with_chat, workspace_w};
-use crate::store::{ByColumn, Columns, WorkspacePlacement, columns};
+use crate::store::{ByColumn, ChatSeed, Columns, WorkspacePlacement, columns};
 
 fn title(text: &str) -> Title {
     Title::typed(text).unwrap()
@@ -17,6 +18,29 @@ fn only_known_automatic_titles_can_change() {
     assert_eq!(automatic(TitleSource::Generated), Ok(()));
     assert_eq!(automatic(TitleSource::ByHand), Err(Reason::Manual));
     assert_eq!(automatic(TitleSource::Unknown), Err(Reason::Unavailable));
+}
+
+#[test]
+fn every_view_of_a_title_follows_a_rename_and_a_refused_one_wakes_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    for target in [TitleTarget::Chat("s".into()), TitleTarget::Workspace("w".into())] {
+        let rename = |authorized| {
+            let until = std::time::Instant::now() + waiting::LIMIT;
+            store.rename_title(until, &target, &title("Renamed"), || authorized)
+        };
+        let woken = store.watches("s");
+        assert!(rename(Err(ApiError::new(ErrorCode::Unauthorized, "gone"))).is_err());
+        assert!(woken().is_empty(), "rolled back");
+        let woken = store.watches("s");
+        rename(Ok(())).unwrap();
+        woken();
+    }
+    for seed in [ChatSeed::Title(None), ChatSeed::Closed(1)] {
+        let woken = store.watches("s");
+        store.plays("s", |chat| store.seed_change(chat, seed));
+        woken();
+    }
 }
 
 #[test]

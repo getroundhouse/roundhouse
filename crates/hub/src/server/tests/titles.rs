@@ -10,6 +10,7 @@ use rrpc::{Context, Error};
 use super::{WAIT, hold_writer, pause_edit, revocable_service};
 use crate::hub::tests::hub_in;
 use crate::server::rpc::Service;
+use crate::store::View;
 
 fn chat(title: &str) -> ChatRename {
     ChatRename { id: "s".into(), title: title.into() }
@@ -31,7 +32,7 @@ async fn a_manual_title_changes_once_and_a_later_edit_replaces_it() {
     assert_eq!(stored.title_source, TitleSource::ByHand);
     assert_eq!(stored.title.as_deref(), Some("Alpha one"));
     assert_eq!(first, Ok(()));
-    let mut feed = hub.store().watch_chat(&"s".into());
+    let mut feed = hub.store().watch(View::Meta("s".into()));
     assert_eq!(chats.rename(chat("Alpha one")).await.unwrap(), first);
     assert!(!feed.has_changed().unwrap());
     assert_eq!(chats.rename(chat("Beta")).await.unwrap(), Ok(()));
@@ -44,7 +45,7 @@ async fn a_manual_title_changes_once_and_a_later_edit_replaces_it() {
 
     let missing = WorkspaceRename { id: "missing".into(), title: "x".into() };
     assert_eq!(workspaces.rename(missing).await.unwrap(), Err(RenameRefusal::Missing));
-    let picker = hub.store().watch_chats(&"w".into());
+    let picker = hub.store().watch(View::Chats("w".into()));
     let index = hub.store().watch_index();
     let directory = index.waiting();
     let long = "界".repeat(Title::MOST_TYPED_CHARS);
@@ -106,7 +107,7 @@ async fn an_admitted_title_edit_still_counts_through_publication_after_the_calle
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (start, release) = pause_edit(&hub, "title ON chats");
-    let mut feed = hub.store().watch_chat(&"s".into());
+    let mut feed = hub.store().watch(View::Meta("s".into()));
     let (editing, registration) = revocable_service(hub.clone(), &hub.updates.clients.connection());
     let request = chat("Admitted");
     let cx = context(Instant::now() + WAIT);

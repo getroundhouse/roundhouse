@@ -7,8 +7,10 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use super::super::approvals::open_on;
 use super::super::database::bump;
 use super::super::{
-    ByColumn, Columns, OneValue, StoreError, columns, json_at, required_json_at, seq_column, seq_of, text_at, text_of,
+    ByColumn, Columns, Fact, OneValue, StoreError, columns, json_at, required_json_at, seq_column, seq_of, text_at,
+    text_of,
 };
+use super::Commit;
 use super::activity::Phase;
 use crate::scheduling::{Attempt, Conversation, Disposition, Ending, Hold, PromptRecord, SavedSchedule};
 
@@ -103,7 +105,7 @@ pub(super) fn read_undecided(tx: &Transaction<'_>, chat: &ChatId) -> Result<Vec<
 /// A report can leave the same wait in place. Only entry into a new wait or interruption gets a revision.
 /// Turn results stamp their reply and any failure together in `turn_replied`.
 pub(super) fn save_changes(
-    tx: &Transaction<'_>,
+    tx: &Commit<'_>,
     chat: &ChatId,
     before: Phase,
     saved: &SavedSchedule,
@@ -136,7 +138,8 @@ pub(super) fn save_changes(
     Ok(changed > 0)
 }
 
-pub(super) fn write_schedule(tx: &Transaction<'_>, chat: &ChatId, saved: &SavedSchedule) -> Result<(), StoreError> {
+/// The cursor moves with every report. SQLite compares the rest with the row this replaces.
+pub(super) fn write_schedule(tx: &Commit<'_>, chat: &ChatId, saved: &SavedSchedule) -> Result<(), StoreError> {
     let cursor = saved.cursor.map(rrpc::encode).transpose().map_err(|_| unreadable("cursor"))?;
     let row = ScheduleValues {
         control: &serde_json::to_string(&saved.control)?,
@@ -149,6 +152,13 @@ pub(super) fn write_schedule(tx: &Transaction<'_>, chat: &ChatId, saved: &SavedS
         answered: &serde_json::to_string(&saved.answered)?,
         session_id: &chat.as_str(),
     };
+    let same = "SELECT EXISTS (SELECT 1 FROM scheduled_sessions WHERE session_id = ?
+        AND (control, handoff, launch, finished_through, execution, goal, answered) IS (?, ?, ?, ?, ?, ?, ?))";
+    let ScheduleValues { control, handoff, launch, finished_through, execution, goal, answered, session_id, .. } = row;
+    let work = params![session_id, control, handoff, launch, finished_through, execution, goal, answered];
+    if !tx.prepare_cached(same)?.query_row(work, OneValue::read::<bool>)? {
+        tx.changed(Fact::Work);
+    }
     let write = format!("INSERT OR REPLACE INTO scheduled_sessions {}", ScheduleValues::INSERT);
     tx.prepare_cached(&write)?.execute(row.params())?;
     Ok(())

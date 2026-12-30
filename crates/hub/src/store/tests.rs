@@ -109,9 +109,7 @@ pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
     let question = protocol::fixtures::question("Where?", &[], false);
     let questions = vec![ChatQuestion { question, context: Some("Pick a branch.".into()) }];
     store.meets_its_worker("s");
-    let asked = super::follows::scripted::plays("s", |schedule| {
-        store.ask_question(schedule, RunId::new(1), key.into(), questions)
-    });
+    let asked = store.plays("s", |schedule| store.ask_question(schedule, RunId::new(1), key.into(), questions));
     let Some(QuestionChange::Opened(open)) = asked.events.into_iter().find_map(|event| event.question) else {
         panic!("no question")
     };

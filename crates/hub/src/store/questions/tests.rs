@@ -183,7 +183,9 @@ fn an_undelivered_answer_comes_back_once_as_a_draft_and_one_its_agent_may_have_d
         let failure = PromptFailure::Rejected("too long".into());
         changed(store.hears("s", WorkerEvent::PromptFailed { prompt: prompt.into(), failure }))
     };
+    let woken = store.watches("s");
     let Some(QuestionChange::Opened(again)) = refuse(&store, "first") else { panic!("no reminder") };
+    woken();
     assert_eq!((again.seq, &again.draft), (open.seq, &response().answers));
     assert!(again.rev > open.rev);
     drop(store);

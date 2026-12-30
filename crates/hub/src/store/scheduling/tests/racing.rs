@@ -5,7 +5,7 @@ use protocol::model::{ChatId, ClientMessageId, FollowNews, PullRequestNumber, Se
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::super::tests::store_with_chat;
-use super::super::super::{Store, StoreError, lock, now_ms};
+use super::super::super::{Fact, Store, StoreError, lock, now_ms};
 use super::super::{Schedule, submit_on};
 use crate::lifecycle::{Evidence, Input};
 use crate::scheduling::{Attempt, Disposition, Ending, Refusal, ScheduleControl, Submission, Timing};
@@ -51,7 +51,7 @@ fn stop_also_withdraws_news_the_chat_hasnt_noticed_yet() {
 }
 
 #[test]
-fn a_chat_notices_news_before_it_decides_and_tells_its_clients() {
+fn a_chat_notices_news_before_it_decides_and_leaves_telling_clients_to_whoever_sent_it() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     let mut chat = Schedule::new(id());
@@ -63,8 +63,24 @@ fn a_chat_notices_news_before_it_decides_and_tells_its_clients() {
     chat.refresh(&store).unwrap();
 
     assert_eq!(waiting(&mut chat, &store), ["news".into()]);
-    assert!(chat.take_committed().is_some_and(|committed| committed.events.is_empty()));
+    assert!(chat.take_committed().is_none());
     assert_eq!(chat.logged_through(), Some(store.diagnostic_chat(id()).unwrap().last_seq));
+}
+
+#[test]
+fn a_hold_first_read_while_committing_is_still_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+    let mut chat = Schedule::new(id());
+    let mut says = || {
+        store.log(&mut chat, &protocol::fixtures::events::text("m", "Looking")).unwrap();
+        chat.take_committed().unwrap().facts
+    };
+    says();
+    assert_eq!(says(), []);
+    store.advance_workspace(&"w".into(), Input::ArchiveAnyway, None).unwrap().unwrap();
+    assert_eq!(says(), [Fact::Work]);
 }
 
 #[test]

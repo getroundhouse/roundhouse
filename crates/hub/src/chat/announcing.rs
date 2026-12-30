@@ -12,7 +12,7 @@ use super::diagnostics::{log_diagnostic, log_plan_launch};
 use super::limits::{ReportedRun, RunAccount};
 use crate::hub::{ChatContext, ChatGoal, ChatKey, ChatTodos, ChatToolServers, Hub, Keeper, LimitsTold};
 use crate::spans;
-use crate::store::{Appended, Committed, QuestionChange};
+use crate::store::{Appended, Committed, Fact, QuestionChange};
 use crate::worker_link::WorkerLinkId;
 
 /// Tells clients what a chat's task committed. The task waits for it, so everything is told in the order it was
@@ -49,9 +49,7 @@ impl Announcer {
     }
 
     pub(crate) async fn committed(&mut self, hub: &Arc<Hub>, committed: Committed, link: Option<WorkerLinkId>) {
-        if committed.chat_changed() {
-            hub.committed_chat(&self.chat);
-        }
+        hub.chat_changed(&self.chat, &committed.facts);
         if committed.turn_ended {
             hub.read_pull_request_after_turn(&self.chat.workspace_id);
             hub.read_lines_after_turn(&self.chat.workspace_id);
@@ -59,18 +57,14 @@ impl Announcer {
         if committed.forget_cache {
             self.cache(hub).forgotten();
         }
-        let workspace_changed = committed.workspace_changed();
-        let Committed { mut events, told: elsewhere, account, replies, reports, archive, .. } = committed;
+        let Committed { mut events, facts, told: elsewhere, account, replies, reports, archive, .. } = committed;
         for event in &events {
             log_diagnostic(&event.event, self.agent);
         }
         self.settle_observations(hub, &events).await;
         self.check_titles(hub, &events).await;
         self.runs_started(hub, &events, link).await;
-        if workspace_changed || events.iter().any(|event| {
-            matches!(&event.event.body, EventBody::WorkspaceTitleChecked(result) if result.check.outcome == Outcome::Changed)
-                || matches!(&event.event.body, EventBody::ChatTitleChecked(result) if result.workspace_named)
-        }) {
+        if facts.contains(&Fact::Workspace) {
             hub.announce_workspace(&self.chat.workspace_id).await;
         }
         for account in events.iter_mut().filter_map(|event| event.account.take()).chain(account) {

@@ -1,9 +1,9 @@
 //! A follow's news goes to its chat in the commit that changes the follow, so a hub that restarts finds both or
 //! neither, and tells nothing twice.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
-use protocol::model::{ChatId, ClientMessageId, Follow, FollowEnded, FollowNews, Proposal, ToldBy};
+use protocol::model::{ChatId, ClientMessageId, Follow, FollowEnded, FollowNews, Proposal, ToldBy, WorkspaceId};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Transaction, params};
 
@@ -18,8 +18,8 @@ use crate::scheduling::{Submission, Timing};
 pub struct Judged {
     /// Each follow it changed, as it is now.
     pub changed: Vec<Follow>,
-    /// Each chat it gave a prompt, whose own task doesn't know yet.
-    pub chats: BTreeSet<ChatId>,
+    /// Each chat it gave a prompt, whose own task doesn't know yet, with its workspace.
+    pub chats: BTreeMap<ChatId, WorkspaceId>,
     pub files: FilesLetGo,
     pub proposals: Vec<Proposal>,
 }
@@ -61,7 +61,7 @@ impl Judged {
         let keep = "UPDATE follows SET told = ? WHERE id = ?";
         tx.prepare_cached(keep)?.execute(params![serde_json::to_string(told)?, follow.id.as_str()])?;
         if telling {
-            self.chats.insert(chat.clone());
+            self.chats.insert(chat.clone(), follow.workspace_id.clone());
         }
         Ok(())
     }

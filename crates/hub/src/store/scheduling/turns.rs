@@ -7,7 +7,7 @@ use rusqlite::{Transaction, params};
 
 use super::super::database::bump;
 use super::super::events::reroutes_on;
-use super::super::{OneValue, StoreError, seq_column, text_of};
+use super::super::{Fact, OneValue, StoreError, seq_column, text_of};
 
 pub(super) fn turn_started_at(tx: &Transaction<'_>, chat: &ChatId) -> Result<Option<i64>, StoreError> {
     let started = "SELECT turn_started_at_ms FROM chats WHERE id = ?";
@@ -44,7 +44,7 @@ pub(super) fn turn_replied(
         since,
         outcome == TurnOutcome::Error
     ])?;
-    tx.replied.set(true);
+    tx.changed(Fact::Reading);
     Ok(())
 }
 

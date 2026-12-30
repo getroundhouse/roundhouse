@@ -8,7 +8,7 @@ use super::super::made::{Made, MadeByRequest, made_by};
 use super::super::operations::{Operation, Previous};
 use super::super::started_by::{started_by_at, started_by_column};
 use super::super::workspaces::workspace_on;
-use super::super::{ByColumn, Columns, Saved, Store, StoreError, columns, lock, rev_of, text_at, text_of};
+use super::super::{ByColumn, Columns, Fact, Saved, Store, StoreError, columns, lock, rev_of, text_at, text_of};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Chat {
@@ -154,10 +154,9 @@ impl Store {
         let following = follower.map(|caller| super::workspace_of(&tx, caller)).transpose()?;
         self.commit_rpc(tx, || saved.clone())?;
         self.starts_changed(&chat.by);
-        self.chat_list_changed(&chat.id, &chat.workspace);
+        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record]);
         if let (Some(caller), Some(workspace)) = (follower, following) {
-            self.background_changed(caller);
-            self.chat_list_changed(caller, &workspace);
+            self.chat_changed(caller, &workspace, &[Fact::Follows]);
         }
         Ok(Some(saved))
     }
@@ -242,7 +241,7 @@ impl Store {
         )?;
         self.commit_rpc(tx, || Saved::Chat(chat.id.clone()))?;
         self.starts_changed(&chat.by);
-        self.chat_list_changed(&chat.id, &chat.workspace);
+        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record]);
         Ok(Made::New(chat.id.clone()))
     }
 }

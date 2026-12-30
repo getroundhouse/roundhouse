@@ -10,7 +10,7 @@ use protocol::worker::one_off::CheckTitle;
 use super::starting::{asking, followed, given_a_prompt, left_ready, prompts, start, started_one, told};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_environment, hub_with_stand_in_workers};
 use crate::hub::tests::{chats, described};
-use crate::store::PendingStart;
+use crate::store::{PendingStart, View};
 
 #[tokio::test]
 async fn the_supplied_title_names_the_workspace_and_its_first_chat_without_a_model() {
@@ -47,9 +47,11 @@ async fn resuming_a_start_keeps_each_title_renamed_during_setup() {
         if name_chat {
             client.rename(ChatRename { id: opened.clone(), title: "Rollback".into() }).await.unwrap().unwrap();
         }
+        let meta = hub.store.watch(View::Meta(opened.clone()));
 
         hub.clone().carry_on_starts().await;
         let (chat, _) = given_a_prompt(&hub, &asked, &id).await;
+        assert_eq!(meta.has_changed().unwrap(), !name_chat, "only a title it was given");
         assert_eq!(chat.id, opened);
         assert_eq!(hub.workspace(&id).await.unwrap().title.as_deref(), Some("Schema changes"));
         let expected = if name_chat {

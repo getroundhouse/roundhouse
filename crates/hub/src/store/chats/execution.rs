@@ -6,7 +6,9 @@ use protocol::worker::executions::{AgentRun, Execution};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::super::scheduling::Commit;
-use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, required_json_at, text_at, text_of};
+use super::super::{
+    ByColumn, Columns, Fact, Store, StoreError, columns, json_at, lock, required_json_at, text_at, text_of,
+};
 
 /// Read in the transaction that admits the prompt. A retry or a queue edit keeps the original choice.
 pub(in crate::store) fn capture<F>(
@@ -120,6 +122,7 @@ pub(in super::super) fn set_settings(
             "UPDATE chats SET title = ?, title_source = ? WHERE id = ?",
             params![title.as_str(), text_of(&protocol::model::TitleSource::ByHand), id.as_str()],
         )?;
+        tx.changed(Fact::Title);
     }
     Ok(())
 }

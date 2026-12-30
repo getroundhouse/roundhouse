@@ -8,83 +8,45 @@ use super::super::{AddedBy, Schedule, Store, StoreError, lock};
 use super::*;
 use crate::scheduling::{Submission, Timing};
 
-fn effort(store: &Store) -> Effort {
-    store.chat_selection(&"s".into()).unwrap().effort
-}
-
-fn at(effort: Effort) -> Settings {
-    Settings { effort: Some(effort), ..Settings::default() }
-}
-
 #[test]
-fn an_effort_is_kept_until_another_is_set() {
+fn changing_effort_or_mode_advances_the_revision_and_keeps_the_other_setting() {
+    use protocol::fixtures::{full_access, plan_mode};
+
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
-    assert_eq!(effort(&store), Effort::Xhigh);
+    let id = "s".into();
+    let settings = || (store.chat_selection(&id).unwrap().effort, store.saved_schedule(&id).unwrap().mode);
+    assert_eq!(settings(), (Effort::Xhigh, full_access()));
 
-    store.configures(&"s".into(), &at(Effort::Medium)).unwrap();
-    assert_eq!(effort(&store), Effort::Medium);
-
-    let others = Settings {
-        model: Some(ModelName::named("haiku")),
-        mode: Some(protocol::fixtures::plan_mode()),
-        ..Settings::default()
-    };
-    store.configures(&"s".into(), &others).unwrap();
-    assert_eq!(effort(&store), Effort::Medium, "changing the others leaves it");
-
-    store.configures(&"s".into(), &at(Effort::Low)).unwrap();
-    assert_eq!(effort(&store), Effort::Low);
-}
-
-#[test]
-fn a_mode_is_kept_until_another_is_set() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_chat(dir.path());
-    let mode = || store.saved_schedule(&"s".into()).unwrap().mode;
-    assert_eq!(mode(), protocol::fixtures::full_access());
-
-    for chosen in [protocol::fixtures::plan_mode(), protocol::fixtures::full_access()] {
-        let change = Settings { mode: Some(chosen), ..Settings::default() };
-        store.configures(&"s".into(), &change).unwrap();
-        assert_eq!(mode(), chosen);
+    let effort = |value| Settings { effort: Some(value), ..Settings::default() };
+    let mode = |value| Settings { mode: Some(value), ..Settings::default() };
+    for (change, expected) in [
+        (effort(Effort::Medium), (Effort::Medium, full_access())),
+        (mode(plan_mode()), (Effort::Medium, plan_mode())),
+        (Settings { model: Some(ModelName::named("haiku")), ..mode(full_access()) }, (Effort::Medium, full_access())),
+        (effort(Effort::Low), (Effort::Low, full_access())),
+    ] {
+        let before = store.chat(&id).unwrap().rev;
+        let woken = store.watches("s");
+        store.configures(&id, &change).unwrap();
+        woken();
+        assert_eq!(settings(), expected);
+        assert!(store.chat(&id).unwrap().rev > before);
     }
-    store.configures(&"s".into(), &at(Effort::Low)).unwrap();
-    assert_eq!(mode(), protocol::fixtures::full_access(), "changing the others leaves it");
 }
 
 #[test]
-fn a_new_mode_moves_the_chats_revision() {
+fn an_effort_written_by_a_newer_hub_moves_the_revision_and_keeps_its_id() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
-    let before = store.chat(&"s".into()).unwrap().rev;
+    let id = "s".into();
+    let before = store.chat(&id).unwrap().rev;
 
-    let planning = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
-    store.configures(&"s".into(), &planning).unwrap();
-
-    assert!(store.chat(&"s".into()).unwrap().rev > before, "the feed has to announce it");
-}
-
-/// Setting options also sets the model, which the trigger names already, so this sets only the effort.
-#[test]
-fn a_new_effort_moves_the_chats_revision() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_chat(dir.path());
-    let before = store.chat(&"s".into()).unwrap().rev;
-
-    lock(&store.writer).execute("UPDATE chat_execution SET effort = 'max' WHERE chat_id = 's'", []).unwrap();
-
-    assert!(store.chat(&"s".into()).unwrap().rev > before, "the feed has to announce it");
-}
-
-#[test]
-fn a_level_a_newer_hub_wrote_keeps_its_id() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_chat(dir.path());
-
+    // Setting options also writes the model. Exercise the trigger for effort alone.
     lock(&store.writer).execute("UPDATE chat_execution SET effort = 'future' WHERE chat_id = 's'", []).unwrap();
 
-    assert_eq!(effort(&store), Effort::parse("future").unwrap(), "the chat retains the chosen ID");
+    assert!(store.chat(&id).unwrap().rev > before);
+    assert_eq!(store.chat_selection(&id).unwrap().effort, Effort::parse("future").unwrap());
 }
 
 #[test]

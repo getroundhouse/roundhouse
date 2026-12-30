@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use super::events::insert_scheduled;
 use super::scheduling::{Commit, read_schedule};
 use super::workspaces::{start_move_on, workspace_on};
-use super::{Ended, Judged, Move, OneValue, Store, StoreError, lock};
+use super::{Ended, Judged, Move, OneValue, Store, StoreError, WorkspaceFact, lock};
 use crate::lifecycle::{Change, Chats, Evidence, Input, Progress, View, Work};
 use crate::scheduling::ScheduleControl;
 
@@ -84,10 +84,10 @@ impl Store {
     ) -> Result<Option<Change>, StoreError> {
         let Some(change) = self.transaction(|tx| self.advance_on(tx, id, input, fresh))? else { return Ok(None) };
         if change.setup_changed {
-            self.setup_changed(id);
+            self.workspace_changed(id, WorkspaceFact::Setup);
         }
         if change.announce {
-            self.needs_changed();
+            self.workspace_changed(id, WorkspaceFact::Label);
         }
         Ok(Some(change))
     }

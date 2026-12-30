@@ -4,7 +4,7 @@ use protocol::prompt::PromptFrom;
 use rusqlite::Transaction;
 
 use super::super::prompts::settled_on;
-use super::super::{Store, StoreError};
+use super::super::{Fact, Store, StoreError};
 use super::logged::receipt;
 use super::rows::{append_prompt, rewrite_prompt, settle_prompt};
 use super::submitting::{admit, send};
@@ -43,7 +43,7 @@ impl Store {
             prompt.device = device;
             prompt.compaction = read(saved, &prompt);
             rewrite_prompt(tx, chat, &prompt)?;
-            tx.queue_changed.set(true);
+            tx.changed(Fact::Queue);
             let revision = prompt.revision;
             if let Some(waiting) = saved.queue.iter_mut().find(|waiting| waiting.id == id) {
                 *waiting = prompt;
@@ -64,7 +64,7 @@ impl Store {
             let Some(mut prompt) = queued(tx, chat, saved, id)? else { return Ok(()) };
             prompt.disposition = Disposition::Ended { how: Ending::Removed };
             settle_prompt(tx, chat, &prompt)?;
-            tx.queue_changed.set(true);
+            tx.changed(Fact::Queue);
             tx.told(settled_on(tx, chat, &prompt, PromptDrop::Removed, now)?);
             saved.queue.retain(|waiting| waiting.id != *id);
             Ok(())
@@ -82,7 +82,8 @@ impl Store {
             admit(tx, chat, saved, &PromptFrom::Person)?;
             send(tx, chat, now, saved, &mut prompt)?;
             append_prompt(tx, chat, &prompt)?;
-            tx.queue_changed.set(true);
+            tx.changed(Fact::Queue);
+            tx.changed(Fact::Work);
             saved.queue.retain(|waiting| waiting.id != *id);
             saved.queue.push(prompt);
             Ok(())

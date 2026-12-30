@@ -113,7 +113,9 @@ fn closing_a_chat_takes_its_draft_and_lets_go_of_the_files_only_the_draft_named(
     let prompt = Prompt::carrying("check this", vec!["queued".into()]);
     store.sends("s", &Submission::new("q".into(), prompt, PromptFrom::Person, Timing::Later));
 
+    let woken = store.watches("s");
     let closed = store.closes("s", true);
+    woken();
 
     assert_eq!(closed.told.files.chats, [(id(), vec!["drafted".into()])]);
     let kept = ["drafted", "sent", "queued"].map(|file| store.attachment(&id(), &file.into()).unwrap().is_some());

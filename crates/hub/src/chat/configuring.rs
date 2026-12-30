@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{ModelCatalog, Settings, Speed};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentDescription, AgentKind, ChatId, Title};
+use protocol::model::{AgentDescription, AgentKind, ChatId, Rev, Title};
 use protocol::prompt::ModelSelection;
 
 use super::ChatSettings;
@@ -12,14 +12,14 @@ impl Hub {
     /// Saved only once a running agent has agreed, so what's shown is never ahead of what's true.
     ///
     /// Refused unless the chat's kind takes the settings the change leaves it with, so this is the only check a change
-    /// needs.
+    /// needs. The controls catch up with the revision this answers with.
     pub(crate) async fn configure_chat(
         self: &Arc<Self>,
         id: ChatId,
         kind: AgentKind,
         mut change: Settings,
         title: Option<Title>,
-    ) -> Result<(), ApiError> {
+    ) -> Result<Rev, ApiError> {
         ChatSettings::keeps(&change)?;
         let chooses = change.model.is_some() || change.effort.is_some() || change.speed.is_some();
         // The agent may have to be asked what it offers, which the chat's own task can't wait for.
@@ -37,7 +37,7 @@ impl Hub {
             Ok(change)
         };
         self.scheduler(&id).await?.configure(title, check).await?;
-        Ok(())
+        self.blocking(move |store| store.settings_revision(&id)).await
     }
 }
 

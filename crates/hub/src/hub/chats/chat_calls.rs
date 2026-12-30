@@ -4,9 +4,10 @@ use protocol::client::ApiError;
 use protocol::model::{ChatId, StoppedBy, SubagentId};
 use tokio::sync::Notify;
 
-use super::super::Hub;
+use super::super::{ChatKey, Hub};
 use crate::hub::follows::FollowUps;
 use crate::scheduling::SubmitError;
+use crate::store::{Fact, View};
 
 #[derive(Default)]
 pub(in super::super) struct Registry {
@@ -67,12 +68,12 @@ impl Hub {
         self.blocking(move |store| store.recorded_subagent(&id, &named)).await
     }
 
-    pub(crate) fn watch_starts(&self, id: &ChatId) -> tokio::sync::watch::Receiver<()> {
-        self.store.watch_starts(id)
+    pub(crate) fn chat_changed(&self, chat: &ChatKey, facts: &[Fact]) {
+        self.store.chat_changed(&chat.chat_id, &chat.workspace_id, facts);
     }
 
-    pub(crate) fn watch_chat(&self, id: &ChatId) -> tokio::sync::watch::Receiver<()> {
-        self.store.watch_chat(id)
+    pub(crate) fn watch(&self, view: View) -> tokio::sync::watch::Receiver<()> {
+        self.store.watch(view)
     }
 
     pub(crate) fn delivery_memory(&self, id: &ChatId) -> hub_scheduling::InMemory {

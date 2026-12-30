@@ -2,7 +2,7 @@ use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind, TurnOutcome};
 use protocol::model::RunId;
 use protocol::worker::executions::{Execution, Foreground, Input, RunExit, WorkerEvent};
 
-use super::super::StoreError;
+use super::super::{Fact, StoreError};
 use super::reporting::Recorder;
 use super::said::cancel_approvals;
 use super::turns::turn_replied;
@@ -30,7 +30,7 @@ impl Recorder<'_, '_> {
         }
         let tasks = self.saved.execution.as_ref().map_or_default(|execution| execution.tasks.as_slice());
         if !tasks.is_empty() {
-            self.tx.tasks_changed.set(true);
+            self.tx.changed(Fact::Tasks);
         }
         if during_a_turn || self.cuts_background_work_short(exit.stopped_work || any_work(tasks)) {
             self.tell(event, seq)?;
