@@ -5,5 +5,5 @@ mod news;
 #[cfg(test)]
 mod tests;
 
-pub use line::stands;
+pub use line::{preview, stands};
 pub use news::{APART, Detail, NewsWords, Subject, words};

@@ -131,6 +131,42 @@ pub struct ObservedCheck {
     pub state: CheckState,
     #[n(5)]
     pub required: bool,
+    /// Older peers send only `state`. Use [`Self::failure_reason`] to include failures with no known reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
+    pub failure: Option<CheckFailure>,
+}
+
+#[rrpc::message(open)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckFailure {
+    #[n(1)]
+    Failure,
+    #[n(2)]
+    TimedOut,
+    #[n(4)]
+    Cancelled,
+    #[n(5)]
+    ActionRequired,
+    #[n(6)]
+    Stale,
+    #[n(7)]
+    StartupFailure,
+    /// A commit status, which has no job conclusion.
+    #[n(8)]
+    StatusFailure,
+    #[n(9)]
+    StatusError,
+    #[serde(other)]
+    #[n(3)]
+    Unknown,
+}
+
+impl ObservedCheck {
+    pub fn failure_reason(&self) -> Option<CheckFailure> {
+        (self.state == CheckState::Failed).then(|| self.failure.unwrap_or(CheckFailure::Unknown))
+    }
 }
 
 #[rrpc::message(open)]
@@ -187,6 +223,17 @@ pub struct CheckCounts {
 }
 
 impl Checks {
+    pub fn required_pending(&self) -> bool {
+        self.checks.iter().any(|check| check.required && check.state == CheckState::Pending)
+    }
+
+    /// Jobs that ran and failed or timed out. A cancellation can block a merge too.
+    pub fn failed_jobs(&self) -> impl Iterator<Item = &ObservedCheck> {
+        self.checks
+            .iter()
+            .filter(|check| matches!(check.failure_reason(), Some(CheckFailure::Failure | CheckFailure::TimedOut)))
+    }
+
     pub fn counts(&self) -> CheckCounts {
         let mut counts = CheckCounts::default();
         for check in &self.checks {
@@ -203,6 +250,15 @@ impl Checks {
 impl PullRequest {
     pub fn said(&self) -> &Summary {
         &self.summary.said
+    }
+
+    pub fn queued(&self) -> bool {
+        self.said().queue.is_some_and(QueueState::holds)
+    }
+
+    /// Whether the one under it is an ancestor of its head, where its stack was read.
+    pub fn linear(&self) -> Option<bool> {
+        self.stack_said().and_then(|stack| stack.linear)
     }
 
     pub fn history_said(&self) -> Option<&History> {

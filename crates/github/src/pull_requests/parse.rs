@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::ApiError;
-use protocol::model::{CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review};
+use protocol::model::{
+    CheckFailure, CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review,
+};
 use serde_json::Value;
 
 use super::said::{array, changed, incomplete, string};
@@ -110,9 +112,14 @@ impl Policy {
             let key = (check.check.name.clone(), check.check.source.clone());
             if let Some(old) = latest.get_mut(&key)
                 && old.started == check.started
-                && old.check.state != check.check.state
             {
-                old.check.state = CheckState::Unknown;
+                // With no way to order the results, keep only what both say.
+                if old.check.state != check.check.state {
+                    old.check.state = CheckState::Unknown;
+                }
+                if old.check.failure != check.check.failure {
+                    old.check.failure = None;
+                }
                 continue;
             }
             if latest.get(&key).is_none_or(|old| old.started < check.started) {
@@ -147,6 +154,7 @@ impl Policy {
             url: None,
             state: CheckState::Pending,
             required: true,
+            failure: None,
         }));
         out
     }
@@ -166,7 +174,8 @@ fn current_runs(checks: Vec<ReportedCheck>) -> impl Iterator<Item = ReportedChec
     }
     let mut runs: BTreeMap<(String, u64), bool> = BTreeMap::new();
     for ((source, run, _), job) in jobs {
-        *runs.entry((source.to_owned(), run)).or_default() |= job.cancelled;
+        *runs.entry((source.to_owned(), run)).or_default() |=
+            job.check.failure_reason() == Some(CheckFailure::Cancelled);
     }
     let live: BTreeSet<String> =
         runs.iter().filter(|(_, cancelled)| !**cancelled).map(|((source, _), _)| source.clone()).collect();
@@ -184,8 +193,6 @@ pub struct ReportedCheck {
     started: String,
     /// Tells a workflow's runs apart. A rerun keeps it.
     run_number: Option<u64>,
-    #[serde(default)]
-    cancelled: bool,
 }
 
 pub(super) fn checks(rollup: &Value, pr: &Value, out: &mut Vec<ReportedCheck>) -> Result<(), ApiError> {
@@ -227,33 +234,40 @@ fn check_read(check: &Value, revision: &str) -> Result<ReportedCheck, ApiError> 
         None
     };
     let source = if run { format!("app:{app:?}/workflow:{workflow}") } else { "status".to_owned() };
-    let state = if run {
-        match check["status"].as_str() {
-            Some("COMPLETED") => conclusion(check["conclusion"].as_str()),
-            Some("QUEUED" | "IN_PROGRESS" | "REQUESTED" | "WAITING" | "PENDING") => CheckState::Pending,
-            _ => CheckState::Unknown,
-        }
-    } else {
-        match check["state"].as_str() {
-            Some("SUCCESS") => CheckState::Passed,
-            Some("ERROR" | "FAILURE") => CheckState::Failed,
-            Some("PENDING" | "EXPECTED") => CheckState::Pending,
-            _ => CheckState::Unknown,
-        }
-    };
+    let (state, failure) = if run { job(check) } else { status(check) };
     let required = check["isRequired"].as_bool().ok_or_else(incomplete)?;
-    let cancelled = run && check["conclusion"] == "CANCELLED";
-    let check = ObservedCheck { name, source, url, state, required };
-    Ok(ReportedCheck { check, app, started, run_number, cancelled })
+    let check = ObservedCheck { name, source, url, state, required, failure };
+    Ok(ReportedCheck { check, app, started, run_number })
 }
 
-fn conclusion(conclusion: Option<&str>) -> CheckState {
-    match conclusion {
-        Some("SUCCESS" | "NEUTRAL" | "SKIPPED") => CheckState::Passed,
-        Some("FAILURE" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STALE" | "STARTUP_FAILURE") => {
-            CheckState::Failed
-        }
-        _ => CheckState::Unknown,
+fn failed(reason: CheckFailure) -> (CheckState, Option<CheckFailure>) {
+    (CheckState::Failed, Some(reason))
+}
+
+fn job(check: &Value) -> (CheckState, Option<CheckFailure>) {
+    match check["status"].as_str() {
+        Some("COMPLETED") => match check["conclusion"].as_str() {
+            Some("SUCCESS" | "NEUTRAL" | "SKIPPED") => (CheckState::Passed, None),
+            Some("FAILURE") => failed(CheckFailure::Failure),
+            Some("TIMED_OUT") => failed(CheckFailure::TimedOut),
+            Some("CANCELLED") => failed(CheckFailure::Cancelled),
+            Some("ACTION_REQUIRED") => failed(CheckFailure::ActionRequired),
+            Some("STALE") => failed(CheckFailure::Stale),
+            Some("STARTUP_FAILURE") => failed(CheckFailure::StartupFailure),
+            _ => (CheckState::Unknown, None),
+        },
+        Some("QUEUED" | "IN_PROGRESS" | "REQUESTED" | "WAITING" | "PENDING") => (CheckState::Pending, None),
+        _ => (CheckState::Unknown, None),
+    }
+}
+
+fn status(check: &Value) -> (CheckState, Option<CheckFailure>) {
+    match check["state"].as_str() {
+        Some("SUCCESS") => (CheckState::Passed, None),
+        Some("ERROR") => failed(CheckFailure::StatusError),
+        Some("FAILURE") => failed(CheckFailure::StatusFailure),
+        Some("PENDING" | "EXPECTED") => (CheckState::Pending, None),
+        _ => (CheckState::Unknown, None),
     }
 }
 

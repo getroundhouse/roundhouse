@@ -75,9 +75,10 @@ pub use files::{
     OpenedText, PageLine, WorktreeFile, WorktreeFiles,
 };
 pub use follow::{
-    EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, ToldBy, Watching,
+    EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, PullRequestProgress, ToldBy,
+    Watching,
 };
-pub use follow_news::{FollowNews, QueueRemovalReason};
+pub use follow_news::{FailedCheck, FollowNews, QueueRemovalReason};
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{
     GhLogin, GhLoginWorks, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
@@ -103,9 +104,9 @@ pub use proposal::{
     Response, ResponseSummary, RevisionNumber, RevisionStanding, RevisionSummary, Round, Withdrawal, chosen_in_words,
 };
 pub use pull_request::{
-    CheckCounts, CheckState, Checks, ChecksRollup, History, LeftQueue, Local, MergeState, Mergeability, ObservedCheck,
-    OwnPullRequest, Phase, PrState, PullRequest, PullRequestFound, PullRequestLink, PullRequestLinked, QueueState,
-    Read, RepositoryUnseen, Review, Stack, Standing, Summary,
+    CheckCounts, CheckFailure, CheckState, Checks, ChecksRollup, History, LeftQueue, Local, MergeState, Mergeability,
+    ObservedCheck, OwnPullRequest, Phase, PrState, PullRequest, PullRequestFound, PullRequestLink, PullRequestLinked,
+    QueueState, Read, RepositoryUnseen, Review, Stack, Standing, Summary,
 };
 pub use queue::{QueueOrigin, QueuedCompaction, QueuedPrompt};
 pub use record::{Record, RecordKey, Records};

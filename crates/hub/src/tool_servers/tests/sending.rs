@@ -28,27 +28,30 @@ fn a_signed_in_server_is_sent_with_each_access_token_and_which_it_is_and_with_no
     let dir = tempfile::tempdir().unwrap();
     let (servers, _) = servers_in(dir.path());
     let due = |now_ms| servers.check_sign_ins(now_ms).unwrap().due.remove(0);
-    let expected = |token: &str, number| {
+    let expected = |token: &str, number, by: &str| {
         let header = format!("Authorization: Bearer {token}");
         let works = ServerSignIn::Works { token: number };
-        (vec![("t".to_string(), Some(header))], Some(works))
+        (vec![("t".to_string(), Some(header))], Some(works), Some(by.into()))
     };
-    let sent = || (sent(&servers), servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in);
+    let sent = || {
+        let server = servers.sent_server(&"t".into(), &"r".into()).unwrap();
+        (sent(&servers), server.sign_in, server.signed_in_by)
+    };
     let second = TokenNumber::FIRST.next();
 
     signed_in(&servers, "t", "Linear");
-    assert_eq!(sent(), expected("made-up-t", TokenNumber::FIRST));
+    assert_eq!(sent(), expected("made-up-t", TokenNumber::FIRST, "t"));
 
     let ends_at_ms = GIVEN_AT_MS + 3_600_000;
     servers.renewed(&due(ends_at_ms), Renewal::Renewed(granted("made-up-renewed")), ends_at_ms).unwrap();
-    assert_eq!(sent(), expected("made-up-renewed", second));
+    assert_eq!(sent(), expected("made-up-renewed", second, "t"));
 
     again(&servers, "t").unwrap();
-    assert_eq!(sent(), expected("made-up-again", second.next()));
+    assert_eq!(sent(), expected("made-up-again", second.next(), "again"));
 
     let refused = Renewal::SignInAgain(OauthError::new("invalid_grant"));
     servers.renewed(&due(ends_at_ms), refused, ends_at_ms).unwrap();
-    assert_eq!(sent(), (vec![("t".to_string(), None)], Some(ServerSignIn::NeedsSignIn)));
+    assert_eq!(sent(), (vec![("t".to_string(), None)], Some(ServerSignIn::NeedsSignIn), None));
 }
 
 /// The log says which and why, with no key, and no name or URL.

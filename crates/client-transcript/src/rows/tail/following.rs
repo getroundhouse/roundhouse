@@ -172,8 +172,8 @@ fn stops(line: FollowLine, follow: &OpenFollow, shared: &Shared) -> FollowLine {
     })
 }
 
-/// One chip per follow so the count, including the overflow, always counts follows. A failing PR in a stack takes
-/// precedence over the first requested PR. A failed refresh doesn't assert a stale failure.
+/// One chip per follow so the count, including the overflow, always counts follows. The preview picks the PR and any
+/// failure together.
 pub(super) fn preview(open: &FollowStatus, shared: &Shared) -> Option<super::FollowChip> {
     if let Some((chip, _)) = &open.destination {
         let id = ElementId::Name(format!("follow-preview/{}", open.follow.id).into());
@@ -184,16 +184,7 @@ pub(super) fn preview(open: &FollowStatus, shared: &Shared) -> Option<super::Fol
         });
     }
     let FollowOf::PullRequests(of) = &open.follow.of else { return None };
-    let failed = open.read.as_ref().filter(|read| read.read_error.is_none()).and_then(|read| {
-        read.pull_requests.iter().find_map(|pr| {
-            let failed = of.until.failed_checks(pr);
-            (!failed.is_empty()).then(|| (pr.number, format!("{} failed", failed.join(", "))))
-        })
-    });
-    let (number, failure) = match failed {
-        Some((number, words)) => (number, Some(words)),
-        None => (of.followed().into_iter().next()?, None),
-    };
+    let (number, failure) = client_core::follows::preview(of, open.read.as_ref())?;
     let name = format!("#{}/follow/{}", number.get(), open.follow.id);
     let references = shared.references.clone();
     Some(super::FollowChip {

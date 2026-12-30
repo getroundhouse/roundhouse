@@ -22,6 +22,13 @@ on:
         description: Build the workspace tests for the main cache without running them
         type: boolean
         default: false
+      repetitions:
+        description: Number of passes for a manual stress run
+        type: number
+        default: 0
+      filter:
+        description: Nextest filter for a stress run
+        type: string
     outputs:
       tested:
         description: Whether workspace Clippy and nextest both ran successfully
@@ -168,10 +175,11 @@ jobs:
   # runners even on a public repository. The runner takes Graviton's 8th generation on, since the 7th runs the tests
   # slower.
   test:
-    name: linux-arm64 · ${{ inputs.warm && 'Build tests' || 'Test' }}
-    if: inputs.workspace
+    name: linux-arm64 · ${{ inputs.warm && 'Build tests' || inputs.repetitions && 'Stress tests' || 'Test' }}
+    if: inputs.workspace || inputs.repetitions > 0
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
-    timeout-minutes: 60
+    # Allow for up to 100 passes at about a minute each, plus setup and a cold build.
+    timeout-minutes: ${{ inputs.repetitions && 150 || 60 }}
     outputs:
       nextest: ${{ steps.nextest.outcome }}
     steps:
@@ -194,8 +202,7 @@ jobs:
         id: chrome-stable
         run: |
           listing=https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json
-          read_stable='import json, sys; print(json.load(sys.stdin)["channels"]["Stable"]["version"])'
-          stable=$(curl -fsS "$listing" | python3 -c "$read_stable") || stable=unread
+          stable=$(curl -fsS "$listing" | jq -er '.channels.Stable.version') || stable=unread
           echo "version=$stable" >> "$GITHUB_OUTPUT"
       - name: Restore Chrome for Testing
         id: chrome
@@ -232,9 +239,8 @@ jobs:
         run: cargo fetch --locked
       # A separate step, since a big build pushes the crates' manifests out of memory. Running nextest again reads them
       # back before it times the policy tests, which would otherwise wait for the disk while holding Cargo's lock.
-      # The report the cache brought back goes first, so the check of its times reads only this run's report.
       - name: Build workspace tests
-        run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked --no-run
+        run: cargo run --locked -p ci-tests -- build linux
       # The queue has already run the tests, so a push only builds what the warm tree saves.
       - name: Build test helpers
         if: inputs.warm
@@ -242,11 +248,10 @@ jobs:
       - name: Run workspace tests
         id: nextest
         if: ${{ !inputs.warm }}
-        run: cargo nextest run --profile ci --workspace --locked
-      # After a run with a failure too, so both are said.
-      - name: Check test durations
-        if: ${{ !cancelled() && steps.nextest.outcome != 'skipped' && hashFiles('target/nextest/ci/junit.xml') != '' }}
-        run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
+        env:
+          REPETITIONS: ${{ inputs.repetitions || 1 }}
+          FILTER: ${{ inputs.filter }}
+        run: cargo run --locked -p ci-tests -- run linux --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Check for leftover hubs and workers
         if: ${{ !inputs.warm && !cancelled() }}
         run: .github/hubs-left-running.sh

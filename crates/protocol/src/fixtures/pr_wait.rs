@@ -39,6 +39,7 @@ pub fn pull_request(number: u64) -> PullRequest {
         url: None,
         state: CheckState::Pending,
         required: true,
+        failure: None,
     };
     PullRequest {
         repository: GithubRepositoryName::named("example/project"),
@@ -58,8 +59,14 @@ pub fn pull_request(number: u64) -> PullRequest {
 
 /// `pull_request` with this many required checks passed, failed and still running, as its only checks.
 pub fn checked(mut pull_request: PullRequest, passed: usize, failed: usize, pending: usize) -> PullRequest {
-    let check =
-        |state| ObservedCheck { name: "checks".into(), source: "app:1".into(), url: None, state, required: true };
+    let check = |state| ObservedCheck {
+        name: "checks".into(),
+        source: "app:1".into(),
+        url: None,
+        state,
+        required: true,
+        failure: None,
+    };
     let states = [(passed, CheckState::Passed), (failed, CheckState::Failed), (pending, CheckState::Pending)];
     let checks = states.into_iter().flat_map(|(n, state)| std::iter::repeat_n(state, n)).map(check).collect();
     let revision = Some(pull_request.said().head.clone());

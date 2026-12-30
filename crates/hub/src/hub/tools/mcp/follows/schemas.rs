@@ -1,7 +1,9 @@
 use serde_json::{Value, json};
 
 use crate::hub::tools::mcp::pull_requests;
-use crate::hub::tools::mcp::schema::{choices, link, nonempty, object, positive, text, timestamp, until};
+use crate::hub::tools::mcp::schema::{
+    choices, failed_checks, link, nonempty, object, positive, text, timestamp, until,
+};
 
 pub(super) fn started() -> Value {
     let mut schema = pull_requests::schemas::snapshot();
@@ -13,11 +15,13 @@ pub(super) fn started() -> Value {
     fields["deadline"] = timestamp();
     fields["last_read_error"] = text();
     fields["last_attempt_at"] = timestamp();
+    fields["merged"] = nonempty(positive());
     fields["affected"] = nonempty(positive());
     fields["existing_problems"] = nonempty(object(
         &["happened"],
         json!({
-            "happened":text(),"pull_request":positive(),"checks":{"type":"array","items":text()},"reason":text()
+            "happened":text(),"pull_request":positive(),"check_revision":text(),
+            "checks":failed_checks(),"until":until(),"reason":text()
         }),
     ));
     crate::hub::tools::mcp::schema::require(&mut schema, &["change", "requested", "until"]);
@@ -29,7 +33,7 @@ pub(super) fn stopped() -> Value {
         &["already_ended"],
         json!({
             "already_ended":{"type":"boolean"}, "pull_requests":{"type":"array","items":positive()},
-            "until":until(),"workspace":link("workspace"),"chat":link("chat"),"affected":nonempty(positive())
+            "until":until(),"merged":nonempty(positive()),"workspace":link("workspace"),"chat":link("chat"),"affected":nonempty(positive())
         }),
     );
     receipt(schema)

@@ -22,6 +22,7 @@ mod catalog;
 pub mod context;
 mod control;
 pub mod conversation;
+mod forms;
 #[cfg(any(test, feature = "testing"))]
 pub mod laws;
 mod needs;

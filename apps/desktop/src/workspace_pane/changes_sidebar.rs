@@ -219,19 +219,22 @@ impl WorkspacePane {
         }
     }
 
+    /// Its space is kept while the detail is on its way, so the chat stays put as the changes arrive.
     pub(crate) fn lists_changes(&self) -> bool {
-        self.starting_chat() || self.diff.is_some()
+        let failed = self.shown.all().workspace_detail_error(&self.workspace().id).is_some();
+        self.starting_chat() || self.diff.is_some() || (self.worktree_readable() && !failed)
     }
 
-    /// `None` while none of it shows, or there's nothing to show in it yet.
+    /// `None` while none of it shows. It's blank until there's something to show in it.
     pub(super) fn changes_sidebar(
         &self,
         line_text: &LineText,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let diff = self.diff.as_ref()?;
-        let shown = Side::Right.shown(cx)?;
+        let shown = Side::Right.shown(cx).filter(|_| self.lists_changes())?;
+        let column = v_flex().size_full().line_left(cx).bg(look::colors(cx).sidebar);
+        let Some(diff) = &self.diff else { return Some(sides::frame(Side::Right, shown, column, cx)) };
         let act = cx.listener(|t, action, _, cx| t.act(*action, cx));
         let doing = client_core::moving::doing(self.workspace().status);
         let busy = self.workspace_change.status(cx).is_waiting();
@@ -249,8 +252,6 @@ impl WorkspacePane {
         };
         let on_pick = cx.listener(|t, tab: &SidebarTab, _, cx| t.show_sidebar_tab(*tab, cx));
         let tabs = sidebar_tabs::bar(chosen, changed, controls, on_pick, cx);
-        let colors = look::colors(cx);
-        let column = v_flex().size_full().line_left(cx).bg(colors.sidebar);
         let contents = v_flex()
             .size_full()
             .opacity(self.arrival.value(cx))

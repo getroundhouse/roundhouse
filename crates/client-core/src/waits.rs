@@ -73,6 +73,7 @@ fn watching_numbers(watching: &Watching) -> Vec<u64> {
 fn running(pull_requests: &[PullRequest], required_only: bool, check: &str) -> String {
     let running = pull_requests
         .iter()
+        .filter(|row| row.said().state == PrState::Open)
         .filter_map(PullRequest::checks_said)
         .flat_map(|checks| &checks.checks)
         .filter(|check| {
@@ -86,9 +87,9 @@ fn running(pull_requests: &[PullRequest], required_only: bool, check: &str) -> S
     }
 }
 
-/// The lowest of its stack that hasn't merged. `None` where the bar would only say to see it on GitHub.
+/// The lowest open PR in its stack. `None` where the bar would only say to see it on GitHub.
 fn holding(pull_requests: &[PullRequest]) -> Option<String> {
-    let open: Vec<_> = pull_requests.iter().filter(|row| row.said().state != PrState::Merged).collect();
+    let open: Vec<_> = pull_requests.iter().filter(|row| row.said().state == PrState::Open).collect();
     let waits_on_another = |row: &PullRequest| {
         (row.stack_said().iter().flat_map(|stack| &stack.dependencies))
             .any(|below| open.iter().any(|other| other.number == *below))
@@ -130,6 +131,7 @@ fn until_what(until: FollowUntil) -> &'static str {
 pub fn why_it_ended(how: FollowEnd) -> &'static str {
     match how {
         FollowEnd::Merged => "Merged",
+        FollowEnd::PartiallyCompleted => "Some pull requests closed without merging",
         FollowEnd::Closed => "Closed without merging",
         FollowEnd::Conflicts => "Conflicts with its base",
         FollowEnd::ChecksFailed => "A check failed",

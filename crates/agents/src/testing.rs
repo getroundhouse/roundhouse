@@ -26,6 +26,7 @@ pub fn agent_spec(cwd: &Path, agent: AgentKind, settings: Settings) -> AgentSpec
         env: Vec::new(),
         tools_token: None,
         chat_questions: false,
+        server_forms: true,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

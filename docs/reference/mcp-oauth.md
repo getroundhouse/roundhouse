@@ -32,6 +32,14 @@ OAuth defines `invalid_scope` and `access_denied` for the authorization redirect
 
 **A listed tool can still refuse a call.** [Google Workspace checks access when the client calls the tool](https://developers.google.com/workspace/guides/configure-mcp-servers#tool-call-errors). Gmail lists `send_message` and Drive lists `trash_file` even before sign-in. A missing scope can cause a 403 at call time.
 
+## Form requests during a tool call
+
+**The server can ask for input after sign-in.** In [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation#capabilities), the client declares form support in `params._meta["io.modelcontextprotocol/clientCapabilities"]` on each request. An [initialization handshake](codex-cli.md#worker-tools-over-mcp) alone can leave a stateless server without that information.
+
+A [result of `input_required`](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) carries one or more requests in `inputRequests`. The server supplies the message, fields and choices. The client repeats the call with a fresh ID, the original arguments, any opaque `requestState` and the corresponding answers in `inputResponses`. An accepted choice carries the value from the schema. Only its label appears on the form. Declining or canceling sends no field values.
+
+The worker [binds its local address](../../crates/worker/src/tools/proxy/server.rs) to the project server’s URL and sign-in or API key with an opaque identifier. A token refresh for the same sign-in preserves the address. Older hubs omit the sign-in ID, so the worker treats a changed token as a new account. Fresh calls still follow a change of URL or account. The [proxy](../../crates/worker/src/tools/proxy/forwarding.rs) refuses replies and continuations on the old address, including a retry after a 401. The agent needs the updated local address to continue a new form.
+
 ## Scopes at first contact
 
 The first column links to each MCP server’s protected resource metadata. Discovery uses an unauthenticated `server/discover` request. The advertised count covers distinct entries in the resource’s `scopes_supported`, including `offline_access` where listed.

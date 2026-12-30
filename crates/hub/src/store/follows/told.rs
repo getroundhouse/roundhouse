@@ -37,20 +37,18 @@ pub struct ToldOf {
     /// Where it was in its stack as last told, which a change is judged against. `None` until its stack is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placed: Option<StackPlace>,
-    /// Each told and not seen clear since, at most one of each kind.
+    /// One per kind while it stands, except early warnings, which are kept per revision.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<ToldProblem>,
 }
 
 impl ToldOf {
-    /// The one of `problem`'s kind, whatever it's keyed by.
-    pub fn of_kind(&self, problem: &ToldProblem) -> Option<&ToldProblem> {
-        self.problems.iter().find(|told| told.same_kind(problem))
+    pub fn previous(&self, problem: &ToldProblem) -> Option<&ToldProblem> {
+        self.problems.iter().find(|told| told.same_key(problem))
     }
 
-    /// In place of the one of its kind.
     pub fn keep(&mut self, problem: ToldProblem) {
-        self.problems.retain(|told| !told.same_kind(&problem));
+        self.problems.retain(|told| !told.same_key(&problem));
         self.problems.push(problem);
     }
 }
@@ -73,6 +71,12 @@ pub struct StackPlace {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "problem", rename_all = "snake_case")]
 pub enum ToldProblem {
+    /// One member closed while its follow kept waiting for another.
+    Closed,
+    /// A rerun on the same revision can clear a failure, but gets no second early warning.
+    EarlyCheckFailure {
+        revision: CommitId,
+    },
     /// The revision its checks ran on, so a failure after a push is new.
     ChecksFailed {
         revision: CommitId,
@@ -100,8 +104,12 @@ pub enum ToldProblem {
 }
 
 impl ToldProblem {
-    pub fn same_kind(&self, other: &ToldProblem) -> bool {
-        std::mem::discriminant(self) == std::mem::discriminant(other)
+    pub fn same_key(&self, other: &ToldProblem) -> bool {
+        // A force push can bring back an earlier revision. Only its own warning counts as already told.
+        match (self, other) {
+            (Self::EarlyCheckFailure { revision: a }, Self::EarlyCheckFailure { revision: b }) => a == b,
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
     }
 }
 
@@ -129,6 +137,8 @@ mod tests {
     fn what_a_follow_has_told_keeps_its_form() {
         let (six, seven) = (PullRequestNumber::try_from(6).unwrap(), PullRequestNumber::try_from(7).unwrap());
         let problems = vec![
+            ToldProblem::Closed,
+            ToldProblem::EarlyCheckFailure { revision: "c0".into() },
             ToldProblem::ChecksFailed { revision: "c1".into() },
             ToldProblem::Conflicts { head: "h1".into() },
             ToldProblem::NeedsRebase { head: "h1".into() },
@@ -149,7 +159,8 @@ mod tests {
         };
         let written = concat!(
             r#"{"count":3,"pull_requests":[{"number":6},{"number":7,"placed":{"destination":"main","dependencies":[6]},"#,
-            r#""problems":[{"problem":"checks_failed","revision":"c1"},{"problem":"conflicts","head":"h1"},"#,
+            r#""problems":[{"problem":"closed"},{"problem":"early_check_failure","revision":"c0"},"#,
+            r#"{"problem":"checks_failed","revision":"c1"},{"problem":"conflicts","head":"h1"},"#,
             r#"{"problem":"needs_rebase","head":"h1"},{"problem":"changes_requested","at_ms":5},"#,
             r#"{"problem":"left_queue","at_ms":6},{"problem":"unmergeable"},{"problem":"draft"},"#,
             r#"{"problem":"unavailable"}]}]}"#,

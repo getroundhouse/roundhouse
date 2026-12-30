@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use protocol::capability::setup::{ServerIcon, ToolServerState};
+use protocol::capability::setup::{ServerIcon, ServerName, ToolServerState};
 use protocol::client::chat_controls::ChatControlState;
 use protocol::model::{ChatId, Observation, ObservationKey, Observed, Project, RecordKey, ToolServer, ToolServerId};
 
@@ -65,6 +65,10 @@ impl Snapshot {
 
     pub fn tool_servers_in<'a>(&'a self, project: &'a Project) -> impl Iterator<Item = &'a ToolServer> {
         self.tool_servers().iter().filter(|server| project.has_tool_server(&server.id))
+    }
+
+    pub fn tool_server_in_chat(&self, chat: &ChatId, name: &ServerName) -> Option<&ToolServerState> {
+        self.tool_servers_said(chat)?.iter().find(|server| &server.name == name)
     }
 
     /// Only use artwork reported for this project's saved server. Names and URLs can belong to several accounts.

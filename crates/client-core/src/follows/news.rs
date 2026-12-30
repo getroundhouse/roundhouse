@@ -3,7 +3,8 @@
 use protocol::client::chat_references::ChatReference;
 use protocol::link::Link;
 use protocol::model::{
-    ChatId, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, SetupStatus, WorkspaceId,
+    ChatId, FailedCheck, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, SetupStatus,
+    WorkspaceId,
 };
 
 use crate::records::Snapshot;
@@ -96,6 +97,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
     let ending = |title, numbers: &[PullRequestNumber]| NewsWords::new(title, Subject::PullRequests(numbers.to_vec()));
     Some(match news {
         FollowNews::Chat { chat, event } => return chat_news(chat, event),
+        FollowNews::CheckFailure { pull_request, checks, early, .. } => check_failure(*pull_request, checks, *early),
         FollowNews::ChecksFailed { pull_request, checks } => {
             about("Checks failed", pull_request).summary(checks.join(", "))
         }
@@ -112,8 +114,14 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         FollowNews::NeedsRebase { pull_request } => about("Needs a rebase", pull_request),
         FollowNews::StackChanged { pull_request } => about("Stack changed", pull_request),
         FollowNews::Unavailable { pull_request } => ending("Couldn't read GitHub", pull_request.as_slice()),
-        FollowNews::Reached { until, pull_requests } => ending(reached(*until), pull_requests),
-        FollowNews::Closed { pull_request } => about("Closed", pull_request),
+        FollowNews::Reached { until, pull_requests, merged } => finished(*until, pull_requests, merged, &[]),
+        FollowNews::Closed { pull_request } | FollowNews::PullRequestClosed { pull_request } => {
+            about("Closed", pull_request)
+        }
+        FollowNews::Reopened { pull_request } => about("Reopened", pull_request),
+        FollowNews::FinishedWithClosures { until, satisfied, closed, merged } => {
+            finished(*until, satisfied, merged, closed)
+        }
         FollowNews::Gone { pull_request } => about("Gone from GitHub", pull_request),
         FollowNews::TimedOut { pull_requests } => ending("Stopped following", pull_requests).reason("time ran out"),
         FollowNews::StoppedByPerson { workspace, pull_requests } => {
@@ -232,6 +240,41 @@ fn removed(reason: QueueRemovalReason) -> &'static str {
         QueueRemovalReason::StackInvalidated => "Stack invalidated",
         QueueRemovalReason::Unknown => "Reason unknown",
     }
+}
+
+fn check_failure(number: PullRequestNumber, checks: &[FailedCheck], early: bool) -> NewsWords {
+    let subject = Subject::PullRequests(vec![number]);
+    let names = FailedCheck::named(checks);
+    if early {
+        NewsWords::new("Early warning", subject).summary(format!("{names} failed while required checks were pending"))
+    } else {
+        NewsWords::new("Checks failed", subject).summary(names)
+    }
+}
+
+fn finished(
+    until: FollowUntil,
+    satisfied: &[PullRequestNumber],
+    merged: &[PullRequestNumber],
+    closed: &[PullRequestNumber],
+) -> NewsWords {
+    if satisfied.is_empty() && !closed.is_empty() {
+        return NewsWords::new("Closed", Subject::PullRequests(closed.to_vec()));
+    }
+    let passed: Vec<_> = satisfied.iter().copied().filter(|n| !merged.contains(n)).collect();
+    let mut details = Vec::new();
+    let line = if !merged.is_empty() && passed.is_empty() {
+        NewsWords::new("Merged", Subject::PullRequests(merged.to_vec()))
+    } else {
+        if !merged.is_empty() {
+            details.push(format!("Merged {}", PullRequestNumber::named(merged)));
+        }
+        NewsWords::new(reached(until), Subject::PullRequests(passed))
+    };
+    if !closed.is_empty() {
+        details.push(format!("Closed {}", PullRequestNumber::named(closed)));
+    }
+    if details.is_empty() { line } else { line.reason(details.join(&format!(" {APART}"))) }
 }
 
 fn reached(until: FollowUntil) -> &'static str {

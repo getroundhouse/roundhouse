@@ -1,6 +1,6 @@
+mod pull_requests;
 mod record;
-pub use record::{
-    EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, ToldBy, Watching,
-};
+pub use pull_requests::{FollowUntil, PullRequestProgress};
+pub use record::{EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, PullRequestFollow, ToldBy, Watching};
 #[cfg(test)]
 mod tests;

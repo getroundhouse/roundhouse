@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use client_core::tool_servers::ToolServerNames;
 use client_core::transcript_log::PromptState;
-use client_ui::LiveChip;
+use client_ui::{FrontReminder, LiveChip};
 use gpui_kit::SharedString;
 use protocol::client::reader::Document;
 use protocol::model::{
@@ -46,6 +46,7 @@ pub(crate) struct Model {
     pub fresh_unavailable: bool,
     /// As the log says, oldest first.
     pub open_requests: BTreeSet<Seq>,
+    pub(crate) servers: super::servers::ServerRequests,
     pub(crate) computers: super::computer::ComputerRequests,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
@@ -55,6 +56,7 @@ pub(crate) struct Model {
     /// Each proposal is shared with client-core's snapshot, as subagents' records are.
     pub(crate) proposals: HashMap<ToolUseId, ProposalCall>,
     pub questions: super::chat_questions::ChatQuestions,
+    pub(crate) front_reminder: Cell<FrontReminder>,
     pub proposals_by_id: HashMap<ProposalId, Arc<Proposal>>,
     /// Shared with client-core's snapshot. A reply that isn't here was heard to its end, or wasn't read out, or hasn't
     /// ended.
@@ -138,11 +140,13 @@ impl Model {
             retrying_fresh: None,
             fresh_unavailable: false,
             open_requests: BTreeSet::new(),
+            servers: super::servers::ServerRequests::default(),
             computers: super::computer::ComputerRequests::default(),
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),
             proposals: HashMap::new(),
             questions: super::chat_questions::ChatQuestions::default(),
+            front_reminder: Cell::default(),
             proposals_by_id: HashMap::new(),
             heard: HashMap::new(),
             tool_servers: ToolServerNames::default(),

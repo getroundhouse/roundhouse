@@ -239,6 +239,10 @@ pub(super) fn render_item(
 ) -> AnyElement {
     let item = message.first();
     let (seq, body) = (item.order.id.seq, &item.body);
+    // The pending card replaces the notice older apps see at this sequence.
+    if let Some(card) = &around.server_card {
+        return super::row().child(card.clone()).into_any_element();
+    }
     match body {
         ::transcript::no_line!() => empty(),
         Body::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
@@ -306,6 +310,11 @@ fn remote_command(
 
 fn approval(item: &Entry, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let (seq, body) = (item.order.id.seq, &item.body);
+    if let Body::ApprovalRequested { request, .. } = body
+        && let protocol::capability::approvals::Asks::Server(request) = &request.asks
+    {
+        return super::server_history::draw(request, item, around, shared, window, cx);
+    }
     if asks_questions(body) {
         return asked::draw(seq, around, shared, window, cx);
     }
