@@ -98,6 +98,7 @@ mod tests {
             browser: false,
             computer: false,
             codex_apps: false,
+            server_forms: Some(true),
         }
     }
 
@@ -173,6 +174,7 @@ mod tests {
                 value: worker::ServerHeaderValue::new(SECRET),
             }),
             sign_in: None,
+            signed_in_by: None,
         };
         vec![
             carrier("AgentLogin", &login()),

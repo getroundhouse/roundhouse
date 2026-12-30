@@ -32,6 +32,7 @@ pub(in super::super) struct Around<'a> {
     pub(in super::super) approval: Asking,
     pub(in super::super) asked: Option<Asked>,
     pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
+    pub(in super::super) server_card: Option<gpui_kit::Entity<crate::server_card::ServerCard>>,
     pub(in super::super) closes: Closes,
     pub(in super::super) carried: Vec<Carried>,
     pub(in super::super) prompt: Standing,
@@ -87,7 +88,7 @@ pub(in super::super) enum Closes {
 impl Closes {
     fn read(m: &Model, item: &Item) -> Self {
         let Some(request) = &item.request else { return Self::Unsaid };
-        if matches!(request.asks, Asks::Questions { .. } | Asks::Computer { .. }) {
+        if matches!(request.asks, Asks::Questions { .. } | Asks::Computer { .. } | Asks::Server(_)) {
             return Self::SaidElsewhere;
         }
         if let (Some(child), Asks::Call { call }) = (&request.asked_by, &request.asks) {
@@ -145,6 +146,7 @@ impl<'a> Around<'a> {
             approval: Asking::Settled,
             asked: None,
             card: None,
+            server_card: m.servers.card(seq),
             closes: Closes::Unsaid,
             carried: Vec::new(),
             prompt: Standing::TAKEN,
@@ -198,7 +200,7 @@ impl<'a> Around<'a> {
             true => Asking::Open,
             false => Asking::Settled,
         };
-        if on_computer {
+        if on_computer || matches!(approval.asks(), Asks::Server(_)) {
             self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
         }
         if let Some(questions) = approval.questions().filter(|_| !self.approval_open()) {
@@ -218,7 +220,7 @@ impl<'a> Around<'a> {
             }
             let state = PromptState::from(item);
             // A reopened editor takes precedence over the earlier attempt.
-            if let Some(group) = m.questions.group(seq) {
+            if let Some(group) = m.questions.get(seq) {
                 self.card.clone_from(&group.card);
                 if state == PromptState::Dropped {
                     self.prompt.state = state;

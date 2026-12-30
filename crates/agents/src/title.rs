@@ -30,6 +30,7 @@ impl Check {
             env: Vec::new(),
             tools_token: None,
             chat_questions: false,
+            server_forms: false,
             login: None,
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,

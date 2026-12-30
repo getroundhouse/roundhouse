@@ -42,6 +42,8 @@ pub enum PullRequestState {
     Passed,
     /// Open, with that check failed.
     Failed,
+    /// A job failed before GitHub created the required summary job.
+    JobFailed,
     /// Open, with two runs of its workflow from the same second. The older, which GitHub cancelled, has `checks` failed
     /// and `build` and `test` cancelled, and the newer only `build`, running.
     Replaced,
@@ -52,17 +54,36 @@ pub enum PullRequestState {
     /// Open, with its check passed, and conflicts with `main`.
     Conflicting,
     Merged,
+    Closed,
 }
 
 impl PullRequestState {
+    fn state(self) -> &'static str {
+        match self {
+            Self::Merged => "MERGED",
+            Self::Closed => "CLOSED",
+            Self::Open
+            | Self::Passed
+            | Self::Failed
+            | Self::JobFailed
+            | Self::Replaced
+            | Self::Draft
+            | Self::Queued
+            | Self::Conflicting => "OPEN",
+        }
+    }
+
     fn json(self, number: u64, head: &str) -> Value {
         let mut pr =
             pull_request(number, !matches!(self, Self::Open | Self::Failed | Self::Replaced | Self::Draft), head);
         match self {
             Self::Open | Self::Passed => {}
-            Self::Failed => {
+            Self::Failed | Self::JobFailed => {
                 let check = &mut pr["statusCheckRollup"]["contexts"]["nodes"][0];
                 (check["status"], check["conclusion"]) = (json!("COMPLETED"), json!("FAILURE"));
+                if self == Self::JobFailed {
+                    (check["name"], check["isRequired"]) = (json!("test"), json!(false));
+                }
                 pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"] = json!("FAILURE");
                 pr["mergeStateStatus"] = json!("BLOCKED");
             }
@@ -84,7 +105,9 @@ impl PullRequestState {
             Self::Draft => (pr["isDraft"], pr["mergeStateStatus"]) = (json!(true), json!("DRAFT")),
             Self::Queued => pr["mergeQueueEntry"] = json!({"state": "AWAITING_CHECKS"}),
             Self::Conflicting => (pr["mergeStateStatus"], pr["mergeable"]) = (json!("DIRTY"), json!("CONFLICTING")),
-            Self::Merged => (pr["state"], pr["mergeStateStatus"]) = (json!("MERGED"), json!("UNKNOWN")),
+            Self::Closed | Self::Merged => {
+                (pr["state"], pr["mergeStateStatus"]) = (json!(self.state()), json!("UNKNOWN"));
+            }
         }
         pr
     }
@@ -258,7 +281,7 @@ impl Set {
             checked.put_in(&mut pr, &head);
         }
         if let Some(stack) = self.stacks.iter().find(|stack| stack.contains(&number)) {
-            stacked(&mut pr, number, stack, |entry| self.states.get(&entry) == Some(&PullRequestState::Merged));
+            stacked(&mut pr, number, stack, |entry| self.states.get(&entry).map_or("OPEN", |pr| pr.state()));
         }
         Some(pr)
     }
@@ -275,7 +298,7 @@ impl Set {
             .rev()
             .filter(|(number, _)| self.from.get(number).map_or("branch", String::as_str) == branch)
             .map(|(number, state)| {
-                let state = if *state == PullRequestState::Merged { "MERGED" } else { "OPEN" };
+                let state = state.state();
                 json!({"number": number, "url": format!("https://github.com/{}/pull/{number}",self.named()),
                     "state": state, "headRefOid": self.head(*number),
                     "headRepository": {"nameWithOwner": self.named()},

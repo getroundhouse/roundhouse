@@ -45,12 +45,12 @@ impl Checked {
     }
 }
 
-/// Puts `pr`, `number` of `stack`, in it, onto `main`. `merged` says whether one of them merged.
-pub(super) fn stacked(pr: &mut Value, number: u64, stack: &[u64], merged: impl Fn(u64) -> bool) {
+/// Puts `pr`, `number` of `stack`, in it, onto `main`. `state` gives each entry’s GitHub state.
+pub(super) fn stacked(pr: &mut Value, number: u64, stack: &[u64], state: impl Fn(u64) -> &'static str) {
     let entries: Vec<Value> = (1..)
         .zip(stack)
         .map(|(position, &entry)| {
-            let state = if merged(entry) { "MERGED" } else { "OPEN" };
+            let state = state(entry);
             json!({"position": position, "pullRequest": {"number": entry, "state": state}})
         })
         .collect();

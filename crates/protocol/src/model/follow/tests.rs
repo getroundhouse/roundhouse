@@ -26,7 +26,7 @@ fn a_follow_goes_by_the_failed_checks_it_counts_while_its_pull_request_is_open_a
     assert_eq!(FollowUntil::Merged.failed_checks(&failing), required);
     assert_eq!(FollowUntil::RequiredChecks.failed_checks(&left), required, "the queue gave it up");
     for held in [&queued, &merged] {
-        assert_eq!(FollowUntil::AllChecks.failed_checks(held), Vec::<&str>::new());
+        assert!(FollowUntil::AllChecks.failed_checks(held).is_empty());
     }
 }
 

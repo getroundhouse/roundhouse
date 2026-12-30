@@ -68,6 +68,7 @@ impl Render for Transcript {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Its rows leave room for the marks that move again as they're drawn.
         self.make_cards(window, cx);
+        self.make_server_cards(window, cx);
         self.moving.draw_again();
         self.references.links.drawing(cx);
         let want = self.window_request();
@@ -95,6 +96,7 @@ impl Render for Transcript {
                 goal.after_draw(&list, cx);
             }
             model.borrow().questions.after_draw(&list, recorded, cx);
+            model.borrow().servers.after_draw(&list, recorded, cx);
             model.borrow().computers.after_draw(&list, cx);
             let _ = this.update(cx, Self::read_visible);
         });

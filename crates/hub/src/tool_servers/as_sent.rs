@@ -64,12 +64,11 @@ impl ServersAsSent {
         &self,
         was: Option<&ProxiedServer>,
         now: &ProxiedServer,
-        signed_in_by: Option<ToolSignInId>,
         saved_anyway: bool,
         last: &mut Change,
     ) -> ServerAsSent {
         let before = self.0.get(&now.id);
-        let known_by = match (signed_in_by, now.sign_in) {
+        let known_by = match (now.signed_in_by.clone(), now.sign_in) {
             (Some(by), _) => KnownBy::SignIn(by),
             (None, Some(_)) => KnownBy::NeedsSignIn,
             (None, None) => match before.map(|before| &before.known_by) {

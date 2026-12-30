@@ -19,6 +19,7 @@ use crate::tools::{Caller, HubCalls};
 pub(in super::super) const METHODS: [Method; 3] = [Method::POST, Method::GET, Method::DELETE];
 
 pub(in super::super) struct Asked<'a> {
+    pub(in super::super) route: Option<uuid::Uuid>,
     pub(in super::super) method: &'a Method,
     pub(in super::super) headers: &'a HeaderMap,
     /// Whole, since it's one message, whose ID an error answers, and which a redirect has sent again.
@@ -27,9 +28,25 @@ pub(in super::super) struct Asked<'a> {
     pub(in super::super) hub: &'a HubCalls,
 }
 
+impl Asked<'_> {
+    // A fresh call follows a move. A reply or continuation carries data meant only for the original server and account.
+    fn can_follow_change(&self) -> bool {
+        if self.method != Method::POST {
+            return true;
+        }
+        let Ok(message) = serde_json::from_slice::<serde_json::Value>(&self.body) else { return false };
+        message["method"].is_string()
+            && message["params"].get("inputResponses").is_none()
+            && message["params"].get("requestState").is_none()
+    }
+}
+
 impl Proxy {
     pub(in super::super) async fn forward(&self, id: &ToolServerId, asked: Asked<'_>) -> Response<AnswerBody> {
         let Some(server) = self.server(id) else { return failure::not_set(&asked.body) };
+        if asked.route != Some(server.route) && !asked.can_follow_change() {
+            return Failure::Changed.answer(server.label.as_str(), &asked.body);
+        }
         let counted = match self.under_way.counted(&server.id) {
             Ok(counted) => counted,
             Err(TooMany { first }) => return too_many(&server, &asked, first),
@@ -91,7 +108,11 @@ async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<
     let renewing = RenewToolServer { server: server.id.clone(), refused };
     match asked.hub.renew_tool_server(asked.caller, renewing).await {
         Ok(renewed) => {
-            let renewed = Server::new(renewed).target?;
+            let renewed = Server::new(renewed, Some(server));
+            if renewed.route != server.route && !asked.can_follow_change() {
+                return Err(Failure::Changed);
+            }
+            let renewed = renewed.target?;
             Ok((renewed.token() != Some(refused)).then_some(renewed))
         }
         Err(e) => {

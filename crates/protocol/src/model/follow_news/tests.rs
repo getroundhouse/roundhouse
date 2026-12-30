@@ -31,7 +31,8 @@ fn a_problem_goes_on_an_end_doesnt_and_news_from_a_newer_hub_says_neither() {
 
     assert_eq!(failed.ends_it(), Some(false));
     assert_eq!(FollowNews::Unavailable { pull_request: None }.ends_it(), Some(false));
-    let reached = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()] };
+    let reached =
+        FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()], merged: vec![] };
     assert_eq!(reached.ends_it(), Some(true));
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![seven()], workspace: None };
     assert_eq!(stopped.ends_it(), Some(true));
@@ -57,7 +58,8 @@ fn an_end_names_the_pull_request_and_distinguishes_a_persons_stop_from_cancellat
 
     assert_eq!(ended(FollowEnd::Closed, vec![six]), Some(FollowNews::Closed { pull_request: six }));
     assert_eq!(ended(FollowEnd::NoPullRequest, Vec::new()), Some(FollowNews::Gone { pull_request: seven() }));
-    let reached = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()] };
+    let reached =
+        FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()], merged: vec![] };
     assert_eq!(ended(FollowEnd::ChecksPassed, Vec::new()), Some(reached));
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![seven()], workspace: None };
     assert_eq!(ended(FollowEnd::CalledOffByPerson, Vec::new()), Some(stopped));

@@ -29,6 +29,7 @@ fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {
         url: ToolServerUrl::typed(url).unwrap(),
         header: None,
         sign_in: None,
+        signed_in_by: None,
     }
 }
 

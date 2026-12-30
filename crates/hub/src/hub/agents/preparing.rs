@@ -116,6 +116,7 @@ impl Hub {
             browser: self.browser.is_on(),
             computer: self.computer_on(),
             codex_apps: agent == AgentKind::Codex && self.codex_apps_on(),
+            server_forms: Some(true),
         })
     }
 }

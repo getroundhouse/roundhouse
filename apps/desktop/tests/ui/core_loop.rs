@@ -143,6 +143,7 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
 
     ui.click(SharedString::from(format!("workspace-{first}")));
     ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.transcript().is_some());
+    ui.wait_for_editable_draft();
     ui.input("in the first");
     ui.press("enter");
     ui.wait_idle_with("the answer", |text| text.contains("in the first"));
@@ -151,6 +152,7 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
     ui.wait("the second workspace", |ui| ui.view().selected() == Some(&second));
     ui.frame();
     assert!(!ui.assistant_text().contains("in the first"), "the second workspace has its own transcript");
+    ui.wait_for_editable_draft();
     ui.input("in the second");
     ui.click("send");
     ui.wait_idle_with("the answer", |text| text.contains("in the second"));

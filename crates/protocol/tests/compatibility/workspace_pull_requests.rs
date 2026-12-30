@@ -103,3 +103,40 @@ pub(crate) fn pull_request_said() -> (PullRequestSaid, &'static str) {
     );
     (said, fields)
 }
+
+#[test]
+fn both_peers_see_the_failed_check_when_only_one_knows_why_it_failed() {
+    use protocol::model::{CheckFailure, CheckState, ObservedCheck};
+
+    #[rrpc::message]
+    struct EarlierCheck {
+        #[n(1)]
+        name: String,
+        #[n(2)]
+        source: String,
+        #[n(3)]
+        url: Option<String>,
+        #[n(4)]
+        state: CheckState,
+        #[n(5)]
+        required: bool,
+    }
+
+    let check = ObservedCheck {
+        name: "test".into(),
+        source: "app:1".into(),
+        url: None,
+        state: CheckState::Failed,
+        required: true,
+        failure: Some(CheckFailure::TimedOut),
+    };
+    keeps_its_form(
+        &check,
+        r#"{"name":"test","source":"app:1","url":null,"state":"failed","required":true,"failure":"timed_out"}"#,
+    );
+    let earlier: EarlierCheck = rrpc::decode(&rrpc::encode(&check).unwrap()).unwrap();
+    assert_eq!(earlier.state, CheckState::Failed);
+    let read: ObservedCheck = rrpc::decode(&rrpc::encode(&earlier).unwrap()).unwrap();
+    assert_eq!(read.failure_reason(), Some(CheckFailure::Unknown));
+    keeps_its_form(&read, r#"{"name":"test","source":"app:1","url":null,"state":"failed","required":true}"#);
+}

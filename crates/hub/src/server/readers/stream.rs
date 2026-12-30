@@ -1,6 +1,8 @@
-use protocol::client::reader::{Document, Order, Writing};
+use protocol::capability::approvals::Asks;
+use protocol::client::reader::{Body, Document, Order, Writing};
 use protocol::client::window::{CallGroup, Change, Delta, Snapshot, Waiting, Window};
 use protocol::client_to_hub::INITIAL_READ;
+use protocol::event::NoticeLevel;
 use protocol::model::{Place, Seq};
 use protocol::tail::Tail;
 use rrpc::Error;
@@ -201,7 +203,20 @@ impl Stream {
         }
     }
 
-    fn deliver(&mut self, request: Request, batch: Loaded) -> Delivery {
+    fn deliver(&mut self, request: Request, mut batch: Loaded) -> Delivery {
+        // Goes at client protocol 9. Older apps on 7 draw nothing for a server request.
+        // Waiting already carries the live form. Send a readable notice in its place in the window.
+        for item in &mut batch.items {
+            if let Body::ApprovalRequested { request, .. } = &item.body
+                && matches!(request.asks, Asks::Server(_))
+                && batch.waiting.requests.iter().any(|open| open.order.id == item.order.id)
+            {
+                item.body = Body::Notice {
+                    level: NoticeLevel::Info,
+                    message: "An MCP server needs an answer. Open this chat in an updated app to respond, or stop the turn to dismiss the request.".into(),
+                };
+            }
+        }
         let Loaded { through, visible, items, reset, complete, last, earlier, later, groups, .. } = batch;
         let news = self.newly_waiting(batch.waiting);
         let extent = Extent { last, earlier, later };

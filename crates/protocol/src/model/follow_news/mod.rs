@@ -1,5 +1,6 @@
 mod news;
-pub use news::{FollowNews, QueueRemovalReason};
+mod said;
+pub use news::{FailedCheck, FollowNews, QueueRemovalReason};
 
 #[cfg(test)]
 mod tests;

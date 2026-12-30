@@ -1,5 +1,7 @@
 use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of_mut};
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, PullRequestNumber, ToldBy};
+use protocol::model::{
+    FailedCheck, Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, PullRequestNumber, ToldBy,
+};
 use protocol::worker::FollowAnswer;
 use serde_json::{Value, json};
 
@@ -65,10 +67,15 @@ fn starting_says_its_id_until_what_and_the_problems_it_wont_tell_with_where_they
     let mut follow = following();
     let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     watch.snapshot.pull_requests.push(pull_request(6));
-    let already = vec![
-        FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["lint".into()] },
-        FollowNews::Conflicts { pull_request: number(7) },
-    ];
+    let failure = |n, name: &str, early: bool| FollowNews::CheckFailure {
+        pull_request: number(n),
+        checks: vec![FailedCheck { name: name.into(), source: "ci".into(), required: Some(!early) }],
+        check_revision: Some(format!("head-{n}").into()),
+        until: FollowUntil::RequiredChecks,
+        early,
+    };
+    let already =
+        vec![failure(7, "lint", false), failure(6, "test", true), FollowNews::Conflicts { pull_request: number(7) }];
 
     let said = started(&FollowAnswer { follow, already, earlier: None });
 
@@ -82,7 +89,10 @@ fn starting_says_its_id_until_what_and_the_problems_it_wont_tell_with_where_they
     assert_eq!(
         body["existing_problems"],
         json!([
-            {"happened":"checks_failed","pull_request":7,"checks":["lint"]},
+            {"happened":"checks_failed","pull_request":7,"checks":[{"name":"lint","source":"ci","required":true}],
+                "check_revision":"head-7","until":"required_checks"},
+            {"happened":"early_check_failure","pull_request":6,"checks":[{"name":"test","source":"ci","required":false}],
+                "check_revision":"head-6","until":"required_checks"},
             {"happened":"conflicts","pull_request":7}
         ])
     );
@@ -120,12 +130,24 @@ fn following_is_described_as_going_on_across_pushes() {
 fn starting_one_that_has_stopped_says_how_and_promises_nothing() {
     let follow = Follow { ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed }), ..following() };
 
+    let mut merged = follow.clone();
+    pull_requests_of_mut(&mut merged).watch.as_mut().unwrap().snapshot.pull_requests[0].summary.said.state =
+        protocol::model::PrState::Merged;
+
     let body = started(&FollowAnswer { follow, already: Vec::new(), earlier: None }).structured.unwrap();
     assert_eq!(body["follow_ended"], true);
     assert_eq!(body["end_reason"], "checks_passed");
     assert_eq!(body["change"], "ended");
     assert_eq!(body["until"], "required_checks");
     assert_eq!(body["pull_requests"][0]["number"], 7);
+
+    let stop = stopped(&merged);
+    let start = started(&FollowAnswer { follow: merged, already: Vec::new(), earlier: None });
+    for receipt in [start, stop] {
+        let body = receipt.structured.unwrap();
+        assert_eq!(body["end_reason"], "reached");
+        assert_eq!(body["merged"], json!([7]));
+    }
 }
 
 #[test]
@@ -154,5 +176,28 @@ fn stopping_says_it_stopped_or_how_it_had_already() {
         assert_eq!(receipt["follow_id"], "f-1");
         assert_eq!(receipt["already_ended"], how != FollowEnd::Cancelled);
         assert_eq!(receipt["end_reason"], json!(how));
+    }
+}
+
+#[test]
+fn a_follow_finished_at_start_lists_the_requested_prs_that_closed_in_both_receipts() {
+    let mut follow = following();
+    let of = pull_requests_of_mut(&mut follow);
+    let watch = of.watch.as_mut().unwrap();
+    watch.requested = vec![number(7), number(8)].try_into().unwrap();
+    watch.snapshot.pull_requests[0].summary.said.state = protocol::model::PrState::Merged;
+    let mut closed = pull_request(8);
+    closed.summary.said.state = protocol::model::PrState::Closed;
+    watch.snapshot.pull_requests.push(closed);
+    watch.affected = vec![number(8)];
+    follow.ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::PartiallyCompleted });
+    let stop = stopped(&follow);
+    let start = started(&FollowAnswer { follow, already: Vec::new(), earlier: None });
+    for receipt in [start, stop] {
+        let body = receipt.structured.unwrap();
+        assert_eq!(body["follow_ended"], true);
+        assert_eq!(body["end_reason"], "partially_completed");
+        assert_eq!(body["affected"], json!([8]));
+        assert_eq!(body["merged"], json!([7]));
     }
 }

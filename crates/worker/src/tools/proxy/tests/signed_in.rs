@@ -29,7 +29,8 @@ fn reply(status: StatusCode, asked: &Heard) -> Reply {
 
 pub(super) fn with(server: &StandIn, access_token: &str, token: TokenNumber) -> ProxiedServer {
     let sign_in = Some(ServerSignIn::Works { token });
-    ProxiedServer { header: Some(ServerHeader::bearer(access_token)), sign_in, ..as_set(server) }
+    let signed_in_by = Some("first".into());
+    ProxiedServer { header: Some(ServerHeader::bearer(access_token)), sign_in, signed_in_by, ..as_set(server) }
 }
 
 fn needing_sign_in(server: &StandIn) -> ProxiedServer {

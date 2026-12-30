@@ -20,7 +20,11 @@ impl AgentProcess for CodexProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
         let requests = self.credential.as_ref().and_then(|credential| credential.requests);
         let mut claims = self.shared.questions.claims(super::claims::for_run(requests));
-        if self.shared.opened.lock().as_ref().is_some_and(|opened| opened.uses_plan) {
+        let opened = self.shared.opened.lock();
+        if !opened.as_ref().is_some_and(|o| o.server_forms) {
+            claims.asking.server_requests = None;
+        }
+        if opened.as_ref().is_some_and(|o| o.uses_plan) {
             claims.background.subagents = None;
         }
         claims

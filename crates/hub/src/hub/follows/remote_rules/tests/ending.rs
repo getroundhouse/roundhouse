@@ -2,12 +2,12 @@
 
 use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut};
 use protocol::model::{
-    CheckState, Follow, FollowEnd, FollowUntil, Mergeability, ObservedCheck, PrState, PullRequestSelection,
+    CheckState, Follow, FollowEnd, FollowNews, FollowUntil, Mergeability, ObservedCheck, PrState, PullRequestSelection,
     PullRequestsSnapshot, ToldBy,
 };
 
-use super::super::{expired, follow_on};
-use super::parts::{checks, checks_of, ended, number, snapshot, stack, summary};
+use super::super::{already, expired, follow_on, start_told};
+use super::parts::{checks, checks_of, ended, failed, number, snapshot, stack, summary};
 use crate::store::Told;
 
 fn following() -> Follow {
@@ -109,4 +109,168 @@ fn a_deadline_ends_it_without_a_read_and_a_later_read_leaves_it_as_it_ended() {
 
     assert_eq!(ended(&follow), Some(FollowEnd::TimedOut));
     assert_eq!(pull_requests_of(&follow), pull_requests_of(&timed_out));
+}
+
+fn pair(until: FollowUntil) -> Follow {
+    let mut follow = following();
+    let of = pull_requests_of_mut(&mut follow);
+    of.until = until;
+    let watch = of.watch.as_mut().unwrap();
+    watch.requested = PullRequestSelection::try_from(vec![number(7), number(9)]).unwrap();
+    watch.snapshot.pull_requests.push(pull_request(9));
+    follow
+}
+
+#[test]
+fn a_closed_member_can_reopen_while_another_waits_but_a_finished_follow_stays_finished() {
+    let mut follow = pair(FollowUntil::Merged);
+    let mut now = snapshot(&follow);
+    let mut told = Told::default();
+    summary(&mut now.pull_requests[0]).state = PrState::Closed;
+    start_told(&mut follow, &mut told, &now, 1);
+    assert_eq!(already(&follow), [FollowNews::PullRequestClosed { pull_request: number(7) }]);
+    assert_eq!(ended(&follow), None);
+    assert!(follow_on(&mut follow, &mut told, &now, 2).is_empty());
+
+    summary(&mut now.pull_requests[0]).state = PrState::Unknown;
+    assert!(follow_on(&mut follow, &mut told, &now, 3).is_empty());
+    summary(&mut now.pull_requests[0]).state = PrState::Open;
+    summary(&mut now.pull_requests[1]).state = PrState::Merged;
+    assert_eq!(follow_on(&mut follow, &mut told, &now, 4), [FollowNews::Reopened { pull_request: number(7) }]);
+    assert_eq!(ended(&follow), None);
+    assert!(follow_on(&mut follow, &mut told, &now, 5).is_empty());
+    summary(&mut now.pull_requests[0]).state = PrState::Merged;
+    assert_eq!(
+        follow_on(&mut follow, &mut told, &now, 6),
+        [FollowNews::Reached { until: FollowUntil::Merged, pull_requests: vec![number(7), number(9)], merged: vec![] }]
+    );
+    assert_eq!(ended(&follow), Some(FollowEnd::Merged));
+    let finished = follow.clone();
+    summary(&mut now.pull_requests[0]).state = PrState::Open;
+    assert!(follow_on(&mut follow, &mut told, &now, 7).is_empty());
+    assert_eq!(follow, finished);
+}
+
+#[test]
+fn a_push_can_return_a_passing_member_to_waiting_as_the_other_closes() {
+    for until in [FollowUntil::RequiredChecks, FollowUntil::AllChecks] {
+        let mut follow = pair(until);
+        let mut now = snapshot(&follow);
+        let mut told = Told::default();
+        checks(&mut now.pull_requests[0])[0].state = CheckState::Passed;
+        assert!(follow_on(&mut follow, &mut told, &now, 2).is_empty());
+        summary(&mut now.pull_requests[0]).head = "new".into();
+        checks_of(&mut now.pull_requests[0]).revision = Some("new".into());
+        checks(&mut now.pull_requests[0])[0].state = CheckState::Pending;
+        summary(&mut now.pull_requests[1]).state = PrState::Closed;
+        assert_eq!(
+            follow_on(&mut follow, &mut told, &now, 3),
+            [FollowNews::PullRequestClosed { pull_request: number(9) }]
+        );
+        assert_eq!(ended(&follow), None);
+        checks(&mut now.pull_requests[0])[0].state = CheckState::Failed;
+        assert_eq!(follow_on(&mut follow, &mut told, &now, 4), [failed(number(7), until, "new")]);
+        checks(&mut now.pull_requests[0])[0].state = CheckState::Passed;
+        assert_eq!(
+            follow_on(&mut follow, &mut told, &now, 5),
+            [FollowNews::FinishedWithClosures {
+                until,
+                satisfied: vec![number(7)],
+                closed: vec![number(9)],
+                merged: vec![]
+            }]
+        );
+        assert_eq!(ended(&follow), Some(FollowEnd::PartiallyCompleted));
+    }
+}
+
+#[test]
+fn a_final_read_reports_each_closure_once_and_only_counts_requested_prs_in_the_result() {
+    let mut follow = pair(FollowUntil::Merged);
+    let mut now = snapshot(&follow);
+    let mut told = Told::default();
+    stack(&mut now.pull_requests[0]).dependencies = vec![number(3)];
+    now.pull_requests.push(pull_request(3));
+    start_told(&mut follow, &mut told, &now, 1);
+    for pr in &mut now.pull_requests[..2] {
+        summary(pr).state = PrState::Closed;
+    }
+    let expected = FollowNews::FinishedWithClosures {
+        until: FollowUntil::Merged,
+        satisfied: vec![],
+        closed: vec![number(7), number(9)],
+        merged: vec![],
+    };
+    let mut with_merged_dependency = now.clone();
+    summary(&mut with_merged_dependency.pull_requests[2]).state = PrState::Merged;
+    for closing in [&now, &with_merged_dependency] {
+        let mut follow = follow.clone();
+        let news = follow_on(&mut follow, &mut told.clone(), closing, 2);
+        assert_eq!(news.as_slice(), std::slice::from_ref(&expected));
+        assert_eq!(ended(&follow), Some(FollowEnd::Closed));
+    }
+}
+
+#[test]
+fn a_dependency_only_holds_up_an_open_target_unless_it_was_requested_too() {
+    let mut single = following();
+    let mut now = snapshot(&single);
+    stack(&mut now.pull_requests[0]).dependencies = vec![number(9)];
+    summary(&mut now.pull_requests[0]).state = PrState::Closed;
+    now.pull_requests.push(pull_request(9));
+    let mut both = pair(FollowUntil::RequiredChecks);
+    start_told(&mut both, &mut Told::default(), &now, 1);
+    assert_eq!(ended(&both), None);
+    assert_eq!(follow_on(&mut single, &mut Told::default(), &now, 2), [FollowNews::Closed { pull_request: number(7) }]);
+    assert_eq!(ended(&single), Some(FollowEnd::Closed));
+    assert_eq!(snapshot(&single).pull_requests.len(), 1);
+
+    checks(&mut now.pull_requests[1])[0].state = CheckState::Passed;
+    let mut at_start = pair(FollowUntil::RequiredChecks);
+    start_told(&mut at_start, &mut Told::default(), &now, 2);
+    let later = follow_on(&mut both, &mut Told::default(), &now, 2);
+    assert_eq!(ended(&at_start), Some(FollowEnd::PartiallyCompleted));
+    assert_eq!(at_start, both);
+    assert!(already(&at_start).is_empty());
+    assert_eq!(
+        later,
+        [FollowNews::FinishedWithClosures {
+            until: FollowUntil::RequiredChecks,
+            satisfied: vec![number(9)],
+            closed: vec![number(7)],
+            merged: vec![]
+        }]
+    );
+}
+
+#[test]
+fn a_merge_counts_toward_a_check_goal_without_claiming_checks_passed() {
+    use protocol::worker::reads::follow_event;
+    use serde_json::json;
+
+    for until in [FollowUntil::RequiredChecks, FollowUntil::AllChecks] {
+        let mut follow = pair(until);
+        let mut now = snapshot(&follow);
+        summary(&mut now.pull_requests[0]).state = PrState::Merged;
+        checks(&mut now.pull_requests[0])[0].state = CheckState::Failed;
+        checks(&mut now.pull_requests[1])[0].state = CheckState::Passed;
+        let mut with_closure = follow.clone();
+
+        let news = follow_on(&mut follow, &mut Told::default(), &now, 2);
+        summary(&mut now.pull_requests[1]).state = PrState::Closed;
+        let closed = follow_on(&mut with_closure, &mut Told::default(), &now, 2);
+
+        assert_eq!(news.len(), 1);
+        assert_eq!(
+            follow_event(&news[0]),
+            json!({"happened":"reached","until":until,"pull_requests":[7,9],"merged":[7]})
+        );
+        assert!(news[0].said().ends_with("passed on #9 and #7 merged"));
+        assert_eq!(closed.len(), 1);
+        assert_eq!(
+            follow_event(&closed[0]),
+            json!({"happened":"finished_with_closures","until":until,"satisfied":[7],"closed":[9],"merged":[7]})
+        );
+        assert_eq!(closed[0].said(), "#7 merged. #9 closed without merging");
+    }
 }

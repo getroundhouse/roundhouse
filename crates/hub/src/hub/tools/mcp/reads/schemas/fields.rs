@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::hub::tools::mcp::schema::{choices, link, object, positive, text, until};
+use crate::hub::tools::mcp::schema::{choices, failed_checks, link, nonempty, object, positive, text, until};
 
 pub(super) fn definition(name: &str, title: &str, description: &str, input: Value, output: Value) -> Value {
     let mut tool = json!({
@@ -47,9 +47,10 @@ pub(super) fn setup() -> Value {
     )
 }
 
-pub(super) fn news() -> Value {
-    let happened = choices(&[
+fn event_names() -> Value {
+    choices(&[
         "checks_failed",
+        "early_check_failure",
         "conflicts",
         "changes_requested",
         "left_queue",
@@ -59,6 +60,9 @@ pub(super) fn news() -> Value {
         "unavailable",
         "reached",
         "closed",
+        "pull_request_closed",
+        "reopened",
+        "finished_with_closures",
         "gone",
         "timed_out",
         "stopped_by_person",
@@ -78,7 +82,10 @@ pub(super) fn news() -> Value {
         "chat_closed",
         "workspace_archived",
         "unknown",
-    ]);
+    ])
+}
+
+pub(super) fn news() -> Value {
     let mut schema = object(
         &["from", "follow_id", "happened", "follow_ended"],
         json!({
@@ -87,13 +94,20 @@ pub(super) fn news() -> Value {
             "first_question":text(),"omitted_chars":positive(),"proposal":link("proposal"),"revision":positive(),
             "title":text(),"requires_person":{"const":true},"what":text(),
             "from":choices(&["roundhouse"]),
-            "follow_id":text(), "happened":happened, "follow_ended":{"type":"boolean"},
+            "follow_id":text(), "happened":event_names(), "follow_ended":{"type":"boolean"},
             "pull_request":positive(), "pull_requests":{"type":"array","items":positive()},
-            "checks":{"type":"array","items":text()}, "until":until(), "workspace":link("workspace"), "chat":link("chat"),
-            "name":text(), "setup":setup(), "reason":text(), "why":text()
+            "merged":nonempty(positive()),"satisfied":{"type":"array","items":positive()}, "closed":nonempty(positive()),
+            "check_revision":text(), "checks":{"oneOf":[failed_checks(),{"type":"array","items":text()}]}, "until":until(),
+            "workspace":link("workspace"), "chat":link("chat"), "name":text(), "setup":setup(), "reason":text(), "why":text()
         }),
     );
     schema["allOf"] = json!([
+        {"if":{"properties":{"happened":{"const":"finished_with_closures"}},"required":["happened"]},
+         "then":{"required":["until","satisfied","closed"]}},
+        {"if":{"properties":{"happened":{"enum":["pull_request_closed","reopened"]}},"required":["happened"]},
+         "then":{"required":["pull_request"]}},
+        {"if":{"properties":{"happened":{"const":"early_check_failure"}},"required":["happened"]},
+         "then":{"required":["pull_request","checks","check_revision","until"]}},
         {"if":{"properties":{"happened":{"const":"checks_failed"}},"required":["happened"]},
          "then":{"required":["pull_request","checks"]}},
         {"if":{"properties":{"happened":{"const":"reached"}},"required":["happened"]},

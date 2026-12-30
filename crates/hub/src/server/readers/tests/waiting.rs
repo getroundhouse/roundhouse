@@ -169,3 +169,38 @@ async fn retry_goes_with_the_next_prompt_or_a_new_turn_even_without_a_log_entry(
         }
     }
 }
+
+#[tokio::test]
+async fn an_older_app_sees_how_to_handle_a_form_while_a_current_app_can_answer_it() {
+    use protocol::capability::approvals::{Asks, Decision};
+    use protocol::capability::asking::{ServerAnswer, ServerRequest, ServerWants};
+    use protocol::client::reader::Body;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let chat = the_chat(&hub).await;
+    let form = ServerRequest {
+        server: "reports".into(),
+        message: "Export?".into(),
+        wants: ServerWants::Form { fields: vec![] },
+    };
+    logs(&chat, approval_request("form", Asks::Server(form)).into()).await;
+    let client = hub.updates.clients.connection();
+    let (service, _revoke) = revocable_service(hub.clone(), &client);
+    let (_, mut source) = open(&service, Window::LATEST, None).await;
+    let delta = next(&mut source).await;
+    let Change::Replace { newest, .. } = delta.change else { panic!() };
+    assert!(
+        matches!(&newest[0].body, Body::Notice { message, .. } if message.contains("update") && message.contains("stop"))
+    );
+    let waiting = delta.waiting.unwrap();
+    assert_eq!(waiting.requests[0].order.id, newest[0].order.id);
+    assert!(matches!(waiting.requests[0].body, Body::ApprovalRequested { .. }));
+
+    logs(&chat, decided("form", Decision::Respond(ServerAnswer::Decline))).await;
+    let delta = next(&mut source).await;
+    assert!(delta.waiting.unwrap().requests.is_empty());
+    let Change::Patch { changed, .. } = delta.change else { panic!() };
+    assert!(matches!(changed[0].body, Body::ApprovalRequested { .. }));
+    assert!(changed[0].approval.is_some());
+}

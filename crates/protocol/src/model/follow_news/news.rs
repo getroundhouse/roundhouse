@@ -2,8 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::link::Link;
-use crate::model::start_news::{self, PromptDrop};
+use crate::model::start_news::PromptDrop;
 use crate::model::{
     ChatId, Follow, FollowEnd, FollowOf, FollowUntil, LeftQueue, PullRequestNumber, SetupStatus, WorkspaceId,
 };
@@ -22,7 +21,7 @@ pub enum FollowNews {
         #[n(2)]
         event: Box<crate::model::ChatNews>,
     },
-    /// Its required checks failed, or any of them for a follow until all checks, by their names.
+    /// Older hubs recorded only the check names.
     #[n(2)]
     ChecksFailed {
         #[n(1)]
@@ -83,6 +82,10 @@ pub enum FollowNews {
         #[serde(default)]
         #[n(2)]
         pull_requests: Vec<PullRequestNumber>,
+        /// PRs that satisfied a checks goal by merging.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[n(3)]
+        merged: Vec<PullRequestNumber>,
     },
     /// It was closed without merging, which ended the follow.
     #[n(11)]
@@ -189,10 +192,62 @@ pub enum FollowNews {
         #[n(2)]
         name: String,
     },
+    /// A failure is early when only a job outside the goal failed while required checks were pending.
+    #[n(22)]
+    CheckFailure {
+        #[n(1)]
+        pull_request: PullRequestNumber,
+        #[n(2)]
+        checks: Vec<FailedCheck>,
+        #[n(3)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check_revision: Option<crate::model::CommitId>,
+        #[n(4)]
+        until: FollowUntil,
+        #[n(5)]
+        early: bool,
+    },
+    /// A member closed while another was still waiting. Older `Closed` events always ended the follow.
+    #[n(23)]
+    PullRequestClosed {
+        #[n(1)]
+        pull_request: PullRequestNumber,
+    },
+    #[n(24)]
+    Reopened {
+        #[n(1)]
+        pull_request: PullRequestNumber,
+    },
+    /// The final result for several requested PRs when at least one closed without merging.
+    #[n(25)]
+    FinishedWithClosures {
+        #[n(1)]
+        until: FollowUntil,
+        #[n(2)]
+        satisfied: Vec<PullRequestNumber>,
+        #[n(3)]
+        closed: Vec<PullRequestNumber>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[n(4)]
+        merged: Vec<PullRequestNumber>,
+    },
     /// News a newer hub told.
     #[serde(other)]
     #[n(21)]
     Unknown,
+}
+
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct FailedCheck {
+    #[n(1)]
+    pub name: String,
+    #[n(2)]
+    pub source: String,
+    /// A required check can depend on a job that isn't itself required.
+    #[n(3)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
 }
 
 /// Why a pull request left the merge queue, as known when the hub told the agent.
@@ -230,7 +285,10 @@ impl FollowNews {
     pub fn ends_it(&self) -> Option<bool> {
         match self {
             FollowNews::Chat { event, .. } => event.ends_it(),
-            FollowNews::ChecksFailed { .. }
+            FollowNews::PullRequestClosed { .. }
+            | FollowNews::Reopened { .. }
+            | FollowNews::CheckFailure { .. }
+            | FollowNews::ChecksFailed { .. }
             | FollowNews::Conflicts { .. }
             | FollowNews::ChangesRequested { .. }
             | FollowNews::LeftQueue { .. }
@@ -239,6 +297,7 @@ impl FollowNews {
             | FollowNews::StackChanged { .. }
             | FollowNews::Unavailable { .. } => Some(false),
             FollowNews::Reached { .. }
+            | FollowNews::FinishedWithClosures { .. }
             | FollowNews::Closed { .. }
             | FollowNews::Gone { .. }
             | FollowNews::TimedOut { .. }
@@ -273,10 +332,24 @@ impl FollowNews {
         let affected =
             (followed.watch.as_ref()).and_then(|watch| watch.affected.first()).or(pull_requests.first()).copied();
         match how {
-            FollowEnd::Merged | FollowEnd::ChecksPassed => {
-                Some(FollowNews::Reached { until: followed.until, pull_requests })
+            FollowEnd::Merged | FollowEnd::ChecksPassed => Some(FollowNews::Reached {
+                until: followed.until,
+                pull_requests,
+                merged: followed.merged_during_checks(),
+            }),
+            FollowEnd::PartiallyCompleted | FollowEnd::Closed => {
+                let closed = followed.watch.as_ref().map_or(&[][..], |watch| watch.affected.as_slice());
+                if how == FollowEnd::Closed && closed.len() <= 1 {
+                    return affected.map(|pull_request| FollowNews::Closed { pull_request });
+                }
+                let satisfied = pull_requests.into_iter().filter(|n| !closed.contains(n)).collect();
+                Some(Self::FinishedWithClosures {
+                    until: followed.until,
+                    satisfied,
+                    closed: closed.to_vec(),
+                    merged: followed.merged_during_checks(),
+                })
             }
-            FollowEnd::Closed => affected.map(|pull_request| FollowNews::Closed { pull_request }),
             FollowEnd::NoPullRequest => affected.map(|pull_request| FollowNews::Gone { pull_request }),
             FollowEnd::TimedOut => Some(FollowNews::TimedOut { pull_requests }),
             FollowEnd::CalledOffByPerson => Some(Self::StoppedByPerson { pull_requests, workspace: None }),
@@ -298,83 +371,4 @@ impl FollowNews {
             | FollowEnd::Unknown => None,
         }
     }
-
-    /// What happened, as a sentence without its full stop.
-    pub fn said(&self) -> String {
-        let n = |number: &PullRequestNumber| format!("#{}", number.get());
-        match self {
-            FollowNews::Chat { chat, event } => event.said(chat),
-            FollowNews::ChecksFailed { pull_request, checks } => {
-                format!("{}'s checks failed: {}", n(pull_request), checks.join(", "))
-            }
-            FollowNews::Conflicts { pull_request } => format!("{} conflicts with its base", n(pull_request)),
-            FollowNews::ChangesRequested { pull_request } => format!("Changes were requested on {}", n(pull_request)),
-            FollowNews::LeftQueue { pull_request, reason } => {
-                let number = n(pull_request);
-                match reason {
-                    Some(QueueRemovalReason::FailedChecks) => {
-                        format!("{number} left the merge queue because checks failed")
-                    }
-                    Some(QueueRemovalReason::MergeConflict) => {
-                        format!("{number} left the merge queue because of a merge conflict")
-                    }
-                    Some(QueueRemovalReason::Manual) => format!("{number} was manually removed from the merge queue"),
-                    Some(QueueRemovalReason::StackInvalidated) => {
-                        format!("{number} left the merge queue because its stack was invalidated")
-                    }
-                    Some(QueueRemovalReason::Unknown) => format!("{number} left the merge queue for an unknown reason"),
-                    None => format!("{number} left the merge queue without merging"),
-                }
-            }
-            FollowNews::Draft { pull_request } => format!("{} is a draft, which can't merge", n(pull_request)),
-            FollowNews::NeedsRebase { pull_request } => format!("{} needs rebasing onto its base", n(pull_request)),
-            FollowNews::StackChanged { pull_request } => format!("{}'s place in its stack changed", n(pull_request)),
-            FollowNews::Unavailable { pull_request: Some(pull_request) } => {
-                format!("{} couldn't be read from GitHub", n(pull_request))
-            }
-            FollowNews::Unavailable { pull_request: None } => "The pull requests couldn't be read from GitHub".into(),
-            FollowNews::Reached { until, pull_requests } => reached(*until, &all(pull_requests)),
-            FollowNews::Closed { pull_request } => format!("{} was closed", n(pull_request)),
-            FollowNews::Gone { pull_request } => format!("{} is gone from GitHub", n(pull_request)),
-            FollowNews::TimedOut { pull_requests } => format!("Time ran out following {}", all(pull_requests)),
-            FollowNews::StoppedByPerson { workspace: Some(workspace), .. } => {
-                format!("The person stopped following the start of {}", Link::Workspace(workspace.clone()))
-            }
-            FollowNews::StoppedByPerson { pull_requests, workspace: None } => {
-                format!("The person stopped following {}", all(pull_requests))
-            }
-            FollowNews::PromptTaken { workspace, chat, setup, .. } => start_news::taken(workspace, chat, *setup),
-            FollowNews::PromptDropped { workspace, chat, why, .. } => {
-                start_news::dropped(workspace, chat.as_ref(), *why)
-            }
-            FollowNews::SettingsRefused { workspace, chat, why, .. } => start_news::refused(workspace, chat, why),
-            FollowNews::ChatNotStarted { workspace, why, .. } => {
-                format!("Roundhouse made {} but couldn't start its chat ({why})", Link::Workspace(workspace.clone()))
-            }
-            FollowNews::NotMade { workspace, why, .. } => {
-                format!("Roundhouse couldn't make {}: {why}", Link::Workspace(workspace.clone()))
-            }
-            FollowNews::CutOff { workspace, .. } => {
-                format!("Roundhouse restarted while making {}, so it's gone", Link::Workspace(workspace.clone()))
-            }
-            FollowNews::Unknown => "Something happened".into(),
-        }
-    }
-}
-
-fn reached(until: FollowUntil, numbers: &str) -> String {
-    match until {
-        FollowUntil::Merged => format!("{numbers} merged"),
-        FollowUntil::RequiredChecks => format!("The required checks passed on {numbers}"),
-        FollowUntil::AllChecks => format!("Every check passed on {numbers}"),
-        FollowUntil::Done | FollowUntil::Checks | FollowUntil::Unknown => format!("Finished following {numbers}"),
-    }
-}
-
-/// Those an end that's about them all names, which a hub that kept none of them names as theirs.
-fn all(numbers: &[PullRequestNumber]) -> String {
-    if numbers.is_empty() {
-        return "its pull requests".to_string();
-    }
-    PullRequestNumber::named(numbers)
 }
