@@ -67,7 +67,7 @@ fn a_workspace_link_opens_its_chat_and_a_chat_link_picks_the_named_tab(cx: &mut 
         let chip = gpui_kit::SharedString::from(format!("chip/{link}/0"));
         ui.wait("the link", |ui| ui.has(chip.clone()));
         ui.click(chip);
-        ui.wait("the destination chat", |ui| ui.active_chat() == expected);
+        ui.wait("the destination chat", |ui| ui.transcript().is_some() && ui.active_chat() == expected);
         assert_eq!(ui.cx.opened_url(), None);
     }
 }
@@ -182,8 +182,10 @@ fn a_link_inside_a_proposal_follows_only_while_visible_and_opens_a_different_wor
         ui.view().records().proposal_listing(&proposal.id).is_none()
     });
     ui.click("show-proposal-tab");
-    ui.wait("the other proposal to be followed again", |ui| {
-        ui.view().records().proposal_listing(&proposal.id).is_some() && ui.has(chip.clone())
+    ui.wait("the other proposal and its chat to be followed again", |ui| {
+        ui.view().records().proposal_listing(&proposal.id).is_some()
+            && ui.view().records().chat_reference(&other).is_some()
+            && ui.has(chip.clone())
     });
     ui.click(chip);
     ui.wait("the proposal in the other workspace", |ui| {
