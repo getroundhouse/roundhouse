@@ -2,13 +2,15 @@
 
 use desktop::review::Listing;
 use desktop::sidebar_tabs::SidebarTab;
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::component::Theme;
+use gpui_kit::component::scroll::ScrollbarMode;
+use gpui_kit::{AppContext as _, MouseMoveEvent, TestAppContext, point, px};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev, WorktreeFiles,
 };
 use test_hub::TestHub;
 
-use crate::support::{Ui, with_a_chat};
+use crate::support::{Ui, scrollbar_thumb_is_painted, with_a_chat};
 
 fn tab(ui: &Ui<'_>) -> Option<SidebarTab> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.sidebar_tab())
@@ -103,4 +105,58 @@ fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_chang
 
     ui.wait("the first workspace's changes", |ui| ui.has("file-new.txt"));
     assert_eq!(tab(&ui), Some(SidebarTab::Changes));
+}
+
+#[gpui_kit::test]
+fn dragging_the_scrollbar_reaches_the_last_file_in_both_tabs(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = with_a_chat(&hub, &project, "ledger");
+    let paths: Vec<_> = (0..100).map(|i| format!("{i:02}.txt")).collect();
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: summary(paths.iter().map(|path| changed_file(path)).collect()),
+        rev: Rev::default(),
+    });
+    hub.set_worktree(WorktreeFiles { paths, folders: Vec::new(), truncated: false });
+    let mut ui = Ui::open_on(cx, &hub);
+
+    ui.cx.update(|cx| Theme::set_scrollbar_mode(ScrollbarMode::Hover, cx));
+    ui.wait("Changes to list them", |ui| ui.has("file-00.txt"));
+    assert!(!has_scrollbar(&mut ui, "changed-files"));
+    drag_to_last_file(&mut ui, "changed-files", "file-00.txt", "file-99.txt");
+    ui.cx.update(|cx| Theme::set_scrollbar_mode(ScrollbarMode::Always, cx));
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: workspace,
+        changes: summary(vec![changed_file("00.txt")]),
+        rev: Rev::default(),
+    });
+    ui.wait("the only file left", |ui| ui.visible("file-00.txt"));
+    assert!(!has_scrollbar(&mut ui, "changed-files"));
+
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to list them", |ui| ui.has("all-file-00.txt"));
+    assert!(has_scrollbar(&mut ui, "all-files"));
+    drag_to_last_file(&mut ui, "all-files", "all-file-00.txt", "all-file-99.txt");
+}
+
+fn drag_to_last_file(ui: &mut Ui<'_>, list: &'static str, first: &'static str, last: &'static str) {
+    let bounds = ui.bounds(list);
+    let row = ui.bounds(first);
+    let thumb = point(bounds.right() - px(8.0), bounds.top() + px(30.0));
+    ui.send(MouseMoveEvent { position: thumb, ..Default::default() });
+
+    assert!(has_scrollbar(ui, list), "no scrollbar in {list}");
+    assert_eq!(ui.bounds(first), row, "hovering over the scrollbar moved the files");
+    assert!(bounds.right() - row.right() >= px(8.0), "room for the expanded scrollbar");
+    assert!(!ui.visible(last));
+
+    ui.drag(thumb, point(thumb.x, bounds.bottom()));
+
+    assert!(ui.visible(last), "dragging in {list} should reach {last}");
+}
+
+fn has_scrollbar(ui: &mut Ui<'_>, list: &'static str) -> bool {
+    let bounds = ui.bounds(list);
+    ui.cx.update_window(ui.handle, |_, window, cx| scrollbar_thumb_is_painted(window, bounds, cx)).unwrap()
 }
