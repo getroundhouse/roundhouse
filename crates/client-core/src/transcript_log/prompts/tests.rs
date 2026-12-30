@@ -87,7 +87,7 @@ fn thought() -> EventBody {
         message_id: None,
         subagent: None,
         model: None,
-        blocks: vec![protocol::event::ContentBlock::Thinking { text: "So".into() }],
+        blocks: vec![protocol::event::ContentBlock::Thinking { form: None, text: "So".into() }],
         first_index: None,
     }
 }

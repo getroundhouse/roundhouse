@@ -192,7 +192,7 @@ fn queue_thinking_then_steer(hub: &TestHub) -> AgentGate {
             let mut full = String::new();
             for i in 0..4 {
                 let chunk = format!("idea{i} ");
-                turn.stream_thinking(&msg_id, 0, &chunk);
+                turn.stream_thinking(&msg_id, 0, None, &chunk);
                 full.push_str(&chunk);
             }
             assert!(turn.wait(&thought).await);
@@ -201,7 +201,7 @@ fn queue_thinking_then_steer(hub: &TestHub) -> AgentGate {
                 message_id: Some(msg_id.clone()),
                 subagent: None,
                 model,
-                blocks: vec![ContentBlock::Thinking { text: full }],
+                blocks: vec![ContentBlock::Thinking { form: None, text: full }],
                 first_index: Some(0),
             });
             turn.delta(StreamDelta {

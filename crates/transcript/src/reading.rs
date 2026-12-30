@@ -122,8 +122,8 @@ fn user_prompt(from: &PromptFrom, prompt: &Prompt<Attachment>, title: Option<&st
 fn content(item: &Item, block: &ContentBlock, output: Option<&str>, structured: bool, emit: &mut Emit<'_>) {
     match block {
         ContentBlock::Text { text, .. } => emit(Part::Text, &[], text, true),
-        ContentBlock::Thinking { text } if text.is_empty() => {}
-        ContentBlock::Thinking { text } => emit(Part::Thinking, &[Fold::Thinking], text, true),
+        ContentBlock::Thinking { text, .. } if text.is_empty() => {}
+        ContentBlock::Thinking { text, .. } => emit(Part::Thinking, &[Fold::of(block)], text, true),
         ContentBlock::Call { .. } | ContentBlock::CallResult { .. } => {
             tools::visit(item, block, output, structured, emit);
         }

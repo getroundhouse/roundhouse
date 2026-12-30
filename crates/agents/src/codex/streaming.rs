@@ -14,7 +14,9 @@ pub(super) enum Kind {
 
 pub(super) async fn write(shared: &Shared, scope: &Scope, message_id: MessageId, kind: Kind, delta: Option<&str>) {
     let change = match (&kind, delta) {
-        (Kind::Thinking, Some(text)) => DeltaChange::Thinking { index: 0, text: text.into() },
+        (Kind::Thinking, Some(text)) => {
+            DeltaChange::Thinking { form: Some(crate::codex::claims::THINKING), index: 0, text: text.into() }
+        }
         (Kind::Text | Kind::FinalAnswer, Some(text)) => DeltaChange::Text { index: 0, text: text.into() },
         (_, None) => {
             let block = if kind == Kind::Thinking { BlockKind::Thinking } else { BlockKind::Text };

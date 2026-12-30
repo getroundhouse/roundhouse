@@ -83,7 +83,7 @@ fn accept(covering: &Covering, prompt: &str) {
 
 #[tokio::test]
 async fn the_agents_own_words_or_its_turn_ending_close_the_wait_and_nothing_else_does() {
-    let thinks = says(None, ContentBlock::Thinking { text: "Which test?".into() });
+    let thinks = says(None, ContentBlock::Thinking { form: None, text: "Which test?".into() });
     let answers = [
         says(None, words("Found it.")),
         heard(turn_ended(TurnOutcome::Success)),
@@ -93,7 +93,7 @@ async fn the_agents_own_words_or_its_turn_ending_close_the_wait_and_nothing_else
     let busy = [
         thinks,
         says(Some("toolu-1"), words("Found it.")),
-        streams(None, DeltaChange::Thinking { index: 0, text: "Hmm".into() }),
+        streams(None, DeltaChange::Thinking { form: None, index: 0, text: "Hmm".into() }),
         streams(Some("toolu-1"), DeltaChange::Text { index: 0, text: "Found".into() }),
     ];
     let before_its_taken = answers.iter().map(|said| (false, said));

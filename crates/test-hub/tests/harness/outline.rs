@@ -133,7 +133,13 @@ fn writing_and_saved_items_arrive_while_the_outline_and_records_are_on_hold() {
                 run: None,
                 message_id: "live".into(),
                 subagent: None,
-                blocks: vec![TailBlock { index: 0, kind: BlockKind::Text, text: "Writing".into(), tool_name: None }],
+                blocks: vec![TailBlock {
+                    thinking_form: None,
+                    index: 0,
+                    kind: BlockKind::Text,
+                    text: "Writing".into(),
+                    tool_name: None,
+                }],
             }],
             ..Tail::default()
         },

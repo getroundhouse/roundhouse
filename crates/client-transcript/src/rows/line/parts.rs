@@ -24,6 +24,8 @@ pub(super) enum Part {
     SetApart(SharedString),
     /// Faint, cut off with an ellipsis where the line ends.
     Summary(SharedString),
+    /// A summary that stays beside the title even in a compact layout.
+    Highlight(SharedString),
     Counts(Counts),
 }
 
@@ -49,7 +51,7 @@ pub(super) fn together(mut run: Vec<Part>, line_text: &LineText, cx: &App) -> An
     if run.len() == 1 {
         return run.remove(0).render(line_text, cx);
     }
-    let gives_way = run.iter().any(|part| matches!(part, Part::Summary(_)));
+    let gives_way = run.iter().any(|part| matches!(part, Part::Summary(_) | Part::Highlight(_)));
     h_flex()
         .gap(look::Space::XSmall)
         .min_w_0()
@@ -61,7 +63,7 @@ pub(super) fn together(mut run: Vec<Part>, line_text: &LineText, cx: &App) -> An
 impl Part {
     /// Words, which read on into words beside them.
     fn is_words(&self) -> bool {
-        matches!(self, Part::Note(_) | Part::SetApart(_) | Part::Summary(_))
+        matches!(self, Part::Note(_) | Part::SetApart(_) | Part::Summary(_) | Part::Highlight(_))
     }
 
     /// A note's words, with the dot a note set apart has where something is before it on its row.
@@ -69,9 +71,13 @@ impl Part {
         match self {
             Part::Note(text) => Some(text.to_string()),
             Part::SetApart(text) => Some(set_apart(text, false)),
-            Part::Pill(..) | Part::Chip(_) | Part::Badge(_) | Part::Code(_) | Part::Summary(_) | Part::Counts(_) => {
-                None
-            }
+            Part::Pill(..)
+            | Part::Chip(_)
+            | Part::Badge(_)
+            | Part::Code(_)
+            | Part::Summary(_)
+            | Part::Highlight(_)
+            | Part::Counts(_) => None,
         }
     }
 
@@ -85,13 +91,14 @@ impl Part {
             | Part::Code(_)
             | Part::Note(_)
             | Part::Summary(_)
+            | Part::Highlight(_)
             | Part::Counts(_)) => part,
         }
     }
 
-    /// What a line names, set as a shape, rather than words about it.
-    pub(super) fn is_shape(&self) -> bool {
-        matches!(self, Part::Pill(..) | Part::Chip(_) | Part::Badge(_))
+    /// What stays on the title's row when space is tight.
+    pub(super) fn beside_title(&self) -> bool {
+        matches!(self, Part::Pill(..) | Part::Chip(_) | Part::Badge(_) | Part::Highlight(_))
     }
 
     /// Code, a note, a summary and counts go on the title's baseline. A pill and a chip are shapes, so they're centred.
@@ -114,7 +121,7 @@ impl Part {
                 .body
                 .set(div().flex_none().text_color(colors.text_faint).child(set_apart(&text, false)))
                 .into_any_element(),
-            Part::Summary(text) => line_text
+            Part::Summary(text) | Part::Highlight(text) => line_text
                 .body
                 .set(
                     div()

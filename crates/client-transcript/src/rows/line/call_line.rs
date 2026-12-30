@@ -145,6 +145,10 @@ impl CallLine {
         self.part(Part::Summary(text.into()))
     }
 
+    pub(in crate::rows) fn highlight(self, text: String) -> Self {
+        self.part(Part::Highlight(text.into()))
+    }
+
     /// The lines a change added and removed.
     pub fn counts(self, added: usize, removed: usize) -> Self {
         self.part(Part::Counts(Counts { added, removed }))
@@ -292,14 +296,18 @@ pub(in crate::rows) fn title(title: impl IntoElement, followed: bool, line_text:
 }
 
 /// The start of the first line of `text`, without the marks for code and emphasis, which the line can't draw.
-fn start(text: &str) -> String {
-    first_line(text).chars().filter(|c| !matches!(c, '`' | '*')).take(START_CHARS).collect()
+/// The flag says whether there's more to read beyond that start.
+pub(in crate::rows) fn start(text: &str) -> (String, bool) {
+    let first = first_line(text);
+    let mut chars = first.chars().filter(|c| !matches!(c, '`' | '*'));
+    let preview = chars.by_ref().take(START_CHARS).collect();
+    (preview, chars.next().is_some() || first.len() < text.trim().len())
 }
 
 /// The start of what a line opens to, such as a thought, for its summary, which shows only while the line's closed,
 /// since opened, all of it is under the line.
 pub(in crate::rows) fn start_while_closed(text: &str, open: bool) -> Option<String> {
-    (!open).then(|| start(text))
+    (!open).then(|| start(text).0)
 }
 
 #[cfg(test)]
@@ -315,12 +323,22 @@ mod tests {
     }
 
     #[test]
+    fn only_words_beyond_the_limit_count_as_more_to_read() {
+        let words = "i".repeat(super::START_CHARS);
+        assert_eq!(start(&format!("  **{words}**\n")), (words.clone(), false));
+        assert_eq!(start(&format!("{words}i")), (words, true));
+    }
+
+    #[test]
     fn the_start_of_prose_leaves_out_markdown_s_marks() {
-        assert_eq!(start("`slow` takes a **target** speed\nand more"), "slow takes a target speed");
+        assert_eq!(start("`slow` takes a **target** speed\nand more"), ("slow takes a target speed".into(), true));
     }
 
     #[test]
     fn prose_that_starts_with_a_blank_line_starts_where_its_words_do() {
-        assert_eq!(start("\n  \nThe test says a train should slow."), "The test says a train should slow.");
+        assert_eq!(
+            start("\n  \nThe test says a train should slow."),
+            ("The test says a train should slow.".into(), false)
+        );
     }
 }

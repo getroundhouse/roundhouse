@@ -86,8 +86,8 @@ pub(super) fn render_block(
         ContentBlock::Text { text, images, skipped_images } => {
             reply(toggle, text, images, skipped_images, drawing.unheard_from)
         }
-        ContentBlock::Thinking { text } if text.is_empty() => return None,
-        ContentBlock::Thinking { text } => thinking::draw(text, toggle, window, cx),
+        ContentBlock::Thinking { text, .. } if text.is_empty() => return None,
+        ContentBlock::Thinking { text, .. } => thinking::draw(text, toggle, window, cx),
         ContentBlock::Call { .. } => tools::call(toggle, visible_call(block)?, drawing, window, cx),
         ContentBlock::CallResult { .. } => tools::result(toggle, drawing.reply.result()?, window, cx),
         ContentBlock::Image { .. } => div()

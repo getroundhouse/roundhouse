@@ -4,6 +4,7 @@ use agents::{Activity, AgentOutput, Handoff, HandoffOutcome};
 use protocol::attachment::{AttachmentFile, NewAttachment};
 use protocol::capability::Report;
 use protocol::capability::approvals::{Decision, Request};
+use protocol::capability::output::ThinkingForm;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{About, AgentRunState, ContentBlock, EventBody, TurnOutcome};
@@ -85,8 +86,14 @@ impl AgentTurn {
         self.stream(message_id, DeltaChange::Text { index, text: text.into() });
     }
 
-    pub fn stream_thinking(&self, message_id: &MessageId, index: u32, text: impl Into<String>) {
-        self.stream(message_id, DeltaChange::Thinking { index, text: text.into() });
+    pub fn stream_thinking(
+        &self,
+        message_id: &MessageId,
+        index: u32,
+        form: Option<ThinkingForm>,
+        text: impl Into<String>,
+    ) {
+        self.stream(message_id, DeltaChange::Thinking { form, index, text: text.into() });
     }
 
     fn stream(&self, message_id: &MessageId, change: DeltaChange) {

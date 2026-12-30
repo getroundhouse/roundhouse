@@ -131,7 +131,7 @@ pub fn edit(message: &str, id: &str, path: &str, old: &str, new: &str) -> EventB
 }
 
 pub fn thought(message: &str, text: &str) -> EventBody {
-    from_the_agent(message, ContentBlock::Thinking { text: text.to_string() })
+    from_the_agent(message, ContentBlock::Thinking { form: None, text: text.to_string() })
 }
 
 /// The advisor's result, from the agent in the call's message, since the API runs the advisor.

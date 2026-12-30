@@ -288,12 +288,14 @@ fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_l
                 subagent: None,
                 blocks: vec![
                     TailBlock {
+                        thinking_form: None,
                         index: 0,
                         kind: BlockKind::Thinking,
                         text: "Checking [#2](https://github.com/example/signals/issues/2).".into(),
                         tool_name: None,
                     },
                     TailBlock {
+                        thinking_form: None,
                         index: 1,
                         kind: BlockKind::Text,
                         text: format!("Tracked in [#1]({link})."),

@@ -45,7 +45,7 @@ fn each_saved_member_replaces_its_own_live_block() {
     let mut event = events::within("sub", events::text("m", "before"));
     let EventBody::Assistant { blocks, first_index, .. } = &mut event else { unreachable!() };
     *first_index = Some(7);
-    blocks.push(ContentBlock::Thinking { text: "why".into() });
+    blocks.push(ContentBlock::Thinking { form: None, text: "why".into() });
     assert_eq!(member_count(&event), 2);
     let mut read = input(&event);
     read.order.id.member = 1;
@@ -55,7 +55,7 @@ fn each_saved_member_replaces_its_own_live_block() {
     let Body::Assistant { block, first_index, message_id, .. } = saved.body else { unreachable!() };
     assert_eq!(first_index.unwrap() + saved.order.id.member, 8);
     assert_eq!(message_id, Some("m".into()));
-    assert_eq!(block, Some(ContentBlock::Thinking { text: "why".into() }));
+    assert_eq!(block, Some(ContentBlock::Thinking { form: None, text: "why".into() }));
     let mut nonexistent = input(&event);
     nonexistent.order.id.member = 2;
     assert!(item(nonexistent, &[]).is_none());

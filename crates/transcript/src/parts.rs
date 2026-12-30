@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use protocol::capability::output::ThinkingForm;
 use protocol::event::ContentBlock;
 
 /// Declaration order places a call's texts around the ones it nests.
@@ -102,6 +103,7 @@ impl Part {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fold {
     Thinking,
+    Highlights,
     Output,
     /// The structured data in an MCP result. Closing it leaves the original text in view.
     Structured,
@@ -113,6 +115,10 @@ pub enum Fold {
 impl Fold {
     /// Only thinking and a tool's output open.
     pub fn of(block: &ContentBlock) -> Self {
-        if matches!(block, ContentBlock::Thinking { .. }) { Fold::Thinking } else { Fold::Output }
+        if let ContentBlock::Thinking { form, .. } = block { Self::thinking(*form) } else { Self::Output }
+    }
+
+    pub fn thinking(form: Option<ThinkingForm>) -> Self {
+        if form == Some(ThinkingForm::Highlights) { Self::Highlights } else { Self::Thinking }
     }
 }

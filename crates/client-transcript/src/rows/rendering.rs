@@ -36,6 +36,7 @@ use crate::{attachments, find};
 /// Made once for each frame, since it's the same for every row.
 pub(crate) struct Shared {
     pub(crate) tail: usize,
+    pub(crate) list: crate::list::TranscriptList,
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) chat: protocol::model::ChatId,
     pub(crate) read_only: bool,

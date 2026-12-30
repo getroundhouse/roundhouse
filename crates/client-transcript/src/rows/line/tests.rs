@@ -9,8 +9,7 @@ use super::call_line;
 use super::parts::Part;
 use super::two_rows::rows_of;
 
-/// A proposal's line, with its chip, what it asks and Open, in a column as wide as a phone's chat, drawn for each
-/// width. Each line is found by its width's name.
+/// A proposal and a thinking highlight in a column as wide as a phone’s chat, drawn for each width.
 struct ForEachWidth;
 
 impl Render for ForEachWidth {
@@ -24,7 +23,9 @@ impl Render for ForEachWidth {
                     .chip(chip)
                     .note("3 options · waiting for you")
                     .action(open);
-                div().w(px(340.0)).child(line)
+                let highlight = call_line(format!("{}-highlight", width.name()), IconName::Brain, "Thinking")
+                    .highlight(LONG.into());
+                div().w(px(340.0)).child(line).child(highlight)
             })
         }))
     }
@@ -58,6 +59,12 @@ fn a_compact_line_has_what_follows_what_it_names_under_it_and_only_open_s_icon(c
             .collect();
         Width::ALL.map(|width| {
             let line = window.find(width.name()).bounds();
+            let highlight = window.find(format!("{}-highlight", width.name())).bounds();
+            assert_eq!(
+                highlight.size.height,
+                window.find(Width::Regular.name()).bounds().size.height,
+                "highlights stay on one row"
+            );
             let open = window.within(width.name()).find("open").bounds();
             let chip = chips.iter().find(|(top, _)| line.top() <= *top && *top < line.bottom());
             Drawn { line, open, chip_ends: chip.map(|(_, ends)| *ends) }

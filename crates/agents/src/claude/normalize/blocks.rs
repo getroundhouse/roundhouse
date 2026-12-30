@@ -16,7 +16,10 @@ pub(super) fn read(content: Option<&Value>) -> Vec<ContentBlock> {
 fn block(value: &Value) -> ContentBlock {
     match str_of(value, "type") {
         Some("text") => ContentBlock::text(string_of(value, "text").unwrap_or_default()),
-        Some("thinking") => ContentBlock::Thinking { text: string_of(value, "thinking").unwrap_or_default() },
+        Some("thinking") => ContentBlock::Thinking {
+            form: Some(crate::claude::claims::THINKING),
+            text: string_of(value, "thinking").unwrap_or_default(),
+        },
         // A tool the API runs itself, such as the advisor, is called the same way.
         Some("tool_use" | "server_tool_use") => ContentBlock::Call {
             id: string_of(value, "id").unwrap_or_default().into(),

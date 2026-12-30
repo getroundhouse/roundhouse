@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use agents::claude::{Normalizer, Parsed};
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallKind, CallOutput};
+use protocol::capability::output::ThinkingForm;
 use protocol::event::{AgentRunState, ContentBlock, EventBody, FileChange, TurnOutcome};
 use protocol::model::{ApprovalId, CacheRequest, CacheTtl, Seq, ToolUseId};
 use protocol::tail::{BlockKind, Tail};
@@ -231,7 +232,7 @@ fn state_events_cover_running_waiting_and_idle() {
 fn thinking_tools_and_results_all_normalize() {
     let blocks = blocks();
     // Thinking is only readable because of --thinking-display. Without it the text is empty.
-    assert!(blocks.iter().any(|b| matches!(b, ContentBlock::Thinking { text } if !text.is_empty())));
+    assert!(blocks.iter().any(|b| matches!(b, ContentBlock::Thinking { text, .. } if !text.is_empty())));
     assert!(blocks.iter().any(|b| matches!(b, ContentBlock::Text { text, .. } if text.contains("DONE"))));
     assert!(blocks.iter().any(|b| matches!(
         b,
@@ -314,8 +315,10 @@ fn deltas_rebuild_exactly_what_each_finished_block_says() {
                             assert_eq!(streamed.text, *text);
                             compared.0 += 1;
                         }
-                        ContentBlock::Thinking { text } => {
+                        ContentBlock::Thinking { text, form } => {
                             assert_eq!(streamed.kind, BlockKind::Thinking);
+                            assert_eq!(*form, Some(ThinkingForm::Summary));
+                            assert_eq!(streamed.thinking_form, *form);
                             assert_eq!(streamed.text, *text);
                             compared.1 += 1;
                         }

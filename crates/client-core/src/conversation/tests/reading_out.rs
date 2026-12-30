@@ -27,7 +27,7 @@ fn said_in_block(seq: u64, message: &str, first_index: Option<u32>, words: &str)
 }
 
 pub(super) fn streaming(message: &str, words: &str) -> Tail {
-    let block = TailBlock { index: 0, kind: BlockKind::Text, tool_name: None, text: words.into() };
+    let block = TailBlock { thinking_form: None, index: 0, kind: BlockKind::Text, tool_name: None, text: words.into() };
     let message = TailMessage { run: None, message_id: message.into(), subagent: None, blocks: vec![block] };
     Tail { messages: vec![message], ..Tail::default() }
 }

@@ -65,8 +65,8 @@ pub(super) fn rows_of(mut parts: Vec<Part>) -> (Vec<Part>, Vec<Part>, Option<Vec
     // A trailing attribution belongs together below the answer. Its chip can be the line's only shape.
     let attribution =
         matches!(parts.as_slice(), [.., Part::SetApart(_), Part::Chip(_)]).then(|| parts.split_off(parts.len() - 2));
-    let named = (parts.iter().position(Part::is_shape))
-        .map_or(0, |at| at + parts[at..].iter().take_while(|part| part.is_shape()).count());
+    let named = (parts.iter().position(Part::beside_title))
+        .map_or(0, |at| at + parts[at..].iter().take_while(|part| part.beside_title()).count());
     let mut under = parts.split_off(named).into_iter();
     let under = under.next().map(Part::starting_a_row).into_iter().chain(under).collect();
     (parts, under, attribution)

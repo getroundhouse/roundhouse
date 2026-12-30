@@ -102,7 +102,9 @@ Three or more calls to the same tool in a row can share one line with a count. O
 
 What the agent thought is a line like a call's, saying `Thinking`, with the start of the thought. Click it to read the whole thought.
 
-`Always expand thinking`, in [Settings](../settings.md), shows every thought in full. Codex shows the reasoning summaries its model makes available; some thoughts have no summary.
+Turn on `Always expand thinking` in [Settings](../settings.md) to see thinking in full as it arrives.
+
+Codex highlights stay on one line even with that setting on. If the text is cut off or the summary has more lines, click the highlight to read it in full. If you open it while Codex is still writing, it stays open when Codex finishes. Some thoughts have no summary.
 
 ## Subagents
 

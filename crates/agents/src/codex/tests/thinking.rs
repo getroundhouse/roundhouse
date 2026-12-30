@@ -1,3 +1,4 @@
+use protocol::capability::output::ThinkingForm;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
@@ -18,6 +19,8 @@ async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
         {"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"reasoning","id":"thought","summary":["Checking the paths."]}}},
         {"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed"}}}
     ]}]));
+    let offered = crate::codex::claims::claims().output.thinking.unwrap();
+    assert_eq!(offered.default, ThinkingForm::Highlights);
     let agent = h.started().await;
     let launch = h.request("thread/start").await;
     assert_eq!(launch["params"]["config"]["model_reasoning_summary"], "auto");
@@ -29,11 +32,16 @@ async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
     loop {
         match h.next().await {
             AgentOutput::Delta(delta) => {
-                streamed |= matches!(delta.change, DeltaChange::Thinking {text,..} if text=="Checking the paths.");
+                if let DeltaChange::Thinking { text, form, .. } = delta.change {
+                    assert_eq!(form, Some(offered.default));
+                    streamed |= text == "Checking the paths.";
+                }
             }
             AgentOutput::Event { body: EventBody::Assistant { blocks, .. }, .. } => {
-                recorded |=
-                    blocks.iter().any(|b| matches!(b,ContentBlock::Thinking{text} if text=="Checking the paths."));
+                recorded |= blocks.contains(&ContentBlock::Thinking {
+                    text: "Checking the paths.".into(),
+                    form: Some(offered.default),
+                });
             }
             AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. } => break,
             AgentOutput::Event { .. }
