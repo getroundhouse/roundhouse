@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index a57e722..39a38cd 100644
+index cf6517b..aefc7d6 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -4402,6 +4402,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4658,6 +4658,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
          // Spacers move every row below them, so they are placed once the text
          // is wrapped to this width and before anything is laid out by row.
          self.ask_for_spacers(cx);
@@ -17,10 +17,10 @@ index a57e722..39a38cd 100644
 +                state.deferred_scroll_y_f64 = Some(y);
 +            });
 +        }
-         let (resolved_scroll_y_f64, reveal_on_resize, resize_reveal_owned) =
+         let (mut resolved_scroll_y_f64, mut reveal_on_resize, mut resize_reveal_owned) =
              self.resolve_vertical_scroll_f64(bounds.size, line_height, window, cx);
          // A scroll can land on lines still waiting to be wrapped: wrap them before they are
-@@ -5078,6 +5089,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -5378,6 +5389,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
              state.update_scroll_offset_parts(cursor_scroll_offset.x, final_scroll_y_f64, cx);
              state.deferred_scroll_offset = None;
              state.deferred_scroll_y_f64 = None;
@@ -29,10 +29,10 @@ index a57e722..39a38cd 100644
              // Layout consumers need changed geometry, not another notification
              // for every paint of an unchanged input.
 diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
-index 50ecf26..a669b2e 100644
+index 5f65d07..dcb8bbc 100644
 --- a/crates/base/src/input/base/state.rs
 +++ b/crates/base/src/input/base/state.rs
-@@ -640,6 +640,8 @@ pub struct InputBaseState<M: InputModeKind> {
+@@ -664,6 +664,8 @@ pub struct InputBaseState<M: InputModeKind> {
      /// Authoritative `f64` vertical scroll offset (`<= 0.0`) to preserve precision past `2^24` px.
      pub(crate) scroll_y_f64: f64,
      pub(crate) deferred_scroll_y_f64: Option<f64>,
@@ -41,7 +41,7 @@ index 50ecf26..a669b2e 100644
      pub(crate) last_synced_handle_y: Cell<Pixels>,
      /// Authoritative `f64` scrollable height in pixels.
      pub(crate) scroll_height_f64: f64,
-@@ -1229,6 +1231,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1274,6 +1276,7 @@ impl<M: InputModeKind> InputBaseState<M> {
              scroll_size: gpui::size(px(0.), px(0.)),
              scroll_y_f64: 0.0,
              deferred_scroll_y_f64: None,
@@ -49,7 +49,7 @@ index 50ecf26..a669b2e 100644
              last_synced_handle_y: Cell::new(px(0.)),
              scroll_height_f64: 0.0,
              editor_scrollbar_snapshot: Cell::new(None),
-@@ -1658,6 +1661,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -1711,6 +1714,7 @@ impl<M: InputModeKind> InputBaseState<M> {
      }
  
      fn reset_scroll_to_start(&mut self) {
@@ -57,7 +57,7 @@ index 50ecf26..a669b2e 100644
          // Move scroll to the start. For single-line the caret is at the end, so
          // override the cursor-follow scroll for the next painted frame to keep
          // the start visible; the deferred offset is consumed during that paint.
-@@ -4451,6 +4455,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4608,6 +4612,7 @@ impl<M: InputModeKind> InputBaseState<M> {
      ///
      /// The offset will be clamped to the valid range, and applied after the next layout.
      pub fn set_scroll_offset(&mut self, offset: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
@@ -65,7 +65,7 @@ index 50ecf26..a669b2e 100644
          self.deferred_scroll_offset = Some(offset);
          self.deferred_scroll_y_f64 = Some(f64::from(f32::from(offset.y)));
          cx.notify();
-@@ -4463,6 +4468,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -4620,6 +4625,7 @@ impl<M: InputModeKind> InputBaseState<M> {
  
      /// Set vertical scroll offset in `f64` pixels without `f32` quantization.
      pub fn set_scroll_y_f64(&mut self, y: f64, cx: &mut Context<Self>) {
@@ -73,7 +73,7 @@ index 50ecf26..a669b2e 100644
          let x = self
              .deferred_scroll_offset
              .map_or_else(|| self.scroll_handle.offset().x, |offset| offset.x);
-@@ -5466,6 +5472,9 @@ impl<M: InputModeKind> InputBaseState<M> {
+@@ -5638,6 +5644,9 @@ impl<M: InputModeKind> InputBaseState<M> {
      /// starts, as the next layout will show it. `None` before the first
      /// layout.
      fn viewport_top(&self) -> Option<ViewportTop> {
@@ -83,8 +83,8 @@ index 50ecf26..a669b2e 100644
          let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
          // Where it's to be scrolled to, if that's waiting for the next layout.
          let scrolled = -self
-@@ -17629,6 +17638,16 @@ impl InputBaseState<crate::input::EditorMode> {
-         state
+@@ -19932,6 +19941,16 @@ impl InputBaseState<crate::input::EditorMode> {
+         });
      }
  
 +    /// Scroll to the start of a zero-based buffer line on the next layout.

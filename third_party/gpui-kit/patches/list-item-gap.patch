@@ -1,13 +1,15 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 51e1d73..c83f076 100644
+index f733fd5..a7e4580 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -4202,7 +4202,7 @@ impl BlockNode {
+@@ -4279,7 +4279,9 @@ impl BlockNode {
                      .w_full()
                      .min_w_0()
                      // Items breathe a little apart, less than paragraphs do.
 -                    .when(ix > 0, |this| this.pt(body * 0.25))
-+                    .when(ix > 0, |this| this.pt(body * node_cx.style.list_item_gap()))
++                    .when(ix > 0, |this| {
++                        this.pt(body * node_cx.render.style.list_item_gap())
++                    })
                      .when(*spread, |this| this.child(div()))
                      .children({
                          let mut items: Vec<Div> = Vec::with_capacity(children.len());
@@ -96,10 +98,10 @@ index f7ddc18..730dcb1 100644
      fn list_and_blockquote_refinements_remain_explicit_on_an_inverted_surface() {
          let colors = ColorTokens::light();
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 6d96746..dc308ab 100644
+index 1c0424e..ced496b 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -3053,6 +3053,21 @@ mod tests {
+@@ -3329,6 +3329,21 @@ mod tests {
          }
      }
  

@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 70feab3..011b650 100644
+index ce142ae..064f727 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
-@@ -309,10 +309,13 @@ impl BlockNode {
+@@ -317,10 +317,13 @@ impl BlockNode {
          window: &mut Window,
          cx: &mut App,
      ) -> AnyElement {
@@ -20,7 +20,7 @@ index 70feab3..011b650 100644
      }
  
      /// Renders the block as TextView does. `ix` identifies the block among
-@@ -984,6 +987,52 @@ mod tests {
+@@ -992,6 +995,52 @@ mod tests {
          paragraph
      }
  

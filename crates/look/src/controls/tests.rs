@@ -78,7 +78,7 @@ fn a_button_has_the_hand_only_while_a_press_does_something(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
+fn quiet_and_faint_buttons_differ_until_they_are_off(cx: &mut TestAppContext) {
     at_a_desk(cx).update(|window, cx| {
         let colors = crate::colors::colors(cx).clone();
         let words =
@@ -87,7 +87,11 @@ fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
         assert_eq!(words(ButtonKind::Quiet, false), Some(colors.text_muted));
         assert_eq!(words(ButtonKind::Faint, false), Some(colors.text_faint));
         assert_eq!(words(ButtonKind::Borderless, false), None, "the kit's colour");
-        assert_eq!(words(ButtonKind::Quiet, true), None, "off");
+        #[expect(clippy::disallowed_methods, reason = "off buttons show muted text at half opacity")]
+        let faded = colors.text_muted.opacity(0.5);
+        for &kind in ButtonKind::ALL {
+            assert_eq!(words(kind, true), Some(faded), "{kind:?} off");
+        }
     });
 }
 

@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 44bc356..c8afded 100644
+index a136379..95aebc0 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
-@@ -225,6 +225,22 @@ impl RenderContext {
+@@ -233,6 +233,22 @@ impl RenderContext {
          self
      }
  
@@ -26,7 +26,7 @@ index 44bc356..c8afded 100644
      pub fn with_markdown_extensions(mut self, extensions: Arc<MarkdownExtensions>) -> Self {
          self.node.markdown_extensions = extensions;
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index 1c27921..4af9b17 100644
+index 37887ae..12d8cdf 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
 @@ -195,36 +195,38 @@ pub(super) fn range_foreground_highlights(
@@ -111,10 +111,10 @@ index 1c27921..4af9b17 100644
      }
      highlights.into()
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 3f28bbc..1fbf1e8 100644
+index 0a39c45..8e1201e 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1969,7 +1969,7 @@ impl Paragraph {
+@@ -2036,7 +2036,7 @@ impl Paragraph {
                      cached.highlights.clone(),
                      &cached.text,
                      0,
@@ -123,7 +123,7 @@ index 3f28bbc..1fbf1e8 100644
                  ),
                  cached.drawn_links(),
              );
-@@ -2014,7 +2014,7 @@ impl Paragraph {
+@@ -2081,7 +2081,7 @@ impl Paragraph {
              *cache = Some(render);
          }
          let highlights =
@@ -132,7 +132,7 @@ index 3f28bbc..1fbf1e8 100644
          (text, highlights, links)
      }
  
-@@ -3172,6 +3172,9 @@ pub(crate) struct NodeContext {
+@@ -3265,6 +3265,9 @@ pub(crate) struct NodeContext {
      pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
      /// Render-local glyph colors supplied by an external editor, keyed by leaf.
      pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
@@ -142,7 +142,7 @@ index 3f28bbc..1fbf1e8 100644
      /// The line being scrolled into view, when there is one.
      pub(crate) reveal: Option<RevealRequest>,
      /// The font size the text view inherits this frame, or zero when not
-@@ -3206,9 +3209,33 @@ impl NodeContext {
+@@ -3299,9 +3302,33 @@ impl NodeContext {
          })
      }
  
@@ -179,7 +179,7 @@ index 3f28bbc..1fbf1e8 100644
      }
  
      fn image_source(&self, image: &ImageNode) -> ImageSource {
-@@ -3570,7 +3597,7 @@ impl Paragraph {
+@@ -3673,7 +3700,7 @@ impl Paragraph {
              }
          }
  
@@ -188,7 +188,7 @@ index 3f28bbc..1fbf1e8 100644
          if !foregrounds.is_empty() {
              let mut offset = 0;
              for item in &mut items {
-@@ -3579,17 +3606,18 @@ impl Paragraph {
+@@ -3682,17 +3709,18 @@ impl Paragraph {
                          text, highlights, ..
                      } => {
                          *highlights =
@@ -211,7 +211,7 @@ index 3f28bbc..1fbf1e8 100644
                          }
                          offset = end;
                      }
-@@ -5283,6 +5311,45 @@ mod tests {
+@@ -5400,6 +5428,45 @@ mod tests {
          });
      }
  
@@ -257,15 +257,3 @@ index 3f28bbc..1fbf1e8 100644
      #[test]
      fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
          let mut app = gpui::TestApp::new();
-diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 5016429..14044cc 100644
---- a/crates/base/src/text/state.rs
-+++ b/crates/base/src/text/state.rs
-@@ -1470,6 +1470,7 @@ impl Render for TextViewState {
-             stream_fade,
-             range_highlights: self.range_highlights.clone(),
-             foregrounds: Default::default(),
-+            range_styles: Default::default(),
-             reveal,
-             body_font_size,
-         };

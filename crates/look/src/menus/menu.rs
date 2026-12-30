@@ -151,6 +151,8 @@ impl Menu {
     /// in Messages.
     fn kit(self) -> PopupMenu {
         let Menu { kit, opened_from, entries, .. } = self;
+        // The check marks the current value. Only the pointer or a key highlights a row.
+        let kit = kit.highlight_checked_on_open(false);
         in_order(entries, opened_from.input).into_iter().fold(kit, |kit, entry| match entry {
             Entry::Row(row) => kit.item(row.kit(opened_from.reach)),
             Entry::Separator => kit.separator(),

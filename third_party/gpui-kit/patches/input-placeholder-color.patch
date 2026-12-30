@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 9c920a9..4c18e62 100644
+index 5a6a5d3..9c2be7a 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -4305,7 +4305,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+@@ -4561,7 +4561,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
          let (display_text, text_color) = if is_empty {
              (
                  &Rope::from(placeholder.as_str()),
@@ -15,10 +15,10 @@ index 9c920a9..4c18e62 100644
          } else if state.masked {
              (
 diff --git a/crates/base/src/input/editor/highlighting.rs b/crates/base/src/input/editor/highlighting.rs
-index e443de3..a9a923f 100644
+index 4df50eb..46a9eb9 100644
 --- a/crates/base/src/input/editor/highlighting.rs
 +++ b/crates/base/src/input/editor/highlighting.rs
-@@ -121,6 +121,9 @@ pub struct InputEditorStyle {
+@@ -138,6 +138,9 @@ pub struct InputEditorStyle {
      pub diagnostics: DiagnosticColors,
      pub highlight_styles: SharedHighlightStyleResolver,
      pub editor_invisible: Option<Hsla>,
@@ -28,7 +28,7 @@ index e443de3..a9a923f 100644
      pub editor_active_line: Option<Hsla>,
      pub editor_gutter_background: Option<Hsla>,
      pub fold_icon_renderer: Option<FoldIconRenderer>,
-@@ -180,6 +183,7 @@ impl Default for InputEditorStyle {
+@@ -197,6 +200,7 @@ impl Default for InputEditorStyle {
              diagnostics: DiagnosticColors::default(),
              highlight_styles: Arc::new(NoHighlightStyles),
              editor_invisible: None,
@@ -37,10 +37,10 @@ index e443de3..a9a923f 100644
              editor_gutter_background: None,
              fold_icon_renderer: None,
 diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
-index 99c0c82..dc0046a 100644
+index 653d853..fdfdc4f 100644
 --- a/crates/component/src/input/input.rs
 +++ b/crates/component/src/input/input.rs
-@@ -718,6 +718,7 @@ impl RenderOnce for Input {
+@@ -723,6 +723,7 @@ impl RenderOnce for Input {
                  },
                  highlight_styles: cx.theme().highlight_theme.clone(),
                  editor_invisible: cx.theme().highlight_theme.style.editor_invisible,
@@ -49,7 +49,7 @@ index 99c0c82..dc0046a 100644
                  editor_gutter_background: cx.theme().highlight_theme.style.editor_gutter_background,
                  fold_icon_renderer: Some(Rc::new(|ix, is_folded| {
 diff --git a/crates/component/src/theme/schema.rs b/crates/component/src/theme/schema.rs
-index c9953d8..aecd2a6 100644
+index 6e15343..52b2dee 100644
 --- a/crates/component/src/theme/schema.rs
 +++ b/crates/component/src/theme/schema.rs
 @@ -460,6 +460,9 @@ pub struct ThemeConfigColors {
@@ -70,7 +70,7 @@ index c9953d8..aecd2a6 100644
  
          // Button colors
          let active_darken = if config.mode.is_dark() { 0.2 } else { 0.1 };
-@@ -1269,6 +1273,40 @@ mod tests {
+@@ -1270,6 +1274,40 @@ mod tests {
          assert_eq!(theme.window_radius, px(10.));
      }
  

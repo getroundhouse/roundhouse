@@ -1,22 +1,61 @@
 diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
-index 344557e..ec08d26 100644
+index e31ad42..0d64d6b 100644
 --- a/crates/component/src/switch.rs
 +++ b/crates/component/src/switch.rs
-@@ -208,7 +208,11 @@ impl RenderOnce for Switch {
-         // would let the track show through the thumb. Fading the track alone
-         // lands on the pixels a grouped fade would: the thumb is `background`.
-         let disabled_bg = if checked { checked_bg } else { unchecked_bg }.opacity(0.5);
+@@ -22,6 +22,7 @@ pub struct Switch {
+     style: StyleRefinement,
+     checked: bool,
+     disabled: bool,
++    fade_disabled_thumb: bool,
+     label: Option<Text>,
+     /// The announced name, when the visible label is not it.
+     accessibility_label: Option<SharedString>,
+@@ -45,6 +46,7 @@ impl Switch {
+             style: StyleRefinement::default(),
+             checked: false,
+             disabled: false,
++            fade_disabled_thumb: true,
+             label: None,
+             accessibility_label: None,
+             accessibility_id: None,
+@@ -121,6 +123,13 @@ impl Switch {
+         self
+     }
+ 
++    /// Whether to dim the thumb along with the track when disabled.
++    /// Set to false to keep the thumb's contrast against the dimmed track.
++    pub fn fade_disabled_thumb(mut self, fade: bool) -> Self {
++        self.fade_disabled_thumb = fade;
++        self
++    }
++
+     /// Set the background color of the switch when checked.
+     /// Defaults to `cx.theme().primary`.
+     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+@@ -211,7 +220,11 @@ impl RenderOnce for Switch {
+         // would let the track show through the thumb. The two fade on their own
+         // instead, the thumb over an opaque disc.
+         let disabled_bg = if checked { checked_bg } else { unchecked_bg }.opacity(DISABLED_OPACITY);
 -        let toggle_bg: Background = cx.theme().tokens.switch_thumb.into();
 +        let toggle_bg: Background = if checked {
 +            cx.theme().tokens.switch_thumb.into()
 +        } else {
 +            cx.theme().tokens.switch_thumb_unchecked.into()
 +        };
-         let disabled_label_color = cx.theme().muted_foreground;
  
-         let (bg_width, bg_height) = match self.size {
+         // In rems, like the label beside the track and the checkbox and radio
+         // indicators, so the control follows the window's rem size. At the
+@@ -322,7 +335,7 @@ impl RenderOnce for Switch {
+                                 .size(rems(bar_width))
+                                 .inset_s(thumb_x, cx)
+                                 .bg(toggle_bg)
+-                                .when(self.disabled, |this| {
++                                .when(self.disabled && self.fade_disabled_thumb, |this| {
+                                     this.bg(opaque_background(cx)).child(
+                                         div()
+                                             .absolute()
 diff --git a/crates/component/src/theme/schema.rs b/crates/component/src/theme/schema.rs
-index aecd2a6..22cc318 100644
+index 52b2dee..10f1cf0 100644
 --- a/crates/component/src/theme/schema.rs
 +++ b/crates/component/src/theme/schema.rs
 @@ -595,6 +595,9 @@ pub struct ThemeConfigColors {
@@ -37,7 +76,7 @@ index aecd2a6..22cc318 100644
          apply_background_color!(tab, fallback = tokens.background);
          apply_background_color!(tab_active, fallback = tokens.background);
          apply_color!(tab_active_foreground, fallback = self.foreground);
-@@ -1273,6 +1277,43 @@ mod tests {
+@@ -1274,6 +1278,43 @@ mod tests {
          assert_eq!(theme.window_radius, px(10.));
      }
  

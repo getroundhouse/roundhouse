@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/button/button.rs b/crates/component/src/button/button.rs
-index c820ccd..634f336 100644
+index 37566cf..0e06b5c 100644
 --- a/crates/component/src/button/button.rs
 +++ b/crates/component/src/button/button.rs
-@@ -1027,17 +1027,13 @@ enum ButtonStyleState {
+@@ -1052,17 +1052,13 @@ enum ButtonStyleState {
  impl ButtonVariant {
      fn outline_background(&self, state: ButtonStyleState, cx: &mut App) -> Background {
          match (self, state) {
@@ -27,7 +27,7 @@ index c820ccd..634f336 100644
              (Self::Primary, ButtonStyleState::Normal) => {
                  cx.theme().tokens.primary.background.opacity(0.1)
              }
-@@ -1293,14 +1289,7 @@ impl ButtonVariant {
+@@ -1318,14 +1314,7 @@ impl ButtonVariant {
                  }
              }
              Self::Custom(colors) => colors.hover.into(),
@@ -43,7 +43,7 @@ index c820ccd..634f336 100644
              Self::Link => cx.theme().transparent.into(),
              Self::Text => cx.theme().transparent.into(),
          };
-@@ -1349,7 +1338,7 @@ impl ButtonVariant {
+@@ -1374,7 +1363,7 @@ impl ButtonVariant {
                      cx.theme().tokens.button_secondary_active.into()
                  }
              }
@@ -52,7 +52,7 @@ index c820ccd..634f336 100644
              Self::Danger => {
                  if outline {
                      self.outline_background(ButtonStyleState::Active, cx)
-@@ -1414,7 +1403,7 @@ impl ButtonVariant {
+@@ -1439,7 +1428,7 @@ impl ButtonVariant {
              Self::Default => cx.theme().tokens.button_active.into(),
              Self::Primary => cx.theme().tokens.button_primary_active.into(),
              Self::Secondary => cx.theme().tokens.button_secondary_active.into(),
@@ -62,7 +62,7 @@ index c820ccd..634f336 100644
              Self::Warning => cx.theme().tokens.button_warning_active.into(),
              Self::Success => cx.theme().tokens.button_success_active.into(),
 diff --git a/crates/component/src/theme/schema.rs b/crates/component/src/theme/schema.rs
-index 243a039..c9953d8 100644
+index 6bafaf2..6e15343 100644
 --- a/crates/component/src/theme/schema.rs
 +++ b/crates/component/src/theme/schema.rs
 @@ -304,6 +304,15 @@ pub struct ThemeConfigColors {
@@ -131,7 +131,7 @@ index 243a039..c9953d8 100644
          apply_background_color!(accordion, fallback = tokens.background);
          apply_background_color!(
              group_box,
-@@ -1231,6 +1269,95 @@ mod tests {
+@@ -1232,6 +1270,95 @@ mod tests {
          assert_eq!(theme.window_radius, px(10.));
      }
  

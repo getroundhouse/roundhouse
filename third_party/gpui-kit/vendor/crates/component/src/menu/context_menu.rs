@@ -1,7 +1,7 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{
     cell::{Cell, RefCell},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use gpui::{
@@ -13,7 +13,10 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::{ActiveTheme as _, input::AnyInputState, menu::PopupMenu, root::WindowState};
+use crate::{
+    ActiveTheme as _, beyond_window::extends_beyond_window, input::AnyInputState, menu::PopupMenu,
+    root::WindowState, window_border::popup_must_avoid_shadow,
+};
 
 actions!(
     menu,
@@ -30,7 +33,10 @@ pub(crate) fn init(cx: &mut App) {
 }
 
 /// Where a trigger is, as last painted, for the keyboard to open its menu.
-pub(crate) type KeyboardTrigger = Rc<RefCell<Option<Rc<Trigger>>>>;
+///
+/// The painted frame owns the trigger. A view keeps this handle in its own state, and the trigger's builder usually
+/// captures that view: a strong handle here would keep the view alive after its window is gone.
+pub(crate) type KeyboardTrigger = Rc<RefCell<Weak<Trigger>>>;
 
 /// Open the menu of `trigger` from the keyboard at `at`, a window position inside it, as a right click there would.
 /// Whether it had been painted, and so could be opened.
@@ -40,7 +46,7 @@ pub(crate) fn open_at_position(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let Some(trigger) = trigger.borrow().clone() else {
+    let Some(trigger) = trigger.borrow().upgrade() else {
         return false;
     };
     open_menu(&trigger, at, false, window, cx);
@@ -55,7 +61,7 @@ pub(crate) fn open_from_keyboard(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let Some(trigger) = trigger.borrow().clone() else {
+    let Some(trigger) = trigger.borrow().upgrade() else {
         return false;
     };
     let bounds = trigger.hitbox.bounds;
@@ -272,7 +278,7 @@ const LIFTED_GAP: Pixels = px(8.);
 impl DeferredMenu {
     #[cfg(not(feature = "gpui-fast"))]
     fn build_menu(&self, window: &mut Window, cx: &App) -> AnyElement {
-        deferred(anchored().child(self.scroll_blocker(window, cx).child(self.menu(window))))
+        deferred(anchored().child(self.scroll_blocker(window, cx).child(self.menu(window, cx))))
             .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
             .into_any()
     }
@@ -289,7 +295,7 @@ impl DeferredMenu {
                     .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)),
             )
             .child(
-                deferred(self.menu(window))
+                deferred(self.menu(window, cx))
                     .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
                     .extend_beyond_window(cx),
             )
@@ -297,16 +303,25 @@ impl DeferredMenu {
     }
 
     /// At the press, or beside the trigger when a long press lifted it.
-    fn menu(&self, window: &Window) -> impl IntoElement + use<> {
+    fn menu(&self, window: &Window, cx: &App) -> AnyElement {
+        const EDGE_MARGIN: Pixels = px(8.);
+
         let (position, anchor) = match self.lifted {
             Some(lifted) => beside(lifted, self.anchor, window.bounds().size.height),
             None => (self.position, self.anchor),
         };
+        if popup_must_avoid_shadow(extends_beyond_window(cx), window) {
+            return gpui_base::Positioner::corner(anchor, position)
+                .margin(EDGE_MARGIN)
+                .child(self.menu_view.clone())
+                .into_any_element();
+        }
         anchored()
             .position(position)
-            .snap_to_window_with_margin(px(8.))
+            .snap_to_window_with_margin(EDGE_MARGIN)
             .anchor(anchor)
             .child(self.menu_view.clone())
+            .into_any_element()
     }
 
     /// Covers the window, so that what is behind the open menu does not
@@ -593,7 +608,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
             }
         });
 
-        *self.keyboard.borrow_mut() = Some(trigger.clone());
+        *self.keyboard.borrow_mut() = Rc::downgrade(&trigger);
 
         // Triggers painted inside this one record it as their parent, so an
         // inner trigger with nothing to offer can hand the press outward.
@@ -1560,5 +1575,71 @@ mod tests {
                 );
             });
         }
+    }
+
+    /// The shadow of a client-decorated window takes no pointer input, so a
+    /// menu opened by the window's corner has to stay inside the visible frame.
+    #[gpui::test]
+    fn the_menu_stays_off_the_window_shadow(cx: &mut TestAppContext) {
+        use gpui_base::test_support::find;
+
+        const SHADOW: Pixels = px(20.);
+
+        struct FullWindowTrigger;
+
+        impl Render for FullWindowTrigger {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(
+                    div()
+                        .id("trigger")
+                        .size_full()
+                        .context_menu(|menu, _, _| menu.menu("Close", Box::new(RemoveTab))),
+                )
+            }
+        }
+
+        cx.update(|cx| {
+            crate::init(cx);
+            gpui_base::set_popups_beyond_window(false, cx);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| FullWindowTrigger);
+        let handle = cx.update(|window, _| {
+            window.set_client_inset(SHADOW);
+            window.window_handle()
+        });
+        cx.simulate_window_decorations_change(
+            handle,
+            gpui::Decorations::Client {
+                tiling: gpui::Tiling::default(),
+            },
+        );
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        let menu_at = |position: Point<Pixels>, cx: &mut VisualTestContext| {
+            cx.simulate_mouse_down(position, MouseButton::Right, gpui::Modifiers::default());
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                find(window, &[], &"popup-menu".into())
+                    .expect("the right click must open the menu")
+                    .bounds()
+            })
+        };
+
+        // Find the menu's size, then open it where its bottom edge would land on
+        // the shadow without crossing the window's outer edge.
+        let size = menu_at(point(px(100.), px(100.)), cx).size;
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let viewport = cx.update(|window, _| window.viewport_size());
+        let position = point(
+            viewport.width - size.width - px(2.),
+            viewport.height - size.height - px(2.),
+        );
+        let menu = menu_at(position, cx);
+        assert!(
+            menu.right() <= viewport.width - SHADOW && menu.bottom() <= viewport.height - SHADOW,
+            "the menu {menu:?} must stay off the shadow of a {viewport:?} window"
+        );
     }
 }

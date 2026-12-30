@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index c83f076..716471c 100644
+index a7e4580..38fa54f 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3628,18 +3628,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
+@@ -3750,18 +3750,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
      }
  }
  
@@ -29,22 +29,22 @@ index c83f076..716471c 100644
      }
  }
  
-@@ -3650,7 +3647,7 @@ const HEADING_BOTTOM_GAP: f32 = 0.35;
- /// refinement pins, which its gaps follow.
- fn heading_size(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
-     node_cx.style.heading(level).text.font_size.map_or_else(
--        || body_font_size(node_cx, window) * heading_metrics(level).0,
-+        || body_font_size(node_cx, window) * node_cx.style.heading_scale(level),
-         |size| size.to_pixels(window.rem_size()),
-     )
+@@ -3778,7 +3775,7 @@ fn heading_size(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
+         .text
+         .font_size
+         .map_or_else(
+-            || body_font_size(node_cx, window) * heading_metrics(level).0,
++            || body_font_size(node_cx, window) * node_cx.render.style.heading_scale(level),
+             |size| size.to_pixels(window.rem_size()),
+         )
  }
-@@ -4736,7 +4733,7 @@ impl BlockNode {
+@@ -4839,7 +4836,7 @@ impl BlockNode {
                  children,
                  span,
              } => {
 -                let (_, line_height, section_gap) = heading_metrics(*level);
 +                let (line_height, section_gap) = heading_metrics(*level);
-                 let refinement = node_cx.style.heading(*level);
+                 let refinement = node_cx.render.style.heading(*level);
                  let text_size = heading_size(*level, node_cx, window);
                  // The previous block already leaves a gap below itself, so
 diff --git a/crates/base/src/text/style.rs b/crates/base/src/text/style.rs

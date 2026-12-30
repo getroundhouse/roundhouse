@@ -1,12 +1,12 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 8ce5bd1..51e1d73 100644
+index af5755f..f733fd5 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3235,9 +3235,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
+@@ -3336,9 +3336,10 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
              highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
          }
      }
-+    let code_scale = node_cx.style.inline_code_scale();
++    let code_scale = node_cx.render.style.inline_code_scale();
      let font_size_scale = match (mark.code, mark.script) {
 -        (true, Some(_)) => Some(0.875 * 0.75),
 -        (true, None) => Some(0.875),
@@ -15,12 +15,15 @@ index 8ce5bd1..51e1d73 100644
          (false, Some(_)) => Some(0.75),
          (false, None) => None,
      };
-@@ -5043,6 +5044,14 @@ mod tests {
+@@ -5155,6 +5156,17 @@ mod tests {
                  ..Default::default()
              };
              let measured = paragraph.inline_highlights(&context, cx);
 +            let smaller = NodeContext {
-+                style: Arc::new(TextViewStyle::default().with_inline_code_scale(0.5)),
++                render: DocumentRenderConfig {
++                    style: Arc::new(TextViewStyle::default().with_inline_code_scale(0.5)),
++                    ..Default::default()
++                },
 +                ..Default::default()
 +            };
 +            let scale = paragraph.inline_highlights(&smaller, cx)[2]

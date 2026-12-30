@@ -67,7 +67,6 @@ impl ChatView {
         };
         let corner = Corner::Control;
         let (live, fine_line) = self.dictation_in_the_field(corner, window, cx);
-        let this = cx.weak_entity();
         let files =
             self.kept.files.row("attached", window, cx, Self::remove_attached).map(|row| {
                 div().id("composer-attachments").px(Space::Small).pt(Space::Small).child(row).test_support()
@@ -83,15 +82,7 @@ impl ChatView {
             .bg(surface)
             .when(planning, |field| field.child(plan_mode::texture(corner, cx)))
             .children(files)
-            .child(
-                // In the body's lines, and with one line as tall as the button beside it, so they line up.
-                self.composer
-                    .textarea(&self.links, window, cx)
-                    .on_paste(move |item, _, cx| this.update(cx, |chat, cx| chat.paste(item, cx)).unwrap_or(false))
-                    .typeset(Type::Body, window)
-                    .min_h(ControlSize::Large.height(window) - EDGE * 2.0)
-                    .aria_label("Message"),
-            )
+            .child(self.message_field(window, cx))
             .children(live)
             .child(fine_line)
             .test_support();
@@ -109,6 +100,18 @@ impl ChatView {
             })
         });
         row.line_over(cx).child(v_flex().gap(Space::XSmall).child(typed).children(under))
+    }
+
+    fn message_field(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let this = cx.weak_entity();
+        let field = self
+            .composer
+            .textarea(&self.links, window, cx)
+            .on_paste(move |item, _, cx| this.update(cx, |chat, cx| chat.paste(item, cx)).unwrap_or(false))
+            .typeset(Type::Body, window)
+            .aria_label("Message");
+        // Centre a single line beside the button and let the field grow with the message.
+        h_flex().items_center().min_h(ControlSize::Large.height(window) - EDGE * 2.0).child(field)
     }
 
     pub(super) fn can_send(&self, cx: &gpui_kit::App) -> bool {

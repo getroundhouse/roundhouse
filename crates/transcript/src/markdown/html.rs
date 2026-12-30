@@ -36,7 +36,7 @@ impl Quotes {
 fn read(source: &str, emit: &mut dyn FnMut(&str), inline: bool, quotes: &mut Quotes) {
     let mut input = BufferQueue::default();
     input.push_back(source.into());
-    let sink = Html { emit, line: String::new(), inline, quotes, mode: Mode::Text };
+    let sink = Html { emit, line: String::new(), images: 0, inline, quotes, mode: Mode::Text };
     let mut reader = Tokenizer::new(sink, TokenizerOpts::default());
     let _ = reader.feed(&mut input);
     reader.end();
@@ -45,6 +45,7 @@ fn read(source: &str, emit: &mut dyn FnMut(&str), inline: bool, quotes: &mut Quo
 struct Html<'a> {
     emit: &'a mut dyn FnMut(&str),
     line: String,
+    images: usize,
     inline: bool,
     quotes: &'a mut Quotes,
     mode: Mode,
@@ -53,7 +54,6 @@ struct Html<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Text,
-    AfterComment,
     Hidden,
     PreStart,
     Pre,
@@ -74,10 +74,6 @@ impl TokenSink for Html<'_> {
             Token::CharacterTokens(text) if self.mode != Mode::Hidden => self.text(&text),
             Token::EOFToken => self.finish(),
             Token::NullCharacterToken => self.line.push(char::REPLACEMENT_CHARACTER),
-            Token::CommentToken(_) if self.mode == Mode::Text => {
-                self.trim_space();
-                self.mode = Mode::AfterComment;
-            }
             Token::CharacterTokens(_) | Token::CommentToken(_) | Token::DoctypeToken(_) | Token::ParseError(_) => {}
         }
         TokenSinkResult::Continue
@@ -90,14 +86,17 @@ impl Html<'_> {
         let name = tag.name.as_ref();
         match self.mode {
             Mode::PreStart => self.mode = Mode::Pre,
-            Mode::AfterComment => self.mode = Mode::Text,
             Mode::Text | Mode::Pre | Mode::Hidden => {}
         }
         match name {
-            "script" | "style" => {
+            "script" | "style" | "title" => {
                 self.mode = if opening { Mode::Hidden } else { Mode::Text };
                 if opening {
-                    let mode = if name == "script" { RawKind::ScriptData } else { RawKind::Rawtext };
+                    let mode = match name {
+                        "script" => RawKind::ScriptData,
+                        "title" => RawKind::Rcdata,
+                        _ => RawKind::Rawtext,
+                    };
                     return TokenSinkResult::RawData(mode);
                 }
             }
@@ -113,11 +112,8 @@ impl Html<'_> {
             }
             "q" if !self.mode.pre() => self.line.extend(self.quotes.mark(opening)),
             "img" if opening && tag.attrs.iter().any(|attr| attr.name.local.as_ref() == "src") => {
-                if self.inline {
-                    self.line.push(ATOM);
-                } else {
-                    self.finish();
-                }
+                self.images += 1;
+                self.line.push(ATOM);
             }
             "html" | "body" | "head" | "address" | "article" | "aside" | "blockquote" | "details" | "summary"
             | "dialog" | "div" | "dl" | "dt" | "dd" | "fieldset" | "figcaption" | "figure" | "footer" | "form"
@@ -137,11 +133,10 @@ impl Html<'_> {
         }
         for c in text.chars() {
             if c.is_ascii_whitespace() {
-                if self.mode != Mode::AfterComment && !self.line.is_empty() && !self.line.ends_with([' ', '\n']) {
+                if !self.line.is_empty() && !self.line.ends_with([' ', '\n']) {
                     self.line.push(' ');
                 }
             } else {
-                self.mode = Mode::Text;
                 self.line.push(c);
             }
         }
@@ -156,9 +151,11 @@ impl Html<'_> {
     fn finish(&mut self) {
         let line = if self.mode.pre() { &*self.line } else { self.line.trim_suffix(' ') };
         let line = if self.inline || (!self.mode.pre() && line == "\n") { line } else { line.trim_suffix('\n') };
-        if !line.is_empty() {
+        // An image-only block has no searchable leaf. Inline images still occupy a character.
+        if !line.is_empty() && (self.inline || line.len() != self.images * ATOM.len_utf8()) {
             (self.emit)(line);
         }
         self.line.clear();
+        self.images = 0;
     }
 }

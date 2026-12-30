@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 3a9ed1c..4f0be19 100644
+index ba1787a..f0b029c 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -26,9 +26,9 @@
@@ -14,7 +14,7 @@ index 3a9ed1c..4f0be19 100644
  };
  use unicode_segmentation::UnicodeSegmentation as _;
  
-@@ -106,6 +106,21 @@ impl RenderContext {
+@@ -109,6 +109,21 @@ impl RenderContext {
          self
      }
  
@@ -34,10 +34,10 @@ index 3a9ed1c..4f0be19 100644
 +    }
 +
      /// Resolves document image URIs. The host owns resource access policy.
-     pub fn with_image_source<F>(mut self, resolver: F) -> Self
-     where
+     /// Return the URL unchanged, `uri.clone().into()`, to keep Base's default URI and
+     /// data URL handling for that image.
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 61d833c..8ce5bd1 100644
+index a5745f1..af5755f 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -9,7 +9,7 @@ use gpui::{
@@ -61,7 +61,7 @@ index 61d833c..8ce5bd1 100644
          document::{NodeRenderOptions, PrevBlock, flow_position},
          inline::{
              Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-@@ -2980,7 +2981,7 @@ impl CodeBlock {
+@@ -3040,7 +3041,7 @@ impl CodeBlock {
              // around it. The horizontal mask scrolls it on horizontal deltas
              // only (shift and a wheel give those), as it does a table.
              let block = block.id("scroll").track_scroll(&scroll_handle);
@@ -70,7 +70,7 @@ index 61d833c..8ce5bd1 100644
                  .id(id.clone())
                  .when(actions.is_some(), |this| this.group(CODE_BLOCK_GROUP))
                  .w_full()
-@@ -3006,17 +3007,21 @@ impl CodeBlock {
+@@ -3066,17 +3067,21 @@ impl CodeBlock {
                          )
                  })
                  .children(actions)
@@ -102,7 +102,7 @@ index 61d833c..8ce5bd1 100644
              }
          };
  
-@@ -3031,6 +3036,21 @@ impl CodeBlock {
+@@ -3123,6 +3128,21 @@ impl DocumentRenderConfig {
      }
  }
  
@@ -124,43 +124,19 @@ index 61d833c..8ce5bd1 100644
  /// A context for rendering nodes, contains link references.
  #[derive(Default, Clone)]
  pub(crate) struct NodeContext {
-@@ -3042,6 +3062,7 @@ pub(crate) struct NodeContext {
+@@ -3136,6 +3156,7 @@ pub(crate) struct NodeContext {
+     /// The footnotes of the Markdown document being parsed; empty otherwise.
      pub(crate) footnotes: super::format::markdown::Footnotes,
-     pub(crate) style: Arc<TextViewStyle>,
-     pub(crate) code_block_actions: Option<Arc<CodeBlockActionsFn>>,
+     pub(crate) render: DocumentRenderConfig,
 +    pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
-     pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
-     pub(crate) table_actions: Option<Arc<TableActionsFn>>,
-     pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
-diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index d09b276..bf774b4 100644
---- a/crates/base/src/text/state.rs
-+++ b/crates/base/src/text/state.rs
-@@ -1454,6 +1454,8 @@ impl Render for TextViewState {
-             footnotes: Default::default(),
-             style: self.text_view_style.clone(),
-             code_block_actions: self.code_block_actions.clone(),
-+            // Only a host drawing through `RenderContext` wraps its blocks.
-+            code_block_wrap: None,
-             code_block_highlighter: self.code_block_highlighter.clone(),
-             table_actions: self.table_actions.clone(),
-             link_click_handler: self.link_click_handler.clone(),
+     pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
+     /// Replaces each link before it is drawn; links are kept as written when
+     /// `None`.
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 5470a2a..6d96746 100644
+index f68c30e..1c0424e 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -2,8 +2,8 @@ use std::{ops::Range, rc::Rc, sync::Arc};
- 
- use gpui::prelude::FluentBuilder as _;
- use gpui::{
--    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Element, ElementId, Entity, Global,
--    GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId, InteractiveElement,
-+    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Div, Element, ElementId, Entity,
-+    Global, GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId, InteractiveElement,
-     IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString,
-     Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point, px,
- };
-@@ -24,6 +24,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
+@@ -26,6 +26,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
  pub(crate) type CodeBlockActionsFn =
      dyn Fn(&CodeBlock, &mut Window, &mut App) -> AnyElement + Send + Sync;
  
