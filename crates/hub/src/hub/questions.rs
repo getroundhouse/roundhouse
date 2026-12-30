@@ -5,7 +5,7 @@ use std::sync::Arc;
 use protocol::client::drafts::{ChatQuestionAnswers, ChatQuestionDraft};
 use protocol::client::{ApiError, HubNotice};
 use protocol::link::Link;
-use protocol::model::{OpenQuestion, QuestionReply, SessionId};
+use protocol::model::{ChatId, OpenQuestion, QuestionReply};
 use serde_json::{Value, json};
 
 use super::{Hub, new_id};
@@ -22,11 +22,11 @@ impl Hub {
     pub(crate) async fn answer_question(
         self: &Arc<Self>,
         change: ChatQuestionAnswers,
-        by: Option<SessionId>,
+        by: Option<ChatId>,
     ) -> Result<(), ApiError> {
         let ChatQuestionAnswers { id, question_id, answers } = change;
         let reply = QuestionReply { by, answers };
-        let chat = self.scheduled_session(&id).await?;
+        let chat = self.scheduler(&id).await?;
         let sent =
             chat.change(move |store, chat| store.reply_to_question(chat, &question_id, reply, new_id().into(), told));
         Ok(sent.await?)
@@ -35,7 +35,7 @@ impl Hub {
 
 /// Include the questions so the answer makes sense after compaction.
 pub(super) fn told(open: &OpenQuestion, reply: &QuestionReply) -> String {
-    let by = reply.by.clone().map_or_else(|| "person".to_owned(), |id| Link::Session(id).to_string());
+    let by = reply.by.clone().map_or_else(|| "person".to_owned(), |id| Link::Chat(id).to_string());
     let answers: Vec<Value> = open
         .questions
         .iter()

@@ -1,8 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
 use spec_screens::repeated_calls::{GROUP, MIDDLE, workspaces};
+use test_hub::Turn;
 use test_hub::events::{command, printed};
 
 use crate::finding::{find, settle_with_the_match_in_view};
@@ -12,7 +12,7 @@ const RESULT: &str = "output/event/7/0";
 
 #[gpui_kit::test]
 fn opening_a_group_indents_each_call_and_lets_it_open_separately(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, workspaces());
+    let (hub, chat) = one_chat(Turn::Idle, workspaces());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the group", |ui| ui.visible(GROUP));
     assert_eq!(ui.label(GROUP).as_deref(), Some("Get workspace, roundhouse, 3 calls"));
@@ -48,7 +48,7 @@ fn find_reveals_the_nested_output_in_a_long_group(cx: &mut TestAppContext) {
         events.push(command(&id, &id, "git status", None));
         events.push(printed(&id, if i == 34 { "missing receipt" } else { "clean" }));
     }
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("one line for forty commands", |ui| ui.label("calls/event/1/0").as_deref() == Some("Run, 40 calls"));
     find(&mut ui, "receipt");
@@ -60,7 +60,7 @@ fn find_reveals_the_nested_output_in_a_long_group(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_long_group_says_how_many_calls_it_has_before_they_all_load(cx: &mut TestAppContext) {
     let events = (0..700).map(|i| command(&format!("m{i}"), &format!("call-{i}"), "git status", None)).collect();
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("all seven hundred", |ui| ui.label("calls/event/1/0").as_deref() == Some("Run, 700 calls"));
 }

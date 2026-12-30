@@ -5,9 +5,8 @@
 use std::process::Command;
 
 use protocol::client::switches::{SetOutcome, Switch};
-use protocol::model::SessionStatus;
 
-use crate::support::{TestDaemon, wait_for_setup, wait_for_status, wait_until};
+use crate::support::{TestDaemon, wait_for_background, wait_for_setup, wait_until};
 
 fn held_for(hub_pid: u32) -> String {
     format!("caffeinate -i -w {hub_pid}")
@@ -26,7 +25,7 @@ fn the_mac_is_kept_awake_while_theres_work_and_never_past_its_hub() {
     let hub_pid = daemon.hub_pid();
     assert!(!kept_awake_for(hub_pid), "nothing is at work yet");
 
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     wait_until("setting up a workspace to keep the Mac awake", || kept_awake_for(hub_pid));
 
     // It's kept awake for a while after the work stops, which would hide whether an agent's work keeps it awake too.
@@ -34,8 +33,8 @@ fn the_mac_is_kept_awake_while_theres_work_and_never_past_its_hub() {
     wait_for_setup(&client, &workspace.id);
     Command::new("pkill").args(["-9", "-P", &hub_pid.to_string(), "caffeinate"]).status().unwrap();
     wait_until("the Mac to be let go", || !kept_awake_for(hub_pid));
-    client.session_prompt(&session.id, &format!("background:{}", daemon.path("never").display()), None).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Background);
+    client.chat_prompt(&chat.id, &format!("background:{}", daemon.path("never").display()), None).unwrap();
+    wait_for_background(&client, &chat.id);
     wait_until("an agent at work to keep the Mac awake", || kept_awake_for(hub_pid));
     wait_until("the hub to say it's keeping the Mac awake", || client.hub_status().unwrap().keeping_awake);
 

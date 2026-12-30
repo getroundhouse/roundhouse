@@ -13,8 +13,8 @@ pub(super) fn at(row: usize, offset: f32) -> Place {
     Place { row, offset: px(offset) }
 }
 
-/// A session of `rows` rows, all loaded and each measured at `height`, in a window 300 tall.
-pub(super) fn session(rows: usize, height: f32) -> State {
+/// A chat of `rows` rows, all loaded and each measured at `height`, in a window 300 tall.
+pub(super) fn chat(rows: usize, height: f32) -> State {
     let mut state = State::new();
     state.set_rows(rows, std::iter::once(0..rows).collect());
     state.drawn_at(window(400.0, 300.0));
@@ -26,7 +26,7 @@ pub(super) fn session(rows: usize, height: f32) -> State {
 
 /// The same, as a frame left it scrolled away from the latest row: at `row`, this far into it.
 pub(super) fn scrolled_to(rows: usize, height: f32, row: usize, offset: f32) -> State {
-    let mut state = session(rows, height);
+    let mut state = chat(rows, height);
     state.go_to_row(row);
     state.laid_out(at(row, offset), None, false);
     state
@@ -39,7 +39,7 @@ pub(super) fn lay_from(state: &State) -> Start {
 
 #[test]
 fn it_keeps_to_the_latest_row_until_the_wheel_brings_earlier_rows_back() {
-    let mut state = session(100, 50.0);
+    let mut state = chat(100, 50.0);
     assert_eq!(lay_from(&state), Start::Latest);
     assert_eq!(state.scrolled(), px(4700.0), "as far as it goes");
     assert!(!state.is_scrolled_up());
@@ -106,15 +106,15 @@ fn a_row_sent_to_the_bottom_is_kept_there_frame_after_frame() {
 
 #[test]
 fn it_is_read_from_a_row_kept_at_the_bottom_then_its_end_then_the_last_row_in_sight() {
-    let mut short = session(4, 50.0);
+    let mut short = chat(4, 50.0);
     short.go_to_row_at_bottom(2);
     let mut scrolled = scrolled_to(100, 50.0, 10, 0.0);
     scrolled.last_in_sight = 15;
     let cases = [
         ("a row kept at the bottom", kept_at_the_bottom(), Reading::Kept(40)),
-        ("a row kept at the bottom of a session too short to scroll", short, Reading::Kept(2)),
-        ("its end", session(100, 50.0), Reading::End),
-        ("the end of a session too short to scroll", session(4, 50.0), Reading::End),
+        ("a row kept at the bottom of a transcript too short to scroll", short, Reading::Kept(2)),
+        ("its end", chat(100, 50.0), Reading::End),
+        ("the end of a transcript too short to scroll", chat(4, 50.0), Reading::End),
         ("scrolled away from its end", scrolled, Reading::Scrolled(15)),
     ];
 
@@ -159,7 +159,7 @@ fn moving_the_list_releases_a_row_at_the_bottom_or_a_jump_still_loading() {
 
 #[test]
 fn a_jump_survives_a_short_frame_but_gives_way_to_the_outline() {
-    let mut state = session(5, 50.0);
+    let mut state = chat(5, 50.0);
     state.hold_at(3);
     state.laid_out(at(0, 0.0), None, true);
     assert!(state.is_holding());
@@ -266,7 +266,7 @@ fn a_rows_height_is_known_once_its_measured_until_it_changes_or_the_list_does() 
 
 #[test]
 fn a_row_that_takes_the_last_ones_place_counts_as_a_guess_until_its_measured() {
-    let mut state = session(3, 50.0);
+    let mut state = chat(3, 50.0);
     state.measured(2, px(1000.0));
 
     state.set_rows(4, std::iter::once(0..4).collect());
@@ -282,7 +282,7 @@ fn a_row_that_takes_the_last_ones_place_counts_as_a_guess_until_its_measured() {
 
 #[test]
 fn a_row_that_showed_nothing_shows_nothing_at_another_width() {
-    let mut state = session(4, 50.0);
+    let mut state = chat(4, 50.0);
     state.measured(1, px(0.0));
 
     state.drawn_at(window(500.0, 300.0));
@@ -330,7 +330,7 @@ fn a_page_that_loads_or_is_let_go_puts_every_height_out_of_date() {
 
 #[test]
 fn no_row_out_of_sight_is_measured_in_a_frame_at_another_width() {
-    let mut state = session(100, 50.0);
+    let mut state = chat(100, 50.0);
     assert_eq!(state.to_measure_out_of_sight(48), (Vec::new(), false), "at rest, there's nothing to measure");
 
     // A sidebar slides, and each frame is another width.
@@ -366,7 +366,7 @@ fn the_loaded_rows_out_of_date_are_measured_nearest_the_top_first() {
 
 #[test]
 fn a_row_that_changes_or_a_new_width_puts_heights_out_of_date_but_keeps_them_as_guesses() {
-    let mut state = session(6, 50.0);
+    let mut state = chat(6, 50.0);
     state.go_to_row(0);
     assert!(state.out_of_date_near_the_top(10).is_empty());
 
@@ -387,7 +387,7 @@ fn a_row_that_changes_or_a_new_width_puts_heights_out_of_date_but_keeps_them_as_
 
 #[test]
 fn the_first_row_loaded_is_the_start_of_the_run_the_top_is_in_or_the_last_above_it() {
-    let mut state = session(100, 50.0);
+    let mut state = chat(100, 50.0);
     state.set_rows(100, vec![10..30, 60..100]);
     let first_loaded = |state: &mut State, top: usize| {
         state.go_to_row(top);

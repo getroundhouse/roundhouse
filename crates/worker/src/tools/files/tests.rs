@@ -122,6 +122,7 @@ async fn a_batch_can_only_read_for_the_pending_call_and_media_that_cannot_be_sho
     let tools = Tools::for_a_test(calls);
     let caller = Caller { worktree, ..Caller::for_a_test("s") };
     let request = ForwardMcp {
+        turn: None,
         question_run: None,
         key: "key".into(),
         headers: protocol::fixtures::mcp::said(),
@@ -129,7 +130,7 @@ async fn a_batch_can_only_read_for_the_pending_call_and_media_that_cannot_be_sho
     };
     let pending = tools.hub.forward(&caller, request);
     let batch = |session: &str, key: &str| ReadToolFiles {
-        session_id: session.into(),
+        chat_id: session.into(),
         key: key.into(),
         kind: ToolFileKind::AvailableMedia,
         paths: ["docs/error.png", "missing.png", "note.png", "../outside.png", "error.png"].map(str::to_string).into(),

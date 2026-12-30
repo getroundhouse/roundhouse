@@ -19,7 +19,7 @@ use crate::acp::{self, StopReason};
 
 pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), AgentError> {
     between_endings(shared, |state| {
-        if state.in_turn() || !state.waiting.is_empty() {
+        if state.in_turn() || state.handoff.is_some() || !state.waiting.is_empty() {
             return Err(AgentError::Refused("Antigravity compacts only between turns".into()));
         }
         Ok(())
@@ -29,7 +29,7 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
     notifications::flush_streams(shared).await;
     let rpc = shared.rpc();
     let ((session_id, rpc_id), _) = between_endings(shared, |state| {
-        if state.in_turn() || !state.waiting.is_empty() {
+        if state.in_turn() || state.handoff.is_some() || !state.waiting.is_empty() {
             return Err(AgentError::Refused("Antigravity compacts only between turns".into()));
         }
         let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
@@ -41,6 +41,7 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
         Ok((session_id, rpc_id))
     })
     .await?;
+    super::execution::report(shared).await;
     write_prompt(shared, &rpc, rpc_id, &session_id, vec![json!({ "type": "text", "text": "/compact" })]).await;
     Ok(())
 }
@@ -48,7 +49,6 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
 pub(super) async fn taken(shared: &Shared, asked: Seq) {
     super::execution::report(shared).await;
     shared.run.event(EventBody::PromptTaken { prompt: asked }, None).await;
-    super::handoff::show_turn(shared).await;
     shared.run.event(EventBody::AgentCompacting { written_chars: None }, None).await;
 }
 

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use browser::{ContextId, TargetId};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use tokio::time::Instant;
 
 /// At most this many sessions open at once, since each holds about 300 MB with a page open. *Unconfirmed:* eight.
@@ -30,7 +30,7 @@ pub(crate) enum Closed {
 pub(super) struct Table {
     open: HashMap<WorkspaceId, Open>,
     /// Each chat that had a tab in a session closed under it, until it's told.
-    closed_under: HashMap<(WorkspaceId, SessionId), Closed>,
+    closed_under: HashMap<(WorkspaceId, ChatId), Closed>,
     /// Uses so far, so the one used longest ago is the one with the lowest.
     uses: u64,
 }
@@ -38,9 +38,9 @@ pub(super) struct Table {
 struct Open {
     context: ContextId,
     /// The tab opened for each chat.
-    own: HashMap<SessionId, TargetId>,
+    own: HashMap<ChatId, TargetId>,
     /// Another of the session's tabs a chat switched to, which it acts on rather than the one opened for it.
-    switched: HashMap<SessionId, TargetId>,
+    switched: HashMap<ChatId, TargetId>,
     last_used: Instant,
     use_number: u64,
 }
@@ -71,27 +71,27 @@ impl Table {
     }
 
     /// The tab the chat acts on, first: the one it switched to, then the one opened for it.
-    pub(super) fn tabs_of(&self, workspace: &WorkspaceId, chat: &SessionId) -> Vec<TargetId> {
+    pub(super) fn tabs_of(&self, workspace: &WorkspaceId, chat: &ChatId) -> Vec<TargetId> {
         let Some(open) = self.open.get(workspace) else { return Vec::new() };
         [open.switched.get(chat), open.own.get(chat)].into_iter().flatten().cloned().collect()
     }
 
     /// The chat's own tab, which it acts on from now on. Only in the session whose context it's in, which another may
     /// have replaced while it opened.
-    pub(super) fn tab_opened(&mut self, workspace: &WorkspaceId, context: &ContextId, chat: &SessionId, tab: TargetId) {
+    pub(super) fn tab_opened(&mut self, workspace: &WorkspaceId, context: &ContextId, chat: &ChatId, tab: TargetId) {
         let Some(open) = self.open.get_mut(workspace).filter(|open| open.context == *context) else { return };
         open.switched.remove(chat);
         open.own.insert(chat.clone(), tab);
     }
 
-    pub(super) fn switched(&mut self, workspace: &WorkspaceId, chat: &SessionId, tab: TargetId) {
+    pub(super) fn switched(&mut self, workspace: &WorkspaceId, chat: &ChatId, tab: TargetId) {
         if let Some(open) = self.open.get_mut(workspace) {
             open.switched.insert(chat.clone(), tab);
         }
     }
 
     /// What the chat hasn't been told of the session it had a tab in, which it's told once.
-    pub(super) fn told(&mut self, workspace: &WorkspaceId, chat: &SessionId) -> Option<Closed> {
+    pub(super) fn told(&mut self, workspace: &WorkspaceId, chat: &ChatId) -> Option<Closed> {
         self.closed_under.remove(&(workspace.clone(), chat.clone()))
     }
 

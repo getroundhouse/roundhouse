@@ -5,7 +5,7 @@ use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
 use protocol::fixtures::events::typed_call;
 use protocol::model::{ApprovalId, ToolUseId, WorkspaceId};
-use test_worker::{AgentGate, AgentTurn, ScriptedAgents, SessionCommand};
+use test_worker::{AgentGate, AgentTurn, ExecutionCommand, ScriptedAgents};
 
 use crate::harness::TestHub;
 
@@ -89,7 +89,7 @@ impl TestHub {
     /// The decision the hub sent `workspace`'s agent for each answer the person gave, oldest first.
     pub fn decisions_sent(&self, workspace: &WorkspaceId) -> Vec<Decision> {
         let decision = |(_, command)| {
-            let SessionCommand::Control(request) = command else { return None };
+            let ExecutionCommand::Control(request) = command else { return None };
             let Control::Decide { decision, .. } = *request.control? else { return None };
             Some(decision)
         };

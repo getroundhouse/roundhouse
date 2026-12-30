@@ -18,5 +18,5 @@ async fn what_a_chats_task_logs_says_whose_it_is() {
         Ok(logs.events().remove(0)["context"].clone())
     });
 
-    assert_eq!(logged.await.unwrap(), serde_json::json!({ "workspace_id": "w", "session_id": "s" }));
+    assert_eq!(logged.await.unwrap(), serde_json::json!({ "workspace_id": "w", "chat_id": "s" }));
 }

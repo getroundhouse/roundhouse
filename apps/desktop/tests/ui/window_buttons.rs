@@ -9,8 +9,8 @@ use gpui_kit::{
     AppContext as _, DispatchEventResult, ElementId, InputEvent as _, MouseButton, MouseDownEvent, MouseUpEvent,
     Pixels, Point, TestAppContext, px, size,
 };
-use protocol::model::{Local, OwnPullRequest, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{Local, OwnPullRequest};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -22,7 +22,7 @@ fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let pull_request = protocol::fixtures::checked(protocol::fixtures::pull_request(7), 0, 1, 0);
     let check_failed = OwnPullRequest { pull_request, local: Local::default() };
     hub.set_pull_request(&workspace, Some(&check_failed));

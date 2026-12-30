@@ -25,7 +25,7 @@ serde_json.workspace = true
 terminal-state = { workspace = true, optional = true }
 tokio.workspace = true
 # Runs the scripted agents as a worker runs a CLI.
-worker-session = { workspace = true, features = ["testing"] }
+worker-execution = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

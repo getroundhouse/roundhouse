@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use client_core::refusals;
-use client_core::session_log::{Position, SessionLog};
+use client_core::transcript_log::{Position, TranscriptLog};
 use client_ui::{CardLocation, CardReview, TranscriptCard};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
@@ -47,7 +47,7 @@ impl Waiting {
 
 impl ComputerRequests {
     /// Takes what the log says is waiting, and answers with the rows that changes, if any.
-    pub(super) fn read(&mut self, log: &SessionLog, open: &[&Item]) -> Option<Vec<usize>> {
+    pub(super) fn read(&mut self, log: &TranscriptLog, open: &[&Item]) -> Option<Vec<usize>> {
         let waiting: Vec<Waiting> = open.iter().copied().filter_map(Waiting::of).collect();
         if self.waiting == waiting {
             return None;
@@ -116,7 +116,7 @@ impl Transcript {
             return;
         }
         self.set_answering(seq, Some(seq), cx);
-        let answered = self.hub.send(|api: ComputerAccessClient| api.decide(self.session_id.clone(), id, answer));
+        let answered = self.hub.send(|api: ComputerAccessClient| api.decide(self.chat_id.clone(), id, answer));
         cx.spawn(async move |this, cx| {
             let Err(why) = refusals::worded("answer that", answered.await) else { return };
             let _ = this.update(cx, |t, cx| {

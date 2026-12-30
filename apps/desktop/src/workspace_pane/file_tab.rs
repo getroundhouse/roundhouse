@@ -10,7 +10,7 @@ use gpui_kit::{AnyElement, App, Context, IntoElement as _, SharedString, Window}
 use look::IconSizing as _;
 use protocol::model::FilePath;
 
-use super::{Showing, WorkspacePane, tab};
+use super::{PaneEvent, Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
 use crate::file_view::{FileView, Leaving};
 use crate::patch::FileStatus;
@@ -225,7 +225,7 @@ impl WorkspacePane {
     /// The only way the tab's file changes, so the tab's view and the sidebar's marked row always say the same file.
     fn move_file_tab(&mut self, to: &TabTo, cx: &mut Context<Self>) {
         let workspace = self.workspace();
-        let worktree_here = workspace.provider.is_local().then(|| workspace.path.clone().map(PathBuf::from)).flatten();
+        let worktree_here = self.worktree().filter(|_| workspace.provider.is_local()).map(PathBuf::from);
         let changes = self.shown.all().workspace_changes(&workspace.id);
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
@@ -272,7 +272,15 @@ impl WorkspacePane {
     /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.
     pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_chat(cx);
+        let chat = self.active.clone();
         self.with_window(cx, move |t, window, cx| {
+            if t.active != chat {
+                return;
+            }
+            if !t.can_edit() {
+                cx.emit(PaneEvent::Error("Wait for the draft to load, then add the comment again.".into()));
+                return;
+            }
             let typed = t.composer.text(cx);
             let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
             t.composer.restore_at_end(joined, window, cx);

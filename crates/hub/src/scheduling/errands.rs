@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use hub_scheduling::PreparedFor;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use protocol::prompt::ModelSelection;
 
 use crate::hub::{Hub, ToPrepare};
@@ -52,19 +52,19 @@ pub(super) enum Done {
 
 impl Errands {
     /// For a chat that opens, since a worker can already be connected.
-    pub(super) fn look_for_a_worker(&mut self, hub: Arc<Hub>, chat: SessionId) {
+    pub(super) fn look_for_a_worker(&mut self, hub: Arc<Hub>, chat: ChatId) {
         self.reaching = Some((Reach::IfUp, Box::pin(connect(hub, chat, Reach::IfUp, Duration::ZERO))));
     }
 
     /// Finds or starts one for as long as it's wanted.
-    pub(super) fn want_a_worker(&mut self, hub: Arc<Hub>, chat: SessionId) {
+    pub(super) fn want_a_worker(&mut self, hub: Arc<Hub>, chat: ChatId) {
         if !matches!(self.reaching, Some((Reach::Started | Reach::Later, _))) {
             self.reaching = Some((Reach::Started, Box::pin(connect(hub, chat, Reach::Started, Duration::ZERO))));
         }
     }
 
     /// For a Stop, which nobody asks for again.
-    pub(super) fn want_a_worker_later(&mut self, hub: Arc<Hub>, chat: SessionId) {
+    pub(super) fn want_a_worker_later(&mut self, hub: Arc<Hub>, chat: ChatId) {
         self.reaching = Some((Reach::Later, Box::pin(connect(hub, chat, Reach::Started, AFTER_A_FAILED_START))));
     }
 
@@ -115,7 +115,7 @@ impl Errands {
 
 /// Returns why there can be no worker. The connection itself arrives as any other does, which ends the errand.
 #[expect(clippy::disallowed_methods, reason = "the pace a chat tries its worker again after it couldn't connect")]
-async fn connect(hub: Arc<Hub>, chat: SessionId, reach: Reach, after: Duration) -> Option<ApiError> {
+async fn connect(hub: Arc<Hub>, chat: ChatId, reach: Reach, after: Duration) -> Option<ApiError> {
     tokio::time::sleep(after).await;
     loop {
         if let Err(error) = hub.connect_to_worker(&chat, reach == Reach::Started).await {

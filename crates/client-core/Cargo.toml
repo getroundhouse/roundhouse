@@ -36,6 +36,7 @@ proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 terminal-state.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 waiting.workspace = true
 
 [lints]

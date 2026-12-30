@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentDescription, AgentSessionId, InteractionMode, ModelName, RunId};
+use protocol::model::{AgentConversationId, AgentDescription, InteractionMode, ModelName, RunId};
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
@@ -48,7 +48,13 @@ pub(crate) trait JsonRpcAgent: Send + Sync {
 
     fn scrub(&self, _entry: &mut Entry) {}
 
-    async fn forget(&self, bin: &Path, options: &AgentOptions, work: &Path, id: &AgentSessionId) -> Result<(), Failed>;
+    async fn forget(
+        &self,
+        bin: &Path,
+        options: &AgentOptions,
+        work: &Path,
+        id: &AgentConversationId,
+    ) -> Result<(), Failed>;
 }
 
 pub(super) fn spec(
@@ -63,7 +69,7 @@ pub(super) fn spec(
     let settings = scenario.settings(&description, agent.model(), Effort::Low)?;
     Ok(AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
-        session_id: "conformance".into(),
+        chat_id: "conformance".into(),
         run,
         agent: description.kind,
         cwd: cwd.display().to_string(),

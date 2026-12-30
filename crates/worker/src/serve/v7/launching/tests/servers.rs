@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use protocol::capability::Report;
 use protocol::model::{ToolServerHeader, ToolServerName, ToolServerUrl};
+use protocol::worker::executions::WorkerEvent;
 use protocol::worker::link_settings::LinkSettingsClient;
 use protocol::worker::preparation::LaunchInputs;
-use protocol::worker::sessions::WorkerEvent;
 use protocol::worker::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, ToolServersSet};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};

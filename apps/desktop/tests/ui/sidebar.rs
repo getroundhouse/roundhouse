@@ -175,7 +175,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
 
 fn show(ui: &mut Ui, id: &WorkspaceId) {
     ui.click(row(id));
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(id) && !ui.has("home-page"));
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(id) && ui.visible(ELSEWHERE) && ui.on("send"));
 }
 
 fn show_home(ui: &mut Ui) {
@@ -209,7 +209,7 @@ fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
     let project = hub.project("signals");
     let typed_in = with_a_chat(&hub, &project, "ledger");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(&typed_in) && ui.pane().is_some());
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&typed_in) && ui.on("send"));
     ui.input("half typed");
     show_home(&mut ui);
     assert!(ui.visible(pencil(&typed_in)), "while it isn't sent");
@@ -334,7 +334,7 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert_eq!(hub.asked().count("Workspaces.restore"), 0);
     assert_eq!(held.runs(), 1, "the second press didn't archive it again");
     assert_eq!(ui.view().latest_error(), None);
-    let workspaces = client.records().unwrap().workspaces;
+    let workspaces = test_hub::listed_workspaces(&client).workspaces;
     let restored = workspaces.iter().any(|w| w.id == earlier && w.status != WorkspaceStatus::Archived);
     assert!(!restored, "pressing an archived row meanwhile didn't restore it");
 }
@@ -353,4 +353,32 @@ fn the_workspace_the_selection_falls_back_to_is_followed_at_its_own_level(cx: &m
     assert!(selected == first || selected == second, "{selected}");
     let followed = move || following.any(|level| *level == protocol::model::Level::Workspace { id: selected.clone() });
     ui.wait("it to be followed at its own level", |_| followed());
+}
+
+#[gpui_kit::test]
+fn a_hidden_pane_lets_go_of_the_previous_workspace_directory_and_chat_reads(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let [other, next, first] = ["other", "next", "first"].map(|name| with_a_chat(&hub, &project, name));
+    let mut ui = Ui::open_on(cx, &hub);
+    let showing = |ui: &mut Ui, id: &WorkspaceId| ui.view().selected() == Some(id) && ui.on("send");
+    ui.wait("the first pane", |ui| showing(ui, &first));
+    let chat = ui.active_chat();
+    let old = std::sync::Arc::downgrade(ui.view().records().workspaces().iter().find(|r| r.id == other).unwrap());
+    ui.click(row(&next));
+    ui.wait("the next pane", |ui| showing(ui, &next));
+    hub.update_workspace(&other, |workspace| workspace.name = "revised".into());
+    ui.wait("the previous directory to be released", |_| old.upgrade().is_none());
+    let pane = ui.view().panes.get(&first).cloned().unwrap();
+    assert!(ui.cx.read_entity(&pane, |p, _| p.chat().is_none()));
+
+    let reads = ["Chats.meta", "ChatControls.state", "Chats.background", "Prompts.queue"]
+        .map(|method| (method, hub.wire().hold_seven_requests(method)));
+    ui.click(row(&first));
+    for (method, gate) in reads {
+        ui.wait(method, |_| gate.held() > 0);
+        gate.let_go();
+    }
+    ui.wait("return to the first pane", |ui| showing(ui, &first));
+    assert_eq!(ui.active_chat(), chat);
 }

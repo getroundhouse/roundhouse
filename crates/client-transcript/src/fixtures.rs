@@ -1,7 +1,7 @@
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 use protocol::fixtures;
 pub(crate) use protocol::fixtures::event;
 use protocol::model::{Place, Rev, Subagent, SubagentStatus};
@@ -11,8 +11,8 @@ pub(crate) fn record(call: &str, status: SubagentStatus) -> Subagent {
     Subagent { in_background: true, status, rev: Rev::new(1), ..protocol::fixtures::subagent(call) }
 }
 
-pub(crate) fn log(events: impl IntoIterator<Item = SessionEvent>) -> SessionLog {
-    let mut log = SessionLog::new(Place::default());
+pub(crate) fn log(events: impl IntoIterator<Item = ChatEvent>) -> TranscriptLog {
+    let mut log = TranscriptLog::new(Place::default());
     for event in events {
         log.apply_event(event);
     }

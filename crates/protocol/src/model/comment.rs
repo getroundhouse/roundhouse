@@ -75,17 +75,27 @@ impl CommentRange {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DiffComment {
+    #[n(1)]
     pub id: CommentId,
+    #[n(2)]
     pub workspace_id: WorkspaceId,
+    #[n(3)]
     pub path: String,
+    #[n(4)]
     pub side: DiffSide,
+    #[n(5)]
     pub line: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub range: Option<CommentRange>,
+    #[n(7)]
     pub text: String,
+    #[n(8)]
     pub created_at_ms: i64,
+    #[n(9)]
     pub rev: Rev,
 }
 

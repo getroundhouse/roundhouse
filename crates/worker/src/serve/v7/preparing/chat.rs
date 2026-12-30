@@ -5,24 +5,24 @@ use agents::HubToolServer;
 use parking_lot::Mutex;
 use protocol::attachment::{Attachment, AttachmentFile};
 use protocol::client::error_chain;
-use protocol::model::{AgentKind, SessionId, ToolServerId};
+use protocol::model::{AgentKind, ChatId, ToolServerId};
 use protocol::worker::ToolsToken;
+use protocol::worker::executions::LaunchRequest;
 use protocol::worker::preparation::{ChatPreparation, Preparation, PrepareRefusal};
-use protocol::worker::sessions::LaunchRequest;
 use rrpc::{Context, Error, HandlerResult};
 use tracing::warn;
+use worker_execution::{ConnectedExecutions, Launch, PreparedChat};
 
 use super::super::super::State;
 use super::super::launching::{Ready, launch};
 use super::super::service::Service;
-use crate::session::{ConnectedSessions, Launch, PreparedChat};
 
 /// The newest revision of each chat that one connection has asked for.
 #[derive(Default)]
-pub(in crate::serve::v7) struct Revisions(Mutex<HashMap<SessionId, u64>>);
+pub(in crate::serve::v7) struct Revisions(Mutex<HashMap<ChatId, u64>>);
 
 impl Revisions {
-    pub(super) fn begin(&self, id: &SessionId, revision: u64) -> Result<(), PrepareRefusal> {
+    pub(super) fn begin(&self, id: &ChatId, revision: u64) -> Result<(), PrepareRefusal> {
         let mut newest = self.0.lock();
         let newest = newest.entry(id.clone()).or_insert(revision);
         if *newest > revision {
@@ -35,8 +35,8 @@ impl Revisions {
     /// Unless a newer one began meanwhile. A lost connection's can't replace what the next has prepared.
     pub(super) fn finish(
         &self,
-        chats: &ConnectedSessions,
-        id: SessionId,
+        chats: &ConnectedExecutions,
+        id: ChatId,
         revision: u64,
         chat: Arc<dyn PreparedChat>,
     ) -> Result<(), PrepareRefusal> {
@@ -54,17 +54,17 @@ impl Preparation for Service {
     async fn prepare(
         &self,
         cx: Context,
-        session: SessionId,
+        id: ChatId,
         chat: ChatPreparation,
     ) -> HandlerResult<Result<(), PrepareRefusal>> {
-        cx.reply(self.prepared(session, chat).await)
+        cx.reply(self.prepared(id, chat).await)
     }
 }
 
 impl Service {
-    async fn prepared(&self, session: SessionId, asked: ChatPreparation) -> Result<(), PrepareRefusal> {
+    async fn prepared(&self, chat: ChatId, asked: ChatPreparation) -> Result<(), PrepareRefusal> {
         let ChatPreparation { revision, agent, launch, files } = asked;
-        self.revisions.begin(&session, revision)?;
+        self.revisions.begin(&chat, revision)?;
         let mut stopping = self.state.stopping.subscribe();
         let ready = async {
             let inputs = launch?;
@@ -77,14 +77,14 @@ impl Service {
             _ = stopping.wait_for(|stopping| *stopping) => return Err(PrepareRefusal::Stopping),
             ready = ready => ready,
         };
-        let chat = Chat { state: self.state.clone(), session: session.clone(), agent, ready, files };
-        self.revisions.finish(&self.chats, session, revision, Arc::new(chat))
+        let prepared = Chat { state: self.state.clone(), id: chat.clone(), agent, ready, files };
+        self.revisions.finish(&self.chats, chat, revision, Arc::new(prepared))
     }
 }
 
 pub(super) struct Chat {
     pub(super) state: Arc<State>,
-    pub(super) session: SessionId,
+    pub(super) id: ChatId,
     pub(super) agent: AgentKind,
     /// Why no agent can be launched, for the prompt that needs one.
     pub(super) ready: Result<Ready, String>,
@@ -102,7 +102,7 @@ impl PreparedChat for Chat {
         if request.selection.agent != self.agent {
             return Err(Error::Conflict);
         }
-        Ok(launch(&self.state, &self.session, self.ready.clone(), request))
+        Ok(launch(&self.state, &self.id, self.ready.clone(), request))
     }
 
     fn files(&self, files: Vec<Attachment>) -> rrpc::Result<Vec<AttachmentFile>> {
@@ -123,7 +123,7 @@ impl PreparedChat for Chat {
                 // The hub names only servers the worker had, so this one has gone since.
                 warn!(
                     name: "agent.tool_server_unserved",
-                    session_id = %self.session,
+                    chat_id = %self.id,
                     server_id = %id,
                     "An agent wasn't given one of the hub's MCP servers, since the worker no longer serves it"
                 );

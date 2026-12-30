@@ -3,7 +3,7 @@
 
 use diagnostics::{Block, Entry, History, export};
 use protocol::link::Link;
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -16,13 +16,13 @@ const BLOCKS: usize = 24;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct BlockCursor {
-    chat: SessionId,
+    chat: ChatId,
     through_seq: Seq,
     seq: Seq,
     offset: usize,
 }
 
-pub(super) fn page(page: &Page, chat: &SessionId, history: &History, time: &impl Fn(i64) -> String) -> Value {
+pub(super) fn page(page: &Page, chat: &ChatId, history: &History, time: &impl Fn(i64) -> String) -> Value {
     let mut coverage = json!({});
     let mut events = Vec::with_capacity(page.events.len());
     for row in &page.events {
@@ -41,7 +41,7 @@ pub(super) fn page(page: &Page, chat: &SessionId, history: &History, time: &impl
         events.push(event);
     }
     let mut body = json!({
-        "chat":Link::Session(chat.clone()).to_string(),"through_seq":page.through_seq,
+        "chat":Link::Chat(chat.clone()).to_string(),"through_seq":page.through_seq,
         "coverage":coverage,"events":events,
     });
     if let Some(before) = page.before {
@@ -60,7 +60,7 @@ impl BlockCursor {
 
     pub(super) fn continue_at(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         through: Seq,
         row: &Entry,
         time: impl Fn(i64) -> String,
@@ -78,7 +78,7 @@ impl BlockCursor {
         let remaining = blocks.get(self.offset..).filter(|tail| !tail.is_empty())?;
         let page: &[Block] = &remaining[..BLOCKS.min(remaining.len())];
         let mut result = json!({
-            "chat":Link::Session(chat.clone()).to_string(),"through_seq":through,
+            "chat":Link::Chat(chat.clone()).to_string(),"through_seq":through,
             "seq":self.seq,"blocks":export::blocks(page, &time),"block_count":blocks.len(),
         });
         if page.len() < remaining.len() {

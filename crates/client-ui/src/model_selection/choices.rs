@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, ModelCatalog, ModelOffer, Speed};
 use protocol::client::agent_catalog::{Catalog, Resolved};
-use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName, Session};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName};
 use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 
@@ -46,21 +47,21 @@ impl Choices {
     pub fn for_chat(
         catalog: Arc<Catalog>,
         provider: &ProviderName,
-        chat: &Session,
+        chat: &ChatControlState,
         records: &client_core::records::Snapshot,
     ) -> Self {
         Self::new(catalog, provider, Some(chat), Some(chat.composer_selection()), |kind| {
             records
                 .agents()
                 .of(kind)
-                .is_some_and(|a| kind == chat.agent || a.capabilities.conversation.handoff.is_some())
+                .is_some_and(|a| kind == chat.agent.selection.agent || a.capabilities.conversation.handoff.is_some())
         })
     }
 
     pub fn new(
         catalog: Arc<Catalog>,
         provider: &ProviderName,
-        session: Option<&Session>,
+        chat: Option<&ChatControlState>,
         current: Option<ModelSelection>,
         enabled: impl Fn(AgentKind) -> bool,
     ) -> Self {
@@ -69,8 +70,8 @@ impl Choices {
             .into_iter()
             .map(|a| {
                 let kind = a.kind;
-                let resolved = match session {
-                    Some(chat) if chat.agent == kind => catalog.for_session(chat, provider),
+                let resolved = match chat {
+                    Some(chat) if chat.agent.selection.agent == kind => catalog.for_chat(chat, provider),
                     _ => catalog.for_new_chat(kind, provider),
                 };
                 let mut source = Source { kind, name: a.name.clone(), ready: None, unavailable: None, retry: None };

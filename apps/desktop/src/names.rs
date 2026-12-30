@@ -1,7 +1,8 @@
 use client_core::records::Snapshot;
 use gpui_kit::SharedString;
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::providers::Configurations;
-use protocol::model::{Account, ProviderName, Workspace};
+use protocol::model::{Account, ProviderName};
 
 pub(crate) const MACHINE: &str = if cfg!(target_os = "macos") { "Mac" } else { "computer" };
 
@@ -14,7 +15,7 @@ pub(crate) fn provider<'a>(list: Option<&'a Configurations>, name: &'a ProviderN
     list.and_then(|l| l.get(name)).map_or_else(|| name.as_str(), |p| p.label())
 }
 
-pub(crate) fn runs_on(list: Option<&Configurations>, workspace: &Workspace, local: &str) -> SharedString {
+pub(crate) fn runs_on(list: Option<&Configurations>, workspace: &WorkspaceRow, local: &str) -> SharedString {
     if workspace.provider.is_local() {
         return local.to_owned().into();
     }

@@ -2,15 +2,15 @@
 
 use protocol::capability::Claimed;
 use protocol::capability::turns::{Goal, GoalAction, GoalStatus};
-use protocol::client::agent::GoalChange;
+use protocol::client::chat_controls::GoalChange;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{RunId, Seq, StoppedBy};
-use protocol::worker::sessions::{ControlOutcome, ControlRequest, Execution, Said, StopRequest, WorkerEvent};
-use test_worker::SessionCommand;
+use protocol::model::{RunId, StoppedBy};
+use protocol::worker::executions::{ControlOutcome, ControlRequest, Execution, Said, StopRequest, WorkerEvent};
+use test_worker::ExecutionCommand;
 use tokio::task::JoinHandle;
 use waiting::task::for_signal;
 
-use super::super::{ControlError, SessionControl, Waiting};
+use super::super::{ControlError, ScheduleControl, Waiting};
 use super::bench::{Bench, claude, codex, idle};
 use crate::lifecycle::{Evidence, Input};
 
@@ -25,7 +25,7 @@ pub(super) async fn answer(asking: Asking) -> Result<(), ControlError> {
 impl Bench {
     /// The next command to reach the worker, which has to be a control.
     pub(super) async fn asked(&mut self) -> ControlRequest {
-        let SessionCommand::Control(request) = self.commanded().await.command else { panic!("not a control") };
+        let ExecutionCommand::Control(request) = self.commanded().await.command else { panic!("not a control") };
         *request
     }
 
@@ -33,16 +33,6 @@ impl Bench {
     pub(super) fn completes(&self, asked: ControlRequest, outcome: ControlOutcome) {
         let ControlRequest { id, run, control, without_secrets, .. } = asked;
         self.report(WorkerEvent::ControlCompleted { id, run, control: without_secrets.or(control), outcome });
-    }
-
-    pub(super) fn bodies(&self) -> Vec<EventBody> {
-        let events = self.store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false).unwrap();
-        events.into_iter().map(|event| event.body).collect()
-    }
-
-    pub(super) fn says(&self, body: EventBody) {
-        let said = Box::new(Said { body, timing: None, raw: None, files: Vec::new() });
-        self.report(WorkerEvent::Said { run: RUN, said });
     }
 
     fn changes_goal(&self, change: GoalChange) -> Asking {
@@ -95,7 +85,7 @@ async fn a_goal_starts_an_agent_and_resuming_a_blocked_one_settles_it_and_lets_a
     let asked = bench.asked().await;
     let launched = asked.launch.as_ref().unwrap().opening.run;
     assert_eq!(launched, asked.run);
-    bench.until("the chat to show the goal handoff", |view| view.waiting == Some(Waiting::Handoff)).await;
+    bench.until("the chat to show the goal handoff", |view| view.delivery.waiting == Some(Waiting::Handoff)).await;
     bench.runs(able(super::bench::on(launched.get(), &super::bench::run().selection, idle())));
     bench.completes(asked, ControlOutcome::Done);
     answer(starting).await.unwrap();
@@ -107,14 +97,14 @@ async fn a_goal_starts_an_agent_and_resuming_a_blocked_one_settles_it_and_lets_a
     bench.request_stop().await;
     bench.report(WorkerEvent::Stopped);
     bench.settled().await;
-    assert_eq!(bench.saved().control, SessionControl::Stopped);
+    assert_eq!(bench.saved().control, ScheduleControl::Stopped);
 
     let resuming = bench.changes_goal(GoalChange::Resume { target: blocked.target() });
     let asked = bench.asked().await;
     assert!(asked.launch.is_none(), "it's still running");
     bench.completes(asked, ControlOutcome::Done);
     answer(resuming).await.unwrap();
-    assert_eq!(bench.saved().control, SessionControl::Active);
+    assert_eq!(bench.saved().control, ScheduleControl::Active);
     let settled = bench.bodies().into_iter().find_map(|body| {
         let EventBody::GoalResolved { resolution, .. } = body else { return None };
         Some(resolution.action)
@@ -133,7 +123,7 @@ async fn stop_withdraws_what_hasnt_gone_and_cuts_off_what_has() {
     let mut bench = with_goals().await;
     bench.disconnect().await;
     let waiting = bench.changes_goal(start_goal());
-    bench.until("it to wait for a worker", |view| view.waiting == Some(Waiting::Connection)).await;
+    bench.until("it to wait for a worker", |view| view.delivery.waiting == Some(Waiting::Connection)).await;
     bench.chat.stop(StoppedBy::Person).await.unwrap();
     assert!(matches!(answer(waiting).await, Err(ControlError::Stopped)));
 
@@ -144,13 +134,13 @@ async fn stop_withdraws_what_hasnt_gone_and_cuts_off_what_has() {
     bench.settled().await;
     let sent = bench.changes_goal(start_goal());
     let asked = bench.asked().await;
-    assert_eq!((asked.launch.is_some(), bench.saved().control), (true, SessionControl::Stopped));
+    assert_eq!((asked.launch.is_some(), bench.saved().control), (true, ScheduleControl::Stopped));
     bench.request_stop().await;
     bench.completes(asked, ControlOutcome::Unconfirmed("the chat was stopped".into()));
     bench.report(WorkerEvent::Stopped);
     assert!(matches!(answer(sent).await, Err(ControlError::Unconfirmed(_))));
     bench.settled().await;
-    assert_eq!(bench.saved().control, SessionControl::Stopped);
+    assert_eq!(bench.saved().control, ScheduleControl::Stopped);
 }
 
 #[tokio::test]
@@ -171,7 +161,7 @@ async fn stop_in_a_stopped_chat_is_kept_for_a_goal_whose_outcome_went_with_the_c
         assert_eq!(asked.launch.is_some(), launches);
         bench.disconnect().await;
         assert!(matches!(answer(sent).await, Err(ControlError::Unconfirmed(_))));
-        assert_eq!(bench.saved().control, SessionControl::Stopped);
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped);
         bench.chat.stop(StoppedBy::Person).await.unwrap();
         if restarts {
             bench = bench.restart_the_hub().await;
@@ -182,14 +172,14 @@ async fn stop_in_a_stopped_chat_is_kept_for_a_goal_whose_outcome_went_with_the_c
         bench.told_to_stop().await;
         bench.report(WorkerEvent::Stopped);
         bench.settled().await;
-        assert_eq!(bench.saved().control, SessionControl::Stopped);
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped);
 
         bench.chat.stop(StoppedBy::Person).await.unwrap();
-        assert_eq!(bench.saved().control, SessionControl::Stopped, "there's nothing left to stop");
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped, "there's nothing left to stop");
         bench.disconnect().await;
         bench.chat.worker_gone().await.unwrap();
         bench.chat.stop(StoppedBy::Person).await.unwrap();
-        assert_eq!(bench.saved().control, SessionControl::Stopped, "no worker is started to be told");
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped, "no worker is started to be told");
     }
 }
 
@@ -200,7 +190,7 @@ async fn closing_or_archiving_a_stopped_chat_ends_the_agent_that_a_goal_starts_m
         bench.chat.stop(StoppedBy::Person).await.unwrap();
         let starting = bench.changes_goal(start_goal());
         let asked = bench.asked().await;
-        assert_eq!(bench.saved().control, SessionControl::Stopped);
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped);
         if archives {
             let agents = || [claude(), codex()].into();
             let workspace = bench.owners.workspace(&bench.store, &"w".into(), agents).await.unwrap();
@@ -215,8 +205,8 @@ async fn closing_or_archiving_a_stopped_chat_ends_the_agent_that_a_goal_starts_m
         bench.completes(asked, ControlOutcome::Done);
         answer(starting).await.unwrap();
         bench.runs(able(super::bench::on(run.get(), &super::bench::run().selection, idle())));
-        assert_eq!(bench.commanded().await.command, SessionCommand::Stop(StopRequest::End(run)));
-        assert_eq!(bench.saved().control, SessionControl::Stopped);
+        assert_eq!(bench.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(run)));
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped);
     }
 }
 

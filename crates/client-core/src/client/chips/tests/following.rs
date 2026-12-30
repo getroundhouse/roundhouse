@@ -10,7 +10,7 @@ use protocol::model::{
 };
 
 use super::super::held::{ChipKey, ChipsShown};
-use crate::client::at_level::LevelSource;
+use crate::client::chips::source::ChipSource;
 use crate::client::follow::{Following, Source as _};
 use crate::records::HubRecords;
 use crate::stand_in_hub::{self, Does, refusing_every_start, starts, subscribed};
@@ -138,7 +138,7 @@ fn a_refused_start_is_asked_for_again_only_once_what_s_shown_changes() {
     });
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), ChipSource::new(records.reach()));
     held.lock().add(1);
     let _subscription = source.resume(&client, &held).unwrap();
     let mut show = |shown| {
@@ -161,7 +161,7 @@ fn what_s_sent_of_a_chip_no_longer_followed_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let (client, _) = hub_that_says_missing(&dir.path().join("hub.sock"));
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), ChipSource::new(records.reach()));
     held.lock().add(1);
     held.lock().show(1, chips(&[1]));
     let _subscription = source.resume(&client, &held).unwrap();
@@ -194,7 +194,7 @@ fn what_s_held_of_a_chip_stays_through_a_new_connection_until_its_level_lists_it
     });
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), ChipSource::new(records.reach()));
     held.lock().add(1);
     held.lock().show(1, chips(&[1]));
     let _first = source.resume(&client, &held).unwrap();
@@ -217,7 +217,7 @@ fn a_proposal_is_shared_until_the_last_view_leaves_and_keeps_the_latest_summary(
     let dir = tempfile::tempdir().unwrap();
     let (client, _) = hub_that_says_missing(&dir.path().join("hub.sock"));
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), ChipSource::new(records.reach()));
     let key = ChipKey::Proposal("p".into());
     for view in [1, 2] {
         held.lock().add(view);
@@ -226,8 +226,7 @@ fn a_proposal_is_shared_until_the_last_view_leaves_and_keeps_the_latest_summary(
     assert_eq!(held.lock().shown(), [key]);
     let _first = source.resume(&client, &held).unwrap();
     let listed = |rev, title: &str| {
-        let summary =
-            ProposalSummary { session_id: "s".into(), title: title.into(), standing: ProposalStanding::Waiting };
+        let summary = ProposalSummary { chat_id: "s".into(), title: title.into(), standing: ProposalStanding::Waiting };
         let listed = ProposalListing { id: "p".into(), summary: Some(summary), rev: Rev::new(rev) };
         SubscriptionItem::Listed(Box::new(Listed::Proposal(listed)))
     };

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{SessionId, ToolUseId};
+use super::{ChatId, ToolUseId};
 
 /// Who started a workspace or a chat. A record from before the hub kept this reads as the person's, which it was.
 #[rrpc::message(open)]
@@ -12,9 +12,11 @@ pub enum StartedBy {
     Person,
     /// Another chat's agent. That chat may be closed since.
     #[n(2)]
-    Session {
+    #[serde(rename = "session")]
+    Chat {
         #[n(1)]
-        session_id: SessionId,
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
         /// When the agent's CLI named its call, which the starting chat's line for the call is found by.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(2)]

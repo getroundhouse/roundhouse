@@ -1,9 +1,9 @@
 #![cfg(test)]
 
 use gpui_kit::{Pixels, SharedString, TestAppContext, px};
-use protocol::model::{ProjectId, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{ProjectId, WorkspaceId};
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{
     MORE_THAN_FIT, Ui, archive_elsewhere, home_row, order, project_row, sidebar_row as row, top, two_projects_hub,
@@ -96,7 +96,7 @@ fn empty_projects_fold_independently_and_opening_a_new_workspace_reveals_it(cx: 
 fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut TestAppContext) {
     let (hub, [first, second], [.., last]) = two_projects_hub();
     let reply = first_turn(user_prompt("Look at the ledger."), [text("msg-1", "Done."), finished_turn(4, 0.01)]);
-    let chat = hub.chat(&last, SessionStatus::Idle, reply);
+    let chat = hub.chat(&last, Turn::Idle, reply);
     hub.unread(&chat);
     let mut ui = open_on(cx, &hub);
     let count = |repo: &ProjectId| format!("needs-a-look-project-{repo}");

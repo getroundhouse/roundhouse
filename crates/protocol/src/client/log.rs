@@ -1,24 +1,4 @@
-use serde::{Deserialize, Serialize};
-
-use crate::event::SessionEvent;
-use crate::model::{ArchiveFilter, Place, ProjectId, Seq, SessionId};
-
-/// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionRead {
-    pub id: SessionId,
-    pub from_seq: Seq,
-    pub limit: u32,
-    pub max_bytes: Option<u64>,
-    #[serde(default)]
-    pub include_raw: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Events {
-    pub events: Vec<SessionEvent>,
-    pub last_seq: Seq,
-}
+use crate::model::{ArchiveFilter, ChatId, Place, ProjectId, Seq};
 
 /// How much a read of a log sends: at most `events`, and none after the one that brings their size in the log to
 /// `bytes`, so it sends at least one, however large.
@@ -77,7 +57,7 @@ pub struct TranscriptGroup {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exchange {
     #[n(1)]
-    pub chat: SessionId,
+    pub chat: ChatId,
     /// The prompt or assistant event to show. A prompt keeps its identity when the agent takes it.
     #[n(2)]
     pub seq: Seq,

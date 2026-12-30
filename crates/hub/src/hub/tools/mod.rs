@@ -1,4 +1,4 @@
-//! The hub authenticates the calling session against its worker before dispatching tools.
+//! The hub authenticates the calling chat against its worker before dispatching tools.
 mod mcp;
 mod reads;
 

@@ -5,8 +5,9 @@ use gpui_kit::{
     Point, Render, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{Hand as _, Shaped as _, Typeset as _};
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::sidebar::Edit;
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::model::WorkspaceId;
 
 use super::super::grouping::{Bucket, Group};
 use super::super::{LIST_PAD, Line};
@@ -46,7 +47,7 @@ impl Action {
 
 pub(in super::super) fn draggable(
     content: AnyElement,
-    workspace: &Workspace,
+    workspace: &WorkspaceRow,
     pinned: bool,
     cx: &Context<AppView>,
 ) -> AnyElement {

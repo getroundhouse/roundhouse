@@ -1,6 +1,3 @@
-use protocol::model::{ClientMessageId, SessionId};
-
-use crate::scheduling::PromptRecord;
 use crate::store::{Store, lock};
 
 /// Has every write fail while `refused`.
@@ -27,12 +24,4 @@ pub(crate) fn refuse_handoffs(store: &Store, refused: bool) {
         "DROP TRIGGER refused"
     };
     lock(&store.writer).execute_batch(change).unwrap();
-}
-
-impl Store {
-    pub(crate) fn scheduled_prompt(&self, session: &SessionId, id: &ClientMessageId) -> Option<PromptRecord> {
-        let mut reader = lock(&self.reader);
-        let tx = reader.transaction().unwrap();
-        crate::store::scheduling::rows::read_prompt(&tx, session, id).unwrap()
-    }
 }

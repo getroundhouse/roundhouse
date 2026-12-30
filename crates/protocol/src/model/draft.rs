@@ -104,14 +104,18 @@ impl Draft {
     }
 }
 
-/// Each file is added to the session first, as a prompt's are, and the hub leaves out any it hasn't been given.
+/// Each file is added to the chat first, as a prompt's are, and the hub leaves out any it hasn't been given.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DraftToKeep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub goal_budget_tokens: Option<u64>,
     #[serde(default)]
+    #[n(2)]
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub files: Vec<AttachmentId>,
 }
 

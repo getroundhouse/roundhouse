@@ -32,7 +32,7 @@ pub(crate) use starts::{Directed, DirectedKind};
 #[cfg(any(test, feature = "testing"))]
 mod testing;
 
-pub(crate) use at_work::{AtWork, IdleCache, OpenFollow};
+pub(crate) use at_work::{AtWork, FollowStatus, IdleCache};
 
 mod view;
 mod window;

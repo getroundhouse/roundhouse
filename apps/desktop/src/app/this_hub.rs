@@ -66,7 +66,7 @@ impl AppView {
     }
 
     pub(crate) fn agents_at_work(&self) -> usize {
-        self.records.every_session().filter(|chat| chat.status.counts_as_running(&chat.background_tasks)).count()
+        self.records.workspaces().iter().map(|row| row.activity.running as usize).sum()
     }
 }
 

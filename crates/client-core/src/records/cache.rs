@@ -1,17 +1,19 @@
 use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
-use protocol::client::listed::{ProposalListing, ReferenceObservations, SessionRecords, WorkspaceObservations};
-use protocol::client::{HubNotice, ObservationNotice, RecordNotice};
+use protocol::client::chat_references::Reference;
+use protocol::client::listed::{ProposalListing, ReferenceObservations};
+use protocol::client::{HubNotice, ObservationNotice, RecordNotice, related_records};
 use protocol::model::{
-    Level, Observation, OpenQuestion, Proposal, ProposalId, Record, RecordKey, Records, ReplyHeard, Rev, SessionId,
+    ChatId, Level, Observation, OpenQuestion, Proposal, ProposalId, Record, RecordKey, Records, ReplyHeard, Rev,
     Subagent,
 };
 
 use super::by_revision::ByRevision;
-use super::of_session::BySession;
+use super::of_chat::ByChat;
 use super::snapshot::{Listed, ObservationsListed, Snapshot};
+use super::workspaces::{Details, Directory, Terminals, WorkspaceErrors};
 use crate::Agents;
 
 #[derive(Debug, Default)]
@@ -19,20 +21,32 @@ pub struct HubRecords {
     pub(super) records: ByRevision<Record>,
     /// A late reply, list or notice must not enter the copy carried onto a different connection.
     pub(crate) origin: std::sync::Weak<()>,
-    /// A workspace whose level was listed since it was last let go of holds what the hub keeps, rather than nothing
-    /// the hub sends.
     pub(super) observations: ByRevision<Observation>,
-    pub(super) subagents: BySession<Subagent>,
-    pub(super) proposals: BySession<Proposal>,
-    pub(super) open_questions: BySession<OpenQuestion>,
-    pub(super) replies_heard: BySession<ReplyHeard>,
+    pub(super) subagents: ByChat<Subagent>,
+    pub(super) proposals: ByChat<Proposal>,
+    pub(super) open_questions: ByChat<OpenQuestion>,
+    pub(super) replies_heard: ByChat<ReplyHeard>,
     pub(super) taken: Taken,
     /// Made when a view next looks after a change.
     pub(super) shown: OnceCell<Arc<Listed>>,
     pub(super) shown_observations: OnceCell<Arc<ObservationsListed>>,
     proposal_listings: ByRevision<ProposalListing>,
     shown_proposals: OnceCell<Arc<HashMap<ProposalId, Arc<ProposalListing>>>>,
+    pub(super) artwork: Arc<super::snapshot::ServerArtwork>,
+    related: HashMap<ChatId, FollowedChat>,
+    starts: Arc<HashMap<ChatId, Vec<related_records::Start>>>,
+    chat_references: Arc<HashMap<ChatId, Arc<Reference>>>,
+    pub(super) directory: Option<Arc<Directory>>,
+    pub(super) details: Arc<Details>,
+    pub(in crate::records) terminals: Arc<Terminals>,
+    pub(in crate::records) workspace_errors: Arc<WorkspaceErrors>,
     pub(super) agents: Arc<Agents>,
+}
+
+#[derive(Debug, Default)]
+struct FollowedChat {
+    readers: usize,
+    last: Weak<related_records::Snapshot>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +75,7 @@ impl HubRecords {
         let records = self.records.apply_list(&Level::Hub, at, list.into_records(), &mut self.taken);
         let observed = self.observations.apply_list(&Level::Hub, at, observations, &mut self.taken);
         if records {
+            self.prune_artwork();
             self.shown.take();
         }
         if observed {
@@ -91,18 +106,20 @@ impl HubRecords {
 
     pub fn apply_record(&mut self, record: Record) -> bool {
         match record {
-            // Kept apart, since they're kept only for the sessions a view shows, and a list of everything says nothing
+            // Kept apart, since they're kept only for the chats a view shows, and a list of everything says nothing
             // of them.
-            Record::Subagent(subagent) => self.subagents.apply(subagent),
-            Record::Proposal(proposal) => self.proposals.apply(proposal),
-            Record::OpenQuestion(q) => self.open_questions.apply(q),
-            Record::ReplyHeard(heard) => self.replies_heard.apply(heard),
+            Record::Subagent(subagent) => {
+                self.related.contains_key(&subagent.chat_id) && self.subagents.apply(subagent)
+            }
+            Record::Proposal(proposal) => {
+                self.related.contains_key(&proposal.chat_id) && self.proposals.apply(proposal)
+            }
+            Record::OpenQuestion(q) => self.related.contains_key(&q.chat_id) && self.open_questions.apply(q),
+            Record::ReplyHeard(heard) => self.related.contains_key(&heard.chat_id) && self.replies_heard.apply(heard),
+            Record::Workspace(_) | Record::Terminal(_) | Record::Comment(_) => false,
             listed @ (Record::Project(_)
             | Record::Provider(_)
             | Record::Repository(_)
-            | Record::Workspace(_)
-            | Record::Session(_)
-            | Record::Comment(_)
             | Record::HubSettings(_)
             | Record::Account(_)
             | Record::NewWorkspaceDraft(_)
@@ -110,13 +127,16 @@ impl HubRecords {
             | Record::GithubSignIn(_)
             | Record::GithubApp(_)
             | Record::ToolServer(_)
-            | Record::Terminal(_)
             | Record::ModelList(_)) => self.apply_listed(listed),
         }
     }
 
     fn apply_listed(&mut self, record: Record) -> bool {
+        let server = matches!(record, Record::ToolServer(_));
         let changed = self.records.apply(record, &mut self.taken);
+        if changed && server {
+            self.prune_artwork();
+        }
         if changed {
             self.shown.take();
         }
@@ -125,20 +145,25 @@ impl HubRecords {
 
     pub(super) fn remove(&mut self, key: &RecordKey, rev: Rev) -> bool {
         match key {
-            RecordKey::Subagent { session_id, subagent } => self.subagents.remove(session_id, subagent.clone(), rev),
-            RecordKey::OpenQuestion { session_id, question_id } => {
-                self.open_questions.remove(session_id, question_id.clone(), rev)
+            RecordKey::Subagent { chat_id, .. }
+            | RecordKey::OpenQuestion { chat_id, .. }
+            | RecordKey::ReplyHeard { chat_id, .. }
+                if !self.related.contains_key(chat_id) =>
+            {
+                false
             }
-            RecordKey::ReplyHeard { session_id, message } => {
-                self.replies_heard.remove(session_id, message.clone(), rev)
+            RecordKey::Subagent { chat_id, subagent } => self.subagents.remove(chat_id, subagent.clone(), rev),
+            RecordKey::OpenQuestion { chat_id, question_id } => {
+                self.open_questions.remove(chat_id, question_id.clone(), rev)
             }
-            // It names no session, so no level's subscription is sent it, as `HubNotice::level` says.
-            RecordKey::Proposal { .. } => false,
+            RecordKey::ReplyHeard { chat_id, message } => self.replies_heard.remove(chat_id, message.clone(), rev),
+            // It names no chat, so no level's subscription is sent it, as `HubNotice::level` says.
+            RecordKey::Proposal { .. }
+            | RecordKey::Workspace { .. }
+            | RecordKey::Comment { .. }
+            | RecordKey::Terminal { .. } => false,
             listed @ (RecordKey::Project { .. }
             | RecordKey::Repository { .. }
-            | RecordKey::Workspace { .. }
-            | RecordKey::Session { .. }
-            | RecordKey::Comment { .. }
             | RecordKey::HubSettings
             | RecordKey::NewWorkspaceDraft
             | RecordKey::Account { .. }
@@ -146,11 +171,13 @@ impl HubRecords {
             | RecordKey::GithubSignIn { .. }
             | RecordKey::GithubApp { .. }
             | RecordKey::ToolServer { .. }
-            | RecordKey::Terminal { .. }
             | RecordKey::Provider { .. }
             | RecordKey::ModelList(_)
             | RecordKey::Unknown) => {
                 let changed = self.records.remove(listed, rev, &mut self.taken);
+                if changed && matches!(key, RecordKey::ToolServer { .. }) {
+                    self.prune_artwork();
+                }
                 if changed {
                     self.shown.take();
                 }
@@ -166,25 +193,23 @@ impl HubRecords {
             .get_or_init(|| Arc::new(Listed::of(self.records.held.values().map(|held| (&*held.copy, held.taken)))));
         let observations = self.shown_observations.get_or_init(|| {
             let held = self.observations.held.values().map(|held| (held.copy.clone(), held.taken));
-            let workspaces_listed = self.observations.levels_listed().filter_map(|level| match level {
-                Level::Workspace { id } => Some(id.clone()),
-                Level::Hub
-                | Level::Session { .. }
-                | Level::Terminal { .. }
-                | Level::Proposal { .. }
-                | Level::Reference { .. }
-                | Level::Unknown => None,
-            });
-            Arc::new(ObservationsListed::of(held, workspaces_listed.collect()))
+            Arc::new(ObservationsListed::of(held))
         });
         Snapshot {
             records: records.clone(),
             observations: observations.clone(),
+            artwork: self.artwork.clone(),
             subagents: self.subagents.listed(),
             proposals: self.proposals.listed(),
             open_questions: self.open_questions.listed(),
             replies_heard: self.replies_heard.listed(),
             agents: self.agents.clone(),
+            starts: self.starts.clone(),
+            chat_references: self.chat_references.clone(),
+            directory: self.directory.clone(),
+            details: self.details.clone(),
+            terminals: self.terminals.clone(),
+            workspace_errors: self.workspace_errors.clone(),
             proposal_listings: self
                 .shown_proposals
                 .get_or_init(|| {
@@ -196,45 +221,55 @@ impl HubRecords {
         }
     }
 
-    /// One more follower of `session`, whose records are kept while any follows it.
-    pub(crate) fn want_session(&mut self, session: &SessionId) {
-        self.subagents.want(session.clone());
-        self.proposals.want(session.clone());
-        self.open_questions.want(session.clone());
-        self.replies_heard.want(session.clone());
+    /// One more follower of `chat`, whose records are kept while any follows it.
+    pub(crate) fn want_chat(&mut self, chat: &ChatId) {
+        self.related.entry(chat.clone()).or_default().readers += 1;
     }
 
-    /// One follower fewer. Its records and observations go once nothing follows it, since they reach a client only
-    /// while it follows the session.
-    pub(crate) fn forget_session(&mut self, session: &SessionId) -> bool {
-        let subagents = self.subagents.forget(session);
-        let proposals = self.proposals.forget(session);
-        let heard = self.replies_heard.forget(session);
-        let observed = !self.subagents.follows(session) && self.let_go_of(&Level::Session { id: session.clone() });
-        self.open_questions.forget(session) || heard || subagents || proposals || observed
-    }
-
-    pub(crate) fn apply_session_list(&mut self, listed: SessionRecords) -> bool {
-        let SessionRecords { session_id, subagents, proposals, open_questions, replies_heard, observations, rev } =
-            listed;
-        let observed = self.subagents.follows(&session_id)
-            && self.observations.apply_list(
-                &Level::Session { id: session_id.clone() },
-                rev,
-                observations,
-                &mut self.taken,
-            );
-        if observed {
-            self.shown_observations.take();
+    pub(crate) fn forget_chat(&mut self, chat: &ChatId) -> bool {
+        let Some(followed) = self.related.get_mut(chat) else { return false };
+        followed.readers -= 1;
+        if followed.readers != 0 {
+            return false;
         }
-        let subagents = self.subagents.apply_list(&session_id, subagents, rev);
-        let proposals = self.proposals.apply_list(&session_id, proposals, rev);
-        let questions = self.open_questions.apply_list(&session_id, open_questions, rev);
-        self.replies_heard.apply_list(&session_id, replies_heard, rev)
-            || questions
-            || subagents
-            || proposals
-            || observed
+        self.keep_artwork(chat);
+        self.related.remove(chat);
+        let level = Level::Chat { id: chat.clone() };
+        let mut changed = self.let_go_of(&level);
+        changed |= self.subagents.forget(&level);
+        changed |= self.proposals.forget(&level);
+        changed |= self.replies_heard.forget(&level);
+        changed |= self.open_questions.forget(&level);
+        if self.starts.contains_key(chat) {
+            Arc::make_mut(&mut self.starts).remove(chat);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Several windows can wake on the same publication. Fold it only once.
+    pub(crate) fn related(&mut self, list: &Arc<related_records::Snapshot>) -> bool {
+        let chat = &list.chat_id;
+        let Some(followed) = self.related.get_mut(chat) else { return false };
+        if std::ptr::eq(followed.last.as_ptr(), Arc::as_ptr(list)) {
+            return false;
+        }
+        followed.last = Arc::downgrade(list);
+        let mut changed = self.starts.get(chat).map_or(&[][..], Vec::as_slice) != list.starts;
+        if changed {
+            Arc::make_mut(&mut self.starts).insert(chat.clone(), list.starts.clone());
+        }
+        let level = Level::Chat { id: chat.clone() };
+        let observations = list.observations.iter().cloned().map(Observation::from);
+        if self.observations.apply_list(&level, list.rev, observations, &mut self.taken) {
+            self.shown_observations.take();
+            changed = true;
+        }
+        changed |= self.subagents.apply_list(chat, &list.subagents, list.rev);
+        changed |= self.proposals.apply_list(chat, &list.proposals, list.rev);
+        changed |= self.open_questions.apply_list(chat, &list.open_questions, list.rev);
+        changed |= self.replies_heard.apply_list(chat, &list.replies_heard, list.rev);
+        changed
     }
 
     /// Lets go of the observations held only through `level`, since nothing tells the client of them once it stops
@@ -248,17 +283,6 @@ impl HubRecords {
             return changed;
         }
         let changed = self.observations.let_go(level);
-        if changed {
-            self.shown_observations.take();
-        }
-        changed
-    }
-
-    /// The first list of a workspace always changes something, since views then read that the hub sends its level.
-    pub(crate) fn apply_workspace_list(&mut self, listed: WorkspaceObservations) -> bool {
-        let WorkspaceObservations { workspace_id, observations, rev } = listed;
-        let level = Level::Workspace { id: workspace_id };
-        let changed = self.observations.apply_list(&level, rev, observations, &mut self.taken);
         if changed {
             self.shown_observations.take();
         }
@@ -287,6 +311,9 @@ impl HubRecords {
     /// After this, the first list of each level replaces what's held of it whatever the revisions, so a hub whose
     /// revisions started again is shown as soon as it lists them.
     pub(crate) fn connected_again(&mut self) {
+        for followed in self.related.values_mut() {
+            followed.last = Weak::new();
+        }
         self.records.connected_again(&mut self.taken);
         self.observations.connected_again(&mut self.taken);
         self.subagents.connected_again();
@@ -294,6 +321,14 @@ impl HubRecords {
         self.proposal_listings.connected_again(&mut self.taken);
         self.open_questions.connected_again();
         self.replies_heard.connected_again();
+    }
+
+    pub fn apply_chip_references(&mut self, chats: HashMap<ChatId, Arc<Reference>>) -> bool {
+        let changed = *self.chat_references != chats;
+        if changed {
+            self.chat_references = Arc::new(chats);
+        }
+        changed
     }
 
     pub(crate) fn set_agents(&mut self, agents: Agents) -> bool {

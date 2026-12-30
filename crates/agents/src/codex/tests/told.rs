@@ -9,10 +9,11 @@ use crate::{AgentProcess, Handoff};
 async fn a_prompts_hidden_context_starts_its_turn_before_how_to_talk() {
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}]));
     let agent = h.started().await;
-    let sender = PromptFrom::Session { session: "s-split".into() }.hidden_context().unwrap();
+    let sender = PromptFrom::Chat { chat: "s-split".into() }.agent_context(protocol::model::Seq::new(417));
     let prompt = Prompt::new("Move the JSON parser").said_out_loud();
 
-    agent.hand_off(&Handoff { id: "a".into(), prompt, context: Some(sender.clone()) }).await.unwrap();
+    let handoff = Handoff { context: Some(sender.clone()), ..crate::testing::handoff("a", prompt) };
+    agent.hand_off(&handoff).await.unwrap();
 
     let start = h.request("turn/start").await;
     let told: Vec<&str> =

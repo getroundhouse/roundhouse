@@ -79,8 +79,8 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
     let past = mismatch(&format!("protocols {} to {}", newest + 1, newest + 2));
     let unsupported = || Then::Refuses(ErrorCode::Unsupported, String::new());
     let setup = r#"{"method":"workspace_setup_log","id":"w"}"#;
-    // A request this hub knows, in a form it can't read: a decision with none.
-    let undecided = r#"{"method":"session_decide","id":"s","approval_id":"a"}"#;
+    // A request this hub knows, in a form it can't read: a deletion without an ID.
+    let incomplete = r#"{"method":"comment_delete"}"#;
     let mut cases = spelled_out();
     cases.extend([
         ("a hello at this version", calls(vec![(&hello_ours, Then::Greets(ours)), (STATUS, Then::ShowsStatus)])),
@@ -112,7 +112,7 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
         ),
         (
             "a request this hub can't read",
-            calls(vec![(&hello_ours, Then::Greets(ours)), (undecided, unsupported()), (STATUS, Then::ShowsStatus)]),
+            calls(vec![(&hello_ours, Then::Greets(ours)), (incomplete, unsupported()), (STATUS, Then::ShowsStatus)]),
         ),
         ("a frame naming no call", vec![(r#"{"request":{"method":"hub_status"}}"#.to_string(), 1, Then::Closes)]),
     ]);
@@ -135,16 +135,13 @@ async fn a_hub_greets_refuses_or_closes_a_connection_by_its_first_frames() {
     }
 }
 
-/// A client is on the device its key names whatever its hello says, even nothing or something the hub can't show, so a
-/// request that needs a device is never refused for want of one.
 #[tokio::test]
-async fn a_request_that_needs_a_device_takes_the_one_its_key_names() {
+async fn a_hello_can_omit_the_device_or_send_one_that_cannot_be_shown() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let ours = CLIENT_PROTOCOL_VERSION;
     let on =
         |device: &str| format!(r#"{{"method":"hello","client":"test","protocol_version":{ours},"device":{device}}}"#);
-    let start = r#"{"method":"session_conversation_start","id":"no-such-chat"}"#;
     let cases = [
         ("no device", hello(ours, None)),
         ("a device", on(r#"{"id":"d1","name":"Mac Studio"}"#)),
@@ -154,9 +151,7 @@ async fn a_request_that_needs_a_device_takes_the_one_its_key_names() {
 
     for (case, hello) in cases {
         let mut connection = Connection::open(&hub);
-        // Past the device, to the chat, which isn't there.
-        let then = Then::Refuses(ErrorCode::NotFound, String::new());
-        for (line, id, then) in calls(vec![(&hello, Then::Greets(ours)), (start, then)]) {
+        for (line, id, then) in calls(vec![(&hello, Then::Greets(ours)), (STATUS, Then::ShowsStatus)]) {
             let reply = connection.send(&line, case).await;
 
             assert!(then.holds(reply.as_ref(), id), "{case}, call {id}: {reply:?}");
@@ -199,6 +194,7 @@ async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
         r#"{"method":"workspace_status","id":"w"}"#,
         r#"{"method":"workspace_diff","id":"w"}"#,
         r#"{"method":"session_list","workspace_id":"w"}"#,
+        r#"{"method":"session_conversation_start","id":"no-such-chat"}"#,
         r#"{"method":"session_get","id":"s"}"#,
         r#"{"method":"repo_add_linked","repository":{"by":"github","id":"R_example"}}"#,
         r#"{"method":"comment_list","workspace_id":"w"}"#,

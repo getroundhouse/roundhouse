@@ -28,49 +28,67 @@ pub struct IssueSaid {
     pub summary: IssueSummary,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestSaid {
+    #[n(1)]
     pub repository: GithubRepositoryName,
+    #[n(2)]
     pub number: PullRequestNumber,
+    #[n(3)]
     pub summary: Summary,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OwnPullRequestSaid {
     /// `None` where the workspace's branch has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub pull_request: Option<OwnSummary>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OwnSummary {
+    #[n(1)]
     pub pull_request: PullRequestSaid,
+    #[n(2)]
     pub local: Local,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OwnPullRequestDetail {
     /// `None` where the workspace's branch has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub pull_request: Option<PullRequestDetail>,
 }
 
-/// A client puts these with the summary sent at the hub's level only where that summary is of the same pull request at
-/// `head`, so a push is never shown with the checks of the commit before it.
+/// A client puts these with the summary in the workspace detail only where that summary is of the same pull request
+/// at `head`, so a push is never shown with the checks of the commit before it.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestDetail {
+    #[n(1)]
     pub repository: GithubRepositoryName,
+    #[n(2)]
     pub number: PullRequestNumber,
     /// The commit the summary was at when these were read.
+    #[n(3)]
     pub head: CommitId,
     /// By the rules of the branch it merges into. `None` where they haven't been read for `head`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub checks: Option<Checks>,
     /// `None` where it hasn't been read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub history: Option<History>,
     /// `None` where it hasn't been read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub stack: Option<Stack>,
 }
 

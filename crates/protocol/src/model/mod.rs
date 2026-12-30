@@ -5,6 +5,7 @@ pub mod aws_trust;
 mod branches;
 mod cache;
 mod changes;
+mod chat;
 mod chat_news;
 mod chat_question;
 mod client_device;
@@ -34,7 +35,6 @@ mod queue;
 mod record;
 mod references;
 mod reply_heard;
-mod session;
 mod site;
 mod start_news;
 mod started_by;
@@ -57,6 +57,7 @@ pub use changes::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, FileDiff, FileDiffBody, FileVersion,
     LineCounts, MOST_FILES_LISTED, MOST_PATCH_PAGE_BYTES, Versioning,
 };
+pub use chat::{AgentKind, AskingToCompact, OpenApproval};
 pub use chat_news::{ChatFailure, ChatNews, FailureKind, StoppedBy};
 pub use chat_question::{ChatQuestion, OpenQuestion, QuestionProblem, QuestionReply, SentQuestionReply};
 pub use client_device::ClientDevice;
@@ -106,14 +107,13 @@ pub use pull_request::{
     OwnPullRequest, Phase, PrState, PullRequest, PullRequestFound, PullRequestLink, PullRequestLinked, QueueState,
     Read, RepositoryUnseen, Review, Stack, Standing, Summary,
 };
-pub use queue::{QueueDelivery, QueueIntent, QueueOrigin, QueuedCompaction, QueuedPrompt};
+pub use queue::{QueueOrigin, QueuedCompaction, QueuedPrompt};
 pub use record::{Record, RecordKey, Records};
 pub use references::{
     About, Issue, IssueNumber, IssueNumberError, IssueState, IssueSummary, REFERENCE_BODY_CHARS, Reference,
     ReferenceAsk, ReferenceLabel, ReferenceRead,
 };
 pub use reply_heard::{Ending, ReplyHeard, ReplyPlace, SettledBy, SpokenThrough};
-pub use session::{AgentKind, AskingToCompact, OpenApproval, Session, SessionStatus};
 pub use site::{site, web_site};
 pub use start_news::PromptDrop;
 pub use started_by::StartedBy;
@@ -134,10 +134,10 @@ mod ids;
 pub(crate) use ids::ids;
 mod tokens;
 pub use ids::{
-    AccountId, AccountSignInId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId,
-    ClientMessageId, ClientRequestId, CommandId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId,
-    GithubAppSlug, GithubRepositoryId, GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId,
-    MessageId, ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SectionId, SessionId, SubagentId,
+    AccountId, AccountSignInId, AgentConversationId, ApprovalId, AskKey, AttachmentId, BranchName, ChatId,
+    ChildWorktreeId, ClientMessageId, ClientRequestId, CommandId, CommentId, CommitId, DeviceId, FollowId,
+    GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey,
+    InstanceId, MessageId, ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SectionId, SubagentId,
     TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod machines;

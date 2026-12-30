@@ -1,25 +1,24 @@
-use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, drafts};
+use protocol::client::chat_drafts;
+use protocol::client::chats::ChatRefusal;
 
 use super::*;
-use crate::stand_in_hub;
-use crate::stand_in_hub::Does;
+use crate::client::queries::control_pipe;
 
 fn now_ms() -> i64 {
     i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap()
 }
 
 /// Keeps each chat's draft at revision 5, and sends on each change's `typed_at_ms`.
-fn stamping_hub(socket: &Path) -> (Connection, flume::Receiver<Option<i64>>) {
+fn stamping_hub() -> (Connection, flume::Receiver<i64>) {
     let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(socket, move |request| {
-        let ClientRequest::SessionDraft(drafts::SessionDraft { id, draft, typed_at_ms }) = request else {
-            return Does::Nothing;
-        };
+    let (client, _) = control_pipe("writer");
+    keeping::attach(&client, move |request| {
+        let (id, _, draft, typed_at_ms): keeping::Composer = rrpc::decode(&request.input)?;
         let _ = said.send(typed_at_ms);
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Session(told(id.as_str(), 5, &draft.text)))))
+        let draft = Draft { text: draft.text, ..Default::default() };
+        rrpc::encode(Ok::<_, ChatRefusal>(chat_drafts::KeptDraft { id, rev: Rev::new(5), draft }))
     });
     (client, heard)
 }
@@ -34,11 +33,11 @@ fn a_change_says_it_was_typed_as_it_was_handed_over_rather_than_as_it_was_sent()
     let typed = now_ms();
     drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     waiting::thread::wait("the clock to pass when it was typed", || now_ms() > typed);
-    let (client, stamps) = stamping_hub(&dir.path().join("hub.sock"));
+    let (client, stamps) = stamping_hub();
 
     drafts.reconnect(&client);
 
-    let stamp = stamps.recv_timeout(waiting::LIMIT).unwrap().expect("a chat's draft says when it was typed");
+    let stamp = stamps.recv_timeout(waiting::LIMIT).unwrap();
     assert!((before..=typed).contains(&stamp), "typed between {before} and {typed}, and it says {stamp}");
 }
 

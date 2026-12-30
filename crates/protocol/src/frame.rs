@@ -1,7 +1,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// Far above the largest event a session records, but stops a corrupt stream from growing a buffer without limit.
+/// Far above the largest event a chat records, but stops a corrupt stream from growing a buffer without limit.
 pub const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
 
 pub fn encode<T: Serialize>(value: &T) -> serde_json::Result<Vec<u8>> {
@@ -82,7 +82,7 @@ pub fn clear_buffer(buffer: &mut Vec<u8>) {
 mod tests {
     use super::*;
     use crate::event::{ContentBlock, EventBody, FileChange, LineMark};
-    use crate::model::{AgentKind, DiffSide, ProjectId, SessionId, SessionStatus, WorkspaceId, WorkspaceStatus};
+    use crate::model::{AgentKind, ChatId, DiffSide, ProjectId, WorkspaceId, WorkspaceStatus};
     use crate::prompt::{Prompt, PromptFrom};
 
     #[test]
@@ -112,8 +112,8 @@ mod tests {
 
     #[test]
     fn ids_are_plain_strings_on_the_wire() {
-        assert_eq!(encode(&SessionId::from("abc")).unwrap(), b"\"abc\"\n");
-        assert_eq!(decode::<SessionId>(br#""abc""#).unwrap(), SessionId::from("abc"));
+        assert_eq!(encode(&ChatId::from("abc")).unwrap(), b"\"abc\"\n");
+        assert_eq!(decode::<ChatId>(br#""abc""#).unwrap(), ChatId::from("abc"));
         assert_eq!(decode::<WorkspaceId>(br#""abc""#).unwrap(), WorkspaceId::from("abc"));
         assert_eq!(decode::<ProjectId>(br#""abc""#).unwrap(), ProjectId::from("abc"));
     }
@@ -131,7 +131,6 @@ mod tests {
             EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("hi"), from: PromptFrom::Person }
         );
         assert_eq!(decode::<WorkspaceStatus>(br#""from_the_future""#).unwrap(), WorkspaceStatus::Unknown);
-        assert_eq!(decode::<SessionStatus>(br#""from_the_future""#).unwrap(), SessionStatus::Unknown);
         assert_eq!(decode::<AgentKind>(br#""from_the_future""#).unwrap(), AgentKind::Unknown);
         assert_eq!(decode::<DiffSide>(br#""from_the_future""#).unwrap(), DiffSide::Unknown);
         assert_eq!(decode::<FileChange>(br#"{"kind":"renamed","to":"b.rs"}"#).unwrap(), FileChange::Unknown);

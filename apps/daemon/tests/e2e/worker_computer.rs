@@ -10,7 +10,7 @@ use hub::{Hub, WorkerLinkV7};
 use hub_endpoint::HubEndpoint;
 use process::Program;
 use protocol::client::switches::{SetOutcome, Switch};
-use protocol::model::{InstanceId, RunId, SessionId, SessionStatus};
+use protocol::model::{ChatId, InstanceId, RunId};
 use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
 use serde_json::{Value, json};
@@ -28,7 +28,7 @@ struct Example {
     records: PathBuf,
     test: TestHub,
     instance: InstanceId,
-    chat: SessionId,
+    chat: ChatId,
 }
 
 impl Example {
@@ -39,7 +39,7 @@ impl Example {
         let test = TestHub::new();
         let workspace = test.workspace(&test.project("sample"), "alder");
         let instance = test.workspace_record(&workspace).instance_id;
-        let chat = test.chat(&workspace, SessionStatus::Idle, vec![]);
+        let chat = test.chat(&workspace, test_hub::Turn::Idle, vec![]);
         test.update_hub_settings(|settings| settings.computer_on = Some(true));
         Self { dir, records, test, instance, chat }
     }
@@ -103,8 +103,8 @@ fn each_computer_call_needs_the_launch_token_its_run_and_the_current_setting() {
     within(async {
         let (worker, listener, link, tools) = e.dial(Program::new(STAND_IN, ["ready"])).await;
         let (token, _lease) = e.launch(&tools, RUN);
-        let session = ToolsToken::new("session");
-        let denied = tools.post(&session, "open_app", json!({"app":"Notes"}), || panic!("read the body")).await;
+        let chat = ToolsToken::new("session");
+        let denied = tools.post(&chat, "open_app", json!({"app":"Notes"}), || panic!("read the body")).await;
         assert_eq!(denied.unwrap().0, 401);
 
         let (error, answer) = open(&tools, &token).await;

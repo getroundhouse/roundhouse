@@ -6,7 +6,7 @@ use crate::model::AttachmentId;
 /// The most a prompt can carry, as many files as most people would pick by hand.
 pub const MAX_PER_PROMPT: usize = 10;
 
-/// The largest file a session takes. A file travels to the hub, and on to the worker, in one frame, which has to stay
+/// The largest file a chat takes. A file travels to the hub, and on to the worker, in one frame, which has to stay
 /// under [`crate::frame::MAX_FRAME_BYTES`] once it's base64.
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
@@ -217,7 +217,7 @@ fn starts_svg(text: &str) -> bool {
         .is_some_and(|after| after.starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'))
 }
 
-/// Why a session won't take a file. The message is written for the person who chose it.
+/// Why a chat won't take a file. The message is written for the person who chose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentProblem {
     /// A kind from a newer build, which this one doesn't know how to hand an agent.

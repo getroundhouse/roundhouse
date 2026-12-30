@@ -4,7 +4,7 @@ use crate::client_to_hub::RPC_TIMEOUT;
 use crate::model::{AccountId, AgentKind, LoginToken};
 
 /// The hub never sends the token back. With `account`, it renews that account's login in place, keeping its limits and
-/// its sessions. Without, it makes a new account, but a token the hub already holds for that kind changes nothing.
+/// its chats. Without, it makes a new account, but a token the hub already holds for that kind changes nothing.
 ///
 /// Refused with `InvalidRequest` when `account` names one whose ID the hub didn't choose for a login of that kind, and
 /// with `Conflict` when another account holds the token, or, without `account`, holds it under another name.
@@ -17,7 +17,7 @@ pub struct AccountConnect {
     pub account: Option<AccountId>,
 }
 
-/// The account's record stays, as the sessions that ran under it name it. An agent already running under it keeps it
+/// The account's record stays, as the chats that ran under it name it. An agent already running under it keeps it
 /// until it exits. The chats on it, and those it's the default for, can't launch until it's connected again or they're
 /// moved. The token isn't revoked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

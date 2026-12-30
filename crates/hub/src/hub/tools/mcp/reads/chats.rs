@@ -25,7 +25,7 @@ pub(super) fn summary(s: &ChatSummary) -> Value {
 }
 
 fn standing(s: &ChatStanding) -> Value {
-    let mut result = optional(json!({"chat":Link::Session(s.chat.clone()).to_string(),"title":s.title,
+    let mut result = optional(json!({"chat":Link::Chat(s.chat.clone()).to_string(),"title":s.title,
             "agent":s.agent.as_str(),"status":s.status,"closed_at":s.closed_at_ms.map(time),
             "queue_held":s.queue_held.then_some(true),"last_turn":s.cancelled.then_some("cancelled"),
     }));
@@ -98,7 +98,7 @@ fn fit(body: &mut Value) {
 }
 
 fn queued(q: &QueuedRead) -> Value {
-    let mut item = json!({"queued_prompt_id":q.id,"from":sender(&q.from)});
+    let mut item = json!({"queued_prompt_id":q.id,"revision":q.revision,"from":sender(&q.from)});
     if q.compaction {
         item["kind"] = json!("compaction");
     } else {
@@ -118,7 +118,7 @@ fn follow(f: &FollowRead) -> Value {
         FollowTarget::Start { workspace } => {
             json!({"kind":"start","workspace":Link::Workspace(workspace.clone()).to_string()})
         }
-        FollowTarget::Chat { session } => json!({"kind":"chat","chat":Link::Session(session.clone()).to_string()}),
+        FollowTarget::Chat { chat } => json!({"kind":"chat","chat":Link::Chat(chat.clone()).to_string()}),
         FollowTarget::Unknown => json!({"kind":"unknown"}),
     };
     item["follow_id"] = json!(f.follow);

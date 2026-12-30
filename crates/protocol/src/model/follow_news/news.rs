@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::link::Link;
 use crate::model::start_news::{self, PromptDrop};
 use crate::model::{
-    Follow, FollowEnd, FollowOf, FollowUntil, LeftQueue, PullRequestNumber, SessionId, SetupStatus, WorkspaceId,
+    ChatId, Follow, FollowEnd, FollowOf, FollowUntil, LeftQueue, PullRequestNumber, SetupStatus, WorkspaceId,
 };
 
 /// One event, told once. Each of a follow of pull requests names the pull request it's about, and an end that's about
@@ -17,7 +17,8 @@ pub enum FollowNews {
     #[n(1)]
     Chat {
         #[n(1)]
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
         #[n(2)]
         event: Box<crate::model::ChatNews>,
     },
@@ -121,11 +122,12 @@ pub enum FollowNews {
         #[n(2)]
         workspace: WorkspaceId,
         #[n(3)]
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
         #[n(4)]
         setup: SetupStatus,
     },
-    /// The prompt never reached the agent of the chat a start made, which ended the follow. `session` is `None` when
+    /// The prompt never reached the agent of the chat a start made, which ended the follow. `chat` is `None` when
     /// the workspace was archived before its chat was recorded.
     #[n(16)]
     PromptDropped {
@@ -136,7 +138,8 @@ pub enum FollowNews {
         workspace: WorkspaceId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(3)]
-        session: Option<SessionId>,
+        #[serde(rename = "session")]
+        chat: Option<ChatId>,
         #[n(4)]
         why: PromptDrop,
     },
@@ -150,7 +153,8 @@ pub enum FollowNews {
         #[n(2)]
         workspace: WorkspaceId,
         #[n(3)]
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
         #[n(4)]
         why: String,
     },
@@ -255,9 +259,9 @@ impl FollowNews {
         let how = follow.ended?.how;
         let followed = match &follow.of {
             FollowOf::PullRequests(followed) => followed,
-            FollowOf::Chat { session } => {
+            FollowOf::Chat { chat } => {
                 let event = crate::model::ChatNews::of_end(how)?;
-                return Some(Self::Chat { session: session.clone(), event: Box::new(event) });
+                return Some(Self::Chat { chat: chat.clone(), event: Box::new(event) });
             }
             FollowOf::Start { workspace } => {
                 return (how == FollowEnd::CalledOffByPerson)
@@ -299,7 +303,7 @@ impl FollowNews {
     pub fn said(&self) -> String {
         let n = |number: &PullRequestNumber| format!("#{}", number.get());
         match self {
-            FollowNews::Chat { session, event } => event.said(session),
+            FollowNews::Chat { chat, event } => event.said(chat),
             FollowNews::ChecksFailed { pull_request, checks } => {
                 format!("{}'s checks failed: {}", n(pull_request), checks.join(", "))
             }
@@ -339,11 +343,11 @@ impl FollowNews {
             FollowNews::StoppedByPerson { pull_requests, workspace: None } => {
                 format!("The person stopped following {}", all(pull_requests))
             }
-            FollowNews::PromptTaken { workspace, session, setup, .. } => start_news::taken(workspace, session, *setup),
-            FollowNews::PromptDropped { workspace, session, why, .. } => {
-                start_news::dropped(workspace, session.as_ref(), *why)
+            FollowNews::PromptTaken { workspace, chat, setup, .. } => start_news::taken(workspace, chat, *setup),
+            FollowNews::PromptDropped { workspace, chat, why, .. } => {
+                start_news::dropped(workspace, chat.as_ref(), *why)
             }
-            FollowNews::SettingsRefused { workspace, session, why, .. } => start_news::refused(workspace, session, why),
+            FollowNews::SettingsRefused { workspace, chat, why, .. } => start_news::refused(workspace, chat, why),
             FollowNews::ChatNotStarted { workspace, why, .. } => {
                 format!("Roundhouse made {} but couldn't start its chat ({why})", Link::Workspace(workspace.clone()))
             }

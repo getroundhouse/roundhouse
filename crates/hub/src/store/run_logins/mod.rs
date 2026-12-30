@@ -2,7 +2,7 @@
 //! under.
 
 #[cfg(test)]
-use protocol::model::{AccountId, RunId, SessionId};
+use protocol::model::{AccountId, ChatId, RunId};
 
 #[cfg(test)]
 use super::{Store, lock};

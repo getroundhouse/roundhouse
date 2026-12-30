@@ -13,7 +13,7 @@ use connection_iroh::{
     OnListenerRebound, RecoveringListener, RelayMode, SecretKey, TransportError,
 };
 use protocol::worker::connection::{StopOutcome, WorkerClient};
-use protocol::worker::sessions::SessionsClient;
+use protocol::worker::executions::ExecutionsClient;
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
 use protocol::worker::v7::{HubToWorker, WorkerV7};
 use rrpc_iroh::Iroh;
@@ -21,9 +21,9 @@ use rrpc_runtime::Connection;
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 use waiting::task::for_signal;
+use worker_execution::OpenExecutions;
 
 use super::worker_ending::{Agent, delivery, is_pending};
-use crate::session::OpenSessions;
 use crate::tools::stand_in_hub::{self, Call};
 use crate::{ComputerHelper, Config, DialFailed, TestToolsV7, WorkerToolsV7, claim_instance, serve_dialing_v7};
 
@@ -67,7 +67,7 @@ pub(super) struct Starting {
 pub(super) struct Running {
     hub: RecoveringListener<Listening, Listening>,
     pub(super) dials: Arc<AtomicUsize>,
-    pub(super) sessions: Arc<OpenSessions>,
+    pub(super) executions: Arc<OpenExecutions>,
     pub(super) tools: TestToolsV7,
     pub(super) task: JoinHandle<io::Result<()>>,
     pub(super) room: tempfile::TempDir,
@@ -76,7 +76,7 @@ pub(super) struct Running {
 /// The hub's end of one of its connections.
 pub(super) struct Hub {
     pub(super) rpc: Connection<WorkerV7>,
-    pub(super) link: SessionsClient,
+    pub(super) link: ExecutionsClient,
     /// What the worker's agents ask of it.
     pub(super) asked: mpsc::UnboundedReceiver<Call>,
     calls: rrpc_runtime::Session,
@@ -97,10 +97,10 @@ impl Starting {
         let dials = Arc::new(AtomicUsize::new(0));
         let claim = claim_instance(&config.state_dir).unwrap();
         let mut owner = WorkerToolsV7::new(config);
-        let (sessions, tools) = (owner.sessions(), owner.tools_for_test());
+        let (executions, tools) = (owner.executions(), owner.tools_for_test());
         owner.hold_reply = hold_reply;
         for (id, agent) in chats {
-            sessions.prepare(id.into(), agent.prepared()).unwrap();
+            executions.prepare(id.into(), agent.prepared()).unwrap();
         }
         let (dialer, counted) = (Dialer::bind(spec(Vec::new())).await.unwrap(), dials.clone());
         let task = tokio::spawn(async move {
@@ -115,12 +115,12 @@ impl Starting {
             dialer.close().await;
             served
         });
-        Running { hub, dials, sessions, tools, task, room }
+        Running { hub, dials, executions, tools, task, room }
     }
 }
 
 impl Running {
-    /// With a session for each of `chats`.
+    /// With an execution for each of `chats`.
     pub(super) async fn with(chats: Vec<(&'static str, Agent)>) -> Self {
         Starting { chats, ..Starting::new() }.run().await
     }
@@ -131,7 +131,7 @@ impl Running {
         let rpc = Connection::<WorkerV7>::builder(Iroh::new(wire)).serve(router).start().unwrap();
         let mut calls = rrpc_runtime::Session::new(HubToWorker::spec());
         calls.authenticated(rpc.channel()).unwrap();
-        Hub { link: SessionsClient::new(calls.client()), rpc, asked, calls }
+        Hub { link: ExecutionsClient::new(calls.client()), rpc, asked, calls }
     }
 
     /// A folder for a chat to work in.

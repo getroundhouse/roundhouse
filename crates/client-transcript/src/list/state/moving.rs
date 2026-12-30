@@ -58,7 +58,7 @@ impl State {
 mod tests {
     use gpui_kit::px;
 
-    use super::super::tests::{at, lay_from, scrolled_to, session};
+    use super::super::tests::{at, chat, lay_from, scrolled_to};
     use crate::list::layout::{Anchor, Start};
 
     #[test]
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn sliding_the_window_on_append_keeps_the_heights_of_rows_still_in_it() {
-        let mut state = session(100, 50.0);
+        let mut state = chat(100, 50.0);
         state.set_rows(101, std::iter::once(1..101).collect());
         assert_eq!(state.kept(0), None);
         assert_eq!(state.kept(1), Some(px(50.0)));
@@ -85,14 +85,14 @@ mod tests {
 
     #[test]
     fn filtered_places_need_no_measurements_and_take_no_room_on_the_scrollbar() {
-        use client_core::session_log::SessionLog;
+        use client_core::transcript_log::TranscriptLog;
         use protocol::client::reader::{Body, Document};
         use protocol::fixtures::item;
         use protocol::model::Seq;
 
         let document = Document { chat: "chat".into(), child: None };
         let messages = [2, 60_000, 100_000].map(|n| item(Seq::new(n), Body::Unknown));
-        let log = SessionLog::from_items(&document, messages.into());
+        let log = TranscriptLog::from_items(&document, messages.into());
         let mut state = super::State::new();
         state.set_log(&log);
 
@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn jumps_keep_the_selected_item_until_the_reader_returns_to_the_end() {
-        let mut state = session(100, 50.0);
+        let mut state = chat(100, 50.0);
         assert_eq!(state.focus(), None);
         state.go_to_row_at_bottom(12);
         state.relocate(|row| Some(row + 9));

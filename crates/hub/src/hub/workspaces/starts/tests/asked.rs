@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::ModeChoice;
-use protocol::capability::settings::{Effort, Settings};
+use protocol::capability::settings::Effort;
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
-use protocol::model::{AgentKind, FollowEnd, Linking, ModelName, RepoOrigin, Repository, Rev, Session, StartedBy};
+use protocol::model::{AgentKind, FollowEnd, Linking, ModelName, RepoOrigin, Repository, Rev, StartedBy};
 use protocol::prompt::{ModelSelection, PromptFrom};
 use protocol::worker::StopFollow;
 
@@ -14,6 +14,7 @@ use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::hub::tests::described;
 use crate::hub::workspaces::StartWorkspace;
+use crate::store::Chat;
 
 #[tokio::test]
 async fn an_agents_start_is_answered_at_once_and_its_chat_given_the_prompt_once_setup_has_ended() {
@@ -29,18 +30,19 @@ async fn an_agents_start_is_answered_at_once_and_its_chat_given_the_prompt_once_
     takes(&hub, &asked, &started.id, prompts_given[0]).await;
     let news = told(&hub, &asked, &chat.id).await;
 
-    let by_the_call = StartedBy::Session { session_id: chat.id.clone(), call: Some("toolu_1".into()) };
+    let by_the_call = StartedBy::Chat { chat_id: chat.id.clone(), call: Some("toolu_1".into()) };
     let workspace = hub.workspace(&id).await.unwrap();
     assert_eq!(workspace.started_by, by_the_call);
     assert_eq!(workspace.user_active_at_ms, None, "the person did nothing in it yet");
     assert_eq!(answer.ended, None);
     let plan = described().plan_mode().unwrap();
+    let (selection, mode) = hub.store.chat_settings(&started.id).unwrap();
     assert_eq!(
-        (started.agent, &started.model, &started.effort, started.mode),
+        (selection.agent, &selection.model, &selection.effort, mode),
         (AgentKind::Claude, &ModelName::named("sonnet"), &Effort::Low, plan)
     );
     assert_eq!(started.started_by, by_the_call);
-    let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
+    let from_the_chat = PromptFrom::Chat { chat: chat.id.clone() };
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
     let said = format!(
         "roundhouse://chat/{} in roundhouse://workspace/{id} has your prompt, which ended follow {}.",
@@ -96,7 +98,7 @@ async fn a_start_that_cant_go_is_refused_and_records_nothing() {
 }
 
 /// A project of `web` and `api`, with a chat in a workspace of `web`.
-async fn two_repositories(hub: &Arc<Hub>) -> Session {
+async fn two_repositories(hub: &Arc<Hub>) -> Chat {
     let plan = ProjectAdd {
         client_request_id: "both".into(),
         project: AddTo::New { name: "Site".into() },
@@ -119,7 +121,7 @@ async fn two_repositories(hub: &Arc<Hub>) -> Session {
     hub.store.finish_project(&plan, &"site".into(), &repositories, &std::collections::BTreeMap::new()).unwrap();
     let cedar = hub.make_workspace("site".into(), Some("web".into()), Some("cedar".into()), None, None, None);
     let cedar = cedar.await.unwrap();
-    hub.session_create(cedar.id, AgentKind::Claude, Settings::default(), None).await.unwrap()
+    crate::hub::stand_in_workers::create_chat(hub, &cedar.id, AgentKind::Claude).await
 }
 
 #[tokio::test]

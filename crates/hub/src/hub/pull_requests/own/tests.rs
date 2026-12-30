@@ -1,10 +1,9 @@
 use github::{Headed, HeadsAsk};
 use protocol::client::ErrorCode;
-use protocol::fixtures::workspace;
 use protocol::model::{
     Apart, Branch, BranchName, Branches, CommitId, GitHubRepository, GithubRepositoryName, Head, IssueNumber, Local,
     PrState, PullRequestLink, PullRequestLinked, PullRequestNumber, PullRequestSelection, RemoteName, RepoUrl,
-    Upstream, Workspace,
+    Upstream,
 };
 
 use super::judging::{OwnRepository, PullRequestsIn, Wanted, chosen, found_on_another_branch, local, wanted};
@@ -112,19 +111,19 @@ fn only_what_was_found_on_a_branch_can_be_another_branchs() {
         url: "https://github.com/o/r/pull/7".into(),
     };
     let next = Branches { head: Head::Branch { name: BranchName::from("next") }, had: Vec::new() };
-    let found = |link: Option<PullRequestLink>, branch: Option<&str>| Workspace {
-        pull_request_branch: branch.map(BranchName::from),
-        pull_request_link: Some(PullRequestLinked { link }),
-        ..workspace("w")
+    let elsewhere = |link, branch: Option<&str>| {
+        found_on_another_branch(Some(&PullRequestLinked { link }), branch.map(BranchName::from).as_ref(), Some(&next))
     };
-    let elsewhere = |link, branch| found_on_another_branch(&found(link, branch), Some(&next));
 
     assert!(elsewhere(Some(link.clone()), Some("aspen")));
     assert!(elsewhere(None, Some("aspen")), "the branch on now may have one");
     assert!(elsewhere(Some(link.clone()), None), "found before branches were kept");
     assert!(!elsewhere(Some(link.clone()), Some("next")));
     assert!(!elsewhere(None, None), "as where gh can't work");
-    assert!(!found_on_another_branch(&found(Some(link), Some("aspen")), None), "nothing known is checked out");
+    assert!(
+        !found_on_another_branch(Some(&PullRequestLinked { link: Some(link) }), Some(&"aspen".into()), None),
+        "nothing known is checked out"
+    );
 }
 
 fn headed(number: u64, state: PrState, head: &str) -> Headed {

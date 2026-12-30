@@ -3,12 +3,12 @@
 use client_core::Connection;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, SessionId, SessionStatus};
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
+use protocol::model::{ApprovalId, ChatId};
 
-use crate::support::{TestDaemon, read_all, wait_for_approval, wait_for_turn_end};
+use crate::support::{TestDaemon, wait_for_approval};
 
-fn told(events: &[SessionEvent], said: &str) -> bool {
+fn told(events: &[ChatEvent], said: &str) -> bool {
     events.iter().any(|e| match &e.body {
         EventBody::AgentUser { blocks, .. } => {
             blocks.iter().any(|b| matches!(b, ContentBlock::CallResult { output, .. } if client_core::calls::typed::output(output).contains(said)))
@@ -17,7 +17,7 @@ fn told(events: &[SessionEvent], said: &str) -> bool {
     })
 }
 
-fn recorded(events: &[SessionEvent], approval: &ApprovalId) -> Option<Decision> {
+fn recorded(events: &[ChatEvent], approval: &ApprovalId) -> Option<Decision> {
     events.iter().find_map(|e| match &e.body {
         EventBody::ApprovalResolved { approval_id, decision: Some(decision), by_setting: false }
             if approval_id == approval =>
@@ -29,17 +29,18 @@ fn recorded(events: &[SessionEvent], approval: &ApprovalId) -> Option<Decision> 
 }
 
 fn answered(
+    daemon: &TestDaemon,
     client: &Connection,
-    chat: &SessionId,
+    chat: &ChatId,
     turn: usize,
     asking: &str,
     decision: Decision,
-) -> (ApprovalId, Vec<SessionEvent>) {
-    let before = read_all(client, chat).len();
-    client.session_prompt(chat, &format!("ask:{asking}"), None).unwrap();
+) -> (ApprovalId, Vec<ChatEvent>) {
+    let before = daemon.events(chat).len();
+    client.chat_prompt(chat, &format!("ask:{asking}"), None).unwrap();
     let approval = wait_for_approval(client, chat);
-    client.session_decide(chat, &approval, decision).unwrap();
-    let events = wait_for_turn_end(client, chat, turn);
+    crate::support::answer_approval(client, chat, &approval, decision).unwrap();
+    let events = daemon.wait_for_turn_end(client, chat, turn);
     (approval, events[before..].to_vec())
 }
 
@@ -49,23 +50,26 @@ fn an_answer_gets_back_to_the_agent_and_is_kept_as_it_was_given_however_it_was_g
     let daemon = TestDaemon::start();
     let client = daemon.client();
     // It asks even with full access, because only a person can answer it.
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let both = "*Which days?=Monday/Friday|Why?=Because";
 
     let picked = Decision::Answer { answers: vec![QuestionAnswer { picked: vec![1], typed: None }] };
-    let (_, events) = answered(&client, &session.id, 1, "Red or blue?=Red/Blue", picked);
+    let (_, events) = answered(&daemon, &client, &chat.id, 1, "Red or blue?=Red/Blue", picked);
     assert!(told(&events, r#""Red or blue?"=Blue"#), "by position, in full access: {events:?}");
-    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Idle);
+    assert_eq!(
+        test_hub::listed_chat(&client, &chat.id).activity.status,
+        protocol::client::chat_controls::ChatStatus::Idle
+    );
 
     let answers = vec![QuestionAnswer { picked: vec![0, 1], typed: Some("Sunday".into()) }, QuestionAnswer::default()];
     let decision = Decision::Answer { answers };
-    let (approval, events) = answered(&client, &session.id, 2, both, decision.clone());
+    let (approval, events) = answered(&daemon, &client, &chat.id, 2, both, decision.clone());
     assert_eq!(recorded(&events, &approval), Some(decision), "kept as it was given: {events:?}");
     assert!(told(&events, r#""Which days?"=Monday, Friday, Sunday"#), "picked and typed: {events:?}");
     assert!(!told(&events, r#""Why?"="#), "one left without an answer is left out");
 
     // None answered, which the agent is told in the adapter's words, since they're addressed to it.
     let skipped = Decision::Answer { answers: vec![QuestionAnswer::default()] };
-    let (_, events) = answered(&client, &session.id, 3, "Red or blue?=Red/Blue", skipped);
+    let (_, events) = answered(&daemon, &client, &chat.id, 3, "Red or blue?=Red/Blue", skipped);
     assert!(told(&events, "The user chose not to answer."), "left without words: {events:?}");
 }

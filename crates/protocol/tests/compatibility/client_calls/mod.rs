@@ -1,4 +1,5 @@
 mod account_sign_ins;
+mod chat_requests;
 mod file_diffs;
 mod file_patches;
 mod github_apps;
@@ -8,8 +9,6 @@ mod pinned_replies;
 mod projects;
 mod replies;
 mod requests;
-mod sending;
-mod session_requests;
 mod tool_server_checks;
 mod tool_server_saves;
 mod tool_servers;

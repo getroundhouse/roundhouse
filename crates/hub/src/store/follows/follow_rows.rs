@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use protocol::model::{
-    AskKey, Follow, FollowEnd, FollowEnded, FollowId, FollowOf, PullRequestFollow, PullRequestWatch, SessionId, ToldBy,
+    AskKey, ChatId, Follow, FollowEnd, FollowEnded, FollowId, FollowOf, PullRequestFollow, PullRequestWatch, ToldBy,
     ToolUseId, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction};
@@ -29,18 +29,15 @@ impl Store {
     /// keeps none of what it read, which the hub keeps apart, as `Store::revise_remote_follows` says.
     #[cfg(any(test, feature = "testing"))]
     pub fn start_follow(&self, follow: &Follow) -> Result<Follow, StoreError> {
-        self.transaction(|tx| insert_on(tx, follow, &Told::default(), None))
+        let kept = self.transaction(|tx| insert_on(tx, follow, &Told::default(), None))?;
+        self.background_changed(&kept.chat_id);
+        Ok(kept)
     }
 
     /// Ends only a follow this chat still has open. Its news commits with the end.
-    pub fn end_follow(
-        &self,
-        session_id: &SessionId,
-        follow: &FollowId,
-        ended: FollowEnded,
-    ) -> Result<Judged, StoreError> {
+    pub fn end_follow(&self, chat_id: &ChatId, follow: &FollowId, ended: FollowEnded) -> Result<Judged, StoreError> {
         self.transaction(|tx| {
-            let open = open_follows_on(tx, "session_id = ? AND id = ?", [session_id.as_str(), follow.as_str()])?;
+            let open = open_follows_on(tx, "session_id = ? AND id = ?", [chat_id.as_str(), follow.as_str()])?;
             Judged::end_open_on(tx, open, ended)
         })
     }
@@ -52,9 +49,13 @@ impl Store {
         follow.ok_or_else(|| StoreError::NotFound { kind: "wait", id: id.to_string() })
     }
 
+    pub(crate) fn open_follows(&self, chat: &ChatId) -> Result<Vec<Follow>, StoreError> {
+        open_for_chat_on(&lock(&self.reader), chat)
+    }
+
     /// The follow the chat's ask with `key` started or last changed, whether or not it has ended.
-    pub fn follow_of_key(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<Follow>, StoreError> {
-        follow_by_key(&lock(&self.reader), session_id, key)
+    pub fn follow_of_key(&self, chat_id: &ChatId, key: &AskKey) -> Result<Option<Follow>, StoreError> {
+        follow_by_key(&lock(&self.reader), chat_id, key)
     }
 
     /// Starts and pull requests need work even with no agent running. A chat follow only listens
@@ -84,12 +85,12 @@ pub(in crate::store) fn insert_on(
     told: &Told,
     key: Option<&AskKey>,
 ) -> Result<Follow, StoreError> {
-    check_may_follow(tx, &follow.session_id)?;
+    check_may_follow(tx, &follow.chat_id)?;
     let watch = kept_watch(follow);
     let KindColumns { kind, number, until, followed } = kind_columns(follow);
     let values = FollowValues {
         id: &follow.id.as_str(),
-        session_id: &follow.session_id.as_str(),
+        session_id: &follow.chat_id.as_str(),
         workspace_id: &follow.workspace_id.as_str(),
         number: &number,
         call: &follow.call.as_ref().map(ToolUseId::as_str),
@@ -113,7 +114,7 @@ pub(in crate::store) fn insert_on(
 }
 
 /// An agent can still be asking while Stop ends its chat's follows, and one started after that would wake the chat.
-pub(super) fn check_may_follow(tx: &Connection, chat: &SessionId) -> Result<(), StoreError> {
+pub(super) fn check_may_follow(tx: &Connection, chat: &ChatId) -> Result<(), StoreError> {
     check_prompt_target(tx, chat)?;
     let stopped: bool = tx.query_row(
         "SELECT EXISTS (SELECT 1 FROM scheduled_sessions
@@ -125,9 +126,22 @@ pub(super) fn check_may_follow(tx: &Connection, chat: &SessionId) -> Result<(), 
 }
 
 /// Ends every follow the chat has open, as part of stopping it. Its agent is told nothing, since that would wake it.
-pub(in crate::store) fn stopped_on(tx: &Transaction<'_>, chat: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
+pub(in crate::store) fn stopped_on(tx: &Transaction<'_>, chat: &ChatId, at_ms: i64) -> Result<Judged, StoreError> {
     let open = open_follows_on(tx, "session_id = ?", [chat.as_str()])?;
     Judged::end_open_on(tx, open, FollowEnded { at_ms, how: FollowEnd::Cancelled })
+}
+
+/// Showing the follows doesn't need the history of what each has told the agent.
+pub(in crate::store) fn open_for_chat_on(tx: &Connection, chat: &ChatId) -> Result<Vec<Follow>, StoreError> {
+    let mut query = tx.prepare_cached(&open_query("session_id = ?"))?;
+    Ok(query.query_map([chat.as_str()], follow_from_row)?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn open_query(which: &str) -> String {
+    format!(
+        "SELECT {} FROM follows WHERE ended_at_ms IS NULL AND {which} ORDER BY started_at_ms, id",
+        FollowColumns::LIST
+    )
 }
 
 /// Those open `which` picks, with what each has told.
@@ -136,10 +150,7 @@ pub(in crate::store) fn open_follows_on(
     which: &str,
     params: impl Params,
 ) -> Result<Vec<(Follow, Told)>, StoreError> {
-    let mut query = tx.prepare_cached(&format!(
-        "SELECT {} FROM follows WHERE ended_at_ms IS NULL AND {which} ORDER BY started_at_ms, id",
-        FollowColumns::LIST
-    ))?;
+    let mut query = tx.prepare_cached(&open_query(which))?;
     Ok(query.query_map(params, told_from_row)?.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -157,7 +168,7 @@ pub(super) fn follow_from_row(row: &Row<'_>) -> rusqlite::Result<Follow> {
     };
     Ok(Follow {
         id: row.at::<String>(c.id)?.into(),
-        session_id: row.at::<String>(c.session_id)?.into(),
+        chat_id: row.at::<String>(c.session_id)?.into(),
         workspace_id: row.at::<String>(c.workspace_id)?.into(),
         call: row.at::<Option<String>>(c.call)?.map(Into::into),
         started_at_ms: row.at(c.started_at_ms)?,
@@ -175,22 +186,22 @@ pub(super) fn told_from_row(row: &Row<'_>) -> rusqlite::Result<(Follow, Told)> {
 /// Whether or not it has ended. Older databases can hold duplicate call IDs, so it's the newest recorded one.
 pub(super) fn follow_by_call(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     call: &ToolUseId,
 ) -> Result<Option<Follow>, StoreError> {
     let mut query = conn.prepare_cached(&format!(
         "SELECT {} FROM follows WHERE session_id = ? AND call = ? ORDER BY started_at_ms DESC, id DESC LIMIT 1",
         FollowColumns::LIST
     ))?;
-    Ok(query.query_row([session_id.as_str(), call.as_str()], follow_from_row).optional()?)
+    Ok(query.query_row([chat_id.as_str(), call.as_str()], follow_from_row).optional()?)
 }
 
 pub(in crate::store) fn follow_by_key(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     key: &AskKey,
 ) -> Result<Option<Follow>, StoreError> {
     let mut query = conn
         .prepare_cached(&format!("SELECT {} FROM follows WHERE session_id = ? AND ask_key = ?", FollowColumns::LIST))?;
-    Ok(query.query_row([session_id.as_str(), key.as_str()], follow_from_row).optional()?)
+    Ok(query.query_row([chat_id.as_str(), key.as_str()], follow_from_row).optional()?)
 }

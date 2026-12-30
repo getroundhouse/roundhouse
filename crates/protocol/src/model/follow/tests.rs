@@ -34,7 +34,7 @@ fn a_follow_goes_by_the_failed_checks_it_counts_while_its_pull_request_is_open_a
 fn a_follow_reads_back_as_itself_and_one_from_a_newer_hub_reads_as_unknown() {
     let follow = Follow {
         id: "w".into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "v".into(),
         call: Some("toolu_1".into()),
         started_at_ms: 5,

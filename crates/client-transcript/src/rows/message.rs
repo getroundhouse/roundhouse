@@ -1,6 +1,6 @@
 use ::transcript::calls::shown_by_another_item;
 use ::transcript::visible_call;
-use client_core::session_log::Recorded;
+use client_core::transcript_log::Recorded;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::Typeset as _;

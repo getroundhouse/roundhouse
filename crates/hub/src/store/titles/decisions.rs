@@ -2,16 +2,16 @@
 //! and writes the title can say what happened.
 use protocol::event::EventBody;
 use protocol::event::titles::{ChatTitleCheck, Check, Outcome, Reason, TitleContext, Transition, WorkspaceTitleCheck};
-use protocol::model::{AgentKind, RunId, Seq, SessionId, Title, TitleSource, WorkspaceId};
+use protocol::model::{AgentKind, ChatId, RunId, Seq, Title, TitleSource, WorkspaceId};
 use protocol::prompt::ModelSelection;
 use rusqlite::{Transaction, params};
 
-use super::title_rows::{Retitle, TitleTarget, session};
+use super::title_rows::{Retitle, TitleTarget};
 use super::updates::{WorkspaceInput, blocked, workspace_input};
+use crate::store::chats::chat_on;
 use crate::store::events::insert_scheduled;
-use crate::store::sessions::session_on;
 use crate::store::workspaces::workspace_from_row;
-use crate::store::{OneValue, Schedule, Store, StoreError, seq_column, text_of};
+use crate::store::{Chat, MadeByRequest, OneValue, Schedule, Store, StoreError, seq_column, text_of};
 
 /// The worker fills in the evidence before awaiting a reply, so even a timeout can explain what was sent.
 pub(crate) struct Attempt<I, A> {
@@ -121,14 +121,14 @@ impl Store {
 
 fn accept_first(
     tx: &Transaction<'_>,
-    id: &SessionId,
+    id: &ChatId,
     event: &mut ChatTitleCheck,
     name_workspace: bool,
 ) -> Result<(Outcome, Option<Reason>), StoreError> {
     let Some(title) = &event.proposed_title else { return Ok(stopped(Reason::InvalidReply)) };
     // A manual rename protects each destination independently.
     if name_workspace {
-        let workspace = session_on(tx, id)?.session.workspace_id;
+        let workspace = chat_on(tx, id)?.workspace_id;
         event.workspace_named =
             TitleTarget::Workspace(workspace).write(tx, title, Retitle::Generated, workspace_from_row)?.changed;
     }
@@ -137,7 +137,7 @@ fn accept_first(
     if newer {
         return Ok(stopped(Reason::InputsChanged));
     }
-    let edit = TitleTarget::Chat(id.clone()).write(tx, title, Retitle::Generated, session)?;
+    let edit = TitleTarget::Chat(id.clone()).write(tx, title, Retitle::Generated, Chat::from_row)?;
     Ok(if edit.changed {
         (Outcome::Changed, None)
     } else if edit.record.title_source == TitleSource::ByHand {
@@ -149,11 +149,11 @@ fn accept_first(
 
 fn accept(
     tx: &Transaction<'_>,
-    id: &SessionId,
+    id: &ChatId,
     event: &ChatTitleCheck,
     end: Seq,
 ) -> Result<(Outcome, Option<Reason>), StoreError> {
-    let chat = session_on(tx, id)?.session;
+    let chat = chat_on(tx, id)?;
     let renamed = chat.title != event.previous_title || chat.title_source != event.previous_source;
     if let Some(reason) = blocked(tx, &chat, event.agent, end)?.or(renamed.then_some(Reason::TitleChanged)) {
         return Ok((Outcome::Superseded, Some(reason)));
@@ -162,7 +162,7 @@ fn accept(
         && (Some(title) != chat.title.as_ref() || chat.title_source != TitleSource::Generated)
     {
         let how = Retitle::Regenerated { over: chat.title.as_ref(), set: chat.title_source };
-        TitleTarget::Chat(id.clone()).write(tx, title, how, session)?;
+        TitleTarget::Chat(id.clone()).write(tx, title, how, Chat::from_row)?;
         return Ok((Outcome::Changed, None));
     }
     Ok((Outcome::Kept, None))

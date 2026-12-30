@@ -14,13 +14,14 @@ pub(crate) fn read_prompt(content: &Value) -> String {
     let script_at = blocks.iter().rposition(|block| {
         block["type"] == "text" && !block["text"].as_str().unwrap_or_default().starts_with("<attachment ")
     });
-    let described = blocks.iter().enumerate().filter(|(i, _)| Some(*i) != script_at).map(|(_, block)| {
+    let described = blocks.iter().filter_map(|block| {
         if block["type"] == "image" {
             let data = block["source"]["data"].as_str().unwrap_or_default();
             let bytes = data.len() / 4 * 3 - data.chars().rev().take_while(|c| *c == '=').count();
-            format!("{} {bytes} bytes", block["source"]["media_type"].as_str().unwrap_or_default())
+            Some(format!("{} {bytes} bytes", block["source"]["media_type"].as_str().unwrap_or_default()))
         } else {
-            describe_tag(block["text"].as_str().unwrap_or_default())
+            let text = block["text"].as_str()?;
+            text.starts_with("<attachment ").then(|| describe_tag(text))
         }
     });
     *LAST_ATTACHED.lock() = described.collect();

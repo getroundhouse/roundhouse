@@ -38,7 +38,7 @@ impl Probe {
     }
 
     /// Prints a line per step: `PROBE`, milliseconds, the pointer's height when dragging, the row at the top and how
-    /// far into it, and the thumb's place and the session's height as the scrollbar has them. Then `PROBE done`. A
+    /// far into it, and the thumb's place and the chat's height as the scrollbar has them. Then `PROBE done`. A
     /// jump prints that line before and after, and the row the prompt is in.
     pub(crate) async fn run(self, handle: &AnyWindowHandle, view: &Entity<AppView>, cx: &mut AsyncApp) {
         let transcript =

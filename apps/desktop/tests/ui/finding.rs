@@ -7,12 +7,12 @@ use std::time::Duration;
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::call::Runs;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId, SessionStatus, SettledAt};
-use test_hub::TestHub;
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, Seq, SettledAt};
 use test_hub::events::{
     command, launched, printed, subagent, subagent_ended, subagent_started, text, turn, user_prompt, within,
 };
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Ui, open_on_the_chat};
 
@@ -38,11 +38,11 @@ fn messages(events: &mut Vec<EventBody>, count: usize) {
     turn(events, user_prompt("Count."), Vec::from_fn(count, |i| text(&format!("count-{i}"), &format!("message {i}"))));
 }
 
-fn chat_of(events: Vec<EventBody>, loaded: usize) -> (TestHub, SessionId, Vec<SessionEvent>) {
+fn chat_of(events: Vec<EventBody>, loaded: usize) -> (TestHub, ChatId, Vec<ChatEvent>) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     let held = hub.events_from(&chat, Seq::new(1)).into_iter().take(loaded).collect();
     (hub, chat, held)
 }
@@ -84,7 +84,7 @@ fn cmd_f_finds_in_the_whole_chat_and_opens_what_a_match_is_in(cx: &mut TestAppCo
     let transcript = ui.transcript().unwrap();
     let call = events.iter().find(|e| matches!(&e.body, EventBody::Assistant { .. })).unwrap();
     let call_row = ui.row_of(call);
-    let took_the_first = |e: &&SessionEvent| SettledAt::of(e).is_some_and(|(p, _)| p == events[0].seq);
+    let took_the_first = |e: &&ChatEvent| SettledAt::of(e).is_some_and(|(p, _)| p == events[0].seq);
     let first_row = ui.row_of(events.iter().find(took_the_first).unwrap());
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(call_row).is_none()), "the call isn't loaded");
 

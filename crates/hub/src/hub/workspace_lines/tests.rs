@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use crate::hub::Hub;
 use crate::hub::observations::WorkspaceLines;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_turn, hub_with_stand_in_workers};
 use crate::hub::tests::{archived, changes};
 use crate::store::now_ms;
 
@@ -37,15 +37,15 @@ pub(in crate::hub) async fn read(hub: &Hub, id: &WorkspaceId) {
 }
 
 #[tokio::test]
-async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_files_at_its_own_level() {
+async fn a_turn_that_ends_keeps_the_lines_and_files_with_the_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
+    let workspace = hub.workspace(&"w".into()).await.unwrap();
     summing_up(&asked, changes(3, 1));
     let mut feed = hub.subscribe_feed();
     let before = now_ms();
 
-    a_turn(&hub, &asked, &chat.id, Prompt::new("Change a.rs"), None).await;
+    a_turn(&hub, &asked, &"s".into(), Prompt::new("Change a.rs"), None).await;
 
     let ObservationNotice::Copy(told) = next_observation(&mut feed).await else { panic!("not a copy") };
     let Observation::WorkspaceLines { workspace_id, lines: Observed::AsOf { value, as_of_ms }, .. } = &told else {
@@ -58,8 +58,7 @@ async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_f
     let kept =
         Observation::WorkspaceChanges { workspace_id: workspace.id.clone(), changes: read_then, rev: files.rev() };
     assert_eq!(files, kept, "as of the same read");
-    assert_eq!(hub.records_list().await.unwrap().observations, [told]);
-    assert_eq!(at_workspace_level(&hub, &workspace.id).await, [files]);
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await, [told, files]);
     let path = workspace.path.clone().unwrap();
     let wanted = SummarizeChanges { path, base_ref: workspace.base_ref.clone() };
     assert_eq!(asked.requests::<SummarizeChanges>(), [wanted]);
@@ -70,12 +69,12 @@ async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_f
 async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let (workspace, chat) = a_chat(&hub).await;
+    let workspace = hub.workspace(&"w".into()).await.unwrap();
     summing_up(&asked, changes(3, 1));
-    a_turn(&hub, &asked, &chat.id, Prompt::new("Change a.rs"), None).await;
+    a_turn(&hub, &asked, &"s".into(), Prompt::new("Change a.rs"), None).await;
     waiting::task::until(TIMEOUT, "the worker to be asked", || !asked.requests::<SummarizeChanges>().is_empty()).await;
     read(&hub, &workspace.id).await;
-    assert_eq!(hub.records_list().await.unwrap().observations.len(), 1, "its lines");
+    assert_eq!(at_workspace_level(&hub, &workspace.id).await.len(), 2, "its lines and files");
     let branches = Branches { head: Head::Detached { commit: "c1".into() }, had: Vec::new() };
     hub.branches_known(&workspace.id, branches).await;
     let link = hub.running_worker(&workspace.id).unwrap();
@@ -84,10 +83,8 @@ async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
     hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
 
     assert_eq!(at_workspace_level(&hub, &workspace.id).await, []);
-    assert_eq!(hub.records_list().await.unwrap().observations, []);
     hub.changes_read(&workspace.id, &word, changes(4, 0), now_ms()).await;
     assert_eq!(at_workspace_level(&hub, &workspace.id).await, [], "a read that lands after");
-    assert_eq!(hub.records_list().await.unwrap().observations, [], "a read that lands after");
 }
 
 #[tokio::test]
@@ -116,7 +113,6 @@ async fn a_workspace_removed_has_its_lines_and_files_gone() {
     assert_eq!(lines, ObservationKey::WorkspaceLines { workspace_id: id.clone() });
     assert_eq!(changes, ObservationKey::WorkspaceChanges { workspace_id: id.clone() });
     assert!(rev > files.rev());
-    assert_eq!(hub.records_list().await.unwrap().observations, []);
     assert_eq!(at_workspace_level(&hub, &id).await, []);
 }
 

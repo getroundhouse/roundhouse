@@ -4,12 +4,12 @@ use parking_lot::Mutex;
 use protocol::worker::archiving::ArchivingService;
 use protocol::worker::base_images::BaseImagesService;
 use protocol::worker::connection::WorkerService;
+use protocol::worker::executions::ExecutionsService;
 use protocol::worker::link_settings::LinkSettingsService;
 use protocol::worker::one_off::OneOffsService;
 use protocol::worker::preflight::PreflightService;
 use protocol::worker::preparation::PreparationService;
 use protocol::worker::repo_url::RepositoriesService;
-use protocol::worker::sessions::SessionsService;
 use protocol::worker::setup::WorkspaceSetupService;
 use protocol::worker::terminals::TerminalsService;
 use protocol::worker::tool_proxy::ToolProxyService;
@@ -22,7 +22,7 @@ use rrpc::{Client, Error, Router};
 use rrpc_jobs::JobsService;
 use rrpc_runtime::{Connection, Duplex, ServerDrain, Session};
 use tokio::sync::Notify;
-use worker_session::ConnectedSessions;
+use worker_execution::ConnectedExecutions;
 
 use crate::agent::ServedChats;
 use crate::handle::WorkerHandle;
@@ -53,7 +53,7 @@ impl Links {
 #[derive(Clone)]
 pub(crate) struct Serves {
     pub(crate) worker: WorkerHandle,
-    pub(crate) chats: Arc<ConnectedSessions>,
+    pub(crate) chats: Arc<ConnectedExecutions>,
     pub(crate) stopping: Arc<Notify>,
 }
 
@@ -61,8 +61,8 @@ impl WorkerHandle {
     /// Serves the hub at the other end, until it closes the connection or asks the worker to stop.
     pub fn serve(&self, transport: impl Duplex) -> rrpc::Result<()> {
         let (stopping, drain) = (Arc::new(Notify::new()), ServerDrain::default());
-        let sessions = self.chats();
-        let chats = Arc::new(sessions.connect());
+        let executions = self.chats();
+        let chats = Arc::new(executions.connect());
         let router = self.router(Serves { worker: self.clone(), chats, stopping: stopping.clone() });
         let connection = Connection::<WorkerV7>::builder(transport).serve(router).with_server_drain(drain.clone());
         let connection = Arc::new(connection.start()?);
@@ -73,9 +73,9 @@ impl WorkerHandle {
         tokio::spawn(async move {
             let ends = async {
                 stopping.notified().await;
-                sessions.close();
-                let _left_running = sessions.exited().await;
-                sessions.recorded().await;
+                executions.close();
+                let _left_running = executions.exited().await;
+                executions.recorded().await;
                 // The hub has read the answer once this returns.
                 drain.begin_shutdown().await;
                 connection.close(Error::Disconnected);
@@ -117,9 +117,9 @@ impl WorkerHandle {
         WorktreeReadsService::register(router, serves.clone());
         WorktreeWritesService::register(router, serves.clone());
         WorktreeWatchesService::register(router, serves.clone());
-        let (by_hand, scripted) = (self.sessions.next_connection(), serves.chats.clone());
+        let (by_hand, scripted) = (self.executions.next_connection(), serves.chats.clone());
         let chats = ServedChats { worker: self.clone(), by_hand, scripted };
-        SessionsService::register(router, Arc::new(chats));
+        ExecutionsService::register(router, Arc::new(chats));
         TerminalsService::register(router, serves);
     }
 }

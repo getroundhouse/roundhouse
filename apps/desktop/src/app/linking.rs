@@ -28,9 +28,13 @@ impl AppView {
         (link, linked, following)
     }
 
-    /// Skip backoff without abandoning a connection already being made or a list arriving on it.
+    /// Skip backoff, or reconnect when a workspace read failed on an otherwise healthy connection.
     pub(crate) fn try_again(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.link.state(), LinkState::Waiting(_) | LinkState::Stopped(_)) {
+        let state = self.link.state();
+        if matches!(state, LinkState::Waiting(_) | LinkState::Stopped(_))
+            || (state.is_ready()
+                && self.feed().is_some_and(|feed| self.workspace_warning(&feed.snapshot(), cx).is_some()))
+        {
             self.connect(cx);
         }
     }
@@ -60,6 +64,24 @@ impl AppView {
         self.link.connect_with(self.hub.clone());
     }
 
+    fn waiting_for_directory(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(records) = self.feed().map(|feed| feed.snapshot()) else { return false };
+        if records.workspaces_loaded() {
+            return false;
+        }
+        if let Some(error) = records.directory_error() {
+            let why = client_core::refusals::couldnt_call("load workspaces", error);
+            let failed = Linking::Failed(ConnectionFailure::of_follow(self.hub.remote.is_none(), why));
+            if !same(&self.linking, &failed) {
+                self.set_linking(failed, cx);
+            }
+        } else {
+            self.progress.stage = progress::ConnectionStage::Loading;
+        }
+        cx.notify();
+        true
+    }
+
     pub(super) fn link_changed(&mut self, cx: &mut Context<Self>) {
         let connected = self.link.take_connected();
         let state = self.link.state();
@@ -68,6 +90,10 @@ impl AppView {
         }
         if let Some(status) = connected {
             self.connected(status.as_ref(), cx);
+        }
+        // Keep the previous page until the directory can restore the selection.
+        if state.is_ready() && self.waiting_for_directory(cx) {
+            return;
         }
         match &state {
             LinkState::CatchingUp => self.progress.stage = progress::ConnectionStage::Loading,
@@ -121,10 +147,10 @@ impl AppView {
         }
     }
 
-    /// It's ready once client-core has caught up on it, so the sidebar never shows empty. `status` is the hub's, as it
-    /// connected, for this machine's hub.
+    /// `status` is the hub's as it connected, for this machine's hub.
     fn connected(&mut self, status: Option<&HubStatus>, cx: &mut Context<Self>) {
         self.forget_the_hub(cx);
+        self.opening = super::workspaces::Opening::default();
         // The link's changes gather into one, so the app may not have seen the last connection go. Until this one has
         // caught up, nothing is sent on either, and each pane holds what it would send.
         if matches!(self.linking, Linking::Ready) {
@@ -141,7 +167,7 @@ impl AppView {
         }
         self.local_start = status.map(HubStatus::start);
         let Some(status) = status else { return };
-        self.keep_workers_of(status, cx);
+        Self::keep_workers_of(status, cx);
         self.restarting_pid = hub_source::may_restart(status, self.hub.build_number).then_some(status.pid);
     }
 

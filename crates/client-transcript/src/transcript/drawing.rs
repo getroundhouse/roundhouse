@@ -1,4 +1,4 @@
-use client_core::session_log::{Position, SessionLog};
+use client_core::transcript_log::{Position, TranscriptLog};
 use gpui_kit::{
     AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
 };
@@ -27,13 +27,13 @@ impl Transcript {
         let worktree = model
             .borrow()
             .records
-            .workspace(&self.workspace_id)
+            .workspace_detail(&self.workspace_id)
             .and_then(|workspace| workspace.path.clone())
             .map(SharedString::from);
         let tail = self.list.row_count().saturating_sub(1);
         let shared = crate::rows::Shared {
             tail,
-            session: self.session_id.clone(),
+            chat: self.chat_id.clone(),
             read_only: self.read_only,
             worktree,
             this: cx.weak_entity(),
@@ -104,7 +104,7 @@ impl Render for Transcript {
     }
 }
 
-pub(super) fn row_of(log: &SessionLog, rows: usize, of: Of) -> Option<usize> {
+pub(super) fn row_of(log: &TranscriptLog, rows: usize, of: Of) -> Option<usize> {
     match of {
         Of::Event(seq) => log.row_of(seq),
         Of::Head | Of::Tail | Of::Foot | Of::Document(_) => {

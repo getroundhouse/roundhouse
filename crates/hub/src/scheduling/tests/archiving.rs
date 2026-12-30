@@ -1,14 +1,14 @@
 //! Archiving once a turn succeeds, if the workspace has nothing left to do.
 
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{RunId, Session, StoppedBy, WorkspaceStatus};
-use protocol::worker::sessions::{TurnEnd, WorkerEvent};
+use protocol::model::{RunId, StoppedBy, WorkspaceStatus};
+use protocol::worker::executions::{TurnEnd, TurnId, WorkerEvent};
 use rrpc::{Event, SourceId};
 
-use super::super::{Disposition, Refusal, SessionControl, Submission, Timing};
+use super::super::{Disposition, Refusal, ScheduleControl, Submission, Timing};
 use super::bench::{Bench, submission, turn_end};
-use crate::store::tests::{another_workspace, idle_session};
-use crate::store::{ArchiveAfterTurn, FromWorker, Report, Schedule, StoreError, StoredSession, Submitted, now_ms};
+use crate::store::tests::{another_workspace, new_chat};
+use crate::store::{ArchiveAfterTurn, Creation, FromWorker, Report, Schedule, StoreError, Submitted};
 
 pub(super) const ANOTHER_WORKER: SourceId = SourceId { source: [9; 16], generation: [9; 16] };
 
@@ -22,8 +22,7 @@ impl Bench {
         bench.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
         another_workspace(&bench.store, "elsewhere");
         for (chat, workspace) in [("t", "w"), ("u", "elsewhere")] {
-            let session = Session { id: chat.into(), workspace_id: workspace.into(), ..idle_session(now_ms()).session };
-            bench.store.insert_session(&StoredSession { session, agent_session_id: None }, None).unwrap();
+            bench.store.create_chat(&new_chat(chat, workspace), Creation::Seed).unwrap().unwrap();
         }
         bench
     }
@@ -45,20 +44,24 @@ impl Bench {
     }
 
     pub(super) fn asks_to_archive(&self) -> Result<(), StoreError> {
-        let caller = self.store.get_session(&"s".into()).unwrap().session;
-        self.store.request_archive(&caller).map(drop)
+        self.archive_after(1)
+    }
+
+    pub(super) fn archive_after(&self, number: u64) -> Result<(), StoreError> {
+        let turn = TurnId { run: RunId::new(1), number };
+        self.store.archive_request(&"s".into(), turn, false).map(drop)
     }
 
     fn cancels(&self) -> Result<(), StoreError> {
-        let caller = self.store.get_session(&"s".into()).unwrap().session;
-        self.store.cancel_archive_request(&caller).map(drop)
+        let turn = TurnId { run: RunId::new(1), number: 1 };
+        self.store.archive_request(&"s".into(), turn, true).map(drop)
     }
 
     /// What the worker says next of the chat.
     pub(super) fn next(&self, chat: &str, value: WorkerEvent) -> Event<WorkerEvent, u64> {
-        let read = self.store.saved_session(&chat.into()).unwrap().cursor;
+        let read = self.store.saved_schedule(&chat.into()).unwrap().cursor;
         let (source, read) = read.map_or((ANOTHER_WORKER, 0), |cursor| (cursor.source, cursor.through));
-        Event { method: "Sessions.events".to_owned(), source, position: read + 1, value }
+        Event { method: "Executions.events".to_owned(), source, position: read + 1, value }
     }
 
     /// Nothing if the hub couldn't save it.
@@ -73,7 +76,13 @@ impl Bench {
     }
 
     pub(super) fn succeeds(&self) -> Option<ArchiveAfterTurn> {
-        self.records("s", &self.next("s", succeeded(success()))).unwrap().1
+        self.succeeds_on(1)
+    }
+
+    pub(super) fn succeeds_on(&self, number: u64) -> Option<ArchiveAfterTurn> {
+        let turn = TurnId { run: RunId::new(1), number };
+        let event = WorkerEvent::TurnEnded { turn, end: Box::new(success()) };
+        self.records("s", &self.next("s", event)).unwrap().1
     }
 
     pub(super) fn workspace(&self) -> WorkspaceStatus {
@@ -86,7 +95,7 @@ pub(super) fn success() -> TurnEnd {
 }
 
 pub(super) fn succeeded(end: TurnEnd) -> WorkerEvent {
-    WorkerEvent::TurnEnded { run: RunId::new(1), turn: None, end: Box::new(end) }
+    WorkerEvent::TurnEnded { turn: TurnId { run: RunId::new(1), number: 1 }, end: Box::new(end) }
 }
 
 #[tokio::test]
@@ -163,14 +172,14 @@ async fn a_repeated_or_refused_prompt_leaves_the_archive_to_happen() {
 async fn a_prompt_sent_before_the_scheduler_changes_nothing_when_its_sent_again() {
     let bench = Bench::beside_other_chats().await;
     bench.sent_before_the_scheduler("t", "old");
-    bench.store.stop_session(&mut Schedule::new("t".into()), StoppedBy::Person, false).unwrap();
+    bench.store.stop_chat(&mut Schedule::new("t".into()), StoppedBy::Person, false).unwrap();
     bench.asks_to_archive().unwrap();
     let kept = || {
         let chat = "t".into();
-        (bench.store.saved_session(&chat).unwrap(), bench.store.get_session(&chat).unwrap().session)
+        (bench.store.saved_schedule(&chat).unwrap(), bench.store.chat(&chat).unwrap())
     };
     let before = kept();
-    assert_eq!(before.0.control, SessionControl::Stopped);
+    assert_eq!(before.0.control, ScheduleControl::Stopped);
 
     for timing in [Timing::Now, Timing::Later] {
         bench.submits("t", "old", timing).unwrap();
@@ -189,7 +198,7 @@ async fn after_a_steer_the_agent_can_keep_or_cancel_its_request() {
         let bench = Bench::beside_other_chats().await;
         bench.asks_to_archive().unwrap();
         bench.submits("s", "b", Timing::Now).unwrap();
-        let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1), turn: None };
+        let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1) };
         assert_eq!(bench.records("s", &bench.next("s", accepted)), Some((Report::Recorded, None)));
 
         if cancel {

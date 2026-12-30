@@ -244,7 +244,7 @@ impl Connection {
     }
 
     /// Run a finite read on the application's executor. The caller and the exchange share one deadline.
-    pub(super) fn snapshot<C: From<Client>, S, F>(&self, start: impl FnOnce(C) -> F) -> Result<S>
+    pub fn snapshot<C: From<Client>, S, F>(&self, start: impl FnOnce(C) -> F) -> Result<S>
     where
         S: Send + 'static,
         F: Future<Output = Result<S>> + Send + 'static,

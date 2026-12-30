@@ -139,6 +139,9 @@ impl AppView {
             Linking::Ready if matches!(self.build_line(cx).update, Some(Updating::Hub { updating: true, .. })) => {
                 Some(("Updating", HubSignal::Working))
             }
+            Linking::Ready if self.workspace_warning(&self.records, cx).is_some() => {
+                Some(("Refresh failed", HubSignal::Warning))
+            }
             Linking::Ready => None,
             Linking::Stopped(_) => Some(("Stopped", HubSignal::Warning)),
             Linking::Failed(failure) => {

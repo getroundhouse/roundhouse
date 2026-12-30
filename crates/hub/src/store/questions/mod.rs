@@ -6,4 +6,4 @@ mod groups;
 mod tests;
 
 pub(crate) use groups::QuestionChange;
-pub(super) use groups::{open_questions, record, show_replies};
+pub(super) use groups::{OPEN_QUESTIONS, open_questions, record, show_replies};

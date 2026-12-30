@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use protocol::client::chat_view::{PromptRefusal, Saved};
 use protocol::client::machines::{BuildLog, ReadBuildLog};
+use protocol::client::prompts::{PromptRefusal, Saved};
 use protocol::client::v7::ClientToHub;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 use protocol::prompt::Prompt;
@@ -120,24 +120,24 @@ fn ends_either_way(query: &Query, answered: bool) {
 
 #[test]
 fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_that_ends() {
-    let session = protocol::fixtures::session("s");
+    let chat = protocol::model::ChatId::from("s");
     for answered in [true, false] {
         let (hub, (sending, _chat), query) = submitted_on_the_connection_before(|hub| {
-            let chat = hub.open_transcript(&session, View::Own);
+            let chat = hub.open_transcript(&chat, View::Own);
             (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
         });
-        assert!(hub.is_sending(&session.id), "not on its way once the hub carried on");
+        assert!(hub.is_sending(&chat), "not on its way once the hub carried on");
 
         ends_either_way(&query, answered);
 
         assert_eq!(sending.wait().is_ok(), answered);
-        assert!(!hub.is_sending(&session.id), "still on its way");
+        assert!(!hub.is_sending(&chat), "still on its way");
     }
 }
 
 #[test]
 fn a_prompt_queued_on_the_connection_before_shows_until_that_ends() {
-    let id = protocol::fixtures::session("s").id;
+    let id = protocol::model::ChatId::from("s");
     for answered in [true, false] {
         let (hub, queueing, query) =
             submitted_on_the_connection_before(|hub| hub.start_queueing(&id, Written::new(Prompt::new("later"))));

@@ -1,12 +1,13 @@
 use github::PullRequestState;
 use protocol::client::ErrorCode;
+use protocol::client::workspaces::WorkspacesClient;
 use protocol::model::{GithubLoginKind, PrState, PullRequestLinked};
 
 use super::super::reading::{Asked, When};
 use super::reading::{CLIENTS_TAKE_A_READ, known, numbered, queries};
 use crate::github_logins::DefaultCredential;
+use crate::hub::Hub;
 use crate::hub::tests::{archived, forget_github, hub_on_github, hub_on_github_timed, pushed};
-use crate::hub::{Followed, Hub};
 use crate::timers::Timers;
 
 /// The second ask still reads, since the first read began before it, but a third, asked while the second waits,
@@ -74,7 +75,8 @@ async fn a_pull_request_the_cache_forgot_is_not_known_until_its_read_again() {
     let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
     pull_requests.set(7, PullRequestState::Merged);
     hub.workspace_pull_request("w".into()).await.unwrap();
-    let _following = hub.follow([Followed::Hub]);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _list = api.list().watch().await.unwrap();
     let due = |hub: &std::sync::Arc<Hub>| {
         let hub = hub.clone();
         hub.pull_requests.schedules.lock().clear();

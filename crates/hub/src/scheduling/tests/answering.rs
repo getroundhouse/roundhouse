@@ -6,7 +6,7 @@ use protocol::capability::asking::{Question, QuestionAnswer, TypedAnswer};
 use protocol::event::EventBody;
 use protocol::fixtures::{allow_once, approval_request, asking, deny, question, to_run};
 use protocol::model::{ApprovalId, StoppedBy};
-use protocol::worker::sessions::{ControlOutcome, Execution, Foreground, WorkerEvent};
+use protocol::worker::executions::{ControlOutcome, Execution, Foreground, WorkerEvent};
 
 use super::super::{Answered, ControlError};
 use super::bench::{Bench, idle, running};
@@ -20,7 +20,7 @@ impl Bench {
         let claims = waiting.run.as_mut().unwrap().capabilities.as_mut().unwrap();
         claims.approvals.requests = Some(Requests { parts: vec![DecisionPart::Words], kept: Vec::new() });
         claims.asking.questions = Some(Claimed {});
-        waiting.foreground = Foreground::WaitingApproval { turn: None };
+        waiting.foreground = Foreground::WaitingApproval { turn: 1 };
         bench.says(body.into());
         bench.runs(waiting);
         bench.settled().await;

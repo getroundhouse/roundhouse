@@ -127,4 +127,13 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(include_str!("automatic_titles.sql")),
     Sql("ALTER TABLE hub_settings ADD COLUMN local_project_aws INTEGER NOT NULL DEFAULT 0;"),
     Sql(include_str!("shared_title_context.sql")),
+    Sql(include_str!("execution_ends.sql")),
+    Sql(include_str!("chat_attention.sql")),
+    Sql("CREATE INDEX workspaces_by_caller ON workspaces (
+             CASE WHEN json_valid(started_by) THEN json_extract(started_by, '$.session_id') END
+         ) WHERE started_by IS NOT NULL;"),
+    Sql("ALTER TABLE scheduled_prompts ADD COLUMN device TEXT;"),
+    Sql(include_str!("prompt_receipts.sql")),
+    Rust(super::prompt_receipts::finish),
+    Sql(include_str!("chat_columns.sql")),
 ];

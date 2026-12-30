@@ -3,7 +3,8 @@ use std::process::{Child, Stdio};
 
 use client_core::Connection;
 use process::testing::WholeEnvironment;
-use protocol::model::{Project, Workspace};
+use protocol::event::ChatEvent;
+use protocol::model::{ChatId, Project, Workspace};
 use protocol::paths::{ENV_HOME, ENV_WORKSPACES, Paths};
 use tempfile::TempDir;
 
@@ -94,7 +95,11 @@ impl TestDaemon {
         self.try_client().unwrap()
     }
 
-    pub(super) fn try_client(&self) -> client_core::Result<Connection> {
+    pub(super) fn recorded_events(&self, chat: &ChatId) -> Result<Vec<ChatEvent>, hub::store::StoreError> {
+        hub::store::Store::recorded_events(&self.paths.database, chat)
+    }
+
+    fn try_client(&self) -> client_core::Result<Connection> {
         local_hub::connect_local(self.runtime.handle(), &self.paths, "test")
     }
 

@@ -7,7 +7,7 @@ use protocol::client::agent_catalog::{
     AgentCatalogClient, AvailabilityStatus, Choices, DefaultLogin, RefreshOutcome, Resolved,
 };
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentAccount, AgentKind, LoginToken, Observation, ProviderName, Session, SessionId};
+use protocol::model::{AgentAccount, AgentKind, ChatId, LoginToken, Observation, ProviderName};
 use rrpc::Apply as _;
 
 use super::super::discovery::PreflightAnswer;
@@ -15,7 +15,7 @@ use super::super::model_lists::LookupState;
 use super::pinning::{catalog, hub_with_providers, memory_provider, per_workspace_env, preflight, wait_answered};
 use crate::hub::tests::store_of;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
 
 fn ambient_account(email: &str) -> AgentAccount {
     AgentAccount {
@@ -216,9 +216,9 @@ async fn launched_under_clears_stale_unavailable_and_updates_catalog_feed() {
     let key = preflight(ProviderName::LOCAL, Some("0.178.0"));
     let hub = hub_with_providers(dir.path(), false, Some("0.178.0"), Vec::new());
     let now = hub.now_ms();
-    let mut stored = idle_session(now);
-    stored.session = Session { id: SessionId::from("codex-s"), agent: AgentKind::Codex, ..stored.session };
-    store_of(&hub).insert_session(&stored, None).unwrap();
+    let mut stored = new_chat("codex-s", "w");
+    stored.composer.selection.agent = AgentKind::Codex;
+    store_of(&hub).create_chat(&stored, crate::store::Creation::Seed).unwrap().unwrap();
 
     hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(PreflightAnswer::NotLoggedIn))));
     hub.publish_providers().await;
@@ -233,7 +233,7 @@ async fn launched_under_clears_stale_unavailable_and_updates_catalog_feed() {
     let mut current = watch.initial.clone();
     assert_eq!(current.availability(AgentKind::Codex, &local), Some(AvailabilityStatus::Unconfigured));
 
-    hub.launched_under(&SessionId::from("codex-s"), ambient_account("dev@example.com"), now + 10_000).await.unwrap();
+    hub.launched_under(&ChatId::from("codex-s"), ambient_account("dev@example.com"), now + 10_000).await.unwrap();
     assert!(hub.lookup_state(&key).is_none(), "ambient launch clears stale Unavailable entry");
 
     waiting::task::for_signal("catalog feed reports Available", async {

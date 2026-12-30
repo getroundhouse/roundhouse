@@ -1,13 +1,13 @@
 use protocol::model::Rev;
 
-use super::super::tests::store_with_session;
+use super::super::tests::store_with_chat;
 use super::super::{OneValue, Store, lock};
-use super::{github, hub, proposals, sessions, workspaces};
+use super::{chats, github, hub, proposals, workspaces};
 
 struct Row {
     table: &'static str,
     what: &'static str,
-    /// On a store that has the repository `r`, its workspace `w`, and the session `s`.
+    /// On a store that has the repository `r`, its workspace `w`, and the chat `s`.
     given: fn(&Store),
     write: Writing,
     rev: Revision,
@@ -54,14 +54,13 @@ const ROWS: &[Row] = &[
     row("workspaces", "its setup", nothing, workspaces::setup, workspaces::workspace),
     row("workspaces", "its branch", nothing, workspaces::branch, workspaces::workspace),
     row("diff_comments", "its text, edited", workspaces::commented, workspaces::edit, workspaces::comment),
-    row("chats", "read through", sessions::replied, sessions::read, sessions::session),
-    row("chats", "marked unread", sessions::replied_and_read, sessions::unread, sessions::session),
-    row("chats", "a draft", nothing, sessions::draft, sessions::session),
-    row("chats", "its draft cleared", sessions::drafted, sessions::no_draft, sessions::session),
-    row("chat_questions", "an answer draft", sessions::asked, sessions::answer_draft, sessions::question),
-    row("chat_questions", "its draft cleared", sessions::answer_drafted, sessions::no_answer_draft, sessions::question),
-    row("chats", "a prompt queued", nothing, sessions::queue, sessions::session),
-    row("chats", "a prompt taken out", sessions::queued, sessions::unqueue, sessions::session),
+    row("chats", "read through", chats::replied, chats::read, chats::chat),
+    row("chats", "marked unread", chats::replied_and_read, chats::unread, chats::chat),
+    row("chats", "a draft", nothing, chats::draft, chats::chat),
+    row("chats", "its draft cleared", chats::drafted, chats::no_draft, chats::chat),
+    row("chat_questions", "an answer draft", chats::asked, chats::answer_draft, chats::question),
+    row("chat_questions", "its draft cleared", chats::answer_drafted, chats::no_answer_draft, chats::question),
+    row("chats", "a prompt queued", nothing, chats::queue, chats::chat),
     row("hub_settings", "keeping awake", nothing, hub::awake, hub::settings),
     row("hub_settings", "allowing what's asked", nothing, hub::allow, hub::settings),
     row("model_preferences", "the starting level", nothing, hub::starting_level, hub::preferences),
@@ -76,9 +75,9 @@ const ROWS: &[Row] = &[
     row("hub_settings", "what workers are sent", nothing, hub::sent, hub::settings),
     row("hub_settings", "the GitHub default", github::by_token, hub::no_default, hub::settings),
     row("accounts", "its reserve", hub::ada, hub::reserve, hub::account),
-    row("subagents", "its model", sessions::started, sessions::model, sessions::subagent),
-    row("replies_heard", "how a reply ended, said again", nothing, sessions::reply_heard, sessions::reply_heard_rev),
-    row("subagents", "what it holds", sessions::started, sessions::holds, sessions::subagent),
+    row("subagents", "its model", chats::started, chats::model, chats::subagent),
+    row("replies_heard", "how a reply ended, said again", nothing, chats::reply_heard, chats::reply_heard_rev),
+    row("subagents", "what it holds", chats::started, chats::holds, chats::subagent),
     row("new_workspace_draft", "a draft", nothing, hub::new_draft, hub::new_draft_rev),
     row("child_worktrees", "removed", workspaces::made_child, workspaces::remove_child, workspaces::child),
     row("github_accounts", "its login cleared", github::by_token, github::clear, github::account),
@@ -98,7 +97,7 @@ const ROWS: &[Row] = &[
 #[test]
 fn writing_what_a_record_holds_already_leaves_its_revision_and_the_hubs() {
     let dir = tempfile::tempdir().unwrap();
-    let tables = with_revisions(&store_with_session(dir.path()));
+    let tables = with_revisions(&store_with_chat(dir.path()));
     for table in &tables {
         let listed = ROWS.iter().any(|row| row.table == table) || NONE_REPEATED.iter().any(|(t, _)| t == table);
         assert!(listed, "{table} has a revision, and no row says what writing the same again does to it");
@@ -110,7 +109,7 @@ fn writing_what_a_record_holds_already_leaves_its_revision_and_the_hubs() {
 
     for row in ROWS {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         (row.given)(&store);
         let before = store.list_records().unwrap().rev;
 

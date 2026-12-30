@@ -1,15 +1,14 @@
 use std::collections::HashMap;
 
-use protocol::event::{AgentTask, EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 #[cfg(test)]
 use protocol::model::RunId;
-use protocol::model::{InteractionMode, Place, Seq, SessionId, SubagentId};
+use protocol::model::{ChatId, InteractionMode, Place, Seq, SubagentId};
 #[cfg(test)]
-use protocol::worker::sessions::Said;
+use protocol::worker::executions::Said;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::super::approvals::note_approvals;
-use super::super::claims::clear_claims;
 use super::super::sent::note_sent;
 use super::super::subagents::note_subagents;
 #[cfg(test)]
@@ -25,12 +24,7 @@ pub(super) const RAW: &str = "hidden private raw🌱";
 impl Store {
     /// Logs `body` in one commit, as the chat's task would. What a `run` says has [`RAW`] beside it.
     #[cfg(test)]
-    pub(crate) fn append(
-        &self,
-        chat: &SessionId,
-        run: Option<RunId>,
-        body: &EventBody,
-    ) -> Result<Appended, StoreError> {
+    pub(crate) fn append(&self, chat: &ChatId, run: Option<RunId>, body: &EventBody) -> Result<Appended, StoreError> {
         let mut schedule = Schedule::new(chat.clone());
         schedule.change(self, |tx, chat, now, _| match run {
             Some(run) => {
@@ -43,76 +37,46 @@ impl Store {
     }
 
     /// Records a test chat's history in one transaction, assigning positions separately for each subagent.
-    pub fn seed_events(
-        &self,
-        session_id: &SessionId,
-        events: &[(i64, EventBody)],
-    ) -> Result<Vec<SessionEvent>, StoreError> {
+    pub fn seed_events(&self, chat_id: &ChatId, events: &[(i64, EventBody)]) -> Result<Vec<ChatEvent>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let last_seq = tx
-            .query_row("SELECT last_seq FROM chats WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
+            .query_row("SELECT last_seq FROM chats WHERE id = ?", [chat_id.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
-        let mut seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
-        let interaction = interaction_of(&tx, session_id)?;
+        let mut seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "chat", id: chat_id.to_string() })?;
+        let interaction = interaction_of(&tx, chat_id)?;
         let interaction_col = interaction_column(interaction);
         let mut places = HashMap::new();
         let mut recorded = Vec::with_capacity(events.len());
-        let mut last_ts = None;
-        let mut background_tasks: Option<Vec<AgentTask>> = None;
         for (ts_ms, body) in events {
             seq = seq.next();
             let event =
-                insert_one(&tx, session_id, seq, *ts_ms, &mut places, interaction, interaction_col.as_deref(), body)?;
-            if let Some(tasks) = body.sets_background() {
-                background_tasks = Some(tasks.to_vec());
-            }
-            last_ts = Some(*ts_ms);
+                insert_one(&tx, chat_id, seq, *ts_ms, &mut places, interaction, interaction_col.as_deref(), body)?;
             recorded.push(event);
         }
-        finish_session(&tx, session_id, seq, last_ts, background_tasks.as_deref())?;
+        if !events.is_empty() {
+            tx.execute("UPDATE chats SET last_seq = ? WHERE id = ?", params![seq_column(seq), chat_id.as_str()])?;
+        }
         tx.commit()?;
         Ok(recorded)
     }
 }
 
-fn finish_session(
-    tx: &Connection,
-    session_id: &SessionId,
-    seq: Seq,
-    last_ts: Option<i64>,
-    background_tasks: Option<&[AgentTask]>,
-) -> Result<(), StoreError> {
-    if let Some(ts_ms) = last_ts {
-        tx.execute(
-            "UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
-            params![seq_column(seq), ts_ms, session_id.as_str()],
-        )?;
-    }
-    if let Some(tasks) = background_tasks {
-        tx.execute(
-            "UPDATE chats SET background_tasks = ? WHERE id = ?",
-            params![serde_json::to_string(tasks)?, session_id.as_str()],
-        )?;
-    }
-    Ok(())
-}
-
 #[expect(clippy::too_many_arguments, reason = "mirrors the columns written for one seeded event")]
 fn insert_one(
     tx: &Transaction<'_>,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     seq: Seq,
     ts_ms: i64,
     places: &mut HashMap<Option<SubagentId>, Place>,
     interaction: InteractionMode,
     interaction_col: Option<&str>,
     body: &EventBody,
-) -> Result<SessionEvent, StoreError> {
+) -> Result<ChatEvent, StoreError> {
     let subagent = body.subagent();
-    let place = next_place(tx, places, session_id, subagent)?;
+    let place = next_place(tx, places, chat_id, subagent)?;
     let mut recorded = body.clone();
-    super::earlier::At { conn: tx, session: session_id, seq, place, ts_ms }.describe(&mut recorded)?;
+    super::earlier::At { conn: tx, chat: chat_id, seq, place, ts_ms }.describe(&mut recorded)?;
     let body = &recorded;
     let encoded = super::output::Encoded::new(body)?;
     tx.prepare_cached(
@@ -121,7 +85,7 @@ fn insert_one(
          VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)",
     )?
     .execute(params![
-        session_id.as_str(),
+        chat_id.as_str(),
         seq_column(seq),
         ts_ms,
         body.kind(),
@@ -131,15 +95,15 @@ fn insert_one(
         encoded.body,
         encoded.original_bytes,
     ])?;
-    encoded.write(tx, session_id, seq)?;
-    super::positions::index(tx, session_id, seq, place, subagent, body)?;
-    super::groups::note(tx, session_id, seq)?;
-    let _ = note_sent(tx, session_id, ts_ms, None, body)?;
-    note_approvals(tx, session_id, seq, body)?;
-    let event = SessionEvent {
+    encoded.write(tx, chat_id, seq)?;
+    super::positions::index(tx, chat_id, seq, place, subagent, body)?;
+    super::groups::note(tx, chat_id, seq)?;
+    let _ = note_sent(tx, chat_id, ts_ms, None, body)?;
+    note_approvals(tx, chat_id, seq, body)?;
+    let event = ChatEvent {
         timing: None,
         answered_by: None,
-        session_id: session_id.clone(),
+        chat_id: chat_id.clone(),
         seq,
         ts_ms,
         run: None,
@@ -151,21 +115,20 @@ fn insert_one(
     };
     let _ = note_subagents(tx, &event)?;
     let _ = super::super::questions::record(tx, &event)?;
-    clear_decision_draft(tx, session_id, body)?;
-    clear_claims(tx, session_id, None, body)?;
+    clear_decision_draft(tx, chat_id, body)?;
     Ok(event)
 }
 
 fn next_place(
     tx: &Connection,
     places: &mut HashMap<Option<SubagentId>, Place>,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     subagent: Option<&SubagentId>,
 ) -> Result<Place, StoreError> {
     let key = subagent.cloned();
     let current = match places.get(&key) {
         Some(&place) => place,
-        None => last_place(tx, session_id, subagent)?,
+        None => last_place(tx, chat_id, subagent)?,
     };
     let next = current.next();
     places.insert(key, next);

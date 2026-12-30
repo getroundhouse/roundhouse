@@ -3,7 +3,7 @@ use protocol::capability::settings::{Effort, Settings};
 use protocol::client::sidebar::{Edit, EditOutcome, Icon, SectionId};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{ModelName, Session, StoppedBy, Title, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{AgentKind, ModelName, StoppedBy, Title, Workspace, WorkspaceId, WorkspaceStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -87,7 +87,7 @@ impl Control {
         match saved {
             Ok(Saved::Sidebar(EditOutcome::Created { id })) => Called::record(json!({"section_id":id})),
             Ok(Saved::Sidebar(EditOutcome::Applied)) => Called::record(json!({"applied":true})),
-            Ok(Saved::Session(id)) => Called::record(json!({"chat":Link::Session(id).to_string()})),
+            Ok(Saved::Chat(id)) => Called::record(json!({"chat":Link::Chat(id).to_string()})),
             Ok(Saved::Workspace(id)) => Called::record(json!({"workspace":Link::Workspace(id).to_string()})),
             Ok(Saved::ArchiveAfterTurn(id)) => {
                 let text = "Roundhouse will try to archive this workspace when you finish this turn successfully. \
@@ -124,27 +124,20 @@ impl Request {
                 Ok(Saved::Workspace(renamed.id))
             }
             Self::ArchiveWorkspace { workspace, force } => archive(caller, op, &workspace, force).await,
-            Self::ArchiveSelfAfterTurn {} => hub.request_archive(caller.session, op).await,
-            Self::CancelSelfArchive {} => hub.cancel_archive_request(caller.session, op).await,
+            Self::ArchiveSelfAfterTurn {} => hub.archive_request(&caller.chat, caller.from, op, false).await,
+            Self::CancelSelfArchive {} => hub.archive_request(&caller.chat, caller.from, op, true).await,
             Self::RestoreWorkspace { workspace } => restore(caller, op, &workspace).await,
-            Self::ReopenChat { chat } => {
-                let id = messages::chat_link(&chat)?;
-                if messages::other_chat(caller, &id).await?.is_open() {
-                    return Err(ApiError::new(ErrorCode::Conflict, "that chat is already open"));
-                }
-                op.run(hub.session_reopen(id.clone())).await?;
-                Ok(Saved::Session(id))
-            }
+            Self::ReopenChat { chat } => reopen(caller, op, &chat).await,
             Self::CloseChat { chat } => {
                 let id = open_chat(caller, &chat).await?.id;
-                op.run(hub.session_close(id.clone())).await?;
-                Ok(Saved::Session(id))
+                op.run(hub.close_chat(id.clone())).await?;
+                Ok(Saved::Chat(id))
             }
             Self::StopChat { chat } => {
                 let id = open_chat(caller, &chat).await?.id;
-                let by = StoppedBy::Chat { session: caller.session.id.clone() };
+                let by = StoppedBy::Chat { chat: caller.chat.chat_id.clone() };
                 op.run(hub.stop_chat(id.clone(), by)).await?;
-                Ok(Saved::Session(id))
+                Ok(Saved::Chat(id))
             }
             Self::ChangeChat { chat, title, model, effort, mode } => {
                 let target = open_chat(caller, &chat).await?;
@@ -152,14 +145,18 @@ impl Request {
                     let title = title.ok_or_else(|| {
                         ApiError::new(ErrorCode::InvalidRequest, "give a title, model, effort or mode")
                     })?;
-                    op.run(hub.session_rename(target.id.clone(), &title)).await?;
+                    let id = target.id.clone();
+                    let title = Title::typed(&title)?;
+                    op.run(hub.committing(move |store| store.retitle_chat(&id, &title, crate::store::Retitle::ByHand)))
+                        .await?;
                 } else {
                     let title = title.as_deref().map(Title::typed).transpose()?;
-                    let settings = settings(hub, &target, model, effort, mode)?;
-                    let owner = hub.scheduled_session(&target.id).await?;
-                    op.run(hub.configure_chat(&owner, settings, title)).await?;
+                    let id = target.id.clone();
+                    let agent = hub.blocking(move |store| store.chat_selection(&id)).await?.agent;
+                    let settings = settings(hub, agent, model, effort, mode)?;
+                    op.run(hub.configure_chat(target.id.clone(), agent, settings, title)).await?;
                 }
-                Ok(Saved::Session(target.id))
+                Ok(Saved::Chat(target.id))
             }
         }
     }
@@ -197,14 +194,23 @@ async fn restore(caller: &Caller<'_>, op: Operation, link: &str) -> Result<Saved
 async fn archive(caller: &Caller<'_>, op: Operation, link: &str, force: bool) -> Result<Saved, ApiError> {
     let hub = caller.hub;
     let id = workspace_id(link)?;
-    if id == caller.session.workspace_id {
+    if id == caller.chat.workspace_id {
         return Err(ApiError::new(ErrorCode::Conflict, "use archive_self_after_turn to archive your own workspace"));
     }
     ReadyWorkspace::new(hub.target_workspace(&id).await?)?;
     external(hub, op, Saved::Workspace(id.clone()), Box::pin(hub.workspace_archive(id, force))).await
 }
 
-async fn open_chat(caller: &Caller<'_>, link: &str) -> Result<Session, ApiError> {
+async fn reopen(caller: &Caller<'_>, op: Operation, chat: &str) -> Result<Saved, ApiError> {
+    let id = messages::chat_link(chat)?;
+    if messages::other_chat(caller, &id).await?.is_open() {
+        return Err(ApiError::new(ErrorCode::Conflict, "that chat is already open"));
+    }
+    op.run(caller.hub.reopen_chat(id.clone())).await?;
+    Ok(Saved::Chat(id))
+}
+
+async fn open_chat(caller: &Caller<'_>, link: &str) -> Result<crate::store::Chat, ApiError> {
     messages::target(caller, &messages::chat_link(link)?).await
 }
 
@@ -217,7 +223,7 @@ fn workspace_id(link: &str) -> Result<WorkspaceId, ApiError> {
 
 async fn other_workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, ApiError> {
     let id = workspace_id(link)?;
-    let own = &caller.session.workspace_id;
+    let own = &caller.chat.workspace_id;
     if &id == own {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace"));
     }
@@ -226,12 +232,12 @@ async fn other_workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, A
 
 fn settings(
     hub: &Hub,
-    chat: &Session,
+    kind: AgentKind,
     model: Option<ModelName>,
     effort: Option<Effort>,
     mode: Option<ModeChoice>,
 ) -> Result<Settings, ApiError> {
-    let offer = hub.agent_offer(chat.agent)?;
+    let offer = hub.agent_offer(kind)?;
     let agent = &offer.description;
     // As for start_chat, choose from the static catalog when there is one. For a dynamic catalog
     // configure checks the live list for this particular chat.

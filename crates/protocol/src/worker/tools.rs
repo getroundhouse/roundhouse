@@ -62,6 +62,9 @@ pub struct ForwardMcp {
     pub question_run: Option<crate::model::RunId>,
     #[n(4)]
     pub body: String,
+    /// Worker observation at authenticated ingress, retained across retries. Never supplied by tool arguments.
+    #[n(5)]
+    pub turn: Option<u64>,
 }
 
 impl ForwardMcp {
@@ -103,7 +106,7 @@ pub const TOOL_FILE_TRANSFER: std::time::Duration = std::time::Duration::from_mi
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadToolFiles {
     #[n(1)]
-    pub session_id: crate::model::SessionId,
+    pub chat_id: crate::model::ChatId,
     /// The worker's key for the original POST, even when the CLI supplied its own tool use ID.
     #[n(2)]
     pub key: crate::model::AskKey,

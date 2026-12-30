@@ -1,15 +1,15 @@
 use gpui_kit::{AnyElement, Context, Window};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::WorkspacePane;
 
 impl WorkspacePane {
     pub(super) fn steps_section(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
-        let todos = self.shown.all().todos(session)?;
-        let open = self.chats.get(&session.id).is_some_and(|chat| chat.steps.is_open());
-        let working = session.status.in_turn();
-        let (this, id) = (cx.weak_entity(), session.id.clone());
+        let chat = self.controls()?;
+        let todos = self.shown.all().todos(&chat.id)?;
+        let open = self.chats.get(&chat.id).is_some_and(|chat| chat.steps.is_open());
+        let working = chat.in_turn();
+        let (this, id) = (cx.weak_entity(), chat.id.clone());
         client_ui::steps_tray(
             todos,
             open,
@@ -22,8 +22,8 @@ impl WorkspacePane {
         )
     }
 
-    fn toggle_steps(&mut self, id: &SessionId, cx: &mut Context<Self>) {
-        let todos = self.shown.session(id).and_then(|session| self.shown.all().todos(session)).cloned();
+    fn toggle_steps(&mut self, id: &ChatId, cx: &mut Context<Self>) {
+        let todos = self.shown.all().todos(id).cloned();
         self.held(id).steps.toggle(todos.as_ref());
         cx.notify();
     }

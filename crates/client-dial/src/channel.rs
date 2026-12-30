@@ -45,7 +45,6 @@ impl Channel {
                 error.into()
             }
         })?;
-        let channel = channel.admitted(&status);
         let version = status.reading.hub_version;
 
         if introduction.control == ControlConnection::Omit {

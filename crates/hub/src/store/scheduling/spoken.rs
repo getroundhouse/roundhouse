@@ -5,7 +5,7 @@ use std::future::pending;
 
 use hub_scheduling::Refusal;
 use protocol::event::EventBody;
-use protocol::model::{ClientDevice, DeviceId, Ending, Interaction, MessageId, SessionId, SettledBy, SpokenThrough};
+use protocol::model::{ChatId, ClientDevice, DeviceId, Ending, Interaction, MessageId, SettledBy, SpokenThrough};
 use rusqlite::{Connection, params};
 use tokio::sync::watch;
 
@@ -13,7 +13,7 @@ use super::super::events::insert_scheduled;
 use super::super::replies_heard::{keep_reply_heard_on, replies_unheard_on};
 use super::super::{OneValue, Store, StoreError};
 use super::{Commit, Schedule};
-use crate::scheduling::SavedSession;
+use crate::scheduling::SavedSchedule;
 
 /// The reply a device is reading out, which only the chat's task knows.
 pub(crate) struct Reading {
@@ -48,20 +48,20 @@ impl Store {
     /// Turns the mode on, which records the rule across the chat, or moves the conversation to `device`, which records
     /// nothing in the log.
     pub(crate) fn start_conversation(&self, chat: &mut Schedule, device: &ClientDevice) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let on = saved.interaction.device().map(|on| on.id == device.id);
             if on == Some(true) {
                 return Ok(());
             }
-            if on.is_none() && is_closed(tx, session)? {
+            if on.is_none() && is_closed(tx, chat)? {
                 return Err(StoreError::Refused(Refusal::ChatClosed));
             }
-            change(tx, session, saved, Interaction::Conversation { device: Box::new(device.clone()) })?;
+            change(tx, chat, saved, Interaction::Conversation { device: Box::new(device.clone()) })?;
             if on.is_none() {
                 // After the change, so the rule is the first event recorded under the mode.
                 insert_scheduled(
                     tx,
-                    session,
+                    chat,
                     now,
                     None,
                     &EventBody::ConversationStarted { device: device.clone() },
@@ -73,7 +73,7 @@ impl Store {
     }
 
     pub(crate) fn end_conversation(&self, chat: &mut Schedule) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, _, saved| typed(tx, session, saved))
+        chat.change(self, |tx, chat, _, saved| typed(tx, chat, saved))
     }
 
     /// `device` has read a reply out this far. If the connection closes before the device says how the reply ended, it
@@ -88,7 +88,12 @@ impl Store {
         through: SpokenThrough,
         closed: watch::Receiver<bool>,
     ) -> Result<(), StoreError> {
-        let device = chat.read(self)?.in_conversation_on(device).map_err(StoreError::Refused)?.id.clone();
+        let device = chat
+            .read(self)?
+            .in_conversation_on(device.map(|device| &device.id))
+            .map_err(StoreError::Refused)?
+            .id
+            .clone();
         let further = match &chat.reading {
             Some(reading) if reading.through.message == through.message => reading.through.through < through.through,
             _ => self.reply_heard(&chat.id, &through.message)?.is_none_or(|heard| !heard.settled_by.is_device()),
@@ -107,9 +112,9 @@ impl Store {
         message: &MessageId,
         ending: Ending,
     ) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, _, saved| {
-            saved.in_conversation_on(device).map_err(StoreError::Refused)?;
-            keep(tx, session, message, ending, SettledBy::Device)
+        chat.change(self, |tx, chat, _, saved| {
+            saved.in_conversation_on(device.map(|device| &device.id)).map_err(StoreError::Refused)?;
+            keep(tx, chat, message, ending, SettledBy::Device)
         })?;
         chat.reading.take_if(|reading| reading.through.message == *message);
         Ok(())
@@ -120,46 +125,45 @@ impl Store {
         let Some(Reading { through: SpokenThrough { message, through }, .. }) = chat.reading.take() else {
             return Ok(());
         };
-        chat.change(self, |tx, session, _, _| keep(tx, session, &message, Ending::Stopped { through }, SettledBy::Hub))
+        chat.change(self, |tx, chat, _, _| keep(tx, chat, &message, Ending::Stopped { through }, SettledBy::Hub))
     }
 }
 
 /// Turns the mode off, as anything the person types does.
-pub(super) fn typed(tx: &Commit<'_>, session: &SessionId, saved: &mut SavedSession) -> Result<(), StoreError> {
-    if saved.interaction.is_typing() { Ok(()) } else { change(tx, session, saved, Interaction::Typing) }
+pub(super) fn typed(tx: &Commit<'_>, chat: &ChatId, saved: &mut SavedSchedule) -> Result<(), StoreError> {
+    if saved.interaction.is_typing() { Ok(()) } else { change(tx, chat, saved, Interaction::Typing) }
 }
 
-fn change(tx: &Commit<'_>, session: &SessionId, saved: &mut SavedSession, to: Interaction) -> Result<(), StoreError> {
+pub(super) fn change(
+    tx: &Commit<'_>,
+    chat: &ChatId,
+    saved: &mut SavedSchedule,
+    to: Interaction,
+) -> Result<(), StoreError> {
     let device = to.device().map(serde_json::to_string).transpose()?;
-    tx.execute("UPDATE chats SET conversation = ? WHERE id = ?", params![device, session.as_str()])?;
+    tx.execute("UPDATE chats SET conversation = ? WHERE id = ?", params![device, chat.as_str()])?;
     let had = std::mem::replace(&mut saved.interaction, to);
     if had.device().is_none() {
         return Ok(());
     }
     if let Some(SpokenThrough { message, through }) = tx.reading() {
-        keep(tx, session, message, Ending::Stopped { through: *through }, SettledBy::Hub)?;
+        keep(tx, chat, message, Ending::Stopped { through: *through }, SettledBy::Hub)?;
     }
-    for message in replies_unheard_on(tx, session)? {
-        keep(tx, session, &message, Ending::NotReadOut, SettledBy::Hub)?;
+    for message in replies_unheard_on(tx, chat)? {
+        keep(tx, chat, &message, Ending::NotReadOut, SettledBy::Hub)?;
     }
     Ok(())
 }
 
-fn keep(
-    tx: &Commit<'_>,
-    session: &SessionId,
-    message: &MessageId,
-    ending: Ending,
-    by: SettledBy,
-) -> Result<(), StoreError> {
-    if let Some(heard) = keep_reply_heard_on(tx, session, message, ending, by)? {
+fn keep(tx: &Commit<'_>, chat: &ChatId, message: &MessageId, ending: Ending, by: SettledBy) -> Result<(), StoreError> {
+    if let Some(heard) = keep_reply_heard_on(tx, chat, message, ending, by)? {
         tx.heard(heard);
     }
     Ok(())
 }
 
-/// Asked of the record, since a workspace's archive hides whether its chat is closed from [`SavedSession::hold`].
-fn is_closed(conn: &Connection, session: &SessionId) -> Result<bool, StoreError> {
+/// Asked of the record, since a workspace's archive hides whether its chat is closed from [`SavedSchedule::hold`].
+fn is_closed(conn: &Connection, chat: &ChatId) -> Result<bool, StoreError> {
     let query = "SELECT closed_at_ms IS NOT NULL FROM chats WHERE id = ?";
-    Ok(conn.query_row(query, [session.as_str()], OneValue::read)?)
+    Ok(conn.query_row(query, [chat.as_str()], OneValue::read)?)
 }

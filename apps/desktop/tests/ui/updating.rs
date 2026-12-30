@@ -6,8 +6,8 @@ use desktop::app::UpdateQuestion;
 use desktop::updates::{Download, Kind, Problem, show_download};
 use gpui_kit::{App, AppContext as _, Bounds, Pixels, TestAppContext};
 use protocol::client::ClientRequest;
-use protocol::model::{CommitId, GitDiff, SessionStatus};
-use test_hub::{Asked, TestHub};
+use protocol::model::{CommitId, GitDiff};
+use test_hub::{Asked, TestHub, Turn};
 
 use crate::menus::{CHECK_FOR_UPDATES, choose};
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -134,7 +134,7 @@ fn restart_question(ui: &Ui<'_>) -> Option<(&'static str, String)> {
 }
 
 fn typing_with_an_update_ready_on_a_hub<'a>(cx: &'a mut TestAppContext, typed: &str) -> (TestHub, Ui<'a>, Asked) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let workspace = hub.workspaces()[0].id.clone();
     let patch = "diff --git a/a.txt b/a.txt\nindex 5626abf..814f4a4 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
     hub.set_diff(
@@ -161,7 +161,7 @@ fn restarting_to_update_asks_first_when_something_would_be_lost(cx: &mut TestApp
     ui.open_diff_of(&diff, "a.txt");
     hub.wire().hold_forever(|r| matches!(r, ClientRequest::WorkspaceCommentDraft(_)));
     ui.start_comment(&diff, "a.txt", 2);
-    // The hub answers `session_draft` so the composer text is kept, and `workspace_comment_draft` is held
+    // The hub answers `ChatDrafts.save_composer` so the composer text is kept, and `workspace_comment_draft` is held
     // unanswered so the comment stays unsent.
     ui.input("Why this word?");
 
@@ -205,7 +205,7 @@ fn restarting_to_update_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppCo
 
     ui.wait("it to go ahead", |ui| ui.has("update-problem"));
     assert_eq!(restart_question(&ui), None);
-    let sent = asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_string));
+    let sent = asked.saved_composer().map(|draft| draft.text);
     assert_eq!(sent.as_deref(), Some("say:kept!"));
 }
 
@@ -354,7 +354,7 @@ fn restart_progress_and_a_draft_warning_share_the_version_recovery_screen(cx: &m
     let failure =
         ConnectionFailure::RemoteProtocolBreak(client_core::OlderSide::Client { hub_version: "9.9.9".into() });
     ui.give_up_on_a_frozen_hub_soon();
-    hub.wire().hold_forever(|request| matches!(request, ClientRequest::SessionDraft(_)));
+    hub.wire().hold_seven("ChatDrafts.save_composer");
     ui.input("unsaved");
     let view = ui.view.clone();
     ui.cx.update(|cx| view.update(cx, |view, cx| view.show_failed(Some(studio), failure, cx)));

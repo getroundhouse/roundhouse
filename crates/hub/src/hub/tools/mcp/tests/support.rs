@@ -1,22 +1,22 @@
 use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::capability::settings::Settings;
 use protocol::client::ApiError;
 use protocol::event::EventBody;
 use protocol::fixtures::mcp::{body, said};
 use protocol::link::Link;
 use protocol::mcp::{Answer, Headers, Reply};
-use protocol::model::{AgentKind, Seq, Session, SessionId};
+use protocol::model::{AgentKind, ChatId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{ForwardMcp, ReadToolFiles, ToolFile, ToolFileKind, ToolFiles};
 use serde_json::{Value, json};
 
 use super::super::{Caller, wire};
-use crate::hub::Hub;
 use crate::hub::stand_in_workers::{Asked, hub_with_stand_in_workers, sends, the_agent_says};
 use crate::hub::tests::{hub_in, hub_in_again};
+use crate::hub::{ChatKey, Hub};
 use crate::scheduling::RunCaller;
+use crate::store::Chat;
 
 /// The calls come from `s`, in `w`.
 pub(super) struct Server {
@@ -50,7 +50,7 @@ impl Server {
     /// `s` in its own worktree, with a `parser.log` to send.
     pub(super) async fn with_log() -> (Self, Arc<Asked>) {
         Self::reading(|request| {
-            assert_eq!((request.session_id.as_str(), request.kind), ("s", ToolFileKind::Required));
+            assert_eq!((request.chat_id.as_str(), request.kind), ("s", ToolFileKind::Required));
             assert_eq!(request.paths, ["parser.log"]);
             let attachment =
                 Attachment { id: "log".into(), name: "parser.log".into(), media_type: MediaType::Text, size_bytes: 4 };
@@ -60,11 +60,13 @@ impl Server {
         .await
     }
 
-    pub(super) fn caller<'a>(&'a self, session: &'a Session, key: &str) -> Caller<'a> {
-        Caller { hub: &self.hub, session, from: self.from, key: key.into() }
+    pub(super) fn caller(&self, id: &ChatId, key: &str) -> Caller<'_> {
+        let workspace_id = self.hub.store.chat_workspace(id).unwrap();
+        let chat = ChatKey { workspace_id, chat_id: id.clone() };
+        Caller { hub: &self.hub, chat, can_ask: false, from: self.from, key: key.into() }
     }
 
-    pub(super) fn foreign_chat(&self) -> Session {
+    pub(super) fn foreign_chat(&self) -> Chat {
         let hub = &self.hub;
         hub.store.add_project(&"other".into(), &"repo-other".into(), "Site", "/other", 0).unwrap();
         let mut workspace = protocol::fixtures::workspace("elsewhere");
@@ -73,31 +75,28 @@ impl Server {
         hub.store
             .insert_workspace(&workspace, &crate::store::WorkspacePlacement::local_checkout("/other"), None)
             .unwrap();
-        let mut foreign = hub.store.get_session(&"s".into()).unwrap();
-        foreign.session.id = "foreign".into();
-        foreign.session.workspace_id = workspace.id;
-        hub.store.insert_session(&foreign, None).unwrap();
-        foreign.session
+        let foreign = crate::store::tests::new_chat("foreign", workspace.id.as_str());
+        hub.store.create_chat(&foreign, crate::store::Creation::Seed).unwrap().unwrap();
+        hub.store.chat(&foreign.id).unwrap()
     }
 
     pub(super) async fn serve(&self, headers: &Headers, body: &[u8]) -> Reply {
-        let session = self.hub.session_get("s".into()).await.unwrap();
-        wire::serve(&self.caller(&session, &crate::hub::new_id()), headers, body, None).await
+        wire::serve(&self.caller(&"s".into(), &crate::hub::new_id()), headers, body, None).await
     }
 
     pub(super) async fn forward(&self, key: &str, headers: Headers, body: &[u8]) -> Value {
         self.forward_from(&"s".into(), self.from, key, headers, body).await
     }
 
-    async fn forward_from(&self, chat: &SessionId, from: RunCaller, key: &str, headers: Headers, body: &[u8]) -> Value {
+    async fn forward_from(&self, chat: &ChatId, from: RunCaller, key: &str, headers: Headers, body: &[u8]) -> Value {
         let ask = ForwardMcp {
+            turn: None,
             question_run: None,
             key: key.into(),
             headers,
             body: String::from_utf8(body.to_vec()).unwrap(),
         };
-        let session = self.hub.session_get(chat.clone()).await.unwrap();
-        let response = wire::answer(&self.hub, &session, from, ask).await;
+        let response = wire::answer(&self.hub, self.caller(chat, key).chat, from, ask).await;
         assert_eq!(response.status, 200, "{response:?}");
         response.body.unwrap()
     }
@@ -141,10 +140,10 @@ pub(super) fn problem(result: &Value) -> Value {
 
 /// A chat with a turn running in a separate workspace.
 pub(super) struct Working {
-    from: RunCaller,
+    pub(super) from: RunCaller,
     pub(super) server: Server,
     pub(super) asked: Arc<Asked>,
-    pub(super) id: SessionId,
+    pub(super) id: ChatId,
     pub(super) chat: String,
 }
 
@@ -158,12 +157,12 @@ impl Working {
         let hub = &server.hub;
         hub.store.add_project(&"second".into(), &"repo-second".into(), "second", "/second", 0).unwrap();
         let workspace = hub.workspace_create("second".into(), None, None, None).await.unwrap();
-        let chat = hub.session_create(workspace.id, AgentKind::Claude, Settings::default(), None).await.unwrap();
+        let chat = crate::hub::stand_in_workers::create_chat(hub, &workspace.id, AgentKind::Claude).await;
         let prompt = sends(hub, &chat.id, Prompt::new("work")).await;
         the_agent_says(hub, &asked, &chat.id, [EventBody::PromptTaken { prompt }]).await;
         Self {
             from: RunCaller::for_chat(hub, &chat.id),
-            chat: Link::Session(chat.id.clone()).to_string(),
+            chat: Link::Chat(chat.id.clone()).to_string(),
             id: chat.id,
             server,
             asked,
@@ -175,7 +174,7 @@ impl Working {
     }
 
     /// What each prompt sent to `chat` said, and who it was from.
-    pub(super) fn prompts(&self, chat: &SessionId) -> Vec<(String, PromptFrom)> {
+    pub(super) fn prompts(&self, chat: &ChatId) -> Vec<(String, PromptFrom)> {
         let log = self.server.hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap();
         let prompts = log.into_iter().filter_map(|event| {
             let EventBody::UserPrompt { prompt, from, .. } = event.body else { return None };

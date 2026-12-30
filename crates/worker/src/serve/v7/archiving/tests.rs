@@ -7,15 +7,15 @@ use protocol::worker::archiving::{ArchiveProgress, ArchiveReached, ArchiveStep};
 use protocol::worker::terminals::{TerminalStart, TerminalTyped};
 use protocol::worker::{ArchiveScript, RepoSource};
 use rrpc::Error;
-use test_worker::SessionsLink;
+use test_worker::ExecutionsLink;
 use tokio::sync::{mpsc, watch};
+use worker_execution::testing::{Launches, stand_in};
+use worker_execution::{OpenExecutions, PreparedChat};
 
 use super::super::super::State;
 use super::super::super::tests::config;
 use super::super::worker_ending::{Agent, delivery};
 use super::emptying::Emptying;
-use crate::session::testing::{Launches, stand_in};
-use crate::session::{OpenSessions, PreparedChat};
 use crate::{Config, testing};
 
 const PTY_STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
@@ -24,7 +24,7 @@ const ATTEMPT: u64 = 7;
 /// A worker in `room`, whose workspace has a file in it.
 struct Worker {
     state: Arc<State>,
-    sessions: Arc<OpenSessions>,
+    executions: Arc<OpenExecutions>,
     workspace: PathBuf,
 }
 
@@ -37,11 +37,11 @@ impl Worker {
         let config = Config { pty_starter: PTY_STARTER.into(), ..config(room.path()) };
         std::fs::create_dir_all(config.state_dir.join(protocol::paths::AGENTS_DIR)).unwrap();
         let state = Arc::new(State::new(config, watch::channel(None).1));
-        Self { state, sessions: Arc::default(), workspace }
+        Self { state, executions: Arc::default(), workspace }
     }
 
     fn emptying(&self, attempt: u64) -> Emptying {
-        Emptying { state: self.state.clone(), sessions: self.sessions.clone(), attempt }
+        Emptying { state: self.state.clone(), executions: self.executions.clone(), attempt }
     }
 
     fn ask(&self, step: ArchiveStep) {
@@ -63,9 +63,9 @@ impl Worker {
     }
 
     /// Its chat `s`, prompted once.
-    async fn prompted(&self, chat: Arc<dyn PreparedChat>) -> SessionsLink {
-        self.sessions.prepare("s".into(), chat).unwrap();
-        let link = SessionsLink::to(self.sessions.connect().chat(&"s".into(), false).unwrap());
+    async fn prompted(&self, chat: Arc<dyn PreparedChat>) -> ExecutionsLink {
+        self.executions.prepare("s".into(), chat).unwrap();
+        let link = ExecutionsLink::to(self.executions.connect().chat(&"s".into(), false).unwrap());
         link.client().deliver("s".into(), delivery("a")).await.unwrap();
         link
     }
@@ -157,7 +157,7 @@ async fn a_script_that_nobody_saw_end_isnt_run_again_unless_its_for_another_atte
 async fn an_agent_nobody_saw_exit_keeps_the_script_from_running_each_time_its_asked() {
     let room = tempfile::tempdir().unwrap();
     let worker = Worker::new(&room);
-    let lost = |request: protocol::worker::sessions::LaunchRequest| {
+    let lost = |request: protocol::worker::executions::LaunchRequest| {
         // Its output is dropped at once, so nothing can say that it exited.
         stand_in(request.opening.run, |_| Arc::new(agents::testing::Stubborn::new(mpsc::channel(1).0, Arc::default())))
     };

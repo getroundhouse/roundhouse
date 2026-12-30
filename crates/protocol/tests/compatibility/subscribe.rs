@@ -1,10 +1,8 @@
-use protocol::client::listed::{Listed, SessionRecords, WorkspaceObservations};
-use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed, Subscription};
+use protocol::client::listed::Listed;
+use protocol::client::subscriptions::{Refused, Subject, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame};
 use protocol::frame;
-use protocol::model::{
-    GithubRepositoryName, IssueNumber, LineCounts, Observation, Observed, Records, ReferenceAsk, Rev, Seq,
-};
+use protocol::model::{GithubRepositoryName, IssueNumber, Observation, Observed, Records, ReferenceAsk, Rev};
 
 use super::keeps_its_form;
 
@@ -20,9 +18,6 @@ fn subscribing_at_every_level_keeps_its_form() {
         stop: vec![1, 2],
         start: vec![
             start(3, Subject::Hub),
-            start(4, Subject::Workspace { id: "w".into() }),
-            start(5, Subject::Session { id: "s".into(), from: None }),
-            start(6, Subject::Session { id: "s".into(), from: Some(LogFrom::Seq { seq: Seq::new(12) }) }),
             start(9, Subject::Terminal { id: "t".into() }),
             start(10, Subject::Reference { reference }),
             start(11, Subject::Proposal { id: "p".into() }),
@@ -34,9 +29,6 @@ fn subscribing_at_every_level_keeps_its_form() {
         concat!(
             r#"{"method":"subscribe","stop":[1,2],"start":["#,
             r#"{"subscription_id":3,"level":"hub"},"#,
-            r#"{"subscription_id":4,"level":"workspace","id":"w"},"#,
-            r#"{"subscription_id":5,"level":"session","id":"s"},"#,
-            r#"{"subscription_id":6,"level":"session","id":"s","from":{"by":"seq","seq":12}},"#,
             r#"{"subscription_id":9,"level":"terminal","id":"t"},"#,
             r#"{"subscription_id":10,"level":"reference","reference":{"repository":"o/r","number":41}},"#,
             r#"{"subscription_id":11,"level":"proposal","id":"p"}]}"#
@@ -48,10 +40,11 @@ fn subscribing_at_every_level_keeps_its_form() {
 /// A start with a level or a place this build doesn't know reads as unknown, so the hub can refuse that one start and
 /// make the rest.
 #[test]
-fn a_level_or_a_place_from_a_newer_client_reads_as_unknown() {
+fn unknown_and_retired_levels_read_as_unknown() {
     let line = concat!(
         r#"{"method":"subscribe","start":[{"subscription_id":1,"level":"galaxy","id":"g"},"#,
-        r#"{"subscription_id":2,"level":"session","id":"s","from":{"by":"timestamp","at_ms":1}}]}"#
+        r#"{"subscription_id":2,"level":"workspace","id":"w"},"#,
+        r#"{"subscription_id":3,"level":"session","id":"s","from":{"by":"timestamp","at_ms":1}}]}"#
     );
 
     let Ok(ClientRequest::Subscribe(Subscribe { start: starts, .. })) = frame::decode::<ClientRequest>(line.as_bytes())
@@ -59,17 +52,16 @@ fn a_level_or_a_place_from_a_newer_client_reads_as_unknown() {
         panic!("{line}")
     };
 
-    let unknown_place = Subject::Session { id: "s".into(), from: Some(LogFrom::Unknown) };
-    assert_eq!(starts, [start(1, Subject::Unknown), start(2, unknown_place)]);
+    assert_eq!(starts, [start(1, Subject::Unknown), start(2, Subject::Unknown), start(3, Subject::Unknown)]);
 }
 
 #[test]
 fn the_reply_says_which_starts_were_refused() {
-    let refused = Refused { subscription_id: 4, error: ApiError::new(ErrorCode::NotFound, "no workspace w") };
+    let refused = Refused { subscription_id: 4, error: ApiError::new(ErrorCode::NotFound, "no terminal t") };
 
     keeps_its_form(
         &ClientResponse::Subscribed(Subscribed { refused: vec![refused] }),
-        r#"{"result":"subscribed","refused":[{"subscription_id":4,"error":{"code":"not_found","message":"no workspace w"}}]}"#,
+        r#"{"result":"subscribed","refused":[{"subscription_id":4,"error":{"code":"not_found","message":"no terminal t"}}]}"#,
     );
     keeps_its_form(&ClientResponse::Subscribed(Subscribed::default()), r#"{"result":"subscribed"}"#);
 }
@@ -77,39 +69,17 @@ fn the_reply_says_which_starts_were_refused() {
 #[test]
 fn where_each_level_stands_keeps_its_form() {
     let hub = Listed::Hub(Box::new(Records { rev: Rev::new(9), ..Records::default() }));
-    let session = Listed::Session(SessionRecords {
-        session_id: "s".into(),
-        subagents: Vec::new(),
-        proposals: Vec::new(),
-        open_questions: Vec::new(),
-        replies_heard: Vec::new(),
-        observations: Vec::new(),
-        rev: Rev::new(10),
-    });
 
     keeps_its_form(
         &HubFrame::Listed { subscription_id: 3, listed: hub },
         concat!(
-            r#"{"frame":"listed","subscription_id":3,"listed":{"level":"hub","repos":[],"workspaces":[],"sessions":[],"#,
-            r#""comments":[],"hub_settings":null,"accounts":[],"new_workspace_draft":null,"github_accounts":[],"#,
+            r#"{"frame":"listed","subscription_id":3,"listed":{"level":"hub","repos":[],"#,
+            r#""hub_settings":null,"accounts":[],"new_workspace_draft":null,"github_accounts":[],"#,
             r#""github_sign_ins":[],"github_apps":[],"rev":9}}"#
         ),
     );
-    keeps_its_form(
-        &HubFrame::Listed { subscription_id: 5, listed: session },
-        concat!(
-            r#"{"frame":"listed","subscription_id":5,"listed":{"level":"session","session_id":"s","subagents":[],"#,
-            r#""proposals":[],"replies_heard":[],"rev":10}}"#
-        ),
-    );
-    keeps_its_form(
-        &HubFrame::Listed { subscription_id: 4, listed: Listed::Workspace(workspace_listed()) },
-        concat!(
-            r#"{"frame":"listed","subscription_id":4,"listed":{"level":"workspace","workspace_id":"w","#,
-            r#""observations":[{"kind":"workspace_lines","workspace_id":"w","lines":{"freshness":"not_known"},"#,
-            r#""rev":3}],"rev":11}}"#
-        ),
-    );
+    let retired = frame::decode::<HubFrame>(br#"{"frame":"listed","subscription_id":4,"listed":{"level":"workspace","workspace_id":"w","observations":[],"rev":11}}"#);
+    assert_eq!(retired.unwrap(), HubFrame::Listed { subscription_id: 4, listed: Listed::Unknown });
     let newer =
         frame::decode::<HubFrame>(br#"{"frame":"listed","subscription_id":4,"listed":{"level":"galaxy","rev":1}}"#);
     assert_eq!(newer.unwrap(), HubFrame::Listed { subscription_id: 4, listed: Listed::Unknown });
@@ -122,8 +92,7 @@ fn a_proposal_chip_reads_a_summary_or_a_confirmed_absence() {
         subscription_id: 11,
         listed: Listed::Proposal(ProposalListing { id: "p".into(), summary, rev: Rev::new(7) }),
     };
-    let summary =
-        ProposalSummary { session_id: "s".into(), title: "Signals".into(), standing: ProposalStanding::Waiting };
+    let summary = ProposalSummary { chat_id: "s".into(), title: "Signals".into(), standing: ProposalStanding::Waiting };
     keeps_its_form(
         &frame(Some(summary)),
         concat!(
@@ -135,12 +104,6 @@ fn a_proposal_chip_reads_a_summary_or_a_confirmed_absence() {
         &frame(None),
         r#"{"frame":"listed","subscription_id":11,"listed":{"level":"proposal","id":"p","summary":null,"rev":7}}"#,
     );
-}
-
-fn workspace_listed() -> WorkspaceObservations {
-    let lines = Observed::<LineCounts>::NotKnown;
-    let observation = Observation::WorkspaceLines { workspace_id: "w".into(), lines, rev: Rev::new(3) };
-    WorkspaceObservations { workspace_id: "w".into(), observations: vec![observation], rev: Rev::new(11) }
 }
 
 #[test]

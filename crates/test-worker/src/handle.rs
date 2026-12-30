@@ -4,24 +4,22 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::attachment::NewAttachment;
 use protocol::client::ApiError;
-use protocol::model::{
-    Branches, ChangeSummary, FileContents, GitDiff, LineCounts, SessionId, TerminalId, WorktreeFiles,
-};
+use protocol::model::{Branches, ChangeSummary, ChatId, FileContents, GitDiff, LineCounts, TerminalId, WorktreeFiles};
 use protocol::terminal::{TerminalExit, TerminalPicture};
 use protocol::worker::ArchivedGit;
 use protocol::worker::archiving::ArchiveProgress;
 use protocol::worker::preparation::ChatPreparation;
 use protocol::worker::setup::SetupState;
 use tokio::sync::oneshot;
-use worker_session::OpenSessions;
+use worker_execution::OpenExecutions;
 
 use crate::agent::ScriptedAgents;
 use crate::calls::{Asked, Call, Hooks, WorkerAnswer, waited};
+use crate::executions::{ExecutionCommand, ScriptedExecutions};
 use crate::feeds::Published;
 use crate::files::WorktreeFilesState;
 use crate::provider::Dial;
 use crate::serve::Links;
-use crate::sessions::{ScriptedSessions, SessionCommand};
 use crate::terminals::{TerminalShows, TerminalsState};
 use crate::{WorkerReads, WorktreeTexts};
 
@@ -56,9 +54,9 @@ impl Default for WorkerConfig {
 #[derive(Clone)]
 pub struct WorkerHandle {
     pub(crate) state: Arc<Mutex<WorkerState>>,
-    pub(crate) sessions: Arc<ScriptedSessions>,
+    pub(crate) executions: Arc<ScriptedExecutions>,
     /// Those its scripted agents run.
-    chats: Arc<Mutex<Arc<OpenSessions>>>,
+    chats: Arc<Mutex<Arc<OpenExecutions>>>,
     pub(crate) links: Arc<Links>,
     /// Its own requests, then those of every worker of its registry.
     pub(crate) asked: [Asked; 2],
@@ -77,7 +75,7 @@ pub(crate) struct WorkerState {
     pub(crate) archiving: Published<Option<ArchiveProgress>>,
     /// Why it can't be drained, until its process goes.
     pub(crate) undrained: Option<String>,
-    pub(crate) prepared: HashMap<SessionId, ChatPreparation>,
+    pub(crate) prepared: HashMap<ChatId, ChatPreparation>,
     /// The text of each patch it was asked to make.
     pub(crate) patches: Vec<String>,
     pub(crate) unpacked: Vec<ArchivedGit>,
@@ -85,7 +83,7 @@ pub(crate) struct WorkerState {
     /// Those of each title it was asked for with any.
     pub(crate) title_images: Vec<Vec<NewAttachment>>,
     /// Every command for a chat, in the order they arrived.
-    pub(crate) commanded: Vec<(SessionId, SessionCommand)>,
+    pub(crate) commanded: Vec<(ChatId, ExecutionCommand)>,
     pub(crate) hooks: Hooks,
     pub(crate) scripted: Option<ScriptedAgents>,
 }
@@ -128,7 +126,7 @@ impl WorkerHandle {
     pub(crate) fn with(config: WorkerConfig, hooks: Hooks, everyones: Asked) -> Self {
         Self {
             state: Arc::new(Mutex::new(WorkerState::from_config(config, hooks))),
-            sessions: Arc::default(),
+            executions: Arc::default(),
             chats: Arc::default(),
             links: Arc::default(),
             asked: [Asked::default(), everyones],
@@ -137,12 +135,12 @@ impl WorkerHandle {
 
     /// Speaks for the chats a test runs by hand. Publish for one before the hub first connects it, if scripted agents
     /// run the rest.
-    pub fn sessions(&self) -> &Arc<ScriptedSessions> {
-        &self.sessions
+    pub fn executions(&self) -> &Arc<ScriptedExecutions> {
+        &self.executions
     }
 
     /// Every command the hub has sent a chat, whoever runs it.
-    pub fn commanded(&self) -> Vec<(SessionId, SessionCommand)> {
+    pub fn commanded(&self) -> Vec<(ChatId, ExecutionCommand)> {
         self.state.lock().commanded.clone()
     }
 
@@ -168,7 +166,7 @@ impl WorkerHandle {
     /// If the hub can't be told any more, such as after the worker ended.
     pub async fn recorded(&self) {
         self.agents_recorded().await;
-        self.sessions.recorded().await;
+        self.executions.recorded().await;
     }
 
     /// Once the hub has recorded everything a test's scripted agents have said so far.
@@ -185,7 +183,7 @@ impl WorkerHandle {
         }
     }
 
-    pub(crate) fn chats(&self) -> Arc<OpenSessions> {
+    pub(crate) fn chats(&self) -> Arc<OpenExecutions> {
         self.chats.lock().clone()
     }
 
@@ -216,7 +214,7 @@ impl WorkerHandle {
     }
 
     /// The last thing the hub prepared the chat with.
-    pub fn prepared(&self, chat: &SessionId) -> Option<ChatPreparation> {
+    pub fn prepared(&self, chat: &ChatId) -> Option<ChatPreparation> {
         self.state.lock().prepared.get(chat).cloned()
     }
 
@@ -253,7 +251,7 @@ impl WorkerHandle {
     /// Its process goes, with what its chats ran and its terminals. A test's settings for it stay.
     pub(crate) fn end(&self) {
         self.links.close();
-        self.sessions.restart();
+        self.executions.restart();
         std::mem::take(&mut *self.chats.lock()).close();
         let mut state = self.state.lock();
         state.prepared.clear();

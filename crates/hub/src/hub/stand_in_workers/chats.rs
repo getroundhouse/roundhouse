@@ -2,54 +2,71 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::capability::Report;
-use protocol::capability::settings::Settings;
 use protocol::client::ApiError;
+use protocol::client::chats::{ChatCreate, InitialSettings};
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
 use protocol::model::{
-    AgentAccount, AgentKind, AttachmentId, CacheRequest, PromptCache, Seq, Session, SessionId, Workspace, WorkspaceId,
+    AgentAccount, AgentKind, AttachmentId, CacheRequest, ChatId, PromptCache, Seq, Workspace, WorkspaceId,
 };
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::prompt::Prompt;
 use protocol::worker::one_off::CheckTitle;
 use protocol::worker::{AccountFor, AgentSpec, TitleReply};
-use test_worker::{SessionCommand, WorkerAnswer};
+use test_worker::{ExecutionCommand, WorkerAnswer};
 
 use super::super::Hub;
-use super::super::observations::{SessionCache, SessionKey};
+use super::super::observations::{ChatCache, ChatKey};
 use super::provider::Asked;
 use crate::hub::new_id;
 use crate::scheduling::Timing;
+use crate::store::Chat;
 
-pub(in super::super) async fn a_chat(hub: &Arc<Hub>) -> (Workspace, Session) {
+pub(in super::super) async fn a_chat(hub: &Arc<Hub>) -> (Workspace, Chat) {
     let workspace = hub.workspace_create("r".into(), None, None, None).await.expect("a stand-in makes the worktree");
-    let unchanged = Settings::default();
-    let chat = hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.expect("a new chat");
+    let chat = create_chat(hub, &workspace.id, AgentKind::Claude).await;
     (workspace, chat)
+}
+
+pub(in super::super) async fn create_chat(hub: &Arc<Hub>, workspace: &WorkspaceId, agent: AgentKind) -> Chat {
+    let client = crate::hub::tests::chats(hub);
+    let id = ChatId::from(new_id());
+    let request = ChatCreate {
+        id: id.clone(),
+        request_id: new_id().into(),
+        workspace_id: workspace.clone(),
+        agent,
+        settings: InitialSettings::default(),
+    };
+    client.create(request).await.unwrap().expect("a new chat");
+    hub.store.chat(&id).unwrap()
 }
 
 /// Sends it now, for the model the chat has unless it says another. Returns once it's saved, with its place in the
 /// chat's log.
-pub(in super::super) async fn sends(hub: &Arc<Hub>, chat: &SessionId, prompt: Prompt<AttachmentId>) -> Seq {
-    let selection = ModelSelection::execution(&hub.session_get(chat.clone()).await.expect("a chat"));
-    let prompt = if prompt.selection.is_some() { prompt } else { prompt.with_selection(selection) };
+pub(in super::super) async fn sends(hub: &Arc<Hub>, chat: &ChatId, prompt: Prompt<AttachmentId>) -> Seq {
+    let prompt = if prompt.selection.is_some() {
+        prompt
+    } else {
+        prompt.with_selection(hub.store.chat_settings(chat).unwrap().0)
+    };
     let sent = hub.submit_prompt(chat.clone(), new_id().into(), prompt, Timing::Now, None).await;
     sent.expect("a prompt the hub takes").at.expect("one sent now is in the log")
 }
 
 impl Asked {
     /// Each prompt handed to the chat's worker, in order, by its place in the chat's log.
-    pub(in super::super) fn prompts_given(&self, chat: &SessionId) -> Vec<Seq> {
+    pub(in super::super) fn prompts_given(&self, chat: &ChatId) -> Vec<Seq> {
         let hub = self.hub();
-        let workspace = hub.store.get_session(chat).expect("a chat").session.workspace_id;
+        let workspace = hub.store.chat_workspace(chat).expect("a chat");
         let given = self.worker(&workspace).commanded().into_iter().filter_map(|(to, command)| {
-            let SessionCommand::Deliver(delivery) = command else { return None };
+            let ExecutionCommand::Deliver(delivery) = command else { return None };
             (to == *chat).then_some(delivery.id)
         });
         given.filter_map(|id| hub.store.scheduled_prompt(chat, &id)?.logged).collect()
     }
 
     /// The path and bytes of each file that came with the prompt of the turn the chat's agent is on.
-    pub(in super::super) async fn files_given(&self, chat: &SessionId) -> Vec<(String, Vec<u8>)> {
+    pub(in super::super) async fn files_given(&self, chat: &ChatId) -> Vec<(String, Vec<u8>)> {
         let given = self.turns.step(chat, |turn| {
             let files = turn.prompt.files.iter();
             files.map(|file| (file.path.clone(), turn.attachment_bytes(&file.path).expect("its bytes"))).collect()
@@ -57,8 +74,8 @@ impl Asked {
         given.await
     }
 
-    pub(in super::super) fn launches(&self, chat: &SessionId) -> Vec<AgentSpec> {
-        self.agents.started_specs().into_iter().filter(|spec| spec.session_id == *chat).collect()
+    pub(in super::super) fn launches(&self, chat: &ChatId) -> Vec<AgentSpec> {
+        self.agents.started_specs().into_iter().filter(|spec| spec.chat_id == *chat).collect()
     }
 }
 
@@ -68,7 +85,7 @@ impl Asked {
 pub(in super::super) async fn the_agent_says(
     hub: &Arc<Hub>,
     asked: &Asked,
-    chat: &SessionId,
+    chat: &ChatId,
     said: impl IntoIterator<Item = EventBody>,
 ) {
     for body in said {
@@ -85,7 +102,7 @@ pub(in super::super) async fn the_agent_says(
     recorded(hub, asked, chat).await;
 }
 
-async fn takes(hub: &Hub, asked: &Asked, chat: &SessionId, prompt: Seq) {
+async fn takes(hub: &Hub, asked: &Asked, chat: &ChatId, prompt: Seq) {
     let taken = async {
         loop {
             asked.turns.step(chat, |turn| drop(turn.try_steer())).await;
@@ -99,11 +116,11 @@ async fn takes(hub: &Hub, asked: &Asked, chat: &SessionId, prompt: Seq) {
     waiting::task::for_signal("the agent to take the prompt", taken).await;
 }
 
-async fn recorded(hub: &Hub, asked: &Asked, chat: &SessionId) {
-    let workspace = hub.store.get_session(chat).expect("a chat").session.workspace_id;
+async fn recorded(hub: &Hub, asked: &Asked, chat: &ChatId) {
+    let workspace = hub.store.chat_workspace(chat).expect("a chat");
     waiting::task::for_signal("the hub to record it all", asked.worker(&workspace).recorded()).await;
     // The chat tells everyone what it recorded before it takes anything else.
-    let _ = asked.hub().scheduled_session(chat).await.expect("a chat").reconsider().await;
+    let _ = asked.hub().scheduler(chat).await.expect("a chat").reconsider().await;
 }
 
 /// Far longer than anything here takes with a stand-in, so only what never comes runs out of it.
@@ -113,7 +130,7 @@ pub(in super::super) const TIMEOUT: Duration = waiting::LIMIT;
 pub(in super::super) async fn a_turn(
     hub: &Arc<Hub>,
     asked: &Asked,
-    chat: &SessionId,
+    chat: &ChatId,
     prompt: Prompt<AttachmentId>,
     asking: Option<CacheRequest>,
 ) -> AgentSpec {
@@ -126,7 +143,7 @@ pub(in super::super) async fn a_turn(
     asked.launches(chat).pop().expect("an agent was launched to give it to")
 }
 
-pub(in super::super) async fn the_agent_reports(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, report: Report) {
+pub(in super::super) async fn the_agent_reports(hub: &Arc<Hub>, asked: &Asked, chat: &ChatId, report: Report) {
     waiting::task::wait("the agent to be running", || asked.agents.report(chat, report.clone())).await;
     recorded(hub, asked, chat).await;
 }
@@ -177,7 +194,7 @@ pub(in super::super) fn logged_in_as(email: &str, plan: &str) -> AgentAccount {
 }
 
 /// What the hub says the agent's model holds of `chat`'s conversation.
-pub(in super::super) fn cache_held(hub: &Hub, chat: &Session) -> Option<PromptCache> {
-    let of = SessionKey { workspace_id: chat.workspace_id.clone(), session_id: chat.id.clone() };
-    hub.observations.value_of::<SessionCache>(&of).and_then(|cache| cache.held)
+pub(in super::super) fn cache_held(hub: &Hub, chat: &ChatId) -> Option<PromptCache> {
+    let of = ChatKey { workspace_id: hub.store.chat_workspace(chat).unwrap(), chat_id: chat.clone() };
+    hub.observations.value_of::<ChatCache>(&of).and_then(|cache| cache.held)
 }

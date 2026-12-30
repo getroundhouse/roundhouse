@@ -3,8 +3,8 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, BackGesturePhase, TestAppContext, TouchPhase, point, px};
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{CommitId, FileContents, GitDiff};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, a_workspace};
 
@@ -54,7 +54,7 @@ fn open_and_return_immediately(phone: &mut Phone<'_>) {
 fn files_are_read_one_at_a_time_and_a_trip_to_chat_keeps_the_draft_and_the_edit(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, vec![]);
+    hub.chat(&workspace.id, Turn::Idle, vec![]);
     let asked = hub.asked();
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
@@ -117,7 +117,7 @@ fn files_are_read_one_at_a_time_and_a_trip_to_chat_keeps_the_draft_and_the_edit(
 fn the_file_arrows_stay_under_your_thumb_as_the_edit_arrows_come_and_go(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, vec![]);
+    hub.chat(&workspace.id, Turn::Idle, vec![]);
     let mut patch = String::new();
     for i in 1..=9 {
         patch.push_str(&BINARY.replace("icon.png", &format!("icon-{i}.png")));
@@ -163,7 +163,7 @@ fn the_file_arrows_stay_under_your_thumb_as_the_edit_arrows_come_and_go(cx: &mut
 fn one_file_opens_directly_and_keeps_up_with_what_the_workspace_changes(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, vec![]);
+    hub.chat(&workspace.id, Turn::Idle, vec![]);
     hub.set_diff(&workspace.id, changes(BINARY));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
@@ -193,7 +193,7 @@ fn one_file_opens_directly_and_keeps_up_with_what_the_workspace_changes(cx: &mut
 fn scrolling_through_the_code_moves_the_edit_arrows_with_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, vec![]);
+    hub.chat(&workspace.id, Turn::Idle, vec![]);
     let body = format!("{}{}", "-removed\n".repeat(20), "+added\n".repeat(20));
     let patch = format!("{TWO_EDITS}@@ -23,20 +23,20 @@\n{body}");
     let text = format!(

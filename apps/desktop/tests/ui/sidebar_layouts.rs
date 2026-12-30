@@ -1,12 +1,10 @@
 #![cfg(test)]
 
 use gpui_kit::{ElementId, TestAppContext};
-use protocol::model::{SessionStatus, WorkspaceStatus};
-use test_hub::TestHub;
+use protocol::model::WorkspaceStatus;
+use test_hub::{TestHub, Turn};
 
-use crate::support::{
-    TIMEOUT, Ui, direct_source, direct_source_six, project_row, sidebar_row, top, two_projects_hub, with_a_chat,
-};
+use crate::support::{TIMEOUT, Ui, direct_source, project_row, sidebar_row, top, two_projects_hub, with_a_chat};
 
 fn arrange(ui: &mut Ui, choice: &str) {
     ui.pick_item("sort-workspaces", choice);
@@ -117,9 +115,9 @@ fn an_open_question_comes_before_running_agents_and_recent_switches_off_sorting(
     let hub = TestHub::new();
     let project = hub.project("signals");
     let waiting = hub.workspace(&project, "waiting");
-    hub.chat(&waiting, SessionStatus::WaitingApproval, Vec::new());
+    hub.chat(&waiting, Turn::Working, spec_screens::chats::approval());
     let working = hub.workspace(&project, "working");
-    hub.chat(&working, SessionStatus::Running, Vec::new());
+    hub.chat(&working, Turn::Working, Vec::new());
     let creating = hub.workspace(&project, "starting");
     hub.update_workspace(&creating, |w| w.status = WorkspaceStatus::Creating);
     let idle = with_a_chat(&hub, &project, "idle");
@@ -322,7 +320,8 @@ fn my_sections_stay_while_the_hub_is_away_and_cant_be_changed(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_hub_without_sections_is_shown_by_project(cx: &mut TestAppContext) {
     let (hub, [ledger, _], [first, ..]) = two_projects_hub();
-    let (_dir, source) = direct_source_six(&hub);
+    let (_dir, source) = direct_source(&hub);
+    hub.wire().omit_next_seven("Sidebar.current");
     std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"sidebar_layout": "sections"}"#).unwrap();
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the workspace under its project", |ui| ui.has(sidebar_row(&first)) && ui.has(project_row(&ledger)));

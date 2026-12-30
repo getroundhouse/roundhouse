@@ -80,12 +80,12 @@ mod tests {
 
     use super::*;
     use crate::store::WorkspacePlacement;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn concurrent_first_starts_share_one_clone_until_the_last_worker_stops() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let legacy = dir.path().join("legacy");
         let first = dir.path().join("one");
         let second = dir.path().join("two");

@@ -1,7 +1,10 @@
 //! What an issue or a pull request a chat names is to the chat's workspace: what it's called there, and which of the
 //! hub's workspaces it's the pull request of.
 
-use protocol::model::{GithubRepositoryName, IssueNumber, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId};
+use protocol::client::chat_references::{ChatReference, Reference};
+use protocol::model::{
+    ChatId, GithubRepositoryName, IssueNumber, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId,
+};
 
 use super::Snapshot;
 
@@ -16,6 +19,18 @@ pub enum Tie {
 }
 
 impl Snapshot {
+    pub fn chat_reference(&self, id: &ChatId) -> Option<&ChatReference> {
+        match &**self.chat_references.get(id)? {
+            Reference::Found(chat) => Some(chat),
+            Reference::Missing(_) => None,
+        }
+    }
+
+    /// A pending read is not evidence that a link leads nowhere.
+    pub fn chat_missing(&self, id: &ChatId) -> bool {
+        matches!(self.chat_references.get(id).map(AsRef::as_ref), Some(Reference::Missing(_)))
+    }
+
     /// `#1021` in the repository `workspace` is on, as GitHub last called the one its project is linked to, and
     /// `owner/name#41` in another.
     pub fn reference_label(&self, workspace: &WorkspaceId, ask: &ReferenceAsk) -> String {

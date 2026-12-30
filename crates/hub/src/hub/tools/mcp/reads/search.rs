@@ -30,7 +30,7 @@ pub(super) struct Cursor {
 
 impl Cursor {
     pub(super) fn position(self) -> Option<SearchPosition> {
-        let Link::Session(chat) = self.chat.parse().ok()? else { return None };
+        let Link::Chat(chat) = self.chat.parse().ok()? else { return None };
         let at_ms = millis(&self.at)?;
         (time(at_ms) == self.at).then_some(SearchPosition { at_ms, chat, seq: self.seq })
     }
@@ -49,7 +49,7 @@ pub(super) fn results(page: &TranscriptMatches) -> Option<Value> {
     }
     let groups = page.hits.iter().enumerate().map(|(i, hit)| {
         let pos = &hit.position;
-        let chat = Link::Session(pos.chat.clone()).to_string();
+        let chat = Link::Chat(pos.chat.clone()).to_string();
         let at = time(pos.at_ms);
         let mut item = json!({
             "workspace":Link::Workspace(hit.workspace.clone()).to_string(),

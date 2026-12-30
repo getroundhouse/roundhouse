@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::{ProjectId, ProposalId, SessionId, WorkspaceId};
+use crate::model::{ChatId, ProjectId, ProposalId, WorkspaceId};
 
 const SCHEME: &str = "roundhouse://";
 
@@ -22,7 +22,7 @@ pub enum Link {
     Project(ProjectId),
     Workspace(WorkspaceId),
     /// Written `chat`, the word agents and people read.
-    Session(SessionId),
+    Chat(ChatId),
     Proposal(ProposalId),
 }
 
@@ -48,7 +48,7 @@ impl Link {
         match self {
             Link::Project(_) => "project",
             Link::Workspace(_) => "workspace",
-            Link::Session(_) => "chat",
+            Link::Chat(_) => "chat",
             Link::Proposal(_) => "proposal",
         }
     }
@@ -57,7 +57,7 @@ impl Link {
         match self {
             Link::Project(id) => id.as_str(),
             Link::Workspace(id) => id.as_str(),
-            Link::Session(id) => id.as_str(),
+            Link::Chat(id) => id.as_str(),
             Link::Proposal(id) => id.as_str(),
         }
     }
@@ -85,7 +85,7 @@ impl FromStr for Link {
             "project" => Ok(Link::Project(id_of(id, "project")?.into())),
             "workspace" => Ok(Link::Workspace(id_of(id, "workspace")?.into())),
             "proposal" => Ok(Link::Proposal(id_of(id, "proposal")?.into())),
-            "chat" => Ok(Link::Session(id_of(id, "chat")?.into())),
+            "chat" => Ok(Link::Chat(id_of(id, "chat")?.into())),
             _ => Err(LinkError::UnknownKind(kind.to_string())),
         }
     }
@@ -114,13 +114,13 @@ mod tests {
         for (link, written) in [
             (Link::Project(uuid.into()), "project"),
             (Link::Workspace(uuid.into()), "workspace"),
-            (Link::Session(uuid.into()), "chat"),
+            (Link::Chat(uuid.into()), "chat"),
             (Link::Proposal(uuid.into()), "proposal"),
         ] {
             assert_eq!(link.to_string(), format!("roundhouse://{written}/{uuid}"));
             assert_eq!(format!("ROUNDHOUSE://{written}/{uuid}").parse(), Ok(link));
         }
-        assert_eq!("roundhouse://chat/c".parse(), Ok(Link::Session("c".into())));
+        assert_eq!("roundhouse://chat/c".parse(), Ok(Link::Chat("c".into())));
     }
 
     #[test]
@@ -155,7 +155,7 @@ mod tests {
         prop_oneof![
             ".+".prop_map(|id| Link::Project(id.into())),
             ".+".prop_map(|id| Link::Workspace(id.into())),
-            ".+".prop_map(|id| Link::Session(id.into())),
+            ".+".prop_map(|id| Link::Chat(id.into())),
             ".+".prop_map(|id| Link::Proposal(id.into())),
         ]
     }

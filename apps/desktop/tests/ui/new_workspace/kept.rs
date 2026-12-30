@@ -62,8 +62,8 @@ fn assert_first_chat_kept_choices(ui: &mut Ui<'_>, hub: &TestHub, client: &Conne
     ui.wait_idle_with("the agent to say its effort and the file", |text| {
         text.contains("effort=high") && text.contains("notes.txt")
     });
-    let chat = test_hub::listed_session(client, &ui.active_chat());
-    assert_eq!((chat.model, chat.effort), *picked, "the first chat's model and effort");
+    let chat = test_hub::listed_chat(client, &ui.active_chat());
+    assert_eq!((chat.agent.selection.model, chat.agent.selection.effort), *picked, "the first chat's model and effort");
     assert_eq!(ui.chat_mode(), Some(plan_mode()), "the first chat plans");
     // The transcript keeps the launch mode. Only the recorded event also names the model.
     let launched = hub.events_from(&chat.id, Seq::FIRST).into_iter().find_map(|e| match e.body {

@@ -3,13 +3,13 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Edit, Replace, Replaces, Runs};
 use protocol::event::{About, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, decided, deny, typed_command, typed_request};
-use protocol::model::{AgentKind, SessionStatus};
+use protocol::model::AgentKind;
 use spec_screens::chats::{self, looked_around};
-use test_hub::TestHub;
 use test_hub::events::{
     command, denied as denied_with, first_turn, launched, replied, subagent, subagent_started, subagents_listed, text,
     typed_call, user_prompt, within,
 };
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, QUESTION};
 use super::screens::FOCUS;
@@ -20,25 +20,25 @@ use super::worlds::{chat_with_a_server, chat_world, in_plan_mode, sidebar};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "approval",
-        hub: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, chats::approval()))),
+        hub: Some(|| in_plan_mode(chat_world(Turn::Working, chats::approval()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS), Step::Click("question-answer-0")],
     },
     Screen {
         name: "approval-denied",
-        hub: Some(|| in_plan_mode(chat_world(SessionStatus::Idle, denied()))),
+        hub: Some(|| in_plan_mode(chat_world(Turn::Idle, denied()))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-full-access",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, removal(1))),
+        hub: Some(|| chat_world(Turn::Working, removal(1))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-denying",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, removal(3))),
+        hub: Some(|| chat_world(Turn::Working, removal(3))),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -48,14 +48,14 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "approval-edit",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, edit())),
+        hub: Some(|| chat_world(Turn::Working, edit())),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen { name: "approval-patch", hub: Some(codex_patching), frame: QUESTION, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "approval-mcp",
-        hub: Some(|| in_plan_mode(chat_with_a_server(SessionStatus::WaitingApproval, filing()))),
+        hub: Some(|| in_plan_mode(chat_with_a_server(Turn::Working, filing()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
@@ -80,22 +80,18 @@ fn codex_patching() -> TestHub {
     let call = Call::Patch(typed_chats::patch());
     events.push(typed_call("msg-2", "patch-1", call.clone()));
     events.push(typed_request("approval-1", "patch-1", call));
-    patch_chat(SessionStatus::WaitingApproval, events)
+    patch_chat(events)
 }
 
 pub(super) fn before_patch() -> TestHub {
-    patch_chat(SessionStatus::Running, started_patch())
+    patch_chat(started_patch())
 }
 
-fn patch_chat(status: SessionStatus, events: Vec<EventBody>) -> TestHub {
+fn patch_chat(events: Vec<EventBody>) -> TestHub {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
     let focus = sidebar(&hub);
-    hub.chat(&focus, status, events);
-    for workspace in hub.workspaces() {
-        for chat in hub.sessions(&workspace.id) {
-            hub.update_session(&chat.id, |session| session.agent = AgentKind::Codex);
-        }
-    }
+    let chat = hub.chat(&focus, Turn::Working, events);
+    hub.set_agent(&chat, |agent| agent.selection.agent = AgentKind::Codex);
     hub
 }
 

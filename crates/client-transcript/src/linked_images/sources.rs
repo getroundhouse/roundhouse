@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::attachment::AttachmentBytes;
 use protocol::event::LinkedImage;
-use protocol::model::{AttachmentId, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ChatId, WorkspaceId};
 
 use crate::diagrams::Palette;
 
@@ -10,7 +10,7 @@ use crate::diagrams::Palette;
 #[derive(Clone)]
 pub(crate) enum ReadFrom {
     /// A chat, each of whose texts names the copies the hub kept of the images it points to.
-    Chat(SessionId),
+    Chat(ChatId),
     /// A file in a workspace's worktree, whose images are read from the worktree as they are now. `folder` is the
     /// file's, as `docs` is for `docs/plan.md`, and an address that doesn't start with `/` is from there.
     Worktree { workspace: WorkspaceId, folder: String },
@@ -22,12 +22,12 @@ pub(crate) enum ReadFrom {
 pub(super) enum Source {
     /// The copy the hub kept when the text came.
     Kept {
-        session: SessionId,
+        chat: ChatId,
         id: AttachmentId,
     },
     /// Read a part at a time as it plays, rather than whole.
     Video {
-        session: SessionId,
+        chat: ChatId,
         id: AttachmentId,
     },
     /// As it is in the worktree now, which reading it says is an image or a video.
@@ -47,14 +47,14 @@ impl ReadFrom {
             return Some(Source::Embedded(uri.to_string()));
         }
         match self {
-            ReadFrom::Chat(session) => {
+            ReadFrom::Chat(chat) => {
                 let image = kept.iter().find(|image| image.address == uri)?;
-                let (session, id) = (session.clone(), image.attachment.id.clone());
+                let (chat, id) = (chat.clone(), image.attachment.id.clone());
                 let media_type = image.attachment.media_type;
                 if media_type.is_video() {
-                    Some(Source::Video { session, id })
+                    Some(Source::Video { chat, id })
                 } else {
-                    media_type.is_image().then_some(Source::Kept { session, id })
+                    media_type.is_image().then_some(Source::Kept { chat, id })
                 }
             }
             ReadFrom::Outside => None,
@@ -81,12 +81,12 @@ pub(super) fn embedded(uri: &str) -> Option<Vec<u8>> {
 mod tests {
     use protocol::attachment::{Attachment, MediaType};
     use protocol::event::LinkedImage;
-    use protocol::model::{AttachmentId, SessionId, WorkspaceId};
+    use protocol::model::{AttachmentId, ChatId, WorkspaceId};
 
     use super::{ReadFrom, Source, embedded, in_worktree};
 
     fn chat() -> ReadFrom {
-        ReadFrom::Chat(SessionId::from("s1".to_string()))
+        ReadFrom::Chat(ChatId::from("s1".to_string()))
     }
 
     fn kept(address: &str, name: &str, media_type: MediaType) -> [LinkedImage; 1] {
@@ -98,8 +98,7 @@ mod tests {
     #[test]
     fn an_image_in_the_workspace_is_the_copy_its_text_names_by_the_address_it_gives() {
         let kept = kept("docs/a%20shot.png", "shot.png", MediaType::Png);
-        let copy =
-            Source::Kept { session: SessionId::from("s1".to_string()), id: AttachmentId::from("a1".to_string()) };
+        let copy = Source::Kept { chat: ChatId::from("s1".to_string()), id: AttachmentId::from("a1".to_string()) };
 
         assert_eq!(chat().source("docs/a%20shot.png", &kept), Some(copy));
         assert_eq!(chat().source("docs/a shot.png", &kept), None, "only by the address as the text gives it");

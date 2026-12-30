@@ -3,14 +3,17 @@
 use gpui_kit::TestAppContext;
 use protocol::capability::turns::Goal;
 use protocol::capability::{Capabilities, Claimed};
+use protocol::client::chat_controls::GoalChange;
 use protocol::fixtures::observed;
-use protocol::model::{RunCapabilities, RunId, SessionId, SessionStatus};
+use protocol::model::{ChatId, RunCapabilities, RunId};
 use spec_screens::goal_chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, a_workspace};
 
-fn open_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> (Phone<'a>, SessionId, Goal) {
+const CHANGE_GOAL: &str = "ChatControls.change_goal";
+
+fn open_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> (Phone<'a>, ChatId, Goal) {
     with_history(cx, hub, Vec::new())
 }
 
@@ -18,15 +21,15 @@ fn with_history<'a>(
     cx: &'a mut TestAppContext,
     hub: &TestHub,
     mut events: Vec<protocol::event::EventBody>,
-) -> (Phone<'a>, SessionId, Goal) {
+) -> (Phone<'a>, ChatId, Goal) {
     let workspace = a_workspace(hub);
     let (more, mut goal) = goal_chats::goal_to_review();
     events.extend(more);
     goal.blocked_at = goal_chats::blocked_at(&events);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace.id, Turn::Idle, events);
     let mut claims = Capabilities::default();
     claims.turns.goals = Some(Claimed {});
-    hub.update_session(&chat, |s| s.agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims)));
+    hub.set_agent(&chat, |s| s.capabilities = Some(RunCapabilities::new(RunId::new(1), claims)));
     let mut phone = Phone::open_on(cx, hub);
     phone.open_chat(&workspace);
     (phone, chat, goal)
@@ -37,11 +40,13 @@ fn clear_works_above_the_composer_without_jumping(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let (mut phone, chat, goal) = open_chat(cx, &hub);
     let asked = hub.asked();
+    let target = goal.target();
     hub.observe(observed::goal(chat.clone(), Some(goal)));
     phone.wait("the card is out of view", |p| p.has("review-goal") && p.has("clear-goal"));
     phone.tap("clear-goal");
-    phone.wait("clear", |_| asked.count("session_goal") == 1);
-    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "clear");
+    phone.wait("clear", |_| asked.count(CHANGE_GOAL) == 1);
+    hub.complete_control(&chat);
+    assert_eq!(asked.last_input(CHANGE_GOAL), Some((chat.clone(), GoalChange::Clear { target })));
     assert!(phone.has("review-goal"));
     hub.observe(observed::goal(chat, None));
     phone.wait("the controls go away", |p| !p.has("review-goal") && !p.has("clear-goal"));
@@ -68,10 +73,11 @@ fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
     assert!(!phone.has("open-goal") && !phone.has("goal"));
     phone.tap("review-goal");
     phone.wait("back at the card", |p| p.has("goal-card") && !p.has("review-goal") && !p.has("goal"));
-    assert_eq!(asked.count("session_goal"), 0);
+    assert_eq!(asked.count(CHANGE_GOAL), 0);
     phone.tap("resume-goal");
-    phone.wait("resume", |_| asked.count("session_goal") == 1);
-    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
+    phone.wait("resume", |_| asked.count(CHANGE_GOAL) == 1);
+    hub.complete_control(&chat);
+    assert_eq!(asked.last_input(CHANGE_GOAL), Some((chat.clone(), GoalChange::Resume { target: goal.target() })));
     hub.observe(observed::goal(chat.clone(), Some(goal_chats::goal())));
     phone.wait("running", |p| p.has("pause-goal") && !p.has("goal-card"));
 }
@@ -81,19 +87,19 @@ fn the_completed_goal_is_still_in_the_transcript_without_a_live_goal(cx: &mut Te
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     let (events, _) = goal_chats::met_goal();
-    hub.chat(&workspace.id, SessionStatus::Idle, events);
+    hub.chat(&workspace.id, Turn::Idle, events);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the goal summary", |p| p.has("goal-met/event/4/0"));
     assert!(!phone.has("goal") && !phone.has("dismiss-goal") && !phone.has("review-goal"));
-    assert_eq!(hub.asked().count("session_goal"), 0);
+    assert_eq!(hub.asked().count(CHANGE_GOAL), 0);
 }
 
 #[gpui_kit::test]
 fn a_past_block_opens_in_place_without_goal_controls(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, goal_chats::resolved_goal());
+    hub.chat(&workspace.id, Turn::Idle, goal_chats::resolved_goal());
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the recorded stop", |p| p.has("call/event/4/0"));
@@ -102,7 +108,7 @@ fn a_past_block_opens_in_place_without_goal_controls(cx: &mut TestAppContext) {
     assert!(!phone.has("resume-goal") && !phone.has("clear-goal"));
     phone.tap("call/event/4/0");
     phone.wait("closed", |p| !p.has("goal-blocked/event/4/0"));
-    assert_eq!(hub.asked().count("session_goal"), 0);
+    assert_eq!(hub.asked().count(CHANGE_GOAL), 0);
 }
 
 #[gpui_kit::test]

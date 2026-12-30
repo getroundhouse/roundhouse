@@ -9,7 +9,7 @@ use protocol::prompt::{Prompt, PromptFrom};
 
 use super::context::{sample_log, sample_workspace, texts, workspace};
 use crate::hints::{Around, Field, pick};
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 #[test]
 fn collects_jargon_and_proper_nouns_across_tool_heavy_turns_while_skipping_common_english() {
@@ -80,7 +80,7 @@ fn only_names_from_outside_the_workspace_are_spelled_as_hinted() {
 
 #[test]
 fn a_prompt_the_hub_wrote_gives_no_hints() {
-    let mut log = SessionLog::new(Place::default());
+    let mut log = TranscriptLog::new(Place::default());
     let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let told = Prompt::new("I chose B, Kesslerbahn Platform, in your proposal \"Holding\" (p).");
     log.apply_event(fixtures::event(Seq::new(1), EventBody::UserPrompt { client_msg_id: None, prompt: told, from }));

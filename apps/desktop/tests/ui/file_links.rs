@@ -5,8 +5,9 @@ use gpui_kit::base::test_support::texts;
 use gpui_kit::{
     AppContext as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
 };
-use protocol::model::{FileContents, SessionStatus, WorktreeFiles};
+use protocol::model::{FileContents, WorktreeFiles};
 use scenes::support::chip;
+use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 
 use crate::all_files::{rendered, show_all_files, shown_text, viewer};
@@ -20,7 +21,7 @@ const WORKER_PATH: &str = "/workspaces/ledger/docs/guide/file guide.md";
 fn a_reply_opens_the_workers_file_at_a_range_and_the_preview_follows_links_from_that_file(cx: &mut TestAppContext) {
     let reply = "[file guide][guide]\n\n[guide]: </workspaces/ledger/docs/guide/file guide.md:113-117>";
     let events = vec![user_prompt("Where is it?"), text("msg-1", reply)];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let guide = format!(
         "[Read the notes](../notes.md#signals)\n\n[Top of source](<file guide.md:1-3>)\n\n{}The signal is clear.\n{}",
         "Another line.\n".repeat(108),
@@ -80,7 +81,7 @@ fn a_reply_opens_the_workers_file_at_a_range_and_the_preview_follows_links_from_
 fn a_file_chip_can_be_selected_as_its_words_and_opens_only_on_a_click(cx: &mut TestAppContext) {
     let reply = "[the guide](docs/guide.txt) explains the signals.";
     let events = vec![user_prompt("Read the guide."), text("msg-1", reply)];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree_file("docs/guide.txt", FileContents::Text { text: "Clear".into(), version: None });
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the explicit link", |ui| ui.has(chip("docs/guide.txt")));
@@ -103,7 +104,7 @@ fn a_file_chip_can_be_selected_as_its_words_and_opens_only_on_a_click(cx: &mut T
 #[gpui_kit::test]
 fn a_relative_link_above_the_worktree_reports_the_path_in_the_app(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Read the notes."), text("msg-1", "[notes](../other/notes.md)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the file link", |ui| ui.has(chip("../other/notes.md")));
     ui.click(chip("../other/notes.md"));
@@ -118,12 +119,12 @@ fn a_relative_link_above_the_worktree_reports_the_path_in_the_app(cx: &mut TestA
 fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut TestAppContext) {
     let reply = "[the output](build/out/)";
     let events = vec![user_prompt("Where did it build?"), text("msg-1", reply)];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &["build"]));
     hub.set_worktree_folder("build", listed(&[], &["build/out"]));
     hub.set_worktree_folder("build/out", listed(&["build/out/app.txt"], &[]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    let other = hub.chat(ui.view().selected().unwrap(), SessionStatus::Idle, Vec::new());
+    let other = hub.chat(ui.view().selected().unwrap(), Turn::Idle, Vec::new());
     ui.wait("the folder link and second chat", |ui| ui.has(chip("build/out/")) && ui.open_chats().contains(&other));
     let held = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::WorkspaceFolderRead(_)));
     ui.click(chip("build/out/"));
@@ -147,7 +148,7 @@ fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut 
 #[gpui_kit::test]
 fn a_folder_link_scrolls_to_the_folder_and_opens_those_that_share_its_row(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where's the core?"), text("msg-1", "[the code](src/zz/)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     // Far more folders before it than the window shows, and one that holds only a folder, so the two share a row.
     let mut paths: Vec<String> = (0..200).map(|ix| format!("src/f{ix:03}/x.txt")).collect();
     paths.extend(["a.txt".to_string(), "src/zz/core/lib.rs".to_string()]);
@@ -164,7 +165,7 @@ fn a_folder_link_scrolls_to_the_folder_and_opens_those_that_share_its_row(cx: &m
 #[gpui_kit::test]
 fn a_file_link_opens_the_folders_it_is_in(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where's the view?"), text("msg-1", "[the view](src/app/view.rs)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt", "src/app/view.rs"], &[]));
     let view = FileContents::Text { text: "fn view() {}".into(), version: None };
     hub.set_worktree_file("src/app/view.rs", view);
@@ -184,7 +185,7 @@ fn the_file_tab_in_front_marks_its_file_again_in_place_of_the_folder_a_link_open
         text("msg-1", "[the view](src/app/view.rs)"),
         text("msg-2", "[the output](build/)"),
     ];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt", "src/app/view.rs"], &["build"]));
     hub.set_worktree_folder("build", listed(&["build/app.txt"], &[]));
     let view = FileContents::Text { text: "fn view() {}".into(), version: None };
@@ -206,7 +207,7 @@ fn the_file_tab_in_front_marks_its_file_again_in_place_of_the_folder_a_link_open
 #[gpui_kit::test]
 fn a_link_to_the_top_of_the_worktree_shows_all_files(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where is it?"), text("msg-1", "[the repository](./)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &[]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the link", |ui| ui.has(chip("./")));
@@ -220,7 +221,7 @@ fn a_link_to_the_top_of_the_worktree_shows_all_files(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_link_to_an_empty_folder_opens_it(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where is it?"), text("msg-1", "[the logs](logs/)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &["logs"]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the link", |ui| ui.has(chip("logs/")));
@@ -233,7 +234,7 @@ fn a_link_to_an_empty_folder_opens_it(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_link_ending_in_a_slash_to_a_file_says_it_isn_t_a_folder(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where is it?"), text("msg-1", "[the notes](a.txt/)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &[]));
     hub.set_worktree_file("a.txt", FileContents::Text { text: "a".into(), version: None });
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -247,7 +248,7 @@ fn a_link_ending_in_a_slash_to_a_file_says_it_isn_t_a_folder(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_link_whose_folder_read_fails_says_so_rather_than_opening_it_as_a_file(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where did it build?"), text("msg-1", "[the output](build)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &["build"]));
     hub.set_worktree_folder("build", listed(&["build/app.txt"], &[]));
     let hangs_up = hub.wire().hangs_up_reading.clone();
@@ -263,7 +264,7 @@ fn a_link_whose_folder_read_fails_says_so_rather_than_opening_it_as_a_file(cx: &
 #[gpui_kit::test]
 fn a_file_the_list_doesn_t_hold_isn_t_scrolled_to_later(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Where's the view?"), text("msg-1", "[the view](src/view.rs)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree(listed(&["a.txt"], &[]));
     let view = FileContents::Text { text: "fn view() {}".into(), version: None };
     hub.set_worktree_file("src/view.rs", view);
@@ -312,7 +313,7 @@ fn an_outside_skill_opens_from_read_and_only_edit_file_enables_typing(cx: &mut T
         read("msg", "tool", PATH),
         typed_result("tool", CallOutput::Words { text: "Earlier notes".into() }, false),
     ];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let files = test_hub::WorktreeTexts::default();
     files.write(PATH, "# Current notes\n");
     hub.set_worktree_texts(files.clone());
@@ -361,7 +362,7 @@ fn an_outside_skill_opens_from_read_and_only_edit_file_enables_typing(cx: &mut T
 fn an_absolute_link_opens_the_worker_file_at_its_line_without_browsing_or_enabling_edits(cx: &mut TestAppContext) {
     let path = "/opt/docs/notes.md";
     let events = vec![user_prompt("Where?"), text("m", "[notes](file:///opt/docs/notes.md:2)")];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     hub.set_worktree_file(path, FileContents::Text { text: "# title\nnotes\n".into(), version: None });
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);

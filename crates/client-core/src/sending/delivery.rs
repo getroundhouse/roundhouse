@@ -1,10 +1,10 @@
-use protocol::client::chat_view::{PromptRefusal, Saved, Timing};
-use protocol::model::{AttachmentId, ClientMessageId, QueueIntent, QueuedPrompt, Seq, SessionId};
+use protocol::client::prompts::{PromptRefusal, Saved, Timing};
+use protocol::model::{AttachmentId, ChatId, ClientMessageId, QueuedPrompt, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::Hub;
 use crate::attachments::FileToSend;
-use crate::client::{ChatError, ClientError, Connection, OpenSession, Place, Reply, Shown, new_message_id};
+use crate::client::{ChatError, ClientError, Connection, Place, Reply, Shown, TranscriptReader, new_message_id};
 
 pub struct Written {
     pub client_msg_id: ClientMessageId,
@@ -19,8 +19,8 @@ impl Written {
     pub fn on_its_way(&self) -> QueuedPrompt {
         let files = self.prompt.files.iter().map(|file| file.attachment.clone()).collect();
         QueuedPrompt {
-            intent: Some(QueueIntent::PERSON),
             client_msg_id: self.client_msg_id.clone(),
+            revision: 0,
             prompt: self.prompt.carrying_too(files),
             from: PromptFrom::Person,
             compaction: None,
@@ -67,7 +67,7 @@ impl Taking {
 /// Takes the prompt out of its chat when dropped, unless the hub recorded it, whose event takes it out instead. So a
 /// refused one stops showing though nothing waits to hear, and so does one the hub queued, which the queue shows.
 struct OnItsWay {
-    pub(super) shown_in: OpenSession,
+    pub(super) shown_in: TranscriptReader,
     pub(super) client_msg_id: ClientMessageId,
     pub(super) recorded: bool,
 }
@@ -87,8 +87,8 @@ impl Drop for OnItsWay {
     }
 }
 
-impl OpenSession {
-    /// With a ready connection, marks the prompt [pending](crate::session_log::SessionLog::pending)
+impl TranscriptReader {
+    /// With a ready connection, marks the prompt [pending](crate::transcript_log::TranscriptLog::pending)
     /// and reserves its place in the chat's send order before returning. Otherwise returns the prompt immediately.
     pub fn start_sending(&self, written: Written) -> Taking {
         let connection = match self.hub.ready() {
@@ -98,7 +98,7 @@ impl OpenSession {
         self.add_pending(written.on_its_way());
         let client_msg_id = written.client_msg_id.clone();
         let mut on_its_way = OnItsWay { shown_in: self.clone(), client_msg_id, recorded: false };
-        connection.start_in_line(self.session_id(), written, move |connection, place, id, written| {
+        connection.start_in_line(self.chat_id(), written, move |connection, place, id, written| {
             let sent = connection.submit_in_line(place, id, written, Timing::Now);
             if let Ok(Saved::Sent { logged }) = &sent {
                 on_its_way.recorded(*logged);
@@ -111,7 +111,7 @@ impl OpenSession {
 impl Hub {
     /// Starts queueing a prompt on the connection that has caught up, as [`Hub::ask`] says, or hands it back at once
     /// without one.
-    pub fn start_queueing(&self, id: &SessionId, written: Written) -> Taking {
+    pub fn start_queueing(&self, id: &ChatId, written: Written) -> Taking {
         match self.ready() {
             Ok(connection) => connection.start_queueing(id, written),
             Err(error) => Taking::handed_back(error, written.prompt),
@@ -121,7 +121,7 @@ impl Hub {
 
 impl Connection {
     /// [`Connection::queueing`] shows it until its reply is received, or the [`Taking`] let go of.
-    pub fn start_queueing(&self, id: &SessionId, written: Written) -> Taking {
+    pub fn start_queueing(&self, id: &ChatId, written: Written) -> Taking {
         let shown = self.show_queueing(id, written.on_its_way());
         let queueing = self.start_in_line(id, written, |connection, place, id, written| {
             connection.submit_in_line(place, id, written, Timing::Later)
@@ -131,15 +131,15 @@ impl Connection {
 
     /// A hub refuses a prompt naming a file it hasn't got, so the files go first, in order. The prompt is only
     /// borrowed, so a caller can offer it again if this fails, and its IDs mean nothing is recorded or added twice.
-    pub fn send_prompt(&self, id: &SessionId, written: &Written) -> Result<Saved, ChatError> {
+    pub fn send_prompt(&self, id: &ChatId, written: &Written) -> Result<Saved, ChatError> {
         self.submit_in_line(&self.line_up(id), id, written, Timing::Now)
     }
 
     pub(super) fn start_in_line(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         written: Written,
-        call: impl FnOnce(&Connection, &Place, &SessionId, &Written) -> Result<Saved, ChatError> + Send + 'static,
+        call: impl FnOnce(&Connection, &Place, &ChatId, &Written) -> Result<Saved, ChatError> + Send + 'static,
     ) -> Taking {
         let place = self.line_up(id);
         let (id, said) = (id.clone(), written.prompt.carrying_too(Vec::new()));
@@ -153,7 +153,7 @@ impl Connection {
     fn submit_in_line(
         &self,
         place: &Place,
-        id: &SessionId,
+        id: &ChatId,
         written: &Written,
         timing: Timing,
     ) -> Result<Saved, ChatError> {
@@ -167,7 +167,7 @@ impl Connection {
     fn carrying(
         &self,
         place: &Place,
-        id: &SessionId,
+        id: &ChatId,
         prompt: &Prompt<FileToSend>,
         call: impl Fn(Prompt<AttachmentId>) -> Result<Saved, ChatError>,
     ) -> Result<Saved, ChatError> {
@@ -189,7 +189,7 @@ impl Connection {
         }
     }
 
-    fn add_files<'a>(&self, id: &SessionId, files: impl Iterator<Item = &'a FileToSend>) -> Result<(), ClientError> {
+    fn add_files<'a>(&self, id: &ChatId, files: impl Iterator<Item = &'a FileToSend>) -> Result<(), ClientError> {
         for file in files {
             let FileToSend { attachment, data } = file;
             file.give(|kind| self.attachment_add(id, &attachment.id, &attachment.name, kind, data.clone()))?;

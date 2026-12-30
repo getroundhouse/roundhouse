@@ -6,9 +6,9 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div, relative,
 };
 use look::{ButtonKind, ControlSize, Corner, Lined as _, RowSize, Shaped as _, Space, Type, Typeset as _};
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::log::Exchange;
 use protocol::find::transcript::TranscriptQuery;
-use protocol::model::Workspace;
 
 use super::controls::{detail, highlighted, icon};
 use super::search::step;
@@ -69,7 +69,7 @@ impl Palette {
         )
     }
 
-    fn exchange(&self, w: &Workspace, search: &Search, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn exchange(&self, w: &WorkspaceRow, search: &Search, window: &Window, cx: &mut Context<Self>) -> Div {
         let narrow = Self::narrow(window);
         let preview = v_flex()
             .bg(look::colors(cx).inset)
@@ -88,12 +88,12 @@ impl Palette {
             .child(exchange_text(exchange, &found.query, window, cx));
         preview.child(body).when(!narrow, |preview| {
             preview.child(
-                self.status(h_flex().gap(Space::Small), w, window, cx).child(div().flex_1()).child(Self::jump(cx)),
+                Self::status(h_flex().gap(Space::Small), w, window, cx).child(div().flex_1()).child(Self::jump(cx)),
             )
         })
     }
 
-    fn preview_header(&self, w: &Workspace, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn preview_header(&self, w: &WorkspaceRow, window: &Window, cx: &mut Context<Self>) -> Div {
         let project = self.records.project(&w.project_id).map_or("", |p| p.name.as_str());
         let title = div().typeset(Type::Heading, window).child(w.label().to_owned());
         if Self::narrow(window) {
@@ -101,7 +101,7 @@ impl Palette {
                 .gap(Space::Small)
                 .child(detail(window, cx).min_w_0().truncate().child(format!("{project}  /  {}", w.name)))
                 .child(div().flex_1());
-            return v_flex().gap(Space::XSmall).child(self.status(info, w, window, cx)).child(title.line_clamp(2));
+            return v_flex().gap(Space::XSmall).child(Self::status(info, w, window, cx)).child(title.line_clamp(2));
         }
         let source = if w.branch.as_str() == w.name || w.label() == w.name {
             format!("{project}  /  {}", w.branch)
@@ -117,11 +117,11 @@ impl Palette {
         self.match_controls(h_flex().flex_none().gap(Space::Small).child(labels), window, cx)
     }
 
-    fn status(&self, row: Div, w: &Workspace, window: &Window, cx: &App) -> Div {
+    fn status(row: Div, w: &WorkspaceRow, window: &Window, cx: &App) -> Div {
         if choices::archived(w) {
             let label = if Self::narrow(window) { "Read only" } else { "Archived   ·   Read only" };
             row.child(icon(Lucide::Archive, window, cx)).child(detail(window, cx).child(label))
-        } else if let Some(number) = self.number(w) {
+        } else if let Some(number) = client_core::workspace_order::search::number(w) {
             let row = row.child(icon(Lucide::GitPullRequest, window, cx));
             if Self::narrow(window) { row.child(detail(window, cx).child(number)) } else { row.child(number) }
         } else {

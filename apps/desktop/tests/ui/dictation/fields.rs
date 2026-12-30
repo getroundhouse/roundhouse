@@ -4,8 +4,8 @@ use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::fixtures::{asking, question, to_run};
-use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
-use test_hub::{Asked, TestHub};
+use protocol::model::{AnswerSoFar, ChatId, DecisionDraft, SoFar};
+use test_hub::{Asked, TestHub, Turn};
 
 use super::support::{
     SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo, press_space, ready,
@@ -13,8 +13,8 @@ use super::support::{
 };
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
-fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (TestHub, Ui<'_>, SessionId, Asked) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (TestHub, Ui<'_>, ChatId, Asked) {
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     crate::support::ask_in_chat(&hub, &chat, [asks]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -23,8 +23,7 @@ fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (TestHub, Ui<'_>, Session
 }
 
 fn last_decision(asked: &Asked) -> Option<Decision> {
-    let call = asked.last("session_decide")?;
-    serde_json::from_value(call.get("decision")?.clone()).ok()
+    Some(asked.answered_approval()?.decision)
 }
 
 fn answered(asked: &Asked) -> Option<Vec<QuestionAnswer>> {
@@ -51,9 +50,9 @@ fn answers_of(draft: &DecisionDraft) -> Option<Vec<AnswerSoFar>> {
 fn a_link_in_an_answer_edits_as_one_and_sends_as_an_address(cx: &mut TestAppContext) {
     let (_hub, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     ui.click("question-other");
-    let text = format!("See {}", protocol::link::Link::Session(chat));
+    let text = format!("See {}", protocol::link::Link::Chat(chat));
     ui.paste_text(&text);
-    assert!(ui.has(("prompt-link", 4usize)));
+    ui.wait("the chat link", |ui| ui.has(("prompt-link", 4usize)));
     ui.press("backspace");
     assert_eq!(answer(&ui).unwrap()[0].typed, "See ");
     ui.press("secondary-z");
@@ -65,7 +64,7 @@ fn a_link_in_an_answer_edits_as_one_and_sends_as_an_address(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut TestAppContext) {
-    let (_fake, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
+    let (hub, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);
     assert!(!ui.has("dictate"), "question answers have no microphone button");
     ui.click("question-other");
@@ -73,11 +72,12 @@ fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut Test
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test. / in hub");
 
-    ui.wait("the dictated answer to be selected and kept", |ui| {
-        ui.view()
-            .records()
-            .session(&chat)
-            .and_then(|session| session.decision_draft.as_ref())
+    let client = hub.connect("test").unwrap();
+    let approval = hub.open_approvals(&chat).remove(0);
+    ui.wait("the dictated answer to be selected and kept", |_| {
+        test_hub::decision_draft(&client, &chat, &approval)
+            .draft
+            .as_ref()
             .and_then(answers_of)
             .is_some_and(|answers| answers[0].typed == "Fix the test." && answers[0].other)
     });
@@ -91,7 +91,7 @@ fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut Test
 
 #[gpui_kit::test]
 fn dictating_on_a_chat_card_keeps_the_answer_separate_from_the_composer(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![crate::chat_questions::ask("branch")]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![crate::chat_questions::ask("branch")]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.wait("the question", |ui| ui.visible("write"));
@@ -310,7 +310,7 @@ fn dictating_feedback_never_turns_an_empty_denial_into_allow(cx: &mut TestAppCon
     ui.press("enter");
     ended(&mut ui);
     ui.wait_for_commands();
-    assert_eq!(asked.count("session_decide"), 0, "the empty denial sent nothing");
+    assert_eq!(asked.count("ChatControls.answer_approval"), 0, "the empty denial sent nothing");
 
     ui.click("question-other");
     let_go(&mut ui);

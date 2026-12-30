@@ -13,7 +13,7 @@ pub(crate) mod decisions;
 mod exchanges;
 mod manual;
 mod title_rows;
-pub(crate) use title_rows::TitleTarget;
+pub(crate) use title_rows::{Renamed, TitleTarget};
 pub use title_rows::{Retitle, Retitled};
 
 pub(crate) mod updates;

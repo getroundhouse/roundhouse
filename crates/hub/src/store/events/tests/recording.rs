@@ -6,20 +6,16 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::approvals::Decision;
 use protocol::event::{ContentBlock, EventTiming};
 use protocol::fixtures::{allow_once, deny};
-use protocol::model::{AttachmentId, Session};
+use protocol::model::AttachmentId;
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::*;
-use crate::store::tests::{notice, store_with_session};
-
-pub(super) fn session(store: &Store) -> Session {
-    store.get_session(&"s".into()).unwrap().session
-}
+use crate::store::tests::{notice, sent_at, store_with_chat};
 
 #[test]
 fn an_answer_from_the_person_is_when_they_were_last_active_and_nothing_else_logged_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let answer = |decision: Option<Decision>, by_setting| EventBody::ApprovalResolved {
         approval_id: "a".into(),
         decision: decision.map(Box::new),
@@ -42,7 +38,7 @@ fn an_answer_from_the_person_is_when_they_were_last_active_and_nothing_else_logg
         let appended = store.append(&"s".into(), run, &body).unwrap();
 
         let at = Some(appended.event.ts_ms);
-        assert_eq!(session(&store).user_active_at_ms == at, by_the_person, "{body:?}");
+        assert_eq!(sent_at(&store, &"s".into()) == at, by_the_person, "{body:?}");
         assert_eq!(
             store.get_workspace(&"w".into()).unwrap().user_active_at_ms == at,
             by_the_person,
@@ -116,7 +112,7 @@ fn sent() -> impl Strategy<Value = Sent> {
     ]
 }
 
-fn assert_placed(events: &[SessionEvent], sent: &[Sent]) -> Result<(), TestCaseError> {
+fn assert_placed(events: &[ChatEvent], sent: &[Sent]) -> Result<(), TestCaseError> {
     prop_assert_eq!(events.len(), sent.len());
     let mut counts = HashMap::new();
     for (event, sent) in events.iter().zip(sent) {
@@ -141,7 +137,7 @@ proptest! {
     #[test]
     fn each_event_takes_the_next_place_among_those_from_its_subagent(sent in prop::collection::vec(sent(), 0..40)) {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
 
         let append = |sent: &Sent| store.append(&"s".into(), None, &sent.body()).unwrap().event;
         let appended: Vec<_> = sent.iter().map(append).collect();
@@ -155,7 +151,7 @@ proptest! {
 #[test]
 fn a_read_by_place_takes_one_agent_or_subagents_events_up_to_a_seq_and_says_how_far_they_go() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for sent in [Sent::Message(Some(0)), Sent::Hub, Sent::Result(Some(0)), Sent::Other(Some(1)), Sent::Other(Some(0))] {
         store.append(&"s".into(), None, &sent.body()).unwrap();
     }
@@ -176,7 +172,7 @@ fn a_read_by_place_takes_one_agent_or_subagents_events_up_to_a_seq_and_says_how_
 #[test]
 fn a_read_from_past_the_furthest_a_column_holds_reads_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.append(&"s".into(), None, &notice("x")).unwrap();
 
     for past in [i64::MAX.unsigned_abs() + 1, u64::MAX] {
@@ -192,12 +188,12 @@ fn a_read_from_past_the_furthest_a_column_holds_reads_nothing() {
 #[test]
 fn an_event_from_before_the_hub_kept_its_time_says_none() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let event = store.append(&"s".into(), None, &notice("observed")).unwrap().event;
     assert_eq!(event.timing, Some(EventTiming::hub(event.ts_ms)));
 
     lock(&store.writer).execute("UPDATE events SET occurred_at_ms = NULL", []).unwrap();
 
     let read = store.read_events(&"s".into(), Seq::FIRST, 1, u64::MAX, false).unwrap();
-    assert_eq!(read, [SessionEvent { timing: None, ..event }]);
+    assert_eq!(read, [ChatEvent { timing: None, ..event }]);
 }

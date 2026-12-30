@@ -8,8 +8,8 @@ use gpui_kit::{
     Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext, point,
     px, size,
 };
-use protocol::model::{SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::WorkspaceId;
+use test_hub::{TestHub, Turn};
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
 use crate::support::Ui;
@@ -138,7 +138,7 @@ pub(super) fn in_a_workspace(cx: &mut TestAppContext, setup: impl FnOnce(&TestHu
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     setup(&hub, &workspace);
     let (hub, mut ui) = on(cx, hub);
     ui.wait("the workspace's chat", |ui| ui.view().selected() == Some(&workspace) && ui.transcript().is_some());
@@ -278,7 +278,7 @@ fn in_the_composer_the_app_s_keys_still_work_and_the_edit_menu_edits_it(cx: &mut
     assert_eq!(ui.composer_text(), "say:hello", "the second paste undone");
 
     let (pane, transcript) = (ui.pane().unwrap(), ui.transcript().unwrap());
-    let chat = ui.cx.read_entity(&transcript, |t, _| t.session_id().clone());
+    let chat = ui.cx.read_entity(&transcript, |t, _| t.chat_id().clone());
     ui.cx.update(|cx| pane.update(cx, |p, cx| p.open_subagent_tab(chat, "call-1".into(), "Look around".into(), cx)));
     assert!(!can_find(&mut ui), "with the subagent tab in front, which isn't searched");
 }

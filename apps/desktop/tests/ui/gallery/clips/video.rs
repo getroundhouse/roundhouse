@@ -137,7 +137,7 @@ fn adaptor_for(input: &AVAssetWriterInput) -> Retained<AVAssetWriterInputPixelBu
 }
 
 fn start_writing(writer: &AVAssetWriter, input: &AVAssetWriterInput) {
-    // SAFETY: the writer hasn't started, so it can take an input, and the session starts once it has.
+    // SAFETY: the writer hasn't started, so it can take an input, and the chat starts once it has.
     unsafe {
         assert!(writer.canAddInput(input), "the writer can't take video");
         writer.addInput(input);
@@ -190,7 +190,7 @@ fn pixels_of(frame: &RgbaImage) -> CFRetained<CVPixelBuffer> {
 fn append(writer: &AVAssetWriter, adaptor: &AVAssetWriterInputPixelBufferAdaptor, buffer: &CVPixelBuffer, at: i64) {
     // SAFETY: a frame's time, in frames at FPS, which is a valid time.
     let at = unsafe { CMTime::new(at, timescale()) };
-    // SAFETY: the session has started, the input is ready for more, and the buffer is unlocked.
+    // SAFETY: the chat has started, the input is ready for more, and the buffer is unlocked.
     let appended = unsafe { adaptor.appendPixelBuffer_withPresentationTime(buffer, at) };
     // SAFETY: as for the status once it's written.
     assert!(appended, "the writer didn't take a frame: {:?}", unsafe { writer.error() });

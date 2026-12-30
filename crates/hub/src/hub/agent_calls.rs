@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::mcp;
-use protocol::model::{RunId, Session, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::agent_calls::AgentCalls;
 use protocol::worker::computer::Permission;
 use protocol::worker::v7::RPC_TIMEOUT;
@@ -21,11 +21,10 @@ use tracing::{Instrument as _, error_span};
 use super::Hub;
 use super::worker_v7::Service;
 use crate::browser_sessions::{BrowserCall, NotACall};
-use crate::scheduling::{Calling, RunCaller};
+use crate::scheduling::RunCaller;
 use crate::store::WorkerScope;
 use crate::worker_link::WorkerLinkId;
 
-/// A worker sends what it's waiting for again as soon as it connects, and the chat may have a long log to catch up on.
 const BOUND_WITHIN: Duration = Duration::from_secs(30);
 
 /// Leaves time for the answer to arrive before the worker gives up, after [`RPC_TIMEOUT`].
@@ -37,7 +36,7 @@ impl Hub {
         &self,
         scope: WorkerScope,
         link: WorkerLinkId,
-        chat: &SessionId,
+        chat: &ChatId,
         run: RunId,
     ) -> Permission {
         match scope {
@@ -45,7 +44,7 @@ impl Hub {
             WorkerScope::WithoutWorkspace => return Permission::Unsupported,
             WorkerScope::ChatUnavailable => return Permission::ChatUnavailable,
         }
-        if !self.is_live(chat, RunCaller { link, run }, Calling::Agent, Instant::now() + COMPUTER_WITHIN).await {
+        if !self.is_live(chat, RunCaller { link, run, observed: None }, Instant::now() + COMPUTER_WITHIN).await {
             return Permission::ChatUnavailable;
         }
         // Last, so turning it off counts even while the chat was being checked.
@@ -54,8 +53,8 @@ impl Hub {
 
     /// For a chat already found to be open in the worker's workspace. Its worker's connection opens every chat with a
     /// run, so this only waits for that.
-    async fn is_live(&self, chat: &SessionId, caller: RunCaller, calling: Calling, deadline: Instant) -> bool {
-        let live = async { self.sessions.once_resident(chat).await.is_live(caller, calling).await };
+    async fn is_live(&self, chat: &ChatId, caller: RunCaller, deadline: Instant) -> bool {
+        let live = async { self.schedulers.once_resident(chat).await.is_live(caller).await };
         timeout_at(deadline, live).await.unwrap_or(false)
     }
 }
@@ -64,26 +63,24 @@ impl Service {
     async fn answer<T: Send, F: Future<Output = Result<T, ApiError>> + Send>(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
-        calling: Calling,
-        work: impl FnOnce(Arc<Hub>, Session, RunCaller) -> F + Send,
+        observed: Option<u64>,
+        work: impl FnOnce(Arc<Hub>, super::ChatKey, RunCaller) -> F + Send,
     ) -> HandlerResult<Result<T, ApiError>> {
-        let span = error_span!("agent_call", session_id = %chat, run = run.get());
+        let span = error_span!("agent_call", chat_id = %chat, run = run.get());
         async {
-            let (peer, caller) = (&self.0, RunCaller { link: self.0.id, run });
+            let (peer, caller) = (&self.0, RunCaller { link: self.0.id, run, observed });
             let deadline = cx.deadline().min(std::time::Instant::now() + BOUND_WITHIN);
             let (_, scope) = peer.current(deadline, Some(chat.clone())).await?;
-            let live = matches!(scope, WorkerScope::Workspace(_))
-                && peer.hub.is_live(&chat, caller, calling, deadline.into()).await;
-            peer.connected()?;
-            if !live {
-                return cx.reply(Err(ApiError::new(ErrorCode::Unavailable, "this agent is no longer the chat's")));
+            let unavailable = || ApiError::new(ErrorCode::Unavailable, "this agent is no longer the chat's");
+            let WorkerScope::Workspace(workspace_id) = scope else { return cx.reply(Err(unavailable())) };
+            if !peer.hub.is_live(&chat, caller, deadline.into()).await {
+                return cx.reply(Err(unavailable()));
             }
-            let answer = match peer.hub.session_get(chat).await {
-                Ok(session) => work(peer.hub.clone(), session, caller).await,
-                Err(error) => Err(error),
-            };
+            peer.connected()?;
+            let chat = super::ChatKey { workspace_id, chat_id: chat };
+            let answer = work(peer.hub.clone(), chat, caller).await;
             cx.reply(answer)
         }
         .instrument(span)
@@ -95,72 +92,72 @@ impl AgentCalls for Service {
     async fn forward_mcp(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: ForwardMcp,
     ) -> HandlerResult<Result<mcp::Response, ApiError>> {
-        let calling = if request.is_tool_call() { Calling::Tool } else { Calling::Agent };
+        let observed = request.is_tool_call().then_some(request.turn).flatten();
         // A tool can start a workspace, whose future is large.
-        let work = |hub: Arc<Hub>, session, caller| {
-            Box::pin(async move { Ok(super::tools::answer(&hub, &session, caller, request).await) })
+        let work = |hub: Arc<Hub>, chat, caller| {
+            Box::pin(async move { Ok(super::tools::answer(&hub, chat, caller, request).await) })
         };
-        self.answer(cx, chat, run, calling, work).await
+        self.answer(cx, chat, run, observed, work).await
     }
 
     async fn use_browser(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         UseBrowser { tool, key }: UseBrowser,
     ) -> HandlerResult<Result<BrowserAnswer, ApiError>> {
-        let work = |hub: Arc<Hub>, session: Session, _| async move {
+        let work = |hub: Arc<Hub>, chat: super::ChatKey, _| async move {
             match BrowserCall::of(tool) {
-                Ok(call) => Ok(hub.browser.use_tool(&session.workspace_id, &session.id, call, key).await),
+                Ok(call) => Ok(hub.browser.use_tool(&chat.workspace_id, &chat.chat_id, call, key).await),
                 Err(NotACall::Answered(answer)) => Ok(answer),
                 Err(NotACall::Unknown) => Err(hub.unsupported(None)),
             }
         };
-        self.answer(cx, chat, run, Calling::Agent, work).await
+        self.answer(cx, chat, run, None, work).await
     }
 
     async fn renew_tool_server(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: RenewToolServer,
     ) -> HandlerResult<Result<ProxiedServer, ApiError>> {
-        let work = |hub: Arc<Hub>, session: Session, _| async move {
-            let project = hub.project_with(&session.workspace_id, &request.server).await?;
+        let work = |hub: Arc<Hub>, chat: super::ChatKey, _| async move {
+            let project = hub.project_with(&chat.workspace_id, &request.server).await?;
             hub.tool_server_refused(request, &project).await
         };
-        self.answer(cx, chat, run, Calling::Agent, work).await
+        self.answer(cx, chat, run, None, work).await
     }
 
     async fn ask_for_tool_access(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: AskForToolAccess,
     ) -> HandlerResult<Result<ToolAccess, ApiError>> {
-        let work = |hub: Arc<Hub>, session: Session, _| async move {
-            hub.project_with(&session.workspace_id, &request.server).await?;
+        let work = |hub: Arc<Hub>, chat: super::ChatKey, _| async move {
+            hub.project_with(&chat.workspace_id, &request.server).await?;
             hub.tool_server_wants_access(request).await
         };
-        self.answer(cx, chat, run, Calling::Agent, work).await
+        self.answer(cx, chat, run, None, work).await
     }
 
     async fn renew_agent_login(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         request: RenewAgentLogin,
     ) -> HandlerResult<Result<RenewedLogin, ApiError>> {
         let run = request.run;
-        let work = |hub: Arc<Hub>, session, _| async move { hub.renew_agent_login(session, request).await };
-        self.answer(cx, chat, run, Calling::Agent, work).await
+        let work = |hub: Arc<Hub>, chat, _| async move { hub.renew_agent_login(chat, request).await };
+        self.answer(cx, chat, run, None, work).await
     }
 }
 
@@ -170,7 +167,7 @@ mod tests {
     use protocol::client::switches::Switch;
     use protocol::event::EventBody;
     use protocol::fixtures::mcp::{body, said};
-    use protocol::model::SessionId;
+    use protocol::model::ChatId;
     use protocol::prompt::Prompt;
     use protocol::worker::ForwardMcp;
     use protocol::worker::agent_calls::AgentCallsClient;
@@ -181,7 +178,7 @@ mod tests {
 
     fn list_tools() -> ForwardMcp {
         let body = String::from_utf8(body("tools/list", &json!({}))).unwrap();
-        ForwardMcp { question_run: None, key: "k".into(), headers: said(), body }
+        ForwardMcp { turn: None, question_run: None, key: "k".into(), headers: said(), body }
     }
 
     #[tokio::test]
@@ -194,7 +191,7 @@ mod tests {
             let prompt = sends(&hub, chat, Prompt::new("work")).await;
             the_agent_says(&hub, &asked, chat, [EventBody::PromptTaken { prompt }]).await;
         }
-        let run = |chat: &SessionId| asked.launches(chat).pop().unwrap().run;
+        let run = |chat: &ChatId| asked.launches(chat).pop().unwrap().run;
         let worker = asked.worker(&workspace.id).hub().unwrap();
         let (calls, computer) = (AgentCallsClient::new(worker.clone()), ComputerClient::new(worker));
         let (live, older) = (run(&chat.id), run(&elsewhere.id));

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{Project, ProjectId, SessionId, ToolServer, ToolServerId};
+use protocol::model::{ChatId, Project, ProjectId, ToolServer, ToolServerId};
 
 use super::super::Hub;
 use crate::store::StoreError;
@@ -50,12 +50,12 @@ impl Hub {
 
     /// Returns once the chat's worker has its project's servers and the chat has looked at which its agent lacks. A
     /// later look would replace what a test says the agent waits for.
-    pub async fn seeded_tool_servers_reach(self: &Arc<Self>, chat: &SessionId) -> Result<(), ApiError> {
-        let workspace = self.workspace(&self.store.get_session(chat)?.session.workspace_id).await?;
+    pub async fn seeded_tool_servers_reach(self: &Arc<Self>, chat: &ChatId) -> Result<(), ApiError> {
+        let workspace = self.workspace(&self.store.chat_workspace(chat)?).await?;
         let (_, sent) = self.sent_tool_servers().borrow().to(&workspace.project_id);
         let mut has = self.ensure_worker(&workspace.id).await?.tool_servers();
         let _lost = has.wait_for(|has| *has == sent).await;
-        let chat = self.scheduled_session(chat).await?;
+        let chat = self.scheduler(chat).await?;
         chat.reconsider().await?;
         // It tells of what it found before it's asked again.
         Ok(chat.reconsider().await?)

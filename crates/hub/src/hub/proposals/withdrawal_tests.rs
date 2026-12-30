@@ -8,7 +8,6 @@ use protocol::worker::{Revise, Withdraw};
 use super::tests::asking;
 use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
-use crate::store::now_ms;
 
 fn withdrawing(id: &ProposalId, why: &str) -> Withdraw {
     Withdraw { id: id.clone(), why: why.into(), call: Some("toolu_9".into()) }
@@ -54,7 +53,7 @@ async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
         (ErrorCode::Conflict, AnswerProblem::Withdrawn.to_string().as_str())
     );
     assert_eq!(revised.code, ErrorCode::Conflict);
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [withdrawn], "and it's read back so");
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals, [withdrawn], "and it's read back so");
 }
 
 #[tokio::test]
@@ -62,10 +61,8 @@ async fn a_withdrawal_without_why_of_another_chats_or_once_chosen_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
-    let other = crate::store::tests::idle_session(now_ms());
-    let other =
-        crate::store::StoredSession { session: protocol::model::Session { id: "t".into(), ..other.session }, ..other };
-    hub.store.insert_session(&other, None).unwrap();
+    let other = crate::store::tests::new_chat("t", "w");
+    hub.store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
 
     let unsaid = hub.withdraw(&"s".into(), withdrawing(&made.id, " ")).await.unwrap_err();
     let elsewhere = hub.withdraw(&"t".into(), withdrawing(&made.id, "Gone")).await.unwrap_err();
@@ -76,5 +73,5 @@ async fn a_withdrawal_without_why_of_another_chats_or_once_chosen_is_refused() {
         (unsaid.code, elsewhere.code, chosen.code),
         (ErrorCode::InvalidRequest, ErrorCode::NotFound, ErrorCode::Conflict)
     );
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].withdrawn, None, "nothing withdrawn");
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals[0].withdrawn, None, "nothing withdrawn");
 }

@@ -6,18 +6,12 @@ use std::sync::Arc;
 
 use super::control::between_endings;
 use super::running::Shared;
-use super::state::Ending;
-use super::wakeup::IdleOwnTurn;
 use crate::{AgentError, HubToolServer};
 
 pub(super) async fn set(shared: &Arc<Shared>, hubs: Vec<HubToolServer>) -> Result<(), AgentError> {
     let _ordered = shared.controls.lock().await;
     let (session_id, _) = between_endings(shared, |state| {
-        let idle = state.prompts.is_empty()
-            && state.ending == Ending::Not
-            && state.idle_own_turn == IdleOwnTurn::None
-            && state.waiting.is_empty();
-        if !idle {
+        if state.in_turn() || !state.waiting.is_empty() {
             return Err(AgentError::AfterTheTurn);
         }
         state.session_id.clone().ok_or(AgentError::Exited)

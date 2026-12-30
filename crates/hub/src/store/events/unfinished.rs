@@ -1,4 +1,4 @@
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use protocol::tail::Tail;
 use rusqlite::OptionalExtension;
 
@@ -8,14 +8,14 @@ use crate::store::{Columns, OneValue, Store, StoreError, lock, seq_of};
 impl Store {
     /// The end of the chat's log, and what its newest run has yet to finish as far as the log says, such as a
     /// compaction or subagents in the background. The worker says what the run is writing.
-    pub(crate) fn unfinished(&self, session: &SessionId) -> Result<(Seq, Tail), StoreError> {
+    pub(crate) fn unfinished(&self, chat: &ChatId) -> Result<(Seq, Tail), StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
         let end = tx
             .prepare_cached("SELECT last_seq FROM chats WHERE id = ?")?
-            .query_row([session.as_str()], |row| seq_of(row, OneValue))
+            .query_row([chat.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
-        let end = end.ok_or_else(|| StoreError::NotFound { kind: "session", id: session.to_string() })?;
+        let end = end.ok_or_else(|| StoreError::NotFound { kind: "chat", id: chat.to_string() })?;
         // An answer also ends a compaction whose end never came. The end of the turn is soon enough here, since
         // reading every answer isn't.
         let sql = format!(
@@ -29,9 +29,9 @@ impl Store {
         );
         let mut tail = Tail::default();
         let mut statement = tx.prepare_cached(&sql)?;
-        let mut rows = statement.query([session.as_str()])?;
+        let mut rows = statement.query([chat.as_str()])?;
         while let Some(row) = rows.next()? {
-            let (event, _) = event_in(&tx, session, row)?;
+            let (event, _) = event_in(&tx, chat, row)?;
             tail.on_event(event.seq, event.run, &event.body);
         }
         Ok((end, tail))
@@ -44,12 +44,12 @@ mod tests {
     use protocol::fixtures;
     use protocol::model::RunId;
 
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn a_chat_taken_up_again_knows_what_its_run_has_yet_to_finish() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let append = |run, body: &EventBody| store.append(&"s".into(), Some(RunId::new(run)), body).unwrap().event.seq;
         append(1, &fixtures::subagent_started("before", true));
         let exited =

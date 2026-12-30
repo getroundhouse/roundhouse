@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
     Context, Div, InteractiveElement as _, MouseMoveEvent, Stateful, StatefulInteractiveElement as _, Task,
 };
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::WorkspaceId;
 
 use crate::app::AppView;
 
@@ -112,7 +114,7 @@ pub(crate) fn hold_while_open<V: 'static>(
 }
 
 /// Any it doesn't name go after them, so a workspace that comes while the order holds doesn't push the others along.
-pub(crate) fn keep_held(listed: &mut [usize], workspaces: &[Workspace], held: &[WorkspaceId]) {
+pub(crate) fn keep_held(listed: &mut [usize], workspaces: &[Arc<WorkspaceRow>], held: &[WorkspaceId]) {
     let place: HashMap<&WorkspaceId, usize> = held.iter().enumerate().map(|(at, id)| (id, at)).collect();
     listed.sort_by_key(|&w| place.get(&workspaces[w].id).copied().unwrap_or(usize::MAX));
 }

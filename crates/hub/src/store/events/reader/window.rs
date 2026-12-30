@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
+use hub_scheduling::InMemory;
 use protocol::client::reader::{Document, Item, ItemId, Order};
 use protocol::client::window::{CallGroup, Waiting, Window};
-use protocol::model::{Place, Seq, SessionId};
+use protocol::model::{ChatId, Place, Seq};
 use rusqlite::{Connection, params};
 
 use super::super::links;
@@ -33,13 +34,25 @@ pub(crate) struct Loaded {
 }
 
 impl Store {
-    /// May read ahead of live publication. Pair writing with the returned sequence only.
+    #[cfg(test)]
     pub(crate) fn subscription_batch(
         &self,
         document: &Document,
         window: Window,
         covered: Seq,
         sent: Option<&[Order]>,
+    ) -> Result<Loaded, ReaderError> {
+        self.read_window(document, window, covered, sent, &InMemory::default())
+    }
+
+    /// May read ahead of live publication. Pair writing with the returned sequence only.
+    pub(crate) fn read_window(
+        &self,
+        document: &Document,
+        window: Window,
+        covered: Seq,
+        sent: Option<&[Order]>,
+        memory: &InMemory,
     ) -> Result<Loaded, ReaderError> {
         if !window.valid() {
             return Err(ReaderError::Invalid);
@@ -67,7 +80,7 @@ impl Store {
         }
         let reuse = view.reusable(covered, sent)?;
         page.reset = reuse.is_none();
-        page.waiting = view.waiting()?;
+        page.waiting = view.waiting(memory)?;
         page.fill(&view, &keys, &reuse.unwrap_or_default())?;
         if let [first, .., last] | [first @ last] = page.visible.as_slice() {
             page.groups = view.groups(*first..=*last)?;
@@ -82,7 +95,7 @@ columns! {struct Affected {seq="s.seq",member="s.member",parent="p.seq",block="p
 /// turn. `None` past `most` links.
 pub(super) fn changed_by(
     db: &Connection,
-    chat: &SessionId,
+    chat: &ChatId,
     events: RangeInclusive<Seq>,
     most: u32,
 ) -> rusqlite::Result<Option<BTreeSet<ItemId>>> {

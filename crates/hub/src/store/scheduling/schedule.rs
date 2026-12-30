@@ -1,49 +1,39 @@
-use std::collections::HashMap;
-
-use protocol::model::{ClientDevice, ClientMessageId, Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use super::super::{OneValue, Store, StoreError, lock, seq_of};
 use super::commit::{Commit, Committed};
 use super::rows;
 use super::spoken::Reading;
-use super::summary::project_on;
-use crate::scheduling::SavedSession;
+use crate::scheduling::SavedSchedule;
 
 /// What the chat's task decides from. Only the task writes it, but for a prompt that another chat's commit adds. That
 /// always enters the log, so a log that has moved on shows the copy here is out of date.
 pub(crate) struct Schedule {
-    pub(crate) id: SessionId,
+    pub(crate) id: ChatId,
     resident: Option<Resident>,
     pub(super) reading: Option<Reading>,
     committed: Option<Committed>,
-    /// Device names are known only for prompts sent through this hub.
-    pub(super) devices: HashMap<ClientMessageId, ClientDevice>,
-    current: Option<ClientDevice>,
 }
 
 struct Resident {
-    saved: SavedSession,
+    saved: SavedSchedule,
     /// The end of the chat's log, as of the same snapshot.
     through: Seq,
 }
 
 impl Resident {
-    fn read(tx: &Transaction<'_>, id: &SessionId) -> Result<Self, StoreError> {
-        Ok(Self { through: end_of_log(tx, id)?, saved: rows::read_session(tx, id)? })
+    fn read(tx: &Transaction<'_>, id: &ChatId) -> Result<Self, StoreError> {
+        Ok(Self { through: end_of_log(tx, id)?, saved: rows::read_schedule(tx, id)? })
     }
 }
 
 impl Schedule {
-    pub(crate) fn new(id: SessionId) -> Self {
-        Self { id, resident: None, reading: None, committed: None, devices: HashMap::new(), current: None }
+    pub(crate) fn new(id: ChatId) -> Self {
+        Self { id, resident: None, reading: None, committed: None }
     }
 
-    pub(crate) fn prompted_from(&self) -> Option<&ClientDevice> {
-        self.current.as_ref()
-    }
-
-    pub(crate) fn read(&mut self, store: &Store) -> Result<&SavedSession, StoreError> {
+    pub(crate) fn read(&mut self, store: &Store) -> Result<&SavedSchedule, StoreError> {
         let resident = match &mut self.resident {
             Some(resident) => resident,
             slot => {
@@ -62,7 +52,7 @@ impl Schedule {
         if end_of_log(&tx, &self.id)? != resident.through {
             *resident = Resident::read(&tx, &self.id)?;
             // Clients hear of what the other chat's commit put in this one.
-            self.committed.get_or_insert_default();
+            self.committed.get_or_insert_default().refresh_chat();
             return Ok(());
         }
         resident.saved.hold = rows::read_hold(&tx, &self.id)?;
@@ -89,7 +79,7 @@ impl Schedule {
     pub(in crate::store) fn change<T, E: From<StoreError> + From<rusqlite::Error>>(
         &mut self,
         store: &Store,
-        change: impl FnOnce(&Commit<'_>, &SessionId, i64, &mut SavedSession) -> Result<T, E>,
+        change: impl FnOnce(&Commit<'_>, &ChatId, i64, &mut SavedSchedule) -> Result<T, E>,
     ) -> Result<T, E> {
         self.change_on(store, &mut lock(&store.writer), change)
     }
@@ -98,32 +88,48 @@ impl Schedule {
         &mut self,
         store: &Store,
         conn: &mut Connection,
-        change: impl FnOnce(&Commit<'_>, &SessionId, i64, &mut SavedSession) -> Result<T, E>,
+        change: impl FnOnce(&Commit<'_>, &ChatId, i64, &mut SavedSchedule) -> Result<T, E>,
     ) -> Result<T, E> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (id, end) = (&self.id, end_of_log(&tx, &self.id)?);
         // A change that fails leaves none, and the next read starts again from what was committed.
-        let resident = self.resident.take().filter(|resident| resident.through == end);
+        let advanced = self.resident.as_ref().is_some_and(|resident| resident.through != end);
+        let resident = self.resident.take().filter(|_| !advanced);
         let mut saved = match resident {
             Some(Resident { mut saved, .. }) => {
                 saved.hold = rows::read_hold(&tx, id)?;
                 saved
             }
-            None => rows::read_session(&tx, id)?,
+            None => rows::read_schedule(&tx, id)?,
         };
+        let before = super::Phase::saved(&saved);
+        let speaker = saved.interaction.device().map(|device| device.id.clone());
         let commit = Commit::new(&tx, self.reading.as_ref().map(|reading| &reading.through));
         let result = change(&commit, id, store.clock.now_ms(), &mut saved)?;
         saved.undecided = rows::read_undecided(&tx, id)?;
-        save_on(&tx, id, &saved)?;
-        let taken = commit.taken.take();
-        let (committed, receipt) = commit.finish(id);
+        let needs_changed = rows::save_changes(&tx, id, before, &saved)? || commit.replied.get();
+        let queue_changed = commit.queue_changed.get();
+        let tasks_changed = commit.tasks_changed.get();
+        let (mut committed, receipt) = commit.finish(id);
+        if advanced || needs_changed {
+            committed.refresh_chat();
+        }
         let through = end_of_log(&tx, id)?;
         store.commit_rpc(tx, || receipt)?;
-        if let Some(taken) = taken {
-            self.current = self.devices.remove(&taken);
+        if queue_changed {
+            store.queue_changed(id);
         }
-        if self.devices.len() > saved.queue.len() {
-            self.devices.retain(|id, _| saved.queue.iter().any(|prompt| prompt.id == *id));
+        if tasks_changed {
+            store.background_changed(id);
+        }
+        if committed.events.iter().any(|logged| logged.event.body.approval_change().is_some()) {
+            store.decision_changed(id);
+        }
+        if needs_changed {
+            store.needs_changed();
+        }
+        if speaker.as_ref() != saved.interaction.device().map(|device| &device.id) {
+            store.conversations_changed();
         }
         self.reading.take_if(|reading| !reading.goes_on(&saved.interaction));
         self.resident = Some(Resident { saved, through });
@@ -132,14 +138,14 @@ impl Schedule {
     }
 }
 
-/// With what the chat's own record says of it.
-pub(super) fn save_on(tx: &Transaction<'_>, id: &SessionId, saved: &SavedSession) -> Result<(), StoreError> {
-    rows::write_session(tx, id, saved)?;
-    project_on(tx, id, saved)
+impl Store {
+    pub(crate) fn end_of_log(&self, id: &ChatId) -> Result<Seq, StoreError> {
+        end_of_log(&lock(&self.reader), id)
+    }
 }
 
-fn end_of_log(conn: &Connection, id: &SessionId) -> Result<Seq, StoreError> {
+pub(in crate::store) fn end_of_log(conn: &Connection, id: &ChatId) -> Result<Seq, StoreError> {
     let read = "SELECT last_seq FROM chats WHERE id = ?";
     let end = conn.prepare_cached(read)?.query_row([id.as_str()], |row| seq_of(row, OneValue)).optional()?;
-    end.ok_or_else(|| StoreError::NotFound { kind: "session", id: id.to_string() })
+    end.ok_or_else(|| StoreError::NotFound { kind: "chat", id: id.to_string() })
 }

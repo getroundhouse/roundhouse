@@ -2,8 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::microphone::choose_desk;
 use super::support::{ended, hear, hearing, open_on_a_chat, ready, say, sent};
@@ -15,7 +14,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     let hub = TestHub::builder().agents(agents::descriptions()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.input("Keep this");

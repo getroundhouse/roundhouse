@@ -66,9 +66,9 @@ impl Hub {
             }
             self.notify(HubNotice::Removed { record, rev });
         }
-        for session_id in gone.sessions {
-            self.sessions.lock().forget(&session_id);
-            self.remove_session_files(&session_id).await;
+        for chat_id in gone.chats {
+            self.schedulers.lock().forget(&chat_id);
+            self.remove_chat_files(&chat_id).await;
         }
         for workspace in gone.workspaces {
             self.workspace_observations_gone(&workspace).await;

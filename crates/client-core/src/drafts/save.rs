@@ -1,11 +1,23 @@
 use protocol::client::{Request, drafts};
+use protocol::model::{ChatId, DecisionDraft, DraftToKeep};
 
 use super::{Agreed, DraftChange, Said};
+use crate::client::DraftAttempt;
 use crate::{Connection, Prepared, Result};
 
 pub(super) enum Save {
-    Composer(Edit<drafts::SessionDraft>),
-    Decision(Edit<drafts::SessionDecisionDraft>),
+    Composer {
+        id: ChatId,
+        draft: DraftToKeep,
+        typed_at_ms: i64,
+        attempt: Option<DraftAttempt>,
+    },
+    Decision {
+        id: ChatId,
+        approval: protocol::model::ApprovalId,
+        draft: Option<DecisionDraft>,
+        attempt: Option<DraftAttempt>,
+    },
     Question(Edit<drafts::ChatQuestionDraft>),
     Comment(Edit<drafts::WorkspaceCommentDraft>),
     NewWorkspace(Edit<drafts::NewWorkspaceDraftKeep>),
@@ -14,11 +26,9 @@ pub(super) enum Save {
 impl Save {
     pub(super) fn new(change: DraftChange, typed_at_ms: i64) -> Self {
         match change {
-            DraftChange::Composer(id, draft) => {
-                Self::Composer(Edit::new(drafts::SessionDraft { id, draft, typed_at_ms: Some(typed_at_ms) }))
-            }
+            DraftChange::Composer(id, draft) => Self::Composer { id, draft, typed_at_ms, attempt: None },
+            DraftChange::Decision(id, approval, draft) => Self::Decision { id, approval, draft, attempt: None },
             DraftChange::Question(q) => Self::Question(Edit::new(drafts::ChatQuestionDraft { change: q, typed_at_ms })),
-            DraftChange::Decision(id, draft) => Self::Decision(Edit::new(drafts::SessionDecisionDraft { id, draft })),
             DraftChange::Comment(id, draft) => Self::Comment(Edit::new(drafts::WorkspaceCommentDraft { id, draft })),
             DraftChange::NewWorkspace(draft) => Self::NewWorkspace(Edit::new(drafts::NewWorkspaceDraftKeep { draft })),
         }
@@ -27,23 +37,37 @@ impl Save {
     /// None leaves this edit pending until a compatible connection or a newer edit takes its place.
     pub(super) fn send(&mut self, connection: &Connection) -> Option<Result<Saved>> {
         match self {
-            Self::Composer(edit) => edit.send(
-                connection,
-                |sent, session| {
-                    sent.draft.text == session.draft.text
-                        && sent.draft.files.iter().eq(session.draft.files.iter().map(|file| &file.id))
-                },
-                |session| Agreed { rev: session.rev, said: Said::Composer(session.draft) },
-            ),
+            Self::Composer { id, draft, typed_at_ms, attempt } => {
+                let retry = attempt.is_some();
+                let request = connection.draft_request(attempt)?;
+                let answer = connection.edit_chat(|api: protocol::client::chat_drafts::ChatDraftsClient| {
+                    api.save_composer(id.clone(), request, draft.clone(), *typed_at_ms)
+                });
+                Some(answer.map(|kept| {
+                    let matches = draft.text == kept.draft.text
+                        && draft.goal_budget_tokens == kept.draft.goal_budget_tokens
+                        && draft.files.iter().eq(kept.draft.files.iter().map(|file| &file.id));
+                    Saved {
+                        changed_since: retry && !matches,
+                        copy: Agreed { rev: kept.rev, said: Said::Composer(kept.draft) },
+                    }
+                }))
+            }
+            Self::Decision { id, approval, draft, attempt } => {
+                let retry = attempt.is_some();
+                let request = connection.draft_request(attempt)?;
+                let answer = connection.edit_chat(|api: protocol::client::chat_drafts::ChatDraftsClient| {
+                    api.save_decision(id.clone(), request, approval.clone(), draft.clone())
+                });
+                Some(answer.map(|kept| Saved {
+                    changed_since: retry && *draft != kept.draft,
+                    copy: Agreed { rev: kept.rev, said: Said::Decision(kept.draft) },
+                }))
+            }
             Self::Question(edit) => edit.send(
                 connection,
                 |sent, q| sent.change.answers == q.draft,
                 |q| Agreed { rev: q.rev, said: Said::Question(q.draft) },
-            ),
-            Self::Decision(edit) => edit.send(
-                connection,
-                |sent, session| sent.draft == session.decision_draft,
-                |session| Agreed { rev: session.rev, said: Said::Decision(session.decision_draft) },
             ),
             Self::Comment(edit) => edit.send(
                 connection,

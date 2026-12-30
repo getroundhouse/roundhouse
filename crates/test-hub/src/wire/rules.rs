@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::hub::HubStatus;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ReplyOutcome};
 
 use super::handles::{Asked, Following, HangsUp, HeldList};
@@ -30,7 +29,6 @@ pub struct WireRules {
     pub(super) mask_switches: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_providers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
-    ignores_workspace_ids: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_models: Arc<std::sync::atomic::AtomicBool>,
     pub held_list: HeldList,
     pub held_replies: HeldList,
@@ -58,17 +56,6 @@ impl WireRules {
     /// A hub whose project records include global servers.
     pub fn before_project_server_settings(&self) {
         self.older_tool_servers.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Goes at client protocol 8. Connections made from now on are to an early Client 7 hub, which chooses every
-    /// workspace's ID itself.
-    pub fn before_chosen_workspace_ids(&self) {
-        self.ignores_workspace_ids.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub(crate) fn status_read(&self, status: HubStatus) -> HubStatus {
-        let ignores = self.ignores_workspace_ids.load(std::sync::atomic::Ordering::Relaxed);
-        HubStatus { takes_workspace_ids: status.takes_workspace_ids && !ignores, ..status }
     }
 
     /// Leave only the source and revision of a discovery reply usable.

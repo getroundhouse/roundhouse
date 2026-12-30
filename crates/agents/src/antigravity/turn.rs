@@ -1,44 +1,59 @@
 use std::sync::Arc;
 
-use protocol::event::{AgentRunState, EventBody, NoticeLevel, TokenUsage, TurnOutcome};
+use protocol::event::{EventBody, NoticeLevel, TokenUsage, TurnOutcome};
 use tracing::Instrument as _;
 
 use super::running::Shared;
-use super::state::{Ending, PromptOrigin};
+use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin, Turn};
 use super::{approvals, handoff, notifications};
 use crate::acp::{self, PromptResponse, StopReason};
 use crate::jsonrpc::RpcReply;
 
+pub(super) enum Completion {
+    Last(PromptOrigin),
+    RefusedSteer(StopReason),
+    Rejected,
+    NoEnd,
+}
+
+impl Conversation {
+    /// A superseded RPC replies just like the last one. Keep its outcome in case the steer is refused.
+    pub(super) fn complete(&mut self, prompt: &InFlightPrompt, rejected: bool, success: bool) -> Completion {
+        if rejected {
+            self.unrecorded.retain(|id| *id != prompt.rpc_id);
+            if self.prompts.is_empty() {
+                if let Some(reason) = self.replaced {
+                    return Completion::RefusedSteer(reason);
+                }
+                if self.turn == Turn::Prompted {
+                    // Output before a refused prompt came from a wakeup. Only the transcript can end it.
+                    self.turn = Turn::Wakeup;
+                }
+            }
+            return Completion::Rejected;
+        }
+        if !self.prompts.is_empty() {
+            return Completion::NoEnd;
+        }
+        // A successful reply can be the first evidence of a turn. An internal error alone proves no intake.
+        if self.turn == Turn::Prompted || success || prompt.is_compact() {
+            Completion::Last(prompt.origin)
+        } else {
+            Completion::NoEnd
+        }
+    }
+}
+
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
     handoff::look(shared, handoff::Output::Answered(rpc_id)).await;
-    let refused = handoff::answered(shared, rpc_id, &reply).await;
-    let transcript_len = read_transcript_len(shared).await;
-    let (origin, last) = {
-        let mut guard = shared.state.lock();
-        let state = &mut *guard;
-        let origin = state.prompts.iter().find(|prompt| prompt.rpc_id == rpc_id).map(|prompt| prompt.origin);
-        state.prompts.retain(|prompt| prompt.rpc_id != rpc_id);
-        let last = state.prompts.is_empty() && state.turn_shown;
-        if last {
-            state.ending = Ending::Recording;
-            if let Some(len) = transcript_len
-                && let Some(cursor) = state.transcript.as_mut()
-            {
-                cursor.advance(len);
-            }
+    let offset = read_transcript_len(shared).await;
+    match handoff::answered(shared, rpc_id, &reply, offset).await {
+        Completion::Last(origin) => finish_last(shared, origin, reply, raw).await,
+        Completion::RefusedSteer(stop_reason) => {
+            finish_last_ok(shared, PromptResponse { stop_reason, tokens: None }, raw).await;
         }
-        (origin, last)
-    };
-    if last && refused {
-        // The turn ended by itself as the steer was sent, which looked like the steer taking its place.
-        let stop_reason = shared.state.lock().replaced.unwrap_or(StopReason::EndTurn);
-        finish_last_ok(shared, PromptResponse { stop_reason, tokens: None }, raw).await;
-    } else if last {
-        finish_last(shared, origin.unwrap_or(PromptOrigin::HandedOff), reply, raw).await;
-    } else if !refused {
-        finish_earlier(shared, reply, raw).await;
-    } else {
-        schedule_pending_mode_swap(shared);
+        Completion::NoEnd => finish_earlier(shared, reply, raw).await,
+        Completion::Rejected => schedule_pending_mode_swap(shared),
     }
 }
 
@@ -111,11 +126,14 @@ pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcom
             return false;
         }
         if let Some(cursor) = state.transcript.as_mut() {
-            cursor.wakeup_floor = cursor.wakeup_floor.max(watch_offset);
+            // Cancellation or a prompt reply may have consumed this result while the watcher waited on controls.
+            if watch_offset <= cursor.wakeup_floor {
+                return true;
+            }
+            cursor.advance(watch_offset);
         }
-        let active = state.idle_own_turn == super::wakeup::IdleOwnTurn::Active;
+        let active = state.turn == Turn::Wakeup;
         if active {
-            state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
             state.ending = Ending::Recording;
         }
         active
@@ -150,11 +168,10 @@ async fn hold_plan_for_approval(shared: &Shared, tokens: Option<TokenUsage>) -> 
     {
         let mut state = shared.state.lock();
         state.reply = None;
-        state.turn_shown = true;
+        state.turn = Turn::Prompted;
         state.add_tokens(tokens);
     }
     approvals::ask_plan(shared, plan.to_owned(), artifact.path.to_string_lossy().into_owned()).await;
-    shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
     true
 }
 
@@ -178,42 +195,26 @@ pub(super) async fn record_compacted_end(
 ) {
     let (reply, model, tokens) = {
         let mut state = shared.state.lock();
-        state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
         state.add_tokens(tokens);
         (state.reply.take(), state.model.clone(), state.earlier_tokens.take())
     };
     let models = if outcome == TurnOutcome::Cancelled && reply.is_none() { Vec::new() } else { vec![model] };
-    shared
-        .run
-        .event(
-            EventBody::TurnEnded {
-                outcome,
-                result: reply.filter(|_| outcome != TurnOutcome::Cancelled),
-                errors: error.into_iter().collect(),
-                duration_ms: None,
-                cost_usd: None,
-                num_turns: None,
-                started_at_ms: None,
-                models,
-                tokens,
-                reroutes: Vec::new(),
-                only_compacted,
-                request_failed: false,
-                reply: None,
-            },
-            raw,
-        )
-        .await;
-    // Before releasing `Ending::Recording`, so an `Idle` from this turn can't come after the next one's `Running`.
-    report_state(shared).await;
-    {
-        let mut state = shared.state.lock();
-        state.turn_shown = false;
-        state.replaced = None;
-        state.cancelling = false;
-        shared.count_end(&mut state, Ending::Not);
-    }
-    super::execution::report(shared).await;
+    let result = EventBody::TurnEnded {
+        outcome,
+        result: reply.filter(|_| outcome != TurnOutcome::Cancelled),
+        errors: error.into_iter().collect(),
+        duration_ms: None,
+        cost_usd: None,
+        num_turns: None,
+        started_at_ms: None,
+        models,
+        tokens,
+        reroutes: Vec::new(),
+        only_compacted,
+        request_failed: false,
+        reply: None,
+    };
+    super::execution::finish(shared, result, raw).await;
     super::usage::at_a_turns_end(shared);
     schedule_pending_mode_swap(shared);
 }
@@ -228,7 +229,6 @@ fn schedule_pending_mode_swap(shared: &Arc<Shared>) {
         async move {
             let _ordered = shared.controls.lock().await;
             let _ = super::swap::ensure_mode_process(&shared).await;
-            super::execution::report(&shared).await;
         }
         .instrument(span),
     );
@@ -248,7 +248,6 @@ pub(super) async fn settle_replaced_child(shared: &Shared) {
 pub(super) async fn settle_all(shared: &Shared) {
     {
         let mut state = shared.state.lock();
-        state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
         state.prompts.clear();
         state.handoff = None;
         for open in state.calls.values_mut() {
@@ -286,21 +285,4 @@ pub(super) async fn settle_turn(shared: &Shared) {
     if let Some(tasks) = surviving_tasks {
         shared.run.event(EventBody::AgentTasks { tasks, stopped: Vec::new() }, None).await;
     }
-}
-
-pub(super) async fn report_state(shared: &Shared) {
-    let state = {
-        let state = shared.state.lock();
-        if !state.waiting.is_empty() {
-            AgentRunState::RequiresAction
-        } else if !state.prompts.is_empty()
-            || state.idle_own_turn == super::wakeup::IdleOwnTurn::Active
-            || state.ending == Ending::HeldForPlan
-        {
-            AgentRunState::Running
-        } else {
-            AgentRunState::Idle
-        }
-    };
-    shared.run.event(EventBody::AgentState { state }, None).await;
 }

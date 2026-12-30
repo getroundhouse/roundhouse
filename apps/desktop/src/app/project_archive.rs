@@ -6,9 +6,10 @@ use client_ui::project_archive::ArchivePrompt;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{Anchor, Context, Window};
 use look::{ButtonKind, ControlSize};
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::projects::ProjectsClient;
 use protocol::client::records::{AddTo, ArchiveChange, ChangeArchive, ChangeProject, ProjectAdd, ProjectChange};
-use protocol::model::{ArchiveFilter, ProjectId, RepositoryId, Rev, Workspace, WorkspaceId};
+use protocol::model::{ArchiveFilter, ProjectId, RepositoryId, Rev, WorkspaceId};
 
 use super::AppView;
 use crate::settings::{PageId, ProjectAction};
@@ -178,7 +179,7 @@ impl AppView {
         .detach();
     }
 
-    pub(super) fn archive_menu(&self, workspace: &Workspace, cx: &Context<Self>) -> look::MenuButton {
+    pub(super) fn archive_menu(&self, workspace: &WorkspaceRow, cx: &Context<Self>) -> look::MenuButton {
         let view = cx.weak_entity();
         let request =
             ChangeArchive { id: workspace.id.clone(), expected: workspace.rev, change: ArchiveChange::Delete };

@@ -1,4 +1,4 @@
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::output::Ended;
@@ -95,7 +95,7 @@ fn passage(item: &Item, start: u64, text: &str, count: u64) -> Hit {
 #[test]
 fn a_window_starting_halfway_through_the_top_row_cannot_name_the_first_match_yet() {
     let item = command(3);
-    let log = SessionLog::from_items(&document(), vec![item.clone()]);
+    let log = TranscriptLog::from_items(&document(), vec![item.clone()]);
     let mut counts = Counts::default();
     counts.add_page(vec![inline(&item)]);
 
@@ -107,7 +107,7 @@ fn a_window_starting_halfway_through_the_top_row_cannot_name_the_first_match_yet
 fn pages_split_a_group_between_members_and_between_passages_without_recounting_a_preview() {
     let last = with_output();
     let mut query = Query::new(Needle::new("hit").unwrap(), Seq::FIRST);
-    let log = SessionLog::from_items(&document(), vec![command(2), command(3), last.clone()]);
+    let log = TranscriptLog::from_items(&document(), vec![command(2), command(3), last.clone()]);
     let model = Model { call_groups: CallGroups::of(log.groups()), ..Model::default() };
     query.count_held(&log, &model, 0..9);
     assert_eq!(query.counts.total(), 2, "only complete members so far");
@@ -153,7 +153,7 @@ fn a_late_output_match_is_numbered_within_the_passage_even_after_a_very_long_lin
     let part = Part { document: document(), item: item.order.id, field: Field::Output, version: output.version };
     let model = Model { partial_match: Some((part, output.range, text.clone())), ..Model::default() };
     let mut query = Query::new(Needle::new("hit").unwrap(), Seq::FIRST);
-    query.replace_counts(counts, &SessionLog::from_items(&document(), vec![item.clone()]), &model);
+    query.replace_counts(counts, &TranscriptLog::from_items(&document(), vec![item.clone()]), &model);
 
     let found = query.matches(&item, &model);
     let (found, nth) = locate(&found, target).unwrap();
@@ -168,7 +168,7 @@ fn a_late_output_match_is_numbered_within_the_passage_even_after_a_very_long_lin
     assert!(!current_version(&item, &model, target));
 
     assert!(item.restore(Field::Output, text));
-    let log = SessionLog::from_items(&document(), vec![item]);
+    let log = TranscriptLog::from_items(&document(), vec![item]);
     assert!(!whole(&log), "an open command can still need passages to reveal a clipped line");
 }
 
@@ -179,7 +179,7 @@ fn a_waiting_prompt_is_a_palette_destination_but_does_not_count_in_the_chat() {
         Body::UserPrompt { client_msg_id: None, prompt: Prompt::new("the switchyard"), from: PromptFrom::Person },
     );
     prompt.delivery = Delivery::Waiting;
-    let log = SessionLog::from_items(&document(), vec![prompt.clone()]);
+    let log = TranscriptLog::from_items(&document(), vec![prompt.clone()]);
     let model = Model::default();
     let mut query = Query::new(Needle::new("switchyard").unwrap(), Seq::FIRST);
 
@@ -209,7 +209,7 @@ fn the_chosen_mcp_format_replaces_just_this_members_hub_count() {
     let output = CallOutput::Mcp { content, structured: Some(json!({"station":4})), summary: None };
     let block = Some(fixtures::typed_result("route", output, false));
     let result = fixtures::item(Seq::FIRST, Body::AgentUser { block });
-    let log = SessionLog::from_items(&document(), vec![result.clone()]);
+    let log = TranscriptLog::from_items(&document(), vec![result.clone()]);
     let mut model = Model::default();
     let mut query = Query::new(Needle::new(r#""station":4"#).unwrap(), Seq::FIRST);
     let mut counts = Counts::default();

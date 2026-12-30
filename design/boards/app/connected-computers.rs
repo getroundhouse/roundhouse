@@ -135,7 +135,7 @@ fn command_details() -> Part {
             part("All three answers").of([example("request-card", 704, CommandReview::Standard)]),
             part("With command details open").of([example("info", 704, CommandReview::Details)]),
         ]),
-        says("The info button shows why the agent asked, where you sent the prompt and what chat access covers. The buttons stay in the same order."),
+        says("The info button shows why the agent asked, which hub sent the request and what chat access covers. The buttons stay in the same order."),
     ])
 }
 

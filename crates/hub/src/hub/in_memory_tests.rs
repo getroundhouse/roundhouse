@@ -9,11 +9,11 @@ use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::accounts::Choice;
 use protocol::client::{ClientFrame, ClientRequest, ErrorCode};
 use protocol::model::{
-    Account, AccountId, AgentKind, AttachmentId, ByteRange, DeviceId, GhLogin, GhLoginWorks, GithubAccount,
+    Account, AccountId, AgentKind, AttachmentId, ByteRange, ChatId, DeviceId, GhLogin, GhLoginWorks, GithubAccount,
     GithubAccountId, GithubApp, GithubAppId, GithubLoginKind, GithubRepositoryName, GithubSettings, GithubSignIn,
     GithubSignInId, GithubSignInStatus, GithubUserId, GithubUserNumber, HeldGithubLogin, HeldLogin, Issue, IssueNumber,
     IssueState, IssueSummary, Level, LineCounts, ModelList, ModelListKey, ModelLookup, Observation, ObservationKey,
-    Observed, ProjectId, ProviderName, Read, Reference, Reserve, Rev, SessionId, SshLogin, ToolServer, ToolServerAuth,
+    Observed, ProjectId, ProviderName, Read, Reference, Reserve, Rev, SshLogin, ToolServer, ToolServerAuth,
     ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, WorkspaceId,
 };
 use protocol::pairing::{PairingCode, PairingLink};
@@ -28,17 +28,17 @@ use crate::attachment_files::FileFor;
 use crate::clock::Clock;
 use crate::gh::GhRead;
 use crate::store::WorkspacePlacement;
-use crate::store::tests::{idle_session, workspace_w};
+use crate::store::tests::workspace_w;
 
 #[tokio::test]
 async fn in_memory_attachments_and_bundles_work_without_disk() {
     let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
-    let session = FileFor::Session(SessionId::from("s-1"));
+    let chat = FileFor::Chat(ChatId::from("s-1"));
     let id = AttachmentId::from("a-1");
 
-    hub.attachment_files.write(&session, &id, b"abcdef".to_vec()).await.unwrap();
-    assert_eq!(hub.attachment_files.read(&session, &id).await.unwrap().as_deref(), Some(&b"abcdef"[..]));
-    let range = hub.attachment_files.read_range(&session, &id, ByteRange::new(2, 3).unwrap()).await.unwrap().unwrap();
+    hub.attachment_files.write(&chat, &id, b"abcdef".to_vec()).await.unwrap();
+    assert_eq!(hub.attachment_files.read(&chat, &id).await.unwrap().as_deref(), Some(&b"abcdef"[..]));
+    let range = hub.attachment_files.read_range(&chat, &id, ByteRange::new(2, 3).unwrap()).await.unwrap().unwrap();
     assert_eq!((range.start, range.file_bytes, range.data.as_slice()), (2, 6, &b"cde"[..]));
 
     hub.attachment_files.write(&FileFor::NewWorkspace, &AttachmentId::from("keep"), b"1".to_vec()).await.unwrap();
@@ -47,10 +47,10 @@ async fn in_memory_attachments_and_bundles_work_without_disk() {
     assert!(hub.attachment_files.read(&FileFor::NewWorkspace, &AttachmentId::from("keep")).await.unwrap().is_some());
     assert!(hub.attachment_files.read(&FileFor::NewWorkspace, &AttachmentId::from("drop")).await.unwrap().is_none());
 
-    let bad = hub.attachment_files.write(&session, &AttachmentId::from("../escape"), b"x".to_vec()).await.unwrap_err();
+    let bad = hub.attachment_files.write(&chat, &AttachmentId::from("../escape"), b"x".to_vec()).await.unwrap_err();
     assert_eq!(bad.code, ErrorCode::InvalidRequest);
-    hub.attachment_files.remove_session(&SessionId::from("s-1")).await.unwrap();
-    assert_eq!(hub.attachment_files.read(&session, &id).await.unwrap(), None);
+    hub.attachment_files.remove_chat(&ChatId::from("s-1")).await.unwrap();
+    assert_eq!(hub.attachment_files.read(&chat, &id).await.unwrap(), None);
 
     let ws = WorkspaceId::from("w-1");
     let archived = ArchivedGit {
@@ -237,7 +237,6 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
     let hub = Hub::in_memory(in_memory_hub(Clock::fixed(pinned))).await.unwrap();
     hub.store().add_project(&ProjectId::from("r"), &"repo-r".into(), "repo", "/repo", pinned).unwrap();
     hub.store().insert_workspace(&workspace_w(pinned), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    hub.store().insert_session(&idle_session(pinned), None).unwrap();
 
     let lines = Observation::WorkspaceLines {
         workspace_id: WorkspaceId::from("w"),
@@ -268,13 +267,15 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
 
     let records = hub.records_list().await.unwrap();
     assert_eq!(records.model_lists.len(), 1);
-    assert!(records.observations.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
+    let workspace = Level::Workspace { id: "w".into() };
+    let (listed, _) = hub.observations_at(&workspace).await.unwrap();
+    assert!(listed.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
     assert!(records.observations.iter().any(|o| matches!(o, Observation::ModelCatalog { .. })));
 
     hub.seed_observation_removed(ObservationKey::WorkspaceLines { workspace_id: WorkspaceId::from("w") })
         .await
         .unwrap();
-    let (listed, _) = hub.observations_at(&Level::Hub).await.unwrap();
+    let (listed, _) = hub.observations_at(&workspace).await.unwrap();
     assert!(!listed.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
     assert!(hub.github_cache.summary_kept(&crate::github_cache::Item::new(&repo, number)).is_some());
 }

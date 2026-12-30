@@ -2,8 +2,8 @@ use std::sync::Weak;
 
 use hub_scheduling::{InMemory, Stream};
 use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
-use protocol::model::SessionId;
-use protocol::worker::sessions::{FilePart, SessionsClient, WorkerEvent};
+use protocol::model::ChatId;
+use protocol::worker::executions::{ExecutionsClient, FilePart, WorkerEvent};
 use rrpc::{Error, ProcessedWatch, ProcessingError};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -27,7 +27,7 @@ pub enum Lost {
 /// The connection commands go on now.
 pub(super) struct Link {
     pub(super) id: WorkerLinkId,
-    pub(super) client: SessionsClient,
+    pub(super) client: ExecutionsClient,
     /// `None` while it opens.
     pub(super) watch: Option<ProcessedWatch>,
 }
@@ -39,18 +39,18 @@ pub(super) struct Record {
 
 /// Each watch has a separate address. Dropping the receiver refuses records from a replaced watch.
 pub(super) async fn open(
-    session: SessionId,
+    chat: ChatId,
     saved: Result<Option<rrpc::Cursor>, Lost>,
-    client: SessionsClient,
+    client: ExecutionsClient,
     records: mpsc::Sender<Record>,
     hub: Weak<Hub>,
 ) -> Result<ProcessedWatch, Lost> {
     let saved = saved?;
     let from = |cursor: Option<rrpc::Cursor>| {
-        let events = client.events(session.clone());
+        let events = client.events(chat.clone());
         let events = if let Some(cursor) = cursor { events.after(cursor) } else { events };
         let (records, files) =
-            (records.clone(), Files { client: client.clone(), session: session.clone(), hub: hub.clone() });
+            (records.clone(), Files { client: client.clone(), chat: chat.clone(), hub: hub.clone() });
         events.process_with(move |event| {
             let (records, files) = (records.clone(), files.clone());
             async move {
@@ -71,8 +71,8 @@ pub(super) async fn open(
 /// Where the hub gets the files that events name.
 #[derive(Clone)]
 struct Files {
-    client: SessionsClient,
-    session: SessionId,
+    client: ExecutionsClient,
+    chat: ChatId,
     hub: Weak<Hub>,
 }
 
@@ -97,7 +97,7 @@ impl Files {
             };
             let Some(hub) = self.hub.upgrade() else { return Err(Error::Unavailable) };
             let kept = NewAttachment { attachment: file.clone(), data: AttachmentBytes::new(data) };
-            hub.keep_from_agent(&self.session, vec![kept]).await;
+            hub.keep_from_agent(&self.chat, vec![kept]).await;
         }
         Ok(())
     }
@@ -106,7 +106,7 @@ impl Files {
     async fn read(&self, file: &Attachment) -> rrpc::Result<Option<Vec<u8>>> {
         let mut read = Vec::new();
         while (read.len() as u64) < file.size_bytes {
-            match self.client.file(self.session.clone(), file.id.clone(), read.len() as u64).await? {
+            match self.client.file(self.chat.clone(), file.id.clone(), read.len() as u64).await? {
                 FilePart::Bytes(part) if !part.is_empty() => read.extend(part),
                 FilePart::Bytes(_) | FilePart::Gone => return Ok(None),
             }
@@ -115,8 +115,8 @@ impl Files {
     }
 
     fn missing(&self, file: &Attachment, why: impl std::fmt::Display) {
-        let (session_id, attachment) = (&self.session, &file.id);
-        warn!(name: "attachment.unread", %session_id, %attachment, error = %why, "Couldn't read a file from the agent");
+        let (chat_id, attachment) = (&self.chat, &file.id);
+        warn!(name: "attachment.unread", %chat_id, %attachment, error = %why, "Couldn't read a file from the agent");
     }
 }
 

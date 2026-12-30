@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use hub_scheduling::{Hold, PreparedFor, Requested, SessionControl, Stream};
+use hub_scheduling::{Hold, PreparedFor, Requested, ScheduleControl, Stream};
 use protocol::capability::Control;
 use protocol::model::{ApprovalId, RunId, Title};
 use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{ControlId, ControlOutcome, ControlRequest, LaunchRequest, WorkerEvent};
+use protocol::worker::executions::{ControlId, ControlOutcome, ControlRequest, LaunchRequest, WorkerEvent};
 use tokio::sync::oneshot;
 
 use super::ControlError;
@@ -72,7 +72,7 @@ impl Dispatch {
         }
         let facts = self.facts_on(link)?;
         let (stream, running, hold) = (facts.stream, facts.saved.run().is_some(), facts.saved.hold);
-        let stopping = matches!(facts.saved.control, SessionControl::Stopping { .. });
+        let stopping = matches!(facts.saved.control, ScheduleControl::Stopping { .. });
         self.answer_unsent(|ask| {
             if stopping {
                 return Some(Err(ControlError::Stopped));

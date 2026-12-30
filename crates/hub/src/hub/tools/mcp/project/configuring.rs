@@ -31,7 +31,7 @@ pub(in super::super) fn changing() -> Value {
 
 pub(in super::super) async fn configure(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     configure::once(caller, params, CONFIGURE, async |change| {
-        caller.hub.configure_project(caller.session, caller.from, change).await?;
+        caller.hub.configure_project(&caller.chat, caller.from, change).await?;
         read(caller).await.map_err(|error| {
             ApiError::new(error.code, format!("The change is saved, but reading the project failed. {}", error.message))
         })

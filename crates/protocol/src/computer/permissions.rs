@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Asked;
 use crate::capability::approvals::{AfterDenial, Decision, Remember};
-use crate::model::{DeviceId, SessionId};
+use crate::model::{ChatId, DeviceId};
 
 crate::model::ids!(
     #[rrpc::message(transparent)]
@@ -48,7 +48,7 @@ pub struct Grant {
     #[n(1)]
     pub id: GrantId,
     #[n(2)]
-    pub chat: SessionId,
+    pub chat: ChatId,
     #[n(3)]
     pub device: DeviceId,
     /// The computer's name when access was granted.
@@ -67,7 +67,7 @@ pub struct Permissions {
 }
 
 impl Permissions {
-    pub fn commands_in(&self, chat: &SessionId, on: &DeviceId) -> Option<&Grant> {
+    pub fn commands_in(&self, chat: &ChatId, on: &DeviceId) -> Option<&Grant> {
         self.grants.iter().find(|grant| &grant.chat == chat && &grant.device == on)
     }
 }

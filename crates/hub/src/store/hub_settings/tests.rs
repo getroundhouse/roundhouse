@@ -2,10 +2,10 @@ use protocol::client::switches::Switch;
 use protocol::client::updates::Channel;
 use protocol::model::HubSettings;
 
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{OneValue, Store, lock, older, schema};
 
-/// The store [`store_with_session`] opened in `dir`, opened again as the next hub opens it.
+/// The store [`store_with_chat`] opened in `dir`, opened again as the next hub opens it.
 fn reopened(dir: &std::path::Path) -> Store {
     Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap()
 }
@@ -13,7 +13,7 @@ fn reopened(dir: &std::path::Path) -> Store {
 #[test]
 fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_remembers() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let at_first = store.hub_settings().unwrap();
     assert!(at_first.keep_awake);
     assert_eq!(store.list_records().unwrap().hub_settings, Some(at_first.clone()));
@@ -34,7 +34,7 @@ fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_rememb
 #[test]
 fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_remembers() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let at_first = store.hub_settings().unwrap();
     assert_eq!(at_first.allow_asked_in_full_access, Some(false));
 
@@ -62,7 +62,7 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     ];
     for (setting, before, switch, starts) in switches {
         let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let mut at_first = store.hub_settings().unwrap();
         let mut updated = older::empty_store_from_before(updated_dir.path(), before).hub_settings().unwrap();
 
@@ -85,7 +85,7 @@ fn each_later_switch_starts_off_new_or_updated_until_someone_turns_it_on_which_t
         [Switch::UsageCreditModels, Switch::PublicAddress, Switch::KeepTitlesUpToDate, Switch::LocalProjectAws]
     {
         let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let updated = older::empty_store_from_before(updated_dir.path(), schema::BEFORE_LOCAL_PROJECT_GITHUB);
         let at_first = store.preferences().unwrap();
         let starts = [&at_first, &updated.preferences().unwrap()].map(|saved| saved.switches.value(setting));
@@ -149,7 +149,7 @@ fn a_hub_is_given_an_id_once_and_keeps_it() {
 #[test]
 fn changing_other_settings_preserves_a_newer_hubs_channel() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     lock(&store.writer).execute("UPDATE hub_settings SET update_channel = 'beta'", []).unwrap();
 
     store.seed_switch(Switch::AutomaticUpdates, false).unwrap();

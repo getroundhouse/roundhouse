@@ -4,8 +4,8 @@ use crate::capability::approvals::Access;
 use crate::capability::asking::Question;
 use crate::event::TaskKind;
 use crate::model::{
-    AgentKind, ApprovalId, ClientMessageId, FollowId, FollowUntil, ProposalId, Proposed, ResponseSummary,
-    RevisionNumber, Seq, SessionId, StartedBy, Title, WorkspaceId,
+    AgentKind, ApprovalId, ChatId, ClientMessageId, FollowId, FollowUntil, ProposalId, Proposed, ResponseSummary,
+    RevisionNumber, Seq, StartedBy, Title, WorkspaceId,
 };
 use crate::prompt::PromptFrom;
 
@@ -15,12 +15,12 @@ pub const MOST_FAILURE_CHARS: usize = 500;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadChat {
-    pub chat: SessionId,
+    pub chat: ChatId,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TranscriptWindow {
-    pub chat: SessionId,
+    pub chat: ChatId,
     pub turns: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<Seq>,
@@ -40,7 +40,7 @@ pub struct ReadPrompts(pub TranscriptWindow);
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ChatStanding {
-    pub chat: SessionId,
+    pub chat: ChatId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "Title::deserialize_optional")]
     pub title: Option<Title>,
@@ -170,6 +170,8 @@ pub enum ApprovalRead {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct QueuedRead {
     pub id: ClientMessageId,
+    #[serde(default)]
+    pub revision: u64,
     pub from: PromptFrom,
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -195,7 +197,8 @@ pub enum FollowTarget {
         workspace: WorkspaceId,
     },
     Chat {
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
     },
     #[serde(other)]
     Unknown,
@@ -216,7 +219,7 @@ pub use crate::model::FailureKind;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TranscriptRead {
-    pub chat: SessionId,
+    pub chat: ChatId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "Title::deserialize_optional")]
     pub title: Option<Title>,

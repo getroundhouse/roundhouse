@@ -35,9 +35,9 @@ impl Hub {
         ending
     }
 
-    /// Asks the worker to stop first, so it ends what it runs. What its sessions did as they ended is recorded until it
-    /// closes the connection, or until `deadline`. Then its provider ends it, since neither an answer nor a closed
-    /// connection shows that it has exited, or how any prompt or session ended.
+    /// Asks the worker to stop first, so it ends what it runs. What its executions did as they ended is recorded until
+    /// it closes the connection, or until `deadline`. Then its provider ends it, since neither an answer nor a closed
+    /// connection shows that it has exited, or how any prompt or chat ended.
     pub(in crate::hub) async fn stop_worker_v7(
         &self,
         workspace: &Workspace,

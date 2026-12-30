@@ -53,10 +53,10 @@ pub(in super::super) enum Start {
     /// that comes to. If the row is no longer as tall as the place is far into it, the place is the row's end.
     Top { at: Place, moved: Pixels },
     /// The rows above it are laid out up from it, so one that's changed height grows or shrinks up and moves nothing
-    /// below. If the session now ends above the window's bottom, the rows come down to put its end there.
+    /// below. If the chat now ends above the window's bottom, the rows come down to put its end there.
     Anchored { at: Anchor, moved: Pixels },
     /// With the rows before it above. A row taller than the window has its top at the window's top instead, so it reads
-    /// from its start. Near the start of the session, the first row is at the window's top.
+    /// from its start. Near the start of the chat, the first row is at the window's top.
     AtBottom { row: usize },
 }
 
@@ -153,7 +153,7 @@ fn anchor<T>(laid: &VecDeque<LaidRow<T>>, start: Start, top: Place, tall: Pixels
 
 type PlaceRow<'a, T> = dyn FnMut(usize, &dyn Fn(Pixels) -> Pixels) -> LaidRow<T> + 'a;
 
-/// If the first row of the session then starts below the window's top, everything moves up to put it there.
+/// If the first row of the chat then starts below the window's top, everything moves up to put it there.
 fn fill_up<T>(laid: &mut VecDeque<LaidRow<T>>, to: Pixels, place: &mut PlaceRow<'_, T>) {
     while let Some(first) = laid.front().filter(|first| first.top > to && first.row > 0) {
         let (row, below) = (first.row - 1, first.top);
@@ -175,7 +175,7 @@ fn fill_down<T>(laid: &mut VecDeque<LaidRow<T>>, last: usize, to: Pixels, place:
 }
 
 /// A row can have been given its place out of the window and then moved into it, when the rows stopped at an end of the
-/// session. If it comes out another height than was known, the rows after it move by the difference.
+/// chat. If it comes out another height than was known, the rows after it move by the difference.
 fn show<T>(laid: &mut VecDeque<LaidRow<T>>, tall: Pixels, of: &mut impl Rows<T>) {
     let mut moved = px(0.0);
     for row in laid.iter_mut() {

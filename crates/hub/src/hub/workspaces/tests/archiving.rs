@@ -23,7 +23,7 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
         a_turn(&hub, &asked, &chat.id, Prompt::new("go"), None).await;
         let other = ChildWorktree {
             workspace_id: workspace.id.clone(),
-            session_id: chat.id.clone(),
+            chat_id: chat.id.clone(),
             path: OTHER.into(),
             ..fixtures::child_worktree("try")
         };
@@ -55,7 +55,7 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
     }
 }
 
-/// The browser stops once no session is open, as it does once they're unused.
+/// The browser stops once no chat is open, as it does once they're unused.
 #[tokio::test]
 async fn archiving_a_workspace_closes_its_browser_session_and_the_browser_with_the_last() {
     let dir = tempfile::tempdir().unwrap();

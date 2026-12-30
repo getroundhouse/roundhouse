@@ -18,7 +18,7 @@ fn a_model_is_asked_about_every_prompt_in_order_under_what_to_make_of_them() {
 #[test]
 fn a_model_is_asked_only_about_what_the_person_or_another_chat_wrote() {
     let mut prompts = lines(&["Fix the login", "I chose B, in your proposal", "Now add a test"]);
-    prompts[0] = prompts[0].clone().written_by(PromptFrom::Session { session: "s-split".into() });
+    prompts[0] = prompts[0].clone().written_by(PromptFrom::Chat { chat: "s-split".into() });
     prompts[1] = prompts[1].clone().written_by(PromptFrom::ProposalResponse {
         by: None,
         proposal: "p".into(),
@@ -56,18 +56,18 @@ fn too_many_prompts_keep_the_first_and_the_newest_that_fit() {
     assert!(sent <= MOST_PROMPT_CHARS + 2 * listed.len(), "{sent}");
 }
 
-fn image(id: &str, size_bytes: u64) -> (SessionId, Attachment) {
+fn image(id: &str, size_bytes: u64) -> (ChatId, Attachment) {
     let attachment = Attachment { id: id.into(), name: format!("{id}.png"), media_type: MediaType::Png, size_bytes };
-    (SessionId::from("s"), attachment)
+    (ChatId::from("s"), attachment)
 }
 
-fn ids(chosen: &[(SessionId, Attachment)]) -> Vec<&str> {
+fn ids(chosen: &[(ChatId, Attachment)]) -> Vec<&str> {
     chosen.iter().map(|(_, attachment)| attachment.id.as_str()).collect()
 }
 
 #[test]
 fn a_title_is_asked_from_the_oldest_images_that_fit() {
-    let log = (SessionId::from("s"), Attachment { media_type: MediaType::Text, ..image("log", 1).1 });
+    let log = (ChatId::from("s"), Attachment { media_type: MediaType::Text, ..image("log", 1).1 });
     let carried = [log, image("first", MOST_IMAGE_BYTES - 10), image("too big", 11), image("fits", 10), image("x", 1)];
 
     let chosen = chosen_images(carried);

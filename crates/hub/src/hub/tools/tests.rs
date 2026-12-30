@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::Settings;
 use protocol::client::switches::Switch;
 use protocol::mcp;
-use protocol::model::{AgentDescription, AgentKind, SessionId, Workspace};
+use protocol::model::{AgentDescription, AgentKind, ChatId, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::ForwardMcp;
 use providers::WorkerEnvironment;
@@ -18,11 +17,12 @@ impl Hub {
     /// As from `chat`'s live run.
     pub(in crate::hub) async fn answer_forwarded(
         self: &Arc<Self>,
-        chat: &SessionId,
+        chat: &ChatId,
         request: ForwardMcp,
     ) -> mcp::Response {
-        let session = self.session_get(chat.clone()).await.unwrap();
-        answer(self, &session, RunCaller::made_up(), request).await
+        let chat =
+            crate::hub::ChatKey { workspace_id: self.store.chat_workspace(chat).unwrap(), chat_id: chat.clone() };
+        answer(self, chat, RunCaller::made_up(), request).await
     }
 }
 
@@ -50,7 +50,7 @@ async fn an_agent_is_given_the_browsers_and_the_computers_tools_only_if_its_laun
 
 /// Whether a new chat's agent is given Codex's apps.
 async fn given_apps(hub: &Arc<Hub>, asked: &Asked, workspace: &Workspace, agent: AgentKind) -> bool {
-    let chat = hub.session_create(workspace.id.clone(), agent, Settings::default(), None).await.unwrap();
+    let chat = crate::hub::stand_in_workers::create_chat(hub, &workspace.id, agent).await;
     a_turn(hub, asked, &chat.id, Prompt::new("hi"), None).await.codex_apps
 }
 

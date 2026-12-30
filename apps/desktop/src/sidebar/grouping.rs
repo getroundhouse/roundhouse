@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use client_core::this_device::SidebarPreferences;
 use client_core::workspace_order::Sort;
 use gpui_kit::App;
-use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::drag::workspace::{Action, Targets};
 use super::fold::Fold;
@@ -41,15 +42,14 @@ impl Group {
         }
     }
 
-    fn status(app: &AppView, workspace: &Workspace) -> Self {
-        let chats = app.records().sessions(&workspace.id);
-        if client_core::marking::waiting_on_you(chats) {
+    fn status(workspace: &WorkspaceRow) -> Self {
+        if workspace.activity.waiting_for_approval > 0 {
             return Self::NeedsYou;
         }
         if workspace.status == WorkspaceStatus::Creating {
             return Self::Working;
         }
-        match client_ui::workspace_signal(workspace, chats) {
+        match client_ui::workspace_signal(workspace) {
             look::Signal::SettingUp | look::Signal::Working => Self::Working,
             look::Signal::Background | look::Signal::Failed | look::Signal::Idle => Self::Idle,
         }
@@ -126,7 +126,6 @@ impl Order {
         groups: &mut BTreeMap<Bucket, Vec<Line>>,
     ) -> Option<&'a WorkspaceId> {
         let start = app.starting.as_ref()?;
-        let id = start.id.as_ref()?;
         if self.filter.as_ref().is_none_or(|project| *project == start.project)
             && let Some(&at) = project_at.get(&start.project)
         {
@@ -144,7 +143,7 @@ impl Order {
             };
             groups.entry(group).or_default().push(Line::Starting);
         }
-        Some(id)
+        Some(&start.id)
     }
 
     /// Sort once, then distribute rows. A pin takes precedence over membership without changing it.
@@ -178,7 +177,7 @@ impl Order {
                 Layout::Sections => {
                     section_of.get(&workspace.id).copied().unwrap_or(Bucket::Automatic(Group::Unsorted))
                 }
-                Layout::Status => Bucket::Automatic(Group::status(app, workspace)),
+                Layout::Status => Bucket::Automatic(Group::status(workspace)),
                 Layout::Recent => {
                     Bucket::Automatic(Group::date(look::days_apart(workspace.last_active_at_ms(), now, cx)))
                 }
@@ -311,10 +310,9 @@ pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, p
             && let Line::Workspace(w) = line
         {
             let workspace = &app.records().workspaces()[w];
-            let chats = app.records().sessions(&workspace.id);
-            let unread = client_core::marking::has_unread(workspace, chats, app.shows_unread(&workspace.id, cx));
-            counts[at].attention += usize::from(unread || client_core::marking::waiting_on_you(chats));
-            counts[at].unread += usize::from(unread);
+            let alerts = app.row_alerts(workspace, cx);
+            counts[at].attention += usize::from(alerts.needs_a_look());
+            counts[at].unread += usize::from(alerts.unread > 0);
         }
         fold.has_lines()
     });

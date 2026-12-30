@@ -6,11 +6,12 @@ use client_core::Connection;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::capability::Report;
 use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::limits::share;
 use protocol::model::limits::A_WEEK;
-use protocol::model::{AccountId, AgentKind, ContextUsage, LoginToken, Reserve, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{AccountId, AccountSource, AgentKind, ContextUsage, LoginToken, Reserve};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{MENU, Ui, open_on_the_chat};
 
@@ -48,7 +49,7 @@ fn under_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AccountId, AccountId
     let personal = connected(&client, "Personal", "personal-token");
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("say:hello");
     ui.press("enter");
@@ -60,12 +61,15 @@ fn under_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AccountId, AccountId
 
 fn on(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
-    ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.hub_account().cloned()))
+    ui.cx.read_entity(&pane, |pane, _| {
+        let account = &pane.chat()?.controls.agent.account;
+        account.id.clone().filter(|_| account.source == Some(AccountSource::Hub))
+    })
 }
 
 fn named(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
-    ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.account.clone()))
+    ui.cx.read_entity(&pane, |pane, _| pane.chat().and_then(|chat| chat.controls.agent.account.id.clone()))
 }
 
 /// The card of `slot`, the bars or the ring, says whose account it is.
@@ -93,12 +97,12 @@ fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(
     ui.click_menu_item("Personal");
     ui.wait("the question again", |ui| ui.asked().is_some());
     // The hub refused this move as needing force, so the first answer moved nothing.
-    let kept = (on(&ui), ui.session_status());
+    let kept = (on(&ui), ui.chat_status());
     ui.click("move-chat-act");
     ui.wait("the chat to move", |ui| on(ui).as_ref() == Some(&personal));
-    ui.wait("its agent to stop", |ui| ui.session_status() != Some(SessionStatus::Running));
+    ui.wait("its agent to stop", |ui| ui.chat_status() != Some(ChatStatus::Working));
 
-    assert_eq!(kept, (Some(work), Some(SessionStatus::Running)), "kept working, and not moved");
+    assert_eq!(kept, (Some(work), Some(ChatStatus::Working)), "kept working, and not moved");
 }
 
 /// Personal is disconnected meanwhile, which the chat says until it's moved back.
@@ -131,8 +135,7 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     // Work's row says how much of its week is left, as the scripted agent reported it.
     ui.click_menu_item("Work, 96% of 7d");
     ui.wait("the chat to move back", |ui| on(ui).as_ref() == Some(&work));
-    let hubs = client.records().unwrap().sessions.into_iter().next().unwrap();
-    let hubs = (hubs.hub_account().cloned(), hubs.account);
+    let account = hub.controls(&ui.active_chat()).agent.account;
     ui.paste_text("say:unblocked");
     ui.press("enter");
     ui.wait_idle_with("a turn under Work", |text| text.contains("unblocked"));
@@ -145,7 +148,11 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     assert_eq!(before.as_ref(), Some(&work), "its first turn put it on the default");
     assert!(held, "the card and its menu stayed open with the pointer on the menu");
     assert_eq!(moved_names, Some(personal), "the chat names the account it was moved to");
-    assert_eq!(hubs, (Some(work.clone()), Some(work)), "moved back, the hub has it as the app shows it");
+    assert_eq!(
+        (account.source, account.id),
+        (Some(AccountSource::Hub), Some(work)),
+        "moved back, the hub has it as the app shows it"
+    );
     assert!(listed, "the menu still says which account the chat is on, though it can't be chosen");
     let Some(EventBody::AgentExited { stderr_tail, .. }) = said else { panic!("{said:?}") };
     assert!(stderr_tail.iter().any(|line| line.contains("Personal needs a login")), "{stderr_tail:?}");
@@ -172,7 +179,7 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
     assert_eq!(client.send(automatic).wait(), Ok(ChoiceOutcome::Saved));
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("say:hello");
     ui.press("enter");

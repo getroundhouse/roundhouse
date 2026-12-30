@@ -1,4 +1,4 @@
-use super::{project, session, workspace};
+use super::project;
 use crate::model::{
     Project, Records, Rev, ToolServer, ToolServerAuth, ToolServerHeader, ToolServerName, ToolServerUrl,
     ToolSignInStatus,
@@ -16,17 +16,10 @@ pub fn tool_server(id: &str) -> ToolServer {
     }
 }
 
-/// What a hub with `tool_servers` lists, with the chat `s` in the workspace `w` of the project `r`, as [`session`],
-/// [`workspace`] and [`project`] make them, since a chat has the servers its project has. The project has each of them.
+/// The project lists every supplied tool server.
 pub fn chat_with_tool_servers(tool_servers: Vec<ToolServer>) -> Records {
     let ids = tool_servers.iter().map(|server| server.id.clone()).collect();
-    Records {
-        projects: vec![Project { tool_servers: Some(ids), ..project("r") }],
-        workspaces: vec![workspace("w")],
-        sessions: vec![session("s")],
-        tool_servers,
-        ..Records::default()
-    }
+    Records { projects: vec![Project { tool_servers: Some(ids), ..project("r") }], tool_servers, ..Records::default() }
 }
 
 pub fn tool_server_needing_sign_in(id: &str) -> ToolServer {

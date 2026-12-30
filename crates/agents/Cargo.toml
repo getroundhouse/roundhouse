@@ -10,6 +10,7 @@ license.workspace = true
 testing = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:waiting", "process/testing", "protocol/testing"]
 
 [dependencies]
+agent-interface.workspace = true
 # Reads when a limit starts again, which `get_usage` says as an ISO time.
 jiff.workspace = true
 credential-command.workspace = true

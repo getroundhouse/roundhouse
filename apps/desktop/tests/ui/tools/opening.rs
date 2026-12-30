@@ -11,12 +11,12 @@ use protocol::capability::calls::call::{Fetch, Read, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AttachmentId, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::AttachmentId;
 use test_hub::events::{
     self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
     user_prompt,
 };
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Ui, scripted_workspace};
 
@@ -212,7 +212,7 @@ pub(super) fn open_on_a_turn(cx: &mut TestAppContext, did: Vec<EventBody>) -> (T
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.chat(&workspace, Turn::Idle, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the turn's end", |ui| ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
     (hub, ui)

@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use look::{ButtonKind, ControlSize, IconSizing as _, Side};
 use protocol::capability::setup::ServerName;
-use protocol::client::agent::SessionReloadToolServer;
+use protocol::client::chat_controls::ChatControlsClient;
 use protocol::model::{ProjectId, RunId, ToolServerId, ToolSignInId};
 
 use super::super::usage::card_over;
@@ -26,9 +26,9 @@ impl WorkspacePane {
     pub(in crate::workspace_pane) fn plug(&self, window: &Window, cx: &mut Context<Self>) -> Option<Slot> {
         let signing_in = self.tool_sign_in.read(cx);
         let sign_in = signing_in.under_way(&self.workspace().project_id).and_then(UnderWay::of_a_server);
-        let session = self.session()?;
-        let servers = ChatToolServers::of(self.shown.all(), session, sign_in.as_ref(), self.reload_request)?;
-        let id = session.id.clone();
+        let chat = self.controls()?;
+        let servers = ChatToolServers::of(self.shown.all(), chat, sign_in.as_ref(), self.reload_request)?;
+        let id = chat.id.clone();
         let colors = look::colors(cx);
         let color = if servers.needs_sign_in() { colors.warning } else { colors.text_muted };
         let icon = Icon::new(IconName::Plug).sized(look::IconSize::Large, window).text_color(color);
@@ -64,10 +64,10 @@ impl WorkspacePane {
 
     /// The row says how that goes, as the agent says it's starting and then what came of it.
     fn reload_tool_server(&mut self, server: ServerName, cx: &mut Context<Self>) {
-        let Some(session) = self.session().map(|session| session.id.clone()) else { return };
-        let asking = self.linked.ask(SessionReloadToolServer { id: session, server });
+        let Some(chat) = self.controls().map(|chat| chat.id.clone()) else { return };
+        let asking = self.linked.send(|api: ChatControlsClient| api.reload_tool_server(chat, server));
         cx.spawn(async move |this, cx| {
-            let Err(e) = asking.recv().await else { return };
+            let Err(e) = client_core::refusals::edited(asking.await) else { return };
             let _ = this.update(cx, |pane, cx| {
                 if e.is_unsupported() {
                     pane.reload_request = ReloadRequest::UnknownToTheHub;
@@ -81,8 +81,8 @@ impl WorkspacePane {
 
     /// The new run has every server of the hub's.
     fn restart_for(&mut self, server: String, run: RunId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.session().map(|session| session.id.clone()) else { return };
-        self.restart_agent(session, run, Restarting::ToReload(server), false, window, cx);
+        let Some(chat) = self.controls().map(|chat| chat.id.clone()) else { return };
+        self.restart_agent(chat, run, Restarting::ToReload(server), false, window, cx);
     }
 }
 

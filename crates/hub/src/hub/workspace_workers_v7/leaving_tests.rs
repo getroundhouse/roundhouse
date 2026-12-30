@@ -121,7 +121,7 @@ async fn a_restart_keeps_the_terminal_in_the_first_list_even_if_the_worker_dials
     worker.dial().await;
 
     waiting::task::for_signal("the hub to start serving", recovery).await.unwrap();
-    let listed = hub.records_list().await.unwrap().terminals;
+    let listed = hub.workspace_terminals(&next.workspace.id);
     assert_eq!(listed.iter().map(|t| &t.id).collect::<Vec<_>>(), [&opened.id]);
     assert_eq!(sevens.counts(), (1, 1));
 }

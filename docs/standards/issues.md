@@ -57,7 +57,7 @@ For example, an issue that opens:
 >
 > **How a chat ends up like that.** An update stops offering the effort or model a chat was using.
 >
-> **Why the change fails.** [`ChatSettings::validate_change`](../../crates/hub/src/session/configuring.rs) checks the resulting settings together. A saved model that fails validation can block a change to the approval mode.
+> **Why the change fails.** [`ChatSettings::validate_change`](../../crates/hub/src/chat/configuring.rs) checks the resulting settings together. A saved model that fails validation can block a change to the approval mode.
 
 **A feature or a task:**
 

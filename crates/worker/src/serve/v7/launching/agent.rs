@@ -3,19 +3,19 @@ use std::sync::Arc;
 
 use agents::{AgentError, AgentOptions, AgentOutput, AgentProcess, ChatQuestions, Instructions, ToolServers};
 use agents_managed::AgentCli;
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::paths::AGENTS_DIR;
+use protocol::worker::executions::LaunchRequest;
 use protocol::worker::preparation::LaunchInputs;
-use protocol::worker::sessions::LaunchRequest;
 use protocol::worker::{AgentSpec, RenewAgentLogin};
 use tokio::sync::{mpsc, watch};
 use tracing::{Instrument as _, error_span, info, warn};
+use worker_execution::Launch;
 
 use super::super::super::State;
 use super::super::super::tool_reports::{Details, ToolReports};
 use crate::context_dir::Folder;
 use crate::instructions::instructions;
-use crate::session::Launch;
 use crate::tools::{Addresses, Caller, Given, Lease};
 
 #[derive(Clone)]
@@ -24,10 +24,10 @@ pub(in crate::serve::v7) struct Ready {
     pub(in crate::serve::v7) inputs: LaunchInputs,
 }
 
-/// The agent the request asks for, which starts only once the session has none running.
+/// The agent the request asks for, which starts only once the chat has none running.
 pub(in crate::serve::v7) fn launch(
     state: &Arc<State>,
-    session: &SessionId,
+    chat: &ChatId,
     ready: Result<Ready, String>,
     request: LaunchRequest,
 ) -> Launch {
@@ -37,13 +37,14 @@ pub(in crate::serve::v7) fn launch(
     let worktree = ready.as_ref().map_or_else(|_| PathBuf::new(), |ready| PathBuf::from(&ready.inputs.cwd));
     let details = Details { worktree, reports: ToolReports::new(given.clone(), received) };
     let selection = request.selection.clone();
-    let start = Start { state: state.clone(), given, listings };
-    let session = session.clone();
-    Launch::new(run, selection, move |output, gone| {
-        let span = error_span!(parent: None, "agent", session_id = %session, %run);
+    let state = state.clone();
+    let chat = chat.clone();
+    Launch::new(run, selection, move |output, gone, turn| {
+        let start = Start { turn, state, given, listings };
+        let span = error_span!(parent: None, "agent", chat_id = %chat, %run);
         let starting = async move {
             let Ready { cli, inputs } = ready.map_err(AgentError::Failed)?;
-            start.agent(cli, inputs.spec(session, request), output, gone).await
+            start.agent(cli, inputs.spec(chat, request), output, gone).await
         };
         Box::pin(starting.instrument(span))
     })
@@ -51,6 +52,7 @@ pub(in crate::serve::v7) fn launch(
 }
 
 struct Start {
+    turn: watch::Receiver<Option<u64>>,
     state: Arc<State>,
     given: Given,
     listings: mpsc::Sender<crate::tools::Listing>,
@@ -67,10 +69,10 @@ impl Start {
         let state = &self.state;
         let (run, worktree) = (spec.run, PathBuf::from(&spec.cwd));
         let file = |extension: &str| {
-            let name = run_file_name(&worktree, &spec.session_id, run, extension);
+            let name = run_file_name(&worktree, &spec.chat_id, run, extension);
             state.config.state_dir.join(AGENTS_DIR).join(name)
         };
-        make_context_folder(&spec.session_id, &worktree).await;
+        make_context_folder(&spec.chat_id, &worktree).await;
         let questions = ChatQuestions::for_launch(&spec);
         let (tools, lease) = self.tools(&spec, file("mcp.json"), questions.clone()).await?;
         let mut going = gone.subscribe();
@@ -82,7 +84,7 @@ impl Start {
                 text: instructions(spec.repository.as_ref()),
                 file: file("instructions.txt"),
             }),
-            renewal: spec.login.as_ref().map(|_| renewals(state, spec.session_id.clone(), run)),
+            renewal: spec.login.as_ref().map(|_| renewals(state, spec.chat_id.clone(), run)),
             // Taken out of the spec, so the agent's options hold the one copy.
             login: spec.login.take(),
             gone,
@@ -130,9 +132,10 @@ impl Start {
             return Err(AgentError::Failed(why.into()));
         };
         let caller = Caller {
+            turn: self.turn.clone(),
             questions,
             listings: self.listings.clone(),
-            session_id: spec.session_id.clone(),
+            chat_id: spec.chat_id.clone(),
             run: spec.run,
             worktree: PathBuf::from(&spec.cwd),
             given: self.given.clone(),
@@ -148,7 +151,7 @@ impl Start {
 }
 
 /// The agent can still work if it can't keep files in the folder its instructions name.
-async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
+async fn make_context_folder(chat_id: &ChatId, worktree: &Path) {
     let at = worktree.to_path_buf();
     let made = tokio::task::spawn_blocking(move || Folder::Context.make(&at).map(drop))
         .await
@@ -156,7 +159,7 @@ async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
     if let Err(e) = made {
         warn!(
             name: "worktree.context_unmade",
-            %session_id,
+            %chat_id,
             worktree = %worktree.display(),
             error = %e,
             "Couldn't make a worktree's .context folder"
@@ -165,13 +168,13 @@ async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
 }
 
 /// Asks whichever hub is connected when the agent needs it.
-fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agents::RenewLogin> {
+fn renewals(state: &State, chat: ChatId, run: RunId) -> mpsc::Sender<agents::RenewLogin> {
     let (tx, mut rx) = mpsc::channel::<agents::RenewLogin>(1);
     let tools = state.tools.clone();
     tokio::spawn(async move {
         while let Some(agents::RenewLogin { attempt, previous, can_reuse, reply }) = rx.recv().await {
             let asked = RenewAgentLogin { attempt: Some(attempt), run, previous, can_reuse };
-            let _ = reply.send(tools.hub.renew_login(&session, asked).await);
+            let _ = reply.send(tools.hub.renew_login(&chat, asked).await);
         }
     });
     tx
@@ -180,8 +183,8 @@ fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agent
 /// Named by run, since a replaced agent can remove its files after its replacement started, and a CLI whose
 /// `--mcp-config` file has gone doesn't start. Starts with the worktree's folder name, so `ps` shows which worktree
 /// a Claude CLI works in.
-fn run_file_name(worktree: &Path, session_id: &SessionId, run: RunId, extension: &str) -> String {
-    let name = format!("{session_id}-{run}.{extension}");
+fn run_file_name(worktree: &Path, chat_id: &ChatId, run: RunId, extension: &str) -> String {
+    let name = format!("{chat_id}-{run}.{extension}");
     match worktree.file_name() {
         Some(folder) => format!("{}.{name}", folder.to_string_lossy()),
         None => name,

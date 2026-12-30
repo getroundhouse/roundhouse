@@ -10,7 +10,7 @@ use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{CommitId, FileOpened, FilePage, FilePages, OpenedText, PageLine, WorkspaceId};
 
 use super::{OpenFile, Opening};
-use crate::client::open_session::tests::{refused, start_hub_answering};
+use crate::client::transcript_reader::tests::{refused, start_hub_answering};
 use crate::{Hub, stand_in_hub};
 
 const LINES: u32 = 600;

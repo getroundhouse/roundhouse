@@ -10,8 +10,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, relative,
 };
 use look::{InRegion as _, Region, Shaped as _, Typeset as _};
-use protocol::client::conversation::SessionConversationStart;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::composer::Slot;
 use super::setting_up::{self, CONVERSATION_RETRY, CONVERSATION_TURN_ON};
@@ -32,12 +31,10 @@ impl WorkspacePane {
         self.conversation_of(self.active.as_ref()?, cx).filter(|conversation| conversation.is_here())
     }
 
-    fn conversation_of<'a>(&self, session: &SessionId, cx: &'a App) -> Option<&'a Conversation> {
-        self.conversations.read(cx).get(session)
+    fn conversation_of<'a>(&self, chat: &ChatId, cx: &'a App) -> Option<&'a Conversation> {
+        self.conversations.read(cx).get(chat)
     }
 
-    /// Until dictation and speech are ready here, the card that sets them up opens instead, and starts the mode once
-    /// they are.
     pub fn start_conversation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.active.clone() else { return };
         if !crate::conversing::needs(cx).ready() {
@@ -45,11 +42,11 @@ impl WorkspacePane {
             return;
         }
         window.focus(&self.composer.input.focus_handle(cx), cx);
-        let asking = self.linked.ask(SessionConversationStart { id });
+        let starting = self.linked.send(|api: protocol::client::voice::VoiceClient| api.start(id));
         cx.spawn(async move |this, cx| {
-            if let Err(e) = asking.recv().await {
-                let couldnt = client_core::refusals::couldnt("turn conversation mode on", &e);
-                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(couldnt)));
+            if let Err(e) = client_core::refusals::edited(starting.await) {
+                let why = client_core::refusals::couldnt("turn conversation mode on", &e);
+                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(why)));
             }
         })
         .detach();
@@ -63,10 +60,8 @@ impl WorkspacePane {
         cx.spawn(async move |this, cx| {
             let Err(e) = ending.recv().await else { return };
             let _ = this.update(cx, |t, cx| {
-                if let (Some(session), Some(voices)) =
-                    (t.shown.session(&id).cloned(), crate::conversing::voices(cx).cloned())
-                {
-                    t.conversations.update(cx, |conversations, _| conversations.refused(&session, &voices));
+                if let Some(voices) = crate::conversing::voices(cx).cloned() {
+                    t.conversations.update(cx, |conversations, _| conversations.refused(&id, &voices));
                 }
                 cx.emit(PaneEvent::Error(client_core::refusals::couldnt("turn conversation mode off", &e)));
             });
@@ -87,14 +82,14 @@ impl WorkspacePane {
     }
 
     pub(super) fn conversation_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?.clone();
+        let chat = self.controls()?;
         let tail = self.transcript()?.read(cx).log().tail().clone();
         let field = self.composer.dictation.read(cx);
         let hearing = field.is_dictating() && self.dictation_chat == self.active;
         let needs = crate::conversing::needs(cx);
         let conversation = self.conversation_of(self.active.as_ref()?, cx)?;
         let here = HereNow { hearing, reading: conversation.reading_a_reply(), needs };
-        let shows = conversation.shows(&session, &tail, &here);
+        let shows = conversation.shows(chat, &tail, &here);
         let words = shows.says().map(|words| says(words, cx));
         Some(match shows {
             Shows::Composer => return None,
@@ -130,8 +125,8 @@ impl WorkspacePane {
             .tooltip("Leave conversation mode to type")
             .on_click(cx.listener(|t, _, window, cx| t.leave_to_type(None, window, cx)))
             .into_any_element();
-        let blocked = self.stop_offer(cx).blocks_send();
-        let says = self.bar_words(words, blocked, cx);
+        let blocked = self.stop_offer().blocks_send();
+        let says = self.bar_words(words, blocked);
         let (icon, says, actions) = match stage {
             Stage::Hearing => self.hearing(window, cx),
             Stage::Speaking => {
@@ -174,9 +169,9 @@ impl WorkspacePane {
         surface.into_any_element()
     }
 
-    fn bar_words(&self, words: Option<AnyElement>, blocked: bool, cx: &App) -> AnyElement {
+    fn bar_words(&self, words: Option<AnyElement>, blocked: bool) -> AnyElement {
         if blocked {
-            let Some(message) = self.chat_view(cx).and_then(client_core::chat_waits::of_stop) else {
+            let Some(message) = self.controls().and_then(client_core::chat_waits::of_stop) else {
                 return div().into_any_element();
             };
             return div()
@@ -262,7 +257,9 @@ impl WorkspacePane {
         }
         let typed =
             keystroke.key_char.as_ref().filter(|_| !keystroke.modifiers.control && !keystroke.modifiers.platform);
-        if let Some(typed) = typed.cloned() {
+        if self.can_edit()
+            && let Some(typed) = typed.cloned()
+        {
             self.leave_to_type(Some(typed.into()), window, cx);
             cx.stop_propagation();
         }

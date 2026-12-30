@@ -1,18 +1,18 @@
 use super::ToolsToken;
 use crate::capability::conversation::Start;
 use crate::capability::settings::Settings;
-use crate::model::{AgentKind, AgentLogin, GithubRepositoryName, InteractionMode, RunId, SessionId};
+use crate::model::{AgentKind, AgentLogin, ChatId, GithubRepositoryName, InteractionMode, RunId};
 
 /// One budget for another worker's install, fetching the package and preparing it. At 3 Mbps a 200 MB
 /// download alone takes about nine minutes.
 pub const CLI_PREPARATION: std::time::Duration = std::time::Duration::from_mins(10);
 
-/// Starts the session's agent, unless it's running already.
+/// Starts the chat's agent, unless it's running already.
 #[expect(clippy::struct_excessive_bools, reason = "each is an independent wire toggle for one agent launch")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentSpec {
     pub cli_source: crate::model::CliSource,
-    pub session_id: SessionId,
+    pub chat_id: ChatId,
     /// Unique to this launch, so a late event or delta from a replaced agent can't be taken for the new one's.
     pub run: RunId,
     pub agent: AgentKind,
@@ -21,7 +21,7 @@ pub struct AgentSpec {
     pub settings: Settings,
     /// Along with the worker's environment.
     pub env: Vec<(String, String)>,
-    /// The hub keeps one per session, so every launch has the same.
+    /// The hub keeps one per chat, so every launch has the same.
     pub tools_token: Option<ToolsToken>,
     /// This hub can serve chat questions. An adapter switches off native questions only if it can
     /// uphold the main-agent restriction too. Absent on launches from older hubs.

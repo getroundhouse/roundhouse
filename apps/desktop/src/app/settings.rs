@@ -30,9 +30,14 @@ impl AppView {
                   window: &mut Window,
                   cx: &mut gpui_kit::App| {
                 let _ = this.update(cx, |view, cx| {
-                    view.read_records(cx);
+                    let id = view.received_workspace((&made.workspace).into(), cx);
                     view.close_settings(window, cx);
-                    view.select(made.workspace.id, cx);
+                    if view.workspace_to_show(&id).is_some_and(crate::sidebar::lists) {
+                        if !view.panes.contains_key(&id) {
+                            view.chat_to_show = Some((id.clone(), made.first_chat, None));
+                        }
+                        view.select(id, cx);
+                    }
                     if let Some(error) = made.unchosen.or_else(|| made.unsent.map(|unsent| unsent.error)) {
                         view.show_error(error.message, cx);
                     }

@@ -28,7 +28,7 @@ fn drawn(texts: &Texts, selection: &Selection, id: &TextKey, at: TextAt, text: &
     texts.drawing(at.of, || texts.draw(selection, &Written::unfound(at, id.0.clone(), text), Draws::default()));
 }
 
-fn replies_at(seqs: impl IntoIterator<Item = Seq>) -> client_core::session_log::SessionLog {
+fn replies_at(seqs: impl IntoIterator<Item = Seq>) -> client_core::transcript_log::TranscriptLog {
     log(seqs.into_iter().map(|seq| {
         let blocks = vec![ContentBlock::text("words")];
         event(seq, EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None })

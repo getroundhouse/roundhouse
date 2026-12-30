@@ -8,19 +8,19 @@ use std::task::Poll;
 
 use agents::testing::Stubborn;
 use protocol::capability::conversation::Start;
-use protocol::model::{InteractionMode, RunId, SessionId};
+use protocol::model::{ChatId, InteractionMode, RunId};
 use protocol::prompt::{ModelSelection, Prompt};
-use protocol::worker::sessions::{
-    Execution, Intent, LaunchRequest, Opening, PromptDelivery, SessionsClient, WorkerEvent,
+use protocol::worker::executions::{
+    Execution, ExecutionsClient, Intent, LaunchRequest, Opening, PromptDelivery, WorkerEvent,
 };
 use rrpc::{Event, ProcessedWatch};
-use test_worker::SessionsLink;
+use test_worker::ExecutionsLink;
 use tokio::sync::Notify;
 use waiting::task::for_signal;
+use worker_execution::PreparedChat;
+use worker_execution::testing::{Launches, stand_in};
 
 use super::running::config;
-use crate::session::PreparedChat;
-use crate::session::testing::{Launches, stand_in};
 use crate::{TestToolsV7, WorkerToolsV7};
 
 /// An agent that takes no prompt and, told to exit, does once it's let go.
@@ -43,11 +43,24 @@ impl Agent {
     }
 }
 
+pub(super) fn selection() -> ModelSelection {
+    ModelSelection {
+        agent: protocol::model::AgentKind::Claude,
+        model: protocol::model::ModelName::named("opus"),
+        effort: protocol::capability::settings::Effort::Xhigh,
+        speed: protocol::capability::settings::Speed::Standard,
+    }
+}
+
 pub(super) fn delivery(id: &str) -> PromptDelivery {
     let start = Start::New { conversation: None };
-    let chat = protocol::fixtures::session("s");
-    let (prompt, intent) = (Prompt::new(id).with_selection(ModelSelection::execution(&chat)), Intent::Immediate);
-    let opening = Opening { run: RunId::new(1), mode: chat.mode, interaction: InteractionMode::Typing, start };
+    let (prompt, intent) = (Prompt::new(id).with_selection(selection()), Intent::Immediate);
+    let opening = Opening {
+        run: RunId::new(1),
+        mode: protocol::fixtures::full_access(),
+        interaction: InteractionMode::Typing,
+        start,
+    };
     PromptDelivery { id: id.into(), prompt, intent, opening, compaction: None, context: None }
 }
 
@@ -66,9 +79,9 @@ async fn a_worker_with_no_hub_left_waits_for_its_agent_and_only_then_stops_its_t
     let (room, agent) = (tempfile::tempdir().unwrap(), Agent::default());
     let owner = WorkerToolsV7::new(config(room.path()));
     let tools = owner.tools_for_test();
-    let sessions = owner.sessions();
-    sessions.prepare("s".into(), agent.clone().prepared()).unwrap();
-    let link = SessionsLink::to(sessions.connect().chat(&"s".into(), false).unwrap());
+    let executions = owner.executions();
+    executions.prepare("s".into(), agent.clone().prepared()).unwrap();
+    let link = ExecutionsLink::to(executions.connect().chat(&"s".into(), false).unwrap());
     link.client().deliver("s".into(), delivery("a")).await.unwrap();
 
     let mut ending = pin!(owner.end(ready(())));
@@ -86,11 +99,11 @@ async fn a_worker_with_no_hub_left_waits_for_its_agent_and_only_then_stops_its_t
 pub(super) struct Recorded(pub(super) Arc<parking_lot::Mutex<Vec<Event<WorkerEvent, u64>>>>);
 
 impl Recorded {
-    pub(super) async fn follow(&self, link: &SessionsClient, last: u64) -> ProcessedWatch {
+    pub(super) async fn follow(&self, link: &ExecutionsClient, last: u64) -> ProcessedWatch {
         self.follow_chat(link, "s".into(), last).await
     }
 
-    pub(super) async fn follow_chat(&self, link: &SessionsClient, chat: SessionId, last: u64) -> ProcessedWatch {
+    pub(super) async fn follow_chat(&self, link: &ExecutionsClient, chat: ChatId, last: u64) -> ProcessedWatch {
         let mut events = link.events(chat);
         if let Some(saved) = self.0.lock().last().map(Event::cursor) {
             events = events.after(saved);

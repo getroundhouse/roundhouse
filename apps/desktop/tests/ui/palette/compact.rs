@@ -1,7 +1,6 @@
 use gpui_kit::{AppContext as _, TestAppContext, px, size};
 use protocol::client::transcripts::Search;
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::made_up::{sidebar_chat, two_matching_chats};
 use crate::support::{Ui, open_on_the_chat};
@@ -41,8 +40,7 @@ fn back_from_a_preview_keeps_the_workspace_and_the_older_match_across_resizes(cx
     assert_eq!(ui.active_chat(), current);
     ui.press("enter");
     ui.wait("the older prompt in the selected workspace", |ui| {
-        ui.transcript()
-            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
+        ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.chat_id() == &other && t.found_row() == Some(1)))
     });
 }
 
@@ -77,7 +75,7 @@ fn many_workspaces<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
     for index in 0..15 {
         hub.workspace(&project, &format!("maple-{index}"));
     }
-    let chat = hub.chat(&hub.workspace(&project, "oak"), SessionStatus::Idle, vec![]);
+    let chat = hub.chat(&hub.workspace(&project, "oak"), Turn::Idle, vec![]);
     open_on_the_chat(cx, hub, &chat)
 }
 
@@ -129,7 +127,7 @@ fn a_long_project_name_leaves_the_archive_filter_in_reach(cx: &mut TestAppContex
     let hub = TestHub::new();
     let name = "network-traffic-reports-live-delivery-for-all-regions-and-data-centres";
     let project = hub.project(name);
-    let chat = hub.chat(&hub.workspace(&project, "oak"), SessionStatus::Idle, vec![]);
+    let chat = hub.chat(&hub.workspace(&project, "oak"), Turn::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     resize(&mut ui, 480.0, 600.0);
     ui.press("secondary-k");

@@ -3,7 +3,7 @@
 use desktop::app::Updating;
 use gpui_kit::TestAppContext;
 use protocol::client::updates::{Check, Reading, UpdateAttempt, UpdateOutcome};
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 
 use crate::catching_up::connect_again;
 use crate::support::{one_chat, open_on_the_chat};
@@ -12,7 +12,7 @@ const UPDATE: &str = "HubUpdates.update";
 
 #[gpui_kit::test]
 fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let held = hub.wire().held_list.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let update = |attempt| hub.set_hub_update(Check::Checked(Reading { at_ms: 1, version: None }), attempt);
@@ -41,7 +41,7 @@ fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mu
 
 #[gpui_kit::test]
 fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     hub.offer_hub_update("1.2.3");
     ui.wait("the offer", |ui| ui.has("update-hub"));
@@ -68,7 +68,7 @@ fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn an_accepted_update_keeps_its_card_before_the_status_watch_catches_up(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     hub.offer_hub_update("1.2.3");
     hub.wire().respond_seven(UPDATE, UpdateOutcome::Updating { to: "1.2.4".into() });
     let mut ui = open_on_the_chat(cx, &hub, &chat);

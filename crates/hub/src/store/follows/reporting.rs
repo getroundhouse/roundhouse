@@ -5,15 +5,15 @@ use protocol::capability::calls::Call;
 use protocol::capability::turns::OwnTurn;
 use protocol::computer::Asked;
 use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind, TurnOutcome};
-use protocol::model::{ApprovalId, ChatFailure, ChatNews, EndedWait, FailureKind, Seq, SessionId, StoppedBy};
+use protocol::model::{ApprovalId, ChatFailure, ChatId, ChatNews, EndedWait, FailureKind, Seq, StoppedBy};
+use protocol::worker::executions::{PromptFailure, TurnEnd, WorkerEvent};
 use protocol::worker::reads::MOST_FAILURE_CHARS;
-use protocol::worker::sessions::{PromptFailure, TurnEnd, WorkerEvent};
 use rusqlite::{Transaction, params};
 
 use super::super::{Judged, OneValue, StoreError};
 use super::chats::{inform_on, preview};
 use super::follow_rows::follow_by_call;
-use crate::scheduling::SessionControl;
+use crate::scheduling::ScheduleControl;
 
 /// Tells the chat's followers of `event`, whose entry in its log is `seq`. `before` is whether the chat could start
 /// work until then, and `tasks` is what its agent has in the background.
@@ -21,17 +21,17 @@ use crate::scheduling::SessionControl;
 /// An exit or an `ExecutionChanged` is news only when it cut work short, which the caller knows.
 pub(in crate::store) fn reported_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     at_ms: i64,
-    before: &SessionControl,
+    before: &ScheduleControl,
     event: &WorkerEvent,
     seq: Seq,
     tasks: &[AgentTask],
 ) -> Result<Judged, StoreError> {
     let after = seq.next();
     let stopping = match before {
-        SessionControl::Stopping { by, .. } => Some(by.clone()),
-        SessionControl::Active | SessionControl::Failed { .. } | SessionControl::Stopped => None,
+        ScheduleControl::Stopping { by, .. } => Some(by.clone()),
+        ScheduleControl::Active | ScheduleControl::Failed { .. } | ScheduleControl::Stopped => None,
     };
     let chat_stopping = stopping.is_some();
     let stopped = || {
@@ -87,11 +87,7 @@ pub(in crate::store) fn reported_on(
 
 /// Puts the hub's record of each wait on the turn that says it ended, in place of what the agent said of it, since the
 /// agent heard only the tool's answer.
-pub(in crate::store) fn waits_on(
-    tx: &Transaction<'_>,
-    chat: &SessionId,
-    body: &mut EventBody,
-) -> Result<(), StoreError> {
+pub(in crate::store) fn waits_on(tx: &Transaction<'_>, chat: &ChatId, body: &mut EventBody) -> Result<(), StoreError> {
     let EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) = body else { return Ok(()) };
     for ended in ended {
         let call = ended.task.call.as_ref().filter(|_| ended.task.kind == TaskKind::Wait);
@@ -104,7 +100,7 @@ pub(in crate::store) fn waits_on(
 /// Tells the chat's followers that its agent waits for an answer, if that's what `body` says.
 pub(in crate::store) fn asked_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     at_ms: i64,
     body: &EventBody,
 ) -> Result<Judged, StoreError> {
@@ -123,7 +119,7 @@ fn failed(failure: ChatFailure) -> ChatNews {
     ChatNews::Failed { get_transcript_before: None, failure }
 }
 
-fn turn_failure(tx: &Transaction<'_>, chat: &SessionId, end: &TurnEnd) -> Result<ChatFailure, StoreError> {
+fn turn_failure(tx: &Transaction<'_>, chat: &ChatId, end: &TurnEnd) -> Result<ChatFailure, StoreError> {
     if !end.request_failed {
         let error = end.errors.iter().find(|error| !error.trim().is_empty());
         return Ok(failure(FailureKind::TurnError, error, None, None));

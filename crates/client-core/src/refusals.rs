@@ -2,8 +2,8 @@ use protocol::client::accounts::ChoiceOutcome;
 use protocol::client::github_accounts::ConnectGh;
 use protocol::client::projects;
 use protocol::client::providers::StorageOutcome;
-use protocol::client::titles::RenameOutcome;
-use protocol::model::TitleError;
+#[cfg(test)]
+use protocol::client::titles::RenameRefusal;
 use rrpc::Error;
 
 use crate::ClientError;
@@ -60,22 +60,6 @@ impl Outcome for protocol::client::switches::SetOutcome {
         match self {
             Self::Applied => Ok(()),
             Self::Unavailable => Err("This hub can’t change that setting.".into()),
-        }
-    }
-}
-
-impl Outcome for RenameOutcome {
-    type Success = ();
-
-    fn into_result(self) -> Result<(), String> {
-        match self {
-            Self::Renamed => Ok(()),
-            Self::Missing => Err("The record no longer exists.".into()),
-            Self::EmptyTitle => Err(TitleError::Empty.to_string()),
-            Self::TitleTooLong { maximum } => {
-                let most = usize::try_from(maximum).unwrap_or(usize::MAX);
-                Err(TitleError::TooLong { most }.to_string())
-            }
         }
     }
 }
@@ -186,6 +170,10 @@ pub fn gone(thing: &str) -> String {
     format!("The hub no longer has this {thing}.")
 }
 
+pub fn edited<T>(reply: rrpc::Result<Result<T, protocol::client::chats::ChatRefusal>>) -> Result<T, ClientError> {
+    Ok(reply?.map_err(protocol::client::ApiError::from)?)
+}
+
 #[cfg(test)]
 mod tests {
     use protocol::client::{ApiError, ErrorCode};
@@ -238,12 +226,12 @@ mod tests {
     #[test]
     fn a_rename_acknowledges_success_and_explains_a_refusal_or_error() {
         let said = |answer| worded("rename the chat", answer);
-        assert_eq!(said(Ok(RenameOutcome::Renamed)), Ok(()));
+        assert_eq!(said(Ok(Ok(()))), Ok(()));
         for (answer, why) in [
-            (Ok(RenameOutcome::Missing), "Couldn't rename the chat: The record no longer exists."),
-            (Ok(RenameOutcome::EmptyTitle), "Couldn't rename the chat: a title can't be empty"),
+            (Ok(Err(RenameRefusal::Missing)), "Couldn't rename the chat: The record no longer exists."),
+            (Ok(Err(RenameRefusal::EmptyTitle)), "Couldn't rename the chat: a title can't be empty"),
             (
-                Ok(RenameOutcome::TitleTooLong { maximum: 80 }),
+                Ok(Err(RenameRefusal::TitleTooLong { maximum: 80 })),
                 "Couldn't rename the chat: a title can be at most 80 characters",
             ),
             (Err(rrpc::Error::Unsupported), "Couldn't rename the chat: this hub can't do that until it's updated"),

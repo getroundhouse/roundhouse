@@ -3,11 +3,9 @@
 use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, Speed};
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{ChatEvent, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{
-    AgentKind, Follow, FollowOf, ModelName, Seq, Session, SessionId, StartedBy, Workspace, WorkspaceId,
-};
+use protocol::model::{AgentKind, ChatId, Follow, FollowOf, ModelName, Seq, StartedBy, Workspace, WorkspaceId};
 use protocol::prompt::{ModelSelection, PromptFrom};
 
 use super::super::super::naming::Names;
@@ -15,7 +13,7 @@ use crate::hub::Hub;
 use crate::hub::agents::StartModel;
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, the_agent_says};
 use crate::hub::workspaces::StartWorkspace;
-use crate::store::{PendingStart, StartRecorded};
+use crate::store::{Chat, PendingStart, StartRecorded};
 
 /// Asking for `prompt` with nothing else chosen, keyed by the call `key`.
 pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
@@ -39,13 +37,13 @@ pub(super) fn sonnet(effort: Effort) -> ModelSelection {
 }
 
 /// As the `start_workspace` tool of `chat`'s agent asks.
-pub(super) async fn start(hub: &Arc<Hub>, chat: &Session, asked: StartWorkspace) -> Result<Follow, String> {
+pub(super) async fn start(hub: &Arc<Hub>, chat: &Chat, asked: StartWorkspace) -> Result<Follow, String> {
     start_on(hub, chat, asked, sonnet(Effort::High)).await
 }
 
 pub(super) async fn start_on(
     hub: &Arc<Hub>,
-    chat: &Session,
+    chat: &Chat,
     asked: StartWorkspace,
     on: ModelSelection,
 ) -> Result<Follow, String> {
@@ -60,9 +58,9 @@ pub(super) fn started_one(answer: &Follow) -> WorkspaceId {
 }
 
 /// The chat the start made in `workspace`, once its agent has been given a prompt, with the prompts it was given.
-pub(super) async fn given_a_prompt(hub: &Arc<Hub>, asked: &Asked, workspace: &WorkspaceId) -> (Session, Vec<Seq>) {
+pub(super) async fn given_a_prompt(hub: &Arc<Hub>, asked: &Asked, workspace: &WorkspaceId) -> (Chat, Vec<Seq>) {
     let given = || {
-        let chats = hub.store.list_sessions(workspace).unwrap_or_default();
+        let chats = hub.store.chats(workspace).unwrap_or_default();
         let Some(chat) = chats.into_iter().next() else { return Err("no chat yet".to_string()) };
         let prompts = asked.prompts_given(&chat.id);
         if prompts.is_empty() { Err(format!("{} given nothing yet", chat.id)) } else { Ok((chat, prompts)) }
@@ -71,17 +69,17 @@ pub(super) async fn given_a_prompt(hub: &Arc<Hub>, asked: &Asked, workspace: &Wo
 }
 
 /// The chat's agent takes `prompt` in a turn it then ends.
-pub(super) async fn takes(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, prompt: Seq) {
+pub(super) async fn takes(hub: &Arc<Hub>, asked: &Asked, chat: &ChatId, prompt: Seq) {
     let said = [EventBody::PromptTaken { prompt }, turn_ended(TurnOutcome::Success)];
     the_agent_says(hub, asked, chat, said).await;
 }
 
-pub(super) fn log(hub: &Hub, chat: &SessionId) -> Vec<SessionEvent> {
+pub(super) fn log(hub: &Hub, chat: &ChatId) -> Vec<ChatEvent> {
     hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
 }
 
 /// What each prompt recorded in the chat said, with who it was from.
-pub(super) fn prompts(hub: &Hub, chat: &SessionId) -> Vec<(String, PromptFrom)> {
+pub(super) fn prompts(hub: &Hub, chat: &ChatId) -> Vec<(String, PromptFrom)> {
     let prompts = log(hub, chat).into_iter().filter_map(|event| {
         let EventBody::UserPrompt { prompt, from, .. } = event.body else { return None };
         Some((prompt.text, from))
@@ -90,7 +88,7 @@ pub(super) fn prompts(hub: &Hub, chat: &SessionId) -> Vec<(String, PromptFrom)> 
 }
 
 /// The news the asking chat was given, once its agent has been given some.
-pub(super) async fn told(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId) -> Vec<String> {
+pub(super) async fn told(hub: &Arc<Hub>, asked: &Asked, chat: &ChatId) -> Vec<String> {
     let given = || !asked.prompts_given(chat).is_empty();
     waiting::task::until(TIMEOUT, "the asking chat to be told", given).await;
     prompts(hub, chat)
@@ -108,17 +106,18 @@ pub(super) fn workspaces(hub: &Hub) -> usize {
 /// with what `pending` says it sends, whose follow `asking` has.
 pub(super) async fn left_ready(
     hub: &Arc<Hub>,
-    asking: &Session,
+    asking: &Chat,
     pending: impl FnOnce(PendingStart) -> PendingStart,
 ) -> Follow {
     let project = hub.store.get_project(&"r".into()).unwrap();
     let providers = hub.providers();
     let (provider_name, provider) = providers.for_new_workspace().unwrap();
     let (repository, placement) = hub.workspace_on(&project.id, None, provider.as_ref()).await.unwrap();
-    let started_by = StartedBy::Session { session_id: asking.id.clone(), call: None };
-    let workspace = hub.unmade_workspace(&repository, provider_name, started_by).await.unwrap();
+    let started_by = StartedBy::Chat { chat_id: asking.id.clone(), call: None };
+    let workspace =
+        hub.unmade_workspace(crate::hub::new_id().into(), &repository, provider_name, started_by).await.unwrap();
     let follow = Follow {
-        session_id: asking.id.clone(),
+        chat_id: asking.id.clone(),
         workspace_id: asking.workspace_id.clone(),
         ..protocol::fixtures::start_follow("f-lisbon", workspace.id.as_str())
     };
@@ -134,7 +133,7 @@ pub(super) async fn left_ready(
         origin: None,
         effort: None,
         mode: None,
-        session: None,
+        chat: None,
     });
     let (kept, mut names) = (placement.clone(), Names::new(None));
     let recording = move |store: &crate::store::Store, record: &Workspace| {

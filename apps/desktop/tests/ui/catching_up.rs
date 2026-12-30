@@ -10,10 +10,10 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::settings::ModelCatalog;
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, SessionStatus, WorktreeFiles};
+use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, WorktreeFiles};
 use protocol::prompt::{Prompt, PromptFrom};
 use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
-use test_hub::{SUBMIT, TestHub};
+use test_hub::{SUBMIT, TestHub, Turn};
 
 use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
 
@@ -35,7 +35,7 @@ pub(crate) fn wait_until_catching_up(ui: &mut Ui<'_>) {
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
 #[gpui_kit::test]
 fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let held = hub.wire().held_list.clone();
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -57,12 +57,7 @@ fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_has(cx: &mut TestAppContext) {
-    let shot = Attachment {
-        id: AttachmentId::from("shot-1"),
-        name: "shot.png".into(),
-        media_type: MediaType::Png,
-        size_bytes: 3,
-    };
+    let shot = shot();
     let hub = TestHub::new();
     hub.attachments().add(shot.id.clone(), crate::attachments::png());
     let project = hub.project("signals");
@@ -78,9 +73,9 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
         from: PromptFrom::Person,
     };
     turn(&mut events, looked_at, [text("seen", "Seen."), finished_turn(3, 0.01)]);
-    let second = hub.chat(&workspace, SessionStatus::Idle, events);
+    let second = hub.chat(&workspace, Turn::Idle, events);
     // Made last, so it's the chat the window opens on, and the other's picture isn't read before.
-    let first = hub.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let first = hub.chat(&workspace, Turn::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     let mut ui = open_on_the_chat(cx, &hub, &first);
     held.hold();
@@ -113,7 +108,7 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false });
     hub.set_worktree_file("notes.txt", FileContents::Text { text: "read at last\n".into(), version: None });
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
@@ -134,25 +129,19 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     ui.wait("the file, once it has caught up", |ui| shown_text(ui).as_deref() == Some("read at last\n"));
 }
 
-fn kept_shot(hub: &TestHub) -> Attachment {
-    let shot = Attachment {
-        id: AttachmentId::from("shot-1"),
-        name: "shot.png".into(),
-        media_type: MediaType::Png,
-        size_bytes: 3,
-    };
-    hub.attachments().add(shot.id.clone(), crate::attachments::png());
-    shot
+fn shot() -> Attachment {
+    Attachment { id: AttachmentId::from("shot-1"), name: "shot.png".into(), media_type: MediaType::Png, size_bytes: 3 }
 }
 
 #[gpui_kit::test]
 fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
-    let shot = kept_shot(&hub);
-    hub.update_session(&chat, |session| {
-        session.draft.text = "look at this".into();
-        session.draft.files = vec![shot];
-    });
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let shot = shot();
+    hub.attachments().add_to_chat(&chat, &shot, crate::attachments::png());
+    hub.set_draft(
+        &chat,
+        protocol::model::DraftToKeep { files: vec![shot.id], ..protocol::model::DraftToKeep::new("look at this") },
+    );
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     // The connection goes as the file's read is on its way, and the app connects again by itself, to a hub that holds
     // back its list.
@@ -172,8 +161,9 @@ fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_
 
 #[gpui_kit::test]
 fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
-    let shot = kept_shot(&hub);
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
+    let shot = shot();
+    hub.attachments().add(shot.id.clone(), crate::attachments::png());
     let draft =
         NewWorkspaceDraft { project_id: Some(hub.projects()[0].id.clone()), files: vec![shot], ..Default::default() };
     hub.set_new_workspace_draft(&draft);
@@ -197,7 +187,7 @@ fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext
     let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let first = protocol::fixtures::offer(
         "orchard",
         "Orchard",
@@ -205,9 +195,9 @@ fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext
         protocol::capability::settings::Effort::Low,
     );
     hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![first], default_model: None });
-    hub.update_session(&chat, |s| {
-        s.agent = AgentKind::Codex;
-        s.model = protocol::model::ModelName::named("orchard");
+    hub.set_agent(&chat, |s| {
+        s.selection.agent = AgentKind::Codex;
+        s.selection.model = protocol::model::ModelName::named("orchard");
     });
     let held = hub.wire().held_list.clone();
     let mut ui = Ui::open_on(cx, &hub);
@@ -230,12 +220,13 @@ fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn the_first_list_opens_the_workspace_without_showing_an_empty_sidebar(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
-    let held = hub.wire().held_list.clone();
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
+    let held = hub.wire().held_workspaces.clone();
     held.hold();
     let (_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_window(cx, source, None);
     ui.wait("the first workspace list", |_| held.held() > 0);
+    ui.wait("the other records", |ui| ui.view().hub().caught_up());
 
     ui.wait("the status to catch up", |ui| ui.shows_label("connection-stage", "Loading workspaces"));
     assert!(!ui.has("installed-version"));
@@ -254,8 +245,67 @@ fn the_first_list_opens_the_workspace_without_showing_an_empty_sidebar(cx: &mut 
 }
 
 #[gpui_kit::test]
+fn the_first_workspace_list_can_be_retried_if_the_hub_refuses_it(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
+    hub.wire().omit_next_seven("Workspaces.list");
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_window(cx, source, None);
+    ui.wait("the list failure", |ui| ui.has("try-hub-again"));
+    assert!(!ui.has("sidebar-add"));
+    ui.click("try-hub-again");
+    ui.wait("the chat", |ui| ui.has(look::Region::Composer.id()));
+    assert!(!ui.has("try-hub-again"));
+    assert!(!ui.label("hub-switcher").unwrap().contains("Refresh failed"));
+}
+
+#[gpui_kit::test]
+fn a_hidden_read_warns_only_after_opening_that_workspace(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let first = hub.workspace(&project, "ledger");
+    let second = hub.workspace(&project, "balances");
+    let mut ui = Ui::open_on(cx, &hub);
+    let shown = ui.view().selected().cloned().unwrap();
+    let other = if shown == first { second } else { first };
+    ui.wait("the visible pane", |ui| {
+        let view = ui.view();
+        view.records().workspace_detail(&shown).is_some() && view.records().terminals_loaded(&shown)
+    });
+
+    let feed = ui.view().feed().unwrap();
+    hub.wire().omit_next_seven("Workspaces.detail");
+    hub.wire().omit_next_seven("Workspaces.terminals");
+    let detail = feed.follow_workspace(&other);
+    let _shells = feed.follow_terminals(&other);
+    ui.wait("both hidden failures", |ui| {
+        let view = ui.view();
+        view.records().workspace_detail_error(&other).is_some() && view.records().terminals_error(&other).is_some()
+    });
+    let warned = |ui: &mut Ui| ui.label("hub-switcher").unwrap().contains("Refresh failed");
+    assert!(!warned(&mut ui));
+
+    drop(detail);
+    ui.wait("only the hidden terminal failure", |ui| ui.view().records().workspace_detail_error(&other).is_none());
+    assert!(!warned(&mut ui));
+    ui.click(crate::support::sidebar_row(&other));
+    ui.wait("the warning for this pane", warned);
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+    assert!(!warned(&mut ui));
+    ui.click(crate::support::sidebar_row(&other));
+    ui.wait("the warning on return", warned);
+    ui.click("hub-switcher");
+    ui.click_menu_item("Try again now");
+    ui.wait("both reads to resume", |ui| {
+        let view = ui.view();
+        view.records().workspace_detail(&other).is_some() && view.records().terminals_loaded(&other)
+    });
+    assert!(!warned(&mut ui));
+}
+
+#[gpui_kit::test]
 fn reconnecting_leaves_home_and_settings_where_they_were(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let held = hub.wire().held_list.clone();
     ui.click("home");
@@ -285,10 +335,10 @@ fn reconnecting_leaves_home_and_settings_where_they_were(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_slow_first_connection_warns_once_and_opens_as_soon_as_the_hub_answers(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
     let (resume, blocked) = flume::bounded::<()>(1);
     let (_dir, source) = direct_source(&hub);
-    let dial = hub.connector();
+    let dial = hub.connector_with_seven();
     let mut ui = Ui::open_window(
         cx,
         source.with_direct(move |intro| {
@@ -312,7 +362,7 @@ fn a_slow_first_connection_warns_once_and_opens_as_soon_as_the_hub_answers(cx: &
 
 #[gpui_kit::test]
 fn a_service_that_needs_an_administrator_keeps_the_command_in_the_hub_menu(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let manager = local_hub::service::Manager::Systemd;
     let view = ui.view.clone();

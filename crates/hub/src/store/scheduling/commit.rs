@@ -2,9 +2,10 @@ use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 
 use protocol::capability::Report;
-use protocol::model::{Account, ClientMessageId, ReplyHeard, RunId, SessionId, SpokenThrough};
+use protocol::model::{Account, ChatId, ReplyHeard, RunId, SpokenThrough};
 use rusqlite::Transaction;
 
+use super::super::accounts::Named;
 use super::super::operations::Saved;
 use super::super::{Appended, ArchiveAfterTurn, Judged};
 
@@ -14,7 +15,18 @@ pub(in crate::store) struct Commit<'a> {
     reading: Option<&'a SpokenThrough>,
     committed: RefCell<Committed>,
     receipt: RefCell<Option<Saved>>,
-    pub(super) taken: Cell<Option<ClientMessageId>>,
+    pub(super) replied: Cell<bool>,
+    pub(super) queue_changed: Cell<bool>,
+    pub(super) tasks_changed: Cell<bool>,
+}
+
+/// How far a refresh has to reach. A person's action also moves the workspace's last-used time.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Rows {
+    #[default]
+    None,
+    Chat,
+    ChatAndWorkspace,
 }
 
 /// What a chat's commits did, for its views, its followers and the bytes nothing names any more.
@@ -22,10 +34,11 @@ pub(in crate::store) struct Commit<'a> {
 pub(crate) struct Committed {
     /// In the order they were logged.
     pub(crate) events: Vec<Appended>,
+    rows: Rows,
     pub(crate) turn_started: bool,
+    pub(crate) turn_ended: bool,
+    pub(crate) forget_cache: bool,
     pub(crate) told: Judged,
-    /// The person did it, which moved when their workspace was last used.
-    pub(crate) acted: bool,
     /// The account they last used by doing it, if that changed.
     pub(crate) account: Option<Account>,
     pub(crate) replies: Vec<ReplyHeard>,
@@ -36,32 +49,60 @@ pub(crate) struct Committed {
 }
 
 impl Committed {
+    pub(crate) fn chat_changed(&self) -> bool {
+        self.rows != Rows::None
+    }
+
+    pub(crate) fn workspace_changed(&self) -> bool {
+        self.rows == Rows::ChatAndWorkspace
+    }
+
+    pub(super) fn refresh_chat(&mut self) {
+        self.rows = self.rows.max(Rows::Chat);
+    }
+
     pub(super) fn extend(&mut self, later: Self) {
-        let Self { events, turn_started, told, acted, account, replies, reports, archive } = later;
-        self.turn_started |= turn_started;
-        self.events.extend(events);
-        self.told.extend(told);
-        self.acted |= acted;
-        self.account = account.or(self.account.take());
-        self.replies.extend(replies);
-        self.reports.extend(reports);
-        self.archive = archive.or(self.archive.take());
+        self.rows = self.rows.max(later.rows);
+        self.turn_started |= later.turn_started;
+        self.turn_ended |= later.turn_ended;
+        if later.forget_cache {
+            self.forget_cache = true;
+            self.reports.retain(|(_, report)| !matches!(report, Report::Cache { .. }));
+        }
+        self.events.extend(later.events);
+        self.told.extend(later.told);
+        self.account = later.account.or(self.account.take());
+        self.replies.extend(later.replies);
+        self.reports.extend(later.reports);
+        self.archive = later.archive.or(self.archive.take());
     }
 }
 
 impl<'a> Commit<'a> {
     pub(super) fn new(tx: &'a Transaction<'a>, reading: Option<&'a SpokenThrough>) -> Self {
-        Self { tx, reading, committed: RefCell::default(), receipt: RefCell::default(), taken: Cell::default() }
+        Self {
+            tx,
+            reading,
+            committed: RefCell::new(Committed { rows: Rows::Chat, ..Committed::default() }),
+            receipt: RefCell::default(),
+            replied: Cell::default(),
+            queue_changed: Cell::default(),
+            tasks_changed: Cell::default(),
+        }
     }
 
     /// With the receipt of the operation it's for, which names the chat unless [`Self::receipt`] said otherwise.
-    pub(super) fn finish(self, chat: &SessionId) -> (Committed, Saved) {
-        let receipt = self.receipt.into_inner().unwrap_or_else(|| Saved::Session(chat.clone()));
+    pub(super) fn finish(self, chat: &ChatId) -> (Committed, Saved) {
+        let receipt = self.receipt.into_inner().unwrap_or_else(|| Saved::Chat(chat.clone()));
         (self.committed.into_inner(), receipt)
     }
 
     pub(in crate::store) fn logged(&self, event: Appended) {
-        self.committed.borrow_mut().events.push(event);
+        let mut committed = self.committed.borrow_mut();
+        if event.by_the_person {
+            committed.rows = Rows::ChatAndWorkspace;
+        }
+        committed.events.push(event);
     }
 
     pub(in crate::store) fn told(&self, judged: Judged) {
@@ -70,13 +111,33 @@ impl<'a> Commit<'a> {
 
     /// The person did it, with the account they last used by doing so, if that changed.
     pub(in crate::store) fn acted(&self, account: Option<Account>) {
-        let committed = Committed { acted: true, account, ..Committed::default() };
-        self.committed.borrow_mut().extend(committed);
+        let mut committed = self.committed.borrow_mut();
+        committed.rows = Rows::ChatAndWorkspace;
+        if account.is_some() {
+            committed.account = account;
+        }
     }
 
-    /// A chat came to name this account, which brought when it was last used up to date.
-    pub(super) fn account_used(&self, account: Account) {
-        self.committed.borrow_mut().account = Some(account);
+    pub(super) fn assigned(&self, named: Named) {
+        if named.chat {
+            self.forget_cache();
+        }
+        if let Some(account) = named.account {
+            self.committed.borrow_mut().account = Some(account);
+        }
+    }
+
+    pub(in crate::store) fn forget_cache(&self) {
+        self.committed.borrow_mut().forget_cache = true;
+    }
+
+    /// Only the worker cursor can have moved. Reports reach their own readers separately.
+    pub(super) fn cursor_only(&self) {
+        self.committed.borrow_mut().rows = Rows::None;
+    }
+
+    pub(super) fn turn_ended(&self) {
+        self.committed.borrow_mut().turn_ended = true;
     }
 
     pub(in crate::store) fn heard(&self, reply: ReplyHeard) {

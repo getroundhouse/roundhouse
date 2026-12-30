@@ -4,12 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use hub_scheduling::{SessionControl, Stream};
+use hub_scheduling::{ScheduleControl, Stream};
 use protocol::capability::Control;
 use protocol::capability::setup::ToolServerState;
 use protocol::client::ApiError;
-use protocol::model::{RunId, SessionId, ToolServerId};
-use protocol::worker::sessions::Foreground;
+use protocol::model::{ChatId, RunId, ToolServerId};
+use protocol::worker::executions::Foreground;
 use tokio::sync::oneshot;
 use tokio::sync::oneshot::error::TryRecvError;
 use tracing::{info, warn};
@@ -18,7 +18,7 @@ use super::ControlError;
 use super::controls::{Answer, Asking};
 use super::dispatch::Dispatch;
 use super::link::Link;
-use crate::session::{Asks, HadServers, Looked, Running, Stands, connecting};
+use crate::chat::{Asks, HadServers, Looked, Running, Stands, connecting};
 use crate::tool_servers::{ServerAsSent, ServersAsSent};
 
 #[derive(Default)]
@@ -107,7 +107,7 @@ impl RunServers {
             if let Err(error) = answer {
                 // Not its message, which can come from the CLI and quote the person's settings.
                 let code = ApiError::from(error).code;
-                warn!(name: "session.tool_server_not_reconnected", ?code, "Couldn't give an agent a changed MCP server");
+                warn!(name: "chat.tool_server_not_reconnected", ?code, "Couldn't give an agent a changed MCP server");
             }
             let Some(had) = &mut self.had else { continue };
             match asked {
@@ -120,17 +120,17 @@ impl RunServers {
 }
 
 impl Asked {
-    fn log(&self, chat: &SessionId) {
+    fn log(&self, chat: &ChatId) {
         match self {
             Self::Connecting(server, _) => info!(
-                name: "session.tool_server_reconnecting",
-                session_id = %chat,
+                name: "chat.tool_server_reconnecting",
+                chat_id = %chat,
                 server_id = %server,
                 "Asking an agent to connect to an MCP server that's been signed in to or edited"
             ),
             Self::Set(servers, _) => info!(
-                name: "session.tool_servers_giving",
-                session_id = %chat,
+                name: "chat.tool_servers_giving",
+                chat_id = %chat,
                 servers = servers.len(),
                 "Giving an agent the hub's MCP servers again, since one was added or removed"
             ),
@@ -142,7 +142,7 @@ impl Dispatch {
     /// The run that can be asked something now, as its worker says it stands.
     fn running(&mut self, link: &Link) -> Option<(RunId, Running)> {
         let facts = self.facts_on(Some(link)).ok()?;
-        if facts.stream != Stream::CaughtUp || matches!(facts.saved.control, SessionControl::Stopping { .. }) {
+        if facts.stream != Stream::CaughtUp || matches!(facts.saved.control, ScheduleControl::Stopping { .. }) {
             return None;
         }
         let (execution, run) = (facts.saved.execution.as_ref()?, facts.saved.run()?);

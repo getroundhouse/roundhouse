@@ -1,4 +1,3 @@
-use protocol::capability::settings::Settings;
 use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::fixtures;
@@ -51,7 +50,7 @@ async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_th
     assert_eq!(setup.source, expected);
     assert_separate_env(&setup.env, "setup");
 
-    let chat = hub.session_create(made.id.clone(), AgentKind::Claude, Settings::default(), None).await.unwrap();
+    let chat = crate::hub::stand_in_workers::create_chat(&hub, &made.id, AgentKind::Claude).await;
     let spec: AgentSpec = a_turn(&hub, &asked, &chat.id, Prompt::new("hi"), None).await;
     assert_separate_env(&spec.env, "agent launch");
 

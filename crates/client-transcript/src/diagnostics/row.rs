@@ -1,6 +1,6 @@
 use ::diagnostics::export::copied;
 use ::diagnostics::{Attribute, Attributes, Entry, Fact, Source};
-use client_core::session_log::Drawn;
+use client_core::transcript_log::Drawn;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestTextExt as _;
 use gpui_kit::component::{h_flex, v_flex};
@@ -12,7 +12,7 @@ use look::{ButtonKind, CardKind, CardWidth, ControlSize, Space, Type, Typeset as
 use protocol::client::reader::{Body, Item};
 use protocol::event::EventClock;
 use protocol::event::diagnostic::{Completion, Report};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::titles::TitleCheck;
 use crate::folds::Fold;
@@ -20,7 +20,7 @@ use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
 
 pub(crate) struct DiagnosticRow<'a> {
-    pub chat: &'a SessionId,
+    pub chat: &'a ChatId,
     pub agent: Option<&'a str>,
     pub entry: &'a Entry,
     pub open: bool,

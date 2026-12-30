@@ -4,7 +4,7 @@ use std::sync::Arc;
 use protocol::attachment::{Attachment, NewAttachment};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::titles::{ChatTitleCheck, Reason};
-use protocol::model::{AgentKind, RunId, Seq, SessionId, Title, WorkspaceId};
+use protocol::model::{AgentKind, ChatId, RunId, Seq, Title, WorkspaceId};
 use protocol::prompt::{ModelSelection, Prompt};
 use protocol::worker::one_off::{CheckTitle, OneOffsClient, TitleReply};
 use tracing::warn;
@@ -13,7 +13,7 @@ use super::answers;
 use crate::hub::{Hub, ModelContext};
 use crate::store::titles::decisions::ChatProposal;
 use crate::store::titles::updates::{ChatInput, WorkspaceInput, check_workspace};
-use crate::store::{SessionLogin, Store};
+use crate::store::{ChatLogin, Store};
 use crate::worker_link::worker_calls;
 
 worker_calls!(OneOffsClient {
@@ -21,7 +21,7 @@ worker_calls!(OneOffsClient {
 });
 
 pub(super) enum ChatWork {
-    First { input: Box<ChatInput>, images: Vec<(SessionId, Attachment)>, workspace: bool },
+    First { input: Box<ChatInput>, images: Vec<(ChatId, Attachment)>, workspace: bool },
     Turn { end: Seq, run: Option<RunId> },
 }
 
@@ -29,8 +29,8 @@ impl Hub {
     pub(super) async fn check_chat(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
-        id: SessionId,
-        on: SessionLogin,
+        id: ChatId,
+        on: ChatLogin,
         work: ChatWork,
         event: &mut ChatTitleCheck,
     ) -> Result<ChatProposal, Reason> {
@@ -48,7 +48,7 @@ impl Hub {
             }
         };
         let model =
-            self.title_selection(ModelContext::Session(id), Some(agent)).await.map_err(|e| selection_failed(e.code))?;
+            self.title_selection(ModelContext::Chat(id), Some(agent)).await.map_err(|e| selection_failed(e.code))?;
         let images = self.read_images(images).await;
         if let Some(prompt) = &input.first_prompt {
             if images.is_empty() && prompt.trim().is_empty() {
@@ -86,7 +86,7 @@ impl Hub {
         let context = serde_json::to_string(&input).map_err(|_| Reason::RequestFailed)?;
         *sent = Some((model.clone(), input));
         let raw = self
-            .ask_for_title(workspace, SessionLogin::NoneYet, model, answers::WORKSPACE, Prompt::new(context))
+            .ask_for_title(workspace, ChatLogin::NoneYet, model, answers::WORKSPACE, Prompt::new(context))
             .await
             .map_err(|e| failed(e.code))?;
         answers::workspace(&raw)
@@ -112,7 +112,7 @@ impl Hub {
     pub(super) async fn ask_for_title(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
-        on: SessionLogin,
+        on: ChatLogin,
         selection: ModelSelection,
         instructions: &str,
         prompt: Prompt<NewAttachment>,

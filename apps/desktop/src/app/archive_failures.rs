@@ -5,7 +5,8 @@ use client_core::records::Snapshot;
 use gpui_kit::base::Popover;
 use gpui_kit::{Context, SharedString, Window};
 use look::ToastKind;
-use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use super::AppView;
 use super::toasts::{Notice, Notices};
@@ -21,7 +22,7 @@ struct Failure {
 }
 
 // A long title can take up most of a toast by itself. The workspace name also identifies it in the sidebar.
-fn brief_name(workspace: &Workspace) -> &str {
+fn brief_name(workspace: &WorkspaceRow) -> &str {
     let title = workspace.label();
     if title.chars().count() > 36 { &workspace.name } else { title }
 }
@@ -42,7 +43,7 @@ impl Failures {
         notices.clear_archive(id);
     }
 
-    fn add(&mut self, workspace: &Workspace, reason: &str) {
+    fn add(&mut self, workspace: &WorkspaceRow, reason: &str) {
         self.0.retain(|failure| failure.id != workspace.id);
         self.0.push(Failure {
             id: workspace.id.clone(),
@@ -80,7 +81,7 @@ impl AppView {
 
     pub(crate) fn archive_warning(
         &self,
-        workspace: &Workspace,
+        workspace: &WorkspaceRow,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Popover> {

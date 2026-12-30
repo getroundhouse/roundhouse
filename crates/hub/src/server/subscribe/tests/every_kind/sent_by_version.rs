@@ -5,14 +5,14 @@ use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{HubFrame, HubNotice, RecordNotice};
 use protocol::model::{Observation, ObservationKey, Record};
 
-use super::kinds::{CHIP, HUB, SESSION, WORKSPACE, chip, every_kind, s, sent_at, v};
+use super::kinds::{CHIP, HUB, chip, every_kind, sent_at};
 use super::making::{hub_with_a_record_of_each, make};
 use crate::hub::Hub;
 use crate::server::subscribe::tests::given::{mark, ok, start};
 use crate::server::tests::Connection;
 
 #[tokio::test]
-async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observation_the_same() {
+async fn both_versions_receive_only_hub_and_reference_observations() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_a_record_of_each(dir.path()).await;
     for kind in every_kind(&hub) {
@@ -20,16 +20,11 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
     }
     let mut five = Connection::greeted(&hub, 5).await;
     let mut six = Connection::greeted(&hub, 6).await;
-    let follows = vec![
-        start(HUB, Subject::Hub),
-        start(WORKSPACE, Subject::Workspace { id: v() }),
-        start(SESSION, Subject::Session { id: s(), from: None }),
-        start(CHIP, Subject::Reference { reference: chip() }),
-    ];
+    let follows = vec![start(HUB, Subject::Hub), start(CHIP, Subject::Reference { reference: chip() })];
     for client in [&mut five, &mut six] {
         ok(client, 1, Subscribe { stop: Vec::new(), start: follows.clone() }).await;
         let listed = |sent: &[HubFrame]| sent.iter().filter(|frame| matches!(frame, HubFrame::Listed { .. })).count();
-        client.until("every level's list", |sent| listed(sent) == 4).await;
+        client.until("every level's list", |sent| listed(sent) == 2).await;
     }
 
     for kind in every_kind(&hub) {
@@ -45,16 +40,9 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
 
 /// Each subscription is sent its frames separately, so each is waited for.
 async fn caught_up(hub: &Hub, five: &mut Connection, six: &mut Connection) {
-    let changes = ObservationKey::WorkspaceChanges { workspace_id: v() };
-    make(hub, &changes, 3).await;
-    let read_again = held(hub, &changes).await;
     let chip = held(hub, &ObservationKey::Reference { reference: chip() }).await;
-    hub.notify(super::super::given::subagent_made(hub));
     for client in [five, six] {
         mark(hub, client).await;
-        let subagent = |(at, notice): (u64, &HubNotice)| at == SESSION && matches!(notice, HubNotice::Subagent(_));
-        client.until("the subagent", |sent| notices_in(sent).any(subagent)).await;
-        client.until("the changes read again", |sent| told_in(sent, WORKSPACE, &read_again)).await;
         client.until("the chip as it is now", |sent| told_in(sent, CHIP, &chip)).await;
     }
 }
@@ -112,14 +100,11 @@ fn records(client: &Connection) -> BTreeMap<String, Record> {
             },
             HubFrame::Listed { .. }
             | HubFrame::Reply { .. }
-            | HubFrame::Event { .. }
-            | HubFrame::Tail { .. }
-            | HubFrame::Delta { .. }
             | HubFrame::Terminal { .. }
             | HubFrame::TerminalPicture { .. } => {}
         }
     }
-    held.retain(|_, record| !matches!(record, Record::Comment(_)));
+    held.retain(|_, record| !matches!(record, Record::NewWorkspaceDraft(_)));
     held
 }
 
@@ -131,8 +116,6 @@ fn listed(client: &Connection, at: u64) -> impl Iterator<Item = &Observation> {
         }
         match listed {
             Listed::Hub(records) => &records.observations,
-            Listed::Session(records) => &records.observations,
-            Listed::Workspace(listed) => &listed.observations,
             Listed::Reference(listed) => &listed.observations,
             Listed::Proposal(_) | Listed::Unknown => &[],
         }
@@ -148,7 +131,7 @@ fn told<'a>(client: &'a Connection, at: u64, kind: &ObservationKey) -> Vec<&'a O
 }
 
 fn observations(client: &Connection) -> impl Iterator<Item = (u64, &Observation)> {
-    let listed = [HUB, WORKSPACE, SESSION, CHIP].into_iter().flat_map(|at| listed(client, at).map(move |o| (at, o)));
+    let listed = [HUB, CHIP].into_iter().flat_map(|at| listed(client, at).map(move |o| (at, o)));
     let told = notices_in(&client.sent).filter_map(|(at, notice)| {
         let HubNotice::Observation(observation) = notice else { return None };
         Some((at, observation))

@@ -43,7 +43,7 @@ pub enum ResponseSummary {
     Replied {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(1)]
-        by: Option<crate::model::SessionId>,
+        by: Option<crate::model::ChatId>,
         #[n(2)]
         answers: Vec<NamedAnswer>,
         #[serde(default, skip_serializing_if = "String::is_empty")]

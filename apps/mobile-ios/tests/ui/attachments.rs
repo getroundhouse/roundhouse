@@ -7,7 +7,7 @@ use gpui_kit::{BackGesturePhase, ClipboardItem, Image, ImageFormat, Task, TestAp
 use mobile::PhotoSource;
 use protocol::attachment::{MAX_PER_PROMPT, MediaType};
 use protocol::client::ClientRequest;
-use protocol::client::chat_view::{PromptRefusal, Saved};
+use protocol::client::prompts::{PromptRefusal, Saved};
 use test_hub::{SUBMIT, TestHub};
 
 use crate::support::{Phone, a_workspace};
@@ -84,7 +84,8 @@ fn cancelling_or_refusing_camera_access_leaves_the_draft_alone(cx: &mut TestAppC
     phone.type_into("composer", "Keep this");
     paste(&mut phone, screenshot());
     let chat = phone.chat_shown().unwrap();
-    let draft = || hub.session(&chat).unwrap().draft;
+    let desktop = hub.connect("desktop").unwrap();
+    let draft = || test_hub::composer_draft(&desktop, &chat).draft;
     phone.wait("the first attachment", |_| draft().files.len() == 1);
     let saved = draft();
     phone.cx.update(|cx| {
@@ -227,8 +228,10 @@ fn pasting_more_photos_than_fit_keeps_the_first_ones_and_reports_the_limit(cx: &
     assert!(phone.has("attachment-error-reason"));
     phone.tap("input-state");
     phone.tap_labelled("Dismiss error for Pasted image.jpg");
-    phone.wait("a full draft", |_| hub.session(&chat).unwrap().draft.files.len() == MAX_PER_PROMPT);
-    let files = hub.session(&chat).unwrap().draft.files;
+    let desktop = hub.connect("desktop").unwrap();
+    let draft = || test_hub::composer_draft(&desktop, &chat).draft;
+    phone.wait("a full draft", |_| draft().files.len() == MAX_PER_PROMPT);
+    let files = draft().files;
     assert_eq!(files[0].media_type, MediaType::Png);
     assert!(files[1..].iter().all(|file| file.media_type == MediaType::Jpeg));
 
@@ -248,7 +251,8 @@ fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mu
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
-    let draft = || hub.session(&chat).unwrap().draft;
+    let desktop = hub.connect("desktop").unwrap();
+    let draft = || test_hub::composer_draft(&desktop, &chat).draft;
 
     paste(&mut phone, ClipboardItem::new_string("What changed?".into()));
     assert_eq!(phone.typed(), "What changed?");
@@ -270,11 +274,11 @@ fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mu
         phone.chat_says().is_some() && phone.typed() == saved.text && phone.has("composer-attachments")
     });
     phone.wait("the hub to have the same draft again", |_| draft() == saved);
-    assert_eq!(hub.attachments().count_in_session(&chat), 1);
+    assert_eq!(hub.attachments().count_in_chat(&chat), 1);
 
     phone.tap_labelled("Remove Pasted image.png");
     assert!(!phone.has("composer-attachments"));
-    phone.wait("the hub to release the removed image", |_| hub.attachments().count_in_session(&chat) == 0);
+    phone.wait("the hub to release the removed image", |_| hub.attachments().count_in_chat(&chat) == 0);
     assert_eq!(draft().text, saved.text);
 }
 

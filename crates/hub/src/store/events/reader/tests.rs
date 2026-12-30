@@ -13,7 +13,7 @@ use protocol::model::{Place, PromptFrom, Seq};
 use super::scan::snapshot;
 use super::{Loaded, ReaderError};
 use crate::store::Store;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 pub(super) const ALL: PageLimit = PageLimit { items: NonZeroU32::MAX, bytes: NonZeroU32::MAX };
 
@@ -36,7 +36,7 @@ pub(super) fn around(seq: Seq) -> Window {
 #[test]
 fn only_a_subscription_can_wait_for_a_child_that_has_not_started() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let page = read(&store, Window::LATEST);
     assert!(page.complete && page.items.is_empty());
     assert_eq!(page.last, Place::new(0));
@@ -65,7 +65,7 @@ fn a_conversation_skips_status_events_in_both_directions_but_follows_new_saves()
     use protocol::event::AgentRunState;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = append(&store, &text("m", "one"));
     let status = EventBody::AgentState { state: AgentRunState::Idle };
     for _ in 0..600 {
@@ -103,7 +103,7 @@ fn a_conversation_skips_status_events_in_both_directions_but_follows_new_saves()
 #[test]
 fn queued_prompts_follow_the_tail_without_reloading_until_one_is_taken() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = append(&store, &user_prompt("start"));
     append(&store, &taken(first));
     let a = append(&store, &user_prompt("one"));
@@ -132,7 +132,7 @@ fn queued_prompts_follow_the_tail_without_reloading_until_one_is_taken() {
 #[test]
 fn every_prompt_waits_from_the_first_and_settling_one_refreshes_only_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let [first, second, third] = ["first", "second", "third"].map(|text| append(&store, &user_prompt(text)));
     append(&store, &text("m", "unchanged"));
     let mut page = read(&store, Window::LATEST);
@@ -155,7 +155,7 @@ fn an_answer_settling_outside_the_window_refreshes_its_question() {
     use protocol::model::QuestionReply;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for (key, uncertain) in [("branch", false), ("project", true)] {
         let question = crate::store::tests::ask_question(&store, key);
         let window = around(question.seq);
@@ -209,7 +209,7 @@ fn an_answer_settling_outside_the_window_refreshes_its_question() {
 #[test]
 fn a_jump_starts_at_the_anchor_and_pages_across_blocks_at_one_place() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut event = text("m", "start");
     let EventBody::Assistant { blocks, .. } = &mut event else { unreachable!() };
     blocks.extend((1..80).map(|_| ContentBlock::text("next")));
@@ -237,7 +237,7 @@ fn a_jump_starts_at_the_anchor_and_pages_across_blocks_at_one_place() {
 #[test]
 fn two_results_refresh_their_calls_in_one_patch_and_an_outcome_changes_only_one() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut calls = command("m", "a", "pwd", None);
     let EventBody::Assistant { blocks, .. } = &mut calls else { unreachable!() };
     blocks.push(ContentBlock::Call { id: "b".into(), call: Call::Command(fixtures::typed_command("ls")) });
@@ -283,7 +283,7 @@ fn two_results_refresh_their_calls_in_one_patch_and_an_outcome_changes_only_one(
 #[test]
 fn a_passage_checks_its_version_and_charges_the_complete_utf8_reply() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let item = ItemId { seq: append(&store, &command("m", "run", "pwd", None)), member: 0 };
     let output = format!("{}🌱tail", "a".repeat(65535));
     let result = typed_result("run", command_output(&output, Some(0), Ended::Exited), false);
@@ -317,7 +317,7 @@ fn finishing_a_child_refreshes_the_launch_even_when_the_start_is_outside_the_win
     use protocol::capability::calls::call::Runs;
     use protocol::fixtures::events::{subagent, subagent_ended, subagent_started};
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let seq = append(&store, &subagent("m", "launch", "review", "check", "read", Runs::Background));
     let window = around(seq);
     append(&store, &subagent_started("launch", "review", "check", "read"));
@@ -334,7 +334,7 @@ fn finishing_a_child_refreshes_the_launch_even_when_the_start_is_outside_the_win
 #[test]
 fn a_large_inline_reply_gets_its_own_batch_before_clipping() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let body = format!("{}🌱", "x".repeat(super::batch::STORED_LIMIT));
     let seq = append(&store, &text("large", &body));
     let last = append(&store, &text("small", "done"));
@@ -366,7 +366,7 @@ fn a_large_inline_reply_gets_its_own_batch_before_clipping() {
 #[test]
 fn clipped_inline_text_reads_through_the_last_byte_and_rejects_invalid_ranges() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let body = format!("{}🌱", "x".repeat(65536));
     let seq = append(&store, &text("m", &body));
     let page = read(&store, Window::LATEST);
@@ -383,7 +383,7 @@ fn clipped_inline_text_reads_through_the_last_byte_and_rejects_invalid_ranges() 
 #[test]
 fn approval_rows_resolve_in_either_direction_without_the_other_row_in_view() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let request = fixtures::approval_request("ask", fixtures::to_run("ls"));
     let seq = append(&store, &request.into());
     let before = read(&store, around(seq));

@@ -3,7 +3,7 @@ use std::path::Path;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
-use protocol::model::AgentSessionId;
+use protocol::model::AgentConversationId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 
@@ -54,7 +54,7 @@ pub(super) async fn conversation(
     let response = open_session(shared, spec, &servers, told, home).await?;
     let parsed = acp::parse_session_response(&response)
         .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
-    let id = AgentSessionId::from(parsed.session_id);
+    let id = AgentConversationId::from(parsed.session_id);
     options.questions.opened_thread(id.as_str());
     let (transcript, brain_dir) = match (purpose, home.and_then(|dir| ConversationFiles::of(dir, &id))) {
         (Purpose::Agent, Some(files)) => {
@@ -84,7 +84,7 @@ pub(super) async fn conversation(
             EventBody::AgentInit {
                 launch_only: true,
                 recovered,
-                agent_session_id: Some(id),
+                agent_conversation_id: Some(id),
                 model: Some(model),
                 cwd: Some(spec.cwd.clone()),
                 mode: Some(mode),
@@ -99,7 +99,7 @@ pub(super) async fn conversation(
 
 pub(super) async fn resume_after_swap(
     shared: &Shared,
-    id: &AgentSessionId,
+    id: &AgentConversationId,
     mode: ApprovalMode,
 ) -> Result<(), AgentError> {
     resume(shared, id).await?;
@@ -121,7 +121,7 @@ pub(super) async fn resume_after_swap(
 }
 
 /// Resumes the session `id` in the process running now, with the hub's servers as [`Shared::tools`] has them.
-pub(super) async fn resume(shared: &Shared, id: &AgentSessionId) -> Result<(), AgentError> {
+pub(super) async fn resume(shared: &Shared, id: &AgentConversationId) -> Result<(), AgentError> {
     let told = session_instructions(&shared.context.purpose, &shared.context.options);
     let mut params = session_params(&shared.context.cwd, &session_servers(shared), told);
     params["sessionId"] = json!(id);
@@ -201,7 +201,7 @@ async fn new_session(shared: &Shared, cwd: &Path, servers: &[Value], told: Optio
 
 /// `agy` gives the same error whether the conversation's file is gone, unreadable or corrupt, so only the file being
 /// gone says the conversation is. Without a home to look in, the resume fails rather than lose a conversation.
-async fn conversation_gone(error: &AgentError, conversation: &AgentSessionId, home: Option<&Path>) -> bool {
+async fn conversation_gone(error: &AgentError, conversation: &AgentConversationId, home: Option<&Path>) -> bool {
     let AgentError::Failed(message) = error else { return false };
     if !message.starts_with("Failed to read session") {
         return false;
@@ -212,7 +212,11 @@ async fn conversation_gone(error: &AgentError, conversation: &AgentSessionId, ho
     }
 }
 
-async fn apply_initial_settings(shared: &Shared, id: &AgentSessionId, strict_effort: bool) -> Result<(), AgentError> {
+async fn apply_initial_settings(
+    shared: &Shared,
+    id: &AgentConversationId,
+    strict_effort: bool,
+) -> Result<(), AgentError> {
     let rpc = shared.rpc();
     let (mode, model, effort) = {
         let state = shared.state.lock();

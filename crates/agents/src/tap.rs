@@ -2,7 +2,7 @@
 //! would change the process the trial is about. Only a `testing` build can make one, since what people write is in it.
 
 #[cfg(not(any(test, feature = "testing")))]
-use protocol::model::AgentSessionId;
+use protocol::model::AgentConversationId;
 #[cfg(not(any(test, feature = "testing")))]
 use serde_json::Value;
 
@@ -17,7 +17,7 @@ pub(crate) enum Tap {}
 
 #[cfg(not(any(test, feature = "testing")))]
 impl Tap {
-    pub(crate) fn launched(&self, _resume: bool, _session: Option<&AgentSessionId>, _args: &[String]) {
+    pub(crate) fn launched(&self, _resume: bool, _session: Option<&AgentConversationId>, _args: &[String]) {
         match *self {}
     }
 

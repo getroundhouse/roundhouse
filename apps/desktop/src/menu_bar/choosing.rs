@@ -52,7 +52,7 @@ fn this_mac(cx: &App) -> ThisMac {
 }
 
 fn running(status: &HubStatus, view: &AppView, cx: &App) -> ThisMac {
-    let (agents, other_clients) = (status.running_sessions, status.clients.saturating_sub(1));
+    let (agents, other_clients) = (status.running_chats, status.clients.saturating_sub(1));
     let hub = Hub { version: status.hub_version.clone(), agents, other_clients };
     let managed = match status.start() {
         HubStart::OnDemand => Managed::App,

@@ -2,13 +2,48 @@
 
 use protocol::capability::approvals::Asks;
 use protocol::client::ApiError;
-use protocol::model::SessionId;
+use protocol::model::{ChatId, ClientMessageId, PromptLine, QueuedPrompt, Seq};
+use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::Value;
 use test_hub::events::{mcp, mcp_said};
 use test_hub::{AgentTurn, TestHub};
 
+use super::Ui;
+
+impl Ui<'_> {
+    /// The preview folds whitespace, so check the saved text at the revision the queue shows.
+    #[track_caller]
+    pub(crate) fn wait_for_queued_text(&mut self, text: &str) -> QueuedPrompt {
+        let preview = protocol::short_text::one_line(text, PromptLine::MOST_CHARS);
+        self.wait("the queued prompt", |ui| crate::queue::queued(ui).first().is_some_and(|row| row.preview == preview));
+        let row = crate::queue::queued(self).remove(0);
+        let queued = self.view().hub().read_queued(self.active_chat(), row.client_msg_id, row.revision).wait().unwrap();
+        assert_eq!(queued.prompt.text, text);
+        queued
+    }
+}
+
+pub(crate) fn queued_prompt(id: impl Into<ClientMessageId>, text: impl Into<String>) -> QueuedPrompt {
+    QueuedPrompt {
+        client_msg_id: id.into(),
+        revision: 0,
+        prompt: Prompt::new(text),
+        from: PromptFrom::Person,
+        compaction: None,
+    }
+}
+
+pub(crate) fn finished_reply(hub: &TestHub, chat: &ChatId, text: &str) -> Seq {
+    hub.agent();
+    let sent = hub.connect("test").unwrap().chat_prompt(chat, text, None).unwrap();
+    waiting::thread::wait_ok(|| {
+        let reply = hub.meta(chat).reading.reply_seq;
+        (reply > sent).then_some(reply).ok_or("the agent hasn't replied")
+    })
+}
+
 /// Another client starts a turn whose agent asks these in order, waiting for each answer.
-pub(crate) fn ask_in_chat<const N: usize>(hub: &TestHub, chat: &SessionId, requests: [Asks; N]) {
+pub(crate) fn ask_in_chat<const N: usize>(hub: &TestHub, chat: &ChatId, requests: [Asks; N]) {
     hub.queue_turn(move |mut turn| {
         let requests = requests.clone();
         async move {
@@ -20,7 +55,7 @@ pub(crate) fn ask_in_chat<const N: usize>(hub: &TestHub, chat: &SessionId, reque
             }
         }
     });
-    hub.connect("test").unwrap().session_prompt(chat, "Ask me", None).unwrap();
+    hub.connect("test").unwrap().chat_prompt(chat, "Ask me", None).unwrap();
 }
 
 /// Shows the tool call and its answer in the transcript, including a refusal.

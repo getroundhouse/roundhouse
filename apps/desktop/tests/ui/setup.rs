@@ -110,7 +110,7 @@ fn the_first_prompt_keeps_one_setup_line_as_the_agent_starts_and_the_script_runs
 
 #[gpui_kit::test]
 fn setup_in_a_restored_workspace_stays_after_its_existing_replies(cx: &mut TestAppContext) {
-    use protocol::model::SessionStatus;
+    use test_hub::Turn;
     use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 
     let hub = test_hub::TestHub::new();
@@ -119,7 +119,7 @@ fn setup_in_a_restored_workspace_stays_after_its_existing_replies(cx: &mut TestA
     let mut events = Vec::new();
     let replies = (0..60).map(|i| text(&format!("msg-{i}"), "The ledger has another entry."));
     turn_ending_with(&mut events, user_prompt("Read the ledger"), replies, finished_turn(12, 0.04));
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     hub.update_workspace(&workspace, |ws| ws.setup = SetupStatus::Running);
     let mut ui = crate::support::open_on_the_chat(cx, &hub, &chat);
     ui.wait("setup beside the latest reply", |ui| ui.has("setup-log") && ui.shown("bubble/").is_empty());

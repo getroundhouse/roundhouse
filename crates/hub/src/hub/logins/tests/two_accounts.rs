@@ -1,29 +1,29 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::Settings;
-use protocol::client::HubNotice;
 use protocol::client::accounts::AccountConnect;
-use protocol::client::sessions::SessionAssignAccount;
-use protocol::event::{EventBody, ExitReason, SessionEvent};
+use protocol::client::chat_controls::{ChatControlState, ChatControlsClient, MoveRefusal};
+use protocol::event::{ChatEvent, EventBody, ExitReason};
 use protocol::model::{
-    Account, AccountId, AgentKind, CacheRequest, CacheTtl, LoginToken, PromptCache, Seq, Session, SessionId, Workspace,
+    Account, AccountId, AgentKind, CacheRequest, CacheTtl, ChatId, LoginToken, PromptCache, RunId, Seq, Workspace,
 };
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{
-    self, Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, sends, the_agent_says,
+    self, Asked, TIMEOUT, a_chat, a_turn, create_chat, hub_with_stand_in_workers, sends, the_agent_says,
 };
 
 pub(super) struct Chats {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
+    pub(super) client: rrpc::Client,
 }
 
 impl Chats {
     pub(super) fn new(dir: &std::path::Path) -> Self {
         let (hub, asked) = hub_with_stand_in_workers(dir);
-        Self { hub, asked }
+        let client = hub.seven_for_test("desktop", tokio::runtime::Handle::current());
+        Self { hub, asked, client }
     }
 
     /// Has the hub hold a login for Claude called `name`, whose token is its name in lower case, then `-token`.
@@ -33,25 +33,24 @@ impl Chats {
         self.hub.account_connect(asked).await.unwrap()
     }
 
-    pub(super) async fn another_chat(&self, workspace: &Workspace) -> SessionId {
-        let unchanged = Settings::default();
-        self.hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap().id
+    pub(super) async fn another_chat(&self, workspace: &Workspace) -> ChatId {
+        create_chat(&self.hub, &workspace.id, AgentKind::Claude).await.id
     }
 
     /// Asks its model `asking` first, if anything. `None` when the launch was handed no login and runs under its
     /// machine's login.
-    pub(super) async fn token_in_turn(&self, chat: &SessionId, asking: Option<CacheRequest>) -> Option<String> {
+    pub(super) async fn token_in_turn(&self, chat: &ChatId, asking: Option<CacheRequest>) -> Option<String> {
         let spec = a_turn(&self.hub, &self.asked, chat, Prompt::new("go"), asking).await;
         spec.login.map(|login| login.token.as_str().to_string())
     }
 
-    pub(super) async fn crash(&self, chat: &SessionId) {
+    pub(super) async fn crash(&self, chat: &ChatId) {
         let exited =
             EventBody::AgentExited { reason: ExitReason::Unexpected, code: Some(3), signal: None, stderr_tail: vec![] };
         the_agent_says(&self.hub, &self.asked, chat, [exited]).await;
     }
 
-    pub(super) async fn refused_launch(&self, chat: &SessionId) -> String {
+    pub(super) async fn refused_launch(&self, chat: &ChatId) -> String {
         sends(&self.hub, chat, Prompt::new("go")).await;
         let failed = || {
             let failed = self.log(chat).into_iter().find_map(|e| {
@@ -69,40 +68,44 @@ impl Chats {
 
     pub(super) async fn assign(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         account: &AccountId,
-        force: bool,
-    ) -> Result<Session, protocol::client::ApiError> {
-        let asked = SessionAssignAccount { id: chat.clone(), account: account.clone(), force };
-        self.hub.session_assign_account(asked).await
+        interrupt: Option<RunId>,
+    ) -> Result<(), MoveRefusal> {
+        let api = ChatControlsClient::new(self.client.clone());
+        api.assign_account(chat.clone(), account.clone(), interrupt).await.unwrap()
     }
 
-    pub(super) fn on(&self, chat: &SessionId) -> Option<AccountId> {
-        self.record(chat).hub_account().cloned()
+    pub(super) fn on(&self, chat: &ChatId) -> Option<AccountId> {
+        self.hub.store.chat_account(chat).unwrap()
     }
 
-    pub(super) fn record(&self, chat: &SessionId) -> Session {
-        self.hub.store.get_session(chat).unwrap().session
+    pub(super) async fn controls(&self, chat: &ChatId) -> ChatControlState {
+        ChatControlsClient::new(self.client.clone()).state(chat.clone()).snapshot().await.unwrap()
     }
 
-    pub(super) fn cache_held(&self, chat: &SessionId) -> Option<PromptCache> {
-        stand_in_workers::cache_held(&self.hub, &self.record(chat))
+    pub(super) async fn watch(&self, chat: &ChatId) -> rrpc::Watch<ChatControlState, ChatControlState> {
+        ChatControlsClient::new(self.client.clone()).state(chat.clone()).watch().await.unwrap()
     }
 
-    pub(super) fn log(&self, chat: &SessionId) -> Vec<SessionEvent> {
+    pub(super) fn cache_held(&self, chat: &ChatId) -> Option<PromptCache> {
+        stand_in_workers::cache_held(&self.hub, chat)
+    }
+
+    pub(super) fn log(&self, chat: &ChatId) -> Vec<ChatEvent> {
         self.hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
     }
 
-    pub(super) fn launches(&self, chat: &SessionId) -> Vec<bool> {
-        let resumed = |e: SessionEvent| {
+    pub(super) fn launches(&self, chat: &ChatId) -> Vec<bool> {
+        let resumed = |e: ChatEvent| {
             let EventBody::AgentStarted { resumed, .. } = e.body else { return None };
             Some(resumed)
         };
         self.log(chat).into_iter().filter_map(resumed).collect()
     }
 
-    pub(super) fn found_expired(&self, chat: &SessionId) -> Vec<EventBody> {
-        let expired = |e: SessionEvent| matches!(e.body, EventBody::CacheExpired { .. }).then_some(e.body);
+    pub(super) fn found_expired(&self, chat: &ChatId) -> Vec<EventBody> {
+        let expired = |e: ChatEvent| matches!(e.body, EventBody::CacheExpired { .. }).then_some(e.body);
         self.log(chat).into_iter().filter_map(expired).collect()
     }
 }
@@ -125,7 +128,7 @@ pub(super) struct TwoAccounts {
     pub(super) workspace: Workspace,
     pub(super) work: Account,
     pub(super) personal: Account,
-    pub(super) chat: SessionId,
+    pub(super) chat: ChatId,
 }
 
 impl TwoAccounts {
@@ -138,19 +141,7 @@ impl TwoAccounts {
         Self { chats, workspace, work, personal, chat: chat.id }
     }
 
-    pub(super) async fn another_chat(&self) -> SessionId {
+    pub(super) async fn another_chat(&self) -> ChatId {
         self.chats.another_chat(&self.workspace).await
-    }
-}
-
-pub(super) async fn announced_on(feed: &mut crate::hub::Notices, chat: &SessionId) -> AccountId {
-    loop {
-        let told = tokio::time::timeout(TIMEOUT, feed.recv()).await.expect("the chat to be announced as on an account");
-        if let HubNotice::Session(told) = std::sync::Arc::unwrap_or_clone(told.expect("the feed goes on"))
-            && told.id == *chat
-            && let Some(account) = told.hub_account()
-        {
-            return account.clone();
-        }
     }
 }

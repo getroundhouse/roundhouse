@@ -46,10 +46,8 @@ fn a_notice_of_a_github_account_reads_as_its_record() {
 
 #[test]
 fn a_list_of_every_record_reads_its_github_accounts_and_one_that_lists_none_has_none() {
-    let line = format!(
-        r#"{{"repos":[],"workspaces":[],"sessions":[],"comments":[],"github_accounts":[{{{ACCOUNT}}}],"rev":5}}"#
-    );
-    let none = r#"{"repos":[],"workspaces":[],"sessions":[],"comments":[],"rev":5}"#;
+    let line = format!(r#"{{"repos":[],"workspaces":[],"comments":[],"github_accounts":[{{{ACCOUNT}}}],"rev":5}}"#);
+    let none = r#"{"repos":[],"workspaces":[],"comments":[],"rev":5}"#;
 
     assert_eq!(listed(&line).github_accounts, [account()]);
     assert_eq!(listed(none).github_accounts, []);
@@ -99,10 +97,8 @@ fn every_state_of_a_sign_in_keeps_its_form() {
 
 #[test]
 fn a_list_of_every_record_reads_its_sign_ins_and_one_that_lists_none_has_none() {
-    let line = format!(
-        r#"{{"repos":[],"workspaces":[],"sessions":[],"comments":[],"github_sign_ins":[{{{SIGN_IN}}}],"rev":5}}"#
-    );
-    let none = r#"{"repos":[],"workspaces":[],"sessions":[],"comments":[],"github_accounts":[],"rev":5}"#;
+    let line = format!(r#"{{"repos":[],"workspaces":[],"comments":[],"github_sign_ins":[{{{SIGN_IN}}}],"rev":5}}"#);
+    let none = r#"{"repos":[],"workspaces":[],"comments":[],"github_accounts":[],"rev":5}"#;
 
     assert_eq!(listed(&line).github_sign_ins, [sign_in()]);
     assert_eq!(listed(none).github_sign_ins, []);

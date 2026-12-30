@@ -20,7 +20,7 @@ use crate::incoming::{Endpoints, InMemoryDial, Incoming};
 use crate::provider_link::ProgramProvider;
 use crate::provider_set::ProviderSet;
 use crate::store::Store;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
 
@@ -74,7 +74,7 @@ pub(crate) fn claimed() -> Capabilities {
 /// How long a token lasts as the hub's tests describe Claude, a day, which no real CLI's is.
 pub(crate) const A_TOKEN_LASTS_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// Has `w` and its session `s`, with nothing sent in it. It never starts a worker, so it can't make a workspace.
+/// Has `w` and its chat `s`, with nothing sent in it. It never starts a worker, so it can't make a workspace.
 pub(crate) fn hub_in(dir: &Path) -> Arc<Hub> {
     hub_describing(dir, vec![described()])
 }
@@ -99,7 +99,7 @@ pub(crate) async fn save_aws_role(hub: &Arc<Hub>, project: &str, role: Option<Aw
 pub(crate) fn hub_running_no_browser(dir: &Path) -> Arc<Hub> {
     let (github, dirs) =
         (Github::new(GithubConfig::at(NO_GITHUB.to_string())), HubDirs { browser: None, ..HubDirs::in_dir(dir) });
-    Arc::new(hub_on(store_with_session(dir), dirs, local(dir), default_offers(), github, &Timers::DEFAULT, &[]))
+    Arc::new(hub_on(store_with_chat(dir), dirs, local(dir), default_offers(), github, &Timers::DEFAULT, &[]))
 }
 
 pub(crate) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
@@ -108,7 +108,7 @@ pub(crate) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<H
 
 pub(crate) fn hub_offering(dir: &Path, agents: Vec<AgentOffer>) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
-    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), agents, github, &Timers::DEFAULT, &[]))
+    Arc::new(hub_on(store_with_chat(dir), HubDirs::in_dir(dir), local(dir), agents, github, &Timers::DEFAULT, &[]))
 }
 
 pub(crate) fn hub_in_again(dir: &Path) -> Arc<Hub> {
@@ -125,7 +125,7 @@ pub(crate) fn hub_calling_github(dir: &Path, api: String) -> Arc<Hub> {
 pub(crate) fn hub_calling_github_given(dir: &Path, api: String, given: &[(&str, &str)]) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
     Arc::new(hub_on(
-        store_with_session(dir),
+        store_with_chat(dir),
         HubDirs::in_dir(dir),
         local(dir),
         default_offers(),
@@ -148,7 +148,7 @@ pub(crate) const NO_GITHUB: &str = "http://127.0.0.1:9";
 
 pub(super) fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: &Timers) -> Arc<Hub> {
     let offers = agents.into_iter().map(offered_agent).collect();
-    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), offers, github, timers, &[]))
+    Arc::new(hub_on(store_with_chat(dir), HubDirs::in_dir(dir), local(dir), offers, github, timers, &[]))
 }
 
 fn local(dir: &Path) -> Arc<dyn Provider> {
@@ -183,7 +183,7 @@ fn hub_on(
 pub(crate) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     let offers = agents.into_iter().map(offered_agent).collect();
-    hub_on(store_with_session(dir), HubDirs::in_dir(dir), provider, offers, github, &Timers::DEFAULT, &[])
+    hub_on(store_with_chat(dir), HubDirs::in_dir(dir), provider, offers, github, &Timers::DEFAULT, &[])
 }
 
 /// On the store `dir` has, as a restart opens it.
@@ -210,7 +210,7 @@ pub(crate) fn hub_reading_in_memory(
     api: String,
     again: bool,
 ) -> Hub {
-    let store = if again { open_in(dir) } else { store_with_session(dir) };
+    let store = if again { open_in(dir) } else { store_with_chat(dir) };
     let github = Github::new(GithubConfig::at(api));
     let hub = hub_on(store, HubDirs::in_dir(dir), provider, default_offers(), github, &Timers::FOR_TESTS, &[]);
     dialing_in_memory(hub, dial)

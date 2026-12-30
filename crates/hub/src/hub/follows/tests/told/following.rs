@@ -5,23 +5,22 @@ use std::path::Path;
 use std::sync::Arc;
 
 use github::{PullRequestState, PullRequests, Script, StandIn};
-use protocol::client::HubNotice;
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{ChatEvent, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{Follow, PullRequestNumber, PullRequestSelection, Seq, SessionId, WorkspaceId};
+use protocol::model::{ChatId, Follow, PullRequestNumber, PullRequestSelection, Seq, WorkspaceId};
 use protocol::prompt::PromptFrom;
 use protocol::worker::{FollowAnswer, PullRequestWaitUntil, StartFollow, StopFollow};
 
+use crate::hub::Hub;
 use crate::hub::stand_in_workers::{Asked, a_chat, hub_with_stand_in_workers_reading, the_agent_says};
 use crate::hub::tests::pushed;
-use crate::hub::{Hub, Notices};
 
 pub(super) struct Following {
     pub(super) hub: Arc<Hub>,
     asked: Arc<Asked>,
     pub(super) github: PullRequests,
     pub(super) workspace: WorkspaceId,
-    pub(super) chat: SessionId,
+    pub(super) chat: ChatId,
     serving: StandIn,
 }
 
@@ -92,7 +91,7 @@ impl Following {
         news_sent(&self.log()).map(|(_, _, said)| said).collect()
     }
 
-    fn log(&self) -> Vec<SessionEvent> {
+    fn log(&self) -> Vec<ChatEvent> {
         self.hub.store.read_events(&self.chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
     }
 
@@ -101,20 +100,7 @@ impl Following {
     }
 
     pub(super) fn open(&self) -> Vec<Follow> {
-        self.hub.store.get_session(&self.chat).unwrap().session.follows
-    }
-
-    /// The chat's open follows in its last copy on `feed`.
-    pub(super) fn announced(&self, feed: &mut Notices) -> Option<Vec<Follow>> {
-        let mut open = None;
-        while let Ok(notice) = feed.try_recv() {
-            if let HubNotice::Session(session) = &*notice
-                && session.id == self.chat
-            {
-                open = Some(session.follows.clone());
-            }
-        }
-        open
+        self.hub.store.open_follows(&self.chat).unwrap()
     }
 }
 
@@ -129,7 +115,7 @@ pub(super) fn number(number: u64) -> PullRequestNumber {
 }
 
 /// Each prompt telling a follow's news, with its ID and what it said.
-fn news_sent(log: &[SessionEvent]) -> impl Iterator<Item = (Seq, String, String)> + '_ {
+fn news_sent(log: &[ChatEvent]) -> impl Iterator<Item = (Seq, String, String)> + '_ {
     log.iter().filter_map(|event| {
         let EventBody::UserPrompt { client_msg_id: Some(id), prompt, from: PromptFrom::Follow { .. }, .. } =
             &event.body

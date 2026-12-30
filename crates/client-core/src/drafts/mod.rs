@@ -2,7 +2,7 @@
 //! thread keeps each change, one call at a time, so they reach the hub in the order they were made.
 
 #[cfg(test)]
-use protocol::model::{Draft, DraftToKeep, NewWorkspaceDraftToKeep, Rev, Session, SessionId};
+use protocol::model::{ChatId, Draft, DraftToKeep, NewWorkspaceDraftToKeep, Rev};
 
 #[cfg(test)]
 use crate::{Connection, FileToSend};

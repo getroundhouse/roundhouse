@@ -12,10 +12,10 @@ use gpui_kit::{
 };
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, SessionStatus};
+use protocol::model::AttachmentId;
 use protocol::prompt::{Prompt, PromptFrom};
 use test_hub::events::{finished_turn, first_turn, text};
-use test_hub::{AgentTurn, TestHub};
+use test_hub::{AgentTurn, TestHub, Turn};
 
 use crate::support::{Ui, scripted_workspace};
 
@@ -101,12 +101,12 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
 
 fn open_two_chats_on_a_hub(
     cx: &mut TestAppContext,
-) -> (TestHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
+) -> (TestHub, Ui<'_>, protocol::model::ChatId, protocol::model::ChatId) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let first = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let first = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let second = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chats", |ui| ui.transcript().is_some() && ui.open_chats().len() == 2);
     ui.show_chat(&first);
@@ -115,7 +115,7 @@ fn open_two_chats_on_a_hub(
 
 #[gpui_kit::test]
 fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
-    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = crate::support::one_chat(Turn::Idle, Vec::new());
     let mut ui = crate::support::open_on_the_chat(cx, &hub, &chat);
     let dir = tempfile::tempdir().unwrap();
     let (notes, shot) = (dir.path().join("notes.txt"), dir.path().join("shot.png"));
@@ -296,7 +296,7 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
         prompt: Prompt::carrying("Look.".to_string(), vec![carried.clone()]),
         from: PromptFrom::Person,
     };
-    hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
+    hub.chat(&workspace, Turn::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
     let mut ui = Ui::open_on(cx, &hub);
     let thumbnail = ElementId::Name(format!("picture/attachment/{}", carried.id).into());
     // The image is forty times as wide as it's tall, and a thumbnail is guessed to be under twice its height.

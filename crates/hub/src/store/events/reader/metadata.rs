@@ -1,6 +1,6 @@
 use protocol::client::transcripts::OutlineChange;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{CompactionLine, PromptLine, Seq, SessionId, SettledAt};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, CompactionLine, PromptLine, Seq, SettledAt};
 use rusqlite::params;
 
 use super::super::rows::{EventColumns, event_in};
@@ -10,7 +10,7 @@ use crate::store::{ByColumn, Columns, Scan, Store, StoreError, seq_column};
 impl Store {
     pub(crate) fn outline_changes(
         &self,
-        session: &SessionId,
+        chat: &ChatId,
         after: Seq,
         last: Seq,
         scan: &Scan,
@@ -28,7 +28,7 @@ impl Store {
             EventColumns::ROW
         );
         let mut stmt = db.prepare_cached(&sql)?;
-        let mut rows = stmt.query(params![session.as_str(), seq_column(after), seq_column(through)])?;
+        let mut rows = stmt.query(params![chat.as_str(), seq_column(after), seq_column(through)])?;
         let mut changes = Vec::new();
         let mut remaining = STORED_LIMIT;
         let mut read = after;
@@ -42,7 +42,7 @@ impl Store {
                 }
                 remaining = remaining.saturating_sub(body.len());
             }
-            let (event, _) = event_in(&db, session, row)?;
+            let (event, _) = event_in(&db, chat, row)?;
             read = event.seq;
             changes.extend(change(event));
         }
@@ -50,7 +50,7 @@ impl Store {
     }
 }
 
-fn change(event: SessionEvent) -> Option<OutlineChange> {
+fn change(event: ChatEvent) -> Option<OutlineChange> {
     let seq = event.seq;
     if let Some((prompt, at)) = SettledAt::of(&event) {
         return Some(OutlineChange::Settled { prompt, at });
@@ -60,9 +60,6 @@ fn change(event: SessionEvent) -> Option<OutlineChange> {
     }
     if let EventBody::CompactionAsked { client_msg_id, .. } = event.body {
         return Some(OutlineChange::CompactionAsked { seq, client_msg_id: client_msg_id? });
-    }
-    if let EventBody::TurnEnded { .. } = event.body {
-        return Some(OutlineChange::TurnEnded { seq });
     }
     CompactionLine::of(&event).map(OutlineChange::Compaction)
 }
@@ -76,21 +73,21 @@ mod tests {
     use protocol::fixtures::events::{taken, text, user_prompt};
 
     use super::*;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn a_bounded_read_advances_over_a_gap_and_resumes_at_the_next_save() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
-        let session = "s".into();
+        let store = store_with_chat(dir.path());
+        let chat = "s".into();
         let mut events = vec![(1, user_prompt("Start")), (2, user_prompt("Later"))];
         events.extend((3..=258).map(|n| (n, text("m", "Work"))));
         events.push((259, taken(Seq::FIRST)));
         events.push((260, EventBody::PromptUnconfirmed { prompt: Seq::new(2), withdrawn: false }));
-        let saved = store.seed_events(&session, &events).unwrap();
+        let saved = store.seed_events(&chat, &events).unwrap();
         let last = saved.last().unwrap();
         let until = Arc::new(Instant::now() + INITIAL_READ);
-        let read = |after| store.outline_changes(&session, after, last.seq, &Scan::new(&until)).unwrap();
+        let read = |after| store.outline_changes(&chat, after, last.seq, &Scan::new(&until)).unwrap();
 
         let (empty, through) = read(Seq::new(2));
         assert!(empty.is_empty());

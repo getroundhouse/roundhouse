@@ -1,7 +1,7 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::limits::Limit;
 use protocol::model::{
-    AccountId, FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId,
+    AccountId, ChatId, FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName,
 };
 
 use super::changes::kept_only_with;
@@ -12,9 +12,9 @@ use super::github_kinds::{
 use super::hub_kinds::ProviderDeclared;
 use super::kept::{Changed, Said};
 use super::kinds::{
-    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionGoal,
-    SessionKey, SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines,
-    WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    AccountIdentity, AccountLimits, ChatCache, ChatContext, ChatGoal, ChatKey, ChatTodos, ChatToolServers, Kind,
+    ModelCatalog, Referenced, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 use super::workspace_kinds::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::hub::Hub;
@@ -55,24 +55,23 @@ impl Hub {
             O::InstalledOn { account, on, .. } => self.seed_one::<InstalledOn>(account, on).await,
             O::ModelCatalog { list, catalog, .. } => self.seed_one::<ModelCatalog>(list, catalog).await,
             O::AccountIdentity { account, identity, .. } => self.seed_one::<AccountIdentity>(account, identity).await,
-            O::SessionContext { session_id, context, .. } => {
-                self.seed_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?, context).await
+            O::ChatContext { chat_id, context, .. } => {
+                self.seed_one::<ChatContext>(self.chat_key_for::<ChatContext>(&chat_id)?, context).await
             }
-            O::SessionGoal { session_id, goal, .. } => {
-                self.seed_one::<SessionGoal>(self.session_key_for::<SessionGoal>(&session_id)?, goal).await
+            O::ChatGoal { chat_id, goal, .. } => {
+                self.seed_one::<ChatGoal>(self.chat_key_for::<ChatGoal>(&chat_id)?, goal).await
             }
-            O::SessionTodos { session_id, todos, .. } => {
-                self.seed_one::<SessionTodos>(self.session_key_for::<SessionTodos>(&session_id)?, todos).await
+            O::ChatTodos { chat_id, todos, .. } => {
+                self.seed_one::<ChatTodos>(self.chat_key_for::<ChatTodos>(&chat_id)?, todos).await
             }
-            O::SessionToolServers { session_id, servers, .. } => {
-                self.seed_one::<SessionToolServers>(self.session_key_for::<SessionToolServers>(&session_id)?, servers)
-                    .await
+            O::ChatToolServers { chat_id, servers, .. } => {
+                self.seed_one::<ChatToolServers>(self.chat_key_for::<ChatToolServers>(&chat_id)?, servers).await
             }
-            O::SessionCache { session_id, cache, .. } => {
-                self.seed_one::<SessionCache>(self.session_key_for::<SessionCache>(&session_id)?, cache).await
+            O::ChatCache { chat_id, cache, .. } => {
+                self.seed_one::<ChatCache>(self.chat_key_for::<ChatCache>(&chat_id)?, cache).await
             }
-            O::WaitRead { session_id, wait, read, .. } => {
-                self.seed_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?, read).await
+            O::WaitRead { chat_id, wait, read, .. } => {
+                self.seed_one::<WaitRead>(self.wait_key_for::<WaitRead>(&chat_id, wait)?, read).await
             }
             O::ProviderDeclared { name, declaration, .. } => self.seed_provider(name, declaration).await,
             O::Unknown => Ok(()),
@@ -105,23 +104,17 @@ impl Hub {
             K::InstalledOn { account } => self.drop_one::<InstalledOn>(account).await,
             K::ModelCatalog { list } => self.drop_one::<ModelCatalog>(list).await,
             K::AccountIdentity { account } => self.drop_one::<AccountIdentity>(account).await,
-            K::SessionContext { session_id } => {
-                self.drop_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?).await
+            K::ChatContext { chat_id } => {
+                self.drop_one::<ChatContext>(self.chat_key_for::<ChatContext>(&chat_id)?).await
             }
-            K::SessionGoal { session_id } => {
-                self.drop_one::<SessionGoal>(self.session_key_for::<SessionGoal>(&session_id)?).await
+            K::ChatGoal { chat_id } => self.drop_one::<ChatGoal>(self.chat_key_for::<ChatGoal>(&chat_id)?).await,
+            K::ChatTodos { chat_id } => self.drop_one::<ChatTodos>(self.chat_key_for::<ChatTodos>(&chat_id)?).await,
+            K::ChatToolServers { chat_id } => {
+                self.drop_one::<ChatToolServers>(self.chat_key_for::<ChatToolServers>(&chat_id)?).await
             }
-            K::SessionTodos { session_id } => {
-                self.drop_one::<SessionTodos>(self.session_key_for::<SessionTodos>(&session_id)?).await
-            }
-            K::SessionToolServers { session_id } => {
-                self.drop_one::<SessionToolServers>(self.session_key_for::<SessionToolServers>(&session_id)?).await
-            }
-            K::SessionCache { session_id } => {
-                self.drop_one::<SessionCache>(self.session_key_for::<SessionCache>(&session_id)?).await
-            }
-            K::WaitRead { session_id, wait } => {
-                self.drop_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?).await
+            K::ChatCache { chat_id } => self.drop_one::<ChatCache>(self.chat_key_for::<ChatCache>(&chat_id)?).await,
+            K::WaitRead { chat_id, wait } => {
+                self.drop_one::<WaitRead>(self.wait_key_for::<WaitRead>(&chat_id, wait)?).await
             }
             K::ProviderDeclared { name } => self.seed_provider(name, Observed::NotKnown).await,
             K::Unknown => Ok(()),
@@ -141,19 +134,19 @@ impl Hub {
         Ok(())
     }
 
-    /// A session that isn't there refuses the seed, as any record that isn't there does.
-    fn session_key_for<K: Kind>(&self, session_id: &SessionId) -> Result<SessionKey, ApiError> {
-        let workspace_id = match self.store.get_session(session_id) {
-            Ok(stored) => stored.session.workspace_id,
-            Err(StoreError::NotFound { .. }) => return Err(not_there::<K>(&Record::Session(session_id.clone()))),
+    /// A chat that isn't there refuses the seed, as any record that isn't there does.
+    fn chat_key_for<K: Kind>(&self, chat_id: &ChatId) -> Result<ChatKey, ApiError> {
+        let workspace_id = match self.store.chat_workspace(chat_id) {
+            Ok(workspace) => workspace,
+            Err(StoreError::NotFound { .. }) => return Err(not_there::<K>(&Record::Chat(chat_id.clone()))),
             Err(e) => return Err(e.into()),
         };
-        Ok(SessionKey { workspace_id, session_id: session_id.clone() })
+        Ok(ChatKey { workspace_id, chat_id: chat_id.clone() })
     }
 
-    fn wait_key_for<K: Kind>(&self, session_id: &SessionId, wait: FollowId) -> Result<WaitKey, ApiError> {
-        let SessionKey { workspace_id, session_id } = self.session_key_for::<K>(session_id)?;
-        Ok(WaitKey { workspace_id, session_id, wait })
+    fn wait_key_for<K: Kind>(&self, chat_id: &ChatId, wait: FollowId) -> Result<WaitKey, ApiError> {
+        let ChatKey { workspace_id, chat_id } = self.chat_key_for::<K>(chat_id)?;
+        Ok(WaitKey { workspace_id, chat_id, wait })
     }
 
     /// Keeps `limits` as what an agent under `account` last heard, or forgets what one did.

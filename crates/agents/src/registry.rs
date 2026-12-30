@@ -201,7 +201,7 @@ mod tests {
 
     fn launching(settings: Settings) -> AgentSpec {
         AgentSpec {
-            session_id: "s".into(),
+            chat_id: "s".into(),
             ..crate::testing::agent_spec(std::path::Path::new("/w"), AgentKind::Claude, settings)
         }
     }

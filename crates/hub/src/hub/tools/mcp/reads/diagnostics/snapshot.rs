@@ -12,8 +12,8 @@ pub(super) fn snapshot(snapshot: &Snapshot<'_>, selection: &Selection, time: imp
         "read_at":time(snapshot.read_at_ms),
     });
     if let Some(chat) = &snapshot.chat {
-        answer["chat"] = json!(Link::Session(chat.session.id.clone()).to_string());
-        answer["through_seq"] = json!(chat.session.last_seq);
+        answer["chat"] = json!(Link::Chat(chat.record.id.clone()).to_string());
+        answer["through_seq"] = json!(chat.record.last_seq);
     }
     for requested in selection.requested(snapshot.chat.is_none()) {
         answer[requested.key()] = section(snapshot, requested, selection.detail, &time);
@@ -87,8 +87,8 @@ fn omit_missing(value: &mut Value) {
 fn run(chat: &Chat<'_>, process: &Value, time: &impl Fn(i64) -> String) -> Value {
     let started = chat.started();
     json!({
-        "state":"current","agent":chat.session.agent,"id":chat.run.map(|run| format!("r{run}")),
-        "turn":chat.session.status,"turn_started_at":chat.session.turn_started_at_ms.map(time),
+        "state":"current","agent":chat.record.activity.agent,"id":chat.run.map(|run| format!("r{run}")),
+        "turn":chat.record.activity.phase,"turn_started_at":chat.record.activity.started.map(time),
         "process":process,"start_seq":started.map(|e|e.seq),"started_at":started.map(|e|time(e.at_ms)),
         "previous":chat.history.exited().map(|e|event(e, time)),
     })
@@ -127,8 +127,8 @@ fn process(point: Option<&hub_telemetry::Latest>, now: i64, time: &impl Fn(i64) 
 
 fn delivery(chat: &Chat<'_>, time: &impl Fn(i64) -> String) -> Value {
     json!({
-        "state":"current","queued":chat.session.queued.len(),"queue_held":chat.session.queue_held,
-        "approvals":chat.session.open_approvals.len(),"background":chat.session.background_tasks.len(),
+        "state":"current","queued":chat.record.activity.queued,"queue_held":chat.record.activity.held(),
+        "approvals":chat.record.activity.approvals.len(),"background":chat.record.activity.background().len(),
         "last":chat.history.delivery().map(|e|event(e, time)),
     })
 }
@@ -138,7 +138,7 @@ fn model(chat: &Chat<'_>, time: &impl Fn(i64) -> String) -> Value {
     let effort = chat.effort();
     let last = chat.last_turn();
     json!({
-        "state":"current","requested":requested,"effort":effort,"mode":chat.session.mode,
+        "state":"current","requested":requested,"effort":effort,"mode":chat.record.mode,
         "last_turn":last.map(|e|event(e, time)),
     })
 }

@@ -9,7 +9,7 @@ pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
 pub use failure::{Again, FailureKind, RequestFailure, Started, Try};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
 pub use notice::{NoticeLevel, SETUP_WARNING};
-pub use recorded::{AgentRunState, EventBody, SessionEvent};
+pub use recorded::{AgentRunState, ChatEvent, EventBody};
 pub use reroute::ModelReroute;
 pub use task::{AgentTask, EndedTask, TaskChange, TaskKind, TaskTool};
 pub use timing::{EventClock, EventTiming};

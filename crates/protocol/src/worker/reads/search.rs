@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::ProjectSummary;
 use crate::find::Needle;
-use crate::model::{ProjectId, Seq, SessionId, WorkspaceId};
+use crate::model::{ChatId, ProjectId, Seq, WorkspaceId};
 
 pub const MOST_HITS: usize = 20;
 
@@ -12,7 +12,7 @@ pub struct SearchTranscript {
     pub project_id: Option<ProjectId>,
     pub query: String,
     pub workspace: Option<WorkspaceId>,
-    pub chat: Option<SessionId>,
+    pub chat: Option<ChatId>,
     pub kind: Option<MessageKind>,
     pub from: Option<Speaker>,
     pub since_ms: Option<i64>,
@@ -83,7 +83,7 @@ pub enum Speaker {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SearchPosition {
     pub at_ms: i64,
-    pub chat: SessionId,
+    pub chat: ChatId,
     pub seq: Seq,
 }
 

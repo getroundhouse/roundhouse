@@ -1,15 +1,15 @@
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EndedTask, EventBody, TaskKind, TaskOutcome};
-use protocol::model::{EndedWait, FollowEnd, FollowEnded, Seq, SessionStatus};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded, Seq};
 use serde_json::json;
 use test_hub::events::{
     command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
     subagent_ended, subagent_started, task, text, user_prompt,
 };
-use test_hub::{NOW_MS, TestHub};
+use test_hub::{NOW_MS, TestHub, Turn};
 
-use super::failure_chats::{refused, stopped_short};
+use super::failure_chats::refused;
 use super::frame::CHAT;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
@@ -57,9 +57,8 @@ fn failing(events: Vec<EventBody>) -> TestHub {
         .filter(|(_, body)| matches!(body, EventBody::OwnTurn(_)))
         .map(|(seq, _)| seq)
         .collect();
-    let hub = chat_world(SessionStatus::Idle, events);
-    stopped_short(&hub);
-    let id = hub.last_session_id().unwrap();
+    let hub = chat_world(Turn::Idle, events);
+    let id = hub.last_chat_id().unwrap();
     for seq in picked_up {
         hub.idle_before(&id, seq, APART_MS);
     }

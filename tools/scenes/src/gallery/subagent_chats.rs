@@ -3,8 +3,9 @@ use protocol::capability::calls::output::Ended;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{EventBody, TaskKind};
 use protocol::fixtures::{command_output, typed_command};
-use protocol::model::{ModelName, SessionStatus};
+use protocol::model::ModelName;
 use spec_screens::subagent_chats::subagents;
+use test_hub::Turn;
 use test_hub::events::{
     command, first_turn, on, part_of, printed, replied, subagent_ended, task, text, typed_call, typed_result,
     undescribed, user_prompt, within,
@@ -18,31 +19,31 @@ use super::worlds::chat_world;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-subagent",
-        hub: Some(|| chat_world(SessionStatus::Running, subagents(true))),
+        hub: Some(|| chat_world(Turn::Working, subagents(true))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Find checks for a stop signal"), Step::Open("Review the change")],
     },
     Screen {
         name: "tool-subagent-typed",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_subagent())),
+        hub: Some(|| chat_world(Turn::Idle, typed_subagent())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(REVIEWER)],
     },
     Screen {
         name: "tool-subagent-typed-working",
-        hub: Some(|| chat_world(SessionStatus::Running, typed_subagent_working())),
+        hub: Some(|| chat_world(Turn::Working, typed_subagent_working())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(REVIEWER)],
     },
     Screen {
         name: "tool-subagent-messaged",
-        hub: Some(|| chat_world(SessionStatus::Running, messaged_subagents())),
+        hub: Some(|| chat_world(Turn::Working, messaged_subagents())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Message")],
     },
     Screen {
         name: "subagent-tab",
-        hub: Some(|| chat_world(SessionStatus::Idle, subagents(false))),
+        hub: Some(|| chat_world(Turn::Idle, subagents(false))),
         frame: TABS_AND_CHAT,
         steps: &[
             Step::Select(FOCUS),
@@ -53,7 +54,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "subagent-tab-working",
-        hub: Some(|| chat_world(SessionStatus::Running, subagents(true))),
+        hub: Some(|| chat_world(Turn::Working, subagents(true))),
         frame: TABS_AND_CHAT,
         steps: &[
             Step::Select(FOCUS),
@@ -64,7 +65,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "subagent-tab-background",
-        hub: Some(|| chat_world(SessionStatus::Running, reviewing_in_the_background())),
+        hub: Some(|| chat_world(Turn::Working, reviewing_in_the_background())),
         frame: TABS_AND_CHAT,
         steps: &[
             Step::Select(FOCUS),

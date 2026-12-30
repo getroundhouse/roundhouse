@@ -12,8 +12,9 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, LineText, Region, Typeset as _};
+use protocol::client::chat_controls::Suspension;
+use protocol::client::chat_lists::ChatRow;
 use protocol::client::providers::{Configurations, ProvidersClient};
-use protocol::model::{Session, SessionStatus};
 
 use super::{Opened, PaneEvent, Showing, WorkspacePane, pushing, tab, workspace_card};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
@@ -23,31 +24,30 @@ use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 const NEW_TAB_LABEL: &str = "New chat or terminal";
 
 impl WorkspacePane {
-    fn chat_tab(&self, session: &Session, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn chat_tab(&self, chat: &ChatRow, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let muted = look::colors(cx).text_muted;
-        let title = session.label().to_string();
-        let selected = self.active.as_ref() == Some(&session.id) && self.showing() == Showing::Chat;
-        let unread = self.shows_unread(session);
-        let needs_a_look = unread || client_core::marking::waiting_on_you([session]);
-        let mark = client_ui::chat_signal(session);
-        let expiring = prompt_cache::expiring_in_ms(self.shown.all(), session, look::now_ms(cx))
-            .map(|left_ms| prompt_cache::clock(format!("tab-cache-{}", session.id), left_ms, muted, window));
-        let (to_show, to_close) = (session.id.clone(), session.id.clone());
-        let close_id = ElementId::Name(format!("close-chat-{}", session.id).into());
+        let title = chat.label().to_string();
+        let selected = self.active.as_ref() == Some(&chat.id) && self.showing() == Showing::Chat;
+        let alerts = self.chat_alerts(chat);
+        let mark = client_ui::chat_signal(chat.work);
+        let expiring = prompt_cache::expiring_in_ms(chat, look::now_ms(cx))
+            .map(|left_ms| prompt_cache::clock(format!("tab-cache-{}", chat.id), left_ms, muted, window));
+        let (to_show, to_close) = (chat.id.clone(), chat.id.clone());
+        let close_id = ElementId::Name(format!("close-chat-{}", chat.id).into());
         let close = tab::close_button(close_id, "Close chat", cx, move |t, window, cx| {
             t.close_chat(to_close.clone(), window, cx);
         });
-        let menu = Self::tab_menu(session, unread, cx);
+        let menu = Self::tab_menu(chat, alerts.unread > 0, cx);
         // The open chat shows in its underline, so moving between chats doesn't change how their titles look.
-        let tab = look::tab(format!("chat-{}", session.id), title, look::TabWidth::Even)
+        let tab = look::tab(format!("chat-{}", chat.id), title, look::TabWidth::Even)
             .mark(look::chat_mark(mark, look::Size::Inline, cx))
             .when_some(expiring, look::Tab::after)
-            .needs_a_look(needs_a_look)
+            .needs_a_look(alerts.needs_a_look())
             .showing(selected)
             .closes(close)
             .on_click(cx.listener(move |t, _, _, cx| t.activate(to_show.clone(), cx)))
             .right_click_menu(menu);
-        match self.chats.get(&session.id).and_then(|chat| chat.transcript.as_ref()) {
+        match self.chats.get(&chat.id).and_then(|chat| chat.transcript.as_ref()) {
             Some((view, _)) => {
                 view.read(cx).connection_tab(tab, selected, &self.chat_scroll, sides::between(window, cx))
             }
@@ -56,20 +56,20 @@ impl WorkspacePane {
     }
 
     fn tab_menu(
-        session: &Session,
+        chat: &ChatRow,
         unread: bool,
         cx: &mut Context<Self>,
     ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
-        let marking = if unread { Some(Mark::Read) } else { session.has_reply().then_some(Mark::Unread) };
+        let marking = if unread { Some(Mark::Read) } else { chat.has_reply().then_some(Mark::Unread) };
         // Renaming a chat with no title starts from nothing, so pressing Return doesn't make "Untitled" a title typed
         // by hand, which no generated one would ever replace.
-        let title = session.title.as_deref().unwrap_or_default().to_string();
-        let run = session.agent_capabilities.as_ref().map(|agent| agent.run);
-        let (this, session) = (cx.weak_entity(), session.clone());
-        let (to_mark, to_restart, id) = (this.clone(), this.clone(), session.id.clone());
+        let title = chat.title.as_deref().unwrap_or_default().to_string();
+        let run = chat.run;
+        let (this, chat) = (cx.weak_entity(), chat.clone());
+        let (to_mark, to_restart, id) = (this.clone(), this.clone(), chat.id.clone());
         let marking = marking.map(|marking| {
             let mark: client_ui::Choose = Rc::new(move |_, cx| {
-                let _ = to_mark.update(cx, |t, cx| t.mark(&session, marking, cx));
+                let _ = to_mark.update(cx, |t, cx| t.mark(&chat, marking, cx));
             });
             (marking, mark)
         });
@@ -96,8 +96,8 @@ impl WorkspacePane {
         let mut tabs: Vec<AnyElement> = self.file_tab_element(window, cx).into_iter().collect();
         tabs.extend(self.subagent_tab_element(window, cx));
         tabs.extend(self.proposal_tab_element(window, cx));
-        for session in self.open_sessions() {
-            tabs.push(self.chat_tab(session, window, cx));
+        for chat in self.open_chats() {
+            tabs.push(self.chat_tab(chat, window, cx));
         }
         tabs.extend(self.terminal_tabs(window, cx));
         let closed = self.closed_chats(window, cx);
@@ -223,7 +223,7 @@ impl WorkspacePane {
             .map(|r| records.repository_label(r).to_owned())
             .or_else(|| records.project(&self.workspace().project_id).map(|p| p.name.clone()));
         let branch = &self.workspace().branch;
-        let base = self.workspace().base_ref.as_deref().unwrap_or("?");
+        let base = self.detail().and_then(|detail| detail.base_ref.as_deref()).unwrap_or("?");
         let location = compact.then(|| format!("{} / {branch} from {base}", repository.as_deref().unwrap_or("?")));
         let title = workspace_card::card(title, said, location, open_git);
         let heading = h_flex()
@@ -305,7 +305,7 @@ impl Render for WorkspacePane {
             None if self.showing() == Showing::Proposal => self.proposal_view(window, cx),
             None => match self.terminal_view() {
                 Some(terminal) => terminal,
-                None => self.chat(window, cx),
+                None => self.draw_chat(window, cx),
             },
         };
         h_flex()
@@ -316,13 +316,14 @@ impl Render for WorkspacePane {
 }
 
 impl WorkspacePane {
-    fn chat(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn draw_chat(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         // A chat that needs an account says so in its card.
-        let interrupted = self.session().is_some_and(|s| s.status == SessionStatus::Interrupted && !s.needs_an_account);
-        let cache_expired =
-            self.session().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
+        let interrupted = self.controls().is_some_and(|s| {
+            s.delivery.suspended.is_some_and(Suspension::interrupted) && !s.agent.account.needs_an_account
+        });
+        let cache_expired = self.chat().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
         let account_wait = self.account_wait(window, cx);
         let composer = self.composer_row(window, cx).into_any_element();
         let transcript = self.transcript();

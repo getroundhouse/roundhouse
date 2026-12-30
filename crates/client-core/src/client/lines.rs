@@ -4,12 +4,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use parking_lot::{Condvar, Mutex};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 /// A chat with nothing in line has no entry.
 #[derive(Default)]
 pub(super) struct Lines {
-    lines: Mutex<HashMap<SessionId, Line>>,
+    lines: Mutex<HashMap<ChatId, Line>>,
     moved: Condvar,
 }
 
@@ -25,64 +25,64 @@ struct Line {
 /// Dropping a place releases it even if its job fails or never starts.
 pub(crate) struct Place {
     lines: Arc<Lines>,
-    session_id: SessionId,
+    chat_id: ChatId,
     number: u64,
 }
 
 impl Lines {
-    pub(super) fn join(self: &Arc<Self>, session_id: &SessionId) -> Place {
+    pub(super) fn join(self: &Arc<Self>, chat_id: &ChatId) -> Place {
         let mut lines = self.lines.lock();
-        let line = lines.entry(session_id.clone()).or_default();
+        let line = lines.entry(chat_id.clone()).or_default();
         let number = line.next;
         line.next += 1;
-        Place { lines: self.clone(), session_id: session_id.clone(), number }
+        Place { lines: self.clone(), chat_id: chat_id.clone(), number }
     }
 
-    pub(super) fn holds(&self, session_id: &SessionId) -> bool {
-        self.lines.lock().contains_key(session_id)
+    pub(super) fn holds(&self, chat_id: &ChatId) -> bool {
+        self.lines.lock().contains_key(chat_id)
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(super) fn waiters(&self, session_id: &SessionId) -> usize {
-        self.lines.lock().get(session_id).map_or(0, |line| line.waiters)
+    pub(super) fn waiters(&self, chat_id: &ChatId) -> usize {
+        self.lines.lock().get(chat_id).map_or(0, |line| line.waiters)
     }
 }
 
 impl Place {
     pub(crate) fn wait_turn(&self) {
         let mut lines = self.lines.lines.lock();
-        while !Self::is_turn_in(&lines, &self.session_id, self.number) {
-            Self::note_waiter(&mut lines, &self.session_id, 1);
+        while !Self::is_turn_in(&lines, &self.chat_id, self.number) {
+            Self::note_waiter(&mut lines, &self.chat_id, 1);
             self.lines.moved.wait(&mut lines);
-            Self::note_waiter(&mut lines, &self.session_id, -1);
+            Self::note_waiter(&mut lines, &self.chat_id, -1);
         }
     }
 
     #[cfg(any(test, feature = "testing"))]
-    fn note_waiter(lines: &mut HashMap<SessionId, Line>, session_id: &SessionId, delta: isize) {
-        if let Some(line) = lines.get_mut(session_id) {
+    fn note_waiter(lines: &mut HashMap<ChatId, Line>, chat_id: &ChatId, delta: isize) {
+        if let Some(line) = lines.get_mut(chat_id) {
             line.waiters = line.waiters.saturating_add_signed(delta);
         }
     }
 
     #[cfg(not(any(test, feature = "testing")))]
-    fn note_waiter(_lines: &mut HashMap<SessionId, Line>, _session_id: &SessionId, _delta: isize) {}
+    fn note_waiter(_lines: &mut HashMap<ChatId, Line>, _chat_id: &ChatId, _delta: isize) {}
 
-    fn is_turn_in(lines: &HashMap<SessionId, Line>, session_id: &SessionId, number: u64) -> bool {
-        lines.get(session_id).is_none_or(|line| line.first == number)
+    fn is_turn_in(lines: &HashMap<ChatId, Line>, chat_id: &ChatId, number: u64) -> bool {
+        lines.get(chat_id).is_none_or(|line| line.first == number)
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
         let mut lines = self.lines.lines.lock();
-        if let Some(line) = lines.get_mut(&self.session_id) {
+        if let Some(line) = lines.get_mut(&self.chat_id) {
             line.left_early.insert(self.number);
             while line.left_early.remove(&line.first) {
                 line.first += 1;
             }
             if line.first == line.next {
-                lines.remove(&self.session_id);
+                lines.remove(&self.chat_id);
             }
         }
         drop(lines);
@@ -95,7 +95,7 @@ mod tests {
     use super::*;
 
     fn is_turn(place: &Place) -> bool {
-        Place::is_turn_in(&place.lines.lines.lock(), &place.session_id, place.number)
+        Place::is_turn_in(&place.lines.lines.lock(), &place.chat_id, place.number)
     }
 
     #[test]

@@ -38,7 +38,6 @@ fn an_observation_keeps_its_form_however_fresh_as_a_notice_and_a_removal() {
     );
 }
 
-/// Sent at the hub's level, to a client of a version that reads it there.
 #[test]
 fn who_an_account_is_keeps_its_form_as_a_notice_and_a_removal() {
     let identity = AccountIdentity {
@@ -65,7 +64,6 @@ fn who_an_account_is_keeps_its_form_as_a_notice_and_a_removal() {
     );
 }
 
-/// Sent at the hub's level, to a client of a version that reads it there.
 #[test]
 fn a_workspace_s_changed_files_keep_their_form_as_a_notice_and_a_removal() {
     let file = ChangedFile {
@@ -101,19 +99,18 @@ fn a_workspace_s_changed_files_keep_their_form_as_a_notice_and_a_removal() {
 
 #[test]
 fn a_list_keeps_its_observations_under_its_own_revision() {
-    let listed =
-        Records { observations: vec![lines(Observed::Current { value: LineCounts::default() })], ..Records::default() };
+    let identity = Observation::AccountIdentity { account: "a".into(), identity: Observed::NotKnown, rev: Rev::new(5) };
+    let listed = Records { observations: vec![identity], ..Records::default() };
 
     let json = serde_json::to_string(&listed).unwrap();
 
-    let observation = r#"{"kind":"workspace_lines","workspace_id":"w","lines":{"freshness":"current","value":{"added":0,"removed":0}},"rev":5}"#;
+    let observation = r#"{"kind":"account_identity","account":"a","identity":{"freshness":"not_known"},"rev":5}"#;
     assert!(json.contains(&format!(r#""observations":[{observation}],"rev":0"#)), "{json}");
 }
 
 #[test]
 fn a_list_that_holds_no_observation_leaves_them_out() {
-    let none: Records =
-        serde_json::from_str(r#"{"repos":[],"workspaces":[],"sessions":[],"comments":[],"rev":4}"#).unwrap();
+    let none: Records = serde_json::from_str(r#"{"repos":[],"workspaces":[],"comments":[],"rev":4}"#).unwrap();
 
     assert_eq!(none.observations, Vec::new());
     assert!(!serde_json::to_string(&none).unwrap().contains("observations"));
@@ -128,14 +125,14 @@ fn a_newer_kind_or_freshness_reads_as_unknown() {
     )
     .unwrap();
     let frame: HubFrame = serde_json::from_str(
-        r#"{"frame":"listed","subscription_id":2,"listed":{"level":"session","session_id":"s","subagents":[],"proposals":[],"replies_heard":[],"observations":[{"kind":"weather","station":"s","rev":5}],"rev":8}}"#,
+        r#"{"frame":"listed","subscription_id":2,"listed":{"level":"hub","repos":[],"observations":[{"kind":"weather","station":"s","rev":5}],"rev":8}}"#,
     )
     .unwrap();
     let freshness: Observed<LineCounts> = serde_json::from_str(r#"{"freshness":"stale","value":{"added":1}}"#).unwrap();
 
     assert_eq!(kind, HubNotice::Observation(Observation::Unknown));
     assert_eq!(key, HubNotice::ObservationRemoved { observation: ObservationKey::Unknown, rev: Rev::new(6) });
-    let HubFrame::Listed { listed: Listed::Session(listed), .. } = frame else { panic!("not a session's list") };
+    let HubFrame::Listed { listed: Listed::Hub(listed), .. } = frame else { panic!("not a hub list") };
     assert_eq!(listed.observations, [Observation::Unknown]);
     assert_eq!(freshness, Observed::Unknown);
 }

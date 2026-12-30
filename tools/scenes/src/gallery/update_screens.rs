@@ -4,9 +4,9 @@ use gpui_kit::px;
 use look::Region;
 use protocol::client::ClientRequest;
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionStatus};
+use protocol::model::Seq;
 use test_hub::events::{next_seq, replied, taken, text, user_prompt};
-use test_hub::{BUILD, TestHub};
+use test_hub::{BUILD, TestHub, Turn};
 
 use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;
@@ -136,18 +136,12 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
             Step::WaitFor("update-question"),
         ],
     },
-    Screen {
-        name: "finishing-update",
-        hub: Some(finishing_update),
-        frame: SIDEBAR,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS)],
-    },
+    Screen { name: "finishing-update", hub: Some(finishing_update), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "update-details",
         hub: Some(finishing_update),
         frame: Frame::Exactly(Part::Region(Region::LeftSidebar), &[Part::Region(Region::UpdateDetails)]),
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id("update-details"), shows: Region::UpdateDetails.id() },
         ],
@@ -156,21 +150,20 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         name: "finish-update-question",
         hub: Some(finishing_update),
         frame: Frame::Dialog,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::AskToFinish],
+        steps: &[Step::Select(FOCUS), Step::AskToFinish],
     },
     Screen { name: "own-hub", hub: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "hub-update-ready",
         hub: Some(hub_update_found),
         frame: SIDEBAR,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::WaitFor("update-hub")],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("update-hub")],
     },
     Screen {
         name: "manual-updates",
         hub: Some(own_hub),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OnAPairedHub("Mac Studio"),
             Step::OpenSettings,
@@ -284,5 +277,5 @@ fn updated() -> TestHub {
         text("msg-2", reply),
         replied(reply, 9, 0.12),
     ]);
-    chat_world(SessionStatus::Idle, events)
+    chat_world(Turn::Idle, events)
 }

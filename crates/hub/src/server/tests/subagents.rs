@@ -72,7 +72,8 @@ async fn the_child_shows_only_its_own_writing_and_clears_it_when_the_parent_turn
         let change = DeltaChange::Thinking { index: 0, text: text.into() };
         tail.apply(&StreamDelta { run, message_id: text.into(), subagent: from.map(Into::into), change });
     }
-    writes(&chat, tail);
+    let transcript = hub.transcript(&"s".into()).await.unwrap();
+    writes(&transcript, tail);
 
     let phone = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let parent = follow(&phone, None).await;

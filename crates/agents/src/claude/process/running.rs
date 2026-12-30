@@ -23,12 +23,10 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout_at};
 use tracing::debug;
 
-use super::super::approvals::Waiting;
 use super::super::tool_servers::ToolServers;
 use super::launch::resolve_binary;
 use super::startup::begin;
 use super::{compact, context, execution, handoff, prompt, tap};
-use crate::execution::Reporter;
 use crate::jsonrpc::REPLY_WAIT;
 use crate::limits::UsageWatch;
 use crate::run::Run;
@@ -42,22 +40,20 @@ pub(super) struct Shared {
     /// Held while a prompt is noted and written, and while a relaunch swaps this and replays, so either a prompt is on
     /// the list before the swap or it's written after, never both.
     pub(super) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
-    /// A relaunch carries it on with the new CLI's pid. Only the run's `Exited`, and a tool server's reconnecting, go
-    /// out through it. The rest goes out on the readers' and the supervisor's output, once `confirmed` lets it.
+    /// A relaunch carries it on with the new CLI's pid. Execution, exit and tool server changes go out
+    /// through it. The rest goes out on the readers' and the supervisor's output, once `confirmed` lets it.
     pub(super) run: Run,
-    /// Set by the CLI's `init`, or its taking or dropping a prompt, since a launch with the wrong conversation flag
-    /// exits without reading one. Until then output is held back and prompts are kept, since the launch may be
-    /// retried.
+    /// Until the CLI reads a prompt or reports a turn, hold back its output and keep the prompts for replay.
+    /// A launch with the wrong conversation flag exits before reading a prompt.
     pub(super) confirmed: AtomicBool,
     pub(super) held_output: Mutex<Vec<AgentOutput>>,
     pub(super) unconfirmed_prompts: Mutex<Vec<Value>>,
-    pub(super) state: Mutex<execution::Conversation>,
-    /// Says that `state` may have changed, or that the run has gone.
-    pub(super) moved: watch::Sender<()>,
-    pub(super) execution: Reporter,
+    /// Orders each change with its output, including spoken replies. Release before waiting for the CLI.
+    pub(super) state: tokio::sync::Mutex<execution::Conversation>,
+    /// A result, the last pending compaction dropped, or the end of the run.
+    pub(super) finished: watch::Sender<()>,
     /// Held while the CLI is given a prompt, a compaction or a setting, so each goes by what the one before left.
     pub(super) controls: tokio::sync::Mutex<()>,
-    pub(super) waiting: Mutex<HashMap<ApprovalId, Waiting>>,
     /// Emptied when the process exits, which tells whoever's waiting.
     pub(super) pending_controls: Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     pub(super) tool_servers: Mutex<ToolServers>,
@@ -218,10 +214,20 @@ pub(super) async fn send(shared: &Shared, message: Value) -> Result<(), AgentErr
 /// An error with [`AgentProcess::is_gone`] false is a refusal of the first setting refused, and the ones before it may
 /// already have been taken.
 pub(super) async fn change(shared: &Arc<Shared>, settings: &Settings) -> Result<(), AgentError> {
+    let before = shared.state.lock().await.selection();
+    let changed = apply(shared, settings).await;
+    let state = shared.state.lock().await;
+    if before != state.selection() {
+        state.report(shared).await;
+    }
+    changed
+}
+
+async fn apply(shared: &Arc<Shared>, settings: &Settings) -> Result<(), AgentError> {
     if let Some(model) = &settings.model {
-        shared.state.lock().settings.model_in_doubt = true;
+        shared.state.lock().await.settings.model_in_doubt = true;
         let answer = control(shared, json!({"subtype": "set_model", "model": model.as_str()})).await;
-        let mut state = shared.state.lock();
+        let mut state = shared.state.lock().await;
         state.settings.model_in_doubt = answer.as_ref().is_err_and(|error| !kept(error));
         answer?;
         state.settings.agreed.model.clone_from(model);
@@ -231,9 +237,9 @@ pub(super) async fn change(shared: &Arc<Shared>, settings: &Settings) -> Result<
         control(shared, json!({"subtype": "set_permission_mode", "mode": mode})).await?;
     }
     if let Some(effort) = &settings.effort {
-        shared.state.lock().settings.effort_in_doubt = true;
+        shared.state.lock().await.settings.effort_in_doubt = true;
         let answer = set_effort(shared, effort).await;
-        let mut state = shared.state.lock();
+        let mut state = shared.state.lock().await;
         state.settings.effort_in_doubt = answer.as_ref().is_err_and(|error| !kept(error));
         answer?;
         state.settings.agreed.effort = effort.clone();
@@ -254,18 +260,20 @@ impl ClaudeProcess {
         decision: &Decision,
     ) -> Result<(), AgentError> {
         let response = {
-            let mut waiting = self.shared.waiting.lock();
-            let response = super::super::approvals::response(decision, waiting.get(approval_id))
+            let mut state = self.shared.state.lock().await;
+            let response = super::super::approvals::response(decision, state.waiting.get(approval_id))
                 .ok_or_else(|| AgentError::UnknownRequest("Claude's CLI can't take that decision".into()))?;
-            waiting.remove(approval_id);
+            state.waiting.remove(approval_id);
             response
         };
         let line = json!({"type":"control_response","response":{
             "subtype":"success","request_id":approval_id,"response":response,
         }});
         let written = write_line(&self.shared, line).await;
-        self.shared.state.lock().answered(approval_id);
-        execution::report(&self.shared).await;
+        let mut state = self.shared.state.lock().await;
+        if state.answered(approval_id) {
+            state.report(&self.shared).await;
+        }
         written
     }
 
@@ -281,14 +289,17 @@ impl ClaudeProcess {
         let mut message = user_message(&Prompt::new(text), None);
         message["uuid"] = json!(uuid);
         // Before writing, since the CLI can say it took it before the write returns.
-        self.shared.state.lock().compacts.sent(&uuid, ToCompact { asked, keeping: keeping.map(str::to_string) });
-        execution::report(&self.shared).await;
+        {
+            let mut state = self.shared.state.lock().await;
+            state.compacts.sent(&uuid, ToCompact { asked, keeping: keeping.map(str::to_string) });
+            state.report(&self.shared).await;
+        }
         let sending = Arc::clone(&self.shared);
         let sent = unattended::within(Instant::now() + REPLY_WAIT, async move { send(&sending, message).await }).await;
         if sent.is_err() {
             // If it's somehow still running, it mustn't work alongside the replacement that's coming. The request goes
             // to that replacement, so this one mustn't say it dropped it.
-            self.shared.state.lock().compacts.dropped(&uuid);
+            self.shared.state.lock().await.compacts.dropped(&uuid);
             self.shared.run.mark_gone();
             self.shared.run.terminate();
         }
@@ -301,9 +312,7 @@ impl ClaudeProcess {
 
     pub(crate) async fn change(&self, settings: &Settings) -> Result<(), AgentError> {
         let _ordered = self.shared.controls.lock().await;
-        let changed = change(&self.shared, settings).await;
-        execution::report(&self.shared).await;
-        changed
+        change(&self.shared, settings).await
     }
 }
 

@@ -130,7 +130,7 @@ pub(in crate::hub::tools::mcp) async fn propose(caller: &Caller<'_>, params: &Ma
     let write = async {
         let (images, attachments) = media::collect(caller, &proposed).await?;
         let asked = Propose { proposed, call, key, images, attachments };
-        caller.hub.propose(&caller.session.workspace_id, caller.session.id.clone(), asked).await
+        caller.hub.propose(&caller.chat.workspace_id, caller.chat.chat_id.clone(), asked).await
     };
     written(caller, attempt, write).await
 }
@@ -152,7 +152,7 @@ pub(in crate::hub::tools::mcp) async fn revise(caller: &Caller<'_>, params: &Map
     let write = async {
         let (images, attachments) = media::collect(caller, &proposed).await?;
         let asked = Revise { id, proposed, changed, call, key, images, attachments };
-        caller.hub.revise(&caller.session.id, asked).await
+        caller.hub.revise(&caller.chat.chat_id, asked).await
     };
     written(caller, attempt, write).await
 }
@@ -200,7 +200,7 @@ pub(in crate::hub::tools::mcp) async fn withdraw(caller: &Caller<'_>, params: &M
         return Called::error("invalid_input", "Say why you're withdrawing it, in a sentence the person reads.");
     };
     let asked = Withdraw { id, why: why.to_string(), call: call_of(params) };
-    match caller.hub.withdraw(&caller.session.id, asked).await {
+    match caller.hub.withdraw(&caller.chat.chat_id, asked).await {
         Ok(ProposalRecord { proposal, .. }) => {
             let mut body = receipt(&proposal);
             body["withdrawn"] = json!(true);
@@ -223,7 +223,7 @@ pub(in crate::hub::tools::mcp) async fn get(caller: &Caller<'_>, params: &Map<St
             None => return Called::error("invalid_input", "Give a positive revision number."),
         },
     };
-    match caller.hub.read_proposal_revision(caller.session.id.clone(), ReadProposal { id, revision }).await {
+    match caller.hub.read_proposal_revision(caller.chat.chat_id.clone(), ReadProposal { id, revision }).await {
         Ok((ProposalRecord { proposal, revision }, missed)) => {
             Called::record(describe(&proposal, revision.as_deref(), missed.as_ref()))
         }

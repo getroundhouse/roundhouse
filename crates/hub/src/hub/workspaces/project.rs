@@ -76,7 +76,7 @@ impl Hub {
 
     async fn unfinished(self: &Arc<Self>, workspace: &Workspace) -> Result<bool, ApiError> {
         let id = workspace.id.clone();
-        let (asked, fresh) = (id.clone(), self.sessions.fresh());
+        let (asked, fresh) = (id.clone(), self.schedulers.fresh());
         if !self.blocking(move |store| store.work_at_risk(&asked, &fresh)).await?.is_empty() {
             return Ok(true);
         }

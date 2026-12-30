@@ -51,19 +51,19 @@ impl Shutdown {
 }
 
 impl WorkerToolsV7 {
-    /// Ends everything the worker runs, and refuses more. The hub has until `hub_gone` to record what its sessions did.
-    /// Can be called again, which waits for whatever is left.
+    /// Ends everything the worker runs, and refuses more. The hub has until `hub_gone` to record what its executions
+    /// did. Can be called again, which waits for whatever is left.
     pub(crate) async fn end(&self, hub_gone: impl Future<Output = ()>) {
         let state = &self.state;
-        self.sessions.close();
+        self.executions.close();
         state.stopping.send_replace(true);
         state.setup.close();
         let recorded = async {
             tokio::select! {
                 biased;
-                () = self.sessions.recorded() => {}
+                () = self.executions.recorded() => {}
                 () = hub_gone => {
-                    warn!(name: "sessions.unrecorded", "The hub went before it had recorded all that the sessions did");
+                    warn!(name: "executions.unrecorded", "The hub went before it had recorded all that the executions did");
                 }
             }
         };
@@ -77,9 +77,9 @@ impl WorkerToolsV7 {
                 warn!(name: "terminals.not_stopped", error, "Terminals outlasted being stopped");
             }
         };
-        // Only the hub knows how long it will wait, so no session or job is given up on here. A session logs an agent
+        // Only the hub knows how long it will wait, so no chat or job is given up on here. A chat logs an agent
         // that wasn't seen to exit.
-        let _ = tokio::join!(self.sessions.exited(), recorded, self.preflight.stop_all(), terminals, set_up);
+        let _ = tokio::join!(self.executions.exited(), recorded, self.preflight.stop_all(), terminals, set_up);
         // An agent can use each until it has gone.
         state.tools.stop().await;
         state.git_environment.remove();
@@ -94,7 +94,7 @@ impl WorkerToolsV7 {
         })
         .await;
         // Closing can overtake a reply that's still on its way. This refuses every new request, including one to read a
-        // session's events again, so it has to come last. No caller waits longer than this for a reply.
+        // chat's events again, so it has to come last. No caller waits longer than this for a reply.
         let replied = async {
             tokio::select! {
                 () = drain.begin_shutdown() => {}

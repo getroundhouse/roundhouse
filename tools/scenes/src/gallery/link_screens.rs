@@ -14,14 +14,8 @@ const fn page(name: &'static str, hub: fn() -> TestHub, shows: &'static [Step]) 
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps: shows }
 }
 
-const fn open(shows: &'static str) -> [Step; 5] {
-    [
-        Step::ClientSeven,
-        Step::Select(FOCUS),
-        Step::OpenSettings,
-        Step::Click("settings-page-roundhouse-link"),
-        Step::WaitFor(shows),
-    ]
+const fn open(shows: &'static str) -> [Step; 4] {
+    [Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-roundhouse-link"), Step::WaitFor(shows)]
 }
 
 pub(super) const SCREENS: &[Screen] = &[

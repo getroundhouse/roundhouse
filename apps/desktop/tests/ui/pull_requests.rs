@@ -6,10 +6,10 @@ use look::Work;
 use protocol::client::workspaces::WorkspaceArchive;
 use protocol::fixtures::pull_request;
 use protocol::model::{
-    GithubLoginKind, GithubRepositoryName, Local, OwnPullRequest, PrState, RepositoryUnseen, SessionStatus,
-    WorkspaceId, WorkspaceStatus,
+    GithubLoginKind, GithubRepositoryName, Local, OwnPullRequest, PrState, RepositoryUnseen, WorkspaceId,
+    WorkspaceStatus,
 };
-use test_hub::{Asked, TestHub};
+use test_hub::{Asked, TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -35,7 +35,7 @@ fn open_workspace(
     let asked = hub.asked();
     let project = hub.project("signals");
     let id = hub.workspace(&project, "ledger");
-    hub.chat(&id, SessionStatus::Idle, Vec::new());
+    hub.chat(&id, Turn::Idle, Vec::new());
     prepare(&hub, &id);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
@@ -116,9 +116,9 @@ fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_op
     let asked = hub.asked();
     let project = hub.project("signals");
     let first = hub.workspace(&project, "ledger");
-    hub.chat(&first, SessionStatus::Idle, Vec::new());
+    hub.chat(&first, Turn::Idle, Vec::new());
     let second = hub.workspace(&project, "points");
-    hub.chat(&second, SessionStatus::Idle, Vec::new());
+    hub.chat(&second, Turn::Idle, Vec::new());
     hub.set_pull_request(&first, Some(&own_pr(7, PrState::Open)));
     hub.set_pull_request(&second, Some(&own_pr(8, PrState::Open)));
     let mut ui = Ui::open_on(cx, &hub);

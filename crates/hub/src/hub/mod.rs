@@ -56,6 +56,7 @@ mod ready;
 mod repo_links;
 #[cfg(test)]
 pub(crate) use repo_links::{linked_on_github, read_and_linked};
+mod chats;
 mod machine_info;
 mod project_add;
 mod project_archive;
@@ -68,9 +69,8 @@ mod provider_settings;
 mod repo_source;
 mod repo_urls;
 mod repos;
-mod sessions;
-pub use sessions::SessionOwners;
-pub(crate) use sessions::{Registration, WorkspaceChats};
+pub use chats::Schedulers;
+pub(crate) use chats::{Registration, WorkspaceChats};
 mod setup;
 mod sidebar;
 #[cfg(test)]
@@ -115,14 +115,12 @@ use coordinator::new_id;
 pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]
+pub(crate) use observations::{AccountIdentity, Kind, ProviderDeclared, Referenced, WaitKey, WaitRead};
 pub(crate) use observations::{
-    AccountIdentity, Kind, ProviderDeclared, Referenced, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,
-    WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
-};
-pub(crate) use observations::{
-    GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
-    Keeper, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal, SessionKey,
-    SessionTodos, SessionToolServers,
+    ChatCache, ChatContext, ChatGoal, ChatKey, ChatTodos, ChatToolServers, GithubAppBot, GithubAppSaid,
+    GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn, Keeper, Observations,
+    RepositoryReach, RepositoryUnlinked, WorkspaceBranches, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
 pub(crate) use worker_v7::WorkerDial;
 pub use worker_v7::WorkerLinkV7;

@@ -5,10 +5,10 @@ use protocol::model::{HubSettings, Reserve};
 use super::super::automatic::Heard;
 use super::super::*;
 use super::{choose, connect, logins_in, reserve};
-use crate::store::{Placed, SessionLogin};
+use crate::store::{ChatLogin, Placed};
 
 fn placed(logins: &Logins, now: i64) -> Result<(AccountId, Placed), ApiError> {
-    let handed = logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), now)?.unwrap();
+    let handed = logins.to_hand(AgentKind::Claude, &ChatLogin::NoneYet, &Heard::default(), now)?.unwrap();
     Ok((handed.account, handed.placed))
 }
 

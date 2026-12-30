@@ -3,11 +3,12 @@ use std::time::Duration;
 
 use protocol::model::{
     BranchName, Branches, CheckState, GithubRepositoryName, Head, IssueNumber, Local, OwnPullRequest, PrState,
-    PullRequestLink, PullRequestLinked, Workspace, WorkspaceId, WorkspaceStatus,
+    PullRequestLink, PullRequestLinked, WorkspaceId, WorkspaceStatus,
 };
 use tokio::time::Instant;
 
 use super::{Asked, LATEST, SHOWN, SOONEST, Schedule, Went, due};
+use crate::store::PollWorkspace;
 
 fn running() -> OwnPullRequest {
     OwnPullRequest { pull_request: protocol::fixtures::pull_request(7), local: Local::default() }
@@ -17,14 +18,20 @@ fn workspace(
     id: &str,
     status: WorkspaceStatus,
     state: Option<PrState>,
-) -> (Workspace, Option<PrState>, Option<Branches>) {
+) -> (PollWorkspace, Option<PrState>, Option<Branches>) {
     let link = state.map(|_| PullRequestLink {
         repository: GithubRepositoryName::named("o/r"),
         number: IssueNumber::try_from(7).unwrap(),
         url: "https://github.com/o/r/pull/7".to_string(),
     });
     (
-        Workspace { status, pull_request_link: Some(PullRequestLinked { link }), ..protocol::fixtures::workspace(id) },
+        PollWorkspace {
+            id: id.into(),
+            project_id: "r".into(),
+            status,
+            pull_request_link: Some(PullRequestLinked { link }),
+            pull_request_branch: None,
+        },
         state,
         None,
     )
@@ -35,7 +42,7 @@ fn read(ago: &[(&str, Duration)], now: Instant) -> HashMap<WorkspaceId, Schedule
 }
 
 fn next(
-    workspaces: &[(Workspace, Option<PrState>, Option<Branches>)],
+    workspaces: &[(PollWorkspace, Option<PrState>, Option<Branches>)],
     schedules: &HashMap<WorkspaceId, Schedule>,
     now: Instant,
 ) -> Option<String> {
@@ -203,7 +210,7 @@ fn a_merged_pull_request_found_on_another_branch_is_read_again_in_turn() {
     let merged_on = |id: &str, found_on: Option<&str>, checked_out: &str| {
         let (merged, state, _) = workspace(id, WorkspaceStatus::Ready, Some(PrState::Merged));
         let pull_request_branch = found_on.map(BranchName::from);
-        (Workspace { pull_request_branch, ..merged }, state, Some(on(checked_out)))
+        (PollWorkspace { pull_request_branch, ..merged }, state, Some(on(checked_out)))
     };
     let schedules = read(&[("moved", SOONEST), ("stayed", SOONEST), ("before", SOONEST)], now);
 

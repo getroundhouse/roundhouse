@@ -11,7 +11,7 @@ use gpui_kit::{
     RenderOnce, Subscription, Window, div,
 };
 use protocol::client::agent_catalog::{AgentCatalogClient, Catalog};
-use protocol::model::{ProviderName, SessionId};
+use protocol::model::{ChatId, ProviderName};
 use protocol::model_scale::ScaleLevelId;
 
 use super::panel::Closes;
@@ -49,7 +49,7 @@ impl RenderOnce for ModelsPage {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum ModelPage {
     All,
-    Chat(SessionId, Option<ScaleLevelId>),
+    Chat(ChatId, Option<ScaleLevelId>),
     Workspace(ProviderName, Option<ScaleLevelId>),
 }
 
@@ -70,11 +70,18 @@ impl ModelPage {
         window: &mut Window,
         cx: &mut App,
     ) -> Preview {
-        let (provider, session) = match self {
+        let (provider, chat) = match self {
             Self::All => return Preview::default(),
             Self::Workspace(provider, _) => (provider, None),
             Self::Chat(id, _) => {
-                let Some(chat) = records.session(id) else { return Preview::default() };
+                let owner = within.chosen.entity_id();
+                let view = use_subscription(
+                    format!("model-chat-{owner}-{id}"),
+                    within.chat_controls.state(id.clone()),
+                    window,
+                    cx,
+                );
+                let Ok(Some(chat)) = view.fresh() else { return Preview::default() };
                 let Some(workspace) = records.workspace(&chat.workspace_id) else { return Preview::default() };
                 (&workspace.provider, Some(chat))
             }
@@ -86,7 +93,7 @@ impl ModelPage {
             crate::names::provider(list.as_ref().map(|v| v.value.as_ref()), provider).to_owned()
         };
         let workspace = Choices::new(catalog.clone(), provider, None, None, |kind| records.agents().of(kind).is_some());
-        let chat = session.map(|chat| Choices::for_chat(catalog.clone(), provider, chat, records));
+        let chat = chat.map(|chat| Choices::for_chat(catalog.clone(), provider, &chat, records));
         Preview { workspace: Some((name, workspace)), chat }
     }
 

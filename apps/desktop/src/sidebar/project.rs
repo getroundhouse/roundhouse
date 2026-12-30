@@ -29,8 +29,6 @@ pub(super) fn row(
         fold,
     };
     let new_in = project.id.clone();
-    let creating =
-        app.creating_in(cx) == Some(&project.id) && app.starting.as_ref().is_none_or(|start| start.id.is_none());
     let id = ElementId::Name(format!("new-in-{}", project.id).into());
     let row = plus::heading(heading, id, window, cx, |button, cx| {
         let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
@@ -39,7 +37,6 @@ pub(super) fn row(
             button.tooltip("New workspace")
         };
         button
-            .waiting(creating)
             .keeps_its_press()
             .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
     });
@@ -60,7 +57,7 @@ impl AppView {
     }
 
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
-        let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
+        let Some(project) = self.workspace_to_show(workspace).map(|w| w.project_id.clone()) else { return };
         if let Some(filter) = self.sidebar_filter(cx) {
             if filter == project && self.sidebar_preferences(cx).layout == super::Layout::Project {
                 return;

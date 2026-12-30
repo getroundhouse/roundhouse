@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::agent_calls::AgentCallsClient;
 use protocol::worker::aws::WorkloadIdentityClient;
 use protocol::worker::computer::{ComputerClient, Permission};
@@ -33,8 +33,8 @@ impl HubLinkV7 {
         }
     }
 
-    /// Pass the run that originated the action. A session token alone can outlive that run.
-    pub async fn computer_permission(&self, chat: SessionId, run: RunId) -> rrpc::Result<Permission> {
+    /// Pass the run that originated the action. A chat token alone can outlive that run.
+    pub async fn computer_permission(&self, chat: ChatId, run: RunId) -> rrpc::Result<Permission> {
         if !self.is_current() {
             return Err(Error::Disconnected);
         }

@@ -1,4 +1,4 @@
-use protocol::model::{InstanceId, ProviderName, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ChatId, InstanceId, ProviderName, WorkspaceId, WorkspaceStatus};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of};
@@ -17,12 +17,7 @@ columns! {
 impl Store {
     /// Chats must still record an exit after archive closes admission. No other worker call gets
     /// permission to access a workspace through this check.
-    pub(crate) fn can_observe_chat(
-        &self,
-        instance: &InstanceId,
-        key: &str,
-        chat: &SessionId,
-    ) -> Result<bool, StoreError> {
+    pub(crate) fn can_observe_chat(&self, instance: &InstanceId, key: &str, chat: &ChatId) -> Result<bool, StoreError> {
         let sql = "SELECT EXISTS(SELECT 1 FROM instances i JOIN workspaces w ON w.instance_id = i.id
                   JOIN chats c ON c.workspace_id = w.id WHERE i.id = ? AND i.worker_key = ? AND i.stage = ?
                   AND w.status IN (?, ?) AND w.path IS NOT NULL AND c.id = ?)";
@@ -43,7 +38,7 @@ impl Store {
         &self,
         instance: &InstanceId,
         key: &str,
-        chat: Option<&SessionId>,
+        chat: Option<&ChatId>,
     ) -> Result<Option<(ProviderName, WorkerScope)>, StoreError> {
         Self::scope_on(&lock(&self.reader), instance, key, chat)
     }
@@ -52,7 +47,7 @@ impl Store {
         conn: &Connection,
         instance: &InstanceId,
         key: &str,
-        chat: Option<&SessionId>,
+        chat: Option<&ChatId>,
     ) -> Result<Option<(ProviderName, WorkerScope)>, StoreError> {
         let sql = format!(
             "SELECT {} FROM instances i LEFT JOIN workspaces w
@@ -67,7 +62,7 @@ impl Store {
             text_of(&WorkspaceStatus::Ready),
             text_of(&InstanceStage::Destroying),
             text_of(&InstanceStage::Ready),
-            chat.map(SessionId::as_str)
+            chat.map(ChatId::as_str)
         ];
         let scope = conn
             .query_row(&sql, args, |row| {
@@ -92,13 +87,13 @@ mod tests {
 
     use super::*;
     use crate::store::WorkspacePlacement;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     /// The tests of recording a workspace's tools cover a chat that's closed and a worktree that isn't ready.
     #[test]
     fn a_worker_can_act_only_for_a_chat_in_its_workspace_and_only_with_its_key() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
         let w = store.get_workspace(&"w".into()).unwrap();
         let other = Workspace { id: "v".into(), name: "other".into(), instance_id: "v".into(), ..w };

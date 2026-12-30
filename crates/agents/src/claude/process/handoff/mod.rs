@@ -3,5 +3,7 @@ mod in_flight;
 mod puppet;
 #[cfg(all(test, unix))]
 mod tests;
+#[cfg(all(test, unix))]
+mod turns;
 
-pub(super) use in_flight::{InFlight, give, is_in_flight, moved};
+pub(super) use in_flight::{InFlight, give};

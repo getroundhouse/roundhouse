@@ -19,7 +19,6 @@ const RUNBOOKS: Step = Step::Click("mcp-more-runbooks");
 pub(super) const EDIT: Step = Step::ClickItem("Edit…");
 const ALL: Step = Step::Press("secondary-a");
 const GO: Step = Step::Click("mcp-panel-go");
-const SIX: Step = Step::ClientSix;
 const SEL: Step = Step::Select(FOCUS);
 const OPEN: Step = Step::OpenSettings;
 
@@ -119,7 +118,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-second",
         one_tool_server,
         &[
-            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -136,7 +134,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-sign-in",
         one_tool_server,
         &[
-            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -152,7 +149,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-waiting",
         tool_sign_in_waiting,
         &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -170,7 +166,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-open-server",
         open_tool_server,
         &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -188,7 +183,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-cant-sign-in",
         no_tool_sign_in,
         &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -206,7 +200,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-sign-in-refused",
         tool_sign_in_refused,
         &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -225,7 +218,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-again-refused",
         tool_sign_in_refused,
         &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -321,7 +313,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-edit-query",
         tool_servers_to_edit,
         &[
-            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -338,7 +329,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-edit-moved",
         tool_servers_to_edit,
         &[
-            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -376,7 +366,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-key-in-url",
         one_tool_server,
         &[
-            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,

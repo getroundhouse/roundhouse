@@ -6,9 +6,9 @@ use client_core::Connection;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::event::EventBody;
-use protocol::model::{Observation, Observed, SessionId, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
+use protocol::model::{ChatId, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
 
-use crate::support::{Gate, TestDaemon, calls, session_records, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, calls, hub_servers, wait_until};
 use crate::tool_servers::{ANOTHER, CALL, KEY, Took, add, holding, stand_in};
 
 fn give_another_key(client: &Connection, url: &str, moves: bool) {
@@ -20,15 +20,9 @@ fn give_another_key(client: &Connection, url: &str, moves: bool) {
 }
 
 /// The hub's one tool server in `chat`.
-fn said(client: &Connection, chat: &SessionId) -> ToolServerState {
-    let listed = session_records(client, chat).observations.into_iter();
-    let servers = listed.filter_map(|observation| match observation {
-        Observation::SessionToolServers { servers: Observed::AsOf { value, .. }, .. } => Some(value),
-        _ => None,
-    });
-    let servers: Vec<_> = servers.flatten().filter(|server| server.hubs.is_some()).collect();
-    let [server] = &servers[..] else { panic!("{servers:?}") };
-    server.clone()
+fn said(client: &Connection, chat: &ChatId) -> ToolServerState {
+    let [server] = hub_servers(client, chat).try_into().unwrap();
+    server
 }
 
 #[test]
@@ -39,7 +33,7 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
     let (workspace, chat) = daemon.workspace(&client);
     add(&client, workspace.project_id, url.clone());
     let works = [("Found issue 7".to_string(), false)];
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), works);
     assert!(heard.try_iter().all(|took| took.key == KEY));
 
     give_another_key(&client, &url, false);
@@ -47,7 +41,7 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
     let mut turn = 1;
     wait_until("a call to have the other key", || {
         turn += 1;
-        assert_eq!(calls::run(&client, &chat.id, CALL, turn), works);
+        assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, turn), works);
         heard.try_iter().last().unwrap().key == ANOTHER
     });
     assert_eq!(holding(&daemon.path(""), KEY), Vec::<PathBuf>::new());
@@ -64,9 +58,9 @@ fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_on
     let (workspace, chat) = daemon.workspace(&client);
     add(&client, workspace.project_id, url.clone());
     let works = [("Found issue 7".to_string(), false)];
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), works);
     let gate = Gate::new(&daemon, "moved");
-    calls::hold_before(&client, &chat.id, &gate, CALL);
+    calls::hold_before(&daemon, &client, &chat.id, &gate, CALL);
 
     give_another_key(&client, &moved, true);
     wait_until("it to wait for the turn to end", || {
@@ -74,7 +68,7 @@ fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_on
     });
     gate.open();
 
-    let events = wait_for_turn_end(&client, &chat.id, 2);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     assert_eq!(calls::results(&events).last(), Some(&works[0]));
     let mut took = Vec::new();
     wait_until("it to list its tools there", || {
@@ -102,11 +96,11 @@ fn a_running_agent_is_connected_to_a_failed_server_once_its_key_is_corrected() {
     let adding = ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url: url.clone(), auth };
     let (workspace, chat) = daemon.workspace(&client);
     crate::tool_servers::add_to(&client, adding, workspace.project_id);
-    assert!(calls::run(&client, &chat.id, CALL, 1)[0].1);
+    assert!(calls::run(&daemon, &client, &chat.id, CALL, 1)[0].1);
     wait_until("it to have failed", || said(&client, &chat.id).state == ServerState::Failed);
 
     give_another_key(&client, &url, false);
 
     wait_until("it to be connected", || said(&client, &chat.id).state == ServerState::Connected);
-    assert_eq!(calls::run(&client, &chat.id, CALL, 2), [("Found issue 7".to_string(), false)]);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 2), [("Found issue 7".to_string(), false)]);
 }

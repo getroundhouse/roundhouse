@@ -43,6 +43,7 @@ impl Store {
         };
         let made = inserted(&tx, workspace.id.as_str())?;
         tx.commit()?;
+        self.starts_changed(&workspace.started_by);
         if placed {
             self.sidebar_changes.send_replace(());
         }

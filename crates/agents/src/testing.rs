@@ -5,20 +5,19 @@ use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings, Speed};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, ModelName, RunId, Seq};
+use protocol::model::{AgentKind, ClientMessageId, ModelName, RunId, Seq};
 use protocol::prompt::{ModelSelection, Prompt};
 use protocol::worker::AgentSpec;
+use protocol::worker::executions::Intent;
 use tokio::sync::mpsc;
 
-use crate::{
-    Activity, AgentError, AgentForeground, AgentOutput, AgentProcess, ExecutionReport, HandoffOutcome, TurnId,
-};
+use crate::{Activity, AgentError, AgentOutput, AgentProcess, ExecutionReport, HandoffOutcome};
 
 /// A first run with a new conversation and no tools.
 pub fn agent_spec(cwd: &Path, agent: AgentKind, settings: Settings) -> AgentSpec {
     AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
-        session_id: "test".into(),
+        chat_id: "test".into(),
         run: RunId::new(1),
         agent,
         cwd: cwd.to_string_lossy().into_owned(),
@@ -34,6 +33,14 @@ pub fn agent_spec(cwd: &Path, agent: AgentKind, settings: Settings) -> AgentSpec
         computer: false,
         codex_apps: false,
     }
+}
+
+pub fn handoff(id: impl Into<ClientMessageId>, prompt: Prompt<AttachmentFile>) -> crate::Handoff {
+    crate::Handoff { id: id.into(), prompt, intent: Intent::Immediate, context: None }
+}
+
+pub fn prompt(id: &str) -> crate::Handoff {
+    handoff(id, Prompt::new(id))
 }
 
 /// The model and settings the scripted Codex starts with.
@@ -186,7 +193,7 @@ pub trait Asking {
 #[async_trait::async_trait]
 impl<T: AgentProcess + ?Sized> Asking for T {
     async fn prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
-        let handoff = crate::Handoff { id: seq.to_string().as_str().into(), prompt: prompt.clone(), context: None };
+        let handoff = handoff(seq.to_string(), prompt.clone());
         self.hand_off(&handoff).await.map_err(|why| AgentError::Failed(why.to_string()))
     }
 
@@ -200,23 +207,29 @@ impl<T: AgentProcess + ?Sized> Asking for T {
 }
 
 fn in_words(output: &AgentOutput, launched: &ModelSelection) -> Option<String> {
+    let state = |phase: &str, activity: Option<&Activity>, takes_input: bool, selection: &ModelSelection| {
+        let doing = match activity {
+            Some(Activity::Working) => " working",
+            Some(Activity::WaitingApproval) => " asking",
+            None => "",
+        };
+        let ready = if takes_input { "ready" } else { "not ready" };
+        let ModelSelection { model, effort, .. } = selection;
+        let set = if selection == launched { String::new() } else { format!(", {} at {effort:?}", model.as_str()) };
+        format!("{phase}{doing}, {ready}{set}")
+    };
     Some(match output {
-        AgentOutput::Execution(ExecutionReport::Foreground(AgentForeground { activity, takes_input, selection })) => {
-            let named = |turn: &Option<TurnId>| turn.as_ref().map_or("?".into(), |id| id.as_str().to_owned());
-            let doing = match activity {
-                Activity::Idle => "idle".into(),
-                Activity::Running(turn) => format!("running {}", named(turn)),
-                Activity::WaitingApproval(turn) => format!("asking in {}", named(turn)),
-            };
-            let ready = if *takes_input { "ready" } else { "not ready" };
-            let ModelSelection { model, effort, .. } = selection;
-            let set = if selection == launched { String::new() } else { format!(", {} at {effort:?}", model.as_str()) };
-            format!("{doing}, {ready}{set}")
+        AgentOutput::Execution(ExecutionReport::Begin { activity, takes_input, selection }) => {
+            state("begin", Some(activity), *takes_input, selection)
+        }
+        AgentOutput::Execution(ExecutionReport::During { activity, takes_input, selection }) => {
+            state("during", Some(activity), *takes_input, selection)
+        }
+        AgentOutput::Execution(ExecutionReport::Between { takes_input, selection }) => {
+            state("idle", None, *takes_input, selection)
         }
         AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome }) => match outcome {
-            HandoffOutcome::Accepted { turn } => {
-                format!("{prompt} accepted in {}", turn.as_ref().map_or("?", |id| id.as_str()))
-            }
+            HandoffOutcome::Accepted => format!("{prompt} accepted"),
             HandoffOutcome::Blocked => format!("{prompt} blocked"),
             HandoffOutcome::Rejected { why } => format!("{prompt} rejected: {why}"),
             HandoffOutcome::Unknown { .. } => format!("{prompt} unknown"),

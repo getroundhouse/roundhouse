@@ -8,10 +8,12 @@ pub mod answers;
 mod asking;
 mod attachments;
 mod builder;
+mod chat_reads;
 mod chats;
 mod chosen;
 mod connections;
 mod harness;
+mod history;
 mod images;
 mod integrations;
 mod laws;
@@ -29,7 +31,9 @@ pub mod wire;
 pub use agent::ask_about_call;
 pub use attachments::AttachmentsHandle;
 pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder, hub_on_store};
+pub use chat_reads::{background, chat_meta, listed_chat, open_approvals, queue};
 pub use harness::TestHub;
+pub use history::Turn;
 pub use hub::{
     AgentOffer, GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests,
     GithubRepositories, GithubScript, GithubStandIn, ModelSource, PreflightAnswer, ToolServerAsks, ToolServerGate,
@@ -38,7 +42,9 @@ pub use hub::{
 };
 pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
 pub use project_fixtures::{
-    active_workspaces, add_checkout, add_project, create_workspace, listed_comments, listed_session, listed_sessions,
+    active_workspaces, add_checkout, add_project, composer_draft, create_chat, create_from_draft, create_workspace,
+    decision_draft, listed_chats, listed_comments, listed_terminals, listed_workspaces, related_records, save_composer,
+    workspace_detail,
 };
 pub use protocol::fixtures::events;
 pub use renaming::{rename_chat, rename_workspace};
@@ -49,8 +55,8 @@ pub use settings::{AccountsHandle, GithubHandle};
 const _: bool = release_guard::TESTING_ENABLED;
 pub use stand_ins::{GhStandIn, PAIRING_CODE};
 pub use test_worker::{
-    AgentGate, AgentTurn, BuildAsked, Call, ScriptedAgents, SessionCommand, TerminalShows, WorkerAnswer, WorkerHandle,
-    WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
+    AgentGate, AgentTurn, BuildAsked, Call, ExecutionCommand, ScriptedAgents, TerminalShows, WorkerAnswer,
+    WorkerHandle, WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
 };
 pub use tool_servers::ToolServersHandle;
 pub use wire::{Asked, Following, HangsUp, HeldList, SUBMIT, WireAction, WireRule, WireRules};

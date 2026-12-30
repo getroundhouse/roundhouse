@@ -1,12 +1,12 @@
 use protocol::event::EventBody;
 use protocol::model::{
     Choice, OptionLetter, OptionPlace, ProposalOption, ProposalRevision, Recommendation, Response, RevisionNumber,
-    Round, Session, SessionStatus, Withdrawal,
+    Round, Withdrawal, WorkspaceId,
 };
 use serde_json::json;
 use spec_screens::proposal_chats::{self, ID, events, first, proposed};
-use test_hub::TestHub;
 use test_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, PROPOSAL};
 use super::screens::FOCUS;
@@ -179,10 +179,10 @@ fn revised_world() -> TestHub {
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn revise_unasked(hub: &TestHub) {
-    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
+    let record = hub.chat_row(&hub.last_chat_id().unwrap());
     let first = first(None);
     let second = second(&first);
-    seed_proposal(hub, &session, vec![first, second], None);
+    seed_proposal(hub, &record, vec![first, second], None);
 }
 
 fn second(first: &ProposalRevision) -> ProposalRevision {
@@ -257,31 +257,31 @@ fn withdrawn_world() -> TestHub {
         ],
         replied("Withdrawn. I'll leave holding to the timetable service.", 12, 0.05),
     );
-    let hub = chat_world(SessionStatus::Idle, events);
-    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
-    let withdrawal = Withdrawal { why: why.into(), call: Some(WITHDREW.into()), at_ms: session.created_at_ms };
-    seed_proposal(&hub, &session, vec![first(None)], Some(withdrawal));
+    let hub = chat_world(Turn::Idle, events);
+    let record = hub.chat_row(&hub.last_chat_id().unwrap());
+    let withdrawal = Withdrawal { why: why.into(), call: Some(WITHDREW.into()), at_ms: record.1.created_at_ms };
+    seed_proposal(&hub, &record, vec![first(None)], Some(withdrawal));
     hub
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn with_proposal(events: Vec<EventBody>, revisions: impl Into<Vec<ProposalRevision>>) -> TestHub {
-    let hub = chat_world(SessionStatus::Idle, events);
-    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
-    seed_proposal(&hub, &session, revisions.into(), None);
+    let hub = chat_world(Turn::Idle, events);
+    let record = hub.chat_row(&hub.last_chat_id().unwrap());
+    seed_proposal(&hub, &record, revisions.into(), None);
     hub
 }
 
 fn seed_proposal(
     hub: &TestHub,
-    session: &Session,
+    record: &(WorkspaceId, protocol::client::chat_lists::ChatRow),
     mut revisions: Vec<ProposalRevision>,
     withdrawn: Option<Withdrawal>,
 ) {
     for revision in &mut revisions {
-        revision.made_at_ms = session.created_at_ms;
+        revision.made_at_ms = record.1.created_at_ms;
     }
-    let mut proposal = proposal_chats::proposal(session, revisions.clone());
+    let mut proposal = proposal_chats::proposal(record, revisions.clone());
     proposal.withdrawn = withdrawn;
     hub.add_proposal_revisions(&proposal, &revisions);
 }

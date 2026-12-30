@@ -1,6 +1,6 @@
 //! A move chooses the next range. Only the subscription sends its contents.
 use super::reader::{Item, ItemId, Order, Writing};
-use crate::model::{Place, Seq};
+use crate::model::{ClientMessageId, Place, Seq};
 
 // Keep the common end view small. A jump may need room to scroll in both directions.
 pub const INITIAL_ITEMS: u32 = 128;
@@ -129,7 +129,7 @@ pub struct Delta {
     pub waiting: Option<Waiting>,
 }
 
-/// What waits for the person as of a delta's `through`, wherever in the chat it is.
+/// Outstanding work anywhere in the chat. A handoff can change at the same log sequence.
 #[rrpc::message]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Waiting {
@@ -139,6 +139,34 @@ pub struct Waiting {
     /// The failed request the newest turn ended on, until anything is sent or another turn starts.
     #[n(2)]
     pub retry: Option<Seq>,
+    /// Prompts in the log that still await delivery, in delivery order.
+    #[n(3)]
+    #[cbor(default)]
+    pub sent: Vec<SentPrompt>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentPrompt {
+    #[n(1)]
+    pub id: ClientMessageId,
+    #[n(2)]
+    pub logged: Seq,
+    #[n(3)]
+    pub state: PromptState,
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptState {
+    /// Not with the worker.
+    #[n(1)]
+    Pending,
+    #[n(2)]
+    Sending,
+    /// It went to the worker, and what came of it isn't known.
+    #[n(3)]
+    Uncertain,
 }
 
 /// Calls in a row to the same tool, which the chat shows as one line until it's opened. The whole group is here even if
@@ -227,6 +255,20 @@ fn jumps_accept_real_positions_and_bound_each_side_independently() {
         |seq, after| Window::Around { filter: Filter::Conversation, item: ItemId { seq, member: 0 }, before: 0, after };
     assert!(!around(Seq::default(), 0).valid());
     assert!(!around(Seq::FIRST, u32::MAX).valid());
+}
+
+#[test]
+fn waiting_from_a_hub_without_handoff_updates_still_names_the_request_to_retry() {
+    #[rrpc::message]
+    struct Older {
+        #[n(1)]
+        requests: Vec<Item>,
+        #[n(2)]
+        retry: Option<Seq>,
+    }
+    let retry = Some(Seq::FIRST);
+    let older = rrpc::encode(Older { requests: Vec::new(), retry }).unwrap();
+    assert_eq!(rrpc::decode::<Waiting>(&older).unwrap(), Waiting { retry, ..Waiting::default() });
 }
 
 #[test]

@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use super::sessions::{LaunchRequest, Opening};
+use super::executions::{LaunchRequest, Opening};
 use super::{AgentSpec, CLI_PREPARATION, ToolsToken};
 use crate::attachment::AttachmentFile;
-use crate::model::{AgentKind, AgentLogin, CliSource, GithubRepositoryName, SessionId};
+use crate::model::{AgentKind, AgentLogin, ChatId, CliSource, GithubRepositoryName};
 
 /// The worker answers once its own limit on a download is up, so the call has to outlast it.
 const PREPARE_WITHIN: Duration = CLI_PREPARATION.saturating_add(Duration::from_secs(30));
@@ -16,7 +16,7 @@ pub trait Preparation {
     /// keeps the last preparation for as long as it runs. A delivery with none, for another agent, or with a file
     /// this doesn't place is refused.
     #[rpc(timeout = PREPARE_WITHIN)]
-    fn prepare(session: SessionId, chat: ChatPreparation) -> Command<Result<(), PrepareRefusal>>;
+    fn prepare(id: ChatId, chat: ChatPreparation) -> Command<Result<(), PrepareRefusal>>;
 }
 
 #[rrpc::message]
@@ -65,13 +65,13 @@ pub struct LaunchInputs {
 
 impl LaunchInputs {
     /// The agent `request` asks for, with these.
-    pub fn spec(self, session_id: SessionId, request: LaunchRequest) -> AgentSpec {
+    pub fn spec(self, chat_id: ChatId, request: LaunchRequest) -> AgentSpec {
         let Self { cwd, env, cli_source, login, tools_token, repository, browser, computer, codex_apps } = self;
         let LaunchRequest { selection, opening } = request;
         let Opening { run, mode, interaction, start } = opening;
         AgentSpec {
             cli_source,
-            session_id,
+            chat_id,
             run,
             agent: selection.agent,
             cwd,

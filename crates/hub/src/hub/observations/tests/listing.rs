@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use protocol::client::HubNotice;
-use protocol::model::{Observation, ObservationKey, Observed, Rev};
+use protocol::model::{Observation, Observed, Rev};
 use rusqlite::Connection;
 use tokio::sync::oneshot;
 
@@ -29,7 +29,7 @@ async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
                 gone_on.await.unwrap();
                 hub.store.list_records().unwrap().rev
             };
-            hub.observations.listed_with(&protocol::model::Level::Hub, list).await
+            hub.observations.listed_with(&protocol::model::Level::Workspace { id: "w".into() }, list).await
         }
     });
     began.await.unwrap();
@@ -61,7 +61,10 @@ async fn a_list_asked_for_while_a_change_is_made_has_the_new_copy() {
         let listed = hub.records_list().await.unwrap();
         (listed.observations, listed.rev)
     };
-    a_list_waits_for_a_change_made::<WorkspaceLines, _>([lines(3, 1), lines(4, 0)], of_the_hub).await;
+    let first = super::seen::declaration();
+    let mut second = first.clone();
+    second.capabilities.targets.push("arm".into());
+    a_list_waits_for_a_change_made::<super::super::ProviderDeclared, _>([first, second], of_the_hub).await;
     let of_w = |hub: Arc<Hub>| async move {
         hub.observations_at(&protocol::model::Level::Workspace { id: "w".into() }).await.unwrap()
     };
@@ -164,11 +167,9 @@ async fn each_level_is_listed_only_its_own_observations() {
     let (of_w, _) = hub.observations_at(&Level::Workspace { id: "w".into() }).await.unwrap();
     let (of_one, rev) = hub.observations_at(&Level::Reference { reference: ask(1) }).await.unwrap();
 
-    let mut keys: Vec<_> = of_the_hub.iter().map(Observation::key).collect();
-    keys.sort_by_key(|key| format!("{key:?}"));
-    let lines_of = |workspace: &str| ObservationKey::WorkspaceLines { workspace_id: workspace.into() };
-    assert_eq!(keys, [lines_of("v"), lines_of("w")]);
-    let [files] = of_w.try_into().unwrap();
+    assert!(of_the_hub.is_empty());
+    let [counts, files] = of_w.try_into().unwrap();
+    assert_eq!(counts, super::seen::of_w(as_of(lines(3, 1), 1_000), counts.rev()));
     let read_then = Observed::AsOf { value: changes(3, 1), as_of_ms: 1_000 };
     assert_eq!(files, Observation::WorkspaceChanges { workspace_id: "w".into(), changes: read_then, rev: files.rev() });
     let [one] = of_one.as_slice() else { panic!("{of_one:?}") };

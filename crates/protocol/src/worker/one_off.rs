@@ -1,4 +1,4 @@
-//! What a hub asks of an agent's CLI outside any session. Asking again only asks the CLI again, and leaving ends the
+//! What a hub asks of an agent's CLI outside any chat. Asking again only asks the CLI again, and leaving ends the
 //! CLI that was answering.
 
 use super::held_files::Held;

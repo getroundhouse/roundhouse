@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::capability::conversation::{HistoryItem, Start};
 use protocol::event::EventBody;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -64,7 +64,7 @@ pub(super) async fn ask(shared: &Shared, method: &str, params: Value) -> RpcRepl
 /// What a thread is started or resumed with, but for its settings, which change as it runs.
 #[derive(Clone)]
 pub(super) struct Opened {
-    pub(super) session_id: SessionId,
+    pub(super) chat_id: ChatId,
     pub(super) cwd: String,
     pub(super) uses_plan: bool,
     pub(super) allow_apps: bool,
@@ -96,7 +96,7 @@ fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose<'_>) -> Op
         Purpose::Title(instructions) => Some(instructions.to_owned()),
     };
     Opened {
-        session_id: spec.session_id.clone(),
+        chat_id: spec.chat_id.clone(),
         cwd: spec.cwd.clone(),
         uses_plan,
         allow_apps: allow_apps(spec, options, purpose),
@@ -129,7 +129,7 @@ pub(super) async fn conversation(
     let opened = EventBody::AgentInit {
         launch_only: true,
         recovered: !recovered.is_empty(),
-        agent_session_id: Some(id.into()),
+        agent_conversation_id: Some(id.into()),
         model: response["model"].as_str().map(str::to_owned),
         cwd: Some(spec.cwd.clone()),
         mode: Some(settings.mode),
@@ -282,7 +282,7 @@ fn opening_resuming_and_starting_turns_always_set_or_clear_the_tier() {
     use protocol::model::ModelName;
 
     let opened = Opened {
-        session_id: "chat".into(),
+        chat_id: "chat".into(),
         cwd: "/work".into(),
         uses_plan: false,
         allow_apps: false,

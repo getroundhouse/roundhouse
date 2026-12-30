@@ -2,14 +2,14 @@
 //! can speak fills it, so a transcript in one that can't has no such button.
 
 use gpui_kit::{AnyElement, App, ElementId, Global, SharedString};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 
 use crate::item_key::ItemKey;
 
 /// A finished turn, by its chat and the event that ended it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnToRead {
-    pub session: SessionId,
+    pub chat: ChatId,
     pub ended: Seq,
 }
 

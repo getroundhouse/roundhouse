@@ -20,9 +20,6 @@ use crate::hub::{Counted, Hub, InUse};
 use crate::incoming::AdmittedClient;
 use crate::spans;
 
-/// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
-pub(crate) const PUMP_PAGE_EVENTS: u32 = 256;
-
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 /// Bounded, so a client that stops reading holds back only its own subscriptions.

@@ -56,13 +56,13 @@ fn every_line_is_understood_or_deliberately_kept() {
 #[test]
 fn init_reports_what_the_hub_shows_and_relies_on() {
     let init = events().into_iter().find(|e| matches!(e, EventBody::AgentInit { .. })).unwrap();
-    let EventBody::AgentInit { agent_session_id, model, cwd, mode, agent_version, launch_only, recovered: false } =
+    let EventBody::AgentInit { agent_conversation_id, model, cwd, mode, agent_version, launch_only, recovered: false } =
         init
     else {
         unreachable!()
     };
     assert!(!launch_only);
-    assert!(agent_session_id.is_some_and(|id| !id.as_str().is_empty()));
+    assert!(agent_conversation_id.is_some_and(|id| !id.as_str().is_empty()));
     assert!(model.is_some_and(|m| m.contains("haiku")));
     assert_eq!(cwd.as_deref(), Some("/tmp/fixture"));
     // Captured launched with `--permission-mode manual`, which the CLI reports as `default`, a mode a chat can't have.

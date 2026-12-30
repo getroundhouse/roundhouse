@@ -7,7 +7,7 @@ use hub_transcript::{Occurrence, Role};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::conversation::HistoryItem;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AgentKind, Seq, SessionId};
+use protocol::model::{AgentKind, ChatId, Seq};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::conversation::{Conversation, EVENT_BYTES, limited};
@@ -18,7 +18,7 @@ const OUTPUT_BYTES: usize = 4 * 1024;
 impl Store {
     /// The first prompt taken after a switch or a recovery ends the need to seed a new conversation.
     /// An opening alone can leave an empty conversation on disk.
-    pub(crate) fn pending_history(&self, id: &SessionId) -> Result<Vec<HistoryItem>, StoreError> {
+    pub(crate) fn pending_history(&self, id: &ChatId) -> Result<Vec<HistoryItem>, StoreError> {
         let through = lock(&self.reader)
             .query_row(
                 "SELECT seq FROM events WHERE session_id = ?1 AND kind IN ('agent_changed','agent_init','user_prompt')
@@ -37,7 +37,7 @@ impl Store {
     }
 
     /// Include the selected turn's end, or everything delivered so far if no end is given.
-    pub(crate) fn history_through(&self, id: &SessionId, through: Option<Seq>) -> Result<Vec<HistoryItem>, StoreError> {
+    pub(crate) fn history_through(&self, id: &ChatId, through: Option<Seq>) -> Result<Vec<HistoryItem>, StoreError> {
         let through = through.unwrap_or(Seq::new(u64::MAX));
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
@@ -52,7 +52,7 @@ impl Store {
 columns! { struct Work { seq, original_bytes, body = "CASE WHEN kind != 'turn_ended' THEN body END" } }
 
 impl Conversation {
-    fn add_recent_work(&mut self, conn: &Connection, id: &SessionId, through: Seq) -> Result<(), StoreError> {
+    fn add_recent_work(&mut self, conn: &Connection, id: &ChatId, through: Seq) -> Result<(), StoreError> {
         let Some(first) = self.first_prompt() else { return Ok(()) };
         let mut query = conn.prepare_cached(&format!(
             "SELECT {} FROM events WHERE session_id = ?1 AND subagent IS NULL
@@ -108,7 +108,7 @@ impl Tools {
     fn pair(
         &mut self,
         conn: &Connection,
-        session: &SessionId,
+        chat: &ChatId,
         at: Occurrence,
         block: ContentBlock,
     ) -> Result<Option<HistoryItem>, StoreError> {
@@ -120,7 +120,7 @@ impl Tools {
             let owner = conn.prepare_cached(&format!(
                 "SELECT {} FROM transcript_sources WHERE session_id=? AND source_seq=? AND source_member=? AND role=?",
                 Owner::LIST
-            ))?.query_row(params![session.as_str(), seq_column(at.seq), at.member, super::links::name(Role::Result)],
+            ))?.query_row(params![chat.as_str(), seq_column(at.seq), at.member, super::links::name(Role::Result)],
                |row| Ok(Occurrence { seq: seq_of(row, c.seq)?, member: row.at(c.member)? })).optional()?;
             if let Some(owner) = owner {
                 let text = limited(serde_json::to_string(output)?, OUTPUT_BYTES);
@@ -145,8 +145,8 @@ impl Tools {
 /// names the agent at its end. Without one, that's still the chat's agent.
 pub(super) fn show_agents(
     conn: &rusqlite::Connection,
-    id: &SessionId,
-    events: &mut [protocol::event::SessionEvent],
+    id: &ChatId,
+    events: &mut [protocol::event::ChatEvent],
 ) -> Result<(), StoreError> {
     let answer = |body: &EventBody| matches!(body, EventBody::TurnEnded { .. } | EventBody::ModelRerouted(_));
     let Some(last) = events.iter().rposition(|event| answer(&event.body)) else { return Ok(()) };

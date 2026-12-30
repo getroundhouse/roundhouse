@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use protocol::model::{AgentSessionId, RunId};
+use protocol::model::{AgentConversationId, RunId};
 use tokio::sync::mpsc;
 
 use crate::conformance::capture::{self, Entry};
@@ -30,7 +30,7 @@ pub struct Launch<'a> {
     pub scenario: &'static Scenario,
     pub run: RunId,
     pub cwd: &'a Path,
-    pub session: Option<AgentSessionId>,
+    pub session: Option<AgentConversationId>,
     pub resume: bool,
     pub bin: PathBuf,
 }
@@ -91,7 +91,7 @@ pub async fn replay(binding: &'static dyn Binding, scenario: &'static Scenario, 
     report(trial, steps.and(stopped), problems)
 }
 
-type Prepared = (PathBuf, Vec<(bool, Option<AgentSessionId>)>, Vec<StandIn>);
+type Prepared = (PathBuf, Vec<(bool, Option<AgentConversationId>)>, Vec<StandIn>);
 
 fn prepare_stand_ins(
     root: &Path,
@@ -123,7 +123,7 @@ struct StandIns {
     scenario: &'static Scenario,
     dir: PathBuf,
     bin: PathBuf,
-    meta: Vec<(bool, Option<AgentSessionId>)>,
+    meta: Vec<(bool, Option<AgentConversationId>)>,
     seen: mpsc::UnboundedReceiver<String>,
 }
 

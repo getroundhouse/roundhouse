@@ -1,8 +1,8 @@
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey, ReferenceAsk,
-    RepositoryId, SessionId, WorkspaceId,
+    AccountId, ChatId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey,
+    ReferenceAsk, RepositoryId, WorkspaceId,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -21,8 +21,8 @@ pub(crate) enum GoesWith<'a> {
     /// restored.
     Worktree(&'a WorkspaceId),
     ChildWorktree(&'a ChildWorktreeKey),
-    Session(&'a SessionKey),
-    /// Goes with its session and its workspace too, and as it ends.
+    Chat(&'a ChatKey),
+    /// Goes with its chat and its workspace too, and as it ends.
     Follow(&'a WaitKey),
     Account(&'a AccountId),
     Repository(&'a RepositoryId),
@@ -37,7 +37,7 @@ impl<'a> GoesWith<'a> {
         match self {
             GoesWith::Workspace(workspace) | GoesWith::Worktree(workspace) => Some(workspace),
             GoesWith::ChildWorktree(worktree) => Some(&worktree.workspace_id),
-            GoesWith::Session(session) => Some(&session.workspace_id),
+            GoesWith::Chat(chat) => Some(&chat.workspace_id),
             GoesWith::Follow(follow) => Some(&follow.workspace_id),
             GoesWith::Account(_)
             | GoesWith::Repository(_)
@@ -53,7 +53,7 @@ impl<'a> GoesWith<'a> {
             GoesWith::Workspace(id) => Record::Workspace(id.clone()),
             GoesWith::Worktree(id) => Record::Worktree(id.clone()),
             GoesWith::ChildWorktree(key) => Record::ChildWorktree(key.id.clone()),
-            GoesWith::Session(key) => Record::Session(key.session_id.clone()),
+            GoesWith::Chat(key) => Record::Chat(key.chat_id.clone()),
             GoesWith::Follow(key) => Record::Follow(key.wait.clone()),
             GoesWith::Account(id) => Record::Account(id.clone()),
             GoesWith::Repository(id) => Record::Repository(id.clone()),
@@ -116,21 +116,21 @@ impl Subject for ChildWorktreeKey {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(crate) struct SessionKey {
+pub(crate) struct ChatKey {
     pub(crate) workspace_id: WorkspaceId,
-    pub(crate) session_id: SessionId,
+    pub(crate) chat_id: ChatId,
 }
 
-impl Subject for SessionKey {
+impl Subject for ChatKey {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
-        Some(GoesWith::Session(self))
+        Some(GoesWith::Chat(self))
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct WaitKey {
     pub(crate) workspace_id: WorkspaceId,
-    pub(crate) session_id: SessionId,
+    pub(crate) chat_id: ChatId,
     pub(crate) wait: FollowId,
 }
 

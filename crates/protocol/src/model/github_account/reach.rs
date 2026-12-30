@@ -45,10 +45,13 @@ pub enum Reach {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct InstalledApp {
     /// Installed from `https://github.com/apps/{slug}`.
+    #[n(1)]
     pub slug: GithubAppSlug,
+    #[n(2)]
     pub on: GithubUsername,
 }
 

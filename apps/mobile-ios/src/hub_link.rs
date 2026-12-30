@@ -7,7 +7,8 @@ use client_dial::PairedHub;
 use client_endpoint::{Pairing, Route};
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
-use protocol::model::{Workspace, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::WorkspaceStatus;
 use tokio::runtime::Handle;
 
 use crate::vault::Vault;
@@ -98,7 +99,7 @@ impl Connect for Dialing {
 }
 
 /// Ready ones only, since one being made, being archived or archived has nothing to open here.
-pub(crate) fn listed(workspace: &Workspace) -> bool {
+pub(crate) fn listed(workspace: &WorkspaceRow) -> bool {
     workspace.status == WorkspaceStatus::Ready
 }
 

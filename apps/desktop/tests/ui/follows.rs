@@ -3,19 +3,20 @@
 use gpui_kit::{SharedString, TestAppContext, px, size};
 use hub::GithubPullRequestState::{Open, Queued};
 use look::Region;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::model::{
-    AddressForm, ChecksRollup, GithubRepositoryId, GithubToken, Linking, Observation, Observed, Reference,
-    ReferenceLabel, RepoLink, RepoOrigin, RepoUrl, Rev, SessionId, SessionStatus,
+    AddressForm, ChatId, ChecksRollup, GithubRepositoryId, GithubToken, Linking, Observation, Observed, Reference,
+    ReferenceLabel, RepoLink, RepoOrigin, RepoUrl, Rev,
 };
 use serde_json::json;
 use spec_screens::{chats, follow_chats};
-use test_hub::{GithubAnswer, GithubPullRequests, GithubScript, TestHub};
+use test_hub::{GithubAnswer, GithubPullRequests, GithubScript, TestHub, Turn};
 
 use crate::support::{Ui, open_on_the_chat};
 
 const TOKEN: &str = "gho_made_up_for_ada";
 
-fn hub_reading_github() -> (TestHub, GithubPullRequests, SessionId) {
+fn hub_reading_github() -> (TestHub, GithubPullRequests, ChatId) {
     let pull_requests = GithubPullRequests::default();
     pull_requests.set(7, Open);
     let script = GithubScript {
@@ -38,7 +39,7 @@ fn hub_reading_github() -> (TestHub, GithubPullRequests, SessionId) {
     let said = protocol::fixtures::github_repository_said(repository.as_str());
     hub.observe(Observation::GithubRepository { id, said: Observed::Current { value: said }, rev: Rev::default() });
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     (hub, pull_requests, chat)
 }
 
@@ -67,11 +68,11 @@ fn a_follows_line_says_where_its_pull_request_stands_until_the_person_stops_it(c
 
     ui.paste_text("Follow #7 until it merges");
     ui.press("enter");
-    let following = || test_hub::listed_session(&client, &chat).follows.into_iter().next();
+    let following = || test_hub::background(&client, &chat).follows.into_iter().next();
     ui.wait("the follow to start", |_| following().is_some());
     let follow = following().unwrap();
     ui.wait("the turn to end with the follow still open", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end()
+        ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end()
     });
     let text = format!("follow-text/{}", follow.id);
     ui.wait("the line to say where #7 stands", |ui| ui.shows_label(&text, "Following #7, 1 check running"));
@@ -85,7 +86,7 @@ fn a_follows_line_says_where_its_pull_request_stands_until_the_person_stops_it(c
     // The end of that turn is drawn above the line and moves it down, so Stop is pressed once it's drawn.
     ui.wait("the read's turn to end", |ui| {
         ui.assistant_text().contains("#7 is in the queue.")
-            && ui.session_status() == Some(SessionStatus::Idle)
+            && ui.chat_status() == Some(ChatStatus::Idle)
             && ui.turn_drawn_to_its_end()
     });
 
@@ -106,7 +107,7 @@ fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let repository = hub.link_to_github(&project);
-    let chat = hub.chat(&workspace, SessionStatus::Idle, follow_chats::following());
+    let chat = hub.chat(&workspace, Turn::Idle, follow_chats::following());
     hub.add_wait(&follow_chats::follow(chat.clone(), workspace));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.cx.simulate_window_resize(ui.handle, size(px(1200.0), px(640.0)));
@@ -166,7 +167,8 @@ fn a_group_chip_opens_the_pr_and_the_count_opens_the_follows_to_stop_one(cx: &mu
     let workspace = hub.workspace(&project, "ledger");
     let repo = hub.link_to_github(&project);
     // The two tasks and three follows fit separately, but together they cross the shared limit.
-    let chat = hub.chat(&workspace, SessionStatus::Background, chats::background());
+    // Keep the turn open so the news about Stop waits until this manually driven worker is ready for it.
+    let chat = hub.chat(&workspace, Turn::Working, chats::started_in_background());
     for (follow, read, reference) in follow_chats::several(&chat, &workspace, &repo, 3, None) {
         hub.add_wait(&follow);
         hub.observe(protocol::fixtures::observed::wait_read(chat.clone(), follow.id, read));
@@ -218,7 +220,7 @@ fn a_group_can_show_a_workspace_start_beside_pull_requests(cx: &mut TestAppConte
     ui.wait("Stop for both kinds of follow", |ui| ui.has("follow-stop/parser") && ui.has("follow-stop/follow-1241"));
     ui.click(header);
     ui.wait("the workspace chip again", |ui| ui.has(preview));
-    let chat = hub.chat(&target, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&target, Turn::Idle, Vec::new());
     ui.click(preview);
     ui.wait("the new workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
 }

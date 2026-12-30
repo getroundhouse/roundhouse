@@ -48,30 +48,30 @@ impl WorkspacePane {
     /// `None` until its agent has launched, when the hub couldn't tell whose account it is, and before the account's
     /// record has arrived.
     pub(in super::super) fn usage(&self, cx: &Context<Self>) -> Option<Usage> {
-        let session = self.session()?;
+        let chat = self.controls()?;
         let records = self.shown.all().clone();
-        let account = records.account(session.account.as_ref()?)?.clone();
-        let heard = self.limits.heard();
+        let account = records.account(chat.agent.account.id.as_ref()?)?.clone();
+        let heard = self.reads.tabs.as_ref()?.limits.heard();
         let now = look::now_ms(cx);
         let heard = heard.of(&account.id);
         let in_reserve = heard.in_reserve(account.reserve, now);
-        let limits = crate::limits::in_a_chat(heard.0, Some(&session.model), now);
-        let chosen = if session.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
-        Some(Usage { account, records, in_reserve, limits, moves: self.moves(session, cx), chosen })
+        let limits = crate::limits::in_a_chat(heard.0, Some(&chat.agent.selection.model), now);
+        let chosen = if chat.agent.account.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
+        Some(Usage { account, records, in_reserve, limits, moves: self.moves(chat, cx), chosen })
     }
 
     /// A quiet agent may report nothing when a week resets or another login expires.
     pub(in super::super) fn watch_usage(&mut self, cx: &mut Context<Self>) {
         let now = look::now_ms(cx);
-        let next = self.session().and_then(|session| {
-            let account = session.account.as_ref()?;
-            let heard = self.limits.heard();
+        let next = self.controls().and_then(|chat| {
+            let account = chat.agent.account.id.as_ref()?;
+            let heard = self.reads.tabs.as_ref()?.limits.heard();
             let resets = heard.of(account).0.iter().filter_map(|limit| limit.resets_at_ms);
             let ends = self
                 .shown
                 .all()
                 .accounts()
-                .filter(|a| a.login_agent == Some(session.agent))
+                .filter(|a| a.login_agent == Some(chat.agent.selection.agent))
                 .filter_map(|a| a.held_login?.ends_at_ms);
             resets.chain(ends).filter(|at| *at > now).min()
         });
@@ -99,15 +99,15 @@ impl WorkspacePane {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Slot> {
-        let session = self.session()?;
-        let context = self.shown.all().context(session)?.clone();
+        let chat = self.controls()?;
+        let context = self.shown.all().context(&chat.id)?.clone();
         let usage = usage.filter(|usage| usage.limits.watched.is_empty()).cloned();
         let used = context.used_fraction();
         // The whole slot is the ring's to point at, and what the card lines up with, so the ring's own square is as
         // big as the slot.
         let ring = middle().size(Slot::SIZE.height(window)).child(div().size(RING).child(ring(used, cx)));
         // Nor an agent that doesn't compact when asked.
-        let asking = self.chat_view(cx).filter(|_| self.hub != Hub::Away).map(|view| view.compacting);
+        let asking = (self.hub != Hub::Away).then_some(chat.delivery.compacting);
         let compacts = self.compacts().then(|| card::Compacts { pane: cx.weak_entity(), asking });
         // It holds a button, so it waits a moment for the pointer to cross the gap between the ring and the card.
         let said = format!("Context {} used", words::percent(used));
@@ -128,7 +128,7 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) -> Option<Slot> {
         // Only beside a chat, as its agent's limits.
-        self.session()?;
+        self.controls()?;
         let called = SharedString::from(words::usage_heading(self.agent().as_ref()).to_string());
         let usage = usage.filter(|usage| !usage.limits.watched.is_empty())?.clone();
         let each: Vec<Bar> = usage

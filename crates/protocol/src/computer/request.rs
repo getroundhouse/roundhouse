@@ -10,7 +10,7 @@ pub struct ComputerRequest {
     /// The name of the hub's machine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hub: String,
-    /// Where the prompt being worked on was sent from.
+    /// The source shown on a historical approval. New requests name only the actual target and hub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_from: Option<ClientDevice>,
 }

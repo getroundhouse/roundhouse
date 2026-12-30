@@ -25,7 +25,6 @@ impl Activity {
         let mut current = HubStatus {
             through: self.latest.as_ref().map_or(Rev::default(), |last| last.through),
             reading: hub.status(),
-            takes_workspace_ids: true,
         };
         if self.latest.as_ref() != Some(&current) {
             current.through = Rev::new(current.through.get() + 1);
@@ -89,12 +88,16 @@ mod tests {
     async fn readers_share_setup_changes_and_a_new_watch_starts_fresh() {
         let dir = tempfile::tempdir().unwrap();
         let mut hub = hub_in(dir.path());
-        Arc::get_mut(&mut hub).unwrap().build = protocol::Build::from_stamp(Some("test"), Some("42"));
+        let local = Arc::get_mut(&mut hub).unwrap();
+        local.build = protocol::Build::from_stamp(Some("test"), Some("42"));
+        local.start = protocol::client::HubStart::OnDemand;
         let before = hub.activity();
         assert_eq!(before.reading, hub.status());
         assert_eq!(before.reading.hub_version, "test");
         assert_eq!(before.reading.build_number, Some(42));
         assert_eq!(before.reading.running_setups, 0);
+        assert!(before.reading.on_demand && before.reading.keeps_workers);
+        assert_eq!(before.reading.oldest_running_worker_protocol, Some(protocol::worker::WORKER_PROTOCOL_VERSION));
         assert!(hub.activity.lock().watching.is_none());
 
         let mut phone = hub.watch_activity();
@@ -109,6 +112,7 @@ mod tests {
         timeout(EVERY * 2, phone.changed()).await.unwrap().unwrap();
         let running = phone.borrow_and_update().clone();
         assert_eq!(running.reading.running_setups, 1);
+        assert_eq!(running.reading.oldest_running_worker_protocol, before.reading.oldest_running_worker_protocol);
         assert!(running.through > before.through);
         assert_eq!(*desktop.borrow_and_update(), running);
         drop(phone);

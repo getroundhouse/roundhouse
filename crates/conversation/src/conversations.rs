@@ -2,17 +2,20 @@
 //! while its chat isn't showing. An app connected to several hubs has one for each.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use client_core::conversation::Conversation;
 use client_core::{Hub, Reply};
-use protocol::model::{Session, SessionId};
+use protocol::client::voice::ActiveConversations;
+use protocol::model::ChatId;
 
 use crate::Voices;
 
 pub struct Conversations {
     hub: Hub,
+    active: Arc<ActiveConversations>,
     /// Wherever its conversation is, so its bar can say where.
-    chats: HashMap<SessionId, Conversation>,
+    chats: HashMap<ChatId, Conversation>,
     tell: flume::Sender<()>,
     changed: flume::Receiver<()>,
 }
@@ -20,53 +23,51 @@ pub struct Conversations {
 impl Conversations {
     pub fn new(hub: Hub) -> Self {
         let (tell, changed) = flume::bounded(1);
-        Self { hub, chats: HashMap::new(), tell, changed }
+        Self { hub, active: Arc::default(), chats: HashMap::new(), tell, changed }
     }
 
-    /// `sessions` is every chat's record the hub has sent. Nothing is fetched for a chat: the voice reads once speech
-    /// is on and ready.
-    pub fn follow<'a>(&mut self, sessions: impl IntoIterator<Item = &'a Session>, voices: &Voices) {
-        let mut on = std::collections::HashSet::new();
-        for session in sessions.into_iter().filter(|session| session.interaction.device().is_some()) {
-            let conversation =
-                self.chats.entry(session.id.clone()).or_insert_with(|| Conversation::new(session.id.clone()));
-            conversation.follow(&self.hub, session, || voices.voice(), &self.tell);
-            on.insert(session.id.clone());
+    pub fn follow(&mut self, active: Arc<ActiveConversations>, voices: &Voices) {
+        let mut previous = std::mem::take(&mut self.chats);
+        for chat in &active.chats {
+            let mut conversation = previous.remove(&chat.id).unwrap_or_else(|| Conversation::new(chat.id.clone()));
+            conversation.follow(&self.hub, chat, || voices.voice(), &self.tell);
+            self.chats.insert(chat.id.clone(), conversation);
         }
-        self.chats.retain(|id, _| on.contains(id));
+        self.active = active;
     }
 
-    pub fn get(&self, session: &SessionId) -> Option<&Conversation> {
-        self.chats.get(session)
+    pub fn get(&self, chat: &ChatId) -> Option<&Conversation> {
+        self.chats.get(chat)
     }
 
-    /// Ends the conversation in `session`, as typing, Type and ✕ do, telling the hub how far the voice got first.
+    /// Ends the conversation in `chat`, as typing, Type and ✕ do, telling the hub how far the voice got first.
     /// `None` with nothing to end. When the hub refuses, the app says why and calls [`Self::refused`].
-    pub fn end(&mut self, session: &SessionId) -> Option<Reply<()>> {
-        let conversation = self.chats.get_mut(session)?;
+    pub fn end(&mut self, chat: &ChatId) -> Option<Reply<()>> {
+        let conversation = self.chats.get_mut(chat)?;
         Some(conversation.end(&self.hub))
     }
 
-    /// The person started talking in `session`, until [`Self::let_go`].
-    pub fn talk(&mut self, session: &SessionId) {
-        if let Some(conversation) = self.chats.get_mut(session) {
+    /// The person started talking in `chat`, until [`Self::let_go`].
+    pub fn talk(&mut self, chat: &ChatId) {
+        if let Some(conversation) = self.chats.get_mut(chat) {
             conversation.talk();
         }
     }
 
-    /// The person stopped talking in `session`, having `sent` what they said, or dropped it. An end asked for meanwhile
+    /// The person stopped talking in `chat`, having `sent` what they said, or dropped it. An end asked for meanwhile
     /// starts now.
-    pub fn let_go(&mut self, session: &SessionId, sent: bool) {
-        if let Some(conversation) = self.chats.get_mut(session) {
+    pub fn let_go(&mut self, chat: &ChatId, sent: bool) {
+        if let Some(conversation) = self.chats.get_mut(chat) {
             conversation.let_go(&self.hub, sent);
         }
     }
 
     /// The mode is still on, so the conversation carries on, read out with `voices` again while it's here.
-    pub fn refused(&mut self, session: &Session, voices: &Voices) {
-        let Some(conversation) = self.chats.get_mut(&session.id) else { return };
+    pub fn refused(&mut self, id: &ChatId, voices: &Voices) {
+        let Some(chat) = self.active.chats.iter().find(|chat| chat.id == *id) else { return };
+        let Some(conversation) = self.chats.get_mut(id) else { return };
         conversation.refused();
-        conversation.follow(&self.hub, session, || voices.voice(), &self.tell);
+        conversation.follow(&self.hub, chat, || voices.voice(), &self.tell);
     }
 
     /// Whether a conversation's voice is speaking on this device, in any chat.
@@ -87,76 +88,60 @@ impl Conversations {
 
 #[cfg(test)]
 mod tests {
-    use client_core::conversation::Conversation;
-    use client_core::stand_in_hub::{self, Does};
-    use client_core::{Hub, Introduction};
+    use client_core::stand_in_hub::{Does, StandIn};
     use fetching::serving::serve;
-    use protocol::client::{ApiError, ClientRequest, ErrorCode, ReplyOutcome};
-    use protocol::fixtures::session;
-    use protocol::model::{ClientDevice, Interaction, Session};
+    use protocol::client::voice::VoiceChat;
 
-    use super::Conversations;
-    use crate::Voices;
+    use super::*;
 
-    fn on(id: &str, device: &str) -> Session {
-        let device = ClientDevice { id: device.into(), name: device.into() };
-        Session { interaction: Interaction::Conversation { device: Box::new(device) }, ..session(id) }
+    fn on(id: &str, device: &str) -> VoiceChat {
+        VoiceChat { id: id.into(), device: device.into(), closed: false }
+    }
+
+    fn conversations() -> Conversations {
+        let (client, _) = StandIn::default()
+            .dialed_as("mac")
+            .connect_pipe(client_core::Introduction::on("desktop", "Mac"), |_| Does::Nothing)
+            .unwrap();
+        Conversations::new(Hub::caught_up_on(&client))
     }
 
     #[test]
-    fn each_conversation_here_is_read_out_and_ends_as_its_chat_closes() {
+    fn a_hidden_chat_follows_its_device_until_takeover_closure_or_removal() {
         let dir = tempfile::tempdir().unwrap();
-        let (tell, ended) = flume::unbounded();
-        stand_in_hub::listen(&dir.path().join("hub.sock"), move |request| {
-            if let ClientRequest::SessionConversationEnd(end) = request {
-                let _ = tell.send(end.id);
-            }
-            Does::Nothing
-        });
-        let socket = dir.path().join("hub.sock");
-        let client = stand_in_hub::connect_as(&socket, "mac", Introduction::on("desktop", "Mac")).unwrap();
         let files = serve(Vec::new()).unwrap();
         let voices = Voices::fetched_from(dir.path().join("phonon"), "this Mac", files.base.clone());
-        let mut conversations = Conversations::new(Hub::caught_up_on(&client));
-
-        let (here, there, typing) = (on("here", "mac"), on("there", "studio"), session("typing"));
-        conversations.follow([&here, &there, &typing], &voices);
+        let mut conversations = conversations();
+        let (here, there) = (on("here", "mac"), on("there", "studio"));
+        let follow = |chats| Arc::new(ActiveConversations { chats });
+        conversations.follow(follow(vec![here.clone(), there.clone()]), &voices);
         assert!(conversations.get(&here.id).is_some_and(Conversation::is_here));
         assert!(conversations.get(&there.id).is_some_and(|c| !c.is_here()));
-        assert!(conversations.get(&typing.id).is_none());
+        assert!(conversations.get(&"typing".into()).is_none());
         assert!(files.requests().is_empty(), "nothing fetched without speech on");
 
-        let closed = Session { closed_at_ms: Some(1), ..here.clone() };
-        conversations.follow([&closed, &there], &voices);
-        assert_eq!(ended.recv_timeout(waiting::LIMIT), Ok(here.id.clone()));
-        assert!(conversations.get(&here.id).is_some_and(|c| !c.is_here()), "not read again meanwhile");
-
-        conversations.follow([&there], &voices);
+        conversations.follow(follow(vec![on("here", "studio"), on("there", "mac")]), &voices);
+        assert!(!conversations.get(&here.id).unwrap().is_here());
+        assert!(conversations.get(&there.id).unwrap().is_here());
+        let closed = VoiceChat { closed: true, ..on("there", "mac") };
+        conversations.follow(follow(vec![closed]), &voices);
         assert!(conversations.get(&here.id).is_none());
+        assert!(!conversations.get(&there.id).unwrap().is_here());
     }
 
     #[test]
-    fn a_conversation_the_hub_wont_end_carries_on() {
-        let dir = tempfile::tempdir().unwrap();
-        stand_in_hub::listen(&dir.path().join("hub.sock"), |request| {
-            if let ClientRequest::SessionConversationEnd(_) = request {
-                return Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Internal, "no"))));
-            }
-            Does::Nothing
-        });
-        let socket = dir.path().join("hub.sock");
-        let client = stand_in_hub::connect_as(&socket, "mac", Introduction::on("desktop", "Mac")).unwrap();
-        let files = serve(Vec::new()).unwrap();
-        let voices = Voices::fetched_from(dir.path().join("phonon"), "this Mac", files.base.clone());
-        let mut conversations = Conversations::new(Hub::caught_up_on(&client));
+    fn a_refused_end_resumes_only_if_the_conversation_is_still_here() {
+        let mut conversations = conversations();
+        let voices = Voices::silent();
         let here = on("here", "mac");
-        conversations.follow([&here], &voices);
-
+        conversations.follow(Arc::new(ActiveConversations { chats: vec![here.clone()] }), &voices);
         let ending = conversations.end(&here.id).unwrap();
-        assert!(ending.wait().is_err(), "refused");
-        assert!(conversations.get(&here.id).is_some_and(|c| !c.is_here()), "not read meanwhile");
-
-        conversations.refused(&here, &voices);
-        assert!(conversations.get(&here.id).is_some_and(Conversation::is_here));
+        assert!(ending.wait().is_err());
+        assert!(!conversations.get(&here.id).unwrap().is_here());
+        conversations.refused(&here.id, &voices);
+        assert!(conversations.get(&here.id).unwrap().is_here());
+        conversations.follow(Arc::new(ActiveConversations { chats: vec![on("here", "phone")] }), &voices);
+        conversations.refused(&here.id, &voices);
+        assert!(!conversations.get(&here.id).unwrap().is_here());
     }
 }

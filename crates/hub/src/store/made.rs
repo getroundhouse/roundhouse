@@ -4,9 +4,8 @@ use protocol::model::{ClientRequestId, DiffComment, Workspace};
 use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::comments::{CommentColumns, comment_from_row};
-use super::sessions::{select_chat, session_from_row};
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
-use super::{Columns, Store, StoreError, StoredSession, lock};
+use super::{Columns, Store, StoreError, lock};
 
 /// Just now, or the first time the same request was sent.
 #[derive(Debug, PartialEq)]
@@ -28,16 +27,6 @@ impl MadeByRequest for Workspace {
 
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         workspace_from_row(row)
-    }
-}
-
-impl MadeByRequest for StoredSession {
-    fn select(suffix: &str) -> String {
-        select_chat(suffix)
-    }
-
-    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
-        session_from_row(row)
     }
 }
 

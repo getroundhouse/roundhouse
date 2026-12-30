@@ -1,8 +1,9 @@
 use protocol::capability::setup::{ServerIcon, ServerState, ToolServerState};
+use protocol::client::mcp_oauth::{Problem, Review, Settings, Setup, Started};
 use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
 use protocol::client::tool_server_saves::ToolServerSaved;
-use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun, ToolSignInPage};
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode};
+use protocol::client::tool_sign_ins::ToolSignInPage;
+use protocol::client::{ClientRequest, ClientResponse};
 use protocol::fixtures::tool_server;
 use protocol::model::{ToolServer, ToolServerAuth, ToolServerName, ToolServerUrl, ToolSignInStatus};
 use test_hub::TestHub;
@@ -35,7 +36,7 @@ pub(in crate::gallery) fn tool_servers() -> TestHub {
     let second = ToolServer { id: "other".into(), ..server("Linear", linear().url.as_str()) };
     hub.tool_servers().add_to(&figma, &other);
     hub.tool_servers().add_to(&second, &other);
-    hub.observe(protocol::fixtures::observed::tool_servers(hub.last_session_id().unwrap(), vec![runbooks]));
+    hub.observe(protocol::fixtures::observed::tool_servers(hub.last_chat_id().unwrap(), vec![runbooks]));
     hub
 }
 
@@ -88,29 +89,40 @@ fn not_listed(hub: TestHub, why: NoToolList) -> TestHub {
     hub
 }
 
-pub(super) fn page() -> ToolSignInBegun {
-    ToolSignInBegun::Page { page: ToolSignInPage::new("https://auth.notion.example/authorize?state=made-up") }
-}
-
-/// The approved spec PNGs show `https://*.example` URLs in the form field, so the wire answers the sign-in start.
-pub(super) fn answer_sign_in(hub: TestHub, begun: ToolSignInBegun) -> TestHub {
-    hub.wire().respond(
-        |req| matches!(req, ClientRequest::ToolSignInStart(_)),
-        move |_| Ok(ClientResponse::ToolSignInBegun(begun.clone())),
+pub(super) fn sign_in_waiting(hub: TestHub) -> TestHub {
+    hub.wire().respond_seven(
+        "McpOAuth.inspect",
+        Review::Settings(Settings {
+            issuer: "https://auth.notion.example".into(),
+            setup: Setup::Dynamic,
+            clients: Vec::new(),
+            offered: Vec::new(),
+            required: Vec::new(),
+            selected: Vec::new(),
+            current: None,
+        }),
+    );
+    hub.wire().respond_seven(
+        "McpOAuth.begin",
+        Started::Page(ToolSignInPage::new("https://auth.notion.example/authorize?state=made-up")),
     );
     hub
 }
 
 pub(in crate::gallery) fn tool_sign_in_waiting() -> TestHub {
-    answer_sign_in(one_tool_server(), page())
+    sign_in_waiting(one_tool_server())
 }
 
 pub(in crate::gallery) fn no_tool_sign_in() -> TestHub {
-    answer_sign_in(one_tool_server(), ToolSignInBegun::NoWay { why: NoToolSignIn::NoAuthorizationServer })
+    let hub = one_tool_server();
+    hub.wire().respond_seven("McpOAuth.inspect", Review::Unverified);
+    hub
 }
 
 pub(in crate::gallery) fn open_tool_server() -> TestHub {
-    answer_sign_in(one_tool_server(), ToolSignInBegun::NoSignIn)
+    let hub = one_tool_server();
+    hub.wire().respond_seven("McpOAuth.inspect", Review::NoSignIn);
+    hub
 }
 
 pub(in crate::gallery) fn tool_sign_in_refused() -> TestHub {
@@ -125,14 +137,7 @@ pub(in crate::gallery) fn tool_sign_in_refused() -> TestHub {
     ] {
         hub.tool_servers().add_to(&server, &"repo-1".into());
     }
-    hub.wire().refuse(
-        |req| matches!(req, ClientRequest::ToolSignInStart(_)),
-        ApiError::new(ErrorCode::Unavailable, "mcp.linear.app didn't answer in time"),
-    );
-    hub.wire().respond_seven(
-        "McpOAuth.inspect",
-        protocol::client::mcp_oauth::Review::Failed(protocol::client::mcp_oauth::Problem::CheckServer),
-    );
+    hub.wire().respond_seven("McpOAuth.inspect", Review::Failed(Problem::CheckServer));
     hub
 }
 

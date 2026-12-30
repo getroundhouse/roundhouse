@@ -122,7 +122,7 @@ fn a_nested_text_that_is_no_longer_drawn_has_no_place(cx: &mut TestAppContext) {
 
 #[test]
 fn a_moved_prompt_keeps_its_text_without_the_event_that_settled_it() {
-    use client_core::session_log::SessionLog;
+    use client_core::transcript_log::TranscriptLog;
     use protocol::client::reader::{Body, Delivery, Document};
     use protocol::prompt::{Prompt, PromptFrom};
 
@@ -131,7 +131,7 @@ fn a_moved_prompt_keeps_its_text_without_the_event_that_settled_it() {
     let mut prompt = protocol::fixtures::item(Seq::FIRST, body);
     prompt.delivery = Delivery::Taken(Seq::new(12));
     prompt.order.position = protocol::model::Place::new(9);
-    let held = SessionLog::from_items(&document, vec![prompt]);
+    let held = TranscriptLog::from_items(&document, vec![prompt]);
     let texts = Texts::without_redraws();
     texts.drawn_at(at(12), "Continue");
 

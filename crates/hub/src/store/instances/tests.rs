@@ -4,7 +4,7 @@ use super::*;
 use crate::store::WorkspacePlacement;
 
 fn with_providers(dir: &std::path::Path) -> Store {
-    let store = crate::store::tests::store_with_session(dir);
+    let store = crate::store::tests::store_with_chat(dir);
     store.register_providers(&["local", "incus", "ec2"]).unwrap();
     store
 }
@@ -174,7 +174,7 @@ fn an_admission_that_expires_before_it_can_write_leaves_the_ticket_unused() {
     use std::time::{Duration, Instant};
 
     let dir = tempfile::tempdir().unwrap();
-    let store = crate::store::tests::store_with_session(dir.path());
+    let store = crate::store::tests::store_with_chat(dir.path());
     let secret = protocol::dialing::TicketSecret::from("one-use".to_owned());
     assert!(store.instance_ticket(&"w".into(), &secret).unwrap());
     let (sent, result) = std::sync::mpsc::channel();

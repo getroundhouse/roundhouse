@@ -8,8 +8,8 @@ use tokio::sync::{mpsc, oneshot};
 use waiting::task::for_signal;
 
 use super::worker::TerminalWorker;
+use crate::hub::Notices;
 use crate::hub::tests::terminal_in_w as open;
-use crate::hub::{Hub, Notices};
 
 async fn next(feed: &mut Notices) -> HubNotice {
     std::sync::Arc::unwrap_or_clone(for_signal("a notice", feed.recv()).await.unwrap())
@@ -38,7 +38,7 @@ async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     assert_eq!(next(&mut feed).await, HubNotice::Terminal(opened.clone()));
     let records = hub.records_list().await.unwrap();
     assert_eq!(records.rev, opened.rev, "the terminal's revision isn't from the records' counter");
-    assert_eq!(records.terminals, [opened]);
+    assert_eq!(hub.workspace_terminals(&"w".into()), [opened]);
     assert!(hub.status().open_terminals == 1 && !hub.status().is_idle());
 }
 
@@ -81,7 +81,7 @@ async fn a_terminal_asked_for_again_as_it_opens_is_the_same_one() {
 
     let first = first.unwrap();
     assert_eq!(second, Ok(first.clone()));
-    assert_eq!(hub.records_list().await.unwrap().terminals, [first]);
+    assert_eq!(hub.workspace_terminals(&"w".into()), [first]);
 }
 
 /// The worker started the shell, though the hub never had its answer.
@@ -125,7 +125,7 @@ async fn closing_a_terminal_ends_its_shell_which_removes_it() {
     let close = || hub.terminal_close(TerminalClose { id: "t".into() });
 
     let closed = close().await;
-    let meanwhile = hub.records_list().await.unwrap().terminals;
+    let meanwhile = hub.workspace_terminals(&"w".into());
     let mut feed = hub.subscribe_feed();
     worker.end_terminal(&"t".into(), TerminalExit { code: None });
 
@@ -134,10 +134,6 @@ async fn closing_a_terminal_ends_its_shell_which_removes_it() {
     let HubNotice::Removed { record, rev } = next(&mut feed).await else { panic!("the terminal wasn't removed") };
     assert_eq!(record, RecordKey::Terminal { id: "t".into() });
     assert!(rev > opened.rev);
-    assert_eq!(listed(&hub).await, 0);
+    assert!(hub.workspace_terminals(&"w".into()).is_empty());
     assert_eq!(close().await.map_err(|e| e.code), Err(ErrorCode::NotFound));
-}
-
-async fn listed(hub: &Hub) -> usize {
-    hub.records_list().await.unwrap().terminals.len()
 }

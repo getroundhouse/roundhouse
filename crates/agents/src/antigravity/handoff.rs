@@ -7,17 +7,17 @@
 
 use std::sync::Arc;
 
-use protocol::attachment::AttachmentFile;
 use protocol::capability::settings::{Effort, Settings, Speed};
 use protocol::client::error_chain;
-use protocol::event::{AgentRunState, EventBody};
-use protocol::model::{AgentKind, AgentSessionId, ClientMessageId, ModelName, Seq};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::model::{AgentConversationId, AgentKind, ClientMessageId, ModelName, Seq};
+use protocol::prompt::ModelSelection;
+use protocol::worker::executions::Intent;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::running::{Shared, effort_str};
-use super::state::{Conversation, InFlightPrompt, PromptOrigin};
+use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin, Turn};
+use super::turn::Completion;
 use super::{control, execution, notifications, prompting, swap, wakeup};
 use crate::jsonrpc::{REPLY_WAIT, Rpc, RpcReply, refused};
 use crate::{AgentError, Handoff, HandoffOutcome, NotHandedOff, unattended};
@@ -53,7 +53,7 @@ pub(super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> Result<(), 
     if shared.run.is_gone() || shared.run.requested() {
         return Err(NotHandedOff::Gone);
     }
-    if let Err(outcome) = ready(shared, &handoff.prompt).await {
+    if let Err(outcome) = ready(shared, handoff).await {
         if shared.run.is_gone() {
             return Err(NotHandedOff::Gone);
         }
@@ -88,11 +88,11 @@ pub(super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> Result<(), 
 }
 
 /// Changes what a turn would run with to what the prompt asks for. `agy` takes that only between turns.
-async fn ready(shared: &Arc<Shared>, prompt: &Prompt<AttachmentFile>) -> Result<(), HandoffOutcome> {
+async fn ready(shared: &Arc<Shared>, handoff: &Handoff) -> Result<(), HandoffOutcome> {
     let rejected = |error: AgentError| HandoffOutcome::Rejected { why: error_chain(&error) };
     let changes = {
         let state = shared.state.lock();
-        let changes = state.fits(prompt)?;
+        let changes = state.fits(handoff)?;
         if state.in_turn() {
             return Ok(());
         }
@@ -107,8 +107,8 @@ async fn ready(shared: &Arc<Shared>, prompt: &Prompt<AttachmentFile>) -> Result<
 
 impl Conversation {
     /// What has to change before the prompt can go, or why it can't go now.
-    fn fits(&self, prompt: &Prompt<AttachmentFile>) -> Result<Option<Settings>, HandoffOutcome> {
-        let changes = match prompt.selection.as_deref() {
+    fn fits(&self, handoff: &Handoff) -> Result<Option<Settings>, HandoffOutcome> {
+        let changes = match handoff.prompt.selection.as_deref() {
             Some(selection) => {
                 let (model, effort) = asked_for(selection)?;
                 (*model != self.model || *effort != self.effort).then(|| Settings {
@@ -119,7 +119,7 @@ impl Conversation {
             }
             None => None,
         };
-        let joins = !prompt.separate_turn && changes.is_none();
+        let joins = handoff.intent == Intent::Immediate && changes.is_none();
         if !self.takes_input() || self.handoff.is_some() || (self.in_turn() && !joins) {
             return Err(HandoffOutcome::Blocked);
         }
@@ -128,9 +128,9 @@ impl Conversation {
 
     /// Decided under the lock the reader changes the conversation under, so it's by the last thing `agy` said before
     /// the prompt is written.
-    fn begin(&mut self, handoff: &Handoff, rpc: &Rpc) -> Result<(u64, AgentSessionId), HandoffOutcome> {
+    fn begin(&mut self, handoff: &Handoff, rpc: &Rpc) -> Result<(u64, AgentConversationId), HandoffOutcome> {
         // `agy` began a turn by itself while its settings changed, with the ones before.
-        if self.fits(&handoff.prompt)?.is_some() {
+        if self.fits(handoff)?.is_some() {
             return Err(HandoffOutcome::Blocked);
         }
         let session = self.session_id.clone().ok_or(HandoffOutcome::Blocked)?;
@@ -192,8 +192,11 @@ pub(super) async fn look(shared: &Shared, output: Output) {
         shared.state.lock().recorded(cursor.inputs_from + read, steps);
     }
     let taken = shared.state.lock().ready_to_report(output);
-    if let Some((sent, step)) = taken {
-        accepted(shared, sent, Some(step)).await;
+    if let Some((sent, flush)) = taken {
+        if flush {
+            notifications::flush_streams(shared).await;
+        }
+        accepted(shared, sent).await;
     }
     let overdue = {
         let state = shared.state.lock();
@@ -270,7 +273,7 @@ impl Conversation {
 
     /// The transcript proves intake. Wait for stdout to finish the preceding answer before reporting it.
     /// The steer's own reply or the end of stdout leaves no more chunks to wait for.
-    fn ready_to_report(&mut self, output: Output) -> Option<(Sent, u64)> {
+    fn ready_to_report(&mut self, output: Output) -> Option<(Sent, bool)> {
         let handoff = self.handoff.as_ref()?;
         let input = handoff.recorded?;
         let finished = match output {
@@ -278,17 +281,25 @@ impl Conversation {
             Output::Answered(id) => id == handoff.rpc_id,
             Output::Drained => true,
         };
-        if !finished
+        // A late record can confirm delivery after the RPC failed and even during a later turn.
+        let active = self.has_prompt_rpc(handoff.rpc_id);
+        if active
+            && !finished
             && let Some((step, text)) = &handoff.preceding
             && self.awaiting_answer(*step, text)
         {
             return None;
         }
-        Some((self.handoff.take()?.sent, input))
+        if active {
+            self.turn = Turn::Prompted;
+            self.ended_tasks.clear();
+        }
+        let earlier = self.streaming_step.is_none_or(|stream| stream < input);
+        Some((self.handoff.take()?.sent, active && earlier))
     }
 
     fn awaiting_answer(&self, step: u64, expected: &str) -> bool {
-        if !self.turn_shown && self.idle_own_turn == wakeup::IdleOwnTurn::None {
+        if self.turn == Turn::Between {
             return false;
         }
         if self.streaming_step != Some(step) {
@@ -301,38 +312,14 @@ impl Conversation {
     }
 }
 
-/// `step` identifies the prompt in the transcript. What `agy` wrote before it goes before the prompt in the chat too.
-async fn accepted(shared: &Shared, sent: Sent, step: Option<u64>) {
-    let earlier = step.is_some_and(|input| shared.state.lock().streaming_step.is_none_or(|step| step < input));
-    if earlier {
-        notifications::flush_streams(shared).await;
-    }
+async fn accepted(shared: &Shared, sent: Sent) {
     match sent {
         Sent::Prompt(id) => {
-            {
-                let mut state = shared.state.lock();
-                state.history = None;
-                state.ended_tasks.clear();
-            }
-            show_turn(shared).await;
-            execution::settled(shared, id, HandoffOutcome::Accepted { turn: None }).await;
+            shared.state.lock().history = None;
+            execution::settled(shared, id, HandoffOutcome::Accepted).await;
         }
         Sent::Compaction(asked) => super::compact::taken(shared, asked).await,
     }
-}
-
-/// Shows the turn a prompt opened, once something shows that one is running.
-pub(super) async fn show_turn(shared: &Shared) {
-    let opened = {
-        let mut state = shared.state.lock();
-        let opens = !state.turn_shown && state.idle_own_turn == wakeup::IdleOwnTurn::None;
-        state.turn_shown = true;
-        opens
-    };
-    if opened {
-        shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
-    }
-    execution::report(shared).await;
 }
 
 /// Says so if nothing has been said of the prompt. It stays in flight, since `agy` can still show that it took it. The
@@ -351,28 +338,53 @@ async fn unknown(shared: &Shared, rpc_id: u64, why: &AgentError) {
     }
 }
 
-/// `agy` answered `session/prompt`, once anything it had recorded has been looked at. `true` if it refused the prompt.
-/// It keeps a cancelled one, and gives it to the model with the next.
-pub(super) async fn answered(shared: &Shared, rpc_id: u64, reply: &RpcReply) -> bool {
+/// Retire the RPC before releasing its handoff. Otherwise a steer could join a turn whose result we already have.
+pub(super) async fn answered(shared: &Shared, rpc_id: u64, reply: &RpcReply, offset: Option<u64>) -> Completion {
     let _looking = shared.looking.lock().await;
     let refusal = reply.as_ref().err().filter(|error| refused(error));
-    let settled = {
+    let (sent, completion) = {
         let mut state = shared.state.lock();
+        let prompt =
+            state.prompts.iter().position(|entry| entry.rpc_id == rpc_id).and_then(|index| state.prompts.remove(index));
+        let Some(prompt) = prompt else { return Completion::Rejected };
         let uncertain = reply.is_err() && refusal.is_none();
-        state.handoff.take_if(|handoff| {
-            // Any answer shows that it took the command to compact, and a failed one is said as the compaction's.
-            handoff.rpc_id == rpc_id && !(uncertain && matches!(handoff.sent, Sent::Prompt(_)))
-        })
-    };
-    match (settled.map(|handoff| handoff.sent), refusal, reply) {
-        (Some(Sent::Prompt(id)), Some(error), _) => {
-            shared.state.lock().forget(rpc_id);
-            execution::settled(shared, id, HandoffOutcome::Rejected { why: error_chain(error) }).await;
-            return true;
+        let sent = state
+            .handoff
+            .take_if(|handoff| {
+                // Every reply to /compact belongs to the compaction, even an error.
+                handoff.rpc_id == rpc_id && !(uncertain && matches!(handoff.sent, Sent::Prompt(_)))
+            })
+            .map(|handoff| handoff.sent);
+        let rejected = refusal.is_some() && matches!(sent, Some(Sent::Prompt(_)));
+        if matches!(sent, Some(Sent::Prompt(_))) && !rejected {
+            state.ended_tasks.clear();
         }
-        (Some(sent), _, _) => accepted(shared, sent, None).await,
+        let completion = state.complete(&prompt, rejected, reply.is_ok());
+        match completion {
+            Completion::Last(_) | Completion::RefusedSteer(_) => {
+                state.ending = Ending::Recording;
+                if let Some(len) = offset
+                    && let Some(cursor) = state.transcript.as_mut()
+                {
+                    cursor.advance(len);
+                }
+            }
+            Completion::NoEnd | Completion::Rejected => {
+                if state.cancelling && state.prompts.is_empty() {
+                    state.cancelling = false;
+                    shared.count_end(&mut state, Ending::Not);
+                }
+            }
+        }
+        (sent, completion)
+    };
+    match (sent, refusal, reply) {
+        (Some(Sent::Prompt(id)), Some(error), _) => {
+            execution::settled(shared, id, HandoffOutcome::Rejected { why: error_chain(error) }).await;
+        }
+        (Some(sent), _, _) => accepted(shared, sent).await,
         (None, _, Err(error)) => unknown(shared, rpc_id, error).await,
         (None, _, Ok(_)) => {}
     }
-    false
+    completion
 }

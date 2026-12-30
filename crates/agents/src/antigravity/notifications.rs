@@ -3,7 +3,7 @@ use std::sync::Arc;
 use protocol::capability::Report;
 use protocol::capability::calls::output::Ended;
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{AgentRunState, ContentBlock, Denied, EventBody, NoticeLevel, TaskOutcome};
+use protocol::event::{ContentBlock, Denied, EventBody, NoticeLevel, TaskOutcome};
 use protocol::model::{ContextUsage, MaxSetBy, ToolUseId};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use serde_json::Value;
@@ -11,14 +11,13 @@ use tokio::sync::mpsc;
 
 use super::running::Shared;
 use super::state::OpenCall;
-use super::{approvals, calls, execution, handoff, turn};
+use super::{approvals, calls, execution, turn};
 use crate::acp::{self, SessionUpdate, ToolCallWire, ToolStatusWire};
 use crate::{AgentError, AgentOutput};
 
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {
     while let Some((value, raw)) = input.recv().await {
         line(&shared, &value, raw).await;
-        execution::report(&shared).await;
     }
 }
 
@@ -72,7 +71,7 @@ async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
         SessionUpdate::AgentThoughtChunk { step, text } => {
             if !text.is_empty() && !shared.state.lock().is_compacting() {
                 at_step(shared, step).await;
-                turn_going(shared).await;
+                execution::turn_going(shared).await;
                 flush_text(shared).await;
                 stream_chunk(shared, true, &text).await;
             }
@@ -129,31 +128,9 @@ async fn on_agent_message_chunk(shared: &Shared, step: Option<u64>, text: &str) 
     };
     if !compacting {
         at_step(shared, step).await;
-        turn_going(shared).await;
+        execution::turn_going(shared).await;
         flush_thought(shared).await;
         stream_chunk(shared, false, text).await;
-    }
-}
-
-/// Goes before anything `agy` writes in a turn. The first of it can be of a turn `agy` began by itself, or of a
-/// prompt's.
-pub(super) async fn turn_going(shared: &Shared) {
-    let (unsettled, prompted) = {
-        let state = shared.state.lock();
-        (state.handoff.is_some(), !state.prompts.is_empty())
-    };
-    if unsettled {
-        handoff::look(shared, handoff::Output::Streaming).await;
-    }
-    if prompted {
-        handoff::show_turn(shared).await;
-        return;
-    }
-    let started = shared.state.lock().begin_own_turn();
-    if let Some(why) = started {
-        shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
-        shared.run.event(EventBody::OwnTurn(why), None).await;
-        execution::report(shared).await;
     }
 }
 
@@ -290,14 +267,11 @@ pub(super) async fn ensure_call_emitted(shared: &Shared, wire: &ToolCallWire, ra
         }
     };
     let Some((call, model)) = to_emit else { return };
-    turn_going(shared).await;
-    let todos = if !id.as_str().contains(':')
-        && let Call::Todos(list) = &call
-    {
-        Some(list.clone())
-    } else {
-        None
-    };
+    let child = id.as_str().contains(':');
+    if !child {
+        execution::turn_going(shared).await;
+    }
+    let todos = if !child && let Call::Todos(list) = &call { Some(list.clone()) } else { None };
     let message_id = Some(format!("agy-call-{id}").into());
     let body = EventBody::Assistant {
         message_id,

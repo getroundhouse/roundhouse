@@ -146,7 +146,7 @@ impl CommandHandle {
 mod tests {
     use client_core::Hub;
     use gpui_kit::{IntoElement, Render, TestAppContext, div};
-    use protocol::client::titles::RenameOutcome;
+    use protocol::client::titles::RenameRefusal;
     use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
     use rrpc::Error;
 
@@ -188,8 +188,8 @@ mod tests {
 
         for (answer, drawn, saved) in [
             (Err(Error::Timeout), failed("Tried to save it, but the hub didn't respond."), 0),
-            (Ok(RenameOutcome::Missing), failed("Couldn't save it: The record no longer exists."), 0),
-            (Ok(RenameOutcome::Renamed), CommandStatus::Idle, 1),
+            (Ok(Err(RenameRefusal::Missing)), failed("Couldn't save it: The record no longer exists."), 0),
+            (Ok(Ok(())), CommandStatus::Idle, 1),
         ] {
             for _ in 0..2 {
                 panel.update_in(cx, Panel::save);
@@ -216,7 +216,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        calls.try_recv().unwrap().answer(Ok(RenameOutcome::Renamed));
+        calls.try_recv().unwrap().answer(Ok(Ok::<_, RenameRefusal>(())));
         cx.run_until_parked();
 
         assert_eq!(panel.read_with(cx, |panel, _| (panel.drawn.clone(), panel.saved)), (CommandStatus::Idle, 0));

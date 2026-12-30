@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_core::session_log::{End, Recorded};
 use client_core::tool_servers::ToolServerNames;
+use client_core::transcript_log::{End, Recorded};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{

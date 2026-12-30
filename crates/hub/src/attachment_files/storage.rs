@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::attachment::AttachmentBytes;
 use protocol::client::ApiError;
-use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ByteRange, ChatId, FileRange, WorkspaceId};
 use protocol::paths;
 
 use super::AttachmentsInMemory;
 use crate::error::internal;
 
-/// Has a `.`, so no session's directory can be it. Kept as it was first named, since a hub may have files there.
+/// Has a `.`, so no chat's directory can be it. Kept as it was first named, since a hub may have files there.
 pub(super) const NEW_WORKSPACE_DRAFT_DIR: &str = "workspace-draft.files";
 
 /// Holds a folder for each start's files, named for its workspace. Has a `.`, as [`NEW_WORKSPACE_DRAFT_DIR`] has.
@@ -20,7 +20,7 @@ pub(super) const STARTS_DIR: &str = "starts.files";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FileFor {
-    Session(SessionId),
+    Chat(ChatId),
     NewWorkspace,
     /// An agent's start of the workspace, whose files wait here until its prompt is queued. No client reads them.
     Start(WorkspaceId),
@@ -205,27 +205,27 @@ impl AttachmentFiles {
             Backing::Memory(files) => {
                 files.lock().retain(|(for_what, _), _| match for_what {
                     FileFor::Start(workspace) => kept.contains(workspace),
-                    FileFor::Session(_) | FileFor::NewWorkspace => true,
+                    FileFor::Chat(_) | FileFor::NewWorkspace => true,
                 });
                 Ok(())
             }
         }
     }
 
-    pub(crate) async fn remove_session(&self, session_id: &SessionId) -> Result<(), ApiError> {
-        paths::file_name_id("a session's", session_id.as_str())?;
+    pub(crate) async fn remove_chat(&self, chat_id: &ChatId) -> Result<(), ApiError> {
+        paths::file_name_id("a chat's", chat_id.as_str())?;
         match &self.backing {
             Backing::Disk { dir, .. } => {
-                let dir = session_dir_in(dir, session_id)?;
+                let dir = chat_dir_in(dir, chat_id)?;
                 match on_disk(move || std::fs::remove_dir_all(dir)).await {
                     Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                        Err(internal(format!("couldn't remove a deleted session's attachments: {e}")))
+                        Err(internal(format!("couldn't remove a deleted chat's attachments: {e}")))
                     }
                     _ => Ok(()),
                 }
             }
             Backing::Memory(files) => {
-                files.lock().retain(|(for_what, _), _| !matches!(for_what, FileFor::Session(s) if s == session_id));
+                files.lock().retain(|(for_what, _), _| !matches!(for_what, FileFor::Chat(s) if s == chat_id));
                 Ok(())
             }
         }
@@ -234,8 +234,8 @@ impl AttachmentFiles {
 
 fn check_ids(kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
     match kept_for {
-        FileFor::Session(session_id) => {
-            paths::file_name_id("a session's", session_id.as_str())?;
+        FileFor::Chat(chat_id) => {
+            paths::file_name_id("a chat's", chat_id.as_str())?;
         }
         FileFor::Start(workspace) => {
             paths::file_name_id("a workspace's", workspace.as_str())?;
@@ -252,7 +252,7 @@ fn path_in(dir: &Path, kept_for: &FileFor, id: &AttachmentId) -> Result<PathBuf,
 
 fn folder_in(dir: &Path, kept_for: &FileFor) -> Result<PathBuf, ApiError> {
     match kept_for {
-        FileFor::Session(session_id) => session_dir_in(dir, session_id),
+        FileFor::Chat(chat_id) => chat_dir_in(dir, chat_id),
         FileFor::NewWorkspace => Ok(dir.join(NEW_WORKSPACE_DRAFT_DIR)),
         FileFor::Start(workspace) => {
             Ok(dir.join(STARTS_DIR).join(paths::file_name_id("a workspace's", workspace.as_str())?))
@@ -260,8 +260,8 @@ fn folder_in(dir: &Path, kept_for: &FileFor) -> Result<PathBuf, ApiError> {
     }
 }
 
-fn session_dir_in(dir: &Path, session_id: &SessionId) -> Result<PathBuf, ApiError> {
-    Ok(dir.join(paths::file_name_id("a session's", session_id.as_str())?))
+fn chat_dir_in(dir: &Path, chat_id: &ChatId) -> Result<PathBuf, ApiError> {
+    Ok(dir.join(paths::file_name_id("a chat's", chat_id.as_str())?))
 }
 
 /// Off the async threads, since a file can be large.

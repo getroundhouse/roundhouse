@@ -1,28 +1,21 @@
-use super::sessions::SessionRename;
-use crate::client_to_hub::RPC_TIMEOUT;
-
-#[rrpc::service]
-pub trait Chats {
-    #[rpc(timeout = RPC_TIMEOUT)]
-    fn rename(request: SessionRename) -> Command<RenameOutcome>;
-}
-
-#[must_use]
-#[rrpc::message]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RenameOutcome {
-    /// The hub accepted the edit. Readers get the title from the record feed.
+#[rrpc::message(open)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum RenameRefusal {
     #[n(1)]
-    Renamed,
-    #[n(2)]
+    #[error("The record no longer exists.")]
     Missing,
-    #[n(3)]
+    #[n(2)]
+    #[error("a title can't be empty")]
     EmptyTitle,
-    #[n(4)]
+    #[n(3)]
+    #[error("a title can be at most {maximum} characters")]
     TitleTooLong {
         #[n(1)]
         maximum: u32,
     },
+    #[n(4)]
+    #[error("The hub couldn’t accept this title.")]
+    Unknown,
 }
 
 #[cfg(test)]

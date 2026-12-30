@@ -1,7 +1,7 @@
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::{MICROPHONE, TURN_ON};
-use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
+use test_hub::Turn;
 
 use super::frame::{COMPOSER, DICTATION_CARD, Frame, QUESTION, QUEUE};
 use super::screens::FOCUS;
@@ -73,7 +73,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "question-dictation",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::question())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -89,7 +89,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "questions-dictation",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::questions())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -106,7 +106,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "approval-dictation",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, chats::approval())),
+        hub: Some(|| chat_world(Turn::Working, chats::approval())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -121,7 +121,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "written-answer-dictation",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::written_answer())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::written_answer())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),

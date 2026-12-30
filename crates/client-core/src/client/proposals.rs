@@ -15,7 +15,7 @@ impl Hub {
         limit: PageLimit,
     ) -> rrpc::Result<PendingQuery<RevisionsOutcome>> {
         let client: ProposalsClient = self.client();
-        let chat = proposal.session_id.clone();
+        let chat = proposal.chat_id.clone();
         let proposal = ProposalRef::from(proposal);
         let call = client.revisions(proposal.clone(), from, limit);
         let method = *call.method()?;
@@ -60,7 +60,7 @@ mod tests {
         let limit = PageLimit { items: NonZeroU32::MIN, bytes: NonZeroU32::MAX };
         let page = History {
             proposal: at.clone(),
-            session_id: proposal.session_id.clone(),
+            chat_id: proposal.chat_id.clone(),
             items: vec![first],
             next: Some(at.number),
         };
@@ -84,7 +84,7 @@ mod tests {
             let bad = History { proposal, ..page.clone() };
             assert_eq!(read(Ok(RevisionsOutcome::Found(bad)), limit).await, Err(Error::Malformed));
         }
-        let wrong_chat = History { session_id: "another".into(), ..page.clone() };
+        let wrong_chat = History { chat_id: "another".into(), ..page.clone() };
         assert_eq!(read(Ok(RevisionsOutcome::Found(wrong_chat)), limit).await, Err(Error::Malformed));
         let bad = History { next: None, ..page.clone() };
         assert_eq!(read(Ok(RevisionsOutcome::Found(bad)), limit).await, Err(Error::Malformed));

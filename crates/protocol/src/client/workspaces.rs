@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use super::Outcome;
 use super::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
-use super::titles::RenameOutcome;
+use super::titles::RenameRefusal;
+pub use super::workspace_detail::{DetailChange, WorkspaceDetail, WorkspaceTerminals};
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{SetupAttempt, Workspace, WorkspaceId};
+use crate::model::{SetupAttempt, WorkspaceId};
 
 // A fresh clone can take thirty minutes before setup and the first prompt.
 const WORKTREE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(35);
@@ -13,43 +14,36 @@ const TITLE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
 
 #[rrpc::service]
 pub trait Workspaces {
+    #[subscription]
+    fn list() -> State<super::chat_lists::WorkspaceIndex, super::chat_lists::WorkspaceChange>;
+
+    /// Following keeps the worktree and GitHub observations current until the last reader leaves.
+    #[subscription]
+    fn detail(id: WorkspaceId) -> State<WorkspaceDetail, DetailChange>;
+
+    /// A hidden tab can still need to learn that a shell ended.
+    #[subscription]
+    fn terminals(id: WorkspaceId) -> State<WorkspaceTerminals, WorkspaceTerminals>;
+
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn rename(request: WorkspaceRename) -> Command<RenameOutcome>;
+    fn rename(request: WorkspaceRename) -> Command<Result<(), RenameRefusal>>;
 
     #[rpc(timeout = WORKTREE_TIMEOUT)]
     fn create(request: NewWorkspaceCreate) -> Command<Outcome<NewWorkspaceMade>>;
 
     #[rpc(timeout = WORKTREE_TIMEOUT)]
-    fn archive(request: WorkspaceArchive) -> Command<Outcome<Workspace>>;
+    fn archive(request: WorkspaceArchive) -> Command<Outcome<()>>;
 
     #[rpc(timeout = WORKTREE_TIMEOUT)]
-    fn restore(request: WorkspaceRestore) -> Command<Outcome<Workspace>>;
+    fn restore(request: WorkspaceRestore) -> Command<Outcome<()>>;
 
     #[rpc(timeout = TITLE_TIMEOUT)]
-    fn regenerate_title(request: WorkspaceRegenerateTitle) -> Command<Outcome<Workspace>>;
-
-    /// Expires once the hub no longer has the workspace.
-    #[subscription]
-    fn running_setup(id: WorkspaceId) -> State<SetupProgress, SetupProgress>;
+    fn regenerate_title(request: WorkspaceRegenerateTitle) -> Command<Outcome<()>>;
 
     /// Ends the setup shown. It counts as failed once its script has gone, and only then does what waits for it go
     /// ahead. The reply says the hub has saved this, or that the attempt was over already.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn skip_setup(id: WorkspaceId, attempt: SetupAttempt) -> Command<Result<(), SkipSetupRefusal>>;
-}
-
-#[rrpc::message]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SetupProgress {
-    #[n(1)]
-    pub running: Option<RunningSetup>,
-}
-
-impl rrpc::Apply<Self> for SetupProgress {
-    fn apply(&mut self, next: Self, _: u64) -> rrpc::Result<()> {
-        *self = next;
-        Ok(())
-    }
 }
 
 #[rrpc::message]
@@ -185,7 +179,7 @@ mod tests {
                 ..Default::default()
             },
             client_request_id: "q".into(),
-            workspace_id: Some("w".into()),
+            workspace_id: "w".into(),
         };
         let bytes = rrpc::encode(&request).unwrap();
 
@@ -193,43 +187,17 @@ mod tests {
     }
 
     #[test]
-    fn an_older_hub_reads_a_creation_without_its_workspace_id_and_an_older_client_names_none() {
-        #[rrpc::message]
-        struct Before {
-            #[n(1)]
-            made_of: NewWorkspaceDraftToKeep,
-            #[n(2)]
-            client_request_id: crate::model::ClientRequestId,
-            #[n(3)]
-            section: Option<crate::model::SectionId>,
-        }
-        let request = NewWorkspaceCreate {
-            made_of: NewWorkspaceDraftToKeep::default(),
-            client_request_id: "q".into(),
-            section: None,
-            workspace_id: Some("w".into()),
-        };
-
-        let older = rrpc::decode::<Before>(&rrpc::encode(&request).unwrap()).unwrap();
-        let from_older = rrpc::decode::<NewWorkspaceCreate>(&rrpc::encode(&older).unwrap()).unwrap();
-
-        assert_eq!(from_older, NewWorkspaceCreate { workspace_id: None, ..request });
-    }
-
-    #[test]
     fn a_stored_title_that_reads_as_empty_does_not_lose_the_creation_reply() {
         let mut made = NewWorkspaceMade {
             workspace: crate::fixtures::workspace("w"),
-            session: crate::fixtures::session("s"),
+            first_chat: "s".into(),
             unchosen: None,
             unsent: None,
         };
         made.workspace.title = Some(Title::stored("  \n".into()));
-        made.session.title = Some(Title::stored("one\n two".into()));
 
         let bytes = rrpc::encode(&made).unwrap();
         made.workspace.title = None;
-        made.session.title = Title::tidied("one two");
         assert_eq!(rrpc::decode::<NewWorkspaceMade>(&bytes).unwrap(), made);
     }
 }

@@ -83,7 +83,7 @@ fn begin(model: Model, audio: AudioSource, network: Arc<dyn Network>, cx: &mut A
     follow(cx);
 }
 
-/// Playback is part of the iOS recording session.
+/// Playback is part of the iOS recording chat.
 fn source() -> dictation_ui::Source {
     dictation_ui::Source {
         ready: |cx| dictating(cx).model.is_ready(),

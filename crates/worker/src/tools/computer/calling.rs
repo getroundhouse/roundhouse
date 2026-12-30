@@ -36,7 +36,7 @@ pub(crate) async fn call(
         return Ok(Called::failed(Unanswered::NotRunning.to_string()));
     };
     let Some(hub) = link else { return Ok(Called::failed(Unanswered::Disconnected.to_string())) };
-    let permission = hub.computer_permission(caller.session_id.clone(), run).await;
+    let permission = hub.computer_permission(caller.chat_id.clone(), run).await;
     #[cfg(any(test, feature = "testing"))]
     computers.before_acting().await;
     let refusal = match permission {

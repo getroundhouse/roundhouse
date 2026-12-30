@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
 use protocol::client::accounts::AccountConnect;
-use protocol::client::sessions::SessionAssignAccount;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Account, AccountId, AgentKind, LoginDescription, Session};
+use protocol::model::{Account, AccountId, AgentKind, ChatId, LoginDescription, RunId};
 use tracing::error;
 
 use super::super::{Hub, off_thread};
 use crate::hub::observations::AccountLimits;
 use crate::logins::{AccountChange, Connect, Handed, Launching, Logins, Selected};
 use crate::scheduling::{LetGo, Why};
-use crate::store::{InTheWay, SessionLogin};
+use crate::store::{ChatLogin, InTheWay};
 
 impl Hub {
     /// This account's lists of models are let go of, since a reconnected login can be another plan's.
@@ -65,7 +64,7 @@ impl Hub {
         self.tidy_tool_servers().await;
     }
 
-    pub(crate) async fn launching(self: &Arc<Self>, agent: AgentKind, on: SessionLogin) -> Result<Launching, ApiError> {
+    pub(crate) async fn launching(self: &Arc<Self>, agent: AgentKind, on: ChatLogin) -> Result<Launching, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
         let launch = self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, clock.now_ms())).await?;
@@ -75,11 +74,7 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn selected_login(
-        &self,
-        agent: AgentKind,
-        on: SessionLogin,
-    ) -> Result<Option<Selected>, ApiError> {
+    pub(crate) async fn selected_login(&self, agent: AgentKind, on: ChatLogin) -> Result<Option<Selected>, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
         self.on_logins(move |logins| logins.selected(agent, &on, &heard, clock.now_ms())).await
@@ -89,7 +84,7 @@ impl Hub {
     pub(crate) async fn login_for(
         self: &Arc<Self>,
         agent: AgentKind,
-        on: SessionLogin,
+        on: ChatLogin,
     ) -> Result<Option<Handed>, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
@@ -100,37 +95,46 @@ impl Hub {
         }
     }
 
-    /// A running agent can't change its login, so one under another account is ended first, and the chat's next launch
-    /// takes `account`. Saved only once it has ended, so a move that fails leaves the chat as it was.
-    pub(crate) async fn session_assign_account(
+    /// The running agent keeps its login until it exits. Return its ID if ending it needs confirmation.
+    pub(crate) async fn assign_account(
         self: &Arc<Self>,
-        asked: SessionAssignAccount,
-    ) -> Result<Session, ApiError> {
-        let SessionAssignAccount { id, account, force } = asked;
-        let chat = self.scheduled_session(&id).await?;
-        let mut waiting = false;
-        loop {
-            let agent = self.session_get(id.clone()).await?.agent;
+        id: ChatId,
+        account: AccountId,
+        interrupt: Option<RunId>,
+    ) -> Result<Option<RunId>, ApiError> {
+        let chat = self.scheduler(&id).await?;
+        let (agent, _) = self.blocking(move |store| store.chat_login(&id)).await?;
+        let changed = || ApiError::new(ErrorCode::Conflict, "the chat's agent changed");
+        let try_move = async || {
             self.can_move_to(agent, account.clone()).await?;
             match chat.move_to(agent, account.clone()).await? {
-                Ok(()) => break,
-                Err(InTheWay::AgentChanged) => {}
+                Ok(()) => Ok(None),
+                Err(InTheWay::Run(run)) => Ok(Some(run)),
+                Err(InTheWay::AgentChanged) => Err(changed()),
+                Err(InTheWay::LoginChanged) => Err(ApiError::new(ErrorCode::Conflict, "the account needs a login")),
                 Err(InTheWay::Launch) => {
                     let starting = "the chat's agent may be starting, so try again once its machine has answered";
-                    return Err(ApiError::new(ErrorCode::Conflict, starting));
-                }
-                // Another can have started by the time this one has ended.
-                Err(InTheWay::Run(run)) => {
-                    let gone = chat.let_go_of(run, force, Why::AnotherAccount).await?;
-                    waiting |= gone == (LetGo::Ended { waiting: true });
+                    Err(ApiError::new(ErrorCode::Conflict, starting))
                 }
             }
+        };
+        let Some(run) = try_move().await? else { return Ok(None) };
+        if interrupt.is_some_and(|confirmed| confirmed != run) {
+            return Err(changed());
         }
-        // One that only waited hears however that ends, as it would have.
+        let waiting = match chat.let_go_of(run, interrupt.is_some(), Why::AnotherAccount).await? {
+            LetGo::Interrupts { .. } => return Ok(Some(run)),
+            LetGo::Ended { waiting } => waiting,
+            LetGo::NotRunning => false,
+        };
+        if try_move().await?.is_some() {
+            return Err(changed());
+        }
+        // Only a running agent can hear the result of a wait.
         if waiting {
             chat.start_agent().await?;
         }
-        self.session_get(id).await
+        Ok(None)
     }
 
     pub(crate) async fn can_move_to(&self, agent: AgentKind, account: AccountId) -> Result<(), ApiError> {

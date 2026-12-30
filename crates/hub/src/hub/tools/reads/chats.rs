@@ -2,43 +2,45 @@ use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::client::ApiError;
 use protocol::computer::Asked;
-use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{FollowOf, Proposal, Session, SessionStatus};
+use protocol::event::{EventBody, TaskKind, TurnOutcome};
+use protocol::model::{ChatId, FollowOf, Proposal};
 use protocol::worker::reads::{
     ApprovalRead, CallKind, ChatRead, ChatStanding, ChatStatus, ChatSummary, FailureKind, FailureRead, FollowRead,
     FollowTarget, MOST_CALL_CHARS, PendingRead, ProposalAt, QueuedRead, ReadChat, WaitKind,
 };
 
 use crate::hub::Hub;
-use crate::store::{AgentLog, Store, StoreError};
+use crate::store::scheduling::{Activity, Phase};
+use crate::store::{AgentLog, Chat, Store, StoreError};
 
 impl Hub {
     pub(in crate::hub::tools) async fn agent_chat(&self, ask: ReadChat) -> Result<ChatRead, ApiError> {
-        let session = self.target_chat(ask.chat).await?;
-        self.blocking(move |store| chat(store, session)).await
+        let record = self.target_chat(ask.chat).await?;
+        self.blocking(move |store| chat(store, record)).await
     }
 }
 
-fn chat(store: &Store, s: Session) -> Result<ChatRead, StoreError> {
+fn chat(store: &Store, s: Chat) -> Result<ChatRead, StoreError> {
     let proposals: Vec<_> = store.pending_for_agent(&s.id)?.into_iter().map(pending).collect();
-    let waiting = approvals(store, &s)?;
-    let standing = standing(&s);
-    let failure = if standing.status == ChatStatus::Failed { Some(failed(store, &s)?) } else { None };
-    let queued = s
-        .queued
+    let work = store.activity(&s.id)?;
+    let waiting = approvals(store, &s, &work)?;
+    let standing = standing(&s, &work);
+    let failure = if standing.status == ChatStatus::Failed { Some(failed(store, &s, &work)?) } else { None };
+    let queued = store
+        .queued(&s.id)?
         .into_iter()
         .map(|q| QueuedRead {
-            id: q.client_msg_id,
+            id: q.id,
+            revision: q.revision,
             from: q.from,
             text: q.prompt.text,
             files: q.prompt.files.into_iter().map(|a| a.name).collect(),
             compaction: q.compaction.is_some(),
         })
         .collect();
-    let follows = s
-        .follows
+    let follows = store
+        .open_follows(&s.id)?
         .into_iter()
-        .filter(|f| f.ended.is_none())
         .map(|f| {
             let target = match f.of {
                 FollowOf::PullRequests(pr) => FollowTarget::PullRequests {
@@ -50,7 +52,7 @@ fn chat(store: &Store, s: Session) -> Result<ChatRead, StoreError> {
                     deadline_ms: pr.watch.and_then(|w| w.deadline_at_ms),
                 },
                 FollowOf::Start { workspace } => FollowTarget::Start { workspace },
-                FollowOf::Chat { session } => FollowTarget::Chat { session },
+                FollowOf::Chat { chat } => FollowTarget::Chat { chat },
                 FollowOf::Unknown => FollowTarget::Unknown,
             };
             FollowRead { follow: f.id, target }
@@ -78,40 +80,52 @@ fn pending(p: Proposal) -> PendingRead {
     }
 }
 
-pub(in crate::hub::tools) fn status(s: &Session) -> ChatStatus {
+pub(super) fn status(s: &Chat, work: &Activity) -> ChatStatus {
     if !s.is_open() {
-        ChatStatus::Closed
-    } else if s.turn_failed() || s.needs_an_account {
-        ChatStatus::Failed
-    } else {
-        match s.status {
-            SessionStatus::Idle => ChatStatus::Idle,
-            SessionStatus::WaitingApproval => ChatStatus::Waiting,
-            SessionStatus::Background if s.status.only_waits(&s.background_tasks) => ChatStatus::Idle,
-            SessionStatus::Background | SessionStatus::Running => ChatStatus::Working,
-            SessionStatus::Interrupted => ChatStatus::Failed,
-            SessionStatus::Unknown => ChatStatus::Unknown,
-        }
+        return ChatStatus::Closed;
+    }
+    let phase = work.phase;
+    if work.needs_account || matches!(phase, Phase::Idle | Phase::Background) && work.reply == Some(TurnOutcome::Error)
+    {
+        return ChatStatus::Failed;
+    }
+    match phase {
+        Phase::Idle => ChatStatus::Idle,
+        Phase::WaitingApproval => ChatStatus::Waiting,
+        Phase::Background if work.background().iter().all(|kind| *kind == TaskKind::Wait) => ChatStatus::Idle,
+        Phase::Background | Phase::Running => ChatStatus::Working,
+        Phase::Interrupted => ChatStatus::Failed,
     }
 }
 
-fn standing(s: &Session) -> ChatStanding {
-    let status = status(s);
+impl Hub {
+    pub(in crate::hub::tools) async fn tool_status(&self, id: ChatId) -> Result<ChatStatus, ApiError> {
+        self.blocking(move |store| Ok(status(&store.chat(&id)?, &store.activity(&id)?))).await
+    }
+}
+
+fn standing(s: &Chat, work: &Activity) -> ChatStanding {
+    let status = status(s, work);
     ChatStanding {
         chat: s.id.clone(),
         title: s.title.clone(),
-        agent: s.agent,
+        agent: work.agent,
         status,
         closed_at_ms: s.closed_at_ms,
-        queue_held: s.queue_held,
-        resumes_on_tasks_end: s.status == SessionStatus::Background,
-        cancelled: status == ChatStatus::Idle && s.reply_outcome == Some(TurnOutcome::Cancelled),
-        background: s.background_tasks.iter().map(|t| t.kind).collect(),
+        queue_held: work.held(),
+        resumes_on_tasks_end: work.phase == Phase::Background,
+        cancelled: status == ChatStatus::Idle && work.reply == Some(TurnOutcome::Cancelled),
+        background: work.background(),
     }
 }
 
-pub(super) fn summary(store: &Store, s: &Session, pending: Vec<ProposalAt>) -> Result<ChatSummary, StoreError> {
-    let waits = approvals(store, s)?
+pub(super) fn summary(
+    store: &Store,
+    s: &Chat,
+    work: &Activity,
+    pending: Vec<ProposalAt>,
+) -> Result<ChatSummary, StoreError> {
+    let waits = approvals(store, s, work)?
         .into_iter()
         .map(|a| match a {
             ApprovalRead::ChatQuestions { .. } | ApprovalRead::Questions { .. } => WaitKind::Questions,
@@ -123,12 +137,12 @@ pub(super) fn summary(store: &Store, s: &Session, pending: Vec<ProposalAt>) -> R
             ApprovalRead::Unknown => WaitKind::Unknown,
         })
         .collect();
-    Ok(ChatSummary { standing: standing(s), waits, pending })
+    Ok(ChatSummary { standing: standing(s, work), waits, pending })
 }
 
-fn approvals(store: &Store, s: &Session) -> Result<Vec<ApprovalRead>, StoreError> {
+fn approvals(store: &Store, s: &Chat, work: &Activity) -> Result<Vec<ApprovalRead>, StoreError> {
     let mut waiting = Vec::new();
-    for open in &s.open_approvals {
+    for open in &work.approvals {
         let event = store.read_events(&s.id, open.seq, 1, u64::MAX, false)?.pop();
         let Some(EventBody::ApprovalRequested { approval_id, request, .. }) =
             event.filter(|e| e.seq == open.seq).map(|e| e.body)
@@ -184,15 +198,15 @@ fn description(call: &Call) -> ApprovalRead {
     ApprovalRead::Call { call, what: what.chars().take(MOST_CALL_CHARS).collect() }
 }
 
-fn failed(store: &Store, s: &Session) -> Result<FailureRead, StoreError> {
+fn failed(store: &Store, s: &Chat, work: &Activity) -> Result<FailureRead, StoreError> {
     let mut f = FailureRead {
         kind: FailureKind::Unknown,
         message: None,
         exit_code: None,
         signal: None,
-        interrupted: s.status == SessionStatus::Interrupted,
+        interrupted: work.phase == Phase::Interrupted,
     };
-    if s.needs_an_account {
+    if work.needs_account {
         f.kind = FailureKind::NoAccount;
         return Ok(f);
     }

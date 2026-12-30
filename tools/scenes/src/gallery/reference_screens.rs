@@ -2,11 +2,10 @@ use gpui_kit::px;
 use look::Region;
 use protocol::model::{
     About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, ProposalId,
-    PullRequest, PullRequestLink, PullRequestLinked, Read, Reference, ReferenceAsk, ReferenceLabel, Review,
-    SessionStatus, Summary,
+    PullRequest, PullRequestLink, PullRequestLinked, Read, Reference, ReferenceAsk, ReferenceLabel, Review, Summary,
 };
 use spec_screens::chats;
-use test_hub::{NOW_MS, TestHub};
+use test_hub::{NOW_MS, TestHub, Turn};
 
 use super::frame::{COMPOSER, FILE, Frame, PROPOSAL, Part};
 use super::screens::FOCUS;
@@ -133,34 +132,34 @@ fn links() -> TestHub {
     let hub = test_hub::TestHub::new();
     let focus = super::worlds::sidebar(&hub);
     let birch = hub.find_workspace("birch").unwrap();
-    let other = hub.chat(&birch, SessionStatus::WaitingApproval, question_chats::question());
-    hub.update_session(&other, |s| s.title = protocol::model::Title::tidied("Late arrivals"));
-    let session = hub.session(&other).unwrap();
-    for proposal in proposals::linked_proposals(&session) {
+    let other = hub.chat(&birch, Turn::Working, question_chats::question());
+    hub.set_title(&other, protocol::model::Title::tidied("Late arrivals"));
+    let record = hub.chat_row(&other);
+    for proposal in proposals::linked_proposals(&record) {
         hub.add_proposal(&proposal);
     }
     hub.update_workspace(&birch, |w| w.title = protocol::model::Title::tidied("Timetables"));
     hub.update_workspace(&focus, |w| w.title = protocol::model::Title::tidied("Train delays"));
-    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session, hub.project("archive")));
+    hub.chat(&focus, Turn::Idle, proposals::linked(&record, hub.project("archive")));
     hub
 }
 
 fn file_link() -> TestHub {
     let prompt = "Where can I read about the file tab?";
     let reply = "See the [file guide](docs/guide/reference/the-diff.md:113) for how Markdown previews work.";
-    chat_world(SessionStatus::Idle, chats::answered(prompt, reply))
+    chat_world(Turn::Idle, chats::answered(prompt, reply))
 }
 
 fn linked_line() -> TestHub {
     let reply = format!("[Workspace]({}:22) holds the branch and worktree.", worktree::OPENED);
-    let hub = chat_world(SessionStatus::Idle, chats::answered("Where is a workspace defined?", &reply));
+    let hub = chat_world(Turn::Idle, chats::answered("Where is a workspace defined?", &reply));
     worktree::put_in(&hub);
     hub
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn named() -> TestHub {
-    let hub = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
+    let hub = chat_world(Turn::Idle, chats::answered(ASK, REPLY));
     on_github(&hub);
     for reference in references() {
         hub.add_reference(reference);

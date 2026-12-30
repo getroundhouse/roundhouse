@@ -271,8 +271,8 @@ impl NewWorkspacePane {
         let coming_back = self.stop_bringing_back();
         cx.notify();
         let prompt = Prompt::carrying(text, files);
-        let request =
-            Request { project: self.project.clone(), section: self.section.clone(), prompt, coming_back, made_of };
+        let creation = client_core::new_workspace_request(made_of, self.section.clone());
+        let request = Request { project: self.project.clone(), creation, prompt, coming_back };
         self.begin(&request, previews, window, cx);
         request
     }
@@ -280,7 +280,8 @@ impl NewWorkspacePane {
     /// Put the prompt before anything typed since. A newer model choice wins.
     pub(crate) fn give_back(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
         self.prompt.input.update(cx, |input, cx| input.set_placeholder("What do you want to work on?", window, cx));
-        let Request { prompt, coming_back, made_of, .. } = request;
+        let Request { prompt, coming_back, creation, .. } = request;
+        let made_of = creation.made_of;
         let Prompt { text, files, .. } = prompt;
         if self.untouched() {
             self.chosen_agent = made_of.agent;
@@ -372,6 +373,10 @@ impl Focusable for NewWorkspacePane {
 
 #[cfg(any(test, feature = "testing"))]
 impl NewWorkspacePane {
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
     pub fn project(&self) -> &ProjectId {
         &self.project
     }

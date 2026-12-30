@@ -1,6 +1,6 @@
 use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide, Rev, Workspace, WorkspaceId};
 
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{Made, Store, WorkspacePlacement};
 
 fn workspace() -> WorkspaceId {
@@ -41,7 +41,7 @@ fn being_written(store: &Store) -> Option<CommentDraft> {
 #[test]
 fn saving_a_comment_takes_the_one_being_written_with_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (before, _) = store.set_comment_draft(&workspace(), Some(&writing("why?"))).unwrap();
 
     let added = store.add_comment(&saved(&writing("why?")), None).unwrap();
@@ -57,7 +57,7 @@ fn saving_a_comment_takes_the_one_being_written_with_it() {
 #[test]
 fn a_comment_being_written_that_isnt_the_one_saved_stays() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let elsewhere = [
         writing("why? And"),
         CommentDraft { line: 13, ..writing("why?") },
@@ -88,7 +88,7 @@ fn a_comment_being_written_that_isnt_the_one_saved_stays() {
 #[test]
 fn saving_a_change_to_a_comment_takes_the_one_being_written_with_it_if_it_says_whats_saved() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_comment(&saved(&writing("why?")), None).unwrap();
     let id = CommentId::from("c1");
     let changing = CommentDraft { editing: Some(id.clone()), ..writing("why not?") };
@@ -110,7 +110,7 @@ fn saving_a_change_to_a_comment_takes_the_one_being_written_with_it_if_it_says_w
 #[test]
 fn deleting_the_comment_being_changed_leaves_what_was_typed_as_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_comment(&saved(&writing("why?")), None).unwrap();
     let id = CommentId::from("c1");
     let changing = CommentDraft { editing: Some(id.clone()), ..writing("why not?") };
@@ -128,7 +128,7 @@ fn deleting_the_comment_being_changed_leaves_what_was_typed_as_a_new_one() {
 #[test]
 fn deleting_another_comment_leaves_the_one_being_written_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_comment(&saved(&writing("why?")), None).unwrap();
     let other = CommentDraft { editing: Some("c0".into()), ..writing("why not?") };
     store.set_comment_draft(&workspace(), Some(&other)).unwrap();
@@ -144,7 +144,7 @@ fn deleting_another_comment_leaves_the_one_being_written_as_it_is() {
 #[test]
 fn a_workspaces_comments_are_listed_oldest_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let w = store.get_workspace(&workspace()).unwrap();
     let other = Workspace { id: "v".into(), name: "other".into(), instance_id: "v".into(), ..w };
     store.insert_workspace(&other, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();

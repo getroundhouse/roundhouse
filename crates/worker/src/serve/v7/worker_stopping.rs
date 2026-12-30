@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use protocol::model::{AgentKind, CliSource};
+use protocol::worker::executions::WorkerEvent;
 use protocol::worker::preflight::{ModelDiscoveryRequest, ModelDiscoverySubmission, PreflightClient};
-use protocol::worker::sessions::WorkerEvent;
 use rrpc::Error;
 use rrpc_jobs::Job;
 use tokio::sync::Notify;
@@ -33,7 +33,7 @@ async fn the_answer_waits_for_no_agent_and_the_close_for_its_exit_to_be_recorded
     agent.told_to_exit().await;
 
     assert_eq!(hub.deliver("s", "b").await, Err(Error::Unavailable));
-    assert_eq!(running.sessions.prepare("another".into(), Agent::default().prepared()), Err(Error::Unavailable));
+    assert_eq!(running.executions.prepare("another".into(), Agent::default().prepared()), Err(Error::Unavailable));
     assert!(serves(&tools).await, "its tools went before it did");
     assert!(hub.is_open().await && !exited(&recorded));
 

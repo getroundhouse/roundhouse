@@ -1,4 +1,4 @@
-//! What a Worker 7's sessions do once it's asked to stop, which reaches the hub's database for as long as the worker
+//! What a Worker 7's executions do once it's asked to stop, which reaches the hub's database for as long as the worker
 //! keeps the connection.
 
 use std::future::{poll_fn, ready};
@@ -11,9 +11,9 @@ use std::time::Duration;
 use protocol::event::{EventBody, ExitReason};
 use protocol::model::{RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::sessions::{Execution, RunExit, WorkerEvent};
+use protocol::worker::executions::{Execution, PromptFailure, RunExit, WorkerEvent};
 use rrpc::Event;
-use test_worker::SessionCommand;
+use test_worker::ExecutionCommand;
 use tokio::sync::oneshot;
 use waiting::task::for_signal;
 
@@ -23,7 +23,7 @@ use super::tests::Started;
 use crate::hub::WorkerLinkV7;
 use crate::hub::tests::hub_provided_again_by;
 use crate::incoming::Incoming;
-use crate::scheduling::{Disposition, Lost, SessionHandle, Submission, Timing, Unconfirmed};
+use crate::scheduling::{Disposition, Ending, Lost, SchedulerHandle, Submission, Timing};
 use crate::store::{FromWorker, Schedule, Store};
 
 /// Past anything a test waits for, so only the connection's end can end the hub's wait.
@@ -31,7 +31,7 @@ pub(super) const NEVER: Duration = Duration::from_hours(1);
 
 /// The chat `s`, which the hub's scheduler runs and records.
 pub(super) struct Chat {
-    pub(super) hub: SessionHandle,
+    pub(super) hub: SchedulerHandle,
     pub(super) lost: oneshot::Receiver<Lost>,
 }
 
@@ -46,8 +46,8 @@ impl Chat {
         let prompt = Prompt::new(id.to_owned());
         let submission = Submission::new(id.into(), prompt, PromptFrom::Person, Timing::Now);
         self.hub.submit(submission).await.unwrap();
-        let commanded = for_signal("the prompt to reach the worker", sevens.services.sessions().commanded()).await;
-        assert!(matches!(commanded.command, SessionCommand::Deliver(prompt) if prompt.id.as_str() == id));
+        let commanded = for_signal("the prompt to reach the worker", sevens.services.executions().commanded()).await;
+        assert!(matches!(commanded.command, ExecutionCommand::Deliver(prompt) if prompt.id.as_str() == id));
     }
 }
 
@@ -65,7 +65,7 @@ pub(super) fn working() -> WorkerEvent {
 }
 
 pub(super) fn says(sevens: &Sevens, event: WorkerEvent) {
-    sevens.services.sessions().publish(&"s".into(), event);
+    sevens.services.executions().publish(&"s".into(), event);
 }
 
 /// As the worker ends the agent mid-turn.
@@ -77,7 +77,7 @@ pub(super) fn agent_goes(sevens: &Sevens) {
 }
 
 pub(super) async fn recorded(sevens: &Sevens) {
-    for_signal("the hub to record it all", sevens.services.sessions().recorded()).await;
+    for_signal("the hub to record it all", sevens.services.executions().recorded()).await;
 }
 
 /// How often the chat's history says that the worker ended its agent.
@@ -98,7 +98,7 @@ async fn the_hub_refreshes_an_idle_report_but_leaves_an_unused_chat_alone() {
     let hub = &started.hub;
     let workspace = &started.workspace.id;
     let id = "s".into();
-    let _opened = hub.scheduled_session(&id).await.unwrap();
+    let _opened = hub.scheduler(&id).await.unwrap();
 
     assert!(hub.chats_to_follow(workspace.clone()).await.is_empty());
 
@@ -159,7 +159,7 @@ async fn a_worker_that_never_closes_leaves_its_last_prompt_pending_until_the_nex
     assert_eq!((sevens.running(), sevens.counts()), (0, (1, 2)), "its provider didn't end it");
     let prompt = store.scheduled_prompt(&"s".into(), &"a".into()).unwrap();
     assert_eq!(prompt.disposition, Disposition::Pending, "nothing said how the prompt went");
-    assert_eq!(store.saved_session(&"s".into()).unwrap().handoff, Some("a".into()));
+    assert_eq!(store.saved_schedule(&"s".into()).unwrap().handoff, Some("a".into()));
     drop((chat, link, never_closes));
     started.close().await;
 
@@ -173,11 +173,10 @@ async fn a_worker_that_never_closes_leaves_its_last_prompt_pending_until_the_nex
     let chat = Chat::on(&link).await;
     recorded(&replacement).await;
     chat.send(&replacement, "b").await;
-    let saved = next.hub.store.saved_session(&"s".into()).unwrap();
-    assert_eq!(
-        (saved.unconfirmed, saved.handoff),
-        (vec![Unconfirmed { id: "a".into(), withdrawn: false }], Some("b".into()))
-    );
+    let saved = next.hub.store.saved_schedule(&"s".into()).unwrap();
+    assert_eq!(saved.handoff, Some("b".into()));
+    let prompt = next.hub.store.scheduled_prompt(&"s".into(), &"a".into()).unwrap();
+    assert!(matches!(prompt.disposition, Disposition::Ended { how: Ending::Failed(PromptFailure::Unconfirmed(_)) }));
     assert_eq!(exits(&next.hub.store), 1);
     next.close().await;
 }
@@ -187,7 +186,7 @@ async fn a_connection_lost_before_the_acknowledgement_keeps_what_was_committed_a
     let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
     let (started, link) = started(dir.path(), &sevens, NEVER).await;
     says(&sevens, working());
-    let (store, worker, reader) = (started.hub.store.clone(), sevens.worker(), link.sessions());
+    let (store, worker, reader) = (started.hub.store.clone(), sevens.worker(), link.executions());
     // The last idle follows the exit. The first event is also idle.
     let last = Arc::new(std::sync::OnceLock::new());
     let committed_through = last.clone();
@@ -212,10 +211,10 @@ async fn a_connection_lost_before_the_acknowledgement_keeps_what_was_committed_a
 
     let store = &started.hub.store;
     let last = *last.get().expect("the last idle was recorded");
-    let cursor = store.saved_session(&"s".into()).unwrap().cursor.unwrap();
+    let cursor = store.saved_schedule(&"s".into()).unwrap().cursor.unwrap();
     assert_eq!((cursor.through, exits(store), runs_an_agent(store)), (last, 1, false));
-    let sessions = sevens.services.sessions();
-    assert!(is_pending(pin!(sessions.recorded())).await, "the worker heard of the last commit");
+    let executions = sevens.services.executions();
+    assert!(is_pending(pin!(executions.recorded())).await, "the worker heard of the last commit");
     assert_eq!((sevens.running(), sevens.counts()), (0, (1, 2)));
 }
 

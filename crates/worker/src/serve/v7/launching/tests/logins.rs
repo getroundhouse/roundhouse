@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use agents_managed::AgentClis;
 use protocol::model::{AgentLogin, LoginToken};
 use protocol::worker::archiving::{ArchiveStep, ArchivingClient};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 use protocol::worker::preparation::LaunchInputs;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
 
 use super::super::super::running::{Hub, Running, Starting};
 use super::super::super::worker_ending::Recorded;

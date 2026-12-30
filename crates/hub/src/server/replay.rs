@@ -18,9 +18,7 @@ pub(super) async fn replay(
             ClientResponse::OpenQuestion(hub.blocking(move |store| store.open_question(&id, &question)).await?)
         }
         Saved::Deleted => ClientResponse::Ok,
-        Saved::Sent(_) | Saved::Queued(_) if matches!(request, ClientRequest::SessionCompact(_)) => ClientResponse::Ok,
         Saved::Workspace(id) => ClientResponse::Workspace(hub.workspace(&id).await?),
-        Saved::Queued(id) | Saved::Session(id) => ClientResponse::Session(hub.session_get(id).await?),
         Saved::Draft => {
             ClientResponse::NewWorkspaceDraft(hub.blocking(crate::store::Store::new_workspace_draft).await?)
         }
@@ -29,6 +27,8 @@ pub(super) async fn replay(
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
         Saved::Sent(_)
+        | Saved::Queued(_)
+        | Saved::Chat(_)
         | Saved::ArchiveAfterTurn(_)
         | Saved::Sidebar(_)
         | Saved::NeedsForce(_)

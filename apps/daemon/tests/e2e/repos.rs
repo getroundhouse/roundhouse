@@ -101,7 +101,7 @@ fn a_first_project_waits_for_both_checkouts_and_each_workspace_uses_the_one_pick
     assert_eq!(held.projects.len(), 1);
     assert_eq!(held.projects[0].name, "Site");
     assert_eq!(held.repositories.len(), 2);
-    assert!(client.records().unwrap().workspaces.is_empty());
+    assert!(test_hub::listed_workspaces(&client).workspaces.is_empty());
     let (url, _heard) = crate::tool_servers::stand_in();
     crate::tool_servers::add_to(&client, crate::tool_servers::adding(url), project_id.clone());
     for (path, repository, number) in [(daemon.repo(), "example/project", 7), (api, "example/api", 8)] {
@@ -113,10 +113,10 @@ fn a_first_project_waits_for_both_checkouts_and_each_workspace_uses_the_one_pick
             agent: Some(AgentKind::Claude),
             ..Default::default()
         };
-        let made = client.new_workspace_create(&asked, client_core::new_request_id()).unwrap();
-        let (made, chat) = (made.workspace, made.session);
+        let made = test_hub::create_from_draft(&client, asked).unwrap();
+        let (made, chat) = (made.workspace, made.first_chat);
         assert_eq!(made.repository_id.as_ref(), Some(&repo.id));
-        let replies = crate::support::calls::run(&client, &chat.id, crate::tool_servers::CALL, 1);
+        let replies = crate::support::calls::run(&daemon, &client, &chat, crate::tool_servers::CALL, 1);
         assert_eq!(replies, [("Found issue 7".to_owned(), false)]);
         let branch = format!("{}/start", made.name);
         assert_eq!(made.branch.as_str(), branch);
@@ -181,7 +181,7 @@ fn a_retry_uses_the_clone_already_in_place_and_only_finishes_once_both_succeed()
     let listed = client.records().unwrap();
     assert_eq!(listed.repositories.len(), 2);
     assert!(listed.repositories.iter().all(|r| matches!(r.origin, RepoOrigin::Linked { .. })));
-    assert!(client.records().unwrap().workspaces.is_empty());
+    assert!(test_hub::listed_workspaces(&client).workspaces.is_empty());
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn adding_a_namesake_changes_future_worktree_paths_and_leaves_the_first_workspac
     assert!(
         std::path::Path::new(next.path.as_deref().unwrap()).ends_with(std::path::Path::new("api-1").join(&next.name))
     );
-    let old = client.records().unwrap().workspaces.into_iter().find(|w| w.id == first.id).unwrap();
+    let old = test_hub::workspace_detail(&client, &first.id);
     assert_eq!(old.path, first.path);
     assert!(earlier.join(".git").exists());
 }

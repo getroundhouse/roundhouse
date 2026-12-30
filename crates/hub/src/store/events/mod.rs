@@ -1,12 +1,12 @@
 #[cfg(test)]
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 #[cfg(test)]
 use protocol::model::{Place, RunId, Seq, SubagentId};
 #[cfg(test)]
 use rusqlite::Connection;
 
 #[cfg(test)]
-use super::{Store, lock};
+use super::lock;
 
 #[cfg(test)]
 pub(crate) mod tests;

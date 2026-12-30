@@ -14,8 +14,8 @@ pub(in super::super) fn definitions() -> [Value; 4] {
     [
         json!({
             "name":LIST, "title":"List connected computers",
-            "description":"List the connected desktops people let this hub use. One can be the computer this workspace is on, but use your own shell for work in the workspace. prompt_sent_from is the one the person sent this prompt from, which is what they mean by \"here\" or \"my computer\". Ask which one they mean if it isn't clear.",
-            "inputSchema":object(&[], json!({})),
+            "description":"List the connected desktops people let this hub use. Use your own shell for work in the workspace. For \"here\" or \"my computer\", pass the number from [prompt N] on the specific message in this chat. Only its sending computer has prompt_sent_from set to true. Without a number or a matching desktop, none does. Ask which computer to use if you can't identify it.",
+            "inputSchema":object(&[], json!({"prompt":{"type":"integer","minimum":1,"description":"The N in [prompt N] on the message to look up."}})),
             "outputSchema":object(&["computers"], json!({"computers":{"type":"array","items":computer(true)}})),
             "annotations":{"readOnlyHint":true,"openWorldHint":false}
         }),

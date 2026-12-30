@@ -1,12 +1,10 @@
-use client_core::records::Snapshot;
 use client_ui::CommandHandle;
 use gpui_kit::{App, AppContext as _, Context, Window};
 use in_view::InView;
-use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::workspaces::{
     WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore, WorkspacesClient,
 };
-use protocol::model::{Project, ProjectId, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ChatId, Project, ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::super::AppView;
 use super::{in_view, made};
@@ -24,7 +22,9 @@ impl AppView {
             return;
         }
         self.ensure_pane(id.clone(), window, cx);
-        if let Some(pane) = self.selected_pane() {
+        if let Some(pane) = self.selected_pane()
+            && pane.read(cx).drawn()
+        {
             pane.update(cx, WorkspacePane::shown);
         }
         self.read_on_screen(window.is_window_active(), cx);
@@ -35,7 +35,7 @@ impl AppView {
 
     fn ensure_pane(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panes.contains_key(&id) {
-            let (true, Some(shown)) = (self.is_connected(), self.records.in_workspace(&id)) else { return };
+            let (true, Some(shown)) = (self.is_connected(), self.opening.pane(&self.records, &id)) else { return };
             // Only for one the sidebar lists, which one being archived is until it's gone.
             if !crate::sidebar::lists(shown.workspace()) {
                 return;
@@ -83,7 +83,7 @@ impl AppView {
     /// Home's project while Home shows, or else the selected workspace's, or the first project.
     pub fn current_project(&self) -> Option<ProjectId> {
         let home = self.home_project().filter(|_| self.home_showing());
-        let selected = self.selected().and_then(|id| self.records.workspace(id));
+        let selected = self.selected().and_then(|id| self.workspace_to_show(id));
         let selected = selected.map(|w| &w.project_id);
         home.or(selected)
             .filter(|id| self.records.project(id).is_some_and(|p| p.archived_at_ms.is_none()))
@@ -109,10 +109,6 @@ impl AppView {
         !self.workspace_change.status(cx).is_waiting()
     }
 
-    pub fn creating_in(&self, cx: &App) -> Option<&ProjectId> {
-        self.created_in.as_ref().filter(|_| !self.is_free(cx))
-    }
-
     pub(super) fn can_create(&self, cx: &App) -> bool {
         self.is_connected() && self.is_free(cx)
     }
@@ -120,27 +116,12 @@ impl AppView {
     /// Nothing typed is lost: if the workspace couldn't be made, the prompt goes back to New workspace, and if the
     /// prompt couldn't be sent, it goes to the chat's composer. Returns the request when a workspace can't be made now.
     pub fn create_workspace(&mut self, request: Request, cx: &mut Context<Self>) -> Result<(), Box<Request>> {
-        self.create_with_id(request, self.linked.new_workspace_id(), cx)
-    }
-
-    pub(super) fn create_with_id(
-        &mut self,
-        request: Request,
-        workspace_id: Option<WorkspaceId>,
-        cx: &mut Context<Self>,
-    ) -> Result<(), Box<Request>> {
         if !self.can_create(cx) {
             return Err(Box::new(request));
         }
         let Some(tasks) = crate::runtime::tasks(cx) else { return Err(Box::new(request)) };
         let asked_from = self.in_view();
-        self.created_in = Some(request.project.clone());
-        let asked = NewWorkspaceCreate {
-            section: request.section.clone(),
-            made_of: request.made_of.clone(),
-            client_request_id: client_core::new_request_id(),
-            workspace_id,
-        };
+        let asked = request.creation.clone();
         let (this, handle) = (cx.weak_entity(), self.window);
         self.workspace_change.start_outcome(
             || self.linked.create_after_drafts(&tasks, asked),
@@ -166,7 +147,7 @@ impl AppView {
         id: &WorkspaceId,
         page: gpui_kit::Entity<crate::new_workspace::NewWorkspacePane>,
         unsent: &mut Option<made::Unsent>,
-        first: Option<(&SessionId, bool)>,
+        (first, prompt_saved): (&ChatId, bool),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -177,23 +158,20 @@ impl AppView {
                 crate::workspace_pane::FirstIssue::Unsent { message: u.failed.failed(&u.error), next: None }
             }
         });
+        if !self.panes.contains_key(id) {
+            self.chat_to_show = Some((id.clone(), first.clone(), None));
+        }
         self.ensure_pane(id.clone(), window, cx);
         if let Some(pane) = self.panes.get(id) {
             let visible = self.starting_workspace() && !self.settings_open() && self.visible;
             pane.update(cx, |pane, cx| {
                 // Another device may already have started a second chat.
-                if let Some((chat, _)) = first
-                    && pane.session().is_none_or(|active| &active.id != chat)
-                    && pane.sessions().iter().any(|session| &session.id == chat && session.is_open())
+                if pane.chat().is_none_or(|active| &active.id != first)
+                    && pane.chats().iter().any(|chat| &chat.id == first && chat.is_open())
                 {
-                    pane.activate(chat.clone(), cx);
+                    pane.activate(first.clone(), cx);
                 }
-                if let Some((chat, true)) = first
-                    && let Some(view) = pane.transcript()
-                {
-                    view.update(cx, |t, _| t.first_prompt_saved(chat));
-                }
-                pane.starting(page, problem, visible, cx);
+                pane.starting(page, prompt_saved.then(|| first.clone()), problem, visible, cx);
             });
         }
         if let Some(request) = unsent.as_mut().and_then(|u| u.given_back.take()) {
@@ -204,22 +182,20 @@ impl AppView {
 
     /// Only a start still on screen should replace it. A failed prompt doesn't change where the person went.
     pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, window: &mut Window, cx: &mut Context<Self>) {
-        let made::Made { workspace, section, session, prompt_saved, mut unsent } = made;
-        let made_id = workspace.map(|workspace| workspace.id);
-        let chat = session.map(|session| session.id);
-        if made_id.is_some() {
-            self.read_records(cx);
-        }
+        let made::Made { created, section, prompt_saved, mut unsent } = made;
+        let created = created.map(|(row, first)| (self.received_workspace(row, cx), first));
         let on_start = asked_from.main == crate::app::home::Main::Starting && self.starting.is_some();
         let stayed = |id: &WorkspaceId| asked_from.still(&self.in_view(), id);
-        let select = made_id
-            .clone()
+        let select = created
+            .as_ref()
+            .map(|(id, _)| id.clone())
+            .filter(|id| self.workspace_to_show(id).is_some_and(crate::sidebar::lists))
             .filter(|id| if on_start { self.starting_workspace() && !self.settings_open() } else { stayed(id) });
         if on_start
-            && let Some(id) = made_id.clone()
+            && let Some((id, first)) = &created
             && let Some(start) = self.starting.take()
         {
-            self.hand_off(&id, start.page, &mut unsent, chat.as_ref().map(|id| (id, prompt_saved)), window, cx);
+            self.hand_off(id, start.page, &mut unsent, (first, prompt_saved), window, cx);
             if self.starting_workspace() {
                 self.main = crate::app::home::Main::Workspace;
                 if self.settings_open() {
@@ -242,21 +218,9 @@ impl AppView {
         if !on_start {
             self.show_error(message.clone(), cx);
         }
-        let made::Unsent { given_back, mode, .. } = unsent;
-        if let Some(request) = given_back {
+        if let Some(request) = unsent.given_back {
             self.restore_start(request, Some(message), window, cx);
-            return;
         }
-        let Some(id) = made_id.filter(|_| mode.is_some_and(|mode| mode.plan)) else { return };
-        // The hub already kept the prompt in the chat. Wait for selection to make its pane.
-        let this = cx.weak_entity();
-        cx.defer(move |cx| {
-            let _ = this.update(cx, |t, cx| {
-                if let Some(pane) = t.panes.get(&id) {
-                    pane.update(cx, |pane, cx| pane.plan_given_back(chat.as_ref(), cx));
-                }
-            });
-        });
     }
 
     pub fn start_renaming(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
@@ -286,10 +250,10 @@ impl AppView {
         }
         let this = cx.weak_entity();
         self.retitling(&id, cx).start_outcome(
-            || self.linked.send_workspace(|api| api.regenerate_title(WorkspaceRegenerateTitle { id })),
+            || self.linked.send(|api: WorkspacesClient| api.regenerate_title(WorkspaceRegenerateTitle { id })),
             move |answer, cx| {
                 let _ = this.update(cx, |t, cx| match answer {
-                    Ok(_) => t.read_records(cx),
+                    Ok(()) => {}
                     Err(e) => t.show_error(rename::regenerating_failed(&e), cx),
                 });
             },
@@ -310,15 +274,14 @@ impl AppView {
         if !self.is_connected() || !self.is_free(cx) || self.status_of(&id) != Some(WorkspaceStatus::Ready) {
             return;
         }
-        self.created_in = None;
         self.archive_failures.clear(&id, &mut self.notices);
         let request = WorkspaceArchive { id: id.clone(), force };
         let this = cx.weak_entity();
         self.workspace_change.start_outcome(
-            || self.linked.send_workspace(|api| api.archive(request)),
+            || self.linked.send(|api: WorkspacesClient| api.archive(request)),
             move |answer, cx| {
                 let _ = this.update(cx, |t, cx| match answer {
-                    Ok(_) => t.read_records(cx),
+                    Ok(()) => {}
                     Err(e) => match e.would_lose().filter(|_| !force) {
                         Some(reason) => t.confirm_forced_archive(id, reason, cx),
                         None => t.archive_failed(&id, &e, cx),
@@ -354,33 +317,20 @@ impl AppView {
         if self.needs_membership(&id, cx) {
             return;
         }
-        self.created_in = None;
         let this = cx.weak_entity();
+        let request = WorkspaceRestore { id: id.clone() };
         self.workspace_change.start_outcome(
-            || self.linked.send_workspace(|api| api.restore(WorkspaceRestore { id })),
+            || self.linked.send(|api: WorkspacesClient| api.restore(request)),
             move |answer, cx| {
                 let _ = this.update(cx, |t, cx| match answer {
-                    Ok(workspace) => {
+                    Ok(()) => {
+                        t.opening.restore(id, t.in_view());
                         t.read_records(cx);
-                        t.select(workspace.id, cx);
                     }
                     Err(e) => t.show_error(client_core::refusals::couldnt("restore", &e), cx),
                 });
             },
             cx,
         );
-    }
-
-    /// A pane's chats close with it, and each lets go of what it followed of its session.
-    pub(in super::super) fn drop_hidden_panes(&mut self, records: &Snapshot) {
-        let shows = |id: &WorkspaceId| records.workspace(id).is_some_and(|w| w.status != WorkspaceStatus::Archived);
-        self.panes.retain(|id, _| {
-            if shows(id) {
-                return true;
-            }
-            self.notices.clear_comment(id);
-            false
-        });
-        self.retitling.retain(|id, _| shows(id));
     }
 }

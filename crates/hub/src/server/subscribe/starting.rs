@@ -5,10 +5,9 @@ use std::sync::Arc;
 use protocol::client::github::MOST_REFERENCES_SHOWN;
 use protocol::client::subscriptions::{MOST_PROPOSALS_SHOWN, Refused, Subject, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ErrorCode};
-use tokio::sync::oneshot;
 
 use super::chip_level::Chip;
-use super::{hub_level, session_level, workspace_level};
+use super::hub_level;
 use crate::hub::{Followed, Hub};
 use crate::server::Connection;
 use crate::server::subscribing::{self, taken, unsubscribe};
@@ -60,63 +59,35 @@ async fn start_one(
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
         }
     }
-    let Some(followed) = followed else { return Err(unknown("a level")) };
-    let Started { feeding, listed } = feeding(hub, connection, subscription_id, subject).await?;
+    let Some(followed) = followed else { return Err(unknown_level()) };
+    let feeding = feeding(hub, connection, subscription_id, subject).await?;
     let task = tokio::spawn(feeding).abort_handle();
     let subscription = subscribing::Served::new(hub, followed, task);
     connection.subscriptions.lock().insert(subscription_id, subscription);
-    // Only an error once the subscription has stopped, as another kind of request can stop it, which leaves no list to
-    // wait for.
-    if let Some(listed) = listed {
-        let _ = listed.await;
-    }
     Ok(())
 }
 
-/// A feeding started, with what says that the list is queued, at a level whose list is queued before the reply to its
-/// `Subscribe`.
-struct Started {
-    feeding: Feeding,
-    listed: Option<oneshot::Receiver<()>>,
-}
-
-impl From<Feeding> for Started {
-    fn from(feeding: Feeding) -> Self {
-        Self { feeding, listed: None }
-    }
-}
-
-/// Refused with `NotFound` for what the hub doesn't have, and `Unsupported` for a level, or a place in a log, it
-/// doesn't know.
 async fn feeding(
     hub: &Arc<Hub>,
     connection: &Connection,
     subscription_id: u64,
     subject: Subject,
-) -> Result<Started, ApiError> {
+) -> Result<Feeding, ApiError> {
     let (frames, closer) = (connection.frames.clone(), connection.closer.clone());
-    Ok(match subject {
-        Subject::Hub => hub_level::feeding(hub, subscription_id, frames, closer).await?.into(),
-        Subject::Workspace { id } => {
-            let (feeding, listed) = workspace_level::feeding(hub, id, subscription_id, frames, closer).await?;
-            Started { feeding, listed: Some(listed) }
-        }
-        Subject::Session { id, from } => {
-            session_level::feeding(hub, id, from, subscription_id, connection.feed(), closer).await?.into()
-        }
+    match subject {
+        Subject::Hub => hub_level::feeding(hub, subscription_id, frames, closer).await,
         Subject::Terminal { id } => {
             let watcher = hub.terminal_watch(&id)?;
-            let feeding: Feeding = Box::pin(Watching { subscription_id, frames: connection.feed() }.watch(watcher));
-            feeding.into()
+            Ok(Box::pin(Watching { subscription_id, frames: connection.feed() }.watch(watcher)))
         }
         Subject::Reference { reference } => {
-            Chip::Reference(reference).feeding(hub, subscription_id, frames, closer).await?.into()
+            Chip::Reference(reference).feeding(hub, subscription_id, frames, closer).await
         }
-        Subject::Proposal { id } => Chip::Proposal(id).feeding(hub, subscription_id, frames, closer).await?.into(),
-        Subject::Unknown => return Err(unknown("a level")),
-    })
+        Subject::Proposal { id } => Chip::Proposal(id).feeding(hub, subscription_id, frames, closer).await,
+        Subject::Unknown => Err(unknown_level()),
+    }
 }
 
-pub(super) fn unknown(what: &str) -> ApiError {
-    ApiError::new(ErrorCode::Unsupported, format!("{what} this hub doesn't know"))
+fn unknown_level() -> ApiError {
+    ApiError::new(ErrorCode::Unsupported, "a level this hub doesn't know")
 }

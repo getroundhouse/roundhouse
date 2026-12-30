@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use client_ui::LiveChip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use hover::{Hover, Part, Showing};
 use look::{InRegion as _, LineText, Region};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 
 use super::super::Transcript;
 use super::milestones::{self, Kind, Line, PromptSender};
@@ -47,24 +47,33 @@ const PRIORITY: usize = 1;
 #[derive(Default)]
 pub(in super::super) struct Outline {
     pub(super) changes: u64,
-    senders: Vec<SessionId>,
+    senders: Vec<ChatId>,
+    pub(in super::super) chips: Option<client_core::ChipView>,
     renamed: bool,
     pub(super) lines: Rc<[Line]>,
     pub(super) rows: list::Rows,
 }
 
 impl Outline {
+    pub(in super::super) fn resume(&mut self, chips: client_core::ChipView) {
+        chips.show_chats(self.senders.clone());
+        self.chips = Some(chips);
+    }
+
     pub(in super::super) fn names_changed(&mut self, before: &Snapshot, now: &Snapshot) -> bool {
         self.renamed |= self.senders.iter().any(|id| LiveChip::of_chat(before, id) != LiveChip::of_chat(now, id));
         self.renamed
     }
 
-    pub(super) fn read(&mut self, log: &SessionLog, records: &Snapshot) -> Rc<[Line]> {
+    pub(super) fn read(&mut self, log: &TranscriptLog, records: &Snapshot) -> Rc<[Line]> {
         let changed = self.renamed || log.outline_changes() != self.changes;
         if changed {
             self.renamed = false;
             let (lines, senders) = milestones::collect(log, records);
             self.lines = lines.into();
+            if let Some(chips) = &self.chips {
+                chips.show_chats(senders.clone());
+            }
             self.senders = senders;
             self.changes = log.outline_changes();
             self.rows.follow(&self.lines);

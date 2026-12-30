@@ -5,14 +5,14 @@ use protocol::client::window::Window;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::events::{taken, text, user_prompt};
 use protocol::fixtures::{full_access, plan_mode, request_failed, turn_ended, turn_init};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::{Connection, params};
 
 use super::super::before::BEFORE_EARLIER_FACTS;
 use super::super::{migrate_to, open_connection};
 use crate::store::events::backfill::rebuild;
 use crate::store::events::tests::earlier::{again, picked_up, refused};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{Store, StoreError};
 
 pub(super) fn older_chat(path: &Path, before: usize, events: usize) -> Result<Connection, StoreError> {
@@ -61,8 +61,8 @@ fn an_upgrade_says_of_older_events_what_it_would_say_as_it_recorded_them() -> Re
     ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("older.db");
-    let chat = SessionId::from("s");
-    let live = store_with_session(dir.path());
+    let chat = ChatId::from("s");
+    let live = store_with_chat(dir.path());
     live.seed_events(&chat, &(1..).zip(bodies.iter().cloned()).collect::<Vec<_>>())?;
     {
         let mut db = older_chat(&path, BEFORE_EARLIER_FACTS, bodies.len())?;

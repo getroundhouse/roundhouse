@@ -4,17 +4,17 @@
 use std::fmt::Write as _;
 
 use client_core::link::{Connect, Link, Lost, Refused};
-use client_core::{Connection, Introduction, Pointer, RecordsFeed, SelectBy, SubscriptionItem};
+use client_core::{Connection, Hub, Introduction, Pointer, RecordsFeed, SelectBy, View};
 use protocol::client::files::WorkspaceFileRead;
 use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::model::{
     Branch, BranchName, Branches, CommitId, GhLogin, GhLoginWorks, Head, Level, Local, Observed, OwnPullRequest,
     Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary, Rev,
-    RevisionNumber, Round, Seq, SessionStatus, SshLogin,
+    RevisionNumber, Round, Seq, SshLogin,
 };
 use protocol::terminal::TerminalSize;
 use test_hub::events::{first_turn, replied, text, user_prompt};
-use test_hub::{GithubAnswer, GithubScript, TestHub};
+use test_hub::{GithubAnswer, GithubScript, TestHub, Turn};
 
 struct DirectConnect<F>(F);
 
@@ -39,11 +39,7 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
     let hub = TestHub::new();
     let project = hub.project("aspen");
     let ws = hub.workspace(&project, "elm");
-    let chat = hub.chat(
-        &ws,
-        SessionStatus::Idle,
-        first_turn(user_prompt("Hello"), [text("m1", "Hi"), replied("Hi", 2, 0.01)]),
-    );
+    let chat = hub.chat(&ws, Turn::Idle, first_turn(user_prompt("Hello"), [text("m1", "Hi"), replied("Hi", 2, 0.01)]));
     hub.update_workspace(&ws, |w| w.user_active_at_ms = Some(test_hub::NOW_MS));
     let mut last_event = hub.events_from(&chat, Seq::new(1)).into_iter().last().unwrap();
     hub.set_pull_request(
@@ -58,32 +54,32 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
 
     let client = hub.connect("test").unwrap();
     let records = RecordsFeed::start(&client);
-    waiting::thread::wait("hub records", || records.connected());
+    waiting::thread::wait("hub records and directory", || {
+        records.connected() && records.snapshot().workspaces_loaded()
+    });
 
     let snap = records.snapshot();
     assert_eq!(snap.projects().len(), 1);
     assert_eq!(snap.workspaces().len(), 1);
-    assert_eq!(snap.sessions(&ws).len(), 1);
+    assert!(snap.workspace(&ws).unwrap().activity.has_chats);
+    assert!(snap.workspace_detail(&ws).is_none());
     assert_eq!(snap.workspace(&ws).unwrap().user_active_at_ms, Some(test_hub::NOW_MS));
 
     let _ws_follow = records.follow_workspace(&ws);
     waiting::thread::wait("workspace pull request observation", || {
-        matches!(records.snapshot().workspace_pull_request(&ws), Observed::Current { value: Some(_) })
+        let snapshot = records.snapshot();
+        snapshot.workspace_detail(&ws).is_some()
+            && matches!(snapshot.workspace_pull_request(&ws), Observed::Current { value: Some(_) })
     });
 
-    let sub = client.follow_session(&chat, Seq::FIRST).unwrap();
-    waiting::thread::wait("session subscribed", || {
-        following.any(|level| matches!(level, Level::Session { id } if id == &chat))
+    let app = Hub::caught_up_on(&client);
+    let sub = app.open_transcript(&chat, View::Own);
+    waiting::thread::wait("transcript subscribed", || {
+        following.any(|level| matches!(level, Level::Chat { id } if id == &chat))
+            && sub.read(|log| log.through() == last_event.seq)
     });
     let added = following.send_after(&mut last_event, text("m2", "Follow-up"));
-    let deadline = std::time::Instant::now() + waiting::LIMIT;
-    loop {
-        match sub.items.recv_deadline(deadline) {
-            Ok(SubscriptionItem::Event(event)) if event.seq == added.seq => break,
-            Ok(_) => {}
-            Err(error) => panic!("live event never reached subscribed client: {error}"),
-        }
-    }
+    waiting::thread::wait("live event", || sub.read(|log| log.through() == added.seq));
 }
 
 #[test]
@@ -214,7 +210,7 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
 
 fn revised_proposal(
     workspace_id: protocol::model::WorkspaceId,
-    session_id: protocol::model::SessionId,
+    chat_id: protocol::model::ChatId,
 ) -> (Proposal, Vec<ProposalRevision>) {
     let proposed = Proposed {
         title: "Holding a train".into(),
@@ -253,7 +249,7 @@ fn revised_proposal(
     let proposal = Proposal {
         id: "prop-1".into(),
         workspace_id,
-        session_id,
+        chat_id,
         revisions: vec![first.summary(), current.summary()],
         current: current.clone(),
         withdrawn: None,
@@ -265,17 +261,16 @@ fn revised_proposal(
 
 #[test]
 fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
-    use protocol::client::listed::Listed;
     use protocol::fixtures::observed;
     use protocol::model::{GithubSettings, Observation, SentCredential, UnusableLogin, WaitRead};
 
     let hub = TestHub::new();
     let project = hub.project("signals");
     let ws = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&ws, SessionStatus::Background, Vec::new());
+    let chat = hub.chat(&ws, Turn::Idle, Vec::new());
 
     let mut wait = protocol::fixtures::pull_request_wait("w1");
-    (wait.session_id, wait.workspace_id) = (chat.clone(), ws.clone());
+    (wait.chat_id, wait.workspace_id) = (chat.clone(), ws.clone());
     let read = WaitRead {
         pull_requests: vec![protocol::fixtures::pull_request(7)],
         observed_at_ms: 1,
@@ -308,24 +303,19 @@ fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
 
     let snap = feed.snapshot();
     assert_eq!(snap.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.sent.clone()), Some(blocked));
-    assert_eq!(snap.session(&chat).expect("seeded session").follows.len(), 1);
-
-    let session_sub = client.follow_session(&chat, Seq::default()).unwrap();
-    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(waiting::LIMIT).unwrap() else {
-        panic!("expected Listed");
-    };
-    let Listed::Session(listed) = *listed else { panic!("expected Listed::Session") };
+    assert_eq!(test_hub::background(&client, &chat).follows.len(), 1);
+    let listed = test_hub::related_records(&client, &chat);
     assert_eq!(listed.proposals[0].revisions.len(), 2);
     assert_eq!(listed.proposals[0].revisions[0].call.as_ref().map(protocol::model::ToolUseId::as_str), Some("toolu-1"));
     assert!(matches!(listed.proposals[0].revisions[0].response, Some(ResponseSummary::AnotherRound { .. })));
-    let has_wait_read = listed.observations.iter().any(|obs| {
+    let has_wait_read = listed.observations.into_iter().map(Observation::from).any(|obs| {
         matches!(
             obs,
             Observation::WaitRead {
                 wait: id,
                 read: Observed::Current { value } | Observed::AsOf { value, .. },
                 ..
-            } if id == &wait.id && value.read_error.is_none() && value.pull_requests.len() == 1
+            } if id == wait.id && value.read_error.is_none() && value.pull_requests.len() == 1
         )
     });
     assert!(has_wait_read, "expected seeded WaitRead observation");

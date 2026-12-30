@@ -1,14 +1,14 @@
 use protocol::capability::turns::OwnTurn;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
-use protocol::model::{Seq, Session};
+use protocol::event::{ChatEvent, ContentBlock, EventBody, TurnOutcome};
+use protocol::model::Seq;
 use protocol::worker::reads::{
     MOST_TURNS, OwnReason, PartContent, PartRead, ReadPrompts, ReadTranscript, TARGET_ANSWER_BYTES, TranscriptRead,
     TranscriptWindow, TurnEnd, TurnRead,
 };
 
 use crate::hub::Hub;
-use crate::store::{AgentLog, Store, StoreError};
+use crate::store::{AgentLog, Chat, Store, StoreError};
 
 impl Hub {
     pub(in crate::hub::tools) async fn agent_transcript(
@@ -50,12 +50,12 @@ struct Window {
 
 fn read(
     store: &Store,
-    chat: Session,
+    chat: Chat,
     before: Option<Seq>,
     turns: u32,
     selection: Selection,
 ) -> Result<TranscriptRead, StoreError> {
-    let snapshot = chat.last_seq.next();
+    let snapshot = store.end_of_log(&chat.id)?.next();
     let log = match selection {
         // A prompt newer than the chat's last_seq would fall outside its own context.
         Selection::Prompts => AgentLog::Prompts { before: before.map_or(snapshot, |seq| seq.min(snapshot)) },
@@ -109,7 +109,7 @@ impl Window {
         (passages || !ended).then_some(text)
     }
 
-    fn add(&mut self, event: SessionEvent, selection: Selection) -> bool {
+    fn add(&mut self, event: ChatEvent, selection: Selection) -> bool {
         let at_ms = event.ts_ms;
         let seq = event.seq;
         let prompts = matches!(selection, Selection::Prompts);

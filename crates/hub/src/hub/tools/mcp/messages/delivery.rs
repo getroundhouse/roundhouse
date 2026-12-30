@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{ClientMessageId, Session, SessionId};
+use protocol::model::{ChatId, ClientMessageId};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::ToolFileKind;
 use serde::{Deserialize, Serialize};
@@ -9,10 +9,10 @@ use serde_json::{Value, json};
 use super::super::Caller;
 use crate::attachment_files::FileFor;
 use crate::hub::attachments::checked_files;
-use crate::hub::tools::reads::status;
 use crate::hub::{Hub, new_id};
 use crate::scheduling::{Submission, Timing};
 use crate::store::operations::{Operation, Saved};
+use crate::store::scheduling::MessageDelivery;
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,7 +37,7 @@ pub(super) struct Message {
 
 pub(super) async fn queue(
     caller: &Caller<'_>,
-    target: &Session,
+    target: &crate::store::Chat,
     message: Message,
     operation: Operation,
 ) -> Result<Saved, ApiError> {
@@ -49,7 +49,7 @@ pub(super) async fn queue(
         Deliver::Steer => Timing::Now,
         Deliver::Queue => Timing::Later,
     };
-    let owner = hub.scheduled_session(chat).await?;
+    let owner = hub.scheduler(chat).await?;
     let paths = std::mem::take(&mut prompt.files);
     let files = caller.files(ToolFileKind::Required, paths).await?;
     // Fresh IDs keep incoming files from overwriting attachments already in the receiving chat.
@@ -62,13 +62,13 @@ pub(super) async fn queue(
         .collect();
     checked_files(&files)?;
     let ids: Vec<_> = files.iter().map(|file| file.attachment.id.clone()).collect();
-    let folder = FileFor::Session(chat.clone());
-    let follower = message.follow.then(|| caller.session.id.clone());
+    let folder = FileFor::Chat(chat.clone());
+    let follower = message.follow.then(|| caller.chat.chat_id.clone());
     let result = async {
         let files = hub.keep_prompt_files(&folder, files).await?;
         let prompt = prompt.with_files(ids.clone());
         prompt.check()?;
-        let from = PromptFrom::Session { session: caller.session.id.clone() };
+        let from = PromptFrom::Chat { chat: caller.chat.chat_id.clone() };
         let submission = Submission::new(new_id().into(), prompt, from, timing);
         let (saved, prompt) = operation.run(owner.message(submission, files, follower)).await?;
         hub.title_from_prompt(chat, &target.workspace_id, &prompt).await;
@@ -81,16 +81,19 @@ pub(super) async fn queue(
     result
 }
 
-pub(super) async fn report(hub: &Hub, chat: SessionId, id: ClientMessageId) -> Result<Value, ApiError> {
-    let session = hub.session_get(chat.clone()).await?;
-    let mut result = json!({"chat":Link::Session(chat.clone()).to_string(), "status":status(&session)});
-    if session.queued.iter().any(|q| q.client_msg_id == id) {
-        result["delivery"] = json!("queued");
-        result["queued_prompt_id"] = json!(id);
-    } else if hub.blocking(move |store| store.sent_at(&chat, &id)).await?.is_some() {
-        result["delivery"] = json!("sent");
-    } else {
-        return Err(ApiError::new(ErrorCode::Conflict, "that prompt was removed from the queue"));
+pub(super) async fn report(hub: &Hub, chat: ChatId, id: ClientMessageId) -> Result<Value, ApiError> {
+    let status = hub.tool_status(chat.clone()).await?;
+    let mut result = json!({"chat":Link::Chat(chat.clone()).to_string(), "status":status});
+    let message = id.clone();
+    match hub.blocking(move |store| store.message_delivery(&chat, &message)).await? {
+        MessageDelivery::Queued => {
+            result["delivery"] = json!("queued");
+            result["queued_prompt_id"] = json!(id);
+        }
+        MessageDelivery::Sent(_) => result["delivery"] = json!("sent"),
+        MessageDelivery::Removed => {
+            return Err(ApiError::new(ErrorCode::Conflict, "that prompt was removed from the queue"));
+        }
     }
     Ok(result)
 }

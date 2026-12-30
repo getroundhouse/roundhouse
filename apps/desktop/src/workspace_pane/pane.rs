@@ -1,19 +1,20 @@
 use std::collections::{HashMap, VecDeque};
 
-use attaching::{Composed, Waiting};
+use attaching::Composed;
 use client_core::records::InWorkspace;
 use client_core::tool_servers::ReloadRequest;
 use client_core::{Drafts, Hub, RecordsFeed, Round};
 use client_transcript::Transcript;
+use client_ui::CommandHandle;
 use client_ui::references::Links;
-use client_ui::{CommandHandle, SubscriptionHandle};
 use conversation::Conversations;
 use file_tab::FileTab;
 use gpui_kit::{AnyWindowHandle, Context, Entity, SharedString, Subscription, Task, Window};
 use protocol::attachment::Attachment;
-use protocol::client::account_limits::AccountLimitsClient;
-use protocol::client::workspaces::{SetupProgress, WorkspacesClient};
-use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::client::chats::ChatCreate;
+use protocol::client::workspaces::WorkspaceDetail;
+use protocol::model::{ChatId, Seq, TerminalId};
 use reading::Reading;
 
 use super::{OfHub, attaching, closed, composer, file_tab, proposal_tab, queue, reading, subagent_tab, terminals};
@@ -68,15 +69,15 @@ impl Diff {
 /// once.
 #[derive(Default)]
 pub(super) struct Chat {
-    /// Made the first time the chat is shown, then kept so it stays current and keeps its place.
+    /// The view keeps its place even when its reader has gone.
     pub(super) transcript: Option<(Entity<Transcript>, Subscription)>,
+    /// Local edits and returned prompts can be saved once this chat has restored its first draft.
+    pub(super) restored: bool,
     /// The chat's draft while it isn't showing. The composer holds the showing chat's.
     pub(super) draft: Option<Composed>,
     /// Those that haven't been read back yet.
     pub(super) restoring: Option<Vec<Attachment>>,
-    /// The plan mode last asked for, on or off, while the hub hasn't answered.
-    pub(super) plan_asked: Option<bool>,
-    pub(super) selecting_model: bool,
+    pub(super) settings: client_core::chat_settings::Edits,
     /// The reply the chat is being marked read up to, while it is. It shows as read meanwhile, so a reply that comes
     /// while it's showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,
@@ -87,16 +88,13 @@ pub(super) struct Chat {
 /// Shown once client-core's copy of the records has it open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Next {
-    Chat(SessionId, Option<client_ui::LinkedProposal>),
+    Chat(ChatId, Option<client_ui::LinkedProposal>),
     Terminal(TerminalId),
 }
 
 pub struct WorkspacePane {
     pub(super) level_preview: Option<gpui_kit::Task<()>>,
     pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
-    pub(super) model_lookup: client_ui::FollowedModels,
-    /// Each account's limits, as the hub last said them.
-    pub(super) limits: SubscriptionHandle<protocol::client::account_limits::Heard>,
     /// Followed over every connection.
     pub(super) linked: Hub,
     pub(crate) hub_machine: String,
@@ -109,16 +107,17 @@ pub struct WorkspacePane {
     /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer
     /// one's doesn't take the front from it.
     pub(super) showing_next: Option<Next>,
-    pub active: Option<SessionId>,
+    pub(super) reads: super::chat_reads::Reads,
+    pub active: Option<ChatId>,
     pub(super) chat_scroll: gpui_kit::ScrollHandle,
-    pub(super) chats: HashMap<SessionId, Chat>,
+    pub(super) chats: HashMap<ChatId, Chat>,
     pub(super) keeper: Drafts,
     pub(super) attached: Attachments,
-    pub(super) waiting: Option<Waiting>,
+    pub(super) waiting: Option<Composed>,
     /// Whether a chat is being made, so a workspace with none joins the one on its way rather than making a second.
     pub(super) creating_chat: bool,
     /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
-    pub(super) chats_asked_for: VecDeque<AgentKind>,
+    pub(super) chats_asked_for: VecDeque<ChatCreate>,
     pub(super) queue_scroll: gpui_kit::ScrollHandle,
     pub(super) queue_edit: Option<queue::Editing>,
     /// Links drawn in the composer and the queue above it.
@@ -127,7 +126,7 @@ pub struct WorkspacePane {
     pub(super) workspace_change: CommandHandle,
     pub(super) retitling: CommandHandle,
     pub(super) reading: Reading,
-    pub(super) dictation_chat: Option<SessionId>,
+    pub(super) dictation_chat: Option<ChatId>,
     pub(super) talking: Option<super::talking::Talking>,
     pub(super) conversations: Entity<Conversations>,
     /// The view draws the window again as it changes.
@@ -140,12 +139,11 @@ pub struct WorkspacePane {
     pub(super) composer: client_ui::MessageEditor,
     pub(super) start: Option<super::starting::Handoff>,
     pub(super) arrival: look::motion::Sliding,
-    pub(super) start_error: Option<(SessionId, super::FirstIssue)>,
+    pub(super) start_error: Option<(ChatId, super::FirstIssue)>,
     pub diff: Option<Diff>,
     pub(super) subagents: subagent_tab::Subagents,
     pub(super) terminals: terminals::Terminals,
     pub(super) proposals: proposal_tab::Proposals,
-    pub(super) running_setup: SubscriptionHandle<SetupProgress>,
     pub setup_log: Option<SharedString>,
     pub(super) setup_log_refresh: Option<Task<()>>,
     pub(super) cache_clock: Option<Task<()>>,
@@ -162,7 +160,7 @@ impl WorkspacePane {
         of_hub: OfHub,
         shown: InWorkspace,
         retitling: &CommandHandle,
-        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
+        requested: Option<(ChatId, Option<client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -173,11 +171,8 @@ impl WorkspacePane {
         let mut this = Self {
             level_preview: None,
             model_picker: None,
-            model_lookup: client_ui::FollowedModels::new(&linked, cx),
-            limits: SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx),
             round: linked.round(),
             keeper: linked.drafts(),
-            running_setup: Self::follow_setup(&linked, shown.workspace(), cx),
             linked,
             hub_machine: machine,
             attachment_links_unsupported: None,
@@ -185,6 +180,7 @@ impl WorkspacePane {
             shown,
             showing_next: None,
             active: None,
+            reads: super::chat_reads::Reads::default(),
             chat_scroll: gpui_kit::ScrollHandle::new(),
             chats: HashMap::new(),
             attached: Attachments::default(),
@@ -222,35 +218,15 @@ impl WorkspacePane {
             window: window.window_handle(),
             subscriptions: Self::subscriptions(window, cx),
         };
-        this.take_kept_drafts(cx);
-        this.show_initial_chat(requested, cx);
+        if let Some((id, proposal)) = requested {
+            this.go_to_chat(id, proposal, cx);
+        }
         this
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn composer(&self) -> &Entity<gpui_kit::component::input::TextareaState> {
         &self.composer.input
-    }
-
-    /// Reopening the last closed tab mustn't also create an empty chat.
-    fn show_initial_chat(
-        &mut self,
-        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some((id, proposal)) = requested.filter(|(id, _)| self.shown.session(id).is_some()) {
-            self.go_to_chat(id, proposal, cx);
-            return;
-        }
-        let latest = Session::last_worked_in(self.open_sessions()).map(|s| s.id.clone());
-        match latest {
-            Some(id) => self.activate(id, cx),
-            None => self.ensure_chat(cx),
-        }
-    }
-
-    fn follow_setup(hub: &Hub, workspace: &Workspace, cx: &mut Context<Self>) -> SubscriptionHandle<SetupProgress> {
-        SubscriptionHandle::new(hub.client::<WorkspacesClient>().running_setup(workspace.id.clone()), cx)
     }
 
     fn subscriptions(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
@@ -270,27 +246,23 @@ impl WorkspacePane {
         })
     }
 
-    pub fn workspace(&self) -> &Workspace {
+    pub fn workspace(&self) -> &WorkspaceRow {
         self.shown.workspace()
     }
 
-    pub fn sessions(&self) -> &[Session] {
-        self.shown.sessions()
+    pub(super) fn detail(&self) -> Option<&WorkspaceDetail> {
+        self.shown.all().workspace_detail(&self.workspace().id)
     }
 
-    pub(super) fn open_sessions(&self) -> impl Iterator<Item = &Session> {
-        self.sessions().iter().filter(|s| s.is_open())
-    }
-
-    pub fn session(&self) -> Option<&Session> {
-        self.active.as_ref().and_then(|id| self.shown.session(id))
+    pub(super) fn worktree(&self) -> Option<&str> {
+        self.detail()?.path.as_deref()
     }
 
     pub fn transcript(&self) -> Option<Entity<Transcript>> {
         self.active.as_ref().and_then(|id| self.chats.get(id)?.transcript.as_ref()).map(|(view, _)| view.clone())
     }
 
-    pub(super) fn held(&mut self, id: &SessionId) -> &mut Chat {
+    pub(super) fn held(&mut self, id: &ChatId) -> &mut Chat {
         self.chats.entry(id.clone()).or_default()
     }
 
@@ -298,6 +270,10 @@ impl WorkspacePane {
     /// worktree waits for [`Self::catch_up`], so a new connection doesn't start a worker for every pane at once.
     fn came_back(&mut self, cx: &mut Context<Self>) {
         self.hub = composer::Hub::Here;
+        // The new hub's revisions can start below the last settings receipt.
+        for chat in self.chats.values_mut() {
+            chat.settings = client_core::chat_settings::Edits::default();
+        }
         if self.attachment_links_unsupported.is_some_and(|last| last != self.round) {
             self.attachment_links_unsupported = None;
             self.refresh_chat_file_links(cx);
@@ -322,11 +298,11 @@ impl WorkspacePane {
 
     /// Only what changed since the pane last looked is passed on.
     pub fn set_records(&mut self, shown: InWorkspace, cx: &mut Context<Self>) {
+        let earlier = std::mem::replace(&mut self.shown, shown);
         let round = self.linked.round();
         if std::mem::replace(&mut self.round, round) != round {
             self.came_back(cx);
         }
-        let earlier = std::mem::replace(&mut self.shown, shown);
         let (id, now) = (self.workspace().id.clone(), self.shown.all().clone());
         let changes = now.changes_since(earlier.all());
         // Before the pane decides which chats and tabs stay.
@@ -340,29 +316,31 @@ impl WorkspacePane {
         if let Some(diff) = &self.diff {
             diff.comments.read(cx).links.clone().records_changed(&now, cx);
         }
-        if changes.workspace(&id) {
+        let received_detail = earlier.all().workspace_detail(&id).is_none() && self.detail().is_some();
+        if self.drawn() && received_detail && self.diff.is_none() {
+            self.load_changes(cx);
+        }
+        if self.workspace().status != earlier.workspace().status || self.workspace().setup != earlier.workspace().setup
+        {
             self.tell_review_whether_readable(cx);
             self.file_tab_follows(cx);
             self.setup_changed(earlier.workspace().setup, cx);
         }
-        if changes.sessions(&id) {
-            self.set_sessions(&earlier, cx);
-        } else if changes.workspace(&id) {
-            // Such as the comment being written, changed elsewhere, which a change to the sessions takes too.
+        if changes.workspace(&id) {
             self.take_drafts_from_elsewhere(cx);
         }
         self.name_the_tab_s_subagent();
         self.pass_on_proposals(&changes, cx);
-        if changes.terminals(&id) {
+        if now.terminals_loaded(&id) && changes.terminals(&id) {
             self.set_terminals(cx);
         }
-        // Once the sessions and the terminals are both taken in, whichever the next tab is.
         self.show_next(cx);
         self.sync_composer_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);
         }
-        if changes.comments(&id)
+        if self.detail().is_some()
+            && (received_detail || changes.comments(&id))
             && let Some(diff) = &self.diff
         {
             let comments = self.shown.comments().to_vec();

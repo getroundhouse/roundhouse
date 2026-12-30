@@ -100,7 +100,7 @@ impl Workspaces {
             self.linked.remove(id);
             return;
         };
-        if !read_in_turn(&workspace) {
+        if !read_in_turn(workspace.status) {
             self.read.remove(id);
         }
         match hub.work_out_workspace(&workspace, self.current(id)).await {

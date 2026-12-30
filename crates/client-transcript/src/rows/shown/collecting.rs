@@ -1,5 +1,5 @@
 #[cfg(any(test, feature = "testing"))]
-use client_core::session_log::Row;
+use client_core::transcript_log::Row;
 #[cfg(any(test, feature = "testing"))]
 use protocol::client::reader::Delivery;
 use protocol::client::reader::{Body, Item};

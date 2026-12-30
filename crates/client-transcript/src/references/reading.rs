@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(
             links,
             [
-                ("Chat".into(), Some(Link::Session("c".into()))),
+                ("Chat".into(), Some(Link::Chat("c".into()))),
                 ("Ask".into(), None),
                 ("Edit".into(), None),
                 ("Stop".into(), None)

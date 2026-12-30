@@ -31,7 +31,7 @@ pub trait HubToWorker:
     + crate::worker::worktree_reads::WorktreeReads
     + crate::worker::worktree_watches::WorktreeWatches
     + crate::worker::worktree_writes::WorktreeWrites
-    + crate::worker::sessions::Sessions
+    + crate::worker::executions::Executions
     + crate::worker::preparation::Preparation
     + crate::worker::link_settings::LinkSettings
     + crate::worker::setup::WorkspaceSetup
@@ -89,8 +89,8 @@ mod tests {
         assert_eq!(worker.method("Jobs.status").unwrap().kind, Kind::State);
         assert_eq!(worker.method("Jobs.output").unwrap().kind, Kind::Events(Processing::BestEffort));
         assert_eq!(worker.method("Jobs.cancel").unwrap().kind, Kind::Command);
-        assert_eq!(worker.method("Sessions.events").unwrap().kind, Kind::Events(Processing::AtLeastOnce));
-        for name in ["Sessions.deliver", "Sessions.stop", "Sessions.control"] {
+        assert_eq!(worker.method("Executions.events").unwrap().kind, Kind::Events(Processing::AtLeastOnce));
+        for name in ["Executions.deliver", "Executions.stop", "Executions.control"] {
             let command = worker.method(name).unwrap();
             assert_eq!(command.kind, Kind::Command);
             assert_eq!(command.timeout, Some(RPC_TIMEOUT));

@@ -5,7 +5,7 @@ use dictation::fake::FakeEngine;
 use gpui_kit::{ScrollDelta, SharedString, TestAppContext, point, px};
 use kept_recordings::{Field, SENT, Sent};
 use protocol::fixtures::{asking, question};
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 
 use super::comments::{SIGNALS_PATCH, open_diff};
 use super::conversation::in_conversation_mode;
@@ -57,7 +57,7 @@ fn send(ui: &mut Ui, text: &str) {
 
 #[gpui_kit::test]
 fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only_typed(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (_hub, mut ui, _) = open_accepting(cx, Turn::Idle);
     let source = ui.source().clone();
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, &source);
@@ -91,7 +91,7 @@ fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only
 
 #[gpui_kit::test]
 fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Running);
+    let (_hub, mut ui, _) = open_accepting(cx, Turn::Working);
     let source = ui.source().clone();
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, &source);
@@ -109,7 +109,7 @@ fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_discarded_queue_edit_does_not_keep_the_next_typed_edit_as_its_recording(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Running);
+    let (_hub, mut ui, _) = open_accepting(cx, Turn::Working);
     let source = ui.source().clone();
     let engine = ready(&mut ui);
     keep_in_its_folder(&mut ui, &source);
@@ -128,7 +128,7 @@ fn a_discarded_queue_edit_does_not_keep_the_next_typed_edit_as_its_recording(cx:
     ui.press("secondary-a");
     ui.input("Only typed");
     ui.press("enter");
-    ui.wait("the typed edit", |ui| queued(ui)[0].prompt.text == "Only typed");
+    ui.wait_for_queued_text("Only typed");
 
     edit_first(&mut ui);
     ui.press("secondary-a");
@@ -138,7 +138,7 @@ fn a_discarded_queue_edit_does_not_keep_the_next_typed_edit_as_its_recording(cx:
     hearing(&mut ui, "fix");
     ui.press("enter");
     let_go(&mut ui);
-    ui.wait("the dictated edit", |ui| queued(ui)[0].prompt.text == "Please Fix the test.");
+    ui.wait_for_queued_text("Please Fix the test.");
     let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
     assert_eq!(sent[0].from.field, Field::QueuedPrompt);
 }
@@ -221,7 +221,7 @@ fn a_comment_dictated_is_kept(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let ask = |text| asking(vec![question(text, &["One", "Two"], false)]);
     crate::support::ask_in_chat(&hub, &chat, [ask("First?"), ask("What next?")]);
     let asked = hub.asked();
@@ -233,7 +233,7 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     ui.click("question-other");
     ui.input("Only typed");
     ui.press("enter");
-    ui.wait("the first answer", |_| asked.count("session_decide") == 1);
+    ui.wait("the first answer", |_| asked.count("ChatControls.answer_approval") == 1);
     ui.wait_for_commands();
 
     ui.wait("the second question", |ui| ui.shows_label("question-text", "What next?"));
@@ -242,7 +242,7 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     dictate(&mut ui, &engine);
     ui.press("enter");
 
-    ui.wait("the answer", |_| asked.count("session_decide") == 2);
+    ui.wait("the answer", |_| asked.count("ChatControls.answer_approval") == 2);
     let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
     let from = &sent[0].from;
     assert_eq!((from.field, from.chat.clone()), (Field::Answer, Some(chat.to_string())));
@@ -254,7 +254,7 @@ fn a_secret_answer_stays_out_of_the_recording_of_the_other_answer(cx: &mut TestA
     let mut secret = question("Secret?", &[], false);
     secret.typed = protocol::capability::asking::TypedAnswer::Secret;
     let questions = asking(vec![question("What next?", &["One", "Two"], false), secret]);
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     crate::support::ask_in_chat(&hub, &chat, [questions]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -269,8 +269,12 @@ fn a_secret_answer_stays_out_of_the_recording_of_the_other_answer(cx: &mut TestA
     ui.click("question-other");
     ui.input("sample");
     ui.press("enter");
-    ui.wait("both answers", |_| asked.count("session_decide") == 1);
-    assert_eq!(asked.last("session_decide").unwrap()["decision"]["answers"][1]["typed"], "sample");
+    ui.wait("both answers", |_| asked.count("ChatControls.answer_approval") == 1);
+    let protocol::capability::approvals::Decision::Answer { answers } = asked.answered_approval().unwrap().decision
+    else {
+        panic!("expected an answer");
+    };
+    assert_eq!(answers[1].typed.as_deref(), Some("sample"));
     sent_is(&mut ui, &source, &["Fix the test."]);
 }
 
@@ -311,7 +315,7 @@ fn a_proposals_note_dictated_is_kept(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_deleted(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (_hub, mut ui, _) = open_accepting(cx, Turn::Idle);
     let source = ui.source().clone();
     let engine = ready(&mut ui);
     // Dictated while it was off.

@@ -4,8 +4,7 @@ use std::rc::Rc;
 use client_core::goals::{exhausted, objective};
 use client_core::records::Snapshot;
 use protocol::capability::turns::{Goal, GoalStatus};
-use protocol::client::agent::GoalChange;
-use protocol::model::Session;
+use protocol::client::chat_controls::{ChatControlState, GoalChange};
 
 #[derive(Default)]
 pub struct Bar {
@@ -34,13 +33,13 @@ pub enum Effect {
 }
 
 impl Bar {
-    pub fn sync(&mut self, records: &Snapshot, session: &Session, round: client_core::Round) -> bool {
+    pub fn sync(&mut self, records: &Snapshot, chat: &ChatControlState, round: client_core::Round) -> bool {
         let reconnected = self.unsupported.is_some_and(|last| last != round);
         if reconnected {
             self.unsupported = None;
         }
-        let offered = records.offers_goals(session);
-        let goal = records.goal(session).filter(|g| g.status != GoalStatus::Met);
+        let offered = records.offers_goals(chat);
+        let goal = records.goal(&chat.id).filter(|g| g.status != GoalStatus::Met);
         if !reconnected && self.goal.as_ref() == goal && self.offered == offered {
             return false;
         }

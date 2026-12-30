@@ -1,10 +1,11 @@
 use protocol::client::ErrorCode;
+use protocol::client::workspaces::WorkspacesClient;
 use protocol::fixtures::{pull_request_wait, pull_requests_of};
-use protocol::model::{Follow, FollowEnd, Session, Workspace};
+use protocol::model::{Follow, FollowEnd, Workspace};
 
 use crate::hub::Followed;
 use crate::hub::tests::hub_in;
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
 
 /// A follow of `s`'s, in `w`, on #7's required checks, that hasn't ended.
 pub(super) fn follow() -> Follow {
@@ -17,9 +18,7 @@ async fn only_the_chat_that_started_a_wait_can_read_or_cancel_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     hub.seed_wait(follow()).await.unwrap();
-    let other = idle_session(1);
-    let other = crate::store::StoredSession { session: Session { id: "t".into(), ..other.session }, ..other };
-    hub.store.insert_session(&other, None).unwrap();
+    hub.store.create_chat(&new_chat("t", "w"), crate::store::Creation::Seed).unwrap().unwrap();
     let (own, other) = ("s".into(), "t".into());
 
     let read = hub.wait_of(&own, "a".into()).await.unwrap();
@@ -36,22 +35,31 @@ async fn only_the_chat_that_started_a_wait_can_read_or_cancel_it() {
 }
 
 #[tokio::test]
-async fn with_no_client_following_the_hub_only_a_workspace_with_a_follow_is_read() {
+async fn only_a_live_directory_adds_other_workspaces_to_the_ones_an_agent_waits_on() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let w = hub.store.get_workspace(&"w".into()).unwrap();
     // One that would come first.
     let other = Workspace { id: "v".into(), name: "other".into(), instance_id: "v".into(), ..w };
     hub.store.insert_workspace(&other, &crate::store::WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    let next = || async { hub.to_read_in_turn().await.first().map(|workspace| workspace.id.clone()) };
+    let due = || async {
+        hub.to_read_in_turn().await.into_iter().map(|workspace| workspace.id.to_string()).collect::<Vec<_>>()
+    };
 
-    let unwaited = next().await;
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    // Keep the snapshot in memory even after its subscription ends. Only a watch requests refreshes.
+    let _index = hub.store.watch_index();
+    let control = hub.follow([Followed::Hub]);
+    api.list().snapshot().await.unwrap();
+    assert!(due().await.is_empty());
     hub.store.start_follow(&follow()).unwrap();
-    let waited = next().await;
-    let _following = hub.follow([Followed::Hub]);
-    let seen = next().await;
+    assert_eq!(due().await, ["w"]);
 
-    assert_eq!(unwaited, None, "nobody would see it");
-    assert_eq!(waited, Some("w".into()), "not the other, which nobody would see either");
-    assert_eq!(seen, Some("v".into()), "once a client follows the hub");
+    drop(control);
+    let list = api.list().watch().await.unwrap();
+    assert!(hub.followers.workspaces().is_empty());
+    assert_eq!(due().await, ["v", "w"], "the same workspace only once");
+    drop(list);
+    waiting::task::wait("directory released", || !hub.followed(&Followed::Directory)).await;
+    assert_eq!(due().await, ["w"], "the agent still waits");
 }

@@ -7,7 +7,7 @@ use protocol::model::{
 };
 
 use super::super::*;
-use crate::hub::stand_in_workers::hub_with_stand_in_workers_reading;
+use crate::hub::stand_in_workers::{a_turn, hub_with_stand_in_workers_reading};
 use crate::hub::tests::{hub_on_github, hub_on_github_timed, hub_without_account, pushed};
 use crate::timers::Timers;
 
@@ -192,6 +192,29 @@ async fn a_pull_request_read_says_how_the_worktree_stands_against_it() {
     let local = hub.workspace_pull_request("w".into()).await.unwrap().unwrap().local;
 
     assert_eq!(local, Local { uncommitted: 2, ahead: 2, behind: 0 });
+    hub.stop().await;
+}
+
+#[tokio::test]
+async fn a_turn_without_a_branch_update_refreshes_the_pull_request_with_no_pane_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let pulls = github::PullRequests::default();
+    pulls.set(7, PullRequestState::Open);
+    let script = github::Script { pull_requests: Some(pulls.clone()), ..Default::default() };
+    let github = github::StandIn::with(script).await;
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &github.api(), false);
+    hub.ensure_worker(&"w".into()).await.unwrap();
+    hub.branches_known(&"w".into(), pushed("local", "head-7", (0, 0))).await;
+    let before = hub.workspace_pull_request("w".into()).await.unwrap().unwrap();
+    assert_eq!(numbered(&before), (7, PrState::Open));
+
+    pulls.set(7, PullRequestState::Merged);
+    a_turn(&hub, &asked, &"s".into(), protocol::prompt::Prompt::new("go"), None).await;
+
+    waiting::task::wait("the merge to reach the workspace", || {
+        known(&hub).as_ref().map(numbered) == Some((7, PrState::Merged))
+    })
+    .await;
     hub.stop().await;
 }
 

@@ -4,8 +4,8 @@ use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    AccountId, AgentAccount, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey,
-    ModelService, ProjectId, ProviderName, SessionId, WorkspaceId,
+    AccountId, AgentAccount, AgentDescription, AgentKind, AgentSignIn, ChatId, CliSource, CliVersion, ModelListKey,
+    ModelService, ProjectId, ProviderName, WorkspaceId,
 };
 use protocol::provider::WorkerMachines;
 use protocol::worker::preflight::ModelDiscoveryRequest;
@@ -15,8 +15,8 @@ use super::super::observations::ProviderDeclared;
 use super::catalog::{ModelSource, leave_out_credit_models};
 use super::ephemeral::EphemeralSlot;
 use super::lookup;
-use crate::session::ChatSettings;
-use crate::store::{SessionLogin, Store};
+use crate::chat::ChatSettings;
+use crate::store::{ChatLogin, Store};
 
 /// Result of probing an agent's credentials and model catalog through preflight or a direct service call.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,7 +44,7 @@ pub type PreflightStandIn = Arc<
 pub(crate) enum ModelContext {
     Project { project: ProjectId, provider: Option<ProviderName> },
     Workspace(WorkspaceId),
-    Session(SessionId),
+    Chat(ChatId),
 }
 
 impl Hub {
@@ -163,18 +163,19 @@ impl Hub {
 
     pub(super) async fn model_lookup(&self, agent: AgentKind, context: ModelContext) -> Result<ModelListKey, ApiError> {
         let (project, provider, on) = match context {
-            ModelContext::Project { project, provider } => (Some(project), provider, SessionLogin::NoneYet),
+            ModelContext::Project { project, provider } => (Some(project), provider, ChatLogin::NoneYet),
             ModelContext::Workspace(id) => {
                 let workspace = self.workspace(&id).await?;
-                (Some(workspace.project_id), Some(workspace.provider), SessionLogin::NoneYet)
+                (Some(workspace.project_id), Some(workspace.provider), ChatLogin::NoneYet)
             }
-            ModelContext::Session(id) => {
-                let session = self.session_get(id).await?;
-                if session.agent != agent {
+            ModelContext::Chat(id) => {
+                let (workspace, (kind, on)) =
+                    self.blocking(move |store| Ok((store.chat_workspace(&id)?, store.chat_login(&id)?))).await?;
+                if kind != agent {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the chat runs a different agent"));
                 }
-                let workspace = self.workspace(&session.workspace_id).await?;
-                (Some(workspace.project_id), Some(workspace.provider), SessionLogin::of_record(&session))
+                let workspace = self.workspace(&workspace).await?;
+                (Some(workspace.project_id), Some(workspace.provider), on)
             }
         };
         let selected = self.selected_login(agent, on).await?;
@@ -312,7 +313,7 @@ impl Hub {
                     }
                 }
                 let cli_source = self.cli_source_for(*agent, provider).await?;
-                let on = account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
+                let on = account.clone().map_or(ChatLogin::Ambient, ChatLogin::Hub);
                 let login = self.login_for(*agent, on).await?.map(|handed| handed.login);
                 let timeout_ms = u64::try_from(lookup::PREFLIGHT_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
                 let request = ModelDiscoveryRequest { agent: *agent, cli_source, login, timeout_ms };

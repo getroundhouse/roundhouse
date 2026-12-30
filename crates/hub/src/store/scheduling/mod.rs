@@ -1,5 +1,7 @@
 //! What `crate::scheduling` keeps: whether a chat may start work, its queue, and how far it has read its worker.
 
+pub(super) mod activity;
+pub(crate) use activity::{Activity, Phase};
 mod asking;
 mod commit;
 mod controlled;
@@ -16,12 +18,13 @@ mod said;
 mod schedule;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
+#[cfg(any(test, feature = "testing"))]
+pub use seeding::ChatSeed;
 mod spoken;
 mod started;
 mod starting_over;
 mod submitting;
-mod summary;
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -33,10 +36,11 @@ pub(crate) use commit::Committed;
 pub(super) use logged::ONLY_IF_TAKEN;
 pub(crate) use moving::InTheWay;
 pub(crate) use reporting::Report;
-pub(super) use rows::{WAITING, chat_has_waiting_prompt, prompt_waits_in, read_session};
+pub(super) use rows::{WAITING, prompt_waits_in, read_schedule, schedule_with_queue};
 pub(crate) use schedule::Schedule;
-#[cfg(any(test, feature = "testing"))]
-pub use seeding::execution_of;
+pub(super) use schedule::end_of_log;
 pub(crate) use started::{FromWorker, RunLaunch};
+pub(crate) use submitting::MessageDelivery;
 pub use submitting::Submitted;
 pub(super) use submitting::{submit_in, submit_on};
+pub(super) use unfinished::unfinished;

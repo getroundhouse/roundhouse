@@ -1,4 +1,4 @@
-use protocol::model::{Ending, MessageId, ReplyHeard, SessionId, SettledBy};
+use protocol::model::{ChatId, Ending, MessageId, ReplyHeard, SettledBy};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, rev_of, text_of};
@@ -12,20 +12,20 @@ impl Store {
     #[cfg(any(test, feature = "testing"))]
     pub fn keep_reply_heard(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         message: &MessageId,
         ending: Ending,
         by: SettledBy,
     ) -> Result<Option<ReplyHeard>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        let heard = keep_reply_heard_on(&tx, session_id, message, ending, by)?;
+        let heard = keep_reply_heard_on(&tx, chat_id, message, ending, by)?;
         tx.commit()?;
         Ok(heard)
     }
 
-    pub fn reply_heard(&self, session_id: &SessionId, message: &MessageId) -> Result<Option<ReplyHeard>, StoreError> {
-        reply_heard_on(&lock(&self.reader), session_id, message)
+    pub fn reply_heard(&self, chat_id: &ChatId, message: &MessageId) -> Result<Option<ReplyHeard>, StoreError> {
+        reply_heard_on(&lock(&self.reader), chat_id, message)
     }
 }
 
@@ -34,7 +34,7 @@ impl Store {
 /// partway through says. Returns the record if it changed.
 pub(in crate::store) fn keep_reply_heard_on(
     tx: &Transaction<'_>,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     message: &MessageId,
     ending: Ending,
     by: SettledBy,
@@ -45,22 +45,19 @@ pub(in crate::store) fn keep_reply_heard_on(
             WHERE replies_heard.settled_by = 'hub' AND ?4 IS NULL
                 AND NOT (?5 AND json_extract(replies_heard.ending, '$.through') IS NOT NULL)",
         params![
-            session_id.as_str(),
+            chat_id.as_str(),
             message.as_str(),
             serde_json::to_string(&ending)?,
             settled_by_column(by),
             ending == Ending::NotReadOut,
         ],
     )?;
-    if kept == 0 { Ok(None) } else { reply_heard_on(tx, session_id, message) }
+    if kept == 0 { Ok(None) } else { reply_heard_on(tx, chat_id, message) }
 }
 
 /// Recorded in conversation mode, with something to read out, oldest first. A reply recorded in parts is one of
 /// them if any part was recorded in the mode and says something.
-pub(in crate::store) fn replies_unheard_on(
-    conn: &Connection,
-    session_id: &SessionId,
-) -> Result<Vec<MessageId>, StoreError> {
+pub(in crate::store) fn replies_unheard_on(conn: &Connection, chat_id: &ChatId) -> Result<Vec<MessageId>, StoreError> {
     let mut statement = conn.prepare_cached(
         "SELECT r.message FROM (
             SELECT json_extract(e.body, '$.message_id') AS message, min(e.seq) AS first FROM events e
@@ -73,19 +70,15 @@ pub(in crate::store) fn replies_unheard_on(
             AND NOT EXISTS (SELECT 1 FROM replies_heard h WHERE h.session_id = ?1 AND h.message = r.message)
         ORDER BY r.first",
     )?;
-    let unheard = statement.query_map([session_id.as_str()], OneValue::read::<String>)?;
+    let unheard = statement.query_map([chat_id.as_str()], OneValue::read::<String>)?;
     Ok(unheard.map(|message| message.map(MessageId::from)).collect::<rusqlite::Result<_>>()?)
 }
 
-fn reply_heard_on(
-    conn: &Connection,
-    session_id: &SessionId,
-    message: &MessageId,
-) -> Result<Option<ReplyHeard>, StoreError> {
+fn reply_heard_on(conn: &Connection, chat_id: &ChatId, message: &MessageId) -> Result<Option<ReplyHeard>, StoreError> {
     let heard = conn
         .query_row(
             &format!("SELECT {} FROM replies_heard WHERE session_id = ? AND message = ?", ReplyHeardColumns::LIST),
-            params![session_id.as_str(), message.as_str()],
+            params![chat_id.as_str(), message.as_str()],
             reply_heard_from_row,
         )
         .optional()?;
@@ -101,7 +94,7 @@ fn settled_by_column(by: SettledBy) -> Option<String> {
 fn reply_heard_from_row(row: &Row<'_>) -> rusqlite::Result<ReplyHeard> {
     let c = ReplyHeardColumns::at(0);
     Ok(ReplyHeard {
-        session_id: SessionId::from(row.at::<String>(c.session_id)?),
+        chat_id: ChatId::from(row.at::<String>(c.session_id)?),
         message: MessageId::from(row.at::<String>(c.message)?),
         ending: serde_json::from_str(&row.at::<String>(c.ending)?).unwrap_or(Ending::Unknown),
         settled_by: maybe_text_at(row, c.settled_by)?.unwrap_or(SettledBy::Device),
@@ -109,12 +102,9 @@ fn reply_heard_from_row(row: &Row<'_>) -> rusqlite::Result<ReplyHeard> {
     })
 }
 
-pub(in crate::store) fn replies_heard_of(
-    conn: &Connection,
-    session_id: &SessionId,
-) -> Result<Vec<ReplyHeard>, StoreError> {
+pub(in crate::store) fn replies_heard_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<ReplyHeard>, StoreError> {
     let sql = format!("SELECT {} FROM replies_heard WHERE session_id = ? ORDER BY rev", ReplyHeardColumns::LIST);
     let mut statement = conn.prepare_cached(&sql)?;
-    let heard = statement.query_map([session_id.as_str()], reply_heard_from_row)?;
+    let heard = statement.query_map([chat_id.as_str()], reply_heard_from_row)?;
     Ok(heard.collect::<rusqlite::Result<Vec<_>>>()?)
 }

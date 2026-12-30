@@ -9,9 +9,9 @@ use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::capability::turns::Goal;
 use crate::model::{
-    AccountId, Branches, ChangeSummary, ContextUsage, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId,
-    GithubUser, GithubUsername, Level, LineCounts, ModelListKey, ProviderDeclaration, ProviderName, Reach,
-    ReferenceAsk, RepositoryId, RepositoryUnseen, Rev, SessionId, Unlinked, WorkspaceId,
+    AccountId, Branches, ChangeSummary, ChatId, ContextUsage, FollowId, GithubAccountId, GithubAppId,
+    GithubRepositoryId, GithubUser, GithubUsername, Level, LineCounts, ModelListKey, ProviderDeclaration, ProviderName,
+    Reach, ReferenceAsk, RepositoryId, RepositoryUnseen, Rev, Unlinked, WorkspaceId,
 };
 
 /// A client keeps whichever copy has the newer revision, by [`Observation::key`], and doesn't keep `Unknown`.
@@ -59,18 +59,54 @@ pub enum Observation {
     /// Never current, since nothing tells the hub when it changes.
     AccountIdentity { account: AccountId, identity: Observed<AccountIdentity>, rev: Rev },
     /// Of the current run. Never current, since only the agent says it, as it works.
-    SessionContext { session_id: SessionId, context: Observed<ContextUsage>, rev: Rev },
+    #[serde(rename = "session_context")]
+    ChatContext {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        context: Observed<ContextUsage>,
+        rev: Rev,
+    },
     /// The thread's last reported goal, including a known absence after clearing it.
-    SessionGoal { session_id: SessionId, goal: Observed<Option<Goal>>, rev: Rev },
+    #[serde(rename = "session_goal")]
+    ChatGoal {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        goal: Observed<Option<Goal>>,
+        rev: Rev,
+    },
     /// Of the current run, and never current.
-    SessionTodos { session_id: SessionId, todos: Observed<TodoList>, rev: Rev },
+    #[serde(rename = "session_todos")]
+    ChatTodos {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        todos: Observed<TodoList>,
+        rev: Rev,
+    },
     /// Of the current run, and gone as that run ends and as another starts. Never current.
-    SessionToolServers { session_id: SessionId, servers: Observed<Vec<ToolServerState>>, rev: Rev },
+    #[serde(rename = "session_tool_servers")]
+    ChatToolServers {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        servers: Observed<Vec<ToolServerState>>,
+        rev: Rev,
+    },
     /// It changes as a request is made while the agent isn't working, as a turn ends, and as something empties the
     /// cache, not on every request. Never current.
-    SessionCache { session_id: SessionId, cache: Observed<ConversationCache>, rev: Rev },
+    #[serde(rename = "session_cache")]
+    ChatCache {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        cache: Observed<ConversationCache>,
+        rev: Rev,
+    },
     /// Gone as the wait ends, when its record takes the last read. Never current.
-    WaitRead { session_id: SessionId, wait: FollowId, read: Observed<WaitRead>, rev: Rev },
+    WaitRead {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
+        wait: FollowId,
+        read: Observed<WaitRead>,
+        rev: Rev,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -135,23 +171,34 @@ pub enum ObservationKey {
     AccountIdentity {
         account: AccountId,
     },
-    SessionContext {
-        session_id: SessionId,
+    #[serde(rename = "session_context")]
+    ChatContext {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
     },
-    SessionGoal {
-        session_id: SessionId,
+    #[serde(rename = "session_goal")]
+    ChatGoal {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
     },
-    SessionTodos {
-        session_id: SessionId,
+    #[serde(rename = "session_todos")]
+    ChatTodos {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
     },
-    SessionToolServers {
-        session_id: SessionId,
+    #[serde(rename = "session_tool_servers")]
+    ChatToolServers {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
     },
-    SessionCache {
-        session_id: SessionId,
+    #[serde(rename = "session_cache")]
+    ChatCache {
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
     },
     WaitRead {
-        session_id: SessionId,
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
         wait: FollowId,
     },
     #[serde(other)]
@@ -197,23 +244,15 @@ impl Observation {
             Observation::AccountIdentity { account, .. } => {
                 ObservationKey::AccountIdentity { account: account.clone() }
             }
-            Observation::SessionContext { session_id, .. } => {
-                ObservationKey::SessionContext { session_id: session_id.clone() }
+            Observation::ChatContext { chat_id, .. } => ObservationKey::ChatContext { chat_id: chat_id.clone() },
+            Observation::ChatGoal { chat_id, .. } => ObservationKey::ChatGoal { chat_id: chat_id.clone() },
+            Observation::ChatTodos { chat_id, .. } => ObservationKey::ChatTodos { chat_id: chat_id.clone() },
+            Observation::ChatToolServers { chat_id, .. } => {
+                ObservationKey::ChatToolServers { chat_id: chat_id.clone() }
             }
-            Observation::SessionGoal { session_id, .. } => {
-                ObservationKey::SessionGoal { session_id: session_id.clone() }
-            }
-            Observation::SessionTodos { session_id, .. } => {
-                ObservationKey::SessionTodos { session_id: session_id.clone() }
-            }
-            Observation::SessionToolServers { session_id, .. } => {
-                ObservationKey::SessionToolServers { session_id: session_id.clone() }
-            }
-            Observation::SessionCache { session_id, .. } => {
-                ObservationKey::SessionCache { session_id: session_id.clone() }
-            }
-            Observation::WaitRead { session_id, wait, .. } => {
-                ObservationKey::WaitRead { session_id: session_id.clone(), wait: wait.clone() }
+            Observation::ChatCache { chat_id, .. } => ObservationKey::ChatCache { chat_id: chat_id.clone() },
+            Observation::WaitRead { chat_id, wait, .. } => {
+                ObservationKey::WaitRead { chat_id: chat_id.clone(), wait: wait.clone() }
             }
             Observation::ProviderDeclared { name, .. } => ObservationKey::ProviderDeclared { name: name.clone() },
             Observation::Unknown => ObservationKey::Unknown,
@@ -240,11 +279,11 @@ impl Observation {
             | Observation::InstalledOn { rev, .. }
             | Observation::ModelCatalog { rev, .. }
             | Observation::AccountIdentity { rev, .. }
-            | Observation::SessionContext { rev, .. }
-            | Observation::SessionGoal { rev, .. }
-            | Observation::SessionTodos { rev, .. }
-            | Observation::SessionToolServers { rev, .. }
-            | Observation::SessionCache { rev, .. }
+            | Observation::ChatContext { rev, .. }
+            | Observation::ChatGoal { rev, .. }
+            | Observation::ChatTodos { rev, .. }
+            | Observation::ChatToolServers { rev, .. }
+            | Observation::ChatCache { rev, .. }
             | Observation::WaitRead { rev, .. }
             | Observation::ProviderDeclared { rev, .. } => *rev,
             Observation::Unknown => Rev::default(),
@@ -253,14 +292,9 @@ impl Observation {
 }
 
 impl ObservationKey {
-    /// One below the hub's level reaches a client only while it follows that level, so only that level's own list says
-    /// it's gone. `None` for a kind this build doesn't know.
     pub fn level(&self) -> Option<Level> {
         match self {
-            ObservationKey::WorkspaceLines { .. }
-            | ObservationKey::WorkspacePullRequest { .. }
-            | ObservationKey::WorkspaceWorkerBuild { .. }
-            | ObservationKey::RepositoryReach { .. }
+            ObservationKey::RepositoryReach { .. }
             | ObservationKey::GithubOwnerPicture { .. }
             | ObservationKey::GithubRepository { .. }
             | ObservationKey::RepositoryUnlinked { .. }
@@ -270,18 +304,21 @@ impl ObservationKey {
             | ObservationKey::InstalledOn { .. }
             | ObservationKey::ModelCatalog { .. }
             | ObservationKey::AccountIdentity { .. }
-            | ObservationKey::SessionCache { .. }
             | ObservationKey::ProviderDeclared { .. } => Some(Level::Hub),
-            ObservationKey::WorkspaceChanges { workspace_id }
+            ObservationKey::WorkspaceLines { workspace_id }
+            | ObservationKey::WorkspacePullRequest { workspace_id }
+            | ObservationKey::WorkspaceWorkerBuild { workspace_id }
+            | ObservationKey::WorkspaceChanges { workspace_id }
             | ObservationKey::WorkspacePullRequestDetail { workspace_id }
             | ObservationKey::WorkspaceRepositoryUnseen { workspace_id }
             | ObservationKey::WorkspaceBranches { workspace_id } => Some(Level::Workspace { id: workspace_id.clone() }),
             ObservationKey::Reference { reference } => Some(Level::Reference { reference: reference.clone() }),
-            ObservationKey::SessionContext { session_id }
-            | ObservationKey::SessionGoal { session_id }
-            | ObservationKey::SessionTodos { session_id }
-            | ObservationKey::SessionToolServers { session_id }
-            | ObservationKey::WaitRead { session_id, .. } => Some(Level::Session { id: session_id.clone() }),
+            ObservationKey::ChatCache { chat_id }
+            | ObservationKey::ChatContext { chat_id }
+            | ObservationKey::ChatGoal { chat_id }
+            | ObservationKey::ChatTodos { chat_id }
+            | ObservationKey::ChatToolServers { chat_id }
+            | ObservationKey::WaitRead { chat_id, .. } => Some(Level::Chat { id: chat_id.clone() }),
             ObservationKey::Unknown => None,
         }
     }

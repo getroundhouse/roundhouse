@@ -1,5 +1,5 @@
 use protocol::capability::conversation::{HistoryItem, Start};
-use protocol::model::{AgentKind, AgentSessionId};
+use protocol::model::{AgentConversationId, AgentKind};
 
 use super::agents::Agents;
 
@@ -8,7 +8,7 @@ use super::agents::Agents;
 pub struct Conversation {
     pub agent: AgentKind,
     /// Chosen by the hub before the first launch, or by the agent as it opens it.
-    pub id: Option<AgentSessionId>,
+    pub id: Option<AgentConversationId>,
     pub opened: bool,
 }
 

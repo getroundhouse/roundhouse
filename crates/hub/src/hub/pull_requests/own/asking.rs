@@ -38,11 +38,6 @@ impl Plan {
 pub(in crate::hub::pull_requests) struct Asking(pub(in crate::hub::pull_requests) Vec<Plan>);
 
 impl Asking {
-    /// The first that needs GitHub, whose worker is asked for a machine's token if one is needed.
-    pub(in crate::hub::pull_requests) fn first_asked(&self) -> Option<WorkspaceId> {
-        self.0.iter().find(|plan| plan.needs_github()).map(|plan| plan.workspace.id.clone())
-    }
-
     pub(in crate::hub::pull_requests) fn needs_github(&self) -> bool {
         self.0.iter().any(Plan::needs_github)
     }

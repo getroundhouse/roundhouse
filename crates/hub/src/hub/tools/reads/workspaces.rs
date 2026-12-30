@@ -1,40 +1,41 @@
 use std::collections::HashMap;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{
-    CheckState, FollowOf, Session, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
-};
+use protocol::model::{ChatId, CheckState, FollowOf, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::{
     CachedPullRequest, ChatStatus, ChecksRead, ListWorkspaces, ListedChats, ListedStatus, MOST_LISTED, ProposalAt,
     PullRequestRead, ReadWorkspace, WorkspaceRead, WorkspacesListed,
 };
 
 use super::chats::{status, summary};
-use crate::hub::Hub;
-use crate::store::{Store, StoreError};
+use crate::hub::{ChatKey, Hub};
+use crate::store::scheduling::Activity;
+use crate::store::{Chat, Store, StoreError};
 
 fn absent(what: &str) -> ApiError {
     ApiError::new(ErrorCode::NotFound, format!("This hub has no such {what}."))
 }
 
 impl Hub {
+    pub(in crate::hub::tools) async fn target_chat(&self, id: ChatId) -> Result<Chat, ApiError> {
+        self.blocking(move |store| store.chat(&id))
+            .await
+            .map_err(|e| if e.code == ErrorCode::NotFound { absent("chat") } else { e })
+    }
+
     pub(in crate::hub::tools) async fn target_workspace(&self, target: &WorkspaceId) -> Result<Workspace, ApiError> {
         self.workspace(target).await.map_err(|e| if e.code == ErrorCode::NotFound { absent("workspace") } else { e })
     }
 
-    pub(in crate::hub::tools) async fn target_chat(&self, id: SessionId) -> Result<Session, ApiError> {
-        self.session_get(id).await.map_err(|e| if e.code == ErrorCode::NotFound { absent("chat") } else { e })
-    }
-
     pub(in crate::hub::tools) async fn agent_workspaces(
         &self,
-        caller: &Session,
+        caller: &ChatKey,
         ask: ListWorkspaces,
     ) -> Result<WorkspacesListed, ApiError> {
         if ask.status.contains(&ListedStatus::Unknown) || ask.chats == ListedChats::Unknown {
             return Err(ApiError::new(ErrorCode::Unsupported, "Unknown workspace filter."));
         }
-        let chat = caller.id.clone();
+        let chat = caller.chat_id.clone();
         let mut page = self.blocking(move |store| list(store, &chat, &ask)).await??;
         self.enrich(caller, &mut page.workspaces).await?;
         Ok(page.into())
@@ -42,27 +43,29 @@ impl Hub {
 
     pub(in crate::hub::tools) async fn agent_workspace(
         &self,
-        caller: &Session,
+        caller: &ChatKey,
         ask: ReadWorkspace,
     ) -> Result<WorkspaceRead, ApiError> {
         let workspace = self.target_workspace(&ask.workspace).await?;
         let mut pair = self
             .blocking(move |store| {
                 let mut pending = store.pending_proposals(Some(&workspace.project_id))?;
-                let sessions = store.list_sessions(&workspace.id)?;
-                read(store, workspace, &mut pending, &sessions, ListedChats::All)
+                let activities = store.chat_activities(&workspace.id)?;
+                read(store, workspace, &mut pending, &activities, ListedChats::All)
             })
             .await?;
         self.enrich(caller, std::slice::from_mut(&mut pair)).await?;
         Ok(pair.1)
     }
 
-    async fn enrich(&self, caller: &Session, rows: &mut [(Workspace, WorkspaceRead)]) -> Result<(), ApiError> {
+    async fn enrich(&self, caller: &ChatKey, rows: &mut [(Workspace, WorkspaceRead)]) -> Result<(), ApiError> {
         if rows.is_empty() {
             return Ok(());
         }
         let home = self.workspace(&caller.workspace_id).await?;
-        let names = self.blocking(Store::project_names).await?;
+        let chat = caller.chat_id.clone();
+        let (names, follows) =
+            self.blocking(move |store| Ok((store.project_names()?, store.open_follows(&chat)?))).await?;
         let projects: HashMap<_, _> = names.iter().map(|entry| (&entry.project.id, entry)).collect();
         for (workspace, r) in rows {
             if let Some(entry) = projects.get(&workspace.project_id) {
@@ -79,7 +82,7 @@ impl Hub {
                 r.branch = branch.name.clone();
             }
             r.pull_request = self.cached_for_read(workspace);
-            for follow in caller.follows.iter().filter(|f| f.ended.is_none()) {
+            for follow in &follows {
                 let matches = match &follow.of {
                     FollowOf::Start { workspace: id } => id == &workspace.id,
                     FollowOf::PullRequests(pr) => {
@@ -158,7 +161,7 @@ impl From<Page> for WorkspacesListed {
     }
 }
 
-fn list(store: &Store, caller: &SessionId, ask: &ListWorkspaces) -> Result<Result<Page, ApiError>, StoreError> {
+fn list(store: &Store, caller: &ChatId, ask: &ListWorkspaces) -> Result<Result<Page, ApiError>, StoreError> {
     let rows = store.newest_workspaces(ask.project_id.as_ref())?;
     let first = if let Some(id) = &ask.before {
         let Some(i) = rows.iter().position(|w| w.id == *id) else { return Ok(Err(absent("workspace"))) };
@@ -173,21 +176,21 @@ fn list(store: &Store, caller: &SessionId, ask: &ListWorkspaces) -> Result<Resul
             continue;
         }
         page.total += 1;
-        if ask.started_by_me && !matches!(&w.started_by,StartedBy::Session{session_id,..} if session_id==caller) {
+        if ask.started_by_me && !matches!(&w.started_by,StartedBy::Chat{chat_id,..} if chat_id==caller) {
             continue;
         }
         let include = i >= first && page.workspaces.len() < MOST_LISTED;
         let setting_up = ask.status.contains(&ListedStatus::SettingUp)
             && (w.status == WorkspaceStatus::Creating || w.setup == SetupStatus::Running);
         let filter_chats = !ask.status.is_empty() && !setting_up;
-        let sessions = if include || filter_chats { store.list_sessions(&w.id)? } else { Vec::new() };
-        let mut open = sessions.iter().filter(|s| s.is_open());
-        if filter_chats && !open.any(|s| matches_filter(s, &ask.status, pending.contains_key(&s.id))) {
+        let activities = if include || filter_chats { store.chat_activities(&w.id)? } else { Vec::new() };
+        let mut open = activities.iter().filter(|(s, _)| s.is_open());
+        if filter_chats && !open.any(|(s, work)| matches_filter(s, work, &ask.status, pending.contains_key(&s.id))) {
             continue;
         }
         page.matched += 1;
         if include {
-            page.workspaces.push(read(store, w, &mut pending, &sessions, ask.chats)?);
+            page.workspaces.push(read(store, w, &mut pending, &activities, ask.chats)?);
         } else if i >= first {
             page.remaining += 1;
         }
@@ -195,32 +198,21 @@ fn list(store: &Store, caller: &SessionId, ask: &ListWorkspaces) -> Result<Resul
     Ok(Ok(page))
 }
 
-fn matches_filter(s: &Session, filters: &[ListedStatus], pending: bool) -> bool {
-    let status = status(s);
-    filters.iter().any(|filter| match filter {
-        ListedStatus::Working => status == ChatStatus::Working,
-        ListedStatus::Idle => status == ChatStatus::Idle,
-        ListedStatus::Failed => status == ChatStatus::Failed,
-        ListedStatus::Waiting => status == ChatStatus::Waiting || !s.open_approvals.is_empty() || pending,
-        ListedStatus::SettingUp | ListedStatus::Unknown => false,
-    })
-}
-
 fn read(
     store: &Store,
     w: Workspace,
-    pending: &mut HashMap<SessionId, Vec<ProposalAt>>,
-    sessions: &[Session],
+    pending: &mut HashMap<ChatId, Vec<ProposalAt>>,
+    activities: &[(Chat, Activity)],
     show: ListedChats,
 ) -> Result<(Workspace, WorkspaceRead), StoreError> {
-    let mut chats = sessions
+    let mut chats = activities
         .iter()
-        .filter(|s| match show {
+        .filter(|(s, _)| match show {
             ListedChats::Open => s.is_open(),
             ListedChats::All => true,
             ListedChats::Unknown => false,
         })
-        .map(|s| summary(store, s, pending.remove(&s.id).unwrap_or_default()))
+        .map(|(s, work)| summary(store, s, work, pending.remove(&s.id).unwrap_or_default()))
         .collect::<Result<Vec<_>, _>>()?;
     if show == ListedChats::All {
         chats.sort_by_key(|chat| chat.standing.closed_at_ms.is_some());
@@ -242,4 +234,15 @@ fn read(
         pull_request: CachedPullRequest::Unknown,
     };
     Ok((w, r))
+}
+
+fn matches_filter(s: &Chat, work: &Activity, filters: &[ListedStatus], pending: bool) -> bool {
+    let status = status(s, work);
+    filters.iter().any(|filter| match filter {
+        ListedStatus::Working => status == ChatStatus::Working,
+        ListedStatus::Idle => status == ChatStatus::Idle,
+        ListedStatus::Failed => status == ChatStatus::Failed,
+        ListedStatus::Waiting => status == ChatStatus::Waiting || !work.approvals.is_empty() || pending,
+        ListedStatus::SettingUp | ListedStatus::Unknown => false,
+    })
 }

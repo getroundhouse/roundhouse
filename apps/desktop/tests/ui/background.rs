@@ -5,7 +5,7 @@
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, EventBody, TaskKind};
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 use test_hub::events::{
     first_turn, launched, part_of, replied, subagent, subagent_started, task, text, undescribed, user_prompt,
 };
@@ -43,7 +43,7 @@ fn words(call: &str) -> SharedString {
 fn what_a_subagent_has_in_the_background_shows_in_its_tab_until_it_ends_and_then_in_the_chat(cx: &mut TestAppContext) {
     let theirs = part_of(AGENT, undescribed("theirs", SCRIPT));
     let own = task(TaskKind::Command, "own", "Run the tests");
-    let (hub, chat) = one_chat(SessionStatus::Background, left_going(vec![theirs.clone(), own]));
+    let (hub, chat) = one_chat(Turn::Idle, left_going(vec![theirs.clone(), own]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the agent's own lines", |ui| ui.has(line(AGENT)) && ui.has(line("own")));
@@ -52,12 +52,12 @@ fn what_a_subagent_has_in_the_background_shows_in_its_tab_until_it_ends_and_then
     ui.wait("the subagent's line, in its tab", |ui| ui.shows_label(&words("theirs"), "Run python3 - <<'EOF'"));
     assert!(!ui.has(line("own")) && !ui.has(line(AGENT)), "and the agent's aren't in the tab");
 
-    // Only the chat's record, as it can come before the subagent's record that says it ended.
+    // The tasks can change before the subagent's record says it ended.
     let left = AgentTask { part_of: None, ..theirs };
-    hub.update_session(&chat, |session| {
-        session.background_tasks.retain(|task| task.part_of.is_none());
-        session.background_tasks.push(left);
-    });
+    let mut tasks = hub.background(&chat).tasks;
+    tasks.retain(|task| task.part_of.is_none());
+    tasks.push(left);
+    hub.set_tasks(&chat, tasks);
 
     ui.wait("its line to go from the tab", |ui| !ui.has(line("theirs")));
     ui.show_chat(&chat);
@@ -72,7 +72,7 @@ fn a_background_tasks_line_is_one_line_however_many_its_command_is_on(cx: &mut T
         undescribed("unsaid", SCRIPT),
         task(TaskKind::Command, "before", SCRIPT),
     ];
-    let (hub, chat) = one_chat(SessionStatus::Background, left_going(tasks));
+    let (hub, chat) = one_chat(Turn::Idle, left_going(tasks));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("their lines", |ui| ["said", "unsaid", "before"].into_iter().all(|call| ui.has(line(call))));
 

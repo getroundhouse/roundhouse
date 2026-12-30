@@ -105,7 +105,7 @@ fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
 
     let drafts = Drafts::started(None);
     let mut card = OpenQuestion {
-        session_id: chat("a"),
+        chat_id: chat("a"),
         question_id: "q".into(),
         seq: Seq::FIRST,
         place: Place::new(1),
@@ -115,7 +115,7 @@ fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
     };
     let answers = vec![QuestionAnswer { typed: Some("Release".into()), picked: Vec::new() }];
     let edit = DraftChange::Question(ChatQuestionAnswers {
-        id: card.session_id.clone(),
+        id: card.chat_id.clone(),
         question_id: card.question_id.clone(),
         answers: answers.clone(),
     });

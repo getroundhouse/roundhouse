@@ -11,7 +11,7 @@ use worker_endpoint::WorkerEndpoint;
 
 use super::*;
 use crate::incoming::{Endpoint, EndpointPorts, Endpoints, Incoming};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 /// Any limit longer than a test takes, since none of these tests lets a connection go silent.
 const SILENT_WITHIN: Duration = Duration::from_secs(3);
@@ -30,7 +30,7 @@ async fn older(incoming: &Incoming) -> Connection {
 }
 
 fn over(dir: &std::path::Path, relays: Relays) -> (Arc<Endpoints>, Incoming) {
-    let store = Arc::new(store_with_session(dir));
+    let store = Arc::new(store_with_chat(dir));
     let endpoints = Arc::new(Endpoints::new(dir, &dir.join("clients"), relays, EndpointPorts::PRODUCT, store));
     let incoming = Incoming::Network(Arc::clone(&endpoints));
     (endpoints, incoming)
@@ -100,7 +100,7 @@ async fn an_instance_the_hub_has_no_record_of_gets_no_ticket() {
 #[tokio::test]
 async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(store_with_session(dir.path()));
+    let store = Arc::new(store_with_chat(dir.path()));
     let endpoints =
         Endpoints::new(dir.path(), &dir.path().join("clients"), Relays::None, EndpointPorts::PRODUCT, store.clone());
     let incoming = Incoming::Network(Arc::new(endpoints));
@@ -148,7 +148,7 @@ async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
 async fn an_in_memory_dials_tickets_say_the_hub_is_where_whoever_made_it_said() {
     let dir = tempfile::tempdir().unwrap();
     let at = HubAddress { key: "the-hubs-key".into(), relay: None, direct: Vec::new() };
-    let incoming = Incoming::in_memory(Arc::new(store_with_session(dir.path())), &InMemoryDial::new(at.clone()));
+    let incoming = Incoming::in_memory(Arc::new(store_with_chat(dir.path())), &InMemoryDial::new(at.clone()));
 
     let ticket = incoming.worker_ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
 

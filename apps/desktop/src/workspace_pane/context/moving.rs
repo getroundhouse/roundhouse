@@ -5,8 +5,8 @@ use client_core::records::Snapshot;
 use gpui_kit::{Anchor, AnyElement, Context, IntoElement, SharedString, WeakEntity, Window};
 use look::HoldOpen;
 use protocol::client::account_limits::Heard;
-use protocol::client::sessions::SessionAssignAccount;
-use protocol::model::{Account, AccountId, AgentKind, Session, SessionId};
+use protocol::client::chat_controls::{ChatControlState, ChatControlsClient, MoveRefusal};
+use protocol::model::{Account, AccountId, AccountSource, AgentKind, ChatId, RunId};
 
 use super::super::composer::Hub;
 use super::super::{PaneEvent, WorkspacePane};
@@ -17,7 +17,7 @@ const MENU_WIDTH: gpui_kit::Pixels = gpui_kit::px(240.0);
 
 #[derive(Clone)]
 pub(in super::super) struct Moves {
-    session: SessionId,
+    chat: ChatId,
     /// The one it's on is listed whatever its login, so the menu says which it's on.
     accounts: Vec<Choice>,
     /// `None` for a chat on the ambient login, which nothing moves a chat to, or on none yet.
@@ -61,30 +61,53 @@ fn offered(
 }
 
 impl WorkspacePane {
-    pub(super) fn moves(&self, session: &Session, cx: &Context<Self>) -> Option<Moves> {
+    pub(super) fn moves(&self, chat: &ChatControlState, cx: &Context<Self>) -> Option<Moves> {
         let all = self.shown.all();
-        let on = session.hub_account().cloned();
-        let accounts = offered(session.agent, on.as_ref(), all, &self.limits.heard(), look::now_ms(cx))?;
+        let on = chat.agent.account.id.clone().filter(|_| chat.agent.account.source == Some(AccountSource::Hub));
+        let accounts = offered(
+            chat.agent.selection.agent,
+            on.as_ref(),
+            all,
+            &self.reads.tabs.as_ref()?.limits.heard(),
+            look::now_ms(cx),
+        )?;
         let off = self.hub == Hub::Away;
-        Some(Moves { session: session.id.clone(), accounts, on, off, pane: cx.weak_entity() })
+        Some(Moves { chat: chat.id.clone(), accounts, on, off, pane: cx.weak_entity() })
     }
 
-    /// Refused while its agent is at work under another account, since moving stops it, so the person is asked.
-    fn move_chat(&mut self, session: SessionId, to: Choice, force: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (id, account) = (session.clone(), to.id.clone());
-        let moving = self.linked.ask(SessionAssignAccount { id, account, force });
+    fn move_chat(
+        &mut self,
+        chat: ChatId,
+        to: Choice,
+        interrupt: Option<RunId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moving =
+            self.linked.send(|api: ChatControlsClient| api.assign_account(chat.clone(), to.id.clone(), interrupt));
         cx.spawn_in(window, async move |this, cx| {
-            let moved = moving.recv().await;
+            let moved = moving.await;
             let _ = this.update_in(cx, |_, _, cx| {
-                let Err(e) = moved else { return };
-                if force || e.would_lose().is_none() {
-                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("move the chat", &e)));
-                    return;
-                }
-                let pane = cx.weak_entity();
-                cx.emit(PaneEvent::Present(std::rc::Rc::new(move |window, cx| {
-                    let _ = pane.update(cx, |_, cx| Self::confirm_forced_move(session.clone(), to.clone(), window, cx));
-                })));
+                let message = match moved {
+                    Ok(Ok(())) => return,
+                    Ok(Err(MoveRefusal::Interrupts(run))) if interrupt.is_none() => {
+                        let pane = cx.weak_entity();
+                        cx.emit(PaneEvent::Present(std::rc::Rc::new(move |window, cx| {
+                            let _ = pane.update(cx, |_, cx| {
+                                Self::confirm_forced_move(chat.clone(), to.clone(), run, window, cx);
+                            });
+                        })));
+                        return;
+                    }
+                    Ok(Err(MoveRefusal::Refused(reason))) => {
+                        client_core::refusals::couldnt_because("move the chat", &reason.to_string())
+                    }
+                    Ok(Err(MoveRefusal::Unknown | MoveRefusal::Interrupts(_))) => {
+                        client_core::refusals::couldnt_because("move the chat", "the hub refused the move")
+                    }
+                    Err(error) => client_core::refusals::couldnt_call("move the chat", error),
+                };
+                cx.emit(PaneEvent::Error(message));
             });
         })
         .detach();
@@ -92,17 +115,17 @@ impl WorkspacePane {
 
     pub(in super::super) fn put_on(
         &mut self,
-        session: SessionId,
+        chat: ChatId,
         account: &Account,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let called = crate::names::called(self.shown.all(), account).into();
         let to = Choice { id: account.id.clone(), called, works: true, week: None };
-        self.move_chat(session, to, false, window, cx);
+        self.move_chat(chat, to, None, window, cx);
     }
 
-    fn confirm_forced_move(session: SessionId, to: Choice, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_forced_move(chat: ChatId, to: Choice, run: RunId, window: &mut Window, cx: &mut Context<Self>) {
         let called = &to.called;
         let said = format!(
             "Its agent is working, and moving the chat stops it. It goes on under {called} once you send it something."
@@ -117,7 +140,7 @@ impl WorkspacePane {
         };
         let this = cx.weak_entity();
         asking::ask(asked, window, cx, move |window, cx| {
-            let _ = this.update(cx, |t, cx| t.move_chat(session.clone(), to.clone(), true, window, cx));
+            let _ = this.update(cx, |t, cx| t.move_chat(chat.clone(), to.clone(), Some(run), window, cx));
         });
     }
 }
@@ -138,7 +161,7 @@ pub(super) fn button(moves: &Moves, hold: &HoldOpen) -> AnyElement {
 /// One whose login doesn't work is off, since the hub would refuse it.
 fn menu_of(moves: &Moves, menu: look::Menu) -> look::Menu {
     moves.accounts.iter().fold(menu.width(MENU_WIDTH), |menu, choice| {
-        let (pane, session, to) = (moves.pane.clone(), moves.session.clone(), choice.clone());
+        let (pane, chat, to) = (moves.pane.clone(), moves.chat.clone(), choice.clone());
         let chosen = moves.on.as_ref() == Some(&choice.id);
         let row = look::menu_row(choice.called.clone()).chosen(chosen).off(!choice.works);
         let row = match &choice.week {
@@ -148,7 +171,7 @@ fn menu_of(moves: &Moves, menu: look::Menu) -> look::Menu {
         menu.row(row.on_choose(move |window, cx| {
             if !chosen {
                 let to = to.clone();
-                let _ = pane.update(cx, |pane, cx| pane.move_chat(session.clone(), to, false, window, cx));
+                let _ = pane.update(cx, |pane, cx| pane.move_chat(chat.clone(), to, None, window, cx));
             }
         }))
     })

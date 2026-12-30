@@ -1,7 +1,7 @@
-use protocol::model::{Level, Observation, ObservationKey, ProposalId, Record, RecordKey, Rev, SessionId};
+use protocol::model::{ChatId, Level, Observation, ObservationKey, ProposalId, Record, RecordKey, Rev};
 
 use super::Revised;
-use crate::records::of_session::OfSession;
+use crate::records::of_chat::OfChat;
 
 impl Revised for Record {
     type Key = RecordKey;
@@ -14,7 +14,7 @@ impl Revised for Record {
         Record::rev(self)
     }
 
-    /// Those listed by session are kept apart, so every kind here is listed at the hub's level.
+    /// Those listed by chat are kept apart, so every kind here is listed at the hub's level.
     fn level(_: &RecordKey) -> Option<Level> {
         Some(Level::Hub)
     }
@@ -36,19 +36,19 @@ impl Revised for Observation {
     }
 }
 
-impl<R: OfSession> Revised for R {
-    type Key = (SessionId, R::Id);
+impl<R: OfChat> Revised for R {
+    type Key = (ChatId, R::Id);
 
     fn key(&self) -> Option<Self::Key> {
-        Some((self.session().clone(), self.id()))
+        Some((self.chat().clone(), self.id()))
     }
 
     fn rev(&self) -> Rev {
-        OfSession::rev(self)
+        OfChat::rev(self)
     }
 
-    fn level((session, _): &Self::Key) -> Option<Level> {
-        Some(Level::Session { id: session.clone() })
+    fn level((chat, _): &Self::Key) -> Option<Level> {
+        Some(Level::Chat { id: chat.clone() })
     }
 }
 

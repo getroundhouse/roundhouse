@@ -1,5 +1,5 @@
 use protocol::link::Link;
-use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId};
+use protocol::model::{ChatId, ProjectId, Seq, WorkspaceId};
 use protocol::worker::reads::{
     DiffPosition, FilePosition, ListWorkspaces, ListedChats, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
     ReadWorkspaceDiff, SearchTranscript, TranscriptWindow,
@@ -78,13 +78,13 @@ impl<'a> Input<'a> {
         Ok(())
     }
 
-    pub(super) fn chat(&self, caller: &SessionId) -> Result<SessionId, Value> {
+    pub(super) fn chat(&self, caller: &ChatId) -> Result<ChatId, Value> {
         Ok(self.chat_link()?.unwrap_or_else(|| caller.clone()))
     }
 
-    pub(super) fn chat_link(&self) -> Result<Option<SessionId>, Value> {
+    pub(super) fn chat_link(&self) -> Result<Option<ChatId>, Value> {
         match self.link("chat")? {
-            Some(Link::Session(id)) => Ok(Some(id)),
+            Some(Link::Chat(id)) => Ok(Some(id)),
             None => Ok(None),
             Some(link) => Err(wrong("chat", &link, "chat")),
         }
@@ -130,7 +130,7 @@ impl<'a> Input<'a> {
         })
     }
 
-    pub(super) fn transcript(&self, caller: &SessionId) -> Result<Transcript, Value> {
+    pub(super) fn transcript(&self, caller: &ChatId) -> Result<Transcript, Value> {
         let view = self.field::<&str>("view")?;
         if let Some(name @ ("diagnostics" | "timeline")) = view {
             return Ok(Transcript::Events { messages: name == "timeline" });

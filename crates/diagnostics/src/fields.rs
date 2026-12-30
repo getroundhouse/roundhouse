@@ -27,7 +27,7 @@ macro_rules! choices {
 choices! {
     Sender {
         Person => "person",
-        Session => "session",
+        Chat => "session",
         Follow => "follow",
         FreshContext => "fresh_context",
         QuestionReply => "question_reply",

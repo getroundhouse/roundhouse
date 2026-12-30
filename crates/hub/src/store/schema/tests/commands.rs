@@ -4,7 +4,7 @@ use protocol::client::reader::{Body, Command, CommandState, Document};
 use protocol::client::window::Window;
 use protocol::event::{CommandEnd, EventBody};
 use protocol::fixtures::{typed_call, typed_result};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use serde_json::{Value, json};
 
 use super::super::before::BEFORE_RECORDED_COMMANDS;
@@ -41,7 +41,7 @@ fn an_upgrade_records_the_commands_that_agents_calls_told_of() -> Result<(), Sto
     ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("hub.db");
-    let chat = SessionId::from("s");
+    let chat = ChatId::from("s");
     {
         let mut db = older_chat(&path, BEFORE_RECORDED_COMMANDS, bodies.len())?;
         // After connected computers became available.

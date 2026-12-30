@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use protocol::worker::reads::TARGET_ANSWER_BYTES;
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -120,7 +120,7 @@ impl Pages {
 
 struct Saved {
     id: Uuid,
-    caller: SessionId,
+    caller: ChatId,
     used: Instant,
     result: Pages,
 }
@@ -139,7 +139,7 @@ impl Cache {
         }
     }
 
-    pub(super) fn start(&mut self, caller: &SessionId, result: Pages) -> Result<Value, QueryError> {
+    pub(super) fn start(&mut self, caller: &ChatId, result: Pages) -> Result<Value, QueryError> {
         let id = Uuid::new_v4();
         let first = result.page(id, 0)?;
         self.expire();
@@ -154,7 +154,7 @@ impl Cache {
         Ok(first)
     }
 
-    pub(super) fn more(&mut self, caller: &SessionId, kind: ReadKind, cursor: &str) -> Result<Value, QueryError> {
+    pub(super) fn more(&mut self, caller: &ChatId, kind: ReadKind, cursor: &str) -> Result<Value, QueryError> {
         self.expire();
         let (id, index) = cursor.rsplit_once('-').ok_or(QueryError::Expired)?;
         let id = Uuid::parse_str(id).map_err(|_| QueryError::Expired)?;

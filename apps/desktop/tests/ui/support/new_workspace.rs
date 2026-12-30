@@ -2,7 +2,7 @@
 
 use desktop::new_workspace::NewWorkspacePane;
 use gpui_kit::{AppContext as _, Entity, SharedString};
-use protocol::model::WorkspaceId;
+use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use super::{Ui, after_every_workspace, project_row};
 
@@ -33,7 +33,12 @@ impl Ui<'_> {
 
     pub(crate) fn wait_for_a_new_workspace(&mut self, before: usize) -> WorkspaceId {
         self.wait("the new workspace", |ui| {
-            ui.view().records().workspaces().len() > before && ui.transcript().is_some() && ui.is_free()
+            let view = ui.view();
+            let selected = view.selected().and_then(|id| view.records().workspace(id));
+            view.records().workspaces().len() > before
+                && selected.is_some_and(|row| row.status == WorkspaceStatus::Ready)
+                && ui.transcript().is_some()
+                && ui.is_free()
         });
         self.play(look::motion::LIFT);
         self.wait("the first chat to replace the preview", |ui| {

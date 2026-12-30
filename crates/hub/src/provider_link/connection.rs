@@ -386,7 +386,7 @@ async fn read_frames(connection: Weak<Connection>, reader: Box<dyn AsyncRead + S
     }
 }
 
-/// *Not built:* acting on these, such as by telling the workspace's sessions their instance is going.
+/// *Not built:* acting on these, such as by telling the workspace's chats their instance is going.
 fn heard(event: &ProviderEvent) {
     match event {
         ProviderEvent::InstanceEnding { instance_id, reason, .. } => {

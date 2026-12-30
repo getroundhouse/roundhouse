@@ -3,12 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use client_core::{Connection, Restart};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{BranchName, Branches, Head, Seq, SessionId, SetupStatus};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{BranchName, Branches, ChatId, Head, SetupStatus};
 
 use crate::support::{
-    self, Follower, Gate, TestDaemon, assert_gapless, assistant_text, commit_settings, is_alive, pending_approval,
-    read_all, started_pid, wait_for_approval, wait_for_setup, wait_for_turn_end, wait_until,
+    self, Gate, TestDaemon, assert_gapless, assistant_text, commit_settings, is_alive, pending_approval, started_pid,
+    wait_for_approval, wait_for_setup, wait_until, writing,
 };
 
 pub(crate) fn restart(daemon: &mut TestDaemon) {
@@ -33,12 +33,12 @@ fn wait_for_the_hub_to_go(daemon: &mut TestDaemon) {
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
 }
 
-pub(crate) fn count(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> usize {
+pub(crate) fn count(events: &[ChatEvent], wanted: impl Fn(&EventBody) -> bool) -> usize {
     events.iter().filter(|e| wanted(&e.body)).count()
 }
 
 /// The worker may have kept what the agent said before too, if the hub went before saying it had recorded it.
-pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &str) {
+pub(crate) fn assert_one_agent_said_it_all_once(events: &[ChatEvent], said: &str) {
     assert_gapless(events);
     assert_eq!(assistant_text(events), said, "{events:#?}");
     assert_eq!(count(events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
@@ -47,13 +47,13 @@ pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &
 }
 
 /// The old hub sees the start of the call and the new one gets its result and the end of the turn.
-pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection, session: &SessionId) {
+pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection, chat: &ChatId) {
     let go = Gate::new(daemon, "go");
     let finished = daemon.path("finished");
     let script = format!("say:before; hang-until:{go}; say:after; finished:{}", finished.display());
-    client.session_prompt(session, &script, None).unwrap();
-    support::calls::wait_for_tool(&client, session);
-    let before = read_all(&client, session);
+    client.chat_prompt(chat, &script, None).unwrap();
+    support::calls::wait_for_tool(daemon, chat);
+    let before = daemon.events(chat);
     assert_eq!(assistant_text(&before), "before");
     let agent = started_pid(&before).unwrap();
     assert!(client.hub_status().unwrap().keeps_workers, "so the app knows it can restart this hub at once");
@@ -68,7 +68,7 @@ pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection,
     wait_until("the agent to send its result with the hub gone", || finished.exists());
     daemon.start_hub();
 
-    let events = wait_for_turn_end(&daemon.client(), session, 1);
+    let events = daemon.wait_for_turn_end(&daemon.client(), chat, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
     assert_eq!(support::calls::results(&events), [("finished hanging".to_string(), false)]);
 }
@@ -79,10 +79,10 @@ pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection,
 fn a_local_worker_finds_a_hub_that_came_back_on_another_port() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let go = daemon.path("go");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{}; say:after", go.display()), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{}; say:after", go.display()), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
     drop(client);
     let kept = kept_loopback_port(&daemon);
 
@@ -91,7 +91,7 @@ fn a_local_worker_finds_a_hub_that_came_back_on_another_port() {
     daemon.start_hub();
     std::fs::write(&go, "").unwrap();
 
-    let events = wait_for_turn_end(&daemon.client(), &session.id, 1);
+    let events = daemon.wait_for_turn_end(&daemon.client(), &chat.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
     assert_ne!(kept_loopback_port(&daemon), kept, "the next hub bound another port");
     let log = protocol::paths::worker_log(&daemon.paths().worker_logs_dir, &workspace.instance_id);
@@ -115,14 +115,15 @@ pub(crate) fn hold_port(port: u16) -> std::net::UdpSocket {
 fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s_tail() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     // Thinking until the test ends, so it's still writing once the next hub has started.
     let never = daemon.path("never");
-    client.session_prompt(&session.id, &format!("think-until:{}:t", never.display()), None).unwrap();
-    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut before = Follower::default();
-    before.drain_until(&subscription, "the agent to start thinking", |f| f.tail_text().contains("t2 "));
-    drop((subscription, client));
+    client.chat_prompt(&chat.id, &format!("think-until:{}:t", never.display()), None).unwrap();
+    let hub = daemon.hub();
+    let before = hub.hub().open_transcript(&chat.id, client_core::View::Own);
+    wait_until("the agent to start thinking", || writing(&before).contains("t2 "));
+    let heard = writing(&before).len();
+    drop((before, hub, client));
 
     restart(&mut daemon);
     // Two more than it had said as the hub went, since the first of them may have been on its way already.
@@ -131,12 +132,10 @@ fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s
     wait_until("the agent to write with no hub there", || said() >= as_the_hub_went + 2);
     daemon.start_hub();
 
-    let client = daemon.client();
-    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut after = Follower::default();
-    let heard = before.tail_text().len();
-    after.drain_until(&subscription, "the thinking to go on", |f| f.tail_text().len() > heard + 40);
-    let tail = after.tail_text();
+    let hub = daemon.hub();
+    let after = hub.hub().open_transcript(&chat.id, client_core::View::Own);
+    wait_until("the thinking to go on", || writing(&after).len() > heard + 40);
+    let tail = writing(&after);
     let every_chunk = tail.split_whitespace().enumerate().all(|(i, chunk)| chunk == format!("t{i}"));
     assert!(every_chunk, "the next hub's tail of the message is missing what came before: {tail:?}");
 }
@@ -145,12 +144,12 @@ fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s
 fn a_hub_crash_leaves_the_agent_running_and_the_next_hub_carries_on_with_it() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
     // The hub may go before saying it has recorded this, so the next hub may hear it again.
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     drop(client);
 
     daemon.kill_hub();
@@ -161,10 +160,10 @@ fn a_hub_crash_leaves_the_agent_running_and_the_next_hub_carries_on_with_it() {
     // The rest of the turn comes once the next hub has the worker back, so it's that hub that carries on with it.
     wait_until("the next hub to have the worker", || client.hub_status().unwrap().workers == 1);
     tool.open();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
-    client.session_prompt(&session.id, "say:next", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    client.chat_prompt(&chat.id, "say:next", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     assert_eq!(count(&events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
     assert!(assistant_text(&events).ends_with("next"));
     assert_eq!(client.hub_status().unwrap().workers, 1, "the worker the last hub left");
@@ -174,19 +173,19 @@ fn a_hub_crash_leaves_the_agent_running_and_the_next_hub_carries_on_with_it() {
 fn an_approval_open_as_the_hub_went_can_be_answered_by_the_next_hub() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace_planning(&client);
-    client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
-    let approval = wait_for_approval(&client, &session.id);
+    let (workspace, chat) = daemon.workspace_planning(&client);
+    client.chat_prompt(&chat.id, "tool:echo x > x.txt", None).unwrap();
+    let approval = wait_for_approval(&client, &chat.id);
     drop(client);
 
     daemon.kill_hub();
     daemon.start_hub();
 
     let client = daemon.client();
-    assert_eq!(pending_approval(&read_all(&client, &session.id)), Some(approval.clone()));
+    assert_eq!(pending_approval(&daemon.events(&chat.id)), Some(approval.clone()));
     let allow = protocol::fixtures::allow_once();
-    client.session_decide(&session.id, &approval, allow).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    crate::support::answer_approval(&client, &chat.id, &approval, allow).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_gapless(&events);
     assert_eq!(count(&events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
     assert!(PathBuf::from(workspace.path.unwrap()).join("x.txt").exists(), "the agent ran what was approved");
@@ -196,17 +195,16 @@ fn an_approval_open_as_the_hub_went_can_be_answered_by_the_next_hub() {
 fn an_idle_agent_is_carried_on_with_and_stops_with_the_next_hub() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     drop(client);
 
     restart(&mut daemon);
     daemon.start_hub();
     let client = daemon.client();
-    client.session_prompt(&session.id, "say:second", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    client.chat_prompt(&chat.id, "say:second", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     assert_eq!(count(&events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
     assert_eq!(assistant_text(&events), "firstsecond");
 
@@ -219,9 +217,8 @@ fn an_idle_agent_is_carried_on_with_and_stops_with_the_next_hub() {
 fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (workspace, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
     let on = |head: Head| move |branches: Option<&Branches>| branches.is_some_and(|branches| branches.head == head);
     let started_on = Head::Branch { name: workspace.branch.clone() };
     support::branches_once(&client, &workspace.id, "the branches to be known", on(started_on));
@@ -244,18 +241,18 @@ fn a_restart_waits_for_setup_and_the_worker_gets_a_prompt_sent_meanwhile_once() 
     // can check a file out with a carriage return at the end of each.
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''{}; touch ready.txt'''\n", setting_up.shell_wait()));
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     wait_until("the setup to start", || client.hub_status().unwrap().running_setups == 1);
 
     restart_then(&mut daemon, Restart::Finishing, || {
-        client.session_prompt(&session.id, "say:ready", None).unwrap();
+        client.chat_prompt(&chat.id, "say:ready", None).unwrap();
         setting_up.open();
     });
     assert!(PathBuf::from(workspace.path.clone().unwrap()).join("ready.txt").exists(), "it went once setup was done");
     daemon.start_hub();
     let next = daemon.client();
     assert_eq!(wait_for_setup(&next, &workspace.id), SetupStatus::Succeeded);
-    let events = wait_for_turn_end(&next, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&next, &chat.id, 1);
     assert_one_agent_said_it_all_once(&events, "ready");
 }
 
@@ -285,10 +282,10 @@ fn a_signal_while_a_restart_waits_for_a_setup_script_stops_the_agents() {
 /// Returns the agent's PID. The hub goes only once the script ends, which is long after the test.
 fn an_agent_at_work_while_a_restart_waits(daemon: &TestDaemon) -> u32 {
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:before; hang", None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    let (workspace, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "say:before; hang", None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     commit_settings(daemon, "[scripts]\nsetup = \"sleep 30\"\n");
     test_hub::create_workspace(&client, &workspace.project_id).unwrap();
     wait_until("the setup to start", || client.hub_status().unwrap().running_setups == 1);

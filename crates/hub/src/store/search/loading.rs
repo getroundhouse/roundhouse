@@ -1,4 +1,4 @@
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use rusqlite::Connection;
 use tokio::sync::watch;
 
@@ -29,7 +29,7 @@ impl Finder {
 
 pub(super) struct Loaded {
     pub id: i64,
-    pub chat: SessionId,
+    pub chat: ChatId,
     /// `None` for an index row that isn't a message this build reads.
     pub message: Option<Message>,
 }
@@ -71,7 +71,7 @@ pub(super) fn each_message<E: From<rusqlite::Error>>(
     let mut rows = stmt.query(rusqlite::params_from_iter(places))?;
     let c = Indexed::at(MessageColumns::COUNT);
     while let Some(row) = rows.next()? {
-        let chat = SessionId::from(row.at::<String>(c.chat)?);
+        let chat = ChatId::from(row.at::<String>(c.chat)?);
         visit(Loaded { id: row.at(c.id)?, chat, message: Message::read(row)? })?;
     }
     Ok(())

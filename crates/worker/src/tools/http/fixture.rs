@@ -10,7 +10,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::Request;
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, HOST};
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::ToolsToken;
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -25,16 +25,17 @@ impl TestToolsV7 {
     pub fn launch(
         &self,
         session: ToolsToken,
-        session_id: SessionId,
+        chat_id: ChatId,
         run: RunId,
         process: Arc<dyn AgentProcess>,
     ) -> (ToolsToken, impl Drop + use<>) {
         let caller = self.0.admit(
             session,
             Caller {
+                turn: tokio::sync::watch::channel(None).1,
                 questions: agents::ChatQuestions::default(),
                 listings: tokio::sync::mpsc::channel(1).0,
-                session_id,
+                chat_id,
                 run,
                 worktree: PathBuf::new(),
                 given: crate::tools::Given::default(),

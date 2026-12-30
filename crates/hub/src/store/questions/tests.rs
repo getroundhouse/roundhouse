@@ -1,10 +1,10 @@
 use protocol::capability::asking::QuestionAnswer;
 use protocol::event::EventBody;
 use protocol::model::{OpenQuestion, Place, QuestionReply, RunId, Seq};
-use protocol::worker::sessions::{PromptFailure, RunExit, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, RunExit, WorkerEvent};
 
 use super::QuestionChange;
-use crate::store::tests::{ask_question, open_in, store_with_session};
+use crate::store::tests::{ask_question, open_in, store_with_chat};
 use crate::store::{Committed, Places, Scan, Schedule, Store, StoreError};
 
 fn answers(store: &Store, open: &OpenQuestion) -> Vec<u64> {
@@ -15,7 +15,7 @@ fn answers(store: &Store, open: &OpenQuestion) -> Vec<u64> {
         .lock()
         .prepare(sql)
         .unwrap()
-        .query_map(rusqlite::params![open.session_id.as_str(), open.seq.get()], crate::store::OneValue::read)
+        .query_map(rusqlite::params![open.chat_id.as_str(), open.seq.get()], crate::store::OneValue::read)
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
@@ -62,9 +62,9 @@ fn reply(store: &Store, open: &OpenQuestion, reply: QuestionReply, message: &str
 #[test]
 fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = ask_question(&store, "a");
-    let id = &first.session_id;
+    let id = &first.chat_id;
     let key = &first.question_id;
     let other = ask_question(&store, "b");
     let draft = store.draft_question(id, key, &response().answers, 2_000).unwrap();
@@ -72,7 +72,7 @@ fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_r
     let Some(QuestionChange::Closed { question_id, rev }) = withdraw(&store, &first).unwrap() else {
         panic!("no removal")
     };
-    let withdrawn = store.get_session(id).unwrap().session.last_seq;
+    let withdrawn = store.end_of_log(id).unwrap();
     assert_eq!(question_id, *key);
     assert!(rev > draft.rev);
     assert!(matches!(first_question(&store, Some(other.seq)), EventBody::QuestionAsked { withdrawn: None, .. }));
@@ -87,14 +87,14 @@ fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_r
     assert!(matches!(store.draft_question(id, key, &response().answers, 3_000), Err(StoreError::NotFound { .. })));
     assert!(matches!(send(&store, &first, "late"), Err(StoreError::NotFound { .. })));
     assert_eq!(store.submitted(id, &"late".into()).unwrap(), None);
-    assert_eq!(store.list_session_records(id).unwrap().open_questions, [other]);
+    assert_eq!(store.list_related_records(id).unwrap().open_questions, [other]);
 }
 
 /// Its agent can still be asking as it exits, or once another has taken its place.
 #[test]
 fn only_the_running_agent_that_hears_answers_asks_or_withdraws() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let open = ask_question(&store, "a");
     let ask = |run| {
         let run = RunId::new(run);
@@ -108,17 +108,17 @@ fn only_the_running_agent_that_hears_answers_asks_or_withdraws() {
 
     store.hears("s", WorkerEvent::ExecutionChanged(Box::new(hub_scheduling::testing::running())));
     assert!(matches!(ask(1), Err(StoreError::NotAsking)), "it hears no answers");
-    assert_eq!(store.open_questions(&open.session_id).unwrap(), [open]);
+    assert_eq!(store.open_questions(&open.chat_id).unwrap(), [open]);
 }
 
 #[test]
 fn an_answer_closes_its_question_as_it_goes_and_appears_on_the_original_page() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = ask_question(&store, "a");
-    let id = &first.session_id;
+    let id = &first.chat_id;
     let second = ask_question(&store, "b");
-    let listed = store.list_session_records(id).unwrap();
+    let listed = store.list_related_records(id).unwrap();
     assert_eq!(listed.open_questions, [first.clone(), second.clone()]);
     let bad = QuestionReply { by: None, answers: vec![] };
     assert!(reply(&store, &first, bad, "bad").is_err());
@@ -131,7 +131,7 @@ fn an_answer_closes_its_question_as_it_goes_and_appears_on_the_original_page() {
     }
     assert_eq!(first_page(&store, Some(second.seq)), None);
     assert_eq!(first_page(&store, Some(sent)), Some(response()));
-    assert_eq!(store.list_session_records(id).unwrap().open_questions, [second]);
+    assert_eq!(store.list_related_records(id).unwrap().open_questions, [second]);
     drop(store);
     assert_eq!(first_page(&open_in(dir.path()), None), Some(response()));
 }
@@ -139,9 +139,9 @@ fn an_answer_closes_its_question_as_it_goes_and_appears_on_the_original_page() {
 #[test]
 fn closing_discards_the_draft_and_refuses_changes_until_reopened() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let open = ask_question(&store, "a");
-    let id = &open.session_id;
+    let id = &open.chat_id;
     let key = &open.question_id;
     store.draft_question(id, key, &response().answers, 2_000).unwrap();
     store.closes("s", true);
@@ -157,9 +157,9 @@ fn closing_discards_the_draft_and_refuses_changes_until_reopened() {
 #[test]
 fn an_older_edit_from_another_device_cannot_overwrite_or_restore_a_draft() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let open = ask_question(&store, "a");
-    let id = &open.session_id;
+    let id = &open.chat_id;
     let key = &open.question_id;
     let save = |answers: &[QuestionAnswer], at| store.draft_question(id, key, answers, at);
     let draft = save(&response().answers, 2_000).unwrap();
@@ -175,9 +175,9 @@ fn an_older_edit_from_another_device_cannot_overwrite_or_restore_a_draft() {
 #[test]
 fn an_undelivered_answer_comes_back_once_as_a_draft_and_one_its_agent_may_have_doesnt() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let open = ask_question(&store, "a");
-    let id = &open.session_id;
+    let id = &open.chat_id;
     let first = send(&store, &open, "first").unwrap();
     let refuse = |store: &Store, prompt: &str| {
         let failure = PromptFailure::Rejected("too long".into());
@@ -189,7 +189,7 @@ fn an_undelivered_answer_comes_back_once_as_a_draft_and_one_its_agent_may_have_d
     drop(store);
 
     let store = open_in(dir.path());
-    assert_eq!(store.list_session_records(id).unwrap().open_questions, [*again]);
+    assert_eq!(store.list_related_records(id).unwrap().open_questions, [*again]);
     store.draft_question(id, &open.question_id, &[], i64::MAX).unwrap();
     assert!(refuse(&store, "first").is_none());
     assert!(store.open_question(id, &open.question_id).unwrap().draft.is_empty(), "the person's edit stays");
@@ -199,7 +199,7 @@ fn an_undelivered_answer_comes_back_once_as_a_draft_and_one_its_agent_may_have_d
     store.hands_over("s", &"retry".into());
     store.stops("s");
     assert!(store.open_questions(id).unwrap().is_empty(), "its agent may have it");
-    let taken = WorkerEvent::PromptAccepted { prompt: "retry".into(), run: RunId::new(1), turn: None };
+    let taken = WorkerEvent::PromptAccepted { prompt: "retry".into(), run: RunId::new(1) };
     store.hears("s", taken);
     assert!(store.open_questions(id).unwrap().is_empty());
     assert_eq!(first_page(&store, None), Some(response()));
@@ -215,7 +215,7 @@ fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
     use protocol::fixtures::events;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = "s".into();
     store.seed_events(&id, &[(1, events::within("child", events::text("a", "Other work")))]).unwrap();
     let open = ask_question(&store, "a");

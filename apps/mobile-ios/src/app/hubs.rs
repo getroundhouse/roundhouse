@@ -125,9 +125,11 @@ impl MobileApp {
         self.shown_key()
     }
 
-    /// Whether the connection to the hub `key` names has caught up, whether or not it shows.
     #[cfg(any(test, feature = "testing"))]
-    pub fn is_connected_to(&self, key: &HubKey, cx: &App) -> bool {
-        self.followed.get(key).is_some_and(|followed| followed.link.read(cx).is_ready())
+    pub fn workspaces_loaded_on(&self, key: &HubKey, cx: &App) -> bool {
+        self.followed
+            .get(key)
+            .and_then(|followed| followed.link.read(cx).ready())
+            .is_some_and(|hub| hub.feed.snapshot().workspaces_loaded())
     }
 }

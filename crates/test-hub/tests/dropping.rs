@@ -9,11 +9,9 @@ use std::sync::Arc;
 
 use protocol::client::ClientRequest;
 use protocol::client::subscriptions::Subject;
-use protocol::client::titles::RenameOutcome;
-use protocol::model::SessionStatus;
 use protocol::terminal::TerminalSize;
 use test_hub::{
-    BuildAsked, GithubAnswer, GithubScript, TestHub, ToolServerGate, ToolServerScript, live_tasks, rename_chat,
+    BuildAsked, GithubAnswer, GithubScript, TestHub, ToolServerGate, ToolServerScript, Turn, live_tasks, rename_chat,
     rename_workspace,
 };
 
@@ -29,7 +27,7 @@ enum Stage {
     /// As [`Stage::Greeting`], with only the chat starting the worker, so the start is dropped with the chat partway
     /// through.
     ChatGreeting,
-    /// Its turn waits on a gate, a client follows the chat, the workspace's changes and a terminal, and the wire holds
+    /// Its turn waits on a gate, a client follows the workspace's changes and a terminal, and the wire holds
     /// a reply and a request back.
     AtWork,
 }
@@ -51,7 +49,7 @@ fn busy_hub(stage: Stage) -> Busy {
     let script = GithubScript { users: vec![("held", GithubAnswer::Never)], ..GithubScript::default() };
     let hub = TestHub::builder().scripted_agent().github_script(script).build();
     let workspace = hub.workspace(&hub.project("aspen"), "elm");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let following = client.follow(Subject::Hub).unwrap();
 
@@ -65,11 +63,11 @@ fn busy_hub(stage: Stage) -> Busy {
     if matches!(stage, Stage::ChatGreeting) {
         // Titled already, so no title is made from the prompt, which would start the worker too.
         let client = hub.connector_with_seven()(&"test".into()).unwrap();
-        assert_eq!(client.send(rename_workspace(&workspace, "elm")).wait(), Ok(RenameOutcome::Renamed));
-        assert_eq!(client.send(rename_chat(&chat, "wait")).wait(), Ok(RenameOutcome::Renamed));
+        assert_eq!(client.send(rename_workspace(&workspace, "elm")).wait(), Ok(Ok(())));
+        assert_eq!(client.send(rename_chat(&chat, "wait")).wait(), Ok(Ok(())));
     }
     let greeting = matches!(stage, Stage::Greeting | Stage::ChatGreeting).then(|| hub.hold_worker().of::<BuildAsked>());
-    client.session_prompt(&chat, "wait", None).unwrap();
+    client.chat_prompt(&chat, "wait", None).unwrap();
     let mut held: Vec<Box<dyn Any>> = vec![Box::new(client), Box::new(following), Box::new(asked)];
     match stage {
         Stage::Prompted => {}
@@ -83,13 +81,12 @@ fn busy_hub(stage: Stage) -> Busy {
             let workers = hub.agent();
             waiting::thread::wait("the turn to start", || !workers.started_specs().is_empty());
             let terminal = hub.terminal(&workspace, TerminalSize { cols: 80, rows: 24 }, b"shown");
-            for subject in [
-                Subject::Session { id: chat, from: None },
-                Subject::Workspace { id: workspace },
-                Subject::Terminal { id: terminal },
-            ] {
-                held.push(Box::new(held_client(&hub, subject)));
-            }
+            let copy = hub.connect("workspace").unwrap();
+            let feed = client_core::RecordsFeed::start(&copy);
+            let detail = feed.follow_workspace(&workspace);
+            waiting::thread::wait("the workspace detail", || feed.snapshot().workspace_detail(&workspace).is_some());
+            held.push(Box::new((copy, feed, detail)));
+            held.push(Box::new(held_client(&hub, Subject::Terminal { id: terminal })));
             // Both connect before a reply is held, since the hub's reply to a client's hello would be held too.
             let connect = || hub.connector()(&"held".into()).unwrap();
             let (asking, listing) = (connect(), connect());

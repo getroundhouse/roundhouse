@@ -5,13 +5,13 @@ use protocol::event::{CommandEnd, EventBody, Printed};
 use tokio::sync::watch;
 
 use super::kept::{Command, Ran};
-use crate::scheduling::SessionHandle;
+use crate::scheduling::SchedulerHandle;
 
 impl Command {
     /// Keeps the chat resident through the last event, even if it closes while the command is stopping.
     pub(super) async fn recording(
         &self,
-        chat: &SessionHandle,
+        chat: &SchedulerHandle,
         run: impl Future<Output = Result<Ran, Refusal>>,
         mut chat_stops: watch::Receiver<()>,
     ) -> Result<Ran, Refusal> {
@@ -44,15 +44,15 @@ impl Command {
         Ok(ran)
     }
 
-    async fn record_started(&self, chat: &SessionHandle) {
+    async fn record_started(&self, chat: &SchedulerHandle) {
         let Some(folder) = self.folder.get() else { return };
         let started = EventBody::CommandStarted { id: self.id.clone(), folder: folder.clone() };
         let _ = self.record(chat, started).await;
     }
 
-    async fn record(&self, chat: &SessionHandle, body: EventBody) -> Result<bool, Refusal> {
+    async fn record(&self, chat: &SchedulerHandle, body: EventBody) -> Result<bool, Refusal> {
         chat.change(move |store, schedule| store.record_command(schedule, &body)).await.map_err(|error| {
-            tracing::error!(name: "session.event_unrecorded", session_id = %self.chat, %error, "Couldn't record an event");
+            tracing::error!(name: "chat.event_unrecorded", chat_id = %self.chat, %error, "Couldn't record an event");
             Refusal::ChatUnavailable
         })
     }

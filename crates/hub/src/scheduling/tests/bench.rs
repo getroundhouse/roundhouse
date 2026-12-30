@@ -4,32 +4,30 @@ pub(super) use hub_scheduling::testing::{
     another_agent, busy, claude, codex, idle, run, running, starting, submission,
 };
 use protocol::capability::conversation::{HistoryItem, Start};
+use protocol::client::chat_controls::{ChatControlState, Waiting};
 use protocol::event::TurnOutcome;
 use protocol::model::{AgentDescription, RunId, StoppedBy};
 use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{
+use protocol::worker::executions::{
     AgentRun, EndRunOutcome, Execution, Intent, OpenedConversation, PromptDelivery, PromptFailure, RunExit,
-    StopRequest, TurnEnd, WorkerEvent,
+    StopRequest, TurnEnd, TurnId, WorkerEvent,
 };
-use test_worker::{Commanded, ScriptedSessions, SessionCommand, SessionsLink};
+use test_worker::{Commanded, ExecutionCommand, ExecutionsLink, ScriptedExecutions};
 use tokio::sync::oneshot;
 use waiting::task::for_signal;
 
-use super::super::{
-    Attempt, Disposition, Ending, Lost, PromptState, PromptView, SavedSession, SessionHandle, SessionOwners,
-    SessionView, Timing, Waiting,
-};
-use crate::store::tests::store_with_session;
+use super::super::{Attempt, Disposition, Ending, Lost, SavedSchedule, SchedulerHandle, Schedulers, Timing};
+use crate::store::tests::store_with_chat;
 use crate::store::{AddedBy, Store};
 use crate::worker_link::WorkerLinkId;
 
 /// One chat, `s`, with the hub's own store and scheduler, and a scripted worker.
 pub(super) struct Bench {
     pub(super) store: Arc<Store>,
-    pub(super) worker: ScriptedSessions,
-    pub(super) chat: SessionHandle,
-    pub(super) owners: SessionOwners,
-    link: Option<(SessionsLink, oneshot::Receiver<Lost>)>,
+    pub(super) worker: ScriptedExecutions,
+    pub(super) chat: SchedulerHandle,
+    pub(super) owners: Schedulers,
+    link: Option<(ExecutionsLink, oneshot::Receiver<Lost>)>,
     /// The latest, even once it's lost.
     pub(super) connection: Option<WorkerLinkId>,
     agents: Arc<[AgentDescription]>,
@@ -45,10 +43,10 @@ impl Bench {
     pub(super) async fn offline_with(agents: [AgentDescription; 2]) -> Self {
         let agents = Arc::from(agents);
         let dir = tempfile::tempdir().unwrap();
-        let store = Arc::new(store_with_session(dir.path()));
-        let owners = SessionOwners::default();
+        let store = Arc::new(store_with_chat(dir.path()));
+        let owners = Schedulers::default();
         let chat = owners.open(&store, &"s".into(), || Arc::clone(&agents)).await.unwrap();
-        let worker = ScriptedSessions::default();
+        let worker = ScriptedExecutions::default();
         let bench = Self { store, worker, chat, owners, link: None, connection: None, agents, dir };
         bench.runs(Execution::without_an_agent());
         bench
@@ -105,7 +103,7 @@ impl Bench {
         drop(owners);
         drop(store);
         let store = Arc::new(Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap());
-        let owners = SessionOwners::default();
+        let owners = Schedulers::default();
         let chat = owners.open(&store, &"s".into(), || Arc::clone(&agents)).await.unwrap();
         Self { store, worker, chat, owners, link: None, connection, agents, dir }
     }
@@ -127,7 +125,8 @@ impl Bench {
         sent.prompt.files = vec![shot.id];
         self.chat.submit(sent).await.unwrap();
         self.settled().await;
-        assert_eq!(self.view().waiting, Some(Waiting::Files));
+        assert_eq!(self.saved_queue(), [pending(id)]);
+        assert_eq!(self.controls().delivery.waiting, Some(Waiting::Files));
     }
 
     pub(super) async fn queue(&self, id: &str) {
@@ -152,6 +151,15 @@ impl Bench {
         self.chat.prepared(prompt.into(), *selection.unwrap()).await.unwrap();
     }
 
+    pub(super) fn says(&self, body: protocol::event::EventBody) {
+        let said = Box::new(protocol::worker::executions::Said { body, timing: None, raw: None, files: Vec::new() });
+        self.report(WorkerEvent::Said { run: RunId::new(1), said });
+    }
+
+    pub(super) fn log_of_b(&self) -> Vec<String> {
+        self.log().into_iter().filter(|line| line.starts_with("b ")).collect()
+    }
+
     pub(super) fn report(&self, event: WorkerEvent) {
         self.worker.publish(&"s".into(), event);
     }
@@ -165,7 +173,7 @@ impl Bench {
     }
 
     pub(super) fn accepts_on(&self, run: u64, prompt: &str) {
-        self.report(WorkerEvent::PromptAccepted { prompt: prompt.into(), run: RunId::new(run), turn: None });
+        self.report(WorkerEvent::PromptAccepted { prompt: prompt.into(), run: RunId::new(run) });
     }
 
     /// As the agent's `AgentInit` says it.
@@ -182,20 +190,19 @@ impl Bench {
     }
 
     pub(super) fn turn_ends(&self, outcome: TurnOutcome) {
-        self.turn_ends_on(1, outcome);
+        self.turn_ends_on(1, 1, outcome);
     }
 
-    pub(super) fn turn_ends_on(&self, run: u64, outcome: TurnOutcome) {
+    pub(super) fn turn_ends_on(&self, run: u64, number: u64, outcome: TurnOutcome) {
         let errors = if outcome == TurnOutcome::Error { vec!["usage limit".into()] } else { vec![] };
         self.report(WorkerEvent::TurnEnded {
-            run: RunId::new(run),
-            turn: None,
+            turn: TurnId { run: RunId::new(run), number },
             end: Box::new(turn_end(outcome, errors)),
         });
     }
 
-    pub(super) fn ends_its_turn(&self) {
-        self.turn_ends(TurnOutcome::Success);
+    pub(super) fn ends_its_turn(&self, number: u64) {
+        self.turn_ends_on(1, number, TurnOutcome::Success);
         self.runs(idle());
     }
 
@@ -224,16 +231,16 @@ impl Bench {
     }
 
     /// Returns once the hub has recorded all the worker reported and decided what to do about it.
+    pub(super) async fn caught_up(&self) -> ChatControlState {
+        self.settled().await;
+        let mut work = self.owners.observe_work(&"s".into()).unwrap();
+        for_signal("the hub to catch up", work.wait_for(|work| work.fresh)).await.unwrap();
+        self.controls()
+    }
+
     pub(super) async fn settled(&self) {
         for_signal("the hub to record it all", self.worker.recorded()).await;
         for_signal("the hub to decide", self.chat.reconsider()).await.unwrap();
-    }
-
-    /// Returns once the hub goes by what the worker reports now. One it has never heard from isn't stale, so this waits
-    /// for it to record something first.
-    pub(super) async fn caught_up(&self) -> SessionView {
-        self.settled().await;
-        self.until("the hub to catch up", |view| !view.stale).await
     }
 
     /// For a hub with no worker to hear from.
@@ -269,11 +276,11 @@ impl Bench {
     }
 
     pub(super) async fn told_to_stop(&mut self) {
-        assert_eq!(self.commanded().await.command, SessionCommand::Stop(StopRequest::Work));
+        assert_eq!(self.commanded().await.command, ExecutionCommand::Stop(StopRequest::Work));
     }
 
     pub(super) async fn told_to_end_if_idle(&mut self, run: u64) {
-        assert_eq!(self.commanded().await.command, SessionCommand::Stop(StopRequest::IfIdle(RunId::new(run))));
+        assert_eq!(self.commanded().await.command, ExecutionCommand::Stop(StopRequest::IfIdle(RunId::new(run))));
     }
 
     pub(super) async fn end_idle(&mut self, run: u64) {
@@ -282,16 +289,8 @@ impl Bench {
         self.report(WorkerEvent::EndRunCompleted { run: RunId::new(run), outcome: EndRunOutcome::Gone });
     }
 
-    pub(super) async fn until(&self, what: &str, shown: impl FnMut(&SessionView) -> bool) -> SessionView {
-        for_signal(what, self.chat.view().wait_for(shown)).await.unwrap().clone()
-    }
-
-    pub(super) fn view(&self) -> SessionView {
-        self.chat.view().borrow().clone()
-    }
-
-    pub(super) fn saved(&self) -> SavedSession {
-        self.store.saved_session(&"s".into()).unwrap()
+    pub(super) fn saved(&self) -> SavedSchedule {
+        self.store.saved_schedule(&"s".into()).unwrap()
     }
 
     /// Those not settled yet, as the hub has saved them.
@@ -305,8 +304,12 @@ impl Bench {
     }
 }
 
+pub(super) fn running_turn(turn: u64) -> Execution {
+    Execution { foreground: protocol::worker::executions::Foreground::Running { turn }, ..running() }
+}
+
 pub(super) fn delivery_in(commanded: &Commanded) -> PromptDelivery {
-    let SessionCommand::Deliver(delivery) = &commanded.command else { panic!("not a delivery: {commanded:?}") };
+    let ExecutionCommand::Deliver(delivery) = &commanded.command else { panic!("not a delivery: {commanded:?}") };
     (**delivery).clone()
 }
 
@@ -324,18 +327,6 @@ pub(super) fn pending(id: &str) -> (String, Disposition, Intent) {
 
 pub(super) fn promoted(id: &str) -> (String, Disposition, Intent) {
     (id.into(), Disposition::Pending, Intent::SeparateTurn)
-}
-
-/// The prompts that have left the queue.
-pub(super) fn shown(view: &SessionView) -> Vec<(&str, PromptState)> {
-    let sent =
-        |prompt| if let &PromptView::Sent { ref id, state, .. } = prompt { Some((id.as_str(), state)) } else { None };
-    view.prompts.iter().filter_map(sent).collect()
-}
-
-pub(super) fn still_queued(view: &SessionView) -> Vec<&str> {
-    let queued = view.prompts.iter().filter(|prompt| matches!(prompt, PromptView::Queued(_)));
-    queued.map(|prompt| prompt.id().as_str()).collect()
 }
 
 pub(super) fn opened(run: u64, conversation: &str, recovered: bool) -> WorkerEvent {
@@ -364,7 +355,14 @@ pub(super) fn on(id: u64, selection: &ModelSelection, execution: Execution) -> E
     Execution { run, ..execution }
 }
 
-/// The history a conversation is given when all it has are the prompts.
-pub(super) fn history(prompts: &[&str]) -> Vec<HistoryItem> {
-    prompts.iter().map(|id| HistoryItem::User { text: format!("do {id}") }).collect()
+impl Bench {
+    pub(super) fn history(&self, prompts: &[&str]) -> Vec<HistoryItem> {
+        prompts
+            .iter()
+            .map(|id| {
+                let at = self.store.submitted(&"s".into(), &(*id).into()).unwrap().unwrap().at.unwrap();
+                HistoryItem::User { text: format!("[prompt {}]\ndo {id}", at.get()) }
+            })
+            .collect()
+    }
 }

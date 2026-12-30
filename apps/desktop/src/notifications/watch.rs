@@ -1,7 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use client_core::marking::waiting_on_you;
-use protocol::model::{Seq, Session, SessionId, Title, WorkspaceId};
+use protocol::client::chat_lists::{ChatNeed, ChatNeeds};
+use protocol::model::{ChatId, Rev, Title};
 
 /// The Mac bundle's identifier, which Windows takes as the app's ID too. A Mac reads it from the bundle.
 pub(crate) const APP_ID: &str = "dev.getroundhouse.desktop";
@@ -26,8 +26,8 @@ impl Why {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Came {
-    pub(crate) chat: SessionId,
-    pub(crate) workspace: WorkspaceId,
+    pub(crate) chat: ChatId,
+    pub(crate) workspace_label: String,
     pub(crate) title: Option<Title>,
     pub(crate) why: Why,
 }
@@ -36,86 +36,62 @@ pub(crate) struct Came {
 pub(crate) struct Changes {
     pub(crate) came: Vec<Came>,
     /// Told of before, and no longer needing the person: read, answered, going again, closed, gone, or being read.
-    pub(crate) went: Vec<SessionId>,
+    pub(crate) went: Vec<ChatId>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Seen {
-    pub(super) reply: Seq,
-    pub(super) waiting: bool,
-    pub(super) stopped: bool,
-}
-
-impl Seen {
-    pub(super) fn of(session: &Session) -> Self {
-        Self { reply: session.reply_seq, waiting: waiting_on_you([session]), stopped: session.stopped_short() }
-    }
-}
-
-/// What the app has seen of each chat and told of, kept for as long as the app is open, across connections, so what
-/// happened while the hub restarted is told of once the records are back.
+/// A device keeps its place across reconnects. A new run starts quietly, including chats the OS may
+/// still have a banner for from a previous run.
 #[derive(Debug, Default)]
 pub(crate) struct Watch {
-    pub(super) seen: HashMap<SessionId, Seen>,
-    pub(super) told: HashSet<SessionId>,
-    workspaces_needing: usize,
+    through: Option<Rev>,
+    told: HashSet<ChatId>,
 }
 
 impl Watch {
-    /// `reading` is the chat being read. A chat not seen before only takes note, so the first look, as the app opens,
-    /// tells of nothing already waiting.
-    pub(crate) fn look<'a>(
-        &mut self,
-        sessions: impl IntoIterator<Item = &'a Session>,
-        reading: Option<&SessionId>,
-    ) -> Changes {
-        let open: Vec<&Session> = sessions.into_iter().filter(|s| s.is_open()).collect();
-        let came: Vec<Came> = open
-            .iter()
-            .filter(|s| Some(&s.id) != reading)
-            .filter_map(|s| Some((s, came_to_need(*self.seen.get(&s.id)?, s)?)))
-            .map(|(s, why)| Came { chat: s.id.clone(), workspace: s.workspace_id.clone(), title: s.title.clone(), why })
-            .collect();
-        let needing = open.iter().filter(|s| needs_the_person(s));
-        self.workspaces_needing = needing.clone().map(|s| &s.workspace_id).collect::<HashSet<_>>().len();
-        // The system keeps a notification after the run of the app that posted it has gone, so one first seen needing
-        // the person may have been told of.
-        let fresh = needing.clone().filter(|s| !self.seen.contains_key(&s.id)).map(|s| s.id.clone());
-        self.told.extend(fresh);
-        let still: HashSet<&SessionId> = needing.filter(|s| Some(&s.id) != reading).map(|s| &s.id).collect();
-        let went: Vec<SessionId> = self.told.iter().filter(|id| !still.contains(id)).cloned().collect();
-        for id in &went {
-            self.told.remove(id);
+    pub(crate) fn look(&mut self, needs: &ChatNeeds, reading: Option<&ChatId>) -> Changes {
+        if self.through == Some(needs.through) {
+            let went = reading.filter(|id| self.told.remove(*id)).cloned().into_iter().collect();
+            return Changes { went, ..Changes::default() };
         }
-        self.told.extend(came.iter().map(|came| came.chat.clone()));
-        self.seen = open.iter().map(|s| (s.id.clone(), Seen::of(s))).collect();
-        Changes { came, went }
-    }
-
-    /// Counts the chat being read while it still needs them, such as one waiting on an answer, since showing a chat
-    /// reads its reply but answers nothing.
-    pub(crate) fn workspaces_needing(&self) -> usize {
-        self.workspaces_needing
+        let before = self.through.replace(needs.through).filter(|rev| *rev <= needs.through);
+        let mut changes = Changes::default();
+        let mut still = HashSet::new();
+        for (id, need) in &needs.chats {
+            let known = self.told.remove(id) || before.is_none();
+            if Some(id) == reading {
+                if known {
+                    changes.went.push(id.clone());
+                }
+                continue;
+            }
+            let why = before.and_then(|through| new_reason(need, through));
+            if let Some(why) = why {
+                changes.came.push(Came {
+                    chat: id.clone(),
+                    workspace_label: need.workspace_label.clone(),
+                    title: need.title.clone(),
+                    why,
+                });
+            }
+            if known || why.is_some() {
+                still.insert(id.clone());
+            }
+        }
+        changes.went.extend(self.told.drain());
+        self.told = still;
+        changes
     }
 }
 
-fn came_to_need(before: Seen, session: &Session) -> Option<Why> {
-    let now = Seen::of(session);
-    if now.waiting && !before.waiting {
+fn new_reason(need: &ChatNeed, through: Rev) -> Option<Why> {
+    let new = |since: Option<Rev>| since.is_some_and(|rev| rev > through);
+    if new(need.waiting_since) {
         Some(Why::WaitingOnYou)
-    } else if now.stopped && (!before.stopped || now.reply > before.reply) {
-        // A turn that failed again, after one that failed before it, which a look between them didn't see start.
+    } else if new(need.stopped_since) {
         Some(Why::StoppedShort)
-    } else if now.reply > before.reply && session.unread() {
+    } else if new(need.unread_since) {
         Some(Why::Finished)
     } else {
         None
     }
-}
-
-/// Whether a chat needs the person: with a reply nobody has read, even while its agent works again, waiting on them, or
-/// stopped short.
-fn needs_the_person(session: &Session) -> bool {
-    let now = Seen::of(session);
-    now.waiting || now.stopped || session.unread()
 }

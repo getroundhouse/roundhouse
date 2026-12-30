@@ -3,8 +3,7 @@
 
 use client_core::{CameBack, FilesFor, Hub};
 use protocol::attachment::{Attachment, MediaType};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 fn kept(id: &str) -> Attachment {
     Attachment { id: id.into(), name: format!("{id}.txt"), media_type: MediaType::Text, size_bytes: 4 }
@@ -19,8 +18,8 @@ fn named(came_back: &CameBack) -> Vec<(&str, String)> {
 fn a_chats_files_and_the_dialogs_are_each_read_from_where_the_hub_keeps_them() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("aspen"), "elm");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    hub.attachments().add_to_session(&chat, &kept("chat"), b"the chat's".to_vec());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    hub.attachments().add_to_chat(&chat, &kept("chat"), b"the chat's".to_vec());
     hub.attachments().add_to_draft(&kept("dialog"), b"the dialog's".to_vec());
     let client = Hub::caught_up_on(&hub.connect("test").unwrap());
 
@@ -35,8 +34,8 @@ fn a_chats_files_and_the_dialogs_are_each_read_from_where_the_hub_keeps_them() {
 fn one_the_hub_doesnt_have_is_said_by_name_and_the_rest_come_back_in_order() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("aspen"), "elm");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    hub.attachments().add_to_session(&chat, &kept("chat"), b"the chat's".to_vec());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    hub.attachments().add_to_chat(&chat, &kept("chat"), b"the chat's".to_vec());
     let client = Hub::caught_up_on(&hub.connect("test").unwrap());
     let waiting = [kept("gone"), kept("chat")];
 

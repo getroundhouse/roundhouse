@@ -4,7 +4,7 @@ use std::time::Duration;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::diagnostic::{LoginError, Renewal, Report, Stage};
-use protocol::model::{AccountId, LoginToken, RunId, SessionId};
+use protocol::model::{AccountId, ChatId, LoginToken, RunId};
 use protocol::worker::{RenewAgentLogin, RenewedLogin};
 use tool_sign_in::chatgpt::{Error, ModelError, Session};
 use tracing::{Instrument as _, info, warn};
@@ -55,7 +55,7 @@ impl Hub {
 
     pub(crate) async fn renew_agent_login(
         self: &Arc<Self>,
-        session: protocol::model::Session,
+        session: crate::hub::ChatKey,
         asked: RenewAgentLogin,
     ) -> Result<RenewedLogin, ApiError> {
         let started = tokio::time::Instant::now();
@@ -63,20 +63,20 @@ impl Hub {
         let supply = fastrand::u64(2..1 << 53);
         let answer = self.replacement(&session, &asked, supply).await;
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.record_renewal(&session.id, asked.run, reported(&asked, &answer, supply, elapsed_ms));
+        self.record_renewal(&session.chat_id, asked.run, reported(&asked, &answer, supply, elapsed_ms));
         answer.map(|(access, _)| RenewedLogin { token: access.token, supply: Some(supply) })
     }
 
     /// The agent waits for its login and not for this, which only says what happened.
-    fn record_renewal(self: &Arc<Self>, chat: &SessionId, run: RunId, fact: Report) {
+    fn record_renewal(self: &Arc<Self>, chat: &ChatId, run: RunId, fact: Report) {
         let (hub, chat) = (self.clone(), chat.clone());
         let recording = async move {
-            let recorded = match hub.scheduled_session(&chat).await {
+            let recorded = match hub.scheduler(&chat).await {
                 Ok(owner) => owner.change(move |store, chat| store.log_diagnostic(chat, run, fact)).await,
                 Err(error) => Err(error),
             };
             if let Err(error) = recorded {
-                warn!(name: "session.diagnostic_dropped", session_id = %chat, run = run.get(), %error, "Couldn't record a diagnostic");
+                warn!(name: "chat.diagnostic_dropped", chat_id = %chat, run = run.get(), %error, "Couldn't record a diagnostic");
             }
         };
         tokio::spawn(recording.in_current_span());
@@ -84,22 +84,26 @@ impl Hub {
 
     async fn replacement(
         self: &Arc<Self>,
-        session: &protocol::model::Session,
+        session: &crate::hub::ChatKey,
         asked: &RenewAgentLogin,
         supply: u64,
     ) -> Result<(PlanAccess, Renewal), ApiError> {
         let run = asked.run;
         let refused = || ApiError::new(ErrorCode::Conflict, "that run has no renewable login");
-        let id = session.id.clone();
-        let account = self.blocking(move |store| store.run_login(&id, run)).await?.ok_or_else(refused)?;
-        if session.hub_account() != Some(&account) {
-            return Err(refused());
-        }
+        let id = session.chat_id.clone();
+        let account = self
+            .blocking(move |store| {
+                let account = store.run_login(&id, run)?;
+                let current = store.chat_account(&id)?;
+                Ok(account.filter(|id| Some(id) == current.as_ref()))
+            })
+            .await?
+            .ok_or_else(refused)?;
         let rejected = (!asked.can_reuse).then(|| asked.previous.clone());
         let (access, resolution) = self.resolve_access(account.clone(), rejected).await.inspect_err(|error| {
             warn!(
                 name: "login.plan_replacement_failed",
-                session_id = %session.id,
+                chat_id = %session.chat_id,
                 run = asked.run.get(),
                 account_id = %account,
                 can_reuse = asked.can_reuse,
@@ -109,7 +113,7 @@ impl Hub {
         })?;
         info!(
             name: "login.plan_replacement",
-            session_id = %session.id,
+            chat_id = %session.chat_id,
             run = asked.run.get(),
             account_id = %account,
             can_reuse = asked.can_reuse,

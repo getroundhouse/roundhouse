@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::model::{CheckState, FollowId, PrState, PullRequest, SessionId, ToolUseId, WorkspaceId};
+use crate::model::{ChatId, CheckState, FollowId, PrState, PullRequest, ToolUseId, WorkspaceId};
 
 /// Its serialized form is the one a wait had, with `kind` and that kind's fields after the rest, since a worker's wait
 /// asks carry it.
@@ -11,7 +11,8 @@ pub struct Follow {
     pub id: FollowId,
     /// The chat following, and its workspace.
     #[n(2)]
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     #[n(3)]
     pub workspace_id: WorkspaceId,
     /// The call that started it, so the same call asking again, as a CLI does when it reconnects, gets the follow it
@@ -50,7 +51,8 @@ pub enum FollowOf {
     #[n(3)]
     Chat {
         #[n(1)]
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
     },
     /// One a newer hub follows.
     #[n(4)]
@@ -68,7 +70,8 @@ impl<'de> Deserialize<'de> for FollowOf {
                 workspace: WorkspaceId,
             },
             Chat {
-                session: SessionId,
+                #[serde(rename = "session")]
+                chat: ChatId,
             },
             #[serde(other)]
             Unknown,

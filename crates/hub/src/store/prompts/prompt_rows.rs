@@ -1,6 +1,6 @@
-use protocol::model::{PromptDrop, QueueOrigin, SessionId};
+use protocol::model::{ChatId, PromptDrop, QueueOrigin};
 use protocol::prompt::PromptFrom;
-use protocol::worker::sessions::PromptFailure;
+use protocol::worker::executions::PromptFailure;
 use rusqlite::Transaction;
 
 use super::super::drafts::let_go;
@@ -15,7 +15,7 @@ use crate::scheduling::{Attempt, Disposition, Ending, PromptRecord};
 /// A chat's question isn't, since the prompt's entries in the log close and reopen it.
 pub(in super::super) fn settled_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     prompt: &PromptRecord,
     why: PromptDrop,
     at_ms: i64,

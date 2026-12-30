@@ -18,6 +18,7 @@ mod event_kinds;
 mod follows;
 mod github_accounts;
 mod instances;
+mod prompt_receipts;
 mod proposals;
 mod providers;
 mod questions;

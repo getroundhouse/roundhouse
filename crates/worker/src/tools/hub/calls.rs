@@ -7,7 +7,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::computer::CommandToolName;
 use protocol::event::diagnostic::LoginError;
 use protocol::mcp;
-use protocol::model::{AskKey, SessionId};
+use protocol::model::{AskKey, ChatId};
 use protocol::worker::agent_calls::{ANSWER_WITHIN, BROWSER_WITHIN};
 use protocol::worker::aws::{SIGN_WITHIN, SignedForAws};
 use protocol::worker::{
@@ -25,7 +25,7 @@ use crate::HubLinkV7;
 pub(crate) struct HubCalls {
     /// `None` between connections.
     links: watch::Receiver<Option<HubLinkV7>>,
-    forwarded: Mutex<HashMap<(SessionId, AskKey), Forwarded>>,
+    forwarded: Mutex<HashMap<(ChatId, AskKey), Forwarded>>,
 }
 
 /// The hub can request files until it answers the tool call.
@@ -66,12 +66,12 @@ impl HubCalls {
     }
 
     pub(in crate::tools) async fn forward(&self, caller: &Caller, request: ForwardMcp) -> Heard<mcp::Response> {
-        let call = |link: &HubLinkV7| link.calls.forward_mcp(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV7| link.calls.forward_mcp(caller.chat_id.clone(), caller.run, request.clone());
         if request.calls(CommandToolName::Run.name()) {
             return self.once(ANSWER_WITHIN, call).await;
         }
 
-        let key = (caller.session_id.clone(), request.key.clone());
+        let key = (caller.chat_id.clone(), request.key.clone());
         let forwarded = Forwarded { worktree: caller.worktree.clone(), reading: false };
         self.forwarded.lock().insert(key.clone(), forwarded);
         let pending = Forget { calls: self, key };
@@ -94,13 +94,13 @@ impl HubCalls {
     /// Only a call that's still outstanding can have its files read. A new run may already have replaced its caller.
     pub(in crate::tools) fn worktree_for(&self, request: &ReadToolFiles) -> Option<PathBuf> {
         let mut calls = self.forwarded.lock();
-        let forwarded = calls.get_mut(&(request.session_id.clone(), request.key.clone()))?;
+        let forwarded = calls.get_mut(&(request.chat_id.clone(), request.key.clone()))?;
         forwarded.reading = true;
         Some(forwarded.worktree.clone())
     }
 
     pub(in crate::tools) async fn use_browser(&self, caller: &Caller, request: UseBrowser) -> Heard<BrowserAnswer> {
-        let call = |link: &HubLinkV7| link.calls.use_browser(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV7| link.calls.use_browser(caller.chat_id.clone(), caller.run, request.clone());
         if request.tool.changes() {
             self.once(BROWSER_WITHIN, call).await
         } else {
@@ -128,8 +128,7 @@ impl HubCalls {
         caller: &Caller,
         request: RenewToolServer,
     ) -> Result<ProxiedServer, ApiError> {
-        let call =
-            |link: &HubLinkV7| link.calls.renew_tool_server(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV7| link.calls.renew_tool_server(caller.chat_id.clone(), caller.run, request.clone());
         self.within(ANSWER_WITHIN, call).await?
     }
 
@@ -139,13 +138,13 @@ impl HubCalls {
         request: AskForToolAccess,
     ) -> Result<ToolAccess, ApiError> {
         let call =
-            |link: &HubLinkV7| link.calls.ask_for_tool_access(caller.session_id.clone(), caller.run, request.clone());
+            |link: &HubLinkV7| link.calls.ask_for_tool_access(caller.chat_id.clone(), caller.run, request.clone());
         self.within(ANSWER_WITHIN, call).await?
     }
 
     pub(crate) async fn renew_login(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         request: RenewAgentLogin,
     ) -> Result<RenewedLogin, LoginError> {
         let call = |link: &HubLinkV7| link.calls.renew_agent_login(chat.clone(), request.clone());
@@ -198,7 +197,7 @@ fn is_about_the_account(code: ErrorCode) -> bool {
 /// However the call ends, including when its agent stops waiting.
 struct Forget<'a> {
     calls: &'a HubCalls,
-    key: (SessionId, AskKey),
+    key: (ChatId, AskKey),
 }
 
 impl Drop for Forget<'_> {

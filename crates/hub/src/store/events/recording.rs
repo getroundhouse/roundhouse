@@ -1,10 +1,9 @@
 use protocol::client::log::ReadLimit;
-use protocol::event::{EventBody, EventClock, EventTiming, ModelReroute, SessionEvent};
-use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
+use protocol::event::{ChatEvent, EventBody, EventClock, EventTiming, ModelReroute};
+use protocol::model::{ApprovalId, ChatId, ClientMessageId, InteractionMode, Place, RunId, Seq, SubagentId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::super::approvals::note_approvals;
-use super::super::claims::clear_claims;
 use super::super::sent::{Sent, note_sent};
 use super::super::subagents::note_subagents;
 use super::super::{
@@ -23,15 +22,11 @@ pub struct Places<'a> {
 }
 
 /// Whoever decided it, since nobody can send it now.
-pub(super) fn clear_decision_draft(
-    conn: &Connection,
-    session_id: &SessionId,
-    body: &EventBody,
-) -> Result<(), StoreError> {
+pub(super) fn clear_decision_draft(conn: &Connection, chat_id: &ChatId, body: &EventBody) -> Result<(), StoreError> {
     let EventBody::ApprovalResolved { approval_id, .. } = body else { return Ok(()) };
     conn.execute(
         "UPDATE chats SET decision_draft = NULL WHERE id = ?1 AND json_extract(decision_draft, '$.approval_id') = ?2",
-        params![session_id.as_str(), approval_id.as_str()],
+        params![chat_id.as_str(), approval_id.as_str()],
     )?;
     Ok(())
 }
@@ -57,11 +52,11 @@ pub(super) const REROUTES: &str = "SELECT body FROM events WHERE session_id = ?1
 /// Since the chat's newest reply, so read before the next takes its place.
 pub(in crate::store) fn reroutes_on(
     tx: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     run: RunId,
 ) -> Result<Vec<ModelReroute>, StoreError> {
     let mut statement = tx.prepare_cached(REROUTES)?;
-    let mut rows = statement.query(params![session_id.as_str(), run.get().cast_signed()])?;
+    let mut rows = statement.query(params![chat_id.as_str(), run.get().cast_signed()])?;
     let mut reroutes = Vec::new();
     while let Some(row) = rows.next()? {
         let encoded: String = row.at(OneValue)?;
@@ -72,48 +67,45 @@ pub(in crate::store) fn reroutes_on(
     Ok(reroutes)
 }
 
-fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> {
+fn next_seq(tx: &Connection, chat_id: &ChatId) -> Result<Seq, StoreError> {
     let last_seq = tx
-        .query_row("SELECT last_seq FROM chats WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
+        .query_row("SELECT last_seq FROM chats WHERE id = ?", [chat_id.as_str()], |row| seq_of(row, OneValue))
         .optional()?;
-    let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
+    let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "chat", id: chat_id.to_string() })?;
     Ok(last_seq.next())
 }
 
 pub(super) fn insert_event(
     tx: &Transaction<'_>,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     recording: Recording<'_>,
-) -> Result<SessionEvent, StoreError> {
-    let seq = next_seq(tx, session_id)?;
+) -> Result<ChatEvent, StoreError> {
+    let seq = next_seq(tx, chat_id)?;
     let subagent = recording.body.subagent();
-    let place = last_place(tx, session_id, subagent)?.next();
-    let at = At { conn: tx, session: session_id, seq, place, ts_ms: recording.ts_ms };
+    let place = last_place(tx, chat_id, subagent)?.next();
+    let at = At { conn: tx, chat: chat_id, seq, place, ts_ms: recording.ts_ms };
     let mut recorded = recording.body.clone();
     at.describe(&mut recorded)?;
     if let EventBody::UserPrompt { prompt, .. } = &mut recorded {
-        super::super::sessions::capture(tx, session_id, prompt)?;
+        super::super::chats::capture(tx, chat_id, prompt)?;
     }
     let Recording { ts_ms, run, raw, client_msg_id, timing, .. } = recording;
     let body = &recorded;
     let encoded = super::output::Encoded::new(body)?;
     let timing = timing.unwrap_or_else(|| EventTiming::hub(ts_ms));
-    tx.execute(
-        "UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
-        params![seq_column(seq), ts_ms, session_id.as_str()],
-    )?;
+    tx.execute("UPDATE chats SET last_seq = ? WHERE id = ?", params![seq_column(seq), chat_id.as_str()])?;
     // Even a dropped prompt uses up Retry on the preceding failure.
     if matches!(body, EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. })
     {
-        tx.execute("UPDATE chats SET retry_seq = NULL WHERE id = ? AND retry_seq IS NOT NULL", [session_id.as_str()])?;
+        tx.execute("UPDATE chats SET retry_seq = NULL WHERE id = ? AND retry_seq IS NOT NULL", [chat_id.as_str()])?;
     }
-    let interaction = interaction_of(tx, session_id)?;
+    let interaction = interaction_of(tx, chat_id)?;
     tx.execute(
         "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw,
                                  occurred_at_ms, worker_clock, replayed, original_bytes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
-            session_id.as_str(),
+            chat_id.as_str(),
             seq_column(seq),
             ts_ms,
             body.kind(),
@@ -130,12 +122,12 @@ pub(super) fn insert_event(
             encoded.original_bytes,
         ],
     )?;
-    encoded.write(tx, session_id, seq)?;
-    super::positions::index(tx, session_id, seq, place, subagent, body)?;
-    super::groups::note(tx, session_id, seq)?;
-    Ok(SessionEvent {
+    encoded.write(tx, chat_id, seq)?;
+    super::positions::index(tx, chat_id, seq, place, subagent, body)?;
+    super::groups::note(tx, chat_id, seq)?;
+    Ok(ChatEvent {
         answered_by: None,
-        session_id: session_id.clone(),
+        chat_id: chat_id.clone(),
         seq,
         ts_ms,
         timing: Some(timing),
@@ -150,38 +142,55 @@ pub(super) fn insert_event(
 
 pub(super) fn append_in(
     tx: &Transaction<'_>,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     recording: Recording<'_>,
 ) -> Result<Appended, StoreError> {
-    let event = insert_event(tx, session_id, recording)?;
+    let event = insert_event(tx, chat_id, recording)?;
     let (seq, ts_ms, run, body) = (event.seq, event.ts_ms, event.run, &event.body);
-    let Sent { by_the_person, account } = note_sent(tx, session_id, ts_ms, run, body)?;
-    note_approvals(tx, session_id, seq, body)?;
+    let Sent { by_the_person, account } = note_sent(tx, chat_id, ts_ms, run, body)?;
+    note_approvals(tx, chat_id, seq, body)?;
     let subagents = note_subagents(tx, &event)?;
     let question = super::super::questions::record(tx, &event)?;
-    clear_decision_draft(tx, session_id, &event.body)?;
-    clear_claims(tx, session_id, run, &event.body)?;
+    clear_decision_draft(tx, chat_id, &event.body)?;
     Ok(Appended { event, by_the_person, account, subagents, question })
 }
 
 impl Store {
     pub fn read_events(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         from_seq: Seq,
         limit: u32,
         max_bytes: u64,
         include_raw: bool,
-    ) -> Result<Vec<SessionEvent>, StoreError> {
-        let conn = lock(&self.reader);
+    ) -> Result<Vec<ChatEvent>, StoreError> {
+        Self::events_on(&lock(&self.reader), chat_id, from_seq, limit, max_bytes, include_raw)
+    }
+
+    /// Process tests check original CLI lines and recording order across subagents. A transcript window
+    /// projects one document and omits raw output and some events, including prompt acceptance.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn recorded_events(path: &std::path::Path, chat: &ChatId) -> Result<Vec<ChatEvent>, StoreError> {
+        let reader = super::super::schema::Database::File(path.to_owned()).read_only()?;
+        Self::events_on(&reader, chat, Seq::FIRST, u32::MAX, u64::MAX, true)
+    }
+
+    fn events_on(
+        conn: &Connection,
+        chat_id: &ChatId,
+        from_seq: Seq,
+        limit: u32,
+        max_bytes: u64,
+        include_raw: bool,
+    ) -> Result<Vec<ChatEvent>, StoreError> {
         let raw_column = if include_raw { "raw" } else { "NULL" };
         let mut statement = conn.prepare_cached(&format!(
             "SELECT {}, {raw_column} FROM events WHERE session_id = ? AND seq >= ? ORDER BY seq LIMIT ?",
             EventColumns::ROW
         ))?;
-        let rows = statement.query(params![session_id.as_str(), seq_column(from_seq), limit])?;
-        let mut events = events_in(&conn, session_id, rows, limit, max_bytes)?;
-        super::history::show_agents(&conn, session_id, &mut events)?;
+        let rows = statement.query(params![chat_id.as_str(), seq_column(from_seq), limit])?;
+        let mut events = events_in(conn, chat_id, rows, limit, max_bytes)?;
+        super::history::show_agents(conn, chat_id, &mut events)?;
         Ok(events)
     }
 
@@ -189,12 +198,12 @@ impl Store {
     /// recorded after `through` or not. Always returns at least one event if any exist there, however large.
     pub fn read_places(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         places: Places<'_>,
         limit: u32,
         max_bytes: u64,
         include_raw: bool,
-    ) -> Result<(Vec<SessionEvent>, Place), StoreError> {
+    ) -> Result<(Vec<ChatEvent>, Place), StoreError> {
         let Places { subagent, from, through } = places;
         let mut conn = lock(&self.reader);
         // One transaction, so the newest place is as of the events read, and an event the agent records between the
@@ -208,19 +217,14 @@ impl Store {
                 EventColumns::ROW
             ))?;
             let (from, through) = (place_column(from), through.map_or(i64::MAX, seq_column));
-            let rows = statement.query(params![
-                session_id.as_str(),
-                subagent.map(SubagentId::as_str),
-                from,
-                through,
-                limit
-            ])?;
-            events_in(&tx, session_id, rows, limit, max_bytes)?
+            let rows =
+                statement.query(params![chat_id.as_str(), subagent.map(SubagentId::as_str), from, through, limit])?;
+            events_in(&tx, chat_id, rows, limit, max_bytes)?
         };
-        super::history::show_agents(&tx, session_id, &mut events)?;
-        super::goals::show_resolutions(&tx, session_id, &mut events, through)?;
-        super::super::questions::show_replies(&tx, session_id, &mut events, through)?;
-        let last = last_place(&tx, session_id, subagent)?;
+        super::history::show_agents(&tx, chat_id, &mut events)?;
+        super::goals::show_resolutions(&tx, chat_id, &mut events, through)?;
+        super::super::questions::show_replies(&tx, chat_id, &mut events, through)?;
+        let last = last_place(&tx, chat_id, subagent)?;
         tx.commit()?;
         Ok((events, last))
     }
@@ -229,31 +233,31 @@ impl Store {
 /// The newest event's place, or 0 if there's none.
 pub(super) fn last_place(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     subagent: Option<&SubagentId>,
 ) -> rusqlite::Result<Place> {
     conn.query_row(
         "SELECT ifnull(max(place), 0) FROM events WHERE session_id = ? AND subagent IS ?",
-        params![session_id.as_str(), subagent.map(SubagentId::as_str)],
+        params![chat_id.as_str(), subagent.map(SubagentId::as_str)],
         |row| place_of(row, OneValue),
     )
 }
 
-/// The session's events in `rows`, as far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`]
+/// The chat's events in `rows`, as far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`]
 /// says.
 fn events_in(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     rows: rusqlite::Rows<'_>,
     limit: u32,
     max_bytes: u64,
-) -> Result<Vec<SessionEvent>, StoreError> {
-    ReadLimit { events: limit, bytes: max_bytes }.cut(rows.and_then(|row| event_in(conn, session_id, row)))
+) -> Result<Vec<ChatEvent>, StoreError> {
+    ReadLimit { events: limit, bytes: max_bytes }.cut(rows.and_then(|row| event_in(conn, chat_id, row)))
 }
 
-pub(super) fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {
+pub(super) fn interaction_of(tx: &Connection, chat_id: &ChatId) -> Result<InteractionMode, StoreError> {
     let on: bool =
-        tx.query_row("SELECT conversation IS NOT NULL FROM chats WHERE id = ?", [session_id.as_str()], OneValue::read)?;
+        tx.query_row("SELECT conversation IS NOT NULL FROM chats WHERE id = ?", [chat_id.as_str()], OneValue::read)?;
     Ok(if on { InteractionMode::Conversation } else { InteractionMode::Typing })
 }
 

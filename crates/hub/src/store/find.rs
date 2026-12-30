@@ -5,7 +5,7 @@ use protocol::client::reader::{Document, Matches};
 use protocol::fixtures::events::{text, user_prompt, within};
 use protocol::model::Seq;
 
-use super::tests::{notice, store_with_session};
+use super::tests::{notice, store_with_chat};
 use super::{ReaderError, Scan, Store, lock};
 
 pub(super) fn page(store: &Store, child: Option<&str>, query: &str) -> Result<Matches, ReaderError> {
@@ -22,7 +22,7 @@ fn hits(store: &Store, child: Option<&str>, query: &str) -> (Vec<u64>, Seq) {
 #[test]
 fn each_document_searches_its_own_items_through_the_chat_save_sequence() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     assert_eq!(hits(&store, None, "train"), (vec![], Seq::default()));
     let append = |body| store.append(&"s".into(), None, &body).unwrap();
     append(user_prompt("Make the train slow down"));
@@ -39,7 +39,7 @@ fn each_document_searches_its_own_items_through_the_chat_save_sequence() {
 #[test]
 fn a_chat_is_looked_through_on_a_separate_connection() {
     let dir = tempfile::tempdir().unwrap();
-    let store = std::sync::Arc::new(store_with_session(dir.path()));
+    let store = std::sync::Arc::new(store_with_chat(dir.path()));
     store.append(&"s".into(), None, &notice("the train")).unwrap();
     // As a long read would.
     let reading = lock(&store.reader);
@@ -57,7 +57,7 @@ fn a_chat_is_looked_through_on_a_separate_connection() {
 #[test]
 fn text_written_another_way_in_json_is_still_found() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.append(&"s".into(), None, &notice("say \"slow\"\nthen stop")).unwrap();
 
     let found = |query| hits(&store, None, query).0;

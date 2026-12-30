@@ -2,7 +2,7 @@
 //! received. In the chat that sent a reply, the rest of the row opens the call's input and output.
 
 use ::transcript::calls::count;
-use client_core::session_log::PromptState;
+use client_core::transcript_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, Window};
 use protocol::model::{

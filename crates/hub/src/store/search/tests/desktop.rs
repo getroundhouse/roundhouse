@@ -7,24 +7,22 @@ use protocol::worker::reads::MOST_HITS;
 
 use super::fixtures::{find, groups, preview, query, reply, search, shown};
 use crate::store::WorkspacePlacement;
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::tests::{new_chat, store_with_chat};
 
 #[test]
 fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
     use protocol::model::Place;
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_project(&"other".into(), &"other".into(), "other", "/other", 0).unwrap();
     let mut w = fixtures::workspace("old");
     w.project_id = "other".into();
     w.status = WorkspaceStatus::Archived;
     w.archived_at_ms = Some(4);
     store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/other"), None).unwrap();
-    let mut chat = idle_session(1);
-    chat.session.id = "closed".into();
-    chat.session.workspace_id = w.id.clone();
-    chat.session.closed_at_ms = Some(4);
-    store.insert_session(&chat, None).unwrap();
+    let chat = new_chat("closed", w.id.as_str());
+    store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
+    store.closes("closed", true);
     let mut answer = events::text("a", "in the sidebar");
     let EventBody::Assistant { blocks, .. } = &mut answer else { unreachable!() };
     let output =
@@ -32,7 +30,7 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
     blocks.push(fixtures::typed_result("tool", output, false));
     store
         .seed_events(
-            &chat.session.id,
+            &chat.id,
             &[
                 (1, events::user_prompt("where?")),
                 (2, events::taken(Seq::new(1))),
@@ -51,7 +49,7 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
         assert_eq!(groups.len(), 2);
         assert_eq!((groups[0].workspace.as_str(), groups[0].count, groups[1].count), ("w", 32, 1));
         let (exchange, _) = shown(preview(&store, &needle, mode, &groups[1], 0));
-        assert_eq!(exchange.chat, chat.session.id);
+        assert_eq!(exchange.chat, chat.id);
         assert_eq!((exchange.seq, exchange.place), (Seq::new(4), Place::new(3)));
         assert_eq!(exchange.prompt.as_deref(), Some("where?"));
         assert_eq!(exchange.reply.as_deref(), Some("in the sidebar"));
@@ -62,7 +60,7 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
 #[test]
 fn desktop_ranks_messages_and_workspaces_by_the_best_match_but_keeps_the_newest_age() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let distant = format!("Hub {} MCP", "🌲".repeat(900));
     store
         .seed_events(
@@ -79,11 +77,9 @@ fn desktop_ranks_messages_and_workspaces_by_the_best_match_but_keeps_the_newest_
         )
         .unwrap();
     crate::store::tests::another_workspace(&store, "another");
-    let mut session = idle_session(1);
-    session.session.id = "second".into();
-    session.session.workspace_id = "another".into();
-    store.insert_session(&session, None).unwrap();
-    store.seed_events(&session.session.id, &[(8, events::user_prompt("the Hub runs MCP"))]).unwrap();
+    let chat = new_chat("second", "another");
+    store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
+    store.seed_events(&chat.id, &[(8, events::user_prompt("the Hub runs MCP"))]).unwrap();
 
     let words = search("mcp hub");
     let (mode, found) = groups(&store, &words);
@@ -104,7 +100,7 @@ fn desktop_ranks_messages_and_workspaces_by_the_best_match_but_keeps_the_newest_
 #[test]
 fn a_split_final_reply_takes_precedence_over_a_progress_update_with_both_words() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store
         .seed_events(
             &"s".into(),
@@ -126,7 +122,7 @@ fn a_split_final_reply_takes_precedence_over_a_progress_update_with_both_words()
 #[test]
 fn only_visible_workspaces_count_toward_the_three_that_skip_corrections() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_project(&"other".into(), &"repo-other".into(), "other", "/other", 0).unwrap();
     store
         .seed_events(
@@ -147,11 +143,9 @@ fn only_visible_workspaces_count_toward_the_three_that_skip_corrections() {
             w.archived_at_ms = Some(10);
         }
         store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-        let mut chat = idle_session(1);
-        chat.session.id = name.into();
-        chat.session.workspace_id = w.id;
-        store.insert_session(&chat, None).unwrap();
-        store.seed_events(&chat.session.id, &[(8, events::user_prompt("MCP hub"))]).unwrap();
+        let chat = new_chat(name, w.id.as_str());
+        store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
+        store.seed_events(&chat.id, &[(8, events::user_prompt("MCP hub"))]).unwrap();
     }
     let filtered = |project_id, archive| {
         groups(&store, &Search { query: "MCP hub".into(), scope: TranscriptScope { project_id, archive } })

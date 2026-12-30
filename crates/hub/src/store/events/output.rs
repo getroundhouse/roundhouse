@@ -6,7 +6,7 @@ use std::io;
 use protocol::capability::calls::CallOutput;
 pub(in crate::store) use protocol::client::reader::INLINE_COMMAND as INLINE;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::types::Type;
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Value, json};
@@ -55,7 +55,7 @@ impl Encoded {
         Ok(Some(Self { body: serde_json::to_string(&body)?, original_bytes: Some(bytes), outputs }))
     }
 
-    pub(in crate::store) fn write(self, tx: &Transaction<'_>, id: &SessionId, seq: Seq) -> Result<(), StoreError> {
+    pub(in crate::store) fn write(self, tx: &Transaction<'_>, id: &ChatId, seq: Seq) -> Result<(), StoreError> {
         if self.outputs.is_empty() {
             return Ok(());
         }
@@ -102,7 +102,7 @@ pub(super) fn commands(body: &mut Value) -> impl Iterator<Item = (usize, &mut Va
 
 pub(in crate::store) fn decode(
     conn: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     seq: Seq,
     column: Column,
     body: &str,
@@ -127,7 +127,7 @@ pub(in crate::store) fn decode(
 
 columns! { struct Piece { chunk, data } }
 
-fn read(conn: &Connection, id: &SessionId, seq: Seq, member: usize, bytes: u64) -> rusqlite::Result<String> {
+fn read(conn: &Connection, id: &ChatId, seq: Seq, member: usize, bytes: u64) -> rusqlite::Result<String> {
     let mut query = conn.prepare_cached(&format!(
         "SELECT {} FROM command_output WHERE session_id=? AND result_seq=? AND member=? ORDER BY chunk",
         Piece::LIST

@@ -152,7 +152,7 @@ mod tests {
     fn between_a_hub_and_a_worker() -> Vec<Carrier> {
         let title = worker::one_off::CheckTitle {
             cli_source: crate::model::CliSource::Managed,
-            selection: crate::prompt::ModelSelection::execution(&crate::fixtures::session("title")),
+            selection: crate::fixtures::open_chat("title").agent.selection,
             instructions: "Name this".into(),
             context: "fix".into(),
             images: None,

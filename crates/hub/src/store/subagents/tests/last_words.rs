@@ -2,7 +2,7 @@ use protocol::event::TaskOutcome::Finished;
 
 use super::super::*;
 use super::recording::{ended, reading, record, started, subagent};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 const REPORT: &str = "Two places.\n\nBoth compare directly.";
 
@@ -17,7 +17,7 @@ fn text(text: &str) -> ContentBlock {
 
 fn after(said: Vec<EventBody>) -> (tempfile::TempDir, Store, Vec<u64>) {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for body in [vec![started("agent")], said, vec![ended("agent", Finished, Some(REPORT))]].concat() {
         record(&store, &body);
     }

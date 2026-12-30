@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ::transcript::calls::repeated::tool;
-use client_core::session_log::Position;
+use client_core::transcript_log::Position;
 use protocol::capability::calls::CallKind;
 use protocol::client::reader::{Item, Order};
 use protocol::client::window::CallGroup;

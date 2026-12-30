@@ -1,4 +1,4 @@
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
@@ -53,15 +53,15 @@ fn printed(id: &str, text: &str, code: i32) -> EventBody {
     came_back(typed_result(id, command_output(text, Some(code), Ended::Exited), code != 0))
 }
 
-fn found(log: &SessionLog, m: &Model, needle: &str, ix: usize) -> Vec<Found> {
+fn found(log: &TranscriptLog, m: &Model, needle: &str, ix: usize) -> Vec<Found> {
     log.row(ix).map_or_default(|row| of_row(row, m, &Needle::new(needle).unwrap()))
 }
 
-fn count(log: &SessionLog, needle: &str, ix: usize) -> usize {
+fn count(log: &TranscriptLog, needle: &str, ix: usize) -> usize {
     found(log, &Model::default(), needle, ix).iter().map(|found| found.matches).sum()
 }
 
-fn parts(log: &SessionLog, needle: &str, ix: usize) -> Vec<Part> {
+fn parts(log: &TranscriptLog, needle: &str, ix: usize) -> Vec<Part> {
     found(log, &Model::default(), needle, ix).into_iter().map(|found| found.id.1).collect()
 }
 
@@ -123,7 +123,7 @@ fn a_prompt_is_found_where_its_drawn() {
         event(Seq::new(3), prompt("Only the sidebar")),
         event(Seq::new(4), agent(vec![ContentBlock::Thinking { text: "The sidebar first".into() }])),
     ]);
-    let needle = |log: &SessionLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
+    let needle = |log: &TranscriptLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
 
     assert_eq!(needle(&log), [0, 0, 0, 1, 0], "the thought, and not the prompt waiting at the end");
     assert_eq!(log.row_of(Seq::new(3)), Some(log.row_count()));

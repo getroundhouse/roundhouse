@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use bar::Bar;
-use client_core::session_log::{Position, SessionLog};
+use client_core::transcript_log::{Position, TranscriptLog};
 use count::{At, Counts, Steps, Target};
 use gpui_kit::{Context, Task, Window};
 use protocol::client::reader::{Delivery, Item};
@@ -74,7 +74,7 @@ impl Query {
         look::Found { shown, total: self.counts.total(), counted: self.counted }
     }
 
-    pub(super) fn replace_counts(&mut self, counts: Counts, log: &SessionLog, m: &Model) {
+    pub(super) fn replace_counts(&mut self, counts: Counts, log: &TranscriptLog, m: &Model) {
         self.from_hub = true;
         self.counts = counts;
         self.count_held(log, m, 0..usize::MAX);
@@ -89,7 +89,7 @@ impl Query {
         matches
     }
 
-    pub(super) fn count_held(&mut self, log: &SessionLog, m: &Model, changed: Range<usize>) {
+    pub(super) fn count_held(&mut self, log: &TranscriptLog, m: &Model, changed: Range<usize>) {
         let short = !long_enough(&self.needle);
         for item in log.items_for_find() {
             let Some(row) = Position::of_place(item.order.position).row() else { continue };
@@ -130,7 +130,7 @@ fn complete(item: &Item) -> bool {
     item.partials.is_empty() && !::transcript::chunked(item)
 }
 
-pub(super) fn whole(log: &SessionLog) -> bool {
+pub(super) fn whole(log: &TranscriptLog) -> bool {
     log.holds_every_event() && log.items_for_find().iter().all(|item| complete(item))
 }
 
@@ -203,7 +203,7 @@ impl Transcript {
         }
     }
 
-    pub(crate) fn find_news(&mut self, log: &SessionLog) {
+    pub(crate) fn find_news(&mut self, log: &TranscriptLog) {
         let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
         // Child messages advance the chat sequence but leave the main transcript alone.
         // A child's calls can also depend on reports recorded in the parent.
@@ -252,7 +252,7 @@ impl Transcript {
 
 /// While the hub counts, only jump if every item between the top of the viewport
 /// and this match has already been searched.
-pub(super) fn first_match(counts: &Counts, top: usize, settled: bool, log: &SessionLog) -> Option<At> {
+pub(super) fn first_match(counts: &Counts, top: usize, settled: bool, log: &TranscriptLog) -> Option<At> {
     let at = counts.first_from(top)?;
     if settled {
         return Some(at);

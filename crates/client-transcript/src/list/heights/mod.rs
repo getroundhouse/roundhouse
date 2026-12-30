@@ -1,4 +1,4 @@
-//! A row's height is kept, not worked out again, so nothing here costs more for a longer session than finding a place
+//! A row's height is kept, not worked out again, so nothing here costs more for a longer chat than finding a place
 //! in it does. One measured at another width keeps the height it had, which is a better guess than the average, until
 //! it's drawn again.
 

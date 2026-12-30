@@ -31,9 +31,9 @@ fn icon(news: &FollowNews) -> IconName {
         | FollowNews::Gone { .. } => IconName::GitPullRequest,
         FollowNews::Chat { .. }
         | FollowNews::PromptTaken { .. }
-        | FollowNews::PromptDropped { session: Some(_), .. }
+        | FollowNews::PromptDropped { chat: Some(_), .. }
         | FollowNews::SettingsRefused { .. } => IconName::MessagesSquare,
-        FollowNews::PromptDropped { session: None, .. }
+        FollowNews::PromptDropped { chat: None, .. }
         | FollowNews::ChatNotStarted { .. }
         | FollowNews::NotMade { .. }
         | FollowNews::CutOff { .. } => IconName::AppWindow,

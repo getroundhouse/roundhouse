@@ -1,17 +1,17 @@
 #![cfg(test)]
 
-use client_core::{Connection, OpenSession, View};
+use client_core::{TranscriptReader, View};
 use protocol::capability::calls::Call;
 use protocol::client::window::{Filter, INITIAL_ITEMS, Window};
-use protocol::event::{AgentRunState, ContentBlock, EventBody, SessionEvent, TaskOutcome};
-use protocol::model::{Place, SessionId, SubagentId, ToolUseId};
+use protocol::event::{AgentRunState, ChatEvent, ContentBlock, EventBody, TaskOutcome};
+use protocol::model::{ChatId, Place, SubagentId, ToolUseId};
 
-use crate::support::{Gate, TestDaemon, read_all, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, wait_until, writing};
 
-fn subagent_call(client: &Connection, session_id: &SessionId) -> ToolUseId {
+fn subagent_call(daemon: &TestDaemon, chat_id: &ChatId) -> ToolUseId {
     let mut call = None;
     wait_until("the subagent's call", || {
-        call = read_all(client, session_id).iter().find_map(|event| match &event.body {
+        call = daemon.events(chat_id).iter().find_map(|event| match &event.body {
             EventBody::Assistant { blocks, .. } => blocks.iter().find_map(|block| match block {
                 ContentBlock::Call { id, call: Call::Subagent(_) } => Some(id.clone()),
                 _ => None,
@@ -24,11 +24,11 @@ fn subagent_call(client: &Connection, session_id: &SessionId) -> ToolUseId {
 }
 
 /// The CLI names the subagent by the task it runs as, which isn't the call.
-fn subagent(client: &Connection, session_id: &SessionId) -> (ToolUseId, SubagentId) {
-    let call = subagent_call(client, session_id);
+fn subagent(daemon: &TestDaemon, chat_id: &ChatId) -> (ToolUseId, SubagentId) {
+    let call = subagent_call(daemon, chat_id);
     let mut id = None;
     wait_until("the subagent's start", || {
-        id = read_all(client, session_id).iter().find_map(|event| match &event.body {
+        id = daemon.events(chat_id).iter().find_map(|event| match &event.body {
             EventBody::SubagentStarted { call: started, .. } if *started == call => event.body.subagent_started(),
             _ => None,
         });
@@ -39,17 +39,13 @@ fn subagent(client: &Connection, session_id: &SessionId) -> (ToolUseId, Subagent
     (call, id)
 }
 
-fn assert_placed(events: &[SessionEvent], subagent: Option<&SubagentId>) {
+fn assert_placed(events: &[ChatEvent], subagent: Option<&SubagentId>) {
     for (place, event) in (1..).zip(events) {
         assert_eq!((event.subagent.as_ref(), event.place), (subagent, Place::new(place)), "{event:?}");
     }
 }
 
-fn writing(open: &OpenSession) -> String {
-    open.read(|log| log.tail().messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect())
-}
-
-fn check_window(open: &OpenSession, events: &[SessionEvent]) {
+fn check_window(open: &TranscriptReader, events: &[ChatEvent]) {
     let last = events.last().unwrap();
     let doc = open.document();
     let all = Window::Latest { filter: Filter::Diagnostics, count: INITIAL_ITEMS };
@@ -84,24 +80,24 @@ fn check_window(open: &OpenSession, events: &[SessionEvent]) {
 fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let report = Gate::new(&daemon, "report");
-    client.session_prompt(&session.id, &format!("agent-until:{report}:Look around"), None).unwrap();
-    let (call, id) = subagent(&client, &session.id);
+    client.chat_prompt(&chat.id, &format!("agent-until:{report}:Look around"), None).unwrap();
+    let (call, id) = subagent(&daemon, &chat.id);
     let hub = daemon.hub();
-    let own = hub.hub().open_transcript(&session, View::Own);
-    let work = hub.hub().open_transcript(&session, View::Subagent(id.clone()));
+    let own = hub.hub().open_transcript(&chat.id, View::Own);
+    let work = hub.hub().open_transcript(&chat.id, View::Subagent(id.clone()));
     wait_until("the subagent to write", || {
-        writing(&work).contains("There's") && own.read(client_core::session_log::SessionLog::complete)
+        writing(&work).contains("There's") && own.read(client_core::transcript_log::TranscriptLog::complete)
     });
     assert!(!writing(&own).contains("There's"));
     report.open();
 
     // TurnEnded makes the chat idle before the fake agent reports Idle in a separate event.
-    wait_for_turn_end(&client, &session.id, 1);
+    daemon.wait_for_turn_end(&client, &chat.id, 1);
     let mut events = Vec::new();
     wait_until("the agent's idle event", || {
-        events = read_all(&client, &session.id);
+        events = daemon.events(&chat.id);
         events.iter().any(|e| matches!(e.body, EventBody::AgentState { state: AgentRunState::Idle }))
     });
     let (agent, child): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| event.subagent.is_none());
@@ -123,7 +119,7 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
     check_window(&own, &agent);
     check_window(&work, &child);
     assert_eq!(crate::support::assistant_text(&child), "There's a README here.");
-    let about_it = |event: &&SessionEvent| match &event.body {
+    let about_it = |event: &&ChatEvent| match &event.body {
         EventBody::SubagentStarted { call: started, .. } => *started == call,
         EventBody::SubagentEnded { subagent: ended, .. } => *ended == id,
         _ => false,
@@ -137,7 +133,7 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
         matches!(&ended.body, EventBody::SubagentEnded { outcome: TaskOutcome::Finished, report: Some(report), .. }
         if report == "There's a README here.")
     );
-    let by_call = hub.hub().open_transcript(&session, View::Subagent(SubagentId::of_call(&call)));
+    let by_call = hub.hub().open_transcript(&chat.id, View::Subagent(SubagentId::of_call(&call)));
     check_window(&by_call, &child);
     assert_eq!(by_call.version().loaded_items(), work.version().loaded_items());
 }

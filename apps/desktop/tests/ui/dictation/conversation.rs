@@ -5,9 +5,9 @@ use desktop::workspace_pane::{
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
-use protocol::model::{ClientDevice, Interaction, InteractionMode, SessionStatus};
+use protocol::model::{ClientDevice, Interaction, InteractionMode};
 use test_hub::events::{first_turn, replied, text, user_prompt};
-use test_hub::{Asked, SUBMIT, TestHub};
+use test_hub::{Asked, SUBMIT, TestHub, Turn};
 
 use super::holding_space::hold_for;
 use super::support::{
@@ -26,7 +26,7 @@ fn in_conversation_mode_with<'a>(
     typed: &[&'static str],
     events: Vec<EventBody>,
 ) -> (TestHub, Ui<'a>, FakeEngine, Asked) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
@@ -44,8 +44,8 @@ fn in_conversation_mode_with<'a>(
 
 fn on(ui: &mut Ui) -> bool {
     let pane = ui.pane().unwrap();
-    let session = ui.cx.read_entity(&pane, |pane, _| pane.session().cloned()).unwrap();
-    !matches!(session.interaction, Interaction::Typing)
+    let chat = ui.cx.read_entity(&pane, |pane, _| pane.chat().cloned()).unwrap();
+    !matches!(chat.controls.interaction, Interaction::Typing)
 }
 
 #[gpui_kit::test]
@@ -142,9 +142,9 @@ fn a_key_typed_straight_after_speaking_ends_the_mode_once_what_was_said_has_been
     type_keys(&mut ui, "a", "a");
     type_keys(&mut ui, "b", "b");
     ui.wait("the end of conversation mode to wait in the chat's line", |ui| {
-        ui.view().hub().line_waiters(&chat) > 0 || asked.count("session_conversation_end") > 0
+        ui.view().hub().line_waiters(&chat) > 0 || asked.count("Voice.end") > 0
     });
-    assert_eq!(asked.count("session_conversation_end"), 0, "the mode was asked to end before what was said landed");
+    assert_eq!(asked.count("Voice.end"), 0, "the mode was asked to end before what was said landed");
     assert!(on(&mut ui) && ui.has(CONVERSATION_BAR), "the mode is on until the hub says otherwise");
     said.let_go();
 
@@ -178,7 +178,7 @@ fn an_end_waiting_for_what_is_being_said_goes_once_its_pane_is_gone(cx: &mut Tes
     hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&workspace, false).unwrap();
     ui.wait("the pane to go", |_| pane.upgrade().is_none());
 
-    let ended_for = || asked.last("session_conversation_end")?.get("id")?.as_str().map(str::to_string);
+    let ended_for = || Some(asked.last_input::<(protocol::model::ChatId,)>("Voice.end")?.0.to_string());
     ui.wait("the hub to be asked to end the mode", |_| ended_for().as_deref() == Some(chat.as_str()));
 }
 
@@ -224,7 +224,7 @@ fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
 
 /// Dictation's model is all here, so turning it on has it ready at once, and speech's voice reads nothing.
 fn neither_on(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, FakeEngine) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 100);
     let models = ui.source().paths.data_dir.join("models");
@@ -335,20 +335,15 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let started = EventBody::ConversationStarted { device: this_mac.clone() };
-    let chat = hub.chat(&workspace, SessionStatus::Idle, vec![started]);
-    hub.update_session(&chat, |session| {
-        session.interaction = Interaction::Conversation { device: Box::new(this_mac.clone()) };
-    });
-    hub.wire().refuse(
-        |req| matches!(req, protocol::client::ClientRequest::SessionConversationEnd(_)),
-        protocol::client::ApiError::new(protocol::client::ErrorCode::Unsupported, "not supported"),
-    );
+    let chat = hub.chat(&workspace, Turn::Idle, vec![started]);
+    hub.set_interaction(&chat, Interaction::Conversation { device: Box::new(this_mac.clone()) });
     let (_dir, source) = direct_source_as(&hub, this_mac.id.as_str());
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the bar, since the conversation is on this Mac", |ui| ui.has(CONVERSATION_BAR));
     ui.wait("the conversation to be here", here);
 
     for asking in ["first", "again"] {
+        hub.wire().omit_next_seven("Voice.end");
         ui.click(CONVERSATION_TYPE);
         ui.wait(&format!("the refusal, asking {asking}"), |ui| ui.view().latest_error().is_some());
         assert_eq!(

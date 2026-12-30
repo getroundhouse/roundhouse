@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use client_core::hints;
-use client_core::session_log::{MAX_LOADED_EVENTS, SessionLog};
+use client_core::transcript_log::{MAX_LOADED_EVENTS, TranscriptLog};
 use dictation::{Hint, Hints};
 use hint_words::{HintWord, PickedFrom};
 use hub::store::{Places, Store};
@@ -70,7 +70,7 @@ impl Chats {
     }
 
     /// As much of the chat as the app had loaded, or `None` if any of that's gone.
-    fn chat(&self, id: Option<&str>, from: &PickedFrom) -> anyhow::Result<Option<SessionLog>> {
+    fn chat(&self, id: Option<&str>, from: &PickedFrom) -> anyhow::Result<Option<TranscriptLog>> {
         let mut read = Vec::new();
         for loaded in &from.chat {
             let Some(id) = id else { return Ok(None) };
@@ -85,7 +85,7 @@ impl Chats {
         // A log lets go of the events furthest from its first row past this many. Those would be the newest events,
         // which words are picked from.
         let older = read.len().saturating_sub(MAX_LOADED_EVENTS);
-        let mut log = SessionLog::new(Place::default());
+        let mut log = TranscriptLog::new(Place::default());
         for event in read.drain(older..) {
             log.apply_event(event);
         }
@@ -102,7 +102,7 @@ mod tests {
     use std::path::Path;
 
     use hint_words::{PickedFrom, Places as Loaded};
-    use hub::store::{Store, StoredSession, WorkspacePlacement};
+    use hub::store::{Store, WorkspacePlacement};
     use protocol::event::EventBody;
     use protocol::fixtures;
     use protocol::fixtures::events::{text, user_prompt, within};
@@ -117,10 +117,7 @@ mod tests {
         let store = Store::open(path, &path.with_extension("backups")).unwrap();
         store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
         store.insert_workspace(&fixtures::workspace("w"), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-        let mut session = fixtures::session("s");
-        session.agent_opened = Some(false);
-        store.insert_session(&StoredSession { session, agent_session_id: None }, None).unwrap();
-        store.seed_events(&"s".into(), events).unwrap();
+        store.seed_history(&"w".into(), &"s".into(), 0, events, false).unwrap();
         store
     }
 
@@ -169,7 +166,7 @@ mod tests {
 
         drop(chats);
         assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0, "the copy goes");
-        assert!(open.get_session(&"s".into()).is_ok());
+        assert!(!open.read_events(&"s".into(), protocol::model::Seq::FIRST, 1, u64::MAX, false).unwrap().is_empty());
     }
 
     #[test]

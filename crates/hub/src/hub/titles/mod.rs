@@ -5,7 +5,7 @@
 #[cfg(test)]
 use protocol::attachment::Attachment;
 #[cfg(test)]
-use protocol::model::{PromptLine, SessionId};
+use protocol::model::{ChatId, PromptLine};
 
 #[cfg(test)]
 mod tests;

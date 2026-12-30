@@ -1,4 +1,4 @@
-//! How far each session has been read, which says whether its newest reply is unread.
+//! How far each chat has been read, which says whether its newest reply is unread.
 
 #[cfg(test)]
 use protocol::model::Seq;
@@ -10,4 +10,3 @@ use super::{Store, StoreError};
 mod tests;
 
 mod read_marks;
-pub use read_marks::Reading;

@@ -1,5 +1,4 @@
 use protocol::capability::settings::Effort;
-use protocol::client::sessions::SessionSelect;
 use protocol::model::{AgentKind, ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Rev};
 use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::SelectionOrigin;
@@ -28,17 +27,8 @@ fn the_starting_level_and_the_origin_keep_the_stable_id() {
 }
 
 #[test]
-fn the_composer_and_both_forms_of_a_workspace_draft_send_the_id_as_level() {
+fn both_forms_of_a_workspace_draft_send_the_id_as_level() {
     let level_id = Some(ScaleLevelId(42));
-    let pick = SessionSelect {
-        id: "s".into(),
-        agent: AgentKind::Codex,
-        model: Some(ModelName::named("orchard")),
-        effort: Some(Effort::High),
-        level_id,
-        speed: None,
-    };
-    keeps_its_form(&pick, r#"{"id":"s","agent":"codex","model":"orchard","effort":"high","level":42}"#);
     keeps_its_form(&NewWorkspaceDraftToKeep { level_id, ..Default::default() }, r#"{"text":"","level":42}"#);
     keeps_its_form(
         &NewWorkspaceDraft { level_id, rev: Rev::new(3), ..Default::default() },

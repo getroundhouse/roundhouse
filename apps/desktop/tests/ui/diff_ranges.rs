@@ -77,9 +77,9 @@ fn dragging_up_across_a_replacement_keeps_both_ranges_through_reopening_editing_
     assert!(ui.bounds("comment-draft").top() > start.y);
     ui.input("Keep both?");
     ui.wait("the hub to keep the range and text", |_| {
-        test_hub::active_workspaces(&client).into_iter().any(|w| {
-            w.id == workspace && w.comment_draft.is_some_and(|d| d.range == Some(range) && d.text == "Keep both?")
-        })
+        test_hub::workspace_detail(&client, &workspace)
+            .comment_draft
+            .is_some_and(|d| d.range == Some(range) && d.text == "Keep both?")
     });
     ui.open_again_on();
     ui.wait("the same workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());

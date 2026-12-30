@@ -4,7 +4,7 @@
 
 use protocol::attachment::Attachment;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use tracing::warn;
 
 use super::super::super::Hub;
@@ -17,10 +17,10 @@ impl Hub {
     pub(super) async fn give_start_files(
         &self,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         files: &[Attachment],
     ) -> Result<(), ApiError> {
-        let (from, to) = (FileFor::Start(workspace.clone()), FileFor::Session(chat.clone()));
+        let (from, to) = (FileFor::Start(workspace.clone()), FileFor::Chat(chat.clone()));
         for file in files {
             let Some(data) = self.attachment_files.read(&from, &file.id).await? else {
                 return Err(ApiError::new(ErrorCode::NotFound, format!("the hub no longer has {}", file.name)));
@@ -48,7 +48,7 @@ impl Hub {
             self.remove_start_files(workspace).await;
         }
         for (chat, ids) in chats {
-            self.let_go_of_bytes(&FileFor::Session(chat), &ids).await;
+            self.let_go_of_bytes(&FileFor::Chat(chat), &ids).await;
         }
     }
 

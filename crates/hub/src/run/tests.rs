@@ -9,14 +9,14 @@ use rusqlite::Connection;
 use super::*;
 use crate::hub::WorkspaceLines;
 use crate::hub::tests::{hub_in, hub_in_again};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{InstanceStage, Move};
 
 /// The last hub was the only one watching them.
 #[test]
 fn a_starting_hub_says_what_it_can_of_each_command_left_unfinished() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let chat = "s".into();
     let [asked, allowed, running, done] =
         ["asked", "allowed", "running", "done"].map(|id| on_computer(id, "Mac", "make"));
@@ -57,7 +57,7 @@ fn a_starting_hub_says_what_it_can_of_each_command_left_unfinished() {
 #[test]
 fn a_half_made_workspace_is_discarded_and_its_instance_handed_over_to_be_destroyed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut half_made = store.get_workspace(&"w".into()).unwrap();
     half_made.status = WorkspaceStatus::Creating;
     for (id, instance_id) in [("birch", "birch-vm"), ("cedar", "cedar-vm")] {
@@ -82,7 +82,7 @@ fn a_half_made_workspace_is_discarded_and_its_instance_handed_over_to_be_destroy
 #[test]
 fn a_workspace_left_being_archived_or_restored_is_handed_over_as_it_was_left() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut restoring = store.get_workspace(&"w".into()).unwrap();
     (restoring.id, restoring.name, restoring.instance_id) = ("birch".into(), "birch".into(), "birch-vm".into());
     restoring.status = WorkspaceStatus::Restoring;
@@ -102,7 +102,7 @@ fn a_workspace_left_being_archived_or_restored_is_handed_over_as_it_was_left() {
 #[test]
 fn a_starting_hub_records_every_sign_in_with_github_the_last_left_waiting_as_ended() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let waiting = protocol::fixtures::github_sign_in("s").status;
     store.start_github_sign_in(&"s".into(), &waiting).unwrap();
 
@@ -116,7 +116,7 @@ fn a_starting_hub_records_every_sign_in_with_github_the_last_left_waiting_as_end
 #[test]
 fn letting_go_of_the_lock_stops_the_store_writing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(store_with_session(dir.path()));
+    let store = Arc::new(store_with_chat(dir.path()));
     let path = dir.path().join("hub.lock");
     let file = std::fs::File::create(&path).unwrap();
     file.try_lock().unwrap();
@@ -143,7 +143,7 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     file.try_lock().unwrap();
     // Another store, which letting go stops writing, so the hub's store is there for the next hub.
     let elsewhere = tempfile::tempdir().unwrap();
-    let lock = HubLock { store: Arc::new(store_with_session(elsewhere.path())), _lock: file };
+    let lock = HubLock { store: Arc::new(store_with_chat(elsewhere.path())), _lock: file };
     let holder = Connection::open(dir.path().join("github-cache.db")).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE;").unwrap();
     let lines = LineCounts { added: 3, removed: 1 };
@@ -166,9 +166,10 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     let free = || std::fs::File::open(&path).unwrap().try_lock().is_ok();
     waiting::task::wait("the lock to be let go", free).await;
     drop(hub);
-    let records = hub_in_again(dir.path()).records_list().await.unwrap();
-    let [Observation::WorkspaceLines { lines: kept, .. }] = records.observations.as_slice() else {
-        panic!("not only the lines: {:?}", records.observations);
+    let (observations, _) =
+        hub_in_again(dir.path()).observations_at(&protocol::model::Level::Workspace { id: "w".into() }).await.unwrap();
+    let [Observation::WorkspaceLines { lines: kept, .. }] = observations.as_slice() else {
+        panic!("not only the lines: {observations:?}");
     };
     assert_eq!(*kept, Observed::AsOf { value: lines, as_of_ms: 1_000 }, "the next hub has the write");
 }

@@ -1,11 +1,11 @@
 #[cfg(test)]
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::event::EventBody;
 #[cfg(test)]
-use protocol::model::{Place, PromptLine, Seq, SessionStatus};
-#[cfg(test)]
-use test_hub::TestHub;
+use protocol::model::{Place, PromptLine, Seq};
 use test_hub::events::{replied, text, turn_ending_with, user_prompt};
+#[cfg(test)]
+use test_hub::{TestHub, Turn};
 
 pub(crate) const TURNS: [(&str, &str); 20] = [
     (
@@ -75,12 +75,12 @@ fn the_fourteenth_prompt_is_in_the_row_named() {
     let hub = TestHub::new();
     let repo = hub.project("r");
     let ws = hub.workspace(&repo, "w");
-    let chat = hub.chat(&ws, SessionStatus::Idle, many_turns());
+    let chat = hub.chat(&ws, Turn::Idle, many_turns());
 
     let events = hub.events_from(&chat, Seq::new(1));
     let mut prompts = events.iter().filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
     let fourteenth = PromptLine::of(prompts.nth(13).unwrap()).unwrap();
-    let mut log = SessionLog::new(Place::default());
+    let mut log = TranscriptLog::new(Place::default());
     for event in hub.placed_from(&chat, None, Place::new(1)) {
         log.apply_event(event);
     }

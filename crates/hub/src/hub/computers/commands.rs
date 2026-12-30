@@ -4,10 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use protocol::client::ApiError;
 use protocol::computer::{
     ClientCommand, CommandContext, CommandExecutorClient, CommandSpec, JobReply, MAX_COMMAND_TIME, Refusal,
 };
-use protocol::model::{AskKey, ClientDevice, CommandId, DeviceId, SessionId};
+use protocol::model::{AskKey, ChatId, ClientDevice, CommandId, DeviceId, Seq};
 use rrpc_jobs::Job;
 use tokio::time::{Instant, timeout};
 use tracing::Instrument as _;
@@ -33,14 +34,14 @@ impl Hub {
     /// Returns once it's done, or after a while with how it stands.
     pub(in crate::hub) async fn run_on_computer(
         self: &Arc<Self>,
-        chat: &SessionId,
+        chat: &ChatId,
         from: RunCaller,
         key: &AskKey,
         asked: CommandAsked,
     ) -> Result<CommandView, Refusal> {
         let until = Instant::now() + ANSWER_WITHIN;
-        let session = self.sessions.resident(chat).ok_or(Refusal::ChatUnavailable)?;
-        let chat_stops = session.computer_command(from).await?;
+        let scheduler = self.schedulers.resident(chat).ok_or(Refusal::ChatUnavailable)?;
+        let chat_stops = scheduler.computer_command(from).await?;
         let job = job_id(chat, key, &asked)?;
         let CommandAsked { device, command, folder, reason } = asked;
         let id = CommandId::from(uuid::Uuid::from_bytes(job.run().id).to_string());
@@ -51,7 +52,7 @@ impl Hub {
             let (hub, running) = (Arc::clone(self), Arc::clone(&command));
             // It ends with the command, which its computer limits, or once that computer has been gone too long.
             let work = async move {
-                let asking = Asking { chat: session, from };
+                let asking = Asking { chat: scheduler, from };
                 let ran = hub.run_command(&asking, &offered, job, &running, folder, reason);
                 let ran = Box::pin(running.recording(&asking.chat, ran, chat_stops)).await.unwrap_or_else(Ran::Refused);
                 hub.computers.commands.finish(&running, ran);
@@ -110,35 +111,40 @@ impl Hub {
     }
 
     /// Waits a while for it to end. `None` for one that isn't this chat's, or that's no longer kept.
-    pub(in crate::hub) async fn computer_command(&self, chat: &SessionId, id: &CommandId) -> Option<CommandView> {
+    pub(in crate::hub) async fn computer_command(&self, chat: &ChatId, id: &CommandId) -> Option<CommandView> {
         let command = self.computers.commands.of(chat, id)?;
         command.done(Instant::now() + ANSWER_WITHIN).await;
         Some(command.view())
     }
 
-    pub(in crate::hub) async fn stop_computer_command(&self, chat: &SessionId, id: &CommandId) -> Option<CommandView> {
+    pub(in crate::hub) async fn stop_computer_command(&self, chat: &ChatId, id: &CommandId) -> Option<CommandView> {
         let command = self.computers.commands.of(chat, id)?;
         command.stop.send_replace(true);
         command.done(Instant::now() + ANSWER_WITHIN).await;
         Some(command.view())
     }
 
-    /// What this chat's agent could use now, and which of them the prompt it's working on came from.
-    pub(in crate::hub) async fn computers_offered(&self, chat: &SessionId) -> Vec<ComputerOffered> {
-        let from = match self.sessions.resident(chat) {
-            Some(chat) => chat.prompted_from().await,
-            None => None,
+    pub(in crate::hub) async fn computers_offered(
+        &self,
+        chat: &ChatId,
+        prompt: Option<Seq>,
+    ) -> Result<Vec<ComputerOffered>, ApiError> {
+        let from = if let Some(prompt) = prompt {
+            let chat = chat.clone();
+            self.blocking(move |store| store.prompt_device(&chat, prompt)).await?
+        } else {
+            None
         };
         let offered = |offered: Arc<Offered>| ComputerOffered {
-            here: from.as_ref().is_some_and(|from| from.id == offered.target.device),
+            here: from.as_ref() == Some(&offered.target.device),
             device: offered.device(),
         };
-        self.computers.offers.all().into_iter().map(offered).collect()
+        Ok(self.computers.offers.all().into_iter().map(offered).collect())
     }
 }
 
 pub(in crate::hub) struct ComputerOffered {
     pub(in crate::hub) device: ClientDevice,
-    /// The prompt being worked on was sent from it.
+    /// Matches the specific prompt the agent named.
     pub(in crate::hub) here: bool,
 }

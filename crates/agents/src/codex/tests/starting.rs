@@ -12,7 +12,7 @@ fn named(output: &AgentOutput) -> &'static str {
     match output {
         AgentOutput::Event { body: EventBody::AgentInit { .. }, .. } => "opened",
         AgentOutput::Event { body: EventBody::Notice { .. }, .. } => "missing",
-        AgentOutput::Execution(ExecutionReport::Foreground(foreground)) if foreground.takes_input => "ready",
+        AgentOutput::Execution(ExecutionReport::Between { takes_input: true, .. }) => "ready",
         AgentOutput::Report(Report::Goal { goal: None }) => "no goal",
         AgentOutput::Exited { .. } => "exited",
         AgentOutput::Event { .. }

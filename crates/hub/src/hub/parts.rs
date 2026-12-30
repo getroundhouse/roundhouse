@@ -17,9 +17,9 @@ use tool_sign_in::ToolSignIn;
 
 use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
+use super::chats::Schedulers;
 use super::followers::Followers;
 use super::observations::Observations;
-use super::sessions::SessionOwners;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
@@ -126,7 +126,7 @@ impl Hub {
             base_image_gates: super::base_images::Gates::default(),
             base_image_ages: super::base_images::Ages::DEFAULT,
             first_chats: Mutex::new(HashMap::new()),
-            sessions: SessionOwners::default(),
+            schedulers: Schedulers::default(),
             terminals: Terminals::default(),
             model_lists: ModelLists::default(),
             #[cfg(any(test, feature = "testing"))]

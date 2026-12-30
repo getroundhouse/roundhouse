@@ -2,8 +2,9 @@
 
 use client_core::Connection;
 use hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, GithubStandIn, Watchers};
+use protocol::client::chat_controls::ChatControlState;
 use protocol::client::github_accounts::GithubAccountConnect;
-use protocol::model::{GithubToken, Observation, OwnSummary, Session, Workspace, WorkspaceId};
+use protocol::model::{GithubToken, OwnSummary, Workspace, WorkspaceId};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use super::gh::{LOGGED_IN_AS, LOGGED_IN_WITH, StandInGh};
@@ -42,11 +43,11 @@ impl StandInGithub {
 
     /// Returns once the read of its pull request that the push brings is recorded, so it can't land after a read the
     /// test makes.
-    pub(crate) fn pushed_workspace(&self, daemon: &TestDaemon, client: &Connection) -> (Workspace, Session) {
-        let (workspace, session) = workspace_on_github(daemon, client);
+    pub(crate) fn pushed_workspace(&self, daemon: &TestDaemon, client: &Connection) -> (Workspace, ChatControlState) {
+        let (workspace, chat) = workspace_on_github(daemon, client);
         self.push(&workspace);
         wait_for_pull_request_looked_for(client, &workspace.id);
-        (workspace, session)
+        (workspace, chat)
     }
 
     /// Leaves the workspace's branch as a push would, as far as the worktree knows. Returns once the hub has asked
@@ -100,7 +101,7 @@ impl StandInGithub {
     }
 }
 
-pub(crate) fn workspace_on_github(daemon: &TestDaemon, client: &Connection) -> (Workspace, Session) {
+pub(crate) fn workspace_on_github(daemon: &TestDaemon, client: &Connection) -> (Workspace, ChatControlState) {
     let made = daemon.workspace(client);
     wait_for_link(client);
     made
@@ -118,19 +119,16 @@ pub(crate) fn pull_request_on(
     id: &WorkspaceId,
     holds: impl Fn(&OwnSummary) -> bool,
 ) -> OwnSummary {
-    use protocol::client::subscriptions::Subject;
-
-    let _watching = client.follow(Subject::Workspace { id: id.clone() }).unwrap();
-    super::observed::Observing::at(client, Subject::Hub)
-        .until(
-            "the workspace's pull request",
-            |observation| match observation {
-                Observation::WorkspacePullRequest { workspace_id, pull_request, .. } if workspace_id == id => {
-                    super::observed::known(pull_request)?.pull_request.clone()
-                }
-                _ => None,
-            },
-            |summary| summary.is_some_and(&holds),
-        )
-        .unwrap()
+    let feed = client_core::RecordsFeed::start(client);
+    let _watching = feed.follow_workspace(id);
+    waiting::thread::wait_ok(|| {
+        let snapshot = feed.snapshot();
+        snapshot
+            .workspace_detail(id)
+            .and_then(|detail| super::known(&detail.summary))
+            .and_then(|said| said.pull_request.as_ref())
+            .filter(|summary| holds(summary))
+            .cloned()
+            .ok_or("waiting for the workspace's pull request")
+    })
 }

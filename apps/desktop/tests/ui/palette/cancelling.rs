@@ -51,7 +51,7 @@ fn reconnecting_refreshes_a_preview_without_carrying_over_a_pending_jump(cx: &mu
     let mut ui = open_on_the_chat(cx, &hub, &current);
     let held = hub.wire().hold_next_seven_handler("Transcripts.preview");
     ui.press("secondary-shift-k");
-    ui.input("sidebar");
+    ui.paste_text("sidebar");
     ui.wait("the first preview", |_| held.held() == 1);
     ui.press("enter");
 

@@ -1,18 +1,18 @@
 use protocol::computer::{Answer, Asked, ClientTarget, Grant, Refusal};
-use protocol::model::{ApprovalId, SessionId};
+use protocol::model::{ApprovalId, ChatId};
 
 use super::kept::{Command, CommandState};
 use super::offers::Offered;
 use crate::hub::{Hub, new_id};
-use crate::scheduling::{RunCaller, SessionHandle};
+use crate::scheduling::{RunCaller, SchedulerHandle};
 
 pub(super) struct Asking {
-    pub(super) chat: SessionHandle,
+    pub(super) chat: SchedulerHandle,
     pub(super) from: RunCaller,
 }
 
 impl Hub {
-    pub(super) async fn already_allowed(&self, chat: &SessionId, target: &ClientTarget) -> Result<bool, Refusal> {
+    pub(super) async fn already_allowed(&self, chat: &ChatId, target: &ClientTarget) -> Result<bool, Refusal> {
         let (chat, target) = (chat.clone(), target.clone());
         self.blocking(move |store| store.computer_allows(&chat, &target)).await.map_err(|_| Refusal::Expired)
     }

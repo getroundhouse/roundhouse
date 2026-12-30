@@ -147,7 +147,7 @@ impl Hub {
     /// A setup is recorded as running before whatever starts it returns, so call this after that.
     #[cfg(test)]
     pub(in crate::hub) async fn setups_finished(&self) {
-        waiting::task::wait("setup to finish", || self.sessions.running_setups() == 0).await;
+        waiting::task::wait("setup to finish", || self.schedulers.running_setups() == 0).await;
     }
 
     pub(crate) async fn workspace_setup_log(self: &Arc<Self>, id: WorkspaceId) -> Result<String, ApiError> {

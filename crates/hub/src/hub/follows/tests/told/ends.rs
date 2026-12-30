@@ -9,12 +9,13 @@ async fn stopping_one_follow_tells_clients_and_only_the_persons_stop_tells_the_a
     for (by_person, end) in [(true, FollowEnd::CalledOffByPerson), (false, FollowEnd::Cancelled)] {
         let dir = tempfile::tempdir().unwrap();
         let following = Following::new(dir.path()).await;
-        let mut feed = following.hub.subscribe_feed();
+        let client = crate::hub::tests::chats(&following.hub);
+        let mut background = client.background(following.chat.clone()).watch().await.unwrap();
         let follow = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
-        let started = following.announced(&mut feed);
+        let started = crate::hub::tests::until_chat(&mut background, |d| !d.follows.is_empty()).await.follows;
         let stop = async || {
             if by_person {
-                following.hub.session_call_off_wait(following.chat.clone(), follow.id.clone()).await.unwrap();
+                client.cancel_follow(following.chat.clone(), follow.id.clone()).await.unwrap().unwrap();
             } else {
                 following.stop(&follow).await;
             }
@@ -22,15 +23,15 @@ async fn stopping_one_follow_tells_clients_and_only_the_persons_stop_tells_the_a
         };
 
         let stopped = stop().await;
-        let announced = following.announced(&mut feed);
+        crate::hub::tests::until_chat(&mut background, |d| d.follows.is_empty()).await;
         let heard = following.hears().await;
         let again = stop().await;
         following.github.set(7, PullRequestState::Failed);
         following.read().await;
 
-        assert_eq!(started.unwrap().iter().map(|open| &open.id).collect::<Vec<_>>(), [&follow.id], "{end:?}");
+        assert_eq!(started.iter().map(|open| &open.id).collect::<Vec<_>>(), [&follow.id], "{end:?}");
         assert_eq!(stopped.map(|ended| ended.how), Some(end));
-        assert_eq!((again, announced), (stopped, Some(Vec::new())), "{end:?}");
+        assert_eq!(again, stopped, "{end:?}");
         if by_person {
             assert_eq!(heard, [news(&follow, 1)]);
             let id = follow.id.as_str();

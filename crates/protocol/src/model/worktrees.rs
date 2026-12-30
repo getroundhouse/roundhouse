@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BranchName, ChildWorktreeId, Rev, SessionId, SubagentId, WorkspaceId};
+use super::{BranchName, ChatId, ChildWorktreeId, Rev, SubagentId, WorkspaceId};
 
 /// Lives in `.children/` beside its workspace's own worktree, in a folder named after that worktree's directory. It
 /// isn't inside the workspace's own worktree, where it would show in `git status` and go along when archiving moves
@@ -16,7 +16,7 @@ pub struct ChildWorktree {
     pub path: String,
     /// The branch it was made on, which it may have left since.
     pub branch: BranchName,
-    pub session_id: SessionId,
+    pub chat_id: ChatId,
     pub made_by: MadeBy,
     pub created_at_ms: i64,
     pub status: ChildStatus,

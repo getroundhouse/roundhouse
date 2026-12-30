@@ -4,8 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{Ending, InteractionMode, MessageId, ReplyPlace, RunId, SpokenThrough};
+use protocol::event::ContentBlock;
+use protocol::model::{Ending, InteractionMode, MessageId, ReplyPlace, RunId, Seq, SpokenThrough};
 use protocol::tail::{BlockKind, Tail};
 
 use super::telling::{Do, FromVoice, ToHub, ToVoice, VoiceText};
@@ -40,6 +40,8 @@ struct Block {
 
 #[derive(Debug, Default)]
 pub struct Reading {
+    pub(super) through: Seq,
+    pub(super) caught_up: bool,
     replies: Vec<Reply>,
     /// Replies whose ending has been said, or that the hub has, so what more comes of them is passed over.
     settled: HashSet<MessageId>,
@@ -68,16 +70,6 @@ impl Reading {
         reading
     }
 
-    /// A reply in it isn't read, and nothing is said of it, since the device that had the conversation then may have
-    /// said how it ended.
-    pub fn before(&mut self, event: &SessionEvent) {
-        if let EventBody::Assistant { message_id: Some(message), subagent: None, .. } = &event.body
-            && !self.replies.iter().any(|reply| reply.message == *message)
-        {
-            self.settled.insert(message.clone());
-        }
-    }
-
     pub fn streaming(&mut self, tail: &Tail) -> Vec<Do> {
         let mut said = Vec::new();
         if let Some(covering) = tail.covering.as_deref() {
@@ -102,39 +94,35 @@ impl Reading {
         said
     }
 
-    /// Takes in an event recorded in the chat, after every event seen before it.
-    pub fn recorded(&mut self, event: &SessionEvent) -> Vec<Do> {
-        let mut said = Vec::new();
-        let body = &event.body;
-        if event.subagent.is_some() {
-            return said;
+    pub(super) fn before(&mut self, message: &MessageId) {
+        if !self.replies.iter().any(|reply| reply.message == *message) {
+            self.settled.insert(message.clone());
         }
-        if let EventBody::Assistant { message_id: Some(message), subagent: None, blocks, first_index, .. } = body {
-            self.finish_others(Some(message), &mut said);
-            if event.interaction == InteractionMode::Conversation && !self.settled.contains(message) {
-                self.written(message, blocks, first_index.unwrap_or(0), &mut said);
-            }
-        } else if matches!(
-            body,
-            EventBody::AgentUser { subagent: None, .. } | EventBody::TurnEnded { .. } | EventBody::AgentExited { .. }
-        ) {
-            self.finish_others(None, &mut said);
-        } else if matches!(body, EventBody::PromptTaken { .. } | EventBody::OwnTurn(_)) {
-            self.quiet = false;
-        }
-        said
     }
 
-    /// `first` is the index of the first of `blocks` in the message.
-    fn written(&mut self, message: &MessageId, blocks: &[ContentBlock], first: u32, said: &mut Vec<Do>) {
+    pub(super) fn resumed(&mut self) {
+        self.quiet = false;
+    }
+
+    pub(super) fn assistant<'a>(
+        &mut self,
+        message: &MessageId,
+        mode: InteractionMode,
+        blocks: impl Iterator<Item = (u32, &'a ContentBlock)>,
+        said: &mut Vec<Do>,
+    ) {
+        self.finish_others(Some(message), said);
+        if mode != InteractionMode::Conversation || self.settled.contains(message) {
+            return;
+        }
         let mut texts = Vec::new();
-        for (index, block) in (first..).zip(blocks) {
+        let mut calls = false;
+        for (index, block) in blocks {
             if let ContentBlock::Text { text, .. } = block {
                 texts.push((index, text.as_str()));
             }
+            calls |= matches!(block, ContentBlock::Call { .. });
         }
-        // A message's calls come after its text, so once one is recorded, no more of its text will come.
-        let calls = blocks.iter().any(|block| matches!(block, ContentBlock::Call { .. }));
         let under_way = self.replies.iter().position(|reply| reply.message == *message);
         let reply = match under_way {
             Some(reply) => reply,
@@ -302,7 +290,7 @@ impl Reading {
     }
 
     /// The agent has gone on past every reply but `message`: none of them gets more, so each ends where it is.
-    fn finish_others(&mut self, message: Option<&MessageId>, said: &mut Vec<Do>) {
+    pub(super) fn finish_others(&mut self, message: Option<&MessageId>, said: &mut Vec<Do>) {
         let others = self.replies.iter_mut().filter(|reply| Some(&reply.message) != message && reply.ending.is_none());
         for reply in others {
             reply.done = true;

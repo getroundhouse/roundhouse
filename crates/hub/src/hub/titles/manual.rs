@@ -6,7 +6,7 @@ use protocol::model::Title;
 
 use crate::hub::{Counted, Hub, off_thread};
 use crate::incoming::ClientAccess;
-use crate::store::{Retitled, TitleTarget};
+use crate::store::{Renamed, Retitled, TitleTarget};
 
 impl Hub {
     pub(super) fn publish_title<T: Clone>(&self, edit: Retitled<T>, notice: fn(T) -> HubNotice) -> T {
@@ -29,8 +29,10 @@ impl Hub {
             let _count = count;
             let edit = hub.store.rename_title(deadline, &target, &title, || access.registered_json())?;
             let Some(edit) = edit else { return Ok(None) };
-            if edit.changed {
-                hub.notify(edit.record.into());
+            if edit.changed
+                && let Renamed::Workspace(workspace) = edit.record
+            {
+                hub.notify(HubNotice::Workspace(*workspace));
             }
             access.authorize_json()?;
             Ok::<_, ApiError>(Some(()))

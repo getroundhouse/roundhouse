@@ -7,9 +7,10 @@ use desktop::app::Linking;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::calls::Call;
-use protocol::capability::settings::Settings;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::client::chats::{ChatCreate, ChatsClient, InitialSettings};
 use protocol::fixtures::{plan_mode, typed_command};
-use protocol::model::{AgentKind, SessionStatus};
+use protocol::model::AgentKind;
 use test_hub::{TestHub, ask_about_call};
 
 use crate::support::{Diff, TIMEOUT, TestDaemon, Ui};
@@ -74,8 +75,10 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     let hidden = ui.new_workspace();
     ui.paste_text("say:still here");
     let hidden_diff = open_empty_diff(&mut ui);
+    let hidden_path = ui.worktree(&hidden);
     let shown = ui.new_workspace();
     let shown_diff = open_empty_diff(&mut ui);
+    let shown_path = ui.worktree(&shown);
     ui.lose_the_hub(&daemon);
     // A kept pane does nothing until there's a connection for it, even when a shortcut reaches the window.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
@@ -84,8 +87,8 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     assert!(ui.changes_open());
     let client = local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     client.workspace_archive(&archived, false).unwrap();
-    for id in [&hidden, &shown] {
-        std::fs::write(ui.worktree(id).join("a.txt"), "one\nchanged while away\n").unwrap();
+    for path in [hidden_path, shown_path] {
+        std::fs::write(path.join("a.txt"), "one\nchanged while away\n").unwrap();
     }
 
     ui.click("try-hub-again");
@@ -108,6 +111,7 @@ fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut 
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let behind = ui.new_workspace();
+    let behind_path = ui.worktree(&behind);
     let diff = open_empty_diff(&mut ui);
     ui.new_workspace();
     assert!(ui.on("sidebar-add"), "with a hub, a project can be added");
@@ -122,7 +126,7 @@ fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut 
     ui.wait("the hub to come back", |ui| matches!(ui.view().linking(), Linking::Ready));
     assert!(ui.has("toggle-sidebar"));
     ui.lose_the_hub(&daemon);
-    std::fs::write(ui.worktree(&behind).join("a.txt"), "one\nchanged while away\n").unwrap();
+    std::fs::write(behind_path.join("a.txt"), "one\nchanged while away\n").unwrap();
 
     local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
@@ -184,17 +188,18 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
         }
     });
     let client = hub.connect("elsewhere").unwrap();
-    let session = client
-        .session_create(
-            &workspace,
-            AgentKind::Claude,
-            Settings { mode: Some(plan_mode()), ..Settings::default() },
-            None,
-        )
-        .unwrap();
-    client.session_prompt(&session.id, "run it", None).unwrap();
+    let request = ChatCreate {
+        id: "ba35f402-9b95-4581-8f44-b477027746d1".into(),
+        request_id: client_core::new_request_id(),
+        workspace_id: workspace,
+        agent: AgentKind::Claude,
+        settings: InitialSettings { mode: Some(plan_mode()), ..InitialSettings::default() },
+    };
+    let chat = request.id.clone();
+    client.send(|api: ChatsClient| api.create(request)).wait().unwrap().unwrap();
+    client.chat_prompt(&chat, "run it", None).unwrap();
     waiting::thread::until(TIMEOUT, "the agent never asked", || {
-        test_hub::listed_session(&client, &session.id).status == SessionStatus::WaitingApproval
+        test_hub::listed_chat(&client, &chat).activity.status == ChatStatus::WaitingApproval
     });
 
     let garbled = hub.wire().garble_seven("AgentCatalog.current");
@@ -207,7 +212,7 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
     garbled.store(false, Ordering::Relaxed);
     ui.click("load-models");
     ui.wait("the picker in the same chat", |ui| !ui.has("load-models") && ui.has("model-picker"));
-    assert_eq!(ui.active_chat(), session.id);
+    assert_eq!(ui.active_chat(), chat);
 }
 
 #[gpui_kit::test]

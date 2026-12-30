@@ -25,7 +25,7 @@ async fn a_prompts_hidden_context_is_its_first_block_before_how_to_talk_and_its_
     let (tx, _rx) = mpsc::channel(16);
     let agent =
         spawn_at(script(dir.path(), KEEPS_EACH_LINE), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
-    let sender = PromptFrom::Session { session: "s-split".into() }.hidden_context().unwrap();
+    let sender = PromptFrom::Chat { chat: "s-split".into() }.agent_context(protocol::model::Seq::new(417));
     let path = dir.path().join("build.log");
     std::fs::write(&path, "error at line 42").unwrap();
     let attachment =
@@ -34,7 +34,8 @@ async fn a_prompts_hidden_context_is_its_first_block_before_how_to_talk_and_its_
     let prompts = [Prompt::new("Move the JSON parser").said_out_loud(), Prompt::carrying("Why?", vec![log])];
 
     for (id, prompt) in ["said", "carrying"].into_iter().zip(prompts) {
-        agent.hand_off(&Handoff { id: id.into(), prompt, context: Some(sender.clone()) }).await.unwrap();
+        let handoff = Handoff { context: Some(sender.clone()), ..agents::testing::handoff(id, prompt) };
+        agent.hand_off(&handoff).await.unwrap();
     }
 
     let lines = lines_read(dir.path()).await;

@@ -35,9 +35,13 @@ impl Window {
         let (sent, reports) = flume::unbounded();
         let full = Arc::new(AtomicBool::new(false));
         let client = ClientToHub::client(Peer { sent, full: full.clone() });
-        let (connection, _) =
-            Connection::application_with_scheduler(client, None, stand_in_hub::Device, |_| panic!("unexpected read"))
-                .unwrap();
+        let (connection, _) = Connection::application_with_scheduler(
+            client,
+            None,
+            stand_in_hub::Device,
+            crate::client::queries::schedule,
+        )
+        .unwrap();
         Self { connection, reports, full }
     }
 
@@ -68,8 +72,9 @@ impl Link for Peer {
         Ok(Pending::new(deadline, Box::pin(async move { result.recv_async().await.map_err(|_| Error::Disconnected)? })))
     }
 
-    fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
-        panic!("unexpected subscription")
+    fn exchange(&self, request: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+        assert_eq!(request.method.name, "Workspaces.list");
+        Box::pin(async { Err(Error::Unsupported) })
     }
 }
 

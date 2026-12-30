@@ -1,9 +1,9 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use protocol::model::{OptionPlace, ProposalPart, Response, SessionStatus};
+use protocol::model::{OptionPlace, ProposalPart, Response};
 use spec_screens::proposal_chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, a_workspace};
 
@@ -11,14 +11,14 @@ use crate::support::{Phone, a_workspace};
 fn a_proposal_chip_in_a_reply_opens_the_other_chats_proposal(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let other = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
-    let proposal = proposal_chats::proposal(&hub.session(&other).unwrap(), vec![proposal_chats::first(None)]);
+    let other = hub.chat(&workspace.id, Turn::Idle, proposal_chats::events());
+    let proposal = proposal_chats::proposal(&hub.chat_row(&other), vec![proposal_chats::first(None)]);
     hub.add_proposal(&proposal);
     hub.advance_clock(1_000);
     let link = protocol::link::Link::Proposal(proposal.id);
     hub.chat(
         &workspace.id,
-        SessionStatus::Idle,
+        Turn::Idle,
         vec![
             test_hub::events::user_prompt("What’s next?"),
             test_hub::events::text("reply", &format!("See [the decision]({link}).")),
@@ -38,9 +38,8 @@ fn a_proposal_chip_in_a_reply_opens_the_other_chats_proposal(cx: &mut TestAppCon
 fn a_written_proposal_answer_on_the_phone_leaves_the_other_question_undecided(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
-    let session = hub.session(&chat).unwrap();
-    let proposal = proposal_chats::proposal(&session, vec![proposal_chats::short_proposal()]);
+    let chat = hub.chat(&workspace.id, Turn::Idle, proposal_chats::events());
+    let proposal = proposal_chats::proposal(&hub.chat_row(&chat), vec![proposal_chats::short_proposal()]);
     hub.add_proposal(&proposal);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
@@ -74,14 +73,14 @@ fn a_written_proposal_answer_on_the_phone_leaves_the_other_question_undecided(cx
 fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_chat(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
+    let chat = hub.chat(&workspace.id, Turn::Idle, proposal_chats::events());
     // Short enough that its options are all on the screen.
     let mut revision = proposal_chats::first(None);
     let proposed = &mut revision.proposed;
     proposed.context = "Trains wait a minute.".into();
     proposed.questions[0].details.clear();
     proposed.questions[0].options.truncate(2);
-    hub.add_proposal(&proposal_chats::proposal(&hub.session(&chat).unwrap(), vec![revision]));
+    hub.add_proposal(&proposal_chats::proposal(&hub.chat_row(&chat), vec![revision]));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.tap_starting("open-proposal/");

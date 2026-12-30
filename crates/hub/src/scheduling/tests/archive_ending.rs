@@ -2,20 +2,21 @@
 
 use protocol::event::TurnOutcome;
 use protocol::model::{RunId, StoppedBy, WorkspaceStatus};
-use protocol::worker::sessions::{Execution, RunExit, TurnEnd, WorkerEvent};
+use protocol::worker::executions::{Execution, RunExit, TurnEnd, TurnId, WorkerEvent};
 use rrpc::Event;
 
 use super::super::Timing;
 use super::archiving::{ANOTHER_WORKER, succeeded, success};
-use super::bench::{Bench, idle, running, turn_end};
-use crate::store::{ArchiveAfterTurn, Report, Schedule};
+use super::bench::{Bench, idle, running, running_turn, turn_end};
+use crate::store::{ArchiveAfterTurn, Report, Schedule, StoreError};
 
 /// `false` if the hub couldn't save it.
 type Ends = fn(&Bench) -> bool;
 
 /// Each way the turn that asked ends without a reply.
-const WITHOUT_A_REPLY: [(&str, Ends); 8] = [
-    ("stopped", |bench| bench.store.stop_session(&mut Schedule::new("s".into()), StoppedBy::Person, true).is_ok()),
+const WITHOUT_A_REPLY: [(&str, Ends); 9] = [
+    ("idle without a result", |bench| bench.hears("s", runs(idle()))),
+    ("stopped", |bench| bench.store.stop_chat(&mut Schedule::new("s".into()), StoppedBy::Person, true).is_ok()),
     ("failed", |bench| bench.hears("s", ended(1, TurnOutcome::Error))),
     ("cancelled", |bench| bench.hears("s", ended(1, TurnOutcome::Cancelled))),
     ("unknown", |bench| bench.hears("s", ended(1, TurnOutcome::Unknown))),
@@ -33,7 +34,10 @@ fn runs(execution: Execution) -> WorkerEvent {
 }
 
 fn ended(run: u64, outcome: TurnOutcome) -> WorkerEvent {
-    WorkerEvent::TurnEnded { run: RunId::new(run), turn: None, end: Box::new(turn_end(outcome, vec![])) }
+    WorkerEvent::TurnEnded {
+        turn: TurnId { run: RunId::new(run), number: 1 },
+        end: Box::new(turn_end(outcome, vec![])),
+    }
 }
 
 fn exited(run: u64) -> WorkerEvent {
@@ -53,10 +57,10 @@ async fn a_turn_that_ends_without_a_reply_cancels_the_archive_for_every_later_on
         bench.asks_to_archive().unwrap();
         assert!(ends(&bench), "{how}");
 
-        for later in [runs(idle()), runs(running()), ended(1, TurnOutcome::Success)] {
+        for later in [runs(idle()), runs(running_turn(2))] {
             assert!(bench.hears("s", later), "{how}");
         }
-        assert!(bench.succeeds().is_none(), "{how}");
+        assert!(bench.succeeds_on(2).is_none(), "{how}");
         assert_eq!(bench.workspace(), WorkspaceStatus::Ready, "{how}");
     }
 }
@@ -67,7 +71,7 @@ async fn the_end_of_the_turn_and_the_cancellation_are_saved_together_or_not_at_a
         for (how, ends) in WITHOUT_A_REPLY {
             let bench = Bench::beside_other_chats().await;
             bench.asks_to_archive().unwrap();
-            let kept = || (bench.saved(), bench.store.get_session(&"s".into()).unwrap().session.last_seq);
+            let kept = || (bench.saved(), bench.store.diagnostic_chat("s".into()).unwrap().last_seq);
             let before = kept();
             let refuse = format!("CREATE TRIGGER refused BEFORE {write} BEGIN SELECT RAISE(ABORT, 'no'); END");
             bench.store.holding_writes().execute_batch(&refuse).unwrap();
@@ -86,22 +90,32 @@ async fn what_happened_to_another_turn_run_or_chat_leaves_the_archive_to_happen(
     let earlier = bench.next("s", ended(1, TurnOutcome::Error));
     assert_eq!(bench.records("s", &earlier), Some((Report::Recorded, None)));
     bench.submits("s", "b", Timing::Now).unwrap();
-    let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1), turn: None };
-    for starts in [runs(idle()), runs(running()), accepted] {
+    let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1) };
+    for starts in [runs(idle()), runs(running_turn(2)), accepted] {
         assert!(bench.hears("s", starts));
     }
-    bench.asks_to_archive().unwrap();
+    bench.archive_after(2).unwrap();
 
     assert_eq!(bench.records("s", &earlier), Some((Report::Repeated, None)));
     let compacted = TurnEnd { only_compacted: true, ..success() };
-    let compacted = WorkerEvent::TurnEnded { run: RunId::new(7), turn: None, end: Box::new(compacted) };
+    let compacted = WorkerEvent::TurnEnded { turn: TurnId { run: RunId::new(7), number: 1 }, end: Box::new(compacted) };
     for stale in [ended(7, TurnOutcome::Error), compacted, exited(7)] {
         assert!(bench.hears("s", stale));
     }
     for elsewhere in [runs(running()), ended(1, TurnOutcome::Error), runs(idle())] {
         assert!(bench.hears("t", elsewhere));
     }
-    bench.store.stop_session(&mut Schedule::new("t".into()), StoppedBy::Person, false).unwrap();
+    bench.store.stop_chat(&mut Schedule::new("t".into()), StoppedBy::Person, false).unwrap();
 
-    assert!(matches!(bench.succeeds(), Some(ArchiveAfterTurn::Claimed(_))));
+    assert!(matches!(bench.succeeds_on(2), Some(ArchiveAfterTurn::Claimed(_))));
+}
+
+#[tokio::test]
+async fn a_result_closes_the_window_to_request_archive_before_idle() {
+    let bench = Bench::beside_other_chats().await;
+    assert!(bench.hears("s", ended(1, TurnOutcome::Success)));
+    assert!(matches!(bench.asks_to_archive(), Err(StoreError::ArchiveBlocked(_))));
+    assert!(bench.hears("s", runs(running_turn(2))));
+    assert!(bench.succeeds_on(2).is_none());
+    assert_eq!(bench.workspace(), WorkspaceStatus::Ready);
 }

@@ -9,9 +9,10 @@ async fn ask(w: &Working, key: &str, args: &Value) -> Value {
 }
 
 async fn from_chat(w: &Working, key: &str, name: &str, args: &Value) -> Value {
-    let session = w.server.hub.session_get(w.id.clone()).await.unwrap();
-    let run = session.agent_capabilities.as_ref().unwrap().run;
-    let caller = w.server.caller(&session, key);
+    let mut caller = w.server.caller(&w.id, key);
+    caller.from = w.from;
+    caller.can_ask = true;
+    let run = caller.from.run;
     let head = headers("tools/call", Some(name));
     let bytes = request("tools/call", &json!({"name":name,"arguments":args}));
     let Reply::Answer(answer) = wire::serve(&caller, &head, &bytes, Some(run)).await else { panic!() };
@@ -124,16 +125,22 @@ async fn bad_chat_questions_and_answers_never_create_a_prompt() {
 
 #[tokio::test]
 async fn discovery_during_launch_does_not_authorize_a_call_from_the_wrong_run() {
-    let w = Working::new().await;
-    let hub = &w.server.hub;
-    let session = hub.session_get(w.id.clone()).await.unwrap();
-    let run = session.agent_capabilities.as_ref().unwrap().run;
-    let caller = w.server.caller(&session, "list");
+    let server = super::Server::new();
+    let hub = &server.hub;
+    let caller = server.caller(&"s".into(), "list");
+    let run = caller.from.run;
     let head = headers("tools/list", None);
     let bytes = request("tools/list", &json!({}));
     for verified in [None, Some(run)] {
-        let Reply::Answer(answer) = wire::serve(&caller, &head, &bytes, verified).await else { panic!() };
-        let result = answer.outcome.unwrap();
+        let request = protocol::worker::ForwardMcp {
+            key: "list".into(),
+            headers: head.clone(),
+            question_run: verified,
+            body: String::from_utf8(bytes.clone()).unwrap(),
+            turn: None,
+        };
+        let response = wire::answer(hub, caller.chat.clone(), caller.from, request).await;
+        let result = &response.body.unwrap()["result"];
         let tools = result["tools"].as_array().unwrap();
         let withdraw = tools.iter().find(|item| item["name"] == WITHDRAW_QUESTION);
         assert_eq!(withdraw.is_some(), verified.is_some());
@@ -153,13 +160,13 @@ async fn discovery_during_launch_does_not_authorize_a_call_from_the_wrong_run() 
         let head = headers("tools/call", Some(name));
         let bytes = request("tools/call", &json!({"name":name,"arguments":{}}));
         let other = protocol::model::RunId::new(run.get() + 1);
-        for verified in [None, Some(other)] {
+        for verified in [None, Some(other), Some(run)] {
             let Reply::Answer(answer) = wire::serve(&caller, &head, &bytes, verified).await else { panic!() };
             let refusal = problem(&answer.outcome.unwrap());
             assert_eq!(refusal["message"], protocol::worker::ASK_PARENT);
         }
     }
-    assert!(hub.store.open_questions(&w.id).unwrap().is_empty());
+    assert!(hub.store.open_questions(&caller.chat.chat_id).unwrap().is_empty());
 }
 
 #[tokio::test]

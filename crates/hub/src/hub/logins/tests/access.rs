@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, FailureKind};
 use protocol::model::{AgentKind, AgentSignIn, LoginToken};
 use protocol::prompt::Prompt;
@@ -10,11 +9,11 @@ use telemetry_sdk::testing::Logs;
 
 use super::super::Plans;
 use super::plans::Service;
-use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_turn, hub_set_up_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, a_turn, create_chat, hub_set_up_with_stand_in_workers, the_agent_says};
 use crate::hub::tests::{described, offered_agent};
-use crate::logins::plan_session;
-use crate::store::SessionLogin;
+use crate::hub::{ChatKey, Hub};
+use crate::logins::plan_chat;
+use crate::store::ChatLogin;
 
 pub(super) fn with_workers(dir: &Path, service: &Arc<Service>) -> (Arc<Hub>, Arc<Asked>) {
     let mut codex = described();
@@ -31,11 +30,11 @@ pub(super) fn with_workers(dir: &Path, service: &Arc<Service>) -> (Arc<Hub>, Arc
 async fn refreshing_just_before_launch_gives_the_replacements_expiry() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = with_workers(dir.path(), &Arc::new(Service::default()));
-    let mut plan = plan_session("issued", "first");
+    let mut plan = plan_chat("issued", "first");
     plan.expires_at_ms = hub.now_ms() + 7 * 60_000;
     let account = hub.logins.connect_plan(AgentKind::Codex, None, plan, hub.now_ms()).unwrap().account;
 
-    let handed = hub.login_for(AgentKind::Codex, SessionLogin::NoneYet).await.unwrap().unwrap();
+    let handed = hub.login_for(AgentKind::Codex, ChatLogin::NoneYet).await.unwrap().unwrap();
 
     let renewed = hub.logins.plan(&account.id).unwrap().session;
     assert_eq!(handed.login.token.as_str(), "second");
@@ -47,17 +46,18 @@ async fn checking_a_runs_access_reuses_a_healthy_token_and_renews_before_the_nex
     let logs = Logs::capture();
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = with_workers(dir.path(), &Arc::new(Service::default()));
-    let mut plan = plan_session("issued", "first");
+    let mut plan = plan_chat("issued", "first");
     plan.expires_at_ms = hub.now_ms() + 8 * 60_000;
     let agent = AgentKind::Codex;
     let account = hub.logins.connect_plan(agent, None, plan, hub.now_ms()).unwrap().account;
     let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
-    let chat = hub.session_create(workspace.id, agent, Settings::default(), None).await.unwrap();
+    let chat = create_chat(&hub, &workspace.id, agent).await;
     let run = a_turn(&hub, &asked, &chat.id, Prompt::new("go"), None).await.run;
-    let chat = hub.session_get(chat.id).await.unwrap();
+
+    let key = ChatKey { workspace_id: workspace.id, chat_id: chat.id.clone() };
     let check = |token| {
         hub.renew_agent_login(
-            chat.clone(),
+            key.clone(),
             RenewAgentLogin { attempt: None, run, previous: LoginToken::new(token), can_reuse: true },
         )
     };
@@ -70,7 +70,7 @@ async fn checking_a_runs_access_reuses_a_healthy_token_and_renews_before_the_nex
     assert_eq!(check("first").await.unwrap().token.as_str(), "second");
     assert_eq!(check("second").await.unwrap().token.as_str(), "second");
     the_agent_says(&hub, &asked, &chat.id, []).await;
-    let end = hub.session_get(chat.id.clone()).await.unwrap().last_seq;
+    let end = hub.store.end_of_log(&chat.id).unwrap();
     let history = hub.store.diagnostics(&chat.id, end, None).unwrap();
     let login = history.login(run).unwrap();
     assert_eq!(login.replacement_requests(), None, "a request without an attempt cannot count as zero");
@@ -96,12 +96,13 @@ async fn a_renewal_refused_before_contacting_the_service_still_records_the_decis
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
     let run = a_turn(&hub, &asked, &chat.id, Prompt::new("go"), None).await.run;
+    let key = ChatKey { workspace_id: chat.workspace_id.clone(), chat_id: chat.id.clone() };
     let request = RenewAgentLogin { attempt: Some(1), run, previous: LoginToken::new("first"), can_reuse: true };
-    assert!(hub.renew_agent_login(chat.clone(), request).await.is_err());
+    assert!(hub.renew_agent_login(key, request).await.is_err());
     the_agent_says(&hub, &asked, &chat.id, []).await;
     // The agent has its answer before the hub records what it was.
     let failed = || {
-        let end = hub.store.get_session(&chat.id).unwrap().session.last_seq;
+        let end = hub.store.end_of_log(&chat.id).unwrap();
         let history = hub.store.diagnostics(&chat.id, end, None).unwrap();
         history.failure().map(|failure| failure.entry.clone()).ok_or("nothing is recorded")
     };
@@ -118,16 +119,16 @@ async fn the_log_dates_each_runs_access_and_failed_request_without_the_token_or_
     let logs = Logs::capture();
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = with_workers(dir.path(), &Arc::new(Service::default()));
-    let mut plan = plan_session("issued", "first");
+    let mut plan = plan_chat("issued", "first");
     let ends = hub.now_ms() + 900_000;
     plan.expires_at_ms = ends;
     let agent = AgentKind::Codex;
     let account = hub.logins.connect_plan(agent, None, plan, hub.now_ms()).unwrap().account;
     let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
-    let chat = hub.session_create(workspace.id, agent, Settings::default(), None).await.unwrap();
+    let chat = create_chat(&hub, &workspace.id, agent).await;
     let spec = a_turn(&hub, &asked, &chat.id, Prompt::new("private-prompt"), None).await;
     let run = spec.run;
-    let chat = hub.session_get(chat.id).await.unwrap();
+
     failed_write(&hub, &asked, &chat, run).await;
     let renewed = hub.logins.plan(&account.id).unwrap().session.expires_at_ms;
     let events = logs.events();
@@ -140,12 +141,12 @@ async fn the_log_dates_each_runs_access_and_failed_request_without_the_token_or_
     let launch = fields("login.plan_launch");
     let saved = fields("login.plan_renewed");
     let replaced = fields("login.plan_replacement");
-    let failed = fields("session.request_failed");
+    let failed = fields("chat.request_failed");
     for event in [launch, saved, replaced] {
         assert_eq!(event["account_id"], account.id.as_str());
     }
     for event in [launch, replaced, failed, fields("login.plan_replacement_failed")] {
-        assert_eq!(event["session_id"], chat.id.as_str());
+        assert_eq!(event["chat_id"], chat.id.as_str());
         assert_eq!(event["run"], run.get());
     }
     assert_eq!(launch["expires_at_ms"], ends);
@@ -168,7 +169,7 @@ async fn the_log_dates_each_runs_access_and_failed_request_without_the_token_or_
     }
 }
 
-fn verify_delivery(events: &[protocol::event::SessionEvent], run: protocol::model::RunId, ends: i64, renewed: i64) {
+fn verify_delivery(events: &[protocol::event::ChatEvent], run: protocol::model::RunId, ends: i64, renewed: i64) {
     use diagnostics::{CoverageLevel, Entry, Fact, History};
     use protocol::event::diagnostic::{Completion, Report, Stage};
     let mut history = History::default();
@@ -199,7 +200,7 @@ fn verify_delivery(events: &[protocol::event::SessionEvent], run: protocol::mode
     }
 }
 
-async fn failed_write(hub: &Arc<Hub>, asked: &Asked, chat: &protocol::model::Session, run: protocol::model::RunId) {
+async fn failed_write(hub: &Arc<Hub>, asked: &Asked, chat: &crate::store::Chat, run: protocol::model::RunId) {
     use protocol::event::diagnostic::{Completion, Report, Route, Stage};
     let report = |fact| EventBody::Diagnostic { fact: Box::new(fact) };
     let request = report(Report::CredentialRequested { attempt: 1, route: Route::Hub, can_reuse: Some(false) });
@@ -211,7 +212,8 @@ async fn failed_write(hub: &Arc<Hub>, asked: &Asked, chat: &protocol::model::Ses
         can_reuse: false,
     };
 
-    let answer = hub.renew_agent_login(chat.clone(), replace(1, "first")).await.unwrap();
+    let key = ChatKey { workspace_id: chat.workspace_id.clone(), chat_id: chat.id.clone() };
+    let answer = hub.renew_agent_login(key.clone(), replace(1, "first")).await.unwrap();
 
     let mut refused = protocol::fixtures::request_failed("private-error", None);
     let EventBody::RequestFailed { failure, .. } = &mut refused else { unreachable!() };
@@ -226,5 +228,5 @@ async fn failed_write(hub: &Arc<Hub>, asked: &Asked, chat: &protocol::model::Ses
     });
     the_agent_says(hub, asked, &chat.id, [write, refused]).await;
     hub.stop_renewing_plans().await;
-    assert!(hub.renew_agent_login(chat.clone(), replace(2, "second")).await.is_err());
+    assert!(hub.renew_agent_login(key, replace(2, "second")).await.is_err());
 }

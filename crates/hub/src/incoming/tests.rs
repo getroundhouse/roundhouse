@@ -18,7 +18,7 @@ use worker_endpoint::WorkerEndpoint;
 
 use super::{Endpoint, EndpointPorts, Endpoints, Incoming};
 use crate::hub::tests::hub_in;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 const WITHIN: Duration = waiting::LIMIT;
 
@@ -191,7 +191,7 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
 async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints() {
     let relay = connection_iroh::TestRelay::start().await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(store_with_session(dir.path()));
+    let store = Arc::new(store_with_chat(dir.path()));
     let relays = Relays::Named(RelayUrls::parse(relay.url()).unwrap());
     let endpoints = Arc::new(Endpoints::new(
         dir.path(),

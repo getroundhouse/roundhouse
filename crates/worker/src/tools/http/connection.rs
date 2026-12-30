@@ -110,6 +110,7 @@ where
     };
     // Bound before the body is read, so a redial meanwhile can't change which hub allows it.
     let link = tools.hub.link();
+    let turn = *caller.turn.borrow();
     let limited = Limited::new(body, route.max_body_bytes());
     let read = async {
         match limited.collect().await {
@@ -121,7 +122,7 @@ where
     async {
         Ok(match route {
             Route::Roundhouse => {
-                let reply = mcp::forward(&tools.hub, &caller, headers_of(headers), &read.await?).await;
+                let reply = mcp::forward(&tools.hub, &caller, turn, headers_of(headers), &read.await?).await;
                 built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
             }
             Route::Local(served) => {

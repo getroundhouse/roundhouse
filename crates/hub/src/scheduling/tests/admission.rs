@@ -1,8 +1,8 @@
 //! The workspace can close admission after a chat decided what to offer.
 
-use protocol::worker::sessions::{Execution, WorkerEvent};
+use protocol::worker::executions::{Execution, WorkerEvent};
 
-use super::super::{Agents, Hold, Refusal, SessionControl, Timing, Waiting};
+use super::super::{Agents, Hold, Refusal, ScheduleControl, Timing, Waiting};
 use super::bench::{Bench, claude, codex, pending, queued};
 use crate::lifecycle::{Evidence, Input};
 use crate::store::{Schedule, StoreError};
@@ -23,7 +23,7 @@ async fn claiming_a_workspace_keeps_earlier_input_and_refuses_new_input_even_bef
     assert!(b.store.advance_workspace(&w, Input::Archive, None).unwrap().is_some());
     assert!(b.store.advance_workspace(&w, Input::Archive, None).unwrap().is_none());
 
-    assert_eq!(b.store.saved_session(&"t".into()).unwrap().queue[0].id.as_str(), "b");
+    assert_eq!(b.store.saved_schedule(&"t".into()).unwrap().queue[0].id.as_str(), "b");
     assert_eq!(b.saved_queue(), [queued("c")]);
     for chat in ["s", "t"] {
         for timing in [Timing::Now, Timing::Later] {
@@ -84,7 +84,7 @@ async fn a_claim_allows_stop_and_late_answers_across_a_hub_restart() {
     let mut b = b.restart_the_hub().await;
     b.connect().await;
     b.caught_up().await;
-    assert_eq!(b.view().waiting, Some(Waiting::Held(Hold::WorkspaceUnavailable)));
+    assert_eq!(b.controls().delivery.waiting, Some(Waiting::Held(Hold::WorkspaceUnavailable)));
     assert_eq!(b.saved().handoff, None);
     assert_eq!(b.log().last().unwrap(), "b taken");
     b.request_stop().await;
@@ -93,7 +93,7 @@ async fn a_claim_allows_stop_and_late_answers_across_a_hub_restart() {
     b.settled().await;
     release_workspace(&b);
     b.settled().await;
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert_eq!(b.saved_queue(), [queued("c")]);
 }
 
@@ -104,7 +104,7 @@ async fn fresh_input_can_go_as_soon_as_the_workspace_is_ready_again() {
     let w = "w".into();
     assert!(b.store.advance_workspace(&w, Input::Archive, None).unwrap().is_some());
     b.chat.reconsider().await.unwrap();
-    assert_eq!(b.view().waiting, Some(Waiting::Held(Hold::WorkspaceUnavailable)));
+    assert_eq!(b.controls().delivery.waiting, Some(Waiting::Held(Hold::WorkspaceUnavailable)));
     release_workspace(&b);
     // The notification can still be on its way.
     b.send_to_worker("fresh").await;

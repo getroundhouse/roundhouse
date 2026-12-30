@@ -40,7 +40,7 @@ impl Message {
                         let speaker = if by.is_some() { Speaker::Agent } else { Speaker::Person };
                         (MessageKind::ProposalResponse, speaker)
                     }
-                    PromptFrom::Session { .. } => (MessageKind::Prompt, Speaker::Agent),
+                    PromptFrom::Chat { .. } => (MessageKind::Prompt, Speaker::Agent),
                     PromptFrom::Follow { .. } | PromptFrom::FreshContext | PromptFrom::Unknown => return Ok(None),
                 };
                 (kind, sender, prompt.text)

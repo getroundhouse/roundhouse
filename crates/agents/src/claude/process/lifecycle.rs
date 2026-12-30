@@ -4,8 +4,9 @@ use protocol::event::EventBody;
 use protocol::model::CacheRequest;
 use tokio::sync::mpsc;
 
-use super::output::{confirm, opens};
-use super::{Shared, execution, handoff};
+use super::Shared;
+use super::compact::AskedToCompact;
+use super::output::{confirm, deliver_locked};
 use crate::AgentOutput;
 use crate::claude::normalize::PromptProgress;
 
@@ -27,38 +28,41 @@ impl Answering {
     }
 }
 
-/// Returns what goes in the log, if anything. A prompt handed over is reported as its outcome instead.
+/// A prompt handed over is reported as its outcome. The compaction command still has a log position.
 pub(super) async fn said(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
     answering: &mut Answering,
     uuid: &str,
     progress: PromptProgress,
-) -> Option<EventBody> {
-    if handoff::is_in_flight(shared, uuid) {
-        if !matches!(progress, PromptProgress::Queued | PromptProgress::Other) {
-            confirm(shared, output).await;
+    line: String,
+) -> bool {
+    let mut state = shared.state.lock().await;
+    if let Some(handoff) = state.handoff.as_mut().filter(|handoff| handoff.matches(uuid)) {
+        let Some((prompt, outcome)) = handoff.progress(progress) else { return true };
+        if !confirm(shared, output).await {
+            return false;
         }
-        answering.0 |= progress == PromptProgress::Started;
-        handoff::moved(shared, progress).await;
-        return None;
+        if progress == PromptProgress::Started {
+            answering.0 = true;
+            state.begin(shared).await;
+        }
+        state.handoff = None;
+        let closed = shared.covering.progress(&prompt, progress);
+        state.settled(shared, prompt, outcome).await;
+        if let Some(closed) = closed {
+            shared.run.emit(AgentOutput::Report(closed)).await;
+        }
+        return true;
     }
-    let body = logged(shared, uuid, progress)?;
-    if opens(&body) {
-        confirm(shared, output).await;
-    }
-    if let EventBody::PromptTaken { .. } = body {
-        answering.0 = true;
-        drop(shared.state.lock().in_a_turn(uuid));
-        execution::report(shared).await;
-    }
-    Some(body)
+    let Some(body) = logged(&mut state.compacts, uuid, progress) else { return true };
+    answering.0 |= matches!(body, EventBody::PromptTaken { .. });
+    deliver_locked(shared, &mut state, output, AgentOutput::event(body, Some(line))).await
 }
 
 /// Only a compaction the CLI hasn't taken can be taken or dropped, so the cancel that ends a turn says nothing of what
 /// it took.
-fn logged(shared: &Shared, uuid: &str, progress: PromptProgress) -> Option<EventBody> {
-    let compacts = &mut shared.state.lock().compacts;
+fn logged(compacts: &mut AskedToCompact, uuid: &str, progress: PromptProgress) -> Option<EventBody> {
     let logged = match progress {
         // Its being taken and the turn's end say these.
         PromptProgress::Queued | PromptProgress::Completed => return None,

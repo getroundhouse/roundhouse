@@ -8,9 +8,9 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _, SharedString, Styled as _,
     Subscription, Window, div,
 };
-use protocol::model::{ProposalId, SessionId, SubagentId};
+use protocol::model::{ChatId, ProposalId, SubagentId};
 
-use super::view::{ChatEvent, ChatView, prose_lines, read};
+use super::view::{ChatView, ChatViewEvent, prose_lines, read};
 use crate::chrome;
 
 #[derive(Default)]
@@ -60,12 +60,12 @@ impl Over {
 }
 
 impl ChatView {
-    pub(crate) fn open_linked_proposal(&mut self, id: SessionId, proposal: LinkedProposal, cx: &mut Context<Self>) {
+    pub(crate) fn open_linked_proposal(&mut self, id: ChatId, proposal: LinkedProposal, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else {
             self.pending_proposal = Some((id, proposal));
             return;
         };
-        if shown.session.id != id {
+        if shown.chat.id != id {
             return;
         }
         if self.feed.snapshot().proposal(&id, &proposal.id).is_some() {
@@ -99,13 +99,13 @@ impl ChatView {
         let records = self.feed.snapshot();
         // One named by the call that started it is named as its record names it, once that's come.
         let subagent =
-            subagent_named(records.subagents(&shown.session.id), &subagent).map_or(subagent, |named| named.id.clone());
+            subagent_named(records.subagents(&shown.chat.id), &subagent).map_or(subagent, |named| named.id.clone());
         let open = matches!(self.over.screen.as_ref(), Some(Screen::Subagent(screen)) if screen.subagent == subagent);
         if !open {
-            let (hub, feed, session) = (self.hub.clone(), self.feed.clone(), shown.session.clone());
+            let (hub, feed, chat) = (self.hub.clone(), self.feed.clone(), shown.chat.controls.clone());
             let id = subagent.clone();
             let transcript = cx.new(|cx| {
-                let mut transcript = Transcript::subagent(hub, &feed, &session, id, cx);
+                let mut transcript = Transcript::subagent(hub, &feed, &chat, id, cx);
                 transcript.records_changed(&records, cx);
                 transcript
             });
@@ -115,14 +115,13 @@ impl ChatView {
                     chat.open_subagent(subagent.clone(), title.clone(), cx);
                 }
                 TranscriptEvent::OpenProposal { proposal } => chat.open_proposal(proposal, cx),
-                TranscriptEvent::GoTo(target) => cx.emit(ChatEvent::GoTo(target.clone())),
+                TranscriptEvent::GoTo(target) => cx.emit(ChatViewEvent::GoTo(target.clone())),
                 // Nothing is sent from it, it has no turns, approvals are the agent's, not the subagent's, and
                 // nothing's found in it.
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Resend(_)
                 | TranscriptEvent::ViewChanged
                 | TranscriptEvent::Answering { .. }
-                | TranscriptEvent::TurnEnded
                 | TranscriptEvent::Asking { .. }
                 | TranscriptEvent::FindClosed => {}
             });
@@ -137,14 +136,14 @@ impl ChatView {
         let Some(shown) = &self.shown else { return };
         let open = matches!(self.over.screen.as_ref(), Some(Screen::Proposal(screen)) if screen.view.read(cx).proposal().id == *proposal);
         if !open {
-            let Some(record) = self.feed.snapshot().proposal(&shown.session.id, proposal).cloned() else { return };
+            let Some(record) = self.feed.snapshot().proposal(&shown.chat.id, proposal).cloned() else { return };
             let hub = self.hub.clone();
             let view = cx.new(|cx| ProposalView::new(record, hub, cx));
             view.read(cx).follow_records(self.feed.clone());
             let answers = cx.subscribe(&view, |chat, _, event: &ProposalEvent, cx| match event {
                 ProposalEvent::Error(message) => chat.say(message, cx),
                 ProposalEvent::GoTo(target) => {
-                    cx.emit(ChatEvent::GoTo(target.clone()));
+                    cx.emit(ChatViewEvent::GoTo(target.clone()));
                 }
             });
             self.over.screen = Some(Screen::Proposal(ProposalScreen { view, _answers: answers }));
@@ -155,7 +154,7 @@ impl ChatView {
     }
 
     pub(super) fn over_records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
-        let Some(session) = self.session().cloned() else { return };
+        let Some(chat) = self.chat().cloned() else { return };
         match self.over.screen.as_mut() {
             Some(Screen::Loading(proposal)) => {
                 let id = proposal.id.clone();
@@ -164,14 +163,14 @@ impl ChatView {
             Some(Screen::Subagent(screen)) => {
                 // The hub follows one opened by the call that started it by the ID its agent gives it, once the agent
                 // says it started.
-                if let Some(named) = subagent_named(records.subagents(&session), &screen.subagent) {
+                if let Some(named) = subagent_named(records.subagents(&chat), &screen.subagent) {
                     screen.subagent = named.id.clone();
                 }
                 screen.transcript.update(cx, |transcript, cx| transcript.records_changed(records, cx));
             }
             Some(Screen::Proposal(screen)) => {
                 let id = screen.view.read(cx).proposal().id.clone();
-                if let Some(newer) = records.proposal(&session, &id) {
+                if let Some(newer) = records.proposal(&chat, &id) {
                     screen.view.update(cx, |view, cx| view.set_proposal(newer.clone(), cx));
                 }
                 screen.view.update(cx, |view, cx| view.records_changed(records, cx));
@@ -199,8 +198,7 @@ impl ChatView {
             ),
             Screen::Subagent(screen) => {
                 let records = self.feed.snapshot();
-                let record =
-                    self.session().and_then(|session| subagent_named(records.subagents(session), &screen.subagent));
+                let record = self.chat().and_then(|chat| subagent_named(records.subagents(chat), &screen.subagent));
                 let title = record.and_then(|s| s.description.clone()).unwrap_or_else(|| screen.title.clone());
                 let under = record.map(|s| match shown_kind(s.kind.as_deref()) {
                     Some(kind) => format!("{kind} · {}", subagent_standing(s)),

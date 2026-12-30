@@ -4,9 +4,9 @@ use client_transcript::Transcript;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, TestAppContext};
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
-use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
+use protocol::model::{ChatId, MessageId, Seq};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::super::wait_for_the_list_to_settle;
 use super::kinds::thought;
@@ -22,20 +22,20 @@ fn what_the_agent_is_writing_and_a_prompt_it_has_not_read_are_selected_with_the_
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let session = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.queue_turn(|mut turn| async move {
         turn.say(LAST);
     });
-    hub.connect("test").unwrap().session_prompt(&session, &format!("say:{LAST}"), None).unwrap();
-    wait_for_turn_idle(&hub, &session);
-    let mut ui = open_on_the_chat(cx, &hub, &session);
-    let window = settled_on(&mut ui, &hub, &session);
+    hub.connect("test").unwrap().chat_prompt(&chat, &format!("say:{LAST}"), None).unwrap();
+    wait_for_turn_idle(&hub, &chat);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let window = settled_on(&mut ui, &hub, &chat);
 
-    what_the_agent_is_writing(&mut ui, &hub, &session, window);
-    a_prompt_the_agent_has_not_read(&mut ui, &hub, &session);
+    what_the_agent_is_writing(&mut ui, &hub, &chat, window);
+    a_prompt_the_agent_has_not_read(&mut ui, &hub, &chat);
 }
 
-fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId, window: Bounds<Pixels>) {
+fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, chat: &ChatId, window: Bounds<Pixels>) {
     let transcript = ui.transcript().unwrap();
     let reply_done = hub.gate();
     let turn_done = reply_done.clone();
@@ -68,7 +68,7 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId
         }
     });
     let writing_slowly = "write slowly";
-    hub.connect("test").unwrap().session_prompt(session, writing_slowly, None).unwrap();
+    hub.connect("test").unwrap().chat_prompt(chat, writing_slowly, None).unwrap();
     ui.wait("writing: the start of the reply to be drawn", |ui| drawn(ui, &transcript, "word3"));
 
     let on_it = on_the_reply_saying(ui, window, LAST);
@@ -79,9 +79,9 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId
     let some = copy(ui);
     let unrecorded = still_writing(ui, &transcript);
     reply_done.open();
-    wait_for_turn_idle(hub, session);
+    wait_for_turn_idle(hub, chat);
     ui.wait_idle_with("writing: the recorded reply", |text| text.contains("word3"));
-    settled_on(ui, hub, session);
+    settled_on(ui, hub, chat);
     let recorded = copy(ui);
 
     let start = format!("say:{LAST}\n\n{LAST}\n\n{writing_slowly}\n\nword0 word1 word2 word3");
@@ -92,10 +92,10 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId
     assert_eq!(recorded, some, "the same, once it's recorded");
 }
 
-fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId) {
+fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, hub: &TestHub, chat: &ChatId) {
     let transcript = ui.transcript().unwrap();
     ui.cx.update_entity(&transcript, |t, cx| t.set_thinking_open(true, cx));
-    let window = settled_on(ui, hub, session);
+    let window = settled_on(ui, hub, chat);
     let thought_done = queue_thought_then_sidings(hub);
     let thinking = "think slowly";
     ui.click("composer");
@@ -112,7 +112,7 @@ fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, hub: &TestHub, session: &Ses
     let untaken = still_writing(ui, &transcript);
     thought_done.open();
     ui.wait_idle_with("waiting: the answer", |text| text.contains("Then the sidings."));
-    let window = settled_on(ui, hub, session);
+    let window = settled_on(ui, hub, chat);
     let taken = copy(ui);
     let on_it = on_the_reply_saying(ui, window, "Then the sidings.");
     let all = everything(ui, on_it);
@@ -166,18 +166,18 @@ fn queue_thought_then_sidings(hub: &TestHub) -> test_hub::AgentGate {
     thought_done
 }
 
-fn wait_for_turn_idle(hub: &TestHub, session: &SessionId) {
+fn wait_for_turn_idle(hub: &TestHub, chat: &ChatId) {
     wait_until("the agent to say it's idle, after the turn's end", || {
-        hub.session(session).is_some_and(|s| s.status == SessionStatus::Idle)
+        hub.controls(chat).activity.status == protocol::client::chat_controls::ChatStatus::Idle
             && matches!(
-                hub.events_from(session, Seq::default()).last().map(|e| &e.body),
+                hub.events_from(chat, Seq::default()).last().map(|e| &e.body),
                 Some(EventBody::AgentState { state: AgentRunState::Idle })
             )
     });
 }
 
-fn settled_on(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId) -> Bounds<Pixels> {
-    let newest = hub.events_from(session, Seq::default()).pop().unwrap();
+fn settled_on(ui: &mut Ui<'_>, hub: &TestHub, chat: &ChatId) -> Bounds<Pixels> {
+    let newest = hub.events_from(chat, Seq::default()).pop().unwrap();
     let last = ui.row_of(&newest);
     wait_for_the_list_to_settle(ui, last);
     ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap()

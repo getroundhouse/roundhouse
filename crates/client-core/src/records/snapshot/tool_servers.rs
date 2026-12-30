@@ -1,11 +1,45 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use protocol::capability::setup::ServerIcon;
-use protocol::model::{Project, Session, SessionId, ToolServer, ToolServerId};
+use protocol::capability::setup::{ServerIcon, ToolServerState};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::{ChatId, Observation, ObservationKey, Observed, Project, RecordKey, ToolServer, ToolServerId};
 
+use super::super::{HubRecords, Kept};
 use super::Snapshot;
 use crate::tool_servers::ToolServerNames;
+
+pub(in super::super) type ServerArtwork = HashMap<ToolServerId, Kept<Arc<[ServerIcon]>>>;
+
+impl HubRecords {
+    /// Opening Settings can release the last chat reader. Keep just the artwork for each saved server.
+    pub(in super::super) fn keep_artwork(&mut self, chat: &ChatId) {
+        let key = ObservationKey::ChatToolServers { chat_id: chat.clone() };
+        let Some(held) = self.observations.held.get(&key) else { return };
+        let Observation::ChatToolServers { servers, .. } = &*held.copy else { return };
+        for (id, icons) in artwork(servers) {
+            if let Some(server) = self.records.held.get(&RecordKey::ToolServer { id: id.clone() }) {
+                Arc::make_mut(&mut self.artwork).insert(id.clone(), Kept { copy: icons.clone(), taken: server.taken });
+            }
+        }
+    }
+
+    pub(in super::super) fn prune_artwork(&mut self) {
+        if !self.artwork.is_empty() {
+            Arc::make_mut(&mut self.artwork).retain(|id, art| {
+                self.records.held.get(&RecordKey::ToolServer { id: id.clone() }).is_some_and(|s| s.taken == art.taken)
+            });
+        }
+    }
+}
+
+fn artwork(servers: &Observed<Vec<ToolServerState>>) -> impl Iterator<Item = (&ToolServerId, &Arc<[ServerIcon]>)> {
+    super::observed::said(servers)
+        .into_iter()
+        .flatten()
+        .filter(|server| !server.icons.is_empty())
+        .filter_map(|server| Some((server.hubs.as_ref()?, &server.icons)))
+}
 
 impl Snapshot {
     /// By name. Empty until they've arrived.
@@ -13,21 +47,16 @@ impl Snapshot {
         &self.records.tool_servers
     }
 
-    /// The hub's servers that the chat's project has, by name, as the project's record lists them. None until its
-    /// workspace and its project have arrived.
-    pub fn tool_servers_of(&self, session: &Session) -> impl Iterator<Item = &ToolServer> {
-        let project = self.project_of(session);
-        let theirs = move |server: &&ToolServer| project.is_some_and(|project| project.has_tool_server(&server.id));
-        self.records.tool_servers.iter().filter(theirs)
+    fn project_of(&self, chat: &ChatControlState) -> Option<&Project> {
+        self.project(&self.workspace(&chat.workspace_id)?.project_id)
     }
 
-    pub fn tool_server_names(&self, session: &SessionId) -> ToolServerNames {
-        let project = self.session(session).and_then(|session| self.project_of(session));
-        ToolServerNames::of(&self.records.tool_servers, project, self.tool_servers_said(session))
+    pub(crate) fn tool_servers_of(&self, chat: &ChatControlState) -> impl Iterator<Item = &ToolServer> {
+        self.project_of(chat).into_iter().flat_map(|project| self.tool_servers_in(project))
     }
 
-    fn project_of(&self, session: &Session) -> Option<&Project> {
-        self.workspace(&session.workspace_id).and_then(|workspace| self.project(&workspace.project_id))
+    pub fn tool_server_names(&self, chat: &ChatControlState) -> ToolServerNames {
+        ToolServerNames::of(&self.records.tool_servers, self.project_of(chat), self.tool_servers_said(&chat.id))
     }
 
     pub fn tool_server(&self, id: &ToolServerId) -> Option<&ToolServer> {
@@ -41,16 +70,18 @@ impl Snapshot {
     /// Only use artwork reported for this project's saved server. Names and URLs can belong to several accounts.
     pub fn tool_server_icons(&self, project: &Project) -> HashMap<ToolServerId, Arc<[ServerIcon]>> {
         let mut icons = HashMap::new();
-        for workspace in self.workspaces().iter().filter(|w| w.project_id == project.id) {
-            for session in self.sessions(&workspace.id) {
-                for server in self.tool_servers_said(&session.id).unwrap_or_default() {
-                    if let Some(id) = &server.hubs
-                        && !server.icons.is_empty()
-                        && project.has_tool_server(id)
-                    {
-                        icons.entry(id.clone()).or_insert_with(|| server.icons.clone());
-                    }
+        let reported = self.observations.all(|key| matches!(key, ObservationKey::ChatToolServers { .. }));
+        for observation in reported {
+            let Observation::ChatToolServers { servers, .. } = observation else { continue };
+            for (id, picture) in artwork(servers) {
+                if project.has_tool_server(id) {
+                    icons.entry(id.clone()).or_insert_with(|| picture.clone());
                 }
+            }
+        }
+        for (id, saved) in self.artwork.iter() {
+            if project.has_tool_server(id) {
+                icons.entry(id.clone()).or_insert_with(|| saved.copy.clone());
             }
         }
         icons

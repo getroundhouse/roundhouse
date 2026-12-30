@@ -22,7 +22,7 @@ pub enum PaneEvent {
     Present(Presentation),
     OpenGit,
     ViewDraft(protocol::model::ProjectId),
-    ManageModels(protocol::model::SessionId, Option<protocol::model_scale::ScaleLevelId>),
+    ManageModels(protocol::model::ChatId, Option<protocol::model_scale::ScaleLevelId>),
     GoTo(client_ui::Destination),
 }
 

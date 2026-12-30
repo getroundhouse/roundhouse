@@ -11,8 +11,8 @@ use crate::{AgentProcess, NotHandedOff};
 async fn only_a_matching_echo_before_a_crash_confirms_a_written_prompt() {
     for (actions, expected) in [
         (json!(["exit"]), &["exited"][..]),
-        (json!([started("one"), echo("one", "another"), "exit"]), &["running one, ready", "exited"]),
-        (json!([started("one"), echo("one", "a"), "exit"]), &["running one, ready", "a accepted in one", "exited"]),
+        (json!([started("one"), echo("one", "another"), "exit"]), &["begin working, ready", "exited"]),
+        (json!([started("one"), echo("one", "a"), "exit"]), &["begin working, ready", "a accepted", "exited"]),
     ] {
         let (mut h, agent) = open(&json!([{"on":"turn/start","actions":actions}])).await;
 
@@ -40,14 +40,15 @@ async fn a_late_reply_or_echo_can_confirm_a_prompt_but_cant_make_it_unknown_twic
             error["id"] = request["id"].clone();
             codex.say(error).await;
             codex.say(started("one")).await;
-            assert_eq!(heard(&mut said, "running one, ready").await, ["running one, ready"]);
+            assert_eq!(heard(&mut said, "begin working, ready").await, ["begin working, ready"]);
             codex.say(echo("one", "a")).await;
         } else {
             codex.answer(&request).await;
         }
 
-        let accepted = heard(&mut said, "a accepted in one").await;
-        assert_eq!(accepted, ["running one, ready, gpt-6-sol at High", "a accepted in one"]);
+        let accepted = heard(&mut said, "a accepted").await;
+        let phase = if failed { "during" } else { "begin" };
+        assert_eq!(accepted, [format!("{phase} working, ready, gpt-6-sol at High"), "a accepted".into()]);
     }
 }
 

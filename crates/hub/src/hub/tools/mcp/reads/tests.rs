@@ -72,7 +72,7 @@ fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
     let news = FollowNews::PromptTaken {
         chat_follow_id: None,
         workspace: "w".into(),
-        session: "b".into(),
+        chat: "b".into(),
         setup: SetupStatus::Failed { code: Some(1) },
     };
     let from = PromptFrom::Follow { follow: "f".into(), news };
@@ -118,6 +118,7 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
         proposals: vec![large_proposal()],
         queued: vec![QueuedRead {
             id: "q/1".into(),
+            revision: 3,
             from: PromptFrom::Person,
             text: "a".repeat(3000),
             files: vec!["x".into()],
@@ -131,6 +132,7 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     assert_eq!(body["failure"]["omitted_chars"], 1);
     assert_eq!(body["background"]["wait"], 2);
     assert_eq!(body["queued"][0]["queued_prompt_id"], "q/1");
+    assert_eq!(body["queued"][0]["revision"], 3);
     assert_eq!(body["queued"][0]["omitted_chars"], 1000);
     assert_eq!(body["pending_proposals"][0]["details_omitted"], true);
     assert_eq!(body["pending_proposals"][0]["revision"], 2);

@@ -32,7 +32,7 @@
 
 **Strongly prefer client-generated IDs.** The app can then use one ID from the moment it shows a pending item through every update. The hub chooses IDs for things it creates itself, such as the instance that runs a workspace.
 
-**Check that the hub accepts the ID before relying on it.** Older hubs ignore a client's chosen workspace ID. Wait for their record before showing the workspace.
+**Honor the workspace ID the client chose.** Client 7 requires the ID. The hub creates the workspace under that ID or refuses the request.
 
 **A workspace ID names the workspace.** The [request ID](../../crates/protocol/src/client/new_workspace.rs) lets the hub recognize a repeat. A different request claiming the same workspace ID is a conflict.
 

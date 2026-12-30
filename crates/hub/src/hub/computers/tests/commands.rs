@@ -32,7 +32,8 @@ async fn a_command_runs_once_a_person_at_another_client_allows_it_and_the_next_a
 
     let on = ClientDevice { id: "studio".into(), name: "Studio".into() };
     let cwd = desk.home().to_str().unwrap().to_owned();
-    assert_eq!(request.prompt_from.as_ref(), Some(&on));
+    assert_eq!(request.prompt_from, None);
+    assert_eq!(request.hub, work.hub.this_machine().await);
     assert_eq!(request.asked, Asked::Run { on, command: "touch ran && echo done".into(), cwd: cwd.clone() });
     assert!(!ran_before, "it waits for the person");
     assert_eq!(finished(&ran.unwrap()), (End::Exit(0), "done\n".to_owned()));

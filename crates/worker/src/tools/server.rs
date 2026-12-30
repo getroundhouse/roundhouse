@@ -9,7 +9,7 @@ use agents::HubToolServer;
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::ToolsToken;
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
@@ -43,8 +43,9 @@ pub(crate) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
 
 #[derive(Debug)]
 pub(crate) struct Caller {
+    pub(crate) turn: tokio::sync::watch::Receiver<Option<u64>>,
     pub(crate) questions: agents::ChatQuestions,
-    pub(crate) session_id: SessionId,
+    pub(crate) chat_id: ChatId,
     pub(crate) run: RunId,
     pub(crate) worktree: PathBuf,
     pub(crate) listings: tokio::sync::mpsc::Sender<super::Listing>,
@@ -55,9 +56,10 @@ pub(crate) struct Caller {
 impl Caller {
     pub(super) fn for_a_test(session: &str) -> Self {
         Self {
+            turn: tokio::sync::watch::channel(None).1,
             questions: agents::ChatQuestions::default(),
             listings: tokio::sync::mpsc::channel(1).0,
-            session_id: session.into(),
+            chat_id: session.into(),
             run: RunId::new(1),
             worktree: "/no/worktree".into(),
             given: Given::default(),

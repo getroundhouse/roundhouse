@@ -21,7 +21,7 @@ impl Check {
     pub(crate) fn spec(&self, cwd: &Path, mode: Option<ApprovalMode>) -> AgentSpec {
         AgentSpec {
             cli_source: protocol::model::CliSource::Managed,
-            session_id: "title".into(),
+            chat_id: "title".into(),
             run: RunId::new(1),
             agent: self.selection.agent,
             cwd: cwd.to_string_lossy().into_owned(),

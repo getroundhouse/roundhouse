@@ -208,7 +208,16 @@ fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
     };
     let mut held = client_core::records::HubRecords::default();
     held.apply_list(protocol::fixtures::chat_with_tool_servers(vec![northwind]));
-    let m = Model { tool_servers: held.snapshot().tool_server_names(&"s".into()), ..Model::default() };
+    held.apply_workspaces(
+        protocol::client::chat_lists::WorkspaceIndex {
+            workspaces: vec![protocol::fixtures::workspace_row("w").into()],
+        }
+        .into(),
+    );
+    let m = Model {
+        tool_servers: held.snapshot().tool_server_names(&protocol::fixtures::open_chat("s")),
+        ..Model::default()
+    };
     let shown = |body: EventBody| {
         let log = log([event(Seq::FIRST, body)]);
         Around::at(&log, &m, Seq::FIRST).blocks[0].server.clone()
@@ -243,7 +252,7 @@ fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on
         end: None,
     });
     let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
-    let log = client_core::session_log::SessionLog::from_items(&document, vec![call]);
+    let log = client_core::transcript_log::TranscriptLog::from_items(&document, vec![call]);
     let image = Attachment { id: "i1".into(), name: "image".into(), media_type: MediaType::Png, size_bytes: 1 };
     let read = Call::Read(Read { path: "a.png".into(), lines: None, pages: None });
     let output = CallOutput::Words { text: String::new() };

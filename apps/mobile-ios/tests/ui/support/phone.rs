@@ -114,8 +114,8 @@ impl<'a> Phone<'a> {
         self.cx.read_entity(&self.app, |app, _| app.hub_shown())
     }
 
-    pub(crate) fn is_connected_to(&self, hub: &protocol::model::HubKey) -> bool {
-        self.cx.read_entity(&self.app, |app, cx| app.is_connected_to(hub, cx))
+    pub(crate) fn workspaces_loaded_on(&self, hub: &protocol::model::HubKey) -> bool {
+        self.cx.read_entity(&self.app, |app, cx| app.workspaces_loaded_on(hub, cx))
     }
 
     pub(crate) fn has(&mut self, id: impl Into<ElementId>) -> bool {
@@ -247,19 +247,20 @@ impl<'a> Phone<'a> {
     }
 
     pub(crate) fn choose(&mut self, label: &str) {
-        self.frame();
-        let menu = ElementId::Name("popup-menu".into());
-        let (place, row) = self
-            .cx
-            .update_window(self.handle, |_, window, _| {
-                let found = window.find_all_by_label(label).into_iter().find(|found| found.path().contains(&menu));
-                let path =
-                    found.unwrap_or_else(|| panic!("the open menu has nothing labelled {label}")).path().to_vec();
-                // By its place in the menu too, since two rows can say the same, such as two untitled chats.
-                (path[path.len() - 2].clone(), path[path.len() - 1].clone())
-            })
-            .unwrap();
-        self.cx.update_window(self.handle, |_, window, cx| window.within(menu).within(place).click(row, cx)).unwrap();
+        self.wait(label, |phone| {
+            phone
+                .cx
+                .update_window(phone.handle, |_, window, cx| {
+                    let menu = ElementId::Name("popup-menu".into());
+                    let found = window.find_all_by_label(label).into_iter().find(|found| found.path().contains(&menu));
+                    let Some(found) = found else { return false };
+                    // Two rows can say the same, such as two untitled chats.
+                    let [.., place, row] = found.path() else { panic!("missing menu row for {label}") };
+                    window.within(menu).within(place.clone()).click(row.clone(), cx);
+                    true
+                })
+                .unwrap()
+        });
         self.frame();
     }
 
@@ -289,15 +290,23 @@ impl<'a> Phone<'a> {
         self.tap("send");
     }
 
+    pub(crate) fn send_enabled(&mut self) -> bool {
+        self.cx
+            .update_window(self.handle, |_, window, _| {
+                window.try_find("send").is_some_and(|send| send.disabled() != Some(true))
+            })
+            .unwrap()
+    }
+
     pub(crate) fn chat_title(&self) -> Option<String> {
         self.cx.read_entity(&self.app, MobileApp::chat_title)
     }
 
-    pub(crate) fn chat_shown(&self) -> Option<protocol::model::SessionId> {
+    pub(crate) fn chat_shown(&self) -> Option<protocol::model::ChatId> {
         self.cx.read_entity(&self.app, MobileApp::chat_shown)
     }
 
-    pub(crate) fn shown_record(&self) -> Option<protocol::model::Session> {
+    pub(crate) fn shown_record(&self) -> Option<client_core::SelectedChat> {
         self.cx.read_entity(&self.app, MobileApp::shown_record)
     }
 

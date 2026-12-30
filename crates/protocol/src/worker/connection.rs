@@ -4,8 +4,8 @@ use crate::versions::Versions;
 pub const WORKER_PROTOCOL_VERSION: u32 = 7;
 pub const HUB_SPEAKS: Versions = Versions::only(WORKER_PROTOCOL_VERSION);
 
-/// The worker refuses new work, ends what it runs, and closes this link once the hub has recorded what its sessions
-/// did. Neither this nor the close says how a prompt or session ended, and a lost link looks the same. Only its
+/// The worker refuses new work, ends what it runs, and closes this link once the hub has recorded what its executions
+/// did. Neither this nor the close says how a prompt or chat ended, and a lost link looks the same. Only its
 /// provider can confirm exit.
 #[rrpc::message]
 #[derive(Debug, PartialEq, Eq)]

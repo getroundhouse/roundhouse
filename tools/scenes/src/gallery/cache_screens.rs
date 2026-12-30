@@ -2,10 +2,9 @@
 
 use look::Region;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
 use spec_screens::chats::{self, finished};
-use test_hub::TestHub;
 use test_hub::events::{replied, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, Frame, Part, TURN_CARD};
 use super::screens::FOCUS;
@@ -54,7 +53,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn cached(hub: TestHub, minutes_before_now: i64) -> TestHub {
-    hub.cached(&hub.last_session_id().unwrap(), minutes_before_now);
+    hub.cached(&hub.last_chat_id().unwrap(), minutes_before_now);
     hub
 }
 
@@ -72,7 +71,7 @@ fn came_back() -> TestHub {
         [expired, text("msg-4", reply)],
         replied(reply, 9, 0.62),
     );
-    let hub = chat_world(SessionStatus::Idle, events);
-    hub.idle_before(&hub.last_session_id().unwrap(), prompt, IDLE_MS);
+    let hub = chat_world(Turn::Idle, events);
+    hub.idle_before(&hub.last_chat_id().unwrap(), prompt, IDLE_MS);
     hub
 }

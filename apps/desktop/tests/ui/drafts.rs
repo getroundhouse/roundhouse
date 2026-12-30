@@ -5,21 +5,20 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Context, TestAppContext, Window};
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::titles::RenameOutcome;
 use protocol::event::EventBody;
-use protocol::model::{DraftToKeep, SessionId, SessionStatus};
+use protocol::model::{ChatId, DraftToKeep};
 use protocol::prompt::Prompt;
 use test_hub::events::{first_turn, text, user_prompt};
-use test_hub::{TestHub, rename_chat};
+use test_hub::{TestHub, Turn, rename_chat};
 
 use crate::support::{Ui, pencil, sidebar_row, wait_until};
 
-fn kept(client: &Connection, chat: &SessionId) -> String {
-    test_hub::listed_session(client, chat).draft.text
+fn kept(client: &Connection, chat: &ChatId) -> String {
+    test_hub::composer_draft(client, chat).draft.text
 }
 
-fn kept_files(client: &Connection, chat: &SessionId) -> Vec<Attachment> {
-    test_hub::listed_session(client, chat).draft.files
+fn kept_files(client: &Connection, chat: &ChatId) -> Vec<Attachment> {
+    test_hub::composer_draft(client, chat).draft.files
 }
 
 fn names(files: &[Attachment]) -> Vec<&str> {
@@ -34,7 +33,7 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     let hub = TestHub::new();
     let project = hub.project("signals");
     let drafted = hub.workspace(&project, "drafted");
-    let chat = hub.chat(&drafted, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&drafted, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&drafted) && ui.pane().is_some());
@@ -53,8 +52,10 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
 
     ui.wait("the newest workspace", |ui| ui.view().selected() == Some(&newest));
     assert!(ui.visible(pencil(&drafted)), "its row says so before it's opened");
-    // Before anything else runs, so its file is still on its way back.
     ui.cx.update_window(ui.handle, |_, window, cx| window.click(sidebar_row(&drafted), cx)).unwrap();
+    ui.wait_a_task_at_a_time("the draft before its file comes back", |ui| {
+        ui.pane().is_some() && ui.composer_text() == "half"
+    });
     ui.cx.update_window(ui.handle, |_, window, cx| window.input(" a thought", cx)).unwrap();
     assert_eq!((ui.composer_text(), ui.attached()), ("half a thought".to_string(), vec![]), "what was typed is back");
     ui.view().drafts().flushed().recv().unwrap();
@@ -80,7 +81,7 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     assert_eq!(names(&carried.unwrap()), ["build.log"], "the prompt carries it");
 }
 
-fn kept_once_there(ui: &mut Ui<'_>, client: &Connection, chat: &SessionId, name: &str) -> Attachment {
+fn kept_once_there(ui: &mut Ui<'_>, client: &Connection, chat: &ChatId, name: &str) -> Attachment {
     let mut found = None;
     ui.wait(&format!("the hub to keep {name}"), |_| {
         found = kept_files(client, chat).into_iter().find(|file| file.name == name);
@@ -95,8 +96,8 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let closing = hub.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("hi"), [text("m1", "hi")]));
+    hub.chat(&workspace, Turn::Idle, Vec::new());
+    let closing = hub.chat(&workspace, Turn::Idle, first_turn(user_prompt("hi"), [text("m1", "hi")]));
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -123,7 +124,7 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     ui.wait("another chat to show", |ui| ui.active_chat() != closing);
     assert_eq!(ui.attached(), Vec::<String>::new(), "they don't go to the chat that shows instead");
     ui.view().drafts().flushed().recv().unwrap();
-    ui.wait("the hub to let go of the one on its way", |_| hub.attachments().count_in_session(&closing) == 0);
+    ui.wait("the hub to let go of the one on its way", |_| hub.attachments().count_in_chat(&closing) == 0);
 }
 
 /// Another client changes the draft, as when the phone takes over from the Mac. Showing a chat that took a change
@@ -133,33 +134,35 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let elsewhere = hub.connect("elsewhere").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     ui.input("typed here");
     ui.view().drafts().flushed().recv().unwrap();
 
-    elsewhere.session_draft(&chat, &DraftToKeep::new("typed elsewhere"), None).unwrap();
+    test_hub::save_composer(&elsewhere, &chat, DraftToKeep::new("typed elsewhere"));
 
     ui.wait("what was typed elsewhere", |ui| ui.composer_text() == "typed elsewhere");
     ui.input(" and here");
     ui.view().drafts().flushed().recv().unwrap();
     assert_eq!(kept(&elsewhere, &chat), "typed elsewhere and here", "typing here carries on from it");
-    elsewhere.session_draft(&chat, &DraftToKeep::default(), None).unwrap();
+    test_hub::save_composer(&elsewhere, &chat, DraftToKeep::default());
     ui.wait("the composer to empty, as sending it elsewhere does", |ui| ui.composer_text().is_empty());
 
     let file = FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap();
     let id = file.attachment.id.clone();
     elsewhere.attachment_add(&chat, &id, &file.attachment.name, file.attachment.media_type, file.data).unwrap();
-    elsewhere
-        .session_draft(&chat, &DraftToKeep { text: "look".to_string(), files: vec![id], ..Default::default() }, None)
-        .unwrap();
+    test_hub::save_composer(
+        &elsewhere,
+        &chat,
+        DraftToKeep { text: "look".to_string(), files: vec![id], ..Default::default() },
+    );
 
     ui.wait("the file attached elsewhere", |ui| ui.composer_text() == "look" && ui.attached() == ["build.log"]);
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |p, cx| p.composer().update(cx, |c, cx| c.set_selected_range(0..0, cx)));
-    elsewhere.session_draft(&chat, &DraftToKeep::new("look"), None).unwrap();
+    test_hub::save_composer(&elsewhere, &chat, DraftToKeep::new("look"));
     ui.wait("the file to go, taken out elsewhere", |ui| ui.attached().is_empty());
     assert_eq!(ui.composer_text(), "look");
     let cursor = ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).cursor());
@@ -171,7 +174,7 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
     ui.wait("the new chat to show", |ui| ui.active_chat() != chat);
     ui.view().drafts().flushed().recv().unwrap();
     assert_eq!(kept(&elsewhere, &chat), "typed here before it hid");
-    elsewhere.session_draft(&chat, &DraftToKeep::new("typed elsewhere while it hid"), None).unwrap();
+    test_hub::save_composer(&elsewhere, &chat, DraftToKeep::new("typed elsewhere while it hid"));
 
     ui.show_chat(&chat);
     ui.frame();
@@ -188,7 +191,7 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connector_with_seven()(&"test".into()).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -203,21 +206,20 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     };
     ui.cx.update_window(ui.handle, |_, window, cx| pane.update(cx, |p, cx| composing(p, window, cx))).unwrap();
 
-    assert_eq!(client.send(rename_chat(&chat, "Renamed elsewhere")).wait(), Ok(RenameOutcome::Renamed));
+    assert_eq!(client.send(rename_chat(&chat, "Renamed elsewhere")).wait(), Ok(Ok(())));
 
-    let title = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, _| p.session().unwrap().title.clone());
+    let title = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, _| p.chat().unwrap().meta.title.clone());
     ui.wait("the pane to hear of it", |ui| title(ui).is_some_and(|title| title.as_str() == "Renamed elsewhere"));
     assert_eq!(ui.composer_text(), "typed here, and being composed");
 }
 
-/// The same change to the records closes the chat that showed.
 #[gpui_kit::test]
 fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let showing = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let next = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let showing = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let next = hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -227,18 +229,16 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
     ui.view().drafts().flushed().recv().unwrap();
     ui.show_chat(&showing);
     let files = kept_files(&client, &next).into_iter().map(|file| file.id).collect();
-    let records = ui.view().feed().unwrap();
+    let list = ui.view().hub().chat_list(&workspace);
 
-    client
-        .session_draft(&next, &DraftToKeep { text: "look at this".to_string(), files, ..Default::default() }, None)
-        .unwrap();
-    client.session_close(&showing).unwrap();
-    // Both in client-core before the pane hears of either.
-    wait_until("client-core to hear of both", || {
-        let sessions: Vec<_> = records.snapshot().every_session().cloned().collect();
-        // Or gone, as a chat nothing was sent in goes as it closes.
-        let closed = !sessions.iter().any(|s| s.id == showing && s.closed_at_ms.is_none());
-        closed && sessions.iter().any(|s| s.id == next && s.draft.text == "look at this")
+    test_hub::save_composer(
+        &client,
+        &next,
+        DraftToKeep { text: "look at this".to_string(), files, ..Default::default() },
+    );
+    client.send(|api: protocol::client::chats::ChatsClient| api.close(showing.clone())).wait().unwrap().unwrap();
+    wait_until("client-core to hear the chat closed", || {
+        list.fresh().unwrap().is_some_and(|list| !list.chats.iter().any(|row| row.id == showing && row.is_open()))
     });
 
     ui.wait("the change, in the chat that shows next", |ui| {
@@ -254,7 +254,7 @@ fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_it
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -263,18 +263,18 @@ fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_it
     ui.input("typed here");
     let drafts = ui.view().drafts();
     drafts.flushed().recv().unwrap();
-    client.session_draft(&chat, &DraftToKeep::new("typed elsewhere"), None).unwrap();
+    test_hub::save_composer(&client, &chat, DraftToKeep::new("typed elsewhere"));
     // Nothing has run on the main thread since, so the pane hasn't seen it.
-    let records = ui.view().feed().unwrap();
-    let draft_in =
-        |records: &client_core::RecordsFeed| records.snapshot().session(&chat).map_or_default(|s| s.draft.text.clone());
-    wait_until("client-core to hear of the change", || draft_in(&records) == "typed elsewhere");
+    let api = ui.view().hub().client::<protocol::client::chat_drafts::ChatDraftsClient>();
+    let composer = client_core::ListWatch::new(api.composer(chat.clone()));
+    wait_until("client-core to hear of the change", || {
+        composer.fresh().unwrap().is_some_and(|s| s.draft.text == "typed elsewhere")
+    });
 
     hub.wire().held_replies.hold();
     let file = FileToSend::checked("notes.txt", MediaType::Text, b"a line".to_vec()).unwrap();
     drafts.attach(FilesFor::Chat(chat), file);
-    let heard = |ui: &Ui<'_>| ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.session().unwrap().draft.text.clone());
-    ui.wait("the pane to hear of it", |ui| heard(ui) == "typed elsewhere");
+    ui.frame();
     assert_eq!(ui.composer_text(), "typed here", "held back while the file is on its way");
     hub.wire().held_replies.let_go();
 

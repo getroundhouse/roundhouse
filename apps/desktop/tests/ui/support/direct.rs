@@ -10,10 +10,10 @@ use desktop::checkout::Checkout;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::settings::Effort;
 use protocol::event::EventBody;
-use protocol::model::{ModelName, Seq, SessionId, SessionStatus};
+use protocol::model::{ChatId, ModelName, Seq};
 use scenes::support::hub_source;
 use tempfile::TempDir;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::Ui;
 
@@ -39,12 +39,6 @@ impl Deref for ClientDir {
 pub(crate) fn direct_source(hub: &TestHub) -> (ClientDir, HubSource) {
     let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector_with_seven()))
-}
-
-// Goes at client protocol 7. Only tests explicitly exercising legacy Client 6 wire paths need this.
-pub(crate) fn direct_source_six(hub: &TestHub) -> (ClientDir, HubSource) {
-    let (dir, source) = data_dir();
-    (dir, source.with_direct(hub.connector()))
 }
 
 /// As [`direct_source`], whose app dials `hub` as `key`, so it's on the device `key` names.
@@ -98,14 +92,6 @@ impl<'a> Ui<'a> {
         Self::open_on_from(cx, hub, None)
     }
 
-    // Goes at client protocol 7. Only tests explicitly exercising legacy Client 6 wire paths need this.
-    pub(crate) fn open_on_six(cx: &'a mut TestAppContext, hub: &TestHub) -> Self {
-        let (dir, source) = direct_source_six(hub);
-        let mut ui = Self::open_on_source(cx, source);
-        ui.client_dir = Some(dir);
-        ui
-    }
-
     /// A Client 7 reader must work even when no provider rows or notices arrive on the control connection.
     pub(crate) fn open_with_provider_list(cx: &'a mut TestAppContext, hub: &TestHub) -> Self {
         hub.wire().omit_provider_records();
@@ -152,7 +138,7 @@ impl<'a> Ui<'a> {
 }
 
 /// Creates a live [`TestHub`] holding one repository (`signals`), one workspace (`ledger`), and one chat.
-pub(crate) fn one_chat(status: SessionStatus, events: Vec<EventBody>) -> (TestHub, SessionId) {
+pub(crate) fn one_chat(status: Turn, events: Vec<EventBody>) -> (TestHub, ChatId) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
@@ -161,21 +147,18 @@ pub(crate) fn one_chat(status: SessionStatus, events: Vec<EventBody>) -> (TestHu
 }
 
 /// Opens the desktop app directly on `hub`, selects `chat`, and waits for its newest event to draw.
-pub(crate) fn open_on_the_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
+pub(crate) fn open_on_the_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &ChatId) -> Ui<'a> {
     show_chat(Ui::open_on(cx, hub), hub, chat)
 }
 
-// Goes at client protocol 7.
-pub(crate) fn open_on_the_chat_six<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
-    let mut ui = Ui::open_on_six(cx, hub);
-    ui.wait("the chat", |ui| ui.transcript().is_some());
-    ui.activate_chat(chat);
-    ui
-}
-
-fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
+fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &ChatId) -> Ui<'a> {
     let events = hub.events_from(chat, Seq::default());
     ui.wait("the chat", |ui| ui.transcript().is_some());
+    if !ui.open_chats().contains(chat) {
+        let workspace = hub.meta(chat).workspace_id;
+        ui.click(super::sidebar_row(&workspace));
+        ui.wait("the chat's workspace", |ui| ui.view().selected() == Some(&workspace) && ui.transcript().is_some());
+    }
     ui.activate_chat(chat);
     if let Some(newest) = events.last() {
         let transcript = ui.transcript().unwrap();
@@ -196,7 +179,7 @@ pub(crate) fn scripted_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)
 }

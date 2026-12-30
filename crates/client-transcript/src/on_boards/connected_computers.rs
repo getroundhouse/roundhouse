@@ -55,7 +55,7 @@ fn context(details: bool) -> Context {
         agent: "Claude".into(),
         reason: "Claude wants to check the Xcode version.".into(),
         hub: "Mac Studio".into(),
-        prompt_from: Some("MacBook Pro".into()),
+        prompt_from: None,
         details,
         answering: false,
         press: Rc::new(|_, _| {}),

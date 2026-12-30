@@ -5,13 +5,13 @@ use protocol::worker::reads::{MOST_HITS, MessageKind, SearchTranscript, Speaker}
 use serde_json::json;
 
 use super::fixtures::{find, query, reply};
-use crate::store::tests::{idle_session, open_in, store_with_session};
+use crate::store::tests::{new_chat, open_in, store_with_chat};
 use crate::store::{OneValue, Store, WorkspacePlacement, lock};
 
 #[test]
 fn trigrams_can_occur_apart_and_only_a_literal_match_in_the_original_message_counts() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let message = "MErGe twice, merge \"a\" %_İ ÉCOLE 🐙";
     store
         .seed_events(&"s".into(), &[(1, events::user_prompt(message)), (2, reply("A large summer energy bill"))])
@@ -42,7 +42,7 @@ fn trigrams_can_occur_apart_and_only_a_literal_match_in_the_original_message_cou
 #[test]
 fn new_answers_are_immediately_searchable_and_dropped_prompts_are_hidden() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store
         .seed_events(&"s".into(), &[(1, events::user_prompt("test dropped")), (2, events::user_prompt("test kept"))])
         .unwrap();
@@ -74,7 +74,7 @@ fn new_answers_are_immediately_searchable_and_dropped_prompts_are_hidden() {
 #[test]
 fn searches_include_archived_chats_across_the_hub_or_in_one_project() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_project(&"other".into(), &"repo-other".into(), "other", "/other", 0).unwrap();
     for (name, project) in [("closed", "r"), ("foreign", "other")] {
         let mut w = fixtures::workspace(name);
@@ -82,12 +82,10 @@ fn searches_include_archived_chats_across_the_hub_or_in_one_project() {
         w.status = WorkspaceStatus::Archived;
         w.archived_at_ms = Some(3);
         store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-        let mut s = idle_session(1);
-        s.session.id = name.into();
-        s.session.workspace_id = w.id;
-        s.session.closed_at_ms = Some(2);
-        store.insert_session(&s, None).unwrap();
-        store.seed_events(&s.session.id, &[(1, events::user_prompt("same words"))]).unwrap();
+        let s = new_chat(name, w.id.as_str());
+        store.create_chat(&s, crate::store::Creation::Seed).unwrap().unwrap();
+        store.closes(name, true);
+        store.seed_events(&s.id, &[(1, events::user_prompt("same words"))]).unwrap();
     }
     let ask = query("same");
     assert_eq!(find(&store, &ask).hits.len(), 2);
@@ -119,7 +117,7 @@ fn searches_include_archived_chats_across_the_hub_or_in_one_project() {
 #[test]
 fn pages_do_not_repeat_or_skip_tied_events_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let rows = vec![(10, events::user_prompt("many")); 260];
     store.seed_events(&"s".into(), &rows).unwrap();
     let ask = query("many");
@@ -147,7 +145,7 @@ fn pages_do_not_repeat_or_skip_tied_events_across_a_restart() {
 fn a_scan_seeks_both_message_kinds_and_an_index_read_looks_up_only_candidate_positions() {
     use crate::store::events::tests::plans::plan;
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let finder = lock(&store.finder);
     let conn = &finder.conn;
     let scan = plan(conn, &super::super::query::scan_sql());
@@ -160,7 +158,7 @@ fn a_scan_seeks_both_message_kinds_and_an_index_read_looks_up_only_candidate_pos
 #[test]
 fn search_finds_text_after_a_nul_and_bounds_snippets_around_long_unicode_matches() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let text = format!("{}\0After NUL {}{}", "🟢".repeat(150), "👋".repeat(250), "🐙".repeat(150));
     store.seed_events(&"s".into(), &[(1, events::user_prompt(&text))]).unwrap();
     let ask = query("after nul");
@@ -182,7 +180,7 @@ fn migration_and_new_events_index_the_same_prompts_and_final_replies() {
     use crate::store::schema::BEFORE_REPOSITORIES;
 
     let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let ended = json!(reply("MÉRGE earlier"));
     let mut compact = json!(reply("Mérge compact"));
     compact["only_compacted"] = json!(true);
@@ -215,7 +213,7 @@ fn migration_and_new_events_index_the_same_prompts_and_final_replies() {
 #[test]
 fn rolling_back_an_event_also_removes_its_index_entry() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut conn = lock(&store.writer);
     let tx = conn.transaction().unwrap();
     tx.execute(
@@ -240,7 +238,7 @@ fn rolling_back_an_event_also_removes_its_index_entry() {
 #[test]
 fn a_restored_chat_can_reuse_a_position_for_new_text() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append =
         |store: &Store, text: &str| store.append(&"s".into(), None, &events::user_prompt(text)).unwrap().event.seq;
     append(&store, "kept");

@@ -229,11 +229,6 @@ impl<H: Send + 'static> Unstarted<H> {
         self.follow.reach()
     }
 
-    #[cfg(test)]
-    pub(in crate::client) fn changed(&self) -> &flume::Receiver<()> {
-        &self.follow.changed
-    }
-
     pub(in crate::client) fn start<S: Source<Held = H>>(
         self,
         connection: Option<&Connection>,

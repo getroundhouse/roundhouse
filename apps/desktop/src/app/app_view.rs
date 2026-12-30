@@ -8,16 +8,17 @@ use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
 };
 use hub_source::HubSource;
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::projects::ProjectsClient;
 use protocol::client::sidebar::SidebarClient;
 use protocol::client::updates::HubUpdatesClient;
-use protocol::model::{ProjectId, SessionId, Workspace, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use quitting::Quitting;
 use restarts::UpdateQuestion;
 
 use super::failure::{ConnectionFailure, StoppedHub};
 use super::selection::Selection;
-use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
+use super::{home, hub_source, menu_button, notifying, quitting, restarts, settings};
 use crate::checkout::Checkout;
 use crate::new_workspace::NewWorkspacePane;
 use crate::tool_sign_in::ToolSigningIn;
@@ -67,6 +68,7 @@ pub struct AppView {
     pub(super) restarting_pid: Option<u32>,
     /// As of client-core's last change to them.
     pub(super) records: Snapshot,
+    _background: Vec<Task<()>>,
     pub(super) selection: Selection,
     /// Whether the selected workspace shows, or Home in its place.
     pub(super) main: home::Main,
@@ -82,8 +84,7 @@ pub struct AppView {
     /// Making, archiving or restoring a workspace. None can start while another is under way, so a button or key
     /// pressed twice does it once.
     pub(super) workspace_change: CommandHandle,
-    /// Which project the last one made is in.
-    pub(super) created_in: Option<ProjectId>,
+    pub(super) opening: super::workspaces::Opening,
     pub(crate) retitling: HashMap<WorkspaceId, CommandHandle>,
     /// Made the first time it opens, then kept with whatever was left in it.
     pub new_workspace: Option<Entity<NewWorkspacePane>>,
@@ -114,14 +115,13 @@ pub struct AppView {
     pub(super) asking: Option<Task<()>>,
     pub(super) shown: Option<super::pull_requests::Shown>,
     pub(super) cache_clock: Option<Task<()>>,
-    pub(super) keeping: keeping_workers::KeepingWorkers,
     /// Off the Mac, while they're open from the button in the corner.
     pub(super) menus_open: Option<menu_button::OpenMenus>,
     pub(super) menus_say: Option<crate::menus::Says>,
     pub(super) telling: notifying::Telling,
     /// A chat to show once its workspace's pane is made, so the pane shows it from the start rather than reading
     /// another first.
-    pub(super) chat_to_show: Option<(WorkspaceId, SessionId, Option<client_ui::LinkedProposal>)>,
+    pub(super) chat_to_show: Option<(WorkspaceId, ChatId, Option<client_ui::LinkedProposal>)>,
     pub(super) archived: Option<super::archived::History>,
     pub(super) jump: Option<super::archived::Jump>,
     /// Starting the hub's service, until its hub listens, so Start can't be pressed twice.
@@ -129,6 +129,14 @@ pub struct AppView {
 }
 
 impl AppView {
+    fn follow_hub(hub: &Hub, local: bool, cx: &mut Context<Self>) -> Vec<Task<()>> {
+        let mut tasks = vec![Self::follow_conversations(hub, cx), Self::follow_needs(hub, cx)];
+        if local {
+            tasks.push(Self::follow_workers(hub, cx));
+        }
+        tasks
+    }
+
     fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
         let focus = cx.focus_handle();
         Self::observe_the_app(cx);
@@ -148,6 +156,7 @@ impl AppView {
         Self {
             progress: super::progress::Progress::start(&hub, cx),
             focus: Self::observe_window(window, cx),
+            _background: Self::follow_hub(&linked, hub.remote.is_none(), cx),
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
@@ -160,7 +169,6 @@ impl AppView {
             presentation: Vec::new(),
             checkout,
             linking: Linking::Connecting,
-            // Until the window says it's in front, so nothing is read that may not have been seen.
             in_front: false,
             local_start: None,
             restarting_pid: None,
@@ -174,7 +182,7 @@ impl AppView {
             sidebar_scroll: ScrollHandle::new(),
             sidebar: crate::sidebar::Kept::default(),
             workspace_change: CommandHandle::new(cx),
-            created_in: None,
+            opening: super::workspaces::Opening::default(),
             retitling: HashMap::new(),
             new_workspace: None,
             starting: None,
@@ -195,7 +203,6 @@ impl AppView {
             asking: None,
             shown: None,
             cache_clock: None,
-            keeping: keeping_workers::KeepingWorkers::default(),
             menus_open: None,
             menus_say: None,
             telling: notifying::Telling::default(),
@@ -299,8 +306,8 @@ impl AppView {
         &self.records
     }
 
-    pub fn visible_workspaces(&self) -> Vec<&Workspace> {
-        self.records.workspaces().iter().filter(|w| crate::sidebar::lists(w)).collect()
+    pub fn visible_workspaces(&self) -> Vec<&WorkspaceRow> {
+        self.records.workspaces().iter().map(AsRef::as_ref).filter(|w| crate::sidebar::lists(w)).collect()
     }
 
     /// This needs the window, and a click handler is already inside a window update, so it runs just after whatever

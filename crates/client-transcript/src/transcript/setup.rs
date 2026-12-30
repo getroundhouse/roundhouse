@@ -1,7 +1,7 @@
 //! The workspace owns the script and log. A chat gives them a place among its own rows.
 use std::rc::Rc;
 
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use client_ui::workspace_start::{Setup, SetupState, setup};
 use gpui_kit::{App, Entity, SharedString};
 use protocol::client::workspaces::RunningSetup;
@@ -79,7 +79,7 @@ impl SetupInChat {
 
     /// A restore runs setup in a chat that already has replies. Keep its controls at the end.
     /// For a new chat, follow the first prompt from the waiting area into its settled row.
-    fn position(&mut self, log: &SessionLog) -> usize {
+    fn position(&mut self, log: &TranscriptLog) -> usize {
         if !log.outline_ready() && !log.holds_every_event() {
             return log.row_count();
         }

@@ -2,25 +2,25 @@
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::client::reader::{Hit, ItemId, Matches, Order};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
-use test_hub::TestHub;
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::Seq;
 use test_hub::events::{command, printed, text, within};
+use test_hub::{TestHub, Turn};
 
 use crate::finding::{FRAME, find};
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 const FIND: &str = "Transcripts.find";
 
-fn open(cx: &mut TestAppContext, events: Vec<EventBody>) -> (Ui<'_>, TestHub, SessionEvent) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+fn open(cx: &mut TestAppContext, events: Vec<EventBody>) -> (Ui<'_>, TestHub, ChatEvent) {
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let last = hub.events_from(&chat, Seq::FIRST).pop().unwrap();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     wait_for(&mut ui, &last);
     (ui, hub, last)
 }
 
-fn wait_for(ui: &mut Ui<'_>, last: &SessionEvent) {
+fn wait_for(ui: &mut Ui<'_>, last: &ChatEvent) {
     let transcript = ui.transcript().unwrap();
     ui.wait("the live transcript", |ui| {
         ui.cx.read_entity(&transcript, |t, _| t.log().through() >= last.seq && t.window_ready())

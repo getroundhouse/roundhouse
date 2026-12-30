@@ -1,10 +1,17 @@
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, attachments, drafts};
-use protocol::model::{CommentDraft, NewWorkspaceDraft, SoFar, Workspace};
+use protocol::client::chats::ChatRefusal;
+use protocol::client::v7::ClientToHub;
+use protocol::client::{
+    ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, attachments, chat_drafts, drafts,
+};
+use protocol::model::{ClientRequestId, CommentDraft, DecisionDraft, NewWorkspaceDraft, SoFar, Workspace};
 
 use super::super::*;
+use crate::client::queries::{Answering, schedule};
 use crate::stand_in_hub;
 use crate::stand_in_hub::Does;
 
@@ -26,15 +33,14 @@ type Heard = flume::Receiver<(String, String)>;
 
 pub(super) fn hub(socket: &Path, answer: Answer) -> (Connection, Heard) {
     let (said, heard) = flume::unbounded();
-    let client = stand_in_hub::connect(socket, move |request| {
+    let rpc = said.clone();
+    stand_in_hub::listen(socket, move |request| {
         let added = added(&request);
-        let a_chats_draft = matches!(request, ClientRequest::SessionDraft(_));
         let Some((id, what)) = heard_of(request) else { return Does::Nothing };
         let code = match answer {
             Answer::KnowsNoKindOfFile if added.as_ref().is_some_and(|file| file.media_type != MediaType::Other) => {
                 ErrorCode::Unsupported
             }
-            Answer::TypedLaterElsewhere if a_chats_draft => ErrorCode::Conflict,
             Answer::Answered | Answer::KnowsNoKindOfFile | Answer::TypedLaterElsewhere => ErrorCode::NotFound,
             Answer::HangsUp => return Does::HangsUp,
         };
@@ -46,7 +52,43 @@ pub(super) fn hub(socket: &Path, answer: Answer) -> (Connection, Heard) {
         };
         Does::Answers(Box::new(outcome))
     });
+    let client = stand_in_hub::connect_as(socket, "writer", "test").unwrap();
+    attach(&client, move |request| {
+        let code = match answer {
+            Answer::HangsUp => return Err(rrpc::Error::Disconnected),
+            Answer::TypedLaterElsewhere => ChatRefusal::Conflict("typed later".into()),
+            Answer::Answered | Answer::KnowsNoKindOfFile => ChatRefusal::Missing("gone".into()),
+        };
+        let came = match request.method.name {
+            "ChatDrafts.save_composer" => {
+                let (id, _, draft, _): Composer = rrpc::decode(&request.input)?;
+                let named = draft.files.iter().map(|file| format!(" {file}"));
+                (id.to_string(), named.fold(draft.text, |text, file| text + &file))
+            }
+            "ChatDrafts.save_decision" => {
+                let (id, _, _, draft): Decision = rrpc::decode(&request.input)?;
+                let words = draft.and_then(|draft| match draft.so_far {
+                    SoFar::Use { words, .. } => Some(words),
+                    SoFar::Answers { .. } | SoFar::Unknown => None,
+                });
+                (id.to_string(), format!("decision {}", words.as_deref().unwrap_or("none")))
+            }
+            other => panic!("unexpected command {other}"),
+        };
+        let _ = rpc.send(came);
+        rrpc::encode(Err::<(), _>(code))
+    });
     (client, heard)
+}
+
+pub(super) type Composer = (ChatId, ClientRequestId, DraftToKeep, i64);
+type Decision = (ChatId, ClientRequestId, protocol::model::ApprovalId, Option<DecisionDraft>);
+
+pub(super) fn attach(
+    client: &Connection,
+    answer: impl Fn(rrpc::Request) -> rrpc::Result<Vec<u8>> + Send + Sync + 'static,
+) {
+    client.use_client_seven(ClientToHub::client(Answering(answer)), schedule).unwrap();
 }
 
 fn added(request: &ClientRequest) -> Option<Attachment> {
@@ -62,22 +104,11 @@ fn added(request: &ClientRequest) -> Option<Attachment> {
 
 /// What a fake hub says it heard of a request, for one the keeper makes.
 fn heard_of(request: ClientRequest) -> Option<(String, String)> {
-    if let ClientRequest::SessionDraft(drafts::SessionDraft { id, draft, .. }) = request {
-        let named = draft.files.iter().map(|file| format!(" {file}"));
-        return Some((id.to_string(), named.fold(draft.text, |text, file| text + &file)));
+    if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { chat_id, id, .. }) = request {
+        return Some((chat_id.to_string(), format!("+{id}")));
     }
-    if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { session_id, id, .. }) = request {
-        return Some((session_id.to_string(), format!("+{id}")));
-    }
-    if let ClientRequest::AttachmentRemove(attachments::AttachmentRemove { session_id, id }) = request {
-        return Some((session_id.to_string(), format!("-{id}")));
-    }
-    if let ClientRequest::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }) = request {
-        let words = draft.and_then(|draft| match draft.so_far {
-            SoFar::Use { words, .. } => Some(words),
-            SoFar::Answers { .. } | SoFar::Unknown => None,
-        });
-        return Some((id.to_string(), format!("decision {}", words.as_deref().unwrap_or("none"))));
+    if let ClientRequest::AttachmentRemove(attachments::AttachmentRemove { chat_id, id }) = request {
+        return Some((chat_id.to_string(), format!("-{id}")));
     }
     if let ClientRequest::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }) = request {
         let text = draft.map(|draft| draft.text);
@@ -97,7 +128,7 @@ fn heard_of(request: ClientRequest) -> Option<(String, String)> {
     None
 }
 
-pub(super) fn chat(id: &str) -> SessionId {
+pub(super) fn chat(id: &str) -> ChatId {
     id.into()
 }
 
@@ -265,13 +296,11 @@ fn a_file_this_connection_has_given_the_hub_isnt_added_again() {
 
 /// Answers with the record each draft is kept on, at the next of its revisions from `first`.
 pub(super) fn keeping_hub(socket: &Path, first: u64) -> Connection {
-    let mut next = first;
-    stand_in_hub::connect(socket, move |request| {
-        let kept = if let ClientRequest::SessionDraft(drafts::SessionDraft { id, draft, .. }) = request {
-            ClientResponse::Session(told(id.as_str(), next, &draft.text))
-        } else if let ClientRequest::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }) = request {
-            ClientResponse::Session(Session { decision_draft: draft, ..told(id.as_str(), next, "") })
-        } else if let ClientRequest::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }) = request {
+    let next = Arc::new(AtomicU64::new(first));
+    let rpc = next.clone();
+    stand_in_hub::listen(socket, move |request| {
+        let next = next.fetch_add(1, Ordering::Relaxed);
+        let kept = if let ClientRequest::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }) = request {
             ClientResponse::Workspace(writing(id.as_str(), next, draft))
         } else if let ClientRequest::NewWorkspaceDraftKeep(drafts::NewWorkspaceDraftKeep { draft }) = request {
             ClientResponse::NewWorkspaceDraft(NewWorkspaceDraft {
@@ -282,14 +311,30 @@ pub(super) fn keeping_hub(socket: &Path, first: u64) -> Connection {
         } else {
             return Does::Nothing;
         };
-        next += 1;
         Does::Answers(Box::new(ReplyOutcome::Response(kept)))
-    })
+    });
+    let client = stand_in_hub::connect_as(socket, "writer", "test").unwrap();
+    attach(&client, move |request| {
+        let rev = Rev::new(rpc.fetch_add(1, Ordering::Relaxed));
+        match request.method.name {
+            "ChatDrafts.save_composer" => {
+                let (id, _, sent, _): Composer = rrpc::decode(&request.input)?;
+                let draft = Draft { text: sent.text, ..Default::default() };
+                rrpc::encode(Ok::<_, ChatRefusal>(chat_drafts::KeptDraft { id, rev, draft }))
+            }
+            "ChatDrafts.save_decision" => {
+                let (id, _, approval, draft): Decision = rrpc::decode(&request.input)?;
+                rrpc::encode(Ok::<_, ChatRefusal>(chat_drafts::KeptDecision { id, approval, rev, draft, open: true }))
+            }
+            other => panic!("unexpected command {other}"),
+        }
+    });
+    client
 }
 
-pub(super) fn told(id: &str, rev: u64, typed: &str) -> Session {
+pub(super) fn told(id: &str, rev: u64, typed: &str) -> chat_drafts::KeptDraft {
     let draft = Draft { text: typed.to_string(), files: Vec::new(), ..Default::default() };
-    Session { rev: Rev::new(rev), draft, ..protocol::fixtures::session(id) }
+    chat_drafts::KeptDraft { rev: Rev::new(rev), draft, id: id.into() }
 }
 
 pub(super) fn writing(id: &str, rev: u64, comment: Option<CommentDraft>) -> Workspace {

@@ -1,13 +1,12 @@
 use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
-use test_hub::SUBMIT;
+use test_hub::{SUBMIT, Turn};
 
 use super::support::{ended, hearing, hold_option_space, let_go, live, open_on_a_chat, ready, say, type_keys};
 use crate::support::{Ui, one_chat, open_on_the_chat, sidebar_row};
 
 #[gpui_kit::test]
 fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_without_sending(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
@@ -22,8 +21,7 @@ fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_witho
     ui.wait("the final text", |ui| ui.composer_text() == "Please Fix the flaky test.");
     ended(&mut ui);
     ui.wait("the hub to keep it as the draft", |_| {
-        asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_owned)).as_deref()
-            == Some("Please Fix the flaky test.")
+        asked.saved_composer().map(|draft| draft.text).as_deref() == Some("Please Fix the flaky test.")
     });
     assert_eq!(asked.count(SUBMIT), 0, "dictation never sends");
 }

@@ -50,7 +50,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
     };
     let draft = NewWorkspaceDraft { rev: Rev::new(5), ..NewWorkspaceDraft::default() };
     let terminal = Terminal { id: "t".into(), workspace_id: "w".into(), opened_at_ms: 0, rev: Rev::new(8) };
-    let gone = RecordKey::Session { id: "s".into() };
+    let gone = RecordKey::Workspace { id: "w".into() };
     vec![
         (HubNotice::Provider(provider), RecordKey::Provider { name: "cloud".into() }, Rev::new(1)),
         (HubNotice::Project(project), RecordKey::Project { id: "r".into() }, Rev::new(2)),
@@ -59,7 +59,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
         (HubNotice::NewWorkspaceDraft(draft), RecordKey::NewWorkspaceDraft, Rev::new(5)),
         (
             HubNotice::Subagent(subagent(6)),
-            RecordKey::Subagent { session_id: "s".into(), subagent: "c".into() },
+            RecordKey::Subagent { chat_id: "s".into(), subagent: "c".into() },
             Rev::new(6),
         ),
         (HubNotice::Terminal(terminal), RecordKey::Terminal { id: "t".into() }, Rev::new(8)),
@@ -125,39 +125,49 @@ fn a_notice_that_is_not_of_one_record_is_handed_back() {
 
 #[test]
 fn a_notice_that_is_not_of_one_observation_is_handed_back() {
-    let removed = HubNotice::Removed { record: RecordKey::Session { id: "s".into() }, rev: Rev::new(7) };
+    let removed = HubNotice::Removed { record: RecordKey::Workspace { id: "w".into() }, rev: Rev::new(7) };
     for notice in [HubNotice::Subagent(subagent(6)), removed, HubNotice::Resync, HubNotice::Unknown] {
         assert_eq!(ObservationNotice::try_from(notice.clone()), Err(notice));
     }
 }
 
 #[test]
-fn each_notice_is_sent_at_the_level_it_is_of() {
-    let s = || Some(Level::Session { id: "s".into() });
+fn each_notice_names_its_level() {
+    let s = || Some(Level::Chat { id: "s".into() });
     let heard = ReplyHeard {
-        session_id: "s".into(),
+        chat_id: "s".into(),
         message: "m".into(),
         ending: Ending::ToTheEnd,
         settled_by: SettledBy::default(),
         rev: Rev::new(12),
     };
     let removed = |record| HubNotice::Removed { record, rev: Rev::new(13) };
-    let of_one_session = [
+    let workspace = || Some(Level::Workspace { id: "w".into() });
+    let others = [
+        (HubNotice::Workspace(crate::fixtures::workspace("w")), workspace()),
+        (removed(RecordKey::Comment { id: "c".into() }), None),
+        (removed(RecordKey::Terminal { id: "t".into() }), None),
         (HubNotice::Proposal(crate::fixtures::proposal("p")), s()),
         (HubNotice::ReplyHeard(heard), s()),
-        (removed(RecordKey::Subagent { session_id: "s".into(), subagent: "c".into() }), s()),
-        (removed(RecordKey::ReplyHeard { session_id: "s".into(), message: "m".into() }), s()),
+        (removed(RecordKey::Subagent { chat_id: "s".into(), subagent: "c".into() }), s()),
+        (removed(RecordKey::ReplyHeard { chat_id: "s".into(), message: "m".into() }), s()),
         (removed(RecordKey::Proposal { id: "p".into() }), None),
         (HubNotice::Resync, None),
         (HubNotice::Unknown, None),
     ];
     let records = of_a_record().into_iter().map(|(notice, key, _)| {
-        let level = if matches!(key, RecordKey::Subagent { .. }) { s() } else { Some(Level::Hub) };
+        let level = if matches!(key, RecordKey::Subagent { .. }) {
+            s()
+        } else if matches!(key, RecordKey::Workspace { .. } | RecordKey::Comment { .. } | RecordKey::Terminal { .. }) {
+            workspace()
+        } else {
+            Some(Level::Hub)
+        };
         (notice, level)
     });
-    let observations = of_an_observation().into_iter().map(|(notice, _, _)| (notice, Some(Level::Hub)));
+    let observations = of_an_observation().into_iter().map(|(notice, _, _)| (notice, workspace()));
 
-    for (notice, level) in records.chain(observations).chain(of_one_session) {
+    for (notice, level) in records.chain(observations).chain(others) {
         assert_eq!(notice.level(), level, "{notice:?}");
     }
 }

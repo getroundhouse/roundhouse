@@ -6,6 +6,7 @@
 
 pub mod add_project;
 pub mod calls;
+pub mod chat_settings;
 pub mod chat_waits;
 pub mod conversation;
 pub mod diagnostics;
@@ -24,7 +25,6 @@ pub mod records;
 pub mod refusals;
 pub mod restarting;
 pub mod runtime;
-pub mod session_log;
 pub mod standing;
 pub mod tasks;
 pub mod this_device;
@@ -32,6 +32,7 @@ pub mod tool_server_checks;
 pub mod tool_server_edits;
 pub mod tool_servers;
 pub mod tool_sign_ins;
+pub mod transcript_log;
 pub mod unsaved_edit;
 pub mod waits;
 pub mod workspace_lines;
@@ -55,11 +56,12 @@ pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claim
 pub use attachments::{FileToSend, NotAttached};
 pub use client::{
     ApplicationChannel, ChatError, ChipFeed, ChipKey, ChipView, ClientError, Commands, Connection, ControlConnection,
-    Ended, Ends, FollowError, FollowedWorkspace, Introduction, Invitation, ListWatch, LiveItem, LiveLog, OlderSide,
-    OpenFile, OpenSession, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled,
-    SelectBy, Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, Transport, View, Work, hub_is_missing,
-    new_access_id, new_account_sign_in_id, new_attachment_id, new_device_id, new_github_sign_in_id, new_message_id,
-    new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, transcripts,
+    Ended, Ends, FollowError, FollowedTerminals, FollowedWorkspace, Introduction, Invitation, ListWatch, OlderSide,
+    OpenFile, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled, SelectBy,
+    Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, TranscriptBookmark, TranscriptReader, Transport,
+    View, Work, hub_is_missing, new_access_id, new_account_sign_in_id, new_attachment_id, new_device_id,
+    new_github_sign_in_id, new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id,
+    new_workspace_request, restart_hub, transcripts,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
@@ -70,7 +72,7 @@ pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, N
 pub use hub::LinkHeld;
 #[cfg(any(test, feature = "testing"))]
 pub use hub::OnHub;
-pub use hub::{Hub, Round};
-pub use new_chat::new_chat_settings;
+pub use hub::{Hub, Round, SelectedChat};
+pub use new_chat::new_chat_request;
 pub use rrpc_views::Published;
 pub use sending::{NotTaken, Taking, Written};

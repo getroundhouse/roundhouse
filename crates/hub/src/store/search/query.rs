@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use protocol::find::Needle;
-use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ChatId, ProjectId, Seq, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::{
     MOST_HITS, MessageKind, ProjectSummary, SearchPosition, SearchTranscript, TranscriptHit, TranscriptMatches,
 };
@@ -83,7 +83,7 @@ impl Search<'_> {
         &self,
         conn: &Connection,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         message: &Message,
         hits: &mut Hits,
     ) -> rusqlite::Result<()> {
@@ -128,10 +128,10 @@ pub(super) fn messages<E: From<rusqlite::Error>>(
     conn: &Connection,
     project: Option<&ProjectId>,
     workspace: Option<&WorkspaceId>,
-    chat: Option<&SessionId>,
+    chat: Option<&ChatId>,
     terms: Option<&str>,
     accepts: impl Fn(WorkspaceStatus) -> Result<bool, E>,
-    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SessionId, Message) -> Result<(), E>,
+    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, ChatId, Message) -> Result<(), E>,
 ) -> Result<(), E> {
     let scope = Scope::at(MessageColumns::COUNT);
     let sql = if terms.is_some() { candidates_sql() } else { scan_sql() };
@@ -139,7 +139,7 @@ pub(super) fn messages<E: From<rusqlite::Error>>(
     let mut rows = stmt.query(params![
         project.map(ProjectId::as_str),
         workspace.map(WorkspaceId::as_str),
-        terms.or_else(|| chat.map(SessionId::as_str))
+        terms.or_else(|| chat.map(ChatId::as_str))
     ])?;
     while let Some(row) = rows.next()? {
         let status = text_at(row, scope.status)?;
@@ -147,7 +147,7 @@ pub(super) fn messages<E: From<rusqlite::Error>>(
             continue;
         }
         if let Some(message) = Message::read(row)? {
-            let chat = SessionId::from(row.at::<String>(scope.chat)?);
+            let chat = ChatId::from(row.at::<String>(scope.chat)?);
             let workspace = WorkspaceId::from(row.at::<String>(scope.workspace)?);
             visit(workspace, status, chat, message)?;
         }
@@ -156,7 +156,7 @@ pub(super) fn messages<E: From<rusqlite::Error>>(
 }
 
 /// Whether the chat no longer shows this prompt. `question` says it answered one, which only the current answer does.
-pub(super) fn dropped(conn: &Connection, chat: &SessionId, seq: Seq, question: bool) -> rusqlite::Result<bool> {
+pub(super) fn dropped(conn: &Connection, chat: &ChatId, seq: Seq, question: bool) -> rusqlite::Result<bool> {
     if question {
         // Only the current answer appears on the card, even if an older attempt was taken late.
         return conn

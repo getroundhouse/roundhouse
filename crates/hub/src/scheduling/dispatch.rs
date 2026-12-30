@@ -2,26 +2,27 @@ use std::sync::Arc;
 
 pub(super) use hub_scheduling::SentCommand;
 use hub_scheduling::{
-    Agents, Disposition, Facts, InMemory, Kept, Next, PreparedFor, PromptRecord, Question, Requested, SessionControl,
-    SessionView, Stream, ToPrepare,
+    Agents, Disposition, Facts, InMemory, Kept, Next, PreparedFor, PromptRecord, Question, Requested, ScheduleControl,
+    Stream, ToPrepare, Waiting,
 };
 use protocol::capability::Control;
 use protocol::capability::conversation::Start;
 use protocol::client::error_chain;
-use protocol::model::{AgentDescription, ClientMessageId, RunId, SessionId, StoppedBy};
-use protocol::prompt::{ModelSelection, PromptFrom};
+use protocol::model::{AgentDescription, ChatId, ClientMessageId, RunId, StoppedBy};
+use protocol::prompt::ModelSelection;
+use protocol::worker::executions::{Compaction, ControlId, ControlRequest, Opening, PromptDelivery, WorkerEvent};
 use protocol::worker::reads::follow_prompt;
-use protocol::worker::sessions::{Compaction, ControlId, ControlRequest, Opening, PromptDelivery, WorkerEvent};
 use rrpc::{CommandReply, Cursor, Error, Event};
 use tracing::error;
 
+use super::PromptEdit;
 use super::controls::Controls;
 use super::hub_requests::Callers;
 use super::letting_go::Waiters;
 use super::link::{Link, Lost};
+use crate::chat::{Now, Transcript, read_as_compaction};
 use crate::hub;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
-use crate::session::{Now, Transcript, read_as_compaction};
 use crate::store::operations::for_operation;
 use crate::store::{FromWorker, LaunchLogin, Report, RunLaunch, Schedule, Store, StoreError};
 
@@ -41,9 +42,8 @@ pub(super) struct Dispatch {
 }
 
 pub(super) struct Decided {
-    pub(super) view: SessionView,
     pub(super) sent: Option<Sent>,
-    pub(super) settled_and_closed: bool,
+    pub(super) settled: bool,
     pub(super) needs_a_worker: bool,
     pub(super) to_prepare: Option<(PreparedFor, ModelSelection, hub::ToPrepare)>,
 }
@@ -54,19 +54,17 @@ pub(super) struct Sent {
 }
 
 impl Dispatch {
-    pub(super) fn after_a_restart(
+    pub(super) fn open(
         store: Arc<Store>,
-        session: SessionId,
+        chat: ChatId,
         agents: Arc<[AgentDescription]>,
-    ) -> Result<(Self, SessionView), StoreError> {
-        let mut chat = Schedule::new(session);
+    ) -> Result<(Self, bool), StoreError> {
+        let mut chat = Schedule::new(chat);
         store.cancel_hub_requests(&mut chat)?;
-        let saved = chat.read(&store)?;
+        let refresh = chat.read(&store)?.execution.is_some();
         let (memory, agents) = (InMemory::default(), Agents::new(agents));
-        let stream = Stream::Disconnected;
-        let view = Facts { saved, memory: &memory, agents: &agents, stream }.view();
         let (callers, letting_go, controls) = (Callers::default(), Waiters::default(), Controls::default());
-        Ok((Self { store, chat, agents, memory, login: None, launched: None, callers, letting_go, controls }, view))
+        Ok((Self { store, chat, agents, memory, login: None, launched: None, callers, letting_go, controls }, refresh))
     }
 
     /// Clients can follow what was committed, though they may not have been told of it yet.
@@ -86,15 +84,10 @@ impl Dispatch {
     }
 
     /// `build` is its worker's.
-    pub(super) fn record(&mut self, event: &Event<WorkerEvent, u64>, build: Option<&str>) -> rrpc::Result<()> {
+    pub(super) fn record(&mut self, event: &Event<WorkerEvent, u64>, build: Option<&str>) -> rrpc::Result<Report> {
         let (operation, title) = self.completes(&event.value);
-        let known = FromWorker {
-            in_flight: self.memory.sending(),
-            asking: self.memory.asking(),
-            launched: self.launched.as_ref(),
-            build,
-            title: title.as_ref(),
-        };
+        let known =
+            FromWorker { asking: self.memory.asking(), launched: self.launched.as_ref(), build, title: title.as_ref() };
         let recorded = for_operation(operation, || self.store.record_worker_event(&mut self.chat, event, known));
         let recorded = recorded.map_err(|error| {
             self.failed("recording what its worker reported", &error);
@@ -104,10 +97,13 @@ impl Dispatch {
             // A repeat can be from before the attempt in flight.
             Report::Repeated => {}
             Report::Recorded => {
+                if let WorkerEvent::RunExited { run, .. } = &event.value {
+                    self.callers.last_exit = self.callers.last_exit.max(Some(*run));
+                }
                 self.memory.learned(event.source, &event.value);
                 self.control_answered(&event.value);
                 if let WorkerEvent::EndRunCompleted { run, outcome } = &event.value {
-                    self.end_run_answered(*run, outcome);
+                    self.end_run_answered(*run, outcome).map_err(StoreError::rpc_failure)?;
                 }
             }
             Report::StopFinished => {
@@ -115,7 +111,7 @@ impl Dispatch {
                 self.controls_lost("the chat was stopped before the agent answered");
             }
         }
-        Ok(())
+        Ok(recorded)
     }
 
     pub(super) fn stop_for_archive(&mut self, link: Option<&Link>) -> Result<(), StoreError> {
@@ -133,7 +129,7 @@ impl Dispatch {
         if may_be_asked {
             self.store.stop_asked(&mut self.chat, by)?;
         } else {
-            self.store.stop_session(&mut self.chat, by, may_be_running)?;
+            self.store.stop_chat(&mut self.chat, by, may_be_running)?;
         }
         self.callers.stops.send_replace(());
         self.withdraw_controls();
@@ -150,9 +146,9 @@ impl Dispatch {
     }
 
     /// Whether the new text asks for a compaction depends on the agent the prompt is for.
-    pub(super) fn edit(&mut self, id: &ClientMessageId, text: String, editor: PromptFrom) -> Result<(), StoreError> {
+    pub(super) fn edit(&mut self, edit: PromptEdit) -> Result<u64, StoreError> {
         let agents = &self.agents;
-        self.store.edit_prompt(&mut self.chat, id, text, editor, |saved, prompt| {
+        self.store.edit_prompt(&mut self.chat, edit, |saved, prompt| {
             let agent = prompt.prompt.selection.as_ref().map_or(saved.conversation.agent, |to| to.agent);
             let running = saved.execution.as_ref().and_then(|work| work.run.as_ref());
             let running = running.filter(|run| run.selection.agent == agent).and_then(|run| run.capabilities.as_ref());
@@ -187,7 +183,7 @@ impl Dispatch {
     /// Whether that ended the wait. It doesn't end a Stop's.
     pub(super) fn no_worker(&mut self, cause: String) -> bool {
         let Ok(facts) = self.facts_on(None) else { return false };
-        if matches!(facts.saved.control, SessionControl::Stopping { .. }) {
+        if matches!(facts.saved.control, ScheduleControl::Stopping { .. }) {
             return false;
         }
         let next = facts.saved.next_in_line().map(|prompt| prompt.id.clone());
@@ -204,20 +200,33 @@ impl Dispatch {
         self.let_go_ended(&Err(Kept::Unreachable));
     }
 
-    /// Whether a command that got no reply leaves the hub not knowing what the worker has.
-    pub(super) fn awaits(&self, command: &SentCommand) -> bool {
-        self.memory.awaits(command)
-    }
-
-    /// Sends the next prompt, control or Stop if it can go, and says what clients are to show.
+    /// Sends the next prompt, control or Stop if it can go.
     pub(super) fn decide(&mut self, link: Option<&Link>) -> Result<Decided, Lost> {
         self.settle_callers(link);
         self.settle_letting_go().map_err(|error| self.unsaved("checking which run it's on", &error))?;
         self.chat.refresh(&self.store).map_err(|error| self.unsaved("checking its workspace", &error))?;
         self.settle_controls(link).map_err(|error| self.unsaved("checking whether its agent can be asked", &error))?;
         let stream = super::link::stream_of(link, &self.memory);
+        if self.memory.rules_out_delivery(stream)
+            && self.chat.read(&self.store).map_err(|_| Lost::Storage)?.handoff.is_some()
+        {
+            self.store.never_handed_over(&mut self.chat).map_err(|error| self.unsaved("settling a prompt", &error))?;
+        }
+        let chat = self.chat.id.clone();
+        let decided = |facts: Facts<'_>, next: Next<'_>, sent| Decided {
+            sent,
+            settled: facts.settled()
+                && link.is_none_or(|link| {
+                    // The processing watch advances its cursor only after writing the acknowledgement.
+                    facts.stream == Stream::CaughtUp
+                        && link.watch.as_ref().map(rrpc::ProcessedWatch::cursor) == facts.saved.cursor
+                }),
+            needs_a_worker: next == Next::Wait(Waiting::Connection),
+            to_prepare: if let Next::Prepare(what) = next { to_prepare(&chat, what) } else { None },
+        };
         let facts = self.facts(stream).map_err(|_| Lost::Storage)?;
-        let sent = match (facts.next(), link) {
+        let next = facts.next();
+        let sent = match (next, link) {
             (Next::Offer(prompt), Some(link)) => {
                 // A pending prompt for this agent is already in the log. Only promotion or a switch changes the chat.
                 let promote = prompt.disposition == Disposition::Queued || facts.saved.change_for(prompt).is_some();
@@ -241,20 +250,14 @@ impl Dispatch {
                 };
                 self.ask(link, asked)?
             }
-            (Next::Offer(_) | Next::Stop(_) | Next::Ask(_), None) | (Next::Nothing | Next::Wait(_), _) => None,
+            (Next::Offer(_) | Next::Stop(_) | Next::Ask(_), None)
+            | (Next::Nothing | Next::Wait(_) | Next::Prepare(_), _) => return Ok(decided(facts, next, None)),
         };
         if let Some(sent) = &sent {
             self.memory.sent(&sent.command);
         }
-        let chat = self.chat.id.clone();
         let facts = self.facts(stream).map_err(|_| Lost::Storage)?;
-        Ok(Decided {
-            view: facts.view(),
-            sent,
-            settled_and_closed: facts.settled_and_closed(),
-            needs_a_worker: facts.needs_a_worker(),
-            to_prepare: facts.to_prepare().and_then(|what| to_prepare(&chat, what)),
-        })
+        Ok(decided(facts, facts.next(), sent))
     }
 
     pub(super) fn facts_on(&mut self, link: Option<&Link>) -> Result<Facts<'_>, StoreError> {
@@ -286,7 +289,7 @@ impl Dispatch {
         if let Some(news) = follow_prompt(&from) {
             prompt.text = news.to_string();
         }
-        let context = from.hidden_context();
+        let context = logged.filter(|_| compaction.is_none()).map(|seq| from.agent_context(seq));
         let delivery = PromptDelivery { id: id.clone(), prompt, intent, opening, compaction, context };
         let reply = link.client.deliver(self.chat.id.clone(), delivery).enqueue().map_err(|refused| {
             if let Err(error) = self.store.never_handed_over(&mut self.chat) {
@@ -371,7 +374,7 @@ impl Dispatch {
     pub(super) fn failed(&self, doing: &'static str, error: &(dyn std::error::Error + 'static)) {
         error!(
             name: "scheduling.storage_failed",
-            session = %self.chat.id,
+            chat = %self.chat.id,
             doing,
             error = error_chain(error),
             "Couldn't use the database for a chat"
@@ -384,7 +387,7 @@ enum Asked {
     Due(RunId, Control),
 }
 
-fn to_prepare(chat: &SessionId, what: ToPrepare<'_>) -> Option<(PreparedFor, ModelSelection, hub::ToPrepare)> {
+fn to_prepare(chat: &ChatId, what: ToPrepare<'_>) -> Option<(PreparedFor, ModelSelection, hub::ToPrepare)> {
     let (what, selection, files) = match what {
         ToPrepare::Prompt(PromptRecord { id, prompt, .. }) => {
             (PreparedFor::Prompt(id.clone()), prompt.selection.as_deref()?.clone(), prompt.files.clone())

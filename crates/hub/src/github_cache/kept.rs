@@ -5,8 +5,8 @@ use std::time::Duration;
 use github::{Checks, FacetsRead, PullFacets, Rules};
 use parking_lot::Mutex;
 use protocol::model::{
-    BranchName, GithubAccountId, GithubRepositoryName, IssueNumber, PrState, PullRequest, Read, Reference,
-    ReferenceRead,
+    BranchName, GithubAccountId, GithubRepositoryName, IssueNumber, PrState, PullRequest, PullRequestLink, Read,
+    Reference, ReferenceRead,
 };
 use tokio::sync::{broadcast, watch};
 use tracing::warn;
@@ -162,7 +162,7 @@ impl GithubCache {
         rules_fresh_for: Duration,
     ) -> Option<PullRequest> {
         let now_ms = self.clock.now_ms();
-        let pull_request = self.pull_request_summary(item, now_ms)?;
+        let pull_request = self.pull_request_summary(item, now_ms, Clone::clone)?;
         if now_ms - pull_request.summary.read_at_ms >= millis(fresh_for) {
             return None;
         }
@@ -176,11 +176,28 @@ impl GithubCache {
         Some(judged(pull_request, past.checks?, rules.as_ref()))
     }
 
+    pub(crate) fn linked_state(&self, link: &PullRequestLink) -> Option<PrState> {
+        let item = Item::new(&link.repository, link.number);
+        self.pull_request_summary(&item, self.clock.now_ms(), |pr| {
+            (pr.said().about.url == link.url).then_some(pr.said().state)
+        })?
+    }
+
+    /// Archived workspaces with only a summary or checks from before a push need a full read.
+    pub(crate) fn has_details(&self, link: &PullRequestLink) -> bool {
+        let item = Item::new(&link.repository, link.number);
+        let now_ms = self.clock.now_ms();
+        let head = self.pull_request_summary(&item, now_ms, |pr| {
+            (pr.said().about.url == link.url).then(|| pr.said().head.clone())
+        });
+        head.flatten().is_some_and(|head| self.pulls.complete(&item, &head, now_ms))
+    }
+
     /// The pull request, in whichever facets the cache has however old, but checks of another head than its summary's
     /// are left out, so a push isn't taken for the commit before it. Counts as its being asked about.
     pub(crate) fn pull_request(&self, item: &Item) -> Option<PullRequest> {
         let now_ms = self.clock.now_ms();
-        let pull_request = self.pull_request_summary(item, now_ms)?;
+        let pull_request = self.pull_request_summary(item, now_ms, Clone::clone)?;
         let past = self.pulls.known(item, &pull_request.said().head, now_ms);
         let pull_request = PullRequest { history: past.history, stack: past.stack, ..pull_request };
         let Some(checks) = past.checks else { return Some(pull_request) };
@@ -196,12 +213,12 @@ impl GithubCache {
     }
 
     /// Counts as its being asked about.
-    fn pull_request_summary(&self, item: &Item, now_ms: i64) -> Option<PullRequest> {
+    fn pull_request_summary<T>(&self, item: &Item, now_ms: i64, read: impl FnOnce(&PullRequest) -> T) -> Option<T> {
         let mut items = self.items.lock();
         let kept = items.get_mut(item)?;
         kept.asked_at_ms = now_ms;
         let Reference::PullRequest(pull_request) = kept.found()? else { return None };
-        Some(pull_request.clone())
+        Some(read(pull_request))
     }
 
     /// Keeps what `read` found, but for one a read begun since has kept. Its summary is kept apart, as a read of

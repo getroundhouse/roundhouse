@@ -1,7 +1,7 @@
 use super::{
-    ApiError, Arc, Duration, ErrorCode, Follow, FollowOf, FollowUntil, GitHubRepository, Hub, PullRequestFollow,
-    PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
-    SessionId, ToldBy, ToolUseId, Unread, WorkspaceId, new_id, remote_rules,
+    ApiError, Arc, ChatId, Duration, ErrorCode, Follow, FollowOf, FollowUntil, GitHubRepository, Hub,
+    PullRequestFollow, PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot,
+    ReadPullRequests, START_WITHIN, ToldBy, ToolUseId, Unread, WorkspaceId, new_id, remote_rules,
 };
 
 /// What an agent asks to follow, however it asks.
@@ -28,7 +28,7 @@ impl Hub {
     pub(super) async fn new_follow(
         self: &Arc<Self>,
         id: &WorkspaceId,
-        session_id: SessionId,
+        chat_id: ChatId,
         asked: Asked,
     ) -> Result<(Follow, PullRequestsSnapshot), ApiError> {
         let timeout_ms = timeout_ms(asked.timeout_seconds)?;
@@ -66,7 +66,7 @@ impl Hub {
         };
         let follow = Follow {
             id: new_id().into(),
-            session_id,
+            chat_id,
             workspace_id: id.clone(),
             call: asked.call,
             started_at_ms: at_ms,

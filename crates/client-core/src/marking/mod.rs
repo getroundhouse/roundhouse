@@ -1,7 +1,7 @@
 mod attention;
 mod mark;
 mod reading;
-pub use attention::{has_unread, needs_a_look, waiting_on_you};
+pub use attention::{Alerts, needs_notification_badge};
 pub use mark::{Mark, workspace_marking};
 pub use reading::Reading;
 

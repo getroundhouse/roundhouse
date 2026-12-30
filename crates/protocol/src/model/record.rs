@@ -3,11 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Account, AccountId, ApprovalId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId,
+    Account, AccountId, ApprovalId, ChatId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId,
     GithubApp, GithubAppId, GithubSignIn, GithubSignInId, HubSettings, MessageId, ModelList, ModelListKey,
     NewWorkspaceDraft, Observation, OpenQuestion, Project, ProjectId, Proposal, ProposalId, ProviderName, ReplyHeard,
-    Repository, RepositoryId, Rev, Session, SessionId, Subagent, SubagentId, Terminal, TerminalId, ToolServer,
-    ToolServerId, Workspace, WorkspaceId,
+    Repository, RepositoryId, Rev, Subagent, SubagentId, Terminal, TerminalId, ToolServer, ToolServerId, Workspace,
+    WorkspaceId,
 };
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -23,9 +23,6 @@ pub enum RecordKey {
     Workspace {
         id: WorkspaceId,
     },
-    Session {
-        id: SessionId,
-    },
     Comment {
         id: CommentId,
     },
@@ -36,7 +33,8 @@ pub enum RecordKey {
     },
     /// Never removed, so this isn't sent. Its ID is written `call`, as it was when a subagent was named by its call.
     Subagent {
-        session_id: SessionId,
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
         #[serde(rename = "call")]
         subagent: SubagentId,
     },
@@ -67,11 +65,13 @@ pub enum RecordKey {
     },
     /// Never removed while its chat is there, so this isn't sent.
     ReplyHeard {
-        session_id: SessionId,
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
         message: MessageId,
     },
     OpenQuestion {
-        session_id: SessionId,
+        #[serde(rename = "session_id")]
+        chat_id: ChatId,
         question_id: ApprovalId,
     },
     #[serde(other)]
@@ -83,12 +83,11 @@ pub enum Record {
     Project(Project),
     Repository(Repository),
     Workspace(Workspace),
-    Session(Session),
     Comment(DiffComment),
     HubSettings(HubSettings),
     Account(Account),
     NewWorkspaceDraft(NewWorkspaceDraft),
-    /// Listed by session, apart from [`Records`], as proposals and replies heard are.
+    /// Listed by chat, apart from [`Records`], as proposals and replies heard are.
     Subagent(Subagent),
     GithubAccount(GithubAccount),
     GithubSignIn(GithubSignIn),
@@ -108,13 +107,12 @@ impl Record {
             Record::Repository(repository) => RecordKey::Repository { id: repository.id.clone() },
             Record::Project(project) => RecordKey::Project { id: project.id.clone() },
             Record::Workspace(workspace) => RecordKey::Workspace { id: workspace.id.clone() },
-            Record::Session(session) => RecordKey::Session { id: session.id.clone() },
             Record::Comment(comment) => RecordKey::Comment { id: comment.id.clone() },
             Record::HubSettings(_) => RecordKey::HubSettings,
             Record::Account(account) => RecordKey::Account { id: account.id.clone() },
             Record::NewWorkspaceDraft(_) => RecordKey::NewWorkspaceDraft,
             Record::Subagent(subagent) => {
-                RecordKey::Subagent { session_id: subagent.session_id.clone(), subagent: subagent.id.clone() }
+                RecordKey::Subagent { chat_id: subagent.chat_id.clone(), subagent: subagent.id.clone() }
             }
             Record::GithubAccount(account) => RecordKey::GithubAccount { id: account.id.clone() },
             Record::GithubSignIn(sign_in) => RecordKey::GithubSignIn { id: sign_in.id.clone() },
@@ -125,10 +123,10 @@ impl Record {
             Record::ModelList(list) => RecordKey::ModelList(list.key.clone()),
             Record::Proposal(proposal) => RecordKey::Proposal { id: proposal.id.clone() },
             Record::OpenQuestion(q) => {
-                RecordKey::OpenQuestion { session_id: q.session_id.clone(), question_id: q.question_id.clone() }
+                RecordKey::OpenQuestion { chat_id: q.chat_id.clone(), question_id: q.question_id.clone() }
             }
             Record::ReplyHeard(heard) => {
-                RecordKey::ReplyHeard { session_id: heard.session_id.clone(), message: heard.message.clone() }
+                RecordKey::ReplyHeard { chat_id: heard.chat_id.clone(), message: heard.message.clone() }
             }
         }
     }
@@ -138,7 +136,6 @@ impl Record {
             Record::Project(project) => project.rev,
             Record::Repository(repository) => repository.rev,
             Record::Workspace(workspace) => workspace.rev,
-            Record::Session(session) => session.rev,
             Record::Comment(comment) => comment.rev,
             Record::HubSettings(settings) => settings.rev,
             Record::Account(account) => account.rev,
@@ -158,17 +155,13 @@ impl Record {
     }
 }
 
-/// Every record a hub holds, read at one moment, but for those listed by session, and the observations it sends at its
-/// own level.
+/// The hub's records and observations at one revision.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Records {
     #[serde(rename = "repos")]
     pub projects: Vec<Project>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<Repository>,
-    pub workspaces: Vec<Workspace>,
-    pub sessions: Vec<Session>,
-    pub comments: Vec<DiffComment>,
     #[serde(default)]
     pub hub_settings: Option<HubSettings>,
     #[serde(default)]
@@ -183,8 +176,6 @@ pub struct Records {
     pub github_apps: Vec<GithubApp>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_servers: Vec<ToolServer>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub terminals: Vec<Terminal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub providers: Vec<ConfiguredProvider>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -203,9 +194,6 @@ impl Records {
         let Records {
             projects,
             repositories,
-            workspaces,
-            sessions,
-            comments,
             hub_settings,
             accounts,
             new_workspace_draft,
@@ -213,7 +201,6 @@ impl Records {
             github_sign_ins,
             github_apps,
             tool_servers,
-            terminals,
             providers,
             model_lists,
             observations: _,
@@ -221,9 +208,6 @@ impl Records {
         } = self;
         let records = projects.into_iter().map(Record::Project);
         let records = records.chain(repositories.into_iter().map(Record::Repository));
-        let records = records.chain(workspaces.into_iter().map(Record::Workspace));
-        let records = records.chain(sessions.into_iter().map(Record::Session));
-        let records = records.chain(comments.into_iter().map(Record::Comment));
         let records = records.chain(hub_settings.into_iter().map(Record::HubSettings));
         let records = records.chain(accounts.into_iter().map(Record::Account));
         let records = records.chain(new_workspace_draft.into_iter().map(Record::NewWorkspaceDraft));
@@ -231,7 +215,6 @@ impl Records {
         let records = records.chain(github_sign_ins.into_iter().map(Record::GithubSignIn));
         let records = records.chain(github_apps.into_iter().map(Record::GithubApp));
         let records = records.chain(tool_servers.into_iter().map(Record::ToolServer));
-        let records = records.chain(terminals.into_iter().map(Record::Terminal));
         let records = records.chain(providers.into_iter().map(Record::Provider));
         records.chain(model_lists.into_iter().map(Record::ModelList))
     }

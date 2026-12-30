@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashSet};
 use protocol::capability::calls::Call;
 use protocol::computer::{CommandTold, CommandToolName, Refusal, ToldState};
 use protocol::event::{CommandEnd, ContentBlock, EventBody, Printed};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use protocol::worker::TOOLS_SERVER;
 use rusqlite::{Transaction, params};
 use transcript::calls::command_told;
@@ -52,7 +52,7 @@ pub(super) fn record(tx: &Transaction<'_>) -> Result<(), StoreError> {
 }
 
 /// Each answer that names a command, oldest first in each chat.
-fn answers(tx: &Transaction<'_>) -> Result<Vec<(SessionId, Seq, CommandTold)>, StoreError> {
+fn answers(tx: &Transaction<'_>) -> Result<Vec<(ChatId, Seq, CommandTold)>, StoreError> {
     let mut select = tx.prepare(&format!(
         "SELECT {} FROM chats c CROSS JOIN events e INDEXED BY events_by_kind ON e.session_id=c.id
          WHERE c.updated_at_ms>=?1 AND e.kind='agent_user' AND e.ts_ms>=?1 AND e.subagent IS NULL
@@ -66,14 +66,14 @@ fn answers(tx: &Transaction<'_>) -> Result<Vec<(SessionId, Seq, CommandTold)>, S
         let Some(EventBody::AgentUser { blocks, .. }) = json_at(row, c.body)? else { continue };
         let [ContentBlock::CallResult { output, .. }] = blocks.as_slice() else { continue };
         let Some(told) = command_told(output) else { continue };
-        answers.push((SessionId::from(row.at::<String>(c.session_id)?), seq_of(row, c.seq)?, told));
+        answers.push((ChatId::from(row.at::<String>(c.session_id)?), seq_of(row, c.seq)?, told));
     }
     Ok(answers)
 }
 
 fn call_answered(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     answer: Seq,
 ) -> Result<Option<(Seq, CommandToolName)>, StoreError> {
     columns! { struct Asking { seq = "e.seq", body = "e.body" } }
@@ -91,7 +91,7 @@ fn call_answered(
     Ok(tool.map(|tool| seq_of(row, c.seq).map(|seq| (seq, tool))).transpose()?)
 }
 
-fn replace(tx: &Transaction<'_>, chat: &SessionId, seq: Seq, body: &EventBody) -> Result<(), StoreError> {
+fn replace(tx: &Transaction<'_>, chat: &ChatId, seq: Seq, body: &EventBody) -> Result<(), StoreError> {
     tx.prepare_cached("UPDATE events SET kind=?, body=? WHERE session_id=? AND seq=?")?.execute(params![
         body.kind(),
         serde_json::to_string(body)?,

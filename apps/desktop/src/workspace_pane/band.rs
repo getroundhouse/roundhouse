@@ -5,7 +5,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Typeset as _};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::WorkspacePane;
 
@@ -14,7 +14,7 @@ pub(super) struct Band {
     /// Its link to the chat is known by `{id}-band-chat`.
     pub(super) id: &'static str,
     pub(super) icon: Icon,
-    pub(super) from: Option<(SessionId, String)>,
+    pub(super) from: Option<(ChatId, String)>,
     pub(super) title: String,
     pub(super) after: Option<AnyElement>,
     pub(super) end: Option<AnyElement>,

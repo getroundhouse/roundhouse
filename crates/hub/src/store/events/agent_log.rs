@@ -1,5 +1,5 @@
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, Seq};
 use rusqlite::params;
 
 use super::rows::{EventColumns, event_in};
@@ -23,7 +23,7 @@ const DROPPED: &str = "SELECT json_extract(body,'$.prompt') FROM events WHERE se
 
 impl Store {
     /// Even a page ending before the drop must hide the original prompt's text.
-    pub(crate) fn visit_dropped_prompts(&self, id: &SessionId, mut visit: impl FnMut(Seq)) -> Result<(), StoreError> {
+    pub(crate) fn visit_dropped_prompts(&self, id: &ChatId, mut visit: impl FnMut(Seq)) -> Result<(), StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(DROPPED)?;
         let mut rows = statement.query([id.as_str()])?;
@@ -37,9 +37,9 @@ impl Store {
     /// prompts even when the event dropping one falls after the requested window.
     pub(crate) fn visit_agent_log(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         log: AgentLog,
-        mut visit: impl FnMut(SessionEvent) -> bool,
+        mut visit: impl FnMut(ChatEvent) -> bool,
     ) -> Result<(), StoreError> {
         let conn = lock(&self.reader);
         let (kinds, before) = match log {
@@ -74,7 +74,7 @@ impl Store {
 
     /// A split turn can end after the caller's window. Its last passage may already have been sent
     /// as the reply. Compare only when there is no other passage between the cut and that end.
-    pub(crate) fn end_beyond(&self, id: &SessionId, log: AgentLog) -> Result<Option<LaterEnd>, StoreError> {
+    pub(crate) fn end_beyond(&self, id: &ChatId, log: AgentLog) -> Result<Option<LaterEnd>, StoreError> {
         let (before, kinds) = match log {
             AgentLog::Prompts { before: seq } => (seq, "'turn_ended'"),
             AgentLog::Transcript { before: Some(seq) } => (seq, "'turn_ended','assistant'"),

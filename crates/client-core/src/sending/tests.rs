@@ -1,9 +1,10 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::attachments::AttachmentAdd;
-use protocol::client::chat_view::{ChatStatus, ChatView, PromptRefusal, PromptView, Saved, Timing};
+use protocol::client::prompts::{PromptRefusal, Saved, Timing};
+use protocol::client::queue::{Queue, QueueRow};
 use protocol::client::v7::ClientToHub;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
-use protocol::model::{AskingToCompact, AttachmentId, ClientMessageId, QueuedPrompt, SessionId};
+use protocol::model::{AttachmentId, ChatId, ClientMessageId, QueuedPrompt};
 use protocol::prompt::Prompt;
 
 use super::*;
@@ -11,7 +12,7 @@ use crate::client::queries::{Peer, Query};
 use crate::stand_in_hub::{Does, StandIn};
 use crate::{ChatError, Hub, View};
 
-type Submission = (SessionId, ClientMessageId, Prompt<AttachmentId>, Timing);
+type Submission = (ChatId, ClientMessageId, Prompt<AttachmentId>, Timing);
 
 /// Does as `adds` says with each file, and hands over each prompt for the test to answer.
 fn hub(mut adds: impl FnMut(AttachmentAdd) -> Does + Send + 'static) -> (Connection, flume::Receiver<Query>) {
@@ -36,7 +37,7 @@ fn takes(add: AttachmentAdd) -> Does {
 
 fn next(submitted: &flume::Receiver<Query>) -> (Submission, Query) {
     let query = submitted.recv_timeout(waiting::LIMIT).unwrap();
-    assert_eq!(query.request.method.name, "ChatViews.submit");
+    assert_eq!(query.request.method.name, "Prompts.submit");
     (rrpc::decode(&query.request.input).unwrap(), query)
 }
 
@@ -48,7 +49,7 @@ fn log() -> FileToSend {
     FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap()
 }
 
-fn on_its_way_in(open: &OpenSession) -> Vec<QueuedPrompt> {
+fn on_its_way_in(open: &TranscriptReader) -> Vec<QueuedPrompt> {
     open.read(|log| log.pending().to_vec())
 }
 
@@ -73,26 +74,14 @@ fn a_prompt_the_hub_never_answers_comes_back_with_its_files() {
 #[test]
 fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_the_view_has_it() {
     let (client, submitted) = hub(takes);
-    let (chat, written) = (SessionId::from("s"), Written::new(Prompt::new("next")));
-    let shown = written.on_its_way();
+    let (chat, written) = (ChatId::from("s"), Written::new(Prompt::new("next")));
+    let shown = QueueRow::from(&written.on_its_way());
 
     let queueing = client.start_queueing(&chat, written);
 
     assert_eq!(client.queueing(&chat, None), std::slice::from_ref(&shown));
     assert!(client.queueing(&"t".into(), None).is_empty(), "only in its own chat");
-    let view = ChatView {
-        status: ChatStatus::Working,
-        stale: false,
-        prompts: vec![PromptView::Queued(shown)],
-        unconfirmed: Vec::new(),
-        waiting: None,
-        suspended: None,
-        tasks: Vec::new(),
-        agent: protocol::model::AgentKind::Codex,
-        steering: None,
-        switch_refused: None,
-        compacting: AskingToCompact::NothingToCompact,
-    };
+    let view = Queue { chat: chat.clone(), rows: vec![shown], next: None };
     assert!(client.queueing(&chat, Some(&view)).is_empty(), "the view shows it");
     next(&submitted).1.answers(Taken::Ok(Saved::Queued));
     assert_eq!(queueing.wait().unwrap(), Saved::Queued);
@@ -102,7 +91,7 @@ fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_the_view
 #[test]
 fn a_prompt_being_sent_shows_in_its_chat_until_the_hub_refuses_or_queues_it_or_its_event_comes() {
     let (client, submitted) = hub(takes);
-    let open = Hub::caught_up_on(&client).open_transcript(&protocol::fixtures::session("s"), View::Own);
+    let open = Hub::caught_up_on(&client).open_transcript(&"s".into(), View::Own);
     let send = |reply: Result<Saved, PromptRefusal>| {
         let written = Written::new(Prompt::new("next"));
         let shown = written.on_its_way();
@@ -125,7 +114,7 @@ fn a_prompt_being_sent_shows_in_its_chat_until_the_hub_refuses_or_queues_it_or_i
 #[test]
 fn a_refused_prompt_stops_showing_though_nothing_waits_to_hear() {
     let (client, submitted) = hub(takes);
-    let open = Hub::caught_up_on(&client).open_transcript(&protocol::fixtures::session("s"), View::Own);
+    let open = Hub::caught_up_on(&client).open_transcript(&"s".into(), View::Own);
 
     drop(open.start_sending(Written::new(Prompt::new("next"))));
 
@@ -138,15 +127,15 @@ fn a_refused_prompt_stops_showing_though_nothing_waits_to_hear() {
 #[test]
 fn a_prompt_says_its_choice_and_whether_it_goes_now_or_later() {
     let (client, submitted) = hub(takes);
-    let chat = protocol::fixtures::session("s");
+    let chat = protocol::fixtures::open_chat("s");
     let choice = chat.composer_selection();
-    let open = Hub::caught_up_on(&client).open_transcript(&chat, View::Own);
+    let open = Hub::caught_up_on(&client).open_transcript(&chat.id, View::Own);
     let written = || Written::new(Prompt::new("why?").with_selection(choice.clone()));
 
     let (now, later) = (open.start_sending(written()), client.start_queueing(&chat.id, written()));
     for (timing, reply) in [(Timing::Now, SENT), (Timing::Later, Saved::Queued)] {
-        let ((session, _, prompt, asked), query) = next(&submitted);
-        assert_eq!((session, asked), (chat.id.clone(), timing));
+        let ((id, _, prompt, asked), query) = next(&submitted);
+        assert_eq!((id, asked), (chat.id.clone(), timing));
         assert_eq!(prompt.selection.as_deref(), Some(&choice));
         query.answers(Taken::Ok(reply));
     }
@@ -192,7 +181,7 @@ fn a_file_the_hub_was_given_goes_again_only_if_the_hub_turns_out_not_to_have_it(
         let _ = said.send(add.id.clone());
         takes(add)
     });
-    let (chat, log) = (SessionId::from("s"), log());
+    let (chat, log) = (ChatId::from("s"), log());
     let file = log.attachment.clone();
     client.attachment_add(&chat, &file.id, &file.name, file.media_type, log.data.clone()).unwrap();
     let queue = |replies: Vec<Result<Saved, PromptRefusal>>| {

@@ -1,13 +1,13 @@
 use client_core::chat_waits::StopOffer;
+use client_core::refusals::worded;
 use client_ui::{MessageEditor, MessageOptions, PromptLayout, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled, Window, div};
 use look::{InRegion as _, Region};
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::Settings;
-use protocol::client::sessions::{SessionConfigure, SessionSelect};
-use protocol::model::SessionId;
+use protocol::client::chat_controls::ChatControlsClient;
+use protocol::model::{AgentKind, ChatId};
 use protocol::prompt::{Prompt, says_or_carries};
 
 use super::{PaneEvent, WorkspacePane};
@@ -37,10 +37,13 @@ pub(super) fn new_input(
         |this: &mut WorkspacePane, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<WorkspacePane>| {
             match event {
                 InputEvent::PressEnter { shift: false, secondary } => {
-                    let queue = *secondary && this.session().is_some_and(|s| s.status.is_active());
+                    let queue = *secondary && this.controls().is_some_and(|s| s.in_turn() || s.activity.has_tasks);
                     this.submit(if queue { Submission::Queue } else { Submission::Send }, window, cx);
                 }
                 InputEvent::Change => {
+                    if !this.can_edit() {
+                        return;
+                    }
                     this.keep_typed(false, cx);
                     if let Some(chat) = this.active.as_ref().and_then(|id| this.chats.get_mut(id)) {
                         chat.goal.typed();
@@ -64,11 +67,25 @@ impl WorkspacePane {
         cx.notify();
     }
 
+    /// A restored composer stays editable during a reconnect, even after closing Settings.
+    pub(super) fn can_edit(&self) -> bool {
+        self.reads.draft_ready
+            || (self.hub == Hub::Away
+                && self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.restored))
+    }
+
+    fn ready_to_send(&self) -> bool {
+        self.reads.draft_ready
+            && self.hub == Hub::Here
+            && self.controls().is_some_and(|controls| {
+                self.chats
+                    .get(&controls.id)
+                    .is_some_and(|chat| chat.restoring.is_none() && !chat.settings.waiting(controls))
+            })
+    }
+
     pub(super) fn submit(&mut self, how: Submission, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hub == Hub::Away
-            || self.selecting_model()
-            || (how == Submission::Send && self.stop_offer(cx).blocks_send())
-        {
+        if !self.ready_to_send() || (how == Submission::Send && self.stop_offer().blocks_send()) {
             return;
         }
         let text = self.composer.text(cx);
@@ -83,8 +100,8 @@ impl WorkspacePane {
         if goal {
             return;
         }
-        let Some(session) = self.session() else { return };
-        let mut prompt = Prompt::new(text).with_composer(session);
+        let Some(chat) = self.controls() else { return };
+        let mut prompt = Prompt::new(text).with_selection(chat.composer_selection());
         match how {
             Submission::Send => {
                 let Some(transcript) = self.transcript() else { return };
@@ -94,7 +111,7 @@ impl WorkspacePane {
                 }
             }
             Submission::Queue => {
-                let id = session.id.clone();
+                let id = chat.id.clone();
                 prompt.files = self.attached.take();
                 self.emptied_by_sending(window, cx);
                 self.queue_prompt(id, prompt, cx);
@@ -117,35 +134,14 @@ impl WorkspacePane {
         self.keep_typed(true, cx);
     }
 
-    fn configure_chat(
-        &mut self,
-        id: SessionId,
-        change: Settings,
-        cx: &mut Context<Self>,
-        answered: impl FnOnce(&mut Self, bool, &mut Context<Self>) + 'static,
-    ) {
-        let changing = self.linked.ask(SessionConfigure { id, settings: change });
-        cx.spawn(async move |this, cx| {
-            let changed = changing.recv().await;
-            let _ = this.update(cx, |t, cx| {
-                let accepted = changed.is_ok();
-                if let Err(e) = changed {
-                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("change that", &e)));
-                }
-                answered(t, accepted, cx);
-            });
-        })
-        .detach();
-    }
-
     fn planning(&self) -> bool {
-        self.session().is_some_and(|s| s.mode.plan)
+        self.controls().is_some_and(|s| s.agent.mode.plan)
     }
 
     /// Only a chat has a mode, so there's none to change while the workspace's first is being made, or before the chat
     /// showing has loaded.
     fn plan(&self) -> Plan {
-        match self.session() {
+        match self.controls() {
             Some(s) if self.mode_planning(&s.id, true).is_some() => Plan::of(self.planning()),
             _ => Plan::Unavailable,
         }
@@ -153,73 +149,63 @@ impl WorkspacePane {
 
     /// `None` if it has no such mode, for a kind this build can't name, and when the hub refused to describe its
     /// agents.
-    fn mode_planning(&self, session: &SessionId, planning: bool) -> Option<ApprovalMode> {
-        let agent = self.sessions().iter().find(|s| s.id == *session)?.agent;
+    fn mode_planning(&self, chat: &ChatId, planning: bool) -> Option<(AgentKind, ApprovalMode)> {
+        let agent = self
+            .controls()
+            .filter(|s| s.id == *chat)
+            .map(|s| s.agent.selection.agent)
+            .or_else(|| self.row(chat).map(|s| s.agent))?;
         let held = self.records.snapshot();
-        held.agents().of(agent)?.mode_for(planning)
+        Some((agent, held.agents().of(agent)?.mode_for(planning)?))
     }
 
     /// It changes once the agent has agreed. A press while the hub hasn't answered the one before undoes that one.
     fn toggle_plan_mode(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.session().map(|s| s.id.clone()) else { return };
-        let asked = self.chats.get(&session).and_then(|chat| chat.plan_asked);
+        let Some(chat) = self.controls().map(|s| s.id.clone()) else { return };
+        let asked = self.chats.get(&chat).and_then(|chat| chat.settings.plan_asked);
         let planning = !asked.unwrap_or_else(|| self.planning());
-        self.want_plan_mode(session, planning, cx);
+        self.want_plan_mode(chat, planning, cx);
     }
 
-    pub(super) fn want_plan_mode(&mut self, session: SessionId, planning: bool, cx: &mut Context<Self>) {
-        if self.held(&session).plan_asked.replace(planning).is_none() {
-            self.ask_plan_mode(session, planning, cx);
+    pub(super) fn want_plan_mode(&mut self, chat: ChatId, planning: bool, cx: &mut Context<Self>) {
+        if self.held(&chat).settings.plan_asked.replace(planning).is_none() {
+            self.ask_plan_mode(chat, planning, cx);
         }
     }
 
     /// One at a time, so the hub takes them in the order they were pressed.
-    fn ask_plan_mode(&mut self, session: SessionId, planning: bool, cx: &mut Context<Self>) {
-        let Some(mode) = self.mode_planning(&session, planning) else {
-            if let Some(chat) = self.chats.get_mut(&session) {
-                chat.plan_asked = None;
+    fn ask_plan_mode(&mut self, chat: ChatId, planning: bool, cx: &mut Context<Self>) {
+        let Some((agent, mode)) = self.mode_planning(&chat, planning) else {
+            if let Some(chat) = self.chats.get_mut(&chat) {
+                chat.settings.plan_asked = None;
             }
             return;
         };
-        let change = Settings { mode: Some(mode), ..Settings::default() };
-        self.configure_chat(session.clone(), change, cx, move |t, accepted, cx| {
-            // An earlier mode report can reach the hub after the agent accepts this request, so the returned
-            // record can still show the earlier mode. Only a press since this request can supersede it.
-            match (accepted, t.chats.get(&session).and_then(|chat| chat.plan_asked)) {
-                (true, Some(wanted)) if planning != wanted => {
-                    t.ask_plan_mode(session, wanted, cx);
-                }
-                _ => {
-                    if let Some(chat) = t.chats.get_mut(&session) {
-                        chat.plan_asked = None;
-                    }
-                }
-            }
-        });
-    }
-
-    pub(super) fn selecting_model(&self) -> bool {
-        self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.selecting_model)
-    }
-
-    pub(super) fn choose(&mut self, asked: SessionSelect, cx: &mut Context<Self>) {
-        let id = asked.id.clone();
-        self.held(&id).selecting_model = true;
         cx.notify();
-        let switching = self.linked.ask(asked);
+        let round = self.round;
+        let changing = self.linked.send(|api: ChatControlsClient| api.set_mode(chat.clone(), agent, mode));
         cx.spawn(async move |this, cx| {
-            let changed = switching.recv().await;
-            let _ = this.update(cx, |t, cx| {
-                if let Some(chat) = t.chats.get_mut(&id) {
-                    chat.selecting_model = false;
+            let changed = worded("change that", changing.await);
+            let _ = this.update(cx, |pane, cx| {
+                if pane.round != round {
+                    return;
                 }
-                if let Err(e) = changed {
-                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("change that", &e)));
+                let Some(held) = pane.chats.get_mut(&chat) else { return };
+                match held.settings.planned(changed) {
+                    Err(message) => cx.emit(PaneEvent::Error(message)),
+                    Ok(Some(wanted)) if wanted != planning => pane.want_plan_mode(chat, wanted, cx),
+                    Ok(_) => {}
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    pub(super) fn selecting_model(&self) -> bool {
+        self.controls().is_some_and(|controls| {
+            self.chats.get(&controls.id).is_some_and(|chat| chat.settings.selecting_model(controls))
+        })
     }
 
     /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
@@ -245,6 +231,7 @@ impl WorkspacePane {
         let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
         let composer = NewPrompt {
             layout: PromptLayout::Chat,
+            readonly: !self.can_edit(),
             field: &self.composer,
             files: &self.attached,
             links: &self.composer_links,
@@ -263,7 +250,7 @@ impl WorkspacePane {
     /// The main action is twice as far from the rest as they are from each other, so it stands apart.
     fn bar(&self, bar: Div, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let mut picker = h_flex().flex_1().min_w_0().children(self.models_status(cx));
-        if self.session().is_some() {
+        if self.controls().is_some() {
             picker = picker.child(self.model_control(window, cx));
         }
         let beside = self.beside_the_main_action(window, cx);
@@ -283,18 +270,18 @@ impl WorkspacePane {
         agents.chain(conversation).chain(microphone).collect()
     }
 
-    pub(super) fn stop_offer(&self, cx: &App) -> StopOffer {
-        self.session().map_or_default(|chat| StopOffer::of(chat, self.chat_view(cx)))
+    pub(super) fn stop_offer(&self) -> StopOffer {
+        self.controls().map_or_default(StopOffer::of)
     }
 
     pub(crate) fn stop_from_keyboard(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.stop_offer(cx), StopOffer::Available | StopOffer::Retry) {
+        if matches!(self.stop_offer(), StopOffer::Available | StopOffer::Retry) {
             self.stop_agent(cx);
         }
     }
 
     pub(super) fn work_stop(&self, id: &'static str, cx: &App) -> Option<look::Button> {
-        let offer = self.stop_offer(cx);
+        let offer = self.stop_offer();
         if offer == StopOffer::Hidden {
             return None;
         }
@@ -312,7 +299,7 @@ impl WorkspacePane {
         } else {
             look::icon_button("send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)
                 // What's typed waits for the hub, as `hub_went_away` says.
-                .off(self.hub == Hub::Away || self.selecting_model())
+                .off(!self.ready_to_send())
                 .tooltip_with_action("Send", &crate::keys::SEND, Some("Input"))
                 .on_click(cx.listener(|t, _, window, cx| t.submit(Submission::Send, window, cx)))
                 .into_any_element()

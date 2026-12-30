@@ -116,18 +116,19 @@ async fn both_tries_of_an_agents_script_change_share_one_approval_which_saves_it
     let prompt = sends(&hub, &chat.id, Prompt::new("Speed up new workspaces")).await;
     the_agent_says(&hub, &asked, &chat.id, [EventBody::PromptTaken { prompt }]).await;
     let run = asked.launches(&chat.id).pop().unwrap().run;
-    let from = RunCaller { link: hub.running_worker(&workspace.id).unwrap().id(), run };
+    let from = RunCaller { observed: Some(1), link: hub.running_worker(&workspace.id).unwrap().id(), run };
     let project = || hub.store.get_project(&workspace.project_id).unwrap();
     let call = async |tool: &str, args: &Value| {
-        let session = hub.session_get(chat.id.clone()).await.unwrap();
+        let caller = crate::hub::ChatKey { workspace_id: workspace.id.clone(), chat_id: chat.id.clone() };
         let body = mcp::request("tools/call", &json!({ "name": tool, "arguments": args }));
         let ask = ForwardMcp {
+            turn: None,
             question_run: None,
             key: "save".into(),
             headers: mcp::headers("tools/call", Some(tool)),
             body: String::from_utf8(body).unwrap(),
         };
-        let answer = crate::hub::tools::answer(&hub, &session, from, ask).await;
+        let answer = crate::hub::tools::answer(&hub, caller, from, ask).await;
         answer.body.unwrap()["result"].clone()
     };
     let read = call("get_project", &json!({})).await;
@@ -146,7 +147,12 @@ async fn both_tries_of_an_agents_script_change_share_one_approval_which_saves_it
         waiting::task::wait("both tries to share the approval", both).await;
         assert!(project().machines.is_empty(), "saved before it was approved");
         let [approval] = &open()[..] else { panic!("one approval for both") };
-        hub.session_decide(chat.id.clone(), approval.clone(), protocol::fixtures::allow_once()).await.unwrap();
+        hub.scheduler(&chat.id)
+            .await
+            .unwrap()
+            .decide(approval.clone(), protocol::fixtures::allow_once())
+            .await
+            .unwrap();
     };
 
     let (result, again, ()): (Value, Value, ()) = tokio::join!(request(), request(), approve);

@@ -5,8 +5,8 @@ use protocol::capability::conversation::Start;
 use protocol::model::{AgentKind, CliSource, RunId};
 use protocol::terminal::{TerminalSize, Typed};
 use protocol::worker::ToolsToken;
+use protocol::worker::executions::{Opening, PromptDelivery, StopRequest, WorkerEvent};
 use protocol::worker::preparation::{ChatPreparation, LaunchInputs, PreparationClient};
-use protocol::worker::sessions::{Opening, PromptDelivery, StopRequest, WorkerEvent};
 use protocol::worker::terminals::{TerminalStart, TerminalTyped, TerminalsClient};
 use serde_json::Value;
 

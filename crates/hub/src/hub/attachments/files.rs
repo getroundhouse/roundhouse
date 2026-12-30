@@ -4,7 +4,7 @@ use protocol::attachment::{
     Attachment, AttachmentBytes, AttachmentFile, AttachmentProblem, MediaType, NewAttachment, file_name,
 };
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ByteRange, ChatId, FileRange, WorkspaceId};
 use protocol::worker::AttachmentWrite;
 use tracing::warn;
 
@@ -43,9 +43,9 @@ pub(in crate::hub) fn checked(media_type: MediaType, data: &AttachmentBytes) -> 
 }
 
 impl Hub {
-    pub(in crate::hub) async fn remove_session_files(&self, id: &SessionId) {
-        if let Err(e) = self.attachment_files.remove_session(id).await {
-            warn!(name: "session.files_unremoved", session_id = %id, error = %e, "Couldn't remove a session's files");
+    pub(in crate::hub) async fn remove_chat_files(&self, id: &ChatId) {
+        if let Err(e) = self.attachment_files.remove_chat(id).await {
+            warn!(name: "chat.files_unremoved", chat_id = %id, error = %e, "Couldn't remove a chat's files");
         }
     }
 
@@ -63,8 +63,8 @@ impl Hub {
         let earlier = {
             let (kept_for, id) = (kept_for.clone(), id.clone());
             self.blocking(move |store| {
-                if let FileFor::Session(session_id) = &kept_for {
-                    store.get_session(session_id)?;
+                if let FileFor::Chat(chat_id) = &kept_for {
+                    store.chat_workspace(chat_id)?;
                 }
                 store.file(&kept_for, &id)
             })
@@ -88,25 +88,25 @@ impl Hub {
     }
 
     /// Runs before the event is recorded, so a client never asks for a file the hub doesn't have yet.
-    pub(crate) async fn keep_from_agent(&self, session_id: &SessionId, attachments: Vec<NewAttachment>) {
+    pub(crate) async fn keep_from_agent(&self, chat_id: &ChatId, attachments: Vec<NewAttachment>) {
         for NewAttachment { attachment: Attachment { id, name, media_type, .. }, data } in attachments {
             if !media_type.is_shown_in_transcript() {
                 let kind = media_type.mime();
                 warn!(
                     name: "attachment.kind_not_shown",
-                    session_id = %session_id,
+                    chat_id = %chat_id,
                     attachment = %id,
                     kind,
                     "An agent sent a kind of file the transcript doesn't show"
                 );
                 continue;
             }
-            let kept_for = FileFor::Session(session_id.clone());
+            let kept_for = FileFor::Chat(chat_id.clone());
             let added = self.file_add(kept_for, id.clone(), name, media_type, data, AddedBy::Agent);
             if let Err(e) = added.await {
                 warn!(
                     name: "attachment.unkept",
-                    session_id = %session_id,
+                    chat_id = %chat_id,
                     attachment = %id,
                     error = %e,
                     "Couldn't keep a file from the agent"
@@ -180,19 +180,15 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn attachment_path(
-        &self,
-        session: SessionId,
-        id: AttachmentId,
-    ) -> Result<Option<String>, ApiError> {
-        self.blocking(move |store| store.attachment_placed_at(&session, &id)).await
+    pub(crate) async fn attachment_path(&self, chat: ChatId, id: AttachmentId) -> Result<Option<String>, ApiError> {
+        self.blocking(move |store| store.attachment_placed_at(&chat, &id)).await
     }
 
     /// Where each file went is recorded before the hub's copy goes, so failing partway only leaves a copy behind. Only
     /// images are kept, since that's all the transcript draws of a prompt's files.
     pub(crate) async fn place_attachments(
         self: &Arc<Self>,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         workspace_id: &WorkspaceId,
         attachments: &[Attachment],
     ) -> Result<Vec<AttachmentFile>, ApiError> {
@@ -203,9 +199,9 @@ impl Hub {
         let (worktree, link) = (ready.path(), ready.link());
         let mut placed = Vec::with_capacity(attachments.len());
         for attachment in attachments {
-            let path = match self.attachment_path(session_id.clone(), attachment.id.clone()).await? {
+            let path = match self.attachment_path(chat_id.clone(), attachment.id.clone()).await? {
                 Some(path) => path,
-                None => self.place(session_id, link, worktree, attachment).await?,
+                None => self.place(chat_id, link, worktree, attachment).await?,
             };
             placed.push(AttachmentFile { attachment: attachment.clone(), path });
         }
@@ -214,12 +210,12 @@ impl Hub {
 
     async fn place(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         link: &WorkerLink,
         worktree: &str,
         attachment: &Attachment,
     ) -> Result<String, ApiError> {
-        let kept_for = FileFor::Session(session_id.clone());
+        let kept_for = FileFor::Chat(chat_id.clone());
         let Some(data) = self.attachment_files.read(&kept_for, &attachment.id).await? else {
             return Err(internal(format!("the hub doesn't have {} to send", attachment.name)));
         };
@@ -227,8 +223,8 @@ impl Hub {
         let (data, offer) = link.hold(AttachmentBytes::new(data))?;
         let path = link.call(AttachmentWrite { path, name, data }).await?.path;
         drop(offer);
-        let (session, id, kept) = (session_id.clone(), attachment.id.clone(), path.clone());
-        self.blocking(move |store| store.set_attachment_placed_at(&session, &id, &kept)).await?;
+        let (chat, id, kept) = (chat_id.clone(), attachment.id.clone(), path.clone());
+        self.blocking(move |store| store.set_attachment_placed_at(&chat, &id, &kept)).await?;
         if !attachment.media_type.is_bitmap()
             && let Err(e) = self.attachment_files.remove(&kept_for, &attachment.id).await
         {

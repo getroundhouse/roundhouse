@@ -33,8 +33,7 @@ pub(in crate::hub::tools::mcp) async fn read(caller: &Caller<'_>, params: &Map<S
         Ok(selection) => selection,
         Err(error) => return Called::error("invalid_input", error),
     };
-    match caller.hub.remote_for_agent(&caller.session.workspace_id, ReadPullRequests { pull_requests: selection }).await
-    {
+    match caller.hub.remote_for_agent(&caller.chat.workspace_id, ReadPullRequests { pull_requests: selection }).await {
         Ok(snapshot) => Called::record(super::snapshot(&snapshot)),
         Err(error) => {
             Called::error("read_failed", format!("Roundhouse couldn't read the pull requests: {}", error.message))

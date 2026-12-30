@@ -2,11 +2,11 @@
 //! too.
 
 use protocol::model::RunId;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 use rrpc::{Error, ProcessingError};
 
-use super::super::{Disposition, Ending, Failure, Lost, PromptState, SessionControl, Timing, Unconfirmed, Waiting};
-use super::bench::{Bench, busy, pending, queued, shown, submission};
+use super::super::{Disposition, Ending, Failure, Lost, PromptState, ScheduleControl, Timing};
+use super::bench::{Bench, busy, pending, queued, submission};
 use super::reconciling::Back;
 use crate::store::scheduling::tests::{refuse_handoffs, refuse_to_settle};
 
@@ -36,16 +36,16 @@ async fn a_replacement_gets_the_offline_prompt_but_never_the_one_that_was_on_its
         let mut bench = bench.back(back).await;
         assert_eq!(bench.delivery().await.id.as_str(), "d");
         bench.settled().await;
-        assert_eq!(bench.view().unconfirmed, [Unconfirmed { id: "b".into(), withdrawn: false }]);
+        assert_eq!(bench.disposition("b"), unconfirmed());
         assert_eq!(bench.saved_queue(), [pending("d"), queued("e")]);
         assert_eq!(bench.log_of_b(), ["b sent", "b unconfirmed"]);
-        assert_eq!(bench.saved().control, SessionControl::Failed { why: Failure::Interrupted });
+        assert_eq!(bench.saved().control, ScheduleControl::Failed { why: Failure::Interrupted });
     }
 }
 
 #[tokio::test]
 async fn an_outcome_counts_if_the_hub_recorded_it_before_the_worker_was_lost() {
-    let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1), turn: None };
+    let accepted = WorkerEvent::PromptAccepted { prompt: "b".into(), run: RunId::new(1) };
     let blocked = WorkerEvent::PromptBlocked { prompt: "b".into() };
     let no = PromptFailure::Rejected("no".into());
     let rejected = WorkerEvent::PromptFailed { prompt: "b".into(), failure: no.clone() };
@@ -75,10 +75,25 @@ async fn an_outcome_counts_if_the_hub_recorded_it_before_the_worker_was_lost() {
         bench.settled().await;
         assert_eq!(bench.disposition("b"), disposition);
         assert_eq!(bench.log_of_b(), log);
-        assert_eq!(bench.view().unconfirmed.is_empty(), recorded);
-        assert_eq!(bench.saved().control, SessionControl::Failed { why: Failure::Interrupted });
+        assert_eq!(bench.saved().control, ScheduleControl::Failed { why: Failure::Interrupted });
         assert_eq!(exits(&bench), ["agent exited: WorkerLost"]);
     }
+}
+
+#[tokio::test]
+async fn losing_the_worker_after_exit_and_before_idle_doesnt_end_the_run_twice() {
+    let mut bench = Bench::running_a().await;
+    bench.turn_ends(protocol::event::TurnOutcome::Success);
+    bench.exits(false);
+    bench.settled().await;
+    assert!(bench.saved().run().is_none());
+    assert_eq!(exits(&bench), ["agent exited: Unexpected"]);
+    bench.disconnect().await;
+
+    let bench = bench.back(Back::RestartedToANewWorker).await;
+    bench.caught_up().await;
+    assert_eq!(exits(&bench), ["agent exited: Unexpected"]);
+    assert_eq!(bench.saved().control, ScheduleControl::Active);
 }
 
 #[tokio::test]
@@ -88,10 +103,11 @@ async fn the_next_worker_still_waits_for_the_prompts_files() {
     bench.disconnect().await;
 
     let mut bench = bench.back(Back::RestartedToANewWorker).await;
-    assert_eq!(bench.caught_up().await.waiting, Some(Waiting::Files));
+    bench.caught_up().await;
+    assert_eq!(bench.saved().handoff, None);
+    assert_eq!(bench.saved_queue(), [pending("b")]);
     bench.prepared("b").await;
     assert_eq!(bench.delivery().await.id.as_str(), "b");
-    assert!(bench.view().unconfirmed.is_empty());
 }
 
 #[tokio::test]
@@ -102,17 +118,21 @@ async fn only_the_same_workers_word_can_make_an_uncertain_prompt_safe_to_resend(
         bench.send("b").await;
         assert_eq!(bench.lost().await, Lost::Command(Error::Disconnected));
         bench.settled_offline().await;
-        assert_eq!(shown(&bench.view()), [("b", PromptState::Uncertain)]);
+        assert_eq!(bench.saved().handoff, Some("b".into()));
+        assert_eq!(bench.sent(), [("b".into(), PromptState::Uncertain)]);
         if answers {
             bench.runs(busy());
             bench.connect().await;
-            assert_eq!(bench.caught_up().await.waiting, Some(Waiting::Input));
+            bench.caught_up().await;
+            assert_eq!(bench.saved().handoff, None);
+            assert_eq!(bench.saved().execution, Some(busy()));
             bench.disconnect().await;
         }
         bench.send("d").await;
         let mut bench = bench.back(Back::RestartedToANewWorker).await;
         assert_eq!(bench.delivery().await.id.as_str(), if answers { "b" } else { "d" });
-        assert_eq!(bench.caught_up().await.unconfirmed.is_empty(), answers);
+        bench.caught_up().await;
+        assert_eq!(bench.disposition("b"), if answers { Disposition::Pending } else { unconfirmed() });
     }
 }
 
@@ -128,8 +148,9 @@ async fn a_prompt_the_connection_refuses_was_never_sent_so_the_next_worker_is_of
         let mut bench = bench.back(back).await;
         assert_eq!(bench.lost().await, Lost::Command(Error::TooLarge), "{back:?}");
         bench.settled_offline().await;
-        let view = bench.view();
-        assert_eq!((shown(&view), &view.unconfirmed), (vec![("b", PromptState::Pending)], &vec![]), "{back:?}");
+        assert_eq!(bench.saved().handoff, None, "{back:?}");
+        assert_eq!(bench.saved_queue(), [pending("b")], "{back:?}");
+        assert_eq!(bench.sent(), [("b".into(), PromptState::Pending)], "{back:?}");
     }
 }
 

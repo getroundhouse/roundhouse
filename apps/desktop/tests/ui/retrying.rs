@@ -2,12 +2,11 @@
 
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::turns::OwnTurn;
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::event::{
     AgentTask, EndedTask, EventBody, FailureKind, RequestFailure, TaskKind, TaskOutcome, TurnOutcome,
 };
-use protocol::model::{Seq, SessionId, SessionStatus};
-use test_hub::{AgentGate, AgentTurn, ScriptedAgents, TestHub};
+use protocol::model::{ChatId, Seq};
+use test_hub::{AgentGate, AgentTurn, ScriptedAgents, TestHub, Turn};
 
 use crate::support::{Ui, click, open_on_the_chat, scripted_workspace, under_the_middle_of};
 
@@ -47,7 +46,7 @@ fn long_prose() -> String {
     std::iter::repeat_n(sentence, 20).collect::<Vec<_>>().join("\n\n")
 }
 
-fn spawn_failing_followups(agent: ScriptedAgents, chat: SessionId, followups: Vec<(AgentTask, AgentGate, AgentGate)>) {
+fn spawn_failing_followups(agent: ScriptedAgents, chat: ChatId, followups: Vec<(AgentTask, AgentGate, AgentGate)>) {
     tokio::spawn(async move {
         let mut remaining: Vec<AgentTask> = followups.iter().map(|(task, _, _)| task.clone()).collect();
         for (task, start, answered) in followups {
@@ -106,9 +105,9 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     let chat = ui.active_chat();
     ui.choose_model("model-picker", "Sonnet");
     ui.wait("a different model for Retry", |ui| {
-        ui.on("send") && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
+        ui.on("send") && hub.controls(&chat).composer_selection().model.as_str() == "sonnet"
     });
-    assert_ne!(hub.session(&chat).unwrap().model.as_str(), "sonnet");
+    assert_ne!(hub.controls(&chat).agent.selection.model.as_str(), "sonnet");
     let transcript = ui.transcript().unwrap();
     assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.retry_offered_at()), Some(card));
 
@@ -128,7 +127,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     let ended = |ui: &Ui| ui.events().iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
     ui.wait("the turn it started to end", |ui| ended(ui) == 2);
     assert_eq!(prompts(&ui), ["fail:rate_limit", "Continue"]);
-    assert_eq!(hub.session(&chat).unwrap().model.as_str(), "sonnet");
+    assert_eq!(hub.controls(&chat).agent.selection.model.as_str(), "sonnet");
     assert!(!ui.has(retry(card)), "the agent carried on past it");
 }
 
@@ -136,7 +135,7 @@ fn refused(cx: &mut TestAppContext, kind: FailureKind) -> (TestHub, Ui<'_>, Seq)
     let hub = TestHub::builder().scripted_agent().agents(agents::descriptions()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     // The same words, whether or not the service identified the unsupported input.
     hub.queue_turn(move |mut turn| async move {
@@ -166,9 +165,9 @@ fn the_arrow_only_opens_the_menu_and_choosing_fresh_retries_in_the_same_chat(cx:
     let chat = ui.active_chat();
     assert!(!ui.has(fresh(card)));
     assert!(!ui.has(ElementId::NamedInteger("retry-suggestion".into(), card.get())));
-    let held = hub.wire().hold(|request| matches!(request, ClientRequest::SessionRetryFresh(_)));
+    let held = hub.wire().hold_seven_requests("Prompts.retry_fresh");
     ui.click(options(card));
-    assert_eq!(hub.asked().count("session_retry_fresh"), 0);
+    assert_eq!(hub.asked().count("Prompts.retry_fresh"), 0);
     ui.click_menu_item("Rebuild context and retry");
     ui.wait("the request on its way", |_| held.held() == 1);
     assert!(!ui.has(retry(card)) && !ui.has(options(card)));
@@ -179,7 +178,7 @@ fn the_arrow_only_opens_the_menu_and_choosing_fresh_retries_in_the_same_chat(cx:
     });
     assert_eq!(ui.active_chat(), chat);
     assert_eq!(ui.composer_text(), "something for later");
-    assert_eq!(hub.asked().count("session_retry_fresh"), 1);
+    assert_eq!(hub.asked().count("Prompts.retry_fresh"), 1);
     assert_eq!(ui.shown("failed-request").len(), 1);
     assert!(!ui.has(retry(card)) && !ui.has(fresh(card)) && !ui.has(options(card)));
     assert_eq!(ui.shown("restarted-fresh").len(), 1);
@@ -191,17 +190,14 @@ fn the_direct_suggestion_for_unsupported_input_leaves_plain_retry_on_an_old_hub(
     let (hub, mut ui, card) = refused(cx, FailureKind::UnsupportedInput);
     assert!(ui.visible(options(card)));
     assert!(ui.visible(ElementId::NamedInteger("retry-suggestion".into(), card.get())));
-    hub.wire().refuse(
-        |request| matches!(request, ClientRequest::SessionRetryFresh(_)),
-        ApiError::new(ErrorCode::Unsupported, "unknown"),
-    );
+    hub.wire().omit_next_seven("Prompts.retry_fresh");
     ui.click(fresh(card));
     ui.wait("the refusal", |ui| ui.view().latest_error().is_some() && ui.visible(retry(card)));
     assert!(!ui.has(fresh(card)) && !ui.has(options(card)));
     assert_eq!(prompts(&ui), ["check the tests"]);
     assert_eq!(ui.composer_text(), "something for later");
     assert_eq!(hub.agent().started_specs().len(), 1);
-    assert_eq!(hub.asked().count("session_retry_fresh"), 1);
+    assert_eq!(hub.asked().count("Prompts.retry_fresh"), 1);
 }
 
 fn queue_failing_chain(hub: &test_hub::TestHub) -> [(AgentGate, AgentGate); 2] {
@@ -219,7 +215,7 @@ fn queue_failing_chain(hub: &test_hub::TestHub) -> [(AgentGate, AgentGate); 2] {
             turn.say(long_prose());
             turn.event(EventBody::AgentTasks { tasks, stopped: Vec::new() });
             fail_rate_limit(&mut turn);
-            spawn_failing_followups(agent, turn.session_id.clone(), followups);
+            spawn_failing_followups(agent, turn.chat_id.clone(), followups);
         }
     });
     [first, second]

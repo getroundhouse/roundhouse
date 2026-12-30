@@ -5,17 +5,15 @@ use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, p
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::event::{EventBody, TaskKind, TaskTool};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
-use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerName};
+use protocol::model::{ChatId, ToolServer, ToolServerName};
 use test_hub::events::{first_turn, replied, task, text, user_prompt};
 use test_hub::{
     Asked, TestHub, ToolServerAsks, ToolServerPage, ToolServerPerson, ToolServerRefreshing, ToolServerScript,
-    ToolServerStandIn,
+    ToolServerStandIn, Turn,
 };
 
 use crate::settings::{open_settings, signed_in_elsewhere};
-use crate::support::{
-    SentBack, Ui, one_chat, open_on_the_chat, open_on_the_chat_six, redirect_of, sidebar_row, with_a_chat,
-};
+use crate::support::{SentBack, Ui, one_chat, open_on_the_chat, redirect_of, sidebar_row, with_a_chat};
 
 pub(crate) fn plug_says(ui: &mut Ui<'_>, said: &str) -> bool {
     ui.labelled(said).iter().any(|plug| plug.path().last().is_some_and(|id| *id == "mcp".into()))
@@ -28,7 +26,7 @@ fn called(ui: &Ui<'_>, server: &str) -> String {
 
 #[gpui_kit::test]
 fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     assert!(!ui.has("mcp"), "a chat with no servers has no plug");
     let project = hub.projects()[0].id.clone();
@@ -74,7 +72,7 @@ fn the_line_of_a_background_task_of_an_mcp_servers_tool_has_the_persons_name_for
     export.tool = Some(TaskTool { server: "Linear_Northwind".into(), tool: "export_issues".into() });
     let listed = EventBody::AgentTasks { tasks: vec![export], stopped: Vec::new() };
     let said = [listed, text("msg-1", "hello"), replied("hello", 2, 0.01)];
-    let (hub, chat) = one_chat(SessionStatus::Background, first_turn(user_prompt("say:hello"), said));
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("say:hello"), said));
     hub.tool_servers().add(&named("Linear (Northwind)", tool_server("t-1")));
 
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -82,9 +80,9 @@ fn the_line_of_a_background_task_of_an_mcp_servers_tool_has_the_persons_name_for
     ui.wait("the task's line", |ui| !ui.labelled("Linear (Northwind): Export issues").is_empty());
 }
 
-pub(crate) fn chat() -> (TestHub, SessionId) {
+pub(crate) fn chat() -> (TestHub, ChatId) {
     let events = first_turn(user_prompt("say:hello"), [text("msg-1", "hello"), replied("hello", 2, 0.01)]);
-    one_chat(SessionStatus::Idle, events)
+    one_chat(Turn::Idle, events)
 }
 
 #[gpui_kit::test]
@@ -152,7 +150,7 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     serving.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     hub.tool_servers().check_sign_ins();
     let button = || ElementId::from(format!("mcp-sign-in-{linear}"));
-    let mut ui = Ui::open_on_six(cx, &hub); // Goes at client protocol 7.
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspaces", |ui| ui.has(sidebar_row(&first)) && ui.has(sidebar_row(&second)));
     ui.click(sidebar_row(&first));
     ui.wait("the plug to say so", |ui| plug_says(ui, "MCP servers, Linear needs you to sign in"));
@@ -176,20 +174,20 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     assert!(ui.shows_label("mcp-card", "Open sign-in page for Linear again"));
     assert!(ui.shows_label("mcp-card", "Cancel sign-in to Linear"));
     let asked = hub.asked();
-    let starts = asked.count("tool_sign_in_start");
+    let starts = asked.count("McpOAuth.begin");
     ui.cx.update(|cx| cx.open_url(""));
     ui.click("mcp-reopen");
     assert_eq!(ui.cx.opened_url().as_deref(), Some(page.as_str()));
-    assert_eq!(asked.count("tool_sign_in_start"), starts);
+    assert_eq!(asked.count("McpOAuth.begin"), starts);
 
     ui.click("mcp-end-sign-in");
     assert!(ui.on(button()) && !ui.has("mcp-reopen") && !ui.has("mcp-end-sign-in"));
-    ui.wait("the hub to cancel the sign-in", |_| asked.count("tool_sign_in_cancel") == 1);
+    ui.wait("the hub to cancel the sign-in", |_| asked.count("McpOAuth.cancel") == 1);
     ui.click(button());
     let page = page_opened(&mut ui, Some(&page));
     sent_back_to(&serving, &page).follow();
-    let why = "Linear, Needs you to sign in, Couldn't sign in: the sign-in was refused";
-    ui.wait("why it came to nothing", |ui| ui.shows_label("mcp-card", why));
+    let why = format!("Linear, Needs you to sign in, {}", client_core::mcp_oauth::DECLINED);
+    ui.wait("why it came to nothing", |ui| ui.shows_label("mcp-card", &why));
     serving.change(|script| script.person = ToolServerPerson::Approves);
     ui.click(button());
     let again = page_opened(&mut ui, Some(&page));
@@ -200,13 +198,13 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     assert!(!ui.has(button()));
 }
 
-fn two_to_sign_in_to(script: ToolServerScript) -> (TestHub, ToolServerStandIn, SessionId) {
+fn two_to_sign_in_to(script: ToolServerScript) -> (TestHub, ToolServerStandIn, ChatId) {
     let serving = TestHub::start_tool_server(script);
     let (hub, chat) = chat();
     for name in ["Linear", "Notion"] {
         let mut server = named(name, tool_server_needing_sign_in(&name.to_lowercase()));
         server.url = serving.server();
-        hub.tool_servers().add(&server);
+        hub.tool_servers().add_to(&server, &hub.projects()[0].id);
     }
     (hub, serving, chat)
 }
@@ -215,7 +213,7 @@ fn two_to_sign_in_to(script: ToolServerScript) -> (TestHub, ToolServerStandIn, S
 fn the_card_waits_for_the_first_sign_in_to_end_before_starting_another(cx: &mut TestAppContext) {
     let (hub, serving, chat) = two_to_sign_in_to(ToolServerScript::default());
     let asked: Asked = hub.asked();
-    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear, Notion need you to sign in"));
     open_card(&mut ui);
 
@@ -230,21 +228,21 @@ fn the_card_waits_for_the_first_sign_in_to_end_before_starting_another(cx: &mut 
     ui.click("mcp-sign-in-linear");
     page_opened(&mut ui, Some(&opened));
     assert!(ui.shows_label("mcp-card", "Linear, Signing in") && ui.off("mcp-sign-in-notion"));
-    assert_eq!(asked.count("tool_sign_in_start"), 2);
+    assert_eq!(asked.count("McpOAuth.begin"), 2);
     hub.tool_servers().remove(&"linear".into());
     ui.wait("the server removed elsewhere to release the sign-in", |ui| ui.on("mcp-sign-in-notion"));
-    ui.wait("both cancellations", |_| asked.count("tool_sign_in_cancel") == 2);
+    ui.wait("both cancellations", |_| asked.count("McpOAuth.cancel") == 2);
 }
 
 #[gpui_kit::test]
 fn the_button_is_off_while_the_hub_is_away_and_says_why_where_theres_no_way_to_sign_in(cx: &mut TestAppContext) {
     let script = ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() };
     let (hub, _serving, chat) = two_to_sign_in_to(script);
-    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear, Notion need you to sign in"));
     open_card(&mut ui);
     ui.click("mcp-sign-in-notion");
-    let why = "Notion, Needs you to sign in, This server has no sign-in. Anyone who can reach it can use it.";
+    let why = "Notion, Needs you to sign in, This server has no sign-in. Choose None to connect without signing in.";
     ui.wait("why there's no way", |ui| ui.shows_label("mcp-card", why));
     assert!(ui.on("mcp-sign-in-notion") && ui.on("mcp-sign-in-linear"));
 
@@ -260,9 +258,9 @@ fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_s
     let (hub, chat) = chat();
     let mut linear = named("Linear", tool_server_wanting_more_access("linear"));
     linear.url = serving.server();
-    hub.tool_servers().add(&linear);
+    hub.tool_servers().add_to(&linear, &hub.projects()[0].id);
     let asked: Asked = hub.asked();
-    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear wants more access"));
     open_card(&mut ui);
     assert!(ui.shows_label("mcp-card", "Linear, Needs you to sign in again, Wants more access"));
@@ -281,7 +279,7 @@ fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_s
     ui.click("mcp-more-linear");
     ui.click_menu_item("Sign in again");
     ui.wait("another", |ui| ui.has("mcp-open-page"));
-    assert_eq!(asked.count("tool_sign_in_start"), 2);
+    assert_eq!(asked.count("McpOAuth.begin"), 2);
 }
 
 #[gpui_kit::test]

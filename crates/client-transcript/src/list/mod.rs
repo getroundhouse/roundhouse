@@ -1,4 +1,4 @@
-//! The transcript's own list rather than GPUI's, so a long session costs no more to show than a short one.
+//! The transcript's own list rather than GPUI's, so a long chat costs no more to show than a short one.
 //! `docs/decisions/transcript-has-its-own-list.md` has the rules it's built to.
 
 mod element;

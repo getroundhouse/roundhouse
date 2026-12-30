@@ -1,7 +1,8 @@
 use protocol::model::{AccountId, AgentKind, RunId};
 
+use super::super::accounts::account_or_missing;
+use super::super::chats::assign_chat_account;
 use super::super::run_logins::needs_an_account;
-use super::super::sessions::move_session;
 use super::super::{Store, StoreError};
 use super::Schedule;
 
@@ -10,6 +11,8 @@ use super::Schedule;
 pub(crate) enum InTheWay {
     /// The account was checked for another agent than the chat has now.
     AgentChanged,
+    /// The login expired or was disconnected after the hub checked its token.
+    LoginChanged,
     /// On another account, so it has to end first.
     Run(RunId),
     /// A prompt or something else asked of the chat, even before its worker disconnected, may be starting an agent on
@@ -36,16 +39,16 @@ impl Store {
         if saved.conversation.agent != agent {
             return Ok(Err(InTheWay::AgentChanged));
         }
-        let run = saved.execution.as_ref().and_then(|execution| execution.run.as_ref()).map(|run| run.id);
-        match run.filter(|run| saved.runs(*run).is_some()) {
+        match saved.run().map(|run| run.id) {
             Some(run) if self.run_login(&id, run)?.as_ref() != Some(account) => return Ok(Err(InTheWay::Run(run))),
             None if saved.launch.is_some() || saved.handoff.is_some() => return Ok(Err(InTheWay::Launch)),
             Some(_) | None => {}
         }
-        chat.change(self, |tx, id, _, _| {
-            if let Some(account) = move_session(tx, id, account)? {
-                tx.account_used(account);
+        chat.change(self, |tx, id, now, _| {
+            if !account_or_missing(tx, account)?.works_for(agent, now) {
+                return Ok(Err(InTheWay::LoginChanged));
             }
+            tx.assigned(assign_chat_account(tx, id, account, false)?);
             Ok(Ok(()))
         })
     }

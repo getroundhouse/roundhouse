@@ -27,10 +27,6 @@ pub struct Prompt<F> {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[n(4)]
     pub spoken: bool,
-    /// The hub took this from the queue between turns. If the agent has started another, wait for its end.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[n(5)]
-    pub separate_turn: bool,
 }
 
 impl<F> Prompt<F> {
@@ -39,19 +35,12 @@ impl<F> Prompt<F> {
     }
 
     pub fn carrying(text: impl Into<String>, files: Vec<F>) -> Self {
-        Self { selection: None, text: text.into(), files, spoken: false, separate_turn: false }
+        Self { selection: None, text: text.into(), files, spoken: false }
     }
 
     #[must_use]
     pub fn with_selection(mut self, selection: ModelSelection) -> Self {
         self.selection = Some(Box::new(selection));
-        self
-    }
-
-    /// A hub that predates separate composer settings only accepts prompts that inherit execution.
-    #[must_use]
-    pub fn with_composer(mut self, chat: &crate::model::Session) -> Self {
-        self.selection = chat.composer.as_ref().map(|choice| Box::new(choice.selection.clone()));
         self
     }
 
@@ -79,23 +68,11 @@ impl<F> Prompt<F> {
     }
 
     pub fn with_files<G>(self, files: Vec<G>) -> Prompt<G> {
-        Prompt {
-            selection: self.selection,
-            text: self.text,
-            files,
-            spoken: self.spoken,
-            separate_turn: self.separate_turn,
-        }
+        Prompt { selection: self.selection, text: self.text, files, spoken: self.spoken }
     }
 
     pub fn carrying_too<G>(&self, files: Vec<G>) -> Prompt<G> {
-        Prompt {
-            selection: self.selection.clone(),
-            text: self.text.clone(),
-            files,
-            spoken: self.spoken,
-            separate_turn: self.separate_turn,
-        }
+        Prompt { selection: self.selection.clone(), text: self.text.clone(), files, spoken: self.spoken }
     }
 }
 

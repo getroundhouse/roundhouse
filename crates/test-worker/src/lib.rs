@@ -7,6 +7,9 @@
 
 mod agent;
 mod calls;
+#[cfg(test)]
+mod execution_tests;
+mod executions;
 mod feeds;
 mod files;
 mod handle;
@@ -14,21 +17,18 @@ mod loopback;
 mod provider;
 mod serve;
 mod services;
-#[cfg(test)]
-mod session_tests;
-mod sessions;
 mod terminals;
 mod worker_reads;
 mod worktree_texts;
 
 pub use agent::{AgentGate, AgentTurn, ScriptedAgents, scripted_capabilities};
 pub use calls::{Asked, Call, WorkerAnswer};
+pub use executions::{Chats, Commanded, ExecutionCommand, ExecutionsLink, ScriptedExecutions};
 pub use files::{WorktreeFilesState, summary_of_diff};
 pub use handle::{WorkerConfig, WorkerHandle};
 pub use loopback::Loopback;
 pub use provider::{ConnectWorker, InMemoryProvider, ProviderAsked, WorkerRegistry};
 pub use services::BuildAsked;
-pub use sessions::{Chats, Commanded, ScriptedSessions, SessionCommand, SessionsLink};
 pub use terminals::TerminalShows;
 pub use worker_reads::WorkerReads;
 pub use worktree_texts::WorktreeTexts;

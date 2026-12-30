@@ -4,9 +4,9 @@ use protocol::client::log::TranscriptGroup;
 use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
 use protocol::event::EventBody;
 use protocol::find::NeedleError;
-use protocol::model::{ArchiveFilter, RevisionNumber, Seq, SessionStatus, WorkspaceId, WorkspaceStatus};
-use test_hub::TestHub;
+use protocol::model::{ArchiveFilter, RevisionNumber, Seq, WorkspaceId, WorkspaceStatus};
 use test_hub::events::{text, turn, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::made_up::{sidebar_chat, sidebar_exchange, two_matching_chats};
 use crate::support::{Ui, archive_elsewhere, open_on_the_chat, with_a_chat};
@@ -22,7 +22,7 @@ fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut T
     let old = hub.workspace(&project, "maple");
     let mut events = Vec::new();
     turn(&mut events, user_prompt("keep this row"), [text("a", "Sure")]);
-    let chat = hub.chat(&old, SessionStatus::Idle, events);
+    let chat = hub.chat(&old, Turn::Idle, events);
     hub.close(&chat, 4);
     archive_elsewhere(&hub, &old);
     with_a_chat(&hub, &project, "oak");
@@ -40,8 +40,9 @@ fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut T
     ui.wait("the read-only view", |ui| ui.has("restore-workspace"));
     assert!(ui.pane().is_none());
     assert_eq!(ui.view().selected(), Some(&old));
-    assert!(!ui.view().records().session(&chat).unwrap().is_open());
+    assert!(!hub.meta(&chat).is_open());
     assert_eq!(ui.view().records().workspace(&old).unwrap().status, WorkspaceStatus::Archived);
+    ui.wait("the archived chat", |ui| ui.has(gpui_kit::SharedString::from(format!("history-{chat}"))));
     ui.press("secondary-f");
     assert!(ui.has("find-bar"));
 }
@@ -53,7 +54,7 @@ fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppCont
     let mut events = sidebar_exchange();
     turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));
     turn(&mut events, user_prompt("move the sidebar"), [text("b", "Done")]);
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.click("search");
     ui.input("siedbar teh");
@@ -101,8 +102,7 @@ fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppConte
     ui.cx.update_window(ui.handle, |_, window, cx| window.double_click(row, cx)).unwrap();
 
     ui.wait("the older prompt in the other chat", |ui| {
-        ui.transcript()
-            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
+        ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.chat_id() == &other && t.found_row() == Some(1)))
     });
     assert!(!ui.has_dialog());
     assert_eq!(hub.asked().count("Transcripts.preview"), 5);
@@ -113,9 +113,9 @@ fn a_double_click_waits_for_its_preview_unless_the_selection_changes(cx: &mut Te
     let hub = TestHub::new();
     let project = hub.project("signals");
     let old = hub.workspace(&project, "oak");
-    hub.chat(&old, SessionStatus::Idle, sidebar_exchange());
+    hub.chat(&old, Turn::Idle, sidebar_exchange());
     archive_elsewhere(&hub, &old);
-    let current = hub.chat(&hub.workspace(&project, "maple"), SessionStatus::Idle, sidebar_exchange());
+    let current = hub.chat(&hub.workspace(&project, "maple"), Turn::Idle, sidebar_exchange());
     let mut ui = open_on_the_chat(cx, &hub, &current);
     ui.press("secondary-shift-k");
     ui.input("sidebar");
@@ -161,7 +161,7 @@ fn a_response_drawn_as_an_answer_lands_on_the_answer_even_without_the_words(cx: 
     let seq = turn(&mut events, EventBody::UserPrompt { client_msg_id: None, prompt, from }, [text("a", "Okay")]);
     turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));
     turn(&mut events, user_prompt("Last step."), [text("aside", "The left sidebar")]);
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.press("secondary-shift-k");
     ui.input("left sidebar");
@@ -178,7 +178,7 @@ fn a_queued_prompt_moves_from_the_end_to_where_the_agent_took_it(cx: &mut TestAp
     let mut events = Vec::new();
     test_hub::events::start_turn(&mut events, user_prompt("Plan it"));
     events.push(user_prompt("use the left sidebar"));
-    let chat = hub.chat(&workspace, SessionStatus::Running, events);
+    let chat = hub.chat(&workspace, Turn::Working, events);
     let mut last = hub.events_from(&chat, Seq::default()).pop().unwrap();
     let prompt = last.seq;
     let following = hub.following();
@@ -220,7 +220,7 @@ fn a_prompt_taken_pages_after_it_was_sent_still_shows_its_text(cx: &mut TestAppC
     events.push(EventBody::PromptTaken { prompt: Seq::new(3) });
     events.push(text("a", "Done"));
     events.push(test_hub::events::finished_turn(3, 0.01));
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.press("secondary-shift-k");
     ui.input("left sidebar");
@@ -242,7 +242,7 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
     for workspace in [&archived, &elsewhere, &active] {
         let mut events = Vec::new();
         turn(&mut events, user_prompt("maple"), [text("a", "Sure")]);
-        hub.chat(workspace, SessionStatus::Idle, events);
+        hub.chat(workspace, Turn::Idle, events);
     }
     archive_elsewhere(&hub, &elsewhere);
     hub.connector_with_seven()(&"test".into()).unwrap().workspace_archive(&archived, false).unwrap();
@@ -334,7 +334,7 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
     let project = hub.project("signals");
     for name in ["oak", "maple", "elm"] {
         let workspace = hub.workspace(&project, name);
-        hub.chat(&workspace, SessionStatus::Idle, sidebar_exchange());
+        hub.chat(&workspace, Turn::Idle, sidebar_exchange());
         if name == "elm" {
             archive_elsewhere(&hub, &workspace);
         }
@@ -386,8 +386,7 @@ fn stepping_back_wraps_to_the_older_prompt_and_jumps_to_it(cx: &mut TestAppConte
     ui.wait("its last match", |ui| ui.has("go-to-message"));
     ui.click("go-to-message");
     ui.wait("the older prompt in the other chat", |ui| {
-        ui.transcript()
-            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
+        ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.chat_id() == &other && t.found_row() == Some(1)))
     });
     assert_eq!(hub.asked().count("Transcripts.find"), 0);
 }

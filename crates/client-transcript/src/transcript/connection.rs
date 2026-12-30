@@ -1,4 +1,4 @@
-use client_core::session_log::ChatRetry;
+use client_core::transcript_log::ChatRetry;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -7,7 +7,7 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{Banner, BannerKind, ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, Space, Type, Typeset as _};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::Transcript;
 
@@ -82,8 +82,8 @@ pub(super) enum RetrySite {
 
 impl Transcript {
     /// Only the transcript receiving the first prompt can confirm it, until the prompt itself arrives.
-    pub fn first_prompt_saved(&mut self, first: &SessionId) {
-        self.first_prompt_saved = self.session_id() == first && !self.current_window() && !self.log.has_messages();
+    pub fn first_prompt_saved(&mut self, first: &ChatId) {
+        self.first_prompt_saved = self.chat_id() == first && !self.current_window() && !self.log.has_messages();
     }
 
     // Cache invalidation follows the chat even while a hub reconnect hides its warning.
@@ -93,12 +93,21 @@ impl Transcript {
         (site == placement).then_some(retry)
     }
 
+    fn retry_action(&self) -> Option<impl Fn() + 'static> {
+        let reader = std::rc::Rc::downgrade(self.reader.active()?);
+        Some(move || {
+            if let Some(reader) = reader.upgrade() {
+                reader.retry();
+            }
+        })
+    }
+
     pub(super) fn retry_button(&self, site: RetrySite) -> Option<look::Button> {
         let state = self.retry_at(site).filter(|_| self.hub.caught_up())?;
-        let session = self.session.clone();
+        let retry_chat = self.retry_action()?;
         Some(retry(state == ChatRetry::Reconnecting).on_click(move |_, _, cx| {
             cx.stop_propagation();
-            session.retry();
+            retry_chat();
         }))
     }
 
@@ -106,9 +115,8 @@ impl Transcript {
         let warning = match Reach::of(window) {
             Reach::Handheld => {
                 let Some(state) = self.log.retry() else { return chat };
-                let session = self.session.clone();
-                chat_disconnected(state == ChatRetry::Reconnecting, Some(Box::new(move || session.retry())))
-                    .into_any_element()
+                let Some(retry) = self.retry_action() else { return chat };
+                chat_disconnected(state == ChatRetry::Reconnecting, Some(Box::new(retry))).into_any_element()
             }
             Reach::Desk => {
                 let Some(button) = self.retry_button(RetrySite::EmptyChat) else { return chat };

@@ -9,7 +9,7 @@ use crate::store::Store;
 
 pub(super) async fn list(caller: &Caller<'_>, after: Option<ProjectId>) -> Result<Value, Value> {
     let hub = caller.hub;
-    let current = hub.workspace(&caller.session.workspace_id).await.map_err(|e| problem("workspace", &e))?.project_id;
+    let current = hub.workspace(&caller.chat.workspace_id).await.map_err(|e| problem("workspace", &e))?.project_id;
     let projects = hub.blocking(Store::project_names).await.map_err(|e| problem("project", &e))?;
     let start = match after {
         None => 0,

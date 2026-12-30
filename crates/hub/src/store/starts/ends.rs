@@ -4,13 +4,14 @@
 //! prompt sent whether or not the agent still follows them.
 
 use protocol::model::{
-    ClientMessageId, Follow, FollowEnd, FollowEnded, FollowNews, PromptDrop, SessionId, Workspace, WorkspaceId,
+    ChatId, ClientMessageId, Follow, FollowEnd, FollowEnded, FollowNews, PromptDrop, Workspace, WorkspaceId,
 };
-use rusqlite::{Connection, OptionalExtension, Transaction};
+use rusqlite::{Connection, Transaction};
 
+use super::super::chats::workspace_of;
 use super::super::follows::{Judged, Told, open_follows_on};
 use super::super::workspaces::workspace_on;
-use super::super::{OneValue, Store, StoreError, lock};
+use super::super::{Store, StoreError, lock};
 use super::files::FilesLetGo;
 use super::pending::{PendingStart, follow_of, pending_on, set_pending_on};
 
@@ -24,7 +25,7 @@ pub(in crate::store) enum StartEnded {
 /// The prompt `prompt` of `chat` ended, which ends the follow of the start it was sent for, if it was a start's.
 pub(in crate::store) fn prompt_ended_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     prompt: &ClientMessageId,
     ended: StartEnded,
     at_ms: i64,
@@ -34,13 +35,13 @@ pub(in crate::store) fn prompt_ended_on(
     let Some(open) = open_start_on(tx, &workspace)?.filter(|(open, _)| open.id == follow) else {
         return Ok(Judged::default());
     };
-    let session = chat.clone();
+    let chat = chat.clone();
     let (how, news) = match ended {
         StartEnded::Taken => {
             let setup = workspace_on(tx, &workspace)?.setup;
-            (FollowEnd::PromptTaken, FollowNews::PromptTaken { chat_follow_id: None, workspace, session, setup })
+            (FollowEnd::PromptTaken, FollowNews::PromptTaken { chat_follow_id: None, workspace, chat, setup })
         }
-        StartEnded::Dropped(why) => dropped(workspace, Some(session), why),
+        StartEnded::Dropped(why) => dropped(workspace, Some(chat), why),
     };
     end_on(tx, open, (how, news), at_ms)
 }
@@ -55,23 +56,19 @@ pub(in crate::store) fn archived_on(
     let (pending, files) = clear_on(tx, workspace)?;
     // One already sent has said how it ended, unless its worker went without saying.
     let why = if pending.is_some() { PromptDrop::Archived } else { PromptDrop::Unconfirmed };
-    let session = pending.and_then(|start| start.session);
-    unsent_on(tx, workspace, dropped(workspace.clone(), session, why), files, at_ms)
+    let chat = pending.and_then(|start| start.chat);
+    unsent_on(tx, workspace, dropped(workspace.clone(), chat, why), files, at_ms)
 }
 
-/// The person closed `session`, or deleted it unused, which clears what a start had yet to send it, and ends the follow
+/// The person closed `chat`, or deleted it unused, which clears what a start had yet to send it, and ends the follow
 /// of that start.
-pub(in crate::store) fn chat_closed_on(
-    tx: &Transaction<'_>,
-    session: &SessionId,
-    at_ms: i64,
-) -> Result<Judged, StoreError> {
-    let workspace = workspace_of(tx, session)?;
-    if pending_on(tx, &workspace)?.is_none_or(|start| start.session.as_ref() != Some(session)) {
+pub(in crate::store) fn chat_closed_on(tx: &Transaction<'_>, chat: &ChatId, at_ms: i64) -> Result<Judged, StoreError> {
+    let workspace = workspace_of(tx, chat)?;
+    if pending_on(tx, &workspace)?.is_none_or(|start| start.chat.as_ref() != Some(chat)) {
         return Ok(Judged::default());
     }
     let (_, files) = clear_on(tx, &workspace)?;
-    let news = dropped(workspace.clone(), Some(session.clone()), PromptDrop::ChatClosed);
+    let news = dropped(workspace.clone(), Some(chat.clone()), PromptDrop::ChatClosed);
     unsent_on(tx, &workspace, news, files, at_ms)
 }
 
@@ -107,19 +104,19 @@ impl Store {
         self.start_given_up(workspace, news)
     }
 
-    /// The chat `session` that the start of `workspace` made couldn't be given the model, effort or mode the agent
+    /// The chat `chat` that the start of `workspace` made couldn't be given the model, effort or mode the agent
     /// asked for, for `why`, so its prompt isn't sent, which ends the follow of its start, and clears what the start
     /// would send. The chat stays.
     pub fn start_settings_refused(
         &self,
         workspace: &WorkspaceId,
-        session: &SessionId,
+        chat: &ChatId,
         why: &str,
     ) -> Result<Judged, StoreError> {
         let news = FollowNews::SettingsRefused {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: session.clone(),
+            chat: chat.clone(),
             why: why.to_string(),
         };
         self.start_given_up(workspace, news)
@@ -166,14 +163,8 @@ fn open_start_on(conn: &Connection, workspace: &WorkspaceId) -> Result<Option<(F
     Ok(open_follows_on(conn, "kind = 'start' AND followed = ?", [workspace.as_str()])?.into_iter().next())
 }
 
-fn workspace_of(conn: &Connection, session: &SessionId) -> Result<WorkspaceId, StoreError> {
-    let query = "SELECT workspace_id FROM chats WHERE id = ?";
-    let workspace = conn.query_row(query, [session.as_str()], OneValue::read::<String>).optional()?;
-    workspace.map(WorkspaceId::from).ok_or_else(|| StoreError::NotFound { kind: "session", id: session.to_string() })
-}
-
-fn dropped(workspace: WorkspaceId, session: Option<SessionId>, why: PromptDrop) -> (FollowEnd, FollowNews) {
-    (FollowEnd::PromptNotTaken, FollowNews::PromptDropped { chat_follow_id: None, workspace, session, why })
+fn dropped(workspace: WorkspaceId, chat: Option<ChatId>, why: PromptDrop) -> (FollowEnd, FollowNews) {
+    (FollowEnd::PromptNotTaken, FollowNews::PromptDropped { chat_follow_id: None, workspace, chat, why })
 }
 
 /// Ends `open` as `how` says, telling its chat `news`.

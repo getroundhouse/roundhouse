@@ -9,8 +9,8 @@ use protocol::worker::reads::{
 };
 
 use crate::hub::tests::hub_in;
-use crate::store::WorkspacePlacement;
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
+use crate::store::{ChatSeed, Schedule, WorkspacePlacement};
 
 fn all() -> ListWorkspaces {
     ListWorkspaces {
@@ -27,14 +27,14 @@ fn all() -> ListWorkspaces {
 async fn a_page_starts_after_the_link_even_when_its_workspace_no_longer_matches() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
+    let caller = crate::hub::ChatKey { workspace_id: "w".into(), chat_id: "s".into() };
     hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
     for i in 0..103 {
         let mut w = fixtures::workspace(&format!("new-{i:03}"));
         if i % 2 == 1 {
             w.project_id = "site".into();
         }
-        w.started_by = StartedBy::Session { session_id: caller.id.clone(), call: None };
+        w.started_by = StartedBy::Chat { chat_id: caller.chat_id.clone(), call: None };
         w.status = WorkspaceStatus::Creating;
         hub.store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     }
@@ -63,7 +63,7 @@ async fn a_page_starts_after_the_link_even_when_its_workspace_no_longer_matches(
 async fn reads_refuse_a_missing_workspace_or_chat() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
+    let caller = crate::hub::ChatKey { workspace_id: "w".into(), chat_id: "s".into() };
     let search: SearchTranscript = serde_json::from_value(serde_json::json!({"query":"lost"})).unwrap();
     let name = "missing";
     let list = ListWorkspaces { before: Some(name.into()), ..all() };
@@ -89,7 +89,7 @@ async fn reads_refuse_a_missing_workspace_or_chat() {
 async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_once() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
+    let caller = crate::hub::ChatKey { workspace_id: "w".into(), chat_id: "s".into() };
     let mut ended = fixtures::turn_ended(TurnOutcome::Success);
     if let EventBody::TurnEnded { result, .. } = &mut ended {
         *result = Some("done".into());
@@ -111,9 +111,9 @@ async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_o
         events::within("sub", events::text("child", "private child text")),
         ended,
     ] {
-        hub.store.append(&caller.id, None, &event).unwrap();
+        hub.store.append(&caller.chat_id, None, &event).unwrap();
     }
-    let window = |before| TranscriptWindow { chat: caller.id.clone(), turns: 2, before };
+    let window = |before| TranscriptWindow { chat: caller.chat_id.clone(), turns: 2, before };
     let query = |before, passages| ReadTranscript { window: window(before), passages };
     let complete = hub.agent_transcript(query(None, false)).await.unwrap();
     assert_eq!(complete.turns.len(), 1);
@@ -141,7 +141,7 @@ async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_o
 async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_prompt_page() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
+    let caller = crate::hub::ChatKey { workspace_id: "w".into(), chat_id: "s".into() };
     let prompt = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("yes"), from };
     let response = PromptFrom::ProposalResponse { by: None, proposal: "choice".into(), revision: RevisionNumber(2) };
     let automatic = PromptFrom::Follow {
@@ -154,7 +154,7 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
         ended(),
         events::user_prompt("first"),
         ended(),
-        prompt(PromptFrom::Session { session: "other".into() }),
+        prompt(PromptFrom::Chat { chat: "other".into() }),
         ended(),
         prompt(response.clone()),
         events::text("progress", &"x".repeat(20_000)),
@@ -164,9 +164,9 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
         events::user_prompt("latest"),
         events::text("ongoing", "working"),
     ] {
-        hub.store.append(&caller.id, None, &event).unwrap();
+        hub.store.append(&caller.chat_id, None, &event).unwrap();
     }
-    let query = |before| ReadPrompts(TranscriptWindow { chat: caller.id.clone(), turns: 2, before });
+    let query = |before| ReadPrompts(TranscriptWindow { chat: caller.chat_id.clone(), turns: 2, before });
     let page = hub.agent_prompts(query(None)).await.unwrap();
     let [answered, active] = page.turns.as_slice() else { panic!("{page:?}") };
     assert!(page.earlier);
@@ -195,10 +195,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     use protocol::worker::reads::{ChatStatus, FailureKind as Why};
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let mut failed = idle_session(10);
-    failed.session.id = "failed".into();
-    failed.session.reply_outcome = Some(TurnOutcome::Error);
-    hub.store.insert_session(&failed, None).unwrap();
+    let failed = "failed".into();
     let mut end = fixtures::turn_ended(TurnOutcome::Error);
     if let EventBody::TurnEnded { request_failed, .. } = &mut end {
         *request_failed = true;
@@ -214,25 +211,25 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
             resets_at_ms: None,
         },
     };
-    for event in [events::user_prompt("go"), failure("the parent", None), failure("a child", Some("child".into())), end]
-    {
-        hub.store.append(&failed.session.id, None, &event).unwrap();
-    }
-    let ask = ReadChat { chat: failed.session.id.clone() };
-    let read = hub.agent_chat(ask.clone()).await.unwrap();
+    let events = [
+        (1, events::user_prompt("go")),
+        (2, failure("the parent", None)),
+        (3, failure("a child", Some("child".into()))),
+        (4, end),
+    ];
+    hub.store.seed_history(&"w".into(), &failed, 10, &events, false).unwrap();
+    let read = hub.agent_chat(ReadChat { chat: failed }).await.unwrap();
     let reason = read.failure.unwrap();
     assert_eq!(reason.kind, Why::RequestFailed);
     assert_eq!(reason.message.as_deref(), Some("the parent"));
-    let mut recovered = idle_session(11);
-    recovered.session.id = "recovered".into();
-    recovered.session.reply_outcome = Some(TurnOutcome::Success);
-    hub.store.insert_session(&recovered, None).unwrap();
-    for event in
-        [failure("earlier", None), fixtures::turn_ended(TurnOutcome::Error), fixtures::turn_ended(TurnOutcome::Success)]
-    {
-        hub.store.append(&recovered.session.id, None, &event).unwrap();
-    }
-    let read = hub.agent_chat(ReadChat { chat: recovered.session.id }).await.unwrap();
+    let recovered = "recovered".into();
+    let events = [
+        (1, failure("earlier", None)),
+        (2, fixtures::turn_ended(TurnOutcome::Error)),
+        (3, fixtures::turn_ended(TurnOutcome::Success)),
+    ];
+    hub.store.seed_history(&"w".into(), &recovered, 11, &events, false).unwrap();
+    let read = hub.agent_chat(ReadChat { chat: recovered }).await.unwrap();
     assert_eq!(read.standing.status, ChatStatus::Idle);
     assert_eq!(read.failure, None);
 }
@@ -241,13 +238,12 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
 async fn closed_chats_come_last_on_request_and_never_make_a_workspace_match_a_status_filter() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
-    let mut closed = idle_session(0);
-    closed.session.id = "closed".into();
-    closed.session.closed_at_ms = Some(22);
-    hub.store.insert_session(&closed, None).unwrap();
+    let caller = crate::hub::ChatKey { workspace_id: "w".into(), chat_id: "s".into() };
+    let closed = new_chat("closed", "w");
+    hub.store.create_chat(&closed, crate::store::Creation::Seed).unwrap().unwrap();
+    hub.store.seed_change(&mut Schedule::new(closed.id.clone()), ChatSeed::Closed(22)).unwrap();
     let mut proposal = fixtures::proposal("pending");
-    proposal.session_id = closed.session.id;
+    proposal.chat_id = closed.id;
     hub.store.insert_proposal(&proposal, &"ask".into()).unwrap();
 
     let one = hub.agent_workspace(&caller, ReadWorkspace { workspace: caller.workspace_id.clone() }).await.unwrap();

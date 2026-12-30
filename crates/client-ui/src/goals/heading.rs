@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use look::{ButtonKind, ControlSize, Hand as _, IconSize, InRegion as _, Reach, Region, Space, Type, Typeset as _};
 use protocol::capability::turns::{Goal, GoalStatus};
-use protocol::client::agent::GoalChange;
+use protocol::client::chat_controls::GoalChange;
 
 use super::{Action, Bar, Indicator, Usage};
 

@@ -5,6 +5,7 @@
 use std::pin::pin;
 use std::sync::Arc;
 
+use protocol::worker::executions::Intent;
 use serde_json::{Value, json};
 
 use super::script::{accepted, asked, ended, launched, others, requests, started, steered, until, with};
@@ -13,7 +14,7 @@ use crate::codex::running::CodexProcess;
 use crate::codex::tests::harness::Harness;
 use crate::testing::waits;
 
-const SET_BY_B: &str = "running two, ready, gpt-6-sol at High";
+const SET_BY_B: &str = "begin working, ready, gpt-6-sol at High";
 
 fn goal(status: &str) -> Value {
     json!({"method":"thread/goal/updated","params":{"threadId":"thread","turnId":null,"goal":{"threadId":"thread",
@@ -60,9 +61,9 @@ async fn a_prompt_with_other_settings_is_blocked_while_the_goal_is_active_and_la
         (cleared(), "no goal"),
     ] {
         let (mut h, agent) = between_turns("active", &[then]).await;
-        for separate_turn in [false, true] {
+        for intent in [Intent::Immediate, Intent::SeparateTurn] {
             let mut prompt = with(&others(), "b");
-            prompt.prompt.separate_turn = separate_turn;
+            prompt.intent = intent;
             agent.hand_off(&prompt).await.unwrap();
             assert_eq!(until(&mut h, "b blocked").await, ["b blocked"], "its reason was reported first");
         }
@@ -71,7 +72,7 @@ async fn a_prompt_with_other_settings_is_blocked_while_the_goal_is_active_and_la
         h.goes_on();
         until(&mut h, said).await;
         agent.hand_off(&with(&others(), "b")).await.unwrap();
-        assert_eq!(until(&mut h, "b accepted in two").await, [SET_BY_B, "b accepted in two"], "{said}");
+        assert_eq!(until(&mut h, "b accepted").await, [SET_BY_B, "b accepted"], "{said}");
         let sent = requests(&h).into_iter().rfind(|request| request["method"] == "turn/start").unwrap();
         assert_eq!((&sent["params"]["model"], &sent["params"]["effort"]), (&json!("gpt-6-sol"), &json!("high")));
         agent.stop().await;
@@ -84,15 +85,15 @@ async fn a_prompt_with_the_settings_codex_already_has_goes_whatever_the_goal_is(
         let (mut h, agent) = between_turns(status, &[]).await;
         h.goes_on();
         agent.hand_off(&with(&launched(), "b")).await.unwrap();
-        assert_eq!(until(&mut h, "b accepted in two").await, ["running two, ready", "b accepted in two"], "{status}");
+        assert_eq!(until(&mut h, "b accepted").await, ["begin working, ready", "b accepted"], "{status}");
         agent.stop().await;
     }
 
     let (mut h, agent) = between_turns("active", &[started("own")]).await;
     h.goes_on();
-    until(&mut h, "running own, ready").await;
+    until(&mut h, "begin working, ready").await;
     agent.hand_off(&with(&launched(), "b")).await.unwrap();
-    assert_eq!(until(&mut h, "b accepted in own").await, ["b accepted in own"]);
+    assert_eq!(until(&mut h, "b accepted").await, ["b accepted"]);
     assert_eq!(asked(&h), ["turn/start", "turn/steer"]);
     agent.stop().await;
 }
@@ -101,8 +102,8 @@ async fn a_prompt_with_the_settings_codex_already_has_goes_whatever_the_goal_is(
 async fn a_prompt_waiting_behind_a_control_uses_the_latest_goal_and_turn() {
     for (before, change, reported, outcome) in [
         ("paused", goal("active"), "goal Active", &["b blocked"][..]),
-        ("active", goal("paused"), "goal Paused", &[SET_BY_B, "b accepted in two"]),
-        ("paused", started("own"), "running own, ready", &["b blocked"]),
+        ("active", goal("paused"), "goal Paused", &[SET_BY_B, "b accepted"]),
+        ("paused", started("own"), "begin working, ready", &["b blocked"]),
     ] {
         let (mut h, agent) = between_turns(before, &[change]).await;
         let control = agent.shared.controls.lock().await;

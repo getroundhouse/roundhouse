@@ -17,12 +17,6 @@ pub(super) struct ThreadId(pub(super) String);
 #[serde(transparent)]
 pub(super) struct TurnId(pub(super) String);
 
-impl TurnId {
-    pub(super) fn public(&self) -> crate::TurnId {
-        self.0.as_str().into()
-    }
-}
-
 pub(super) struct Waiting {
     pub(super) request: Request,
     pub(super) native: NativeRequest,
@@ -127,8 +121,8 @@ pub(super) struct Conversation {
     /// isn't taken back as the active one.
     pub(super) last_ended: Option<TurnId>,
     pub(super) held_end: Option<Ended>,
-    /// The turn that's over but whose `TurnEnded` hasn't been sent, so it isn't shown as over yet.
-    pub(super) unrecorded_end: Option<TurnId>,
+    /// Input stays closed from native completion through a plan decision or the main result.
+    pub(super) finishing: bool,
     /// The turn that refused a steer. It takes none for the rest of its life.
     pub(super) refuses_steers: Option<TurnId>,
     /// The prompt given through `hand_off` that Codex hasn't settled.
@@ -160,7 +154,7 @@ impl Conversation {
             turn: None,
             last_ended: None,
             held_end: None,
-            unrecorded_end: None,
+            finishing: false,
             refuses_steers: None,
             handoff: None,
             retries: 0,
@@ -179,7 +173,7 @@ impl Conversation {
 
     pub(super) fn started(&mut self, id: TurnId) -> Option<Seq> {
         self.turn = Some(id.clone());
-        self.unrecorded_end = None;
+        self.finishing = false;
         self.reply = None;
         self.reply_id = None;
         self.blocked_turn = None;

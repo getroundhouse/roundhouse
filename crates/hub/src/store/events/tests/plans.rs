@@ -1,4 +1,4 @@
-//! SQLite chooses how it reads, so a read that took the session's every event would still give the right answer, only
+//! SQLite chooses how it reads, so a read that took the chat's every event would still give the right answer, only
 //! from far more of the database.
 
 use rusqlite::params_from_iter;
@@ -7,7 +7,7 @@ use rusqlite::types::Null;
 use super::super::failing::newest_own_failure;
 use super::super::recording::REROUTES;
 use super::super::{Connection, lock};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{approvals, builds, lines};
 
 #[expect(
@@ -23,7 +23,7 @@ pub(in crate::store) fn plan(conn: &Connection, sql: &str) -> Vec<String> {
 #[test]
 fn a_turn_card_reads_only_reroutes_since_the_previous_reply_in_order() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let plan = plan(&lock(&store.reader), REROUTES);
     assert!(
         plan.iter().any(|step| step.contains("INDEX events_by_kind (session_id=? AND kind=? AND seq>?)")),
@@ -35,7 +35,7 @@ fn a_turn_card_reads_only_reroutes_since_the_previous_reply_in_order() {
 #[test]
 fn a_read_of_some_kinds_of_event_reads_only_those_already_in_order() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let conn = lock(&store.reader);
     let all = "INDEX events_by_kind (session_id=? AND kind=?)";
     let range = "INDEX events_by_kind (session_id=? AND kind=? AND seq>? AND seq<?)";
@@ -60,7 +60,7 @@ fn a_read_of_some_kinds_of_event_reads_only_those_already_in_order() {
 #[test]
 fn the_outline_finds_where_prompts_were_settled_from_the_prompts_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let plan = plan(&lock(&store.reader), &lines::SETTLEMENTS);
 
     assert!(plan.iter().any(|step| step.contains("INDEX prompts (doc=? AND seq>? AND seq<?)")), "{plan:?}");

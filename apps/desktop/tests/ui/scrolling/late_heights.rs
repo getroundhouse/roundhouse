@@ -4,7 +4,7 @@ use client_transcript::{Place, Transcript};
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{AppContext as _, Entity, Pixels, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::Call;
-use protocol::event::{About, ContentBlock, EventBody, SessionEvent};
+use protocol::event::{About, ChatEvent, ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use test_hub::events::{said, text, thought, typed_call};
 
@@ -74,7 +74,7 @@ fn scrolling_up_into_a_long_plan_moves_as_far_as_the_wheel_turns(cx: &mut TestAp
     );
     let transcript = ui.transcript().unwrap();
     let at_the_top = ui.cx.read_entity(&transcript, |t, _| t.event_at(t.list().top().row));
-    let reply = |event: SessionEvent| matches!(event.body, EventBody::Assistant { message_id: Some(id), .. } if id == "msg-2".into());
+    let reply = |event: ChatEvent| matches!(event.body, EventBody::Assistant { message_id: Some(id), .. } if id == "msg-2".into());
     assert!(at_the_top.is_some_and(reply), "the reply fills the window, so the plan starts out of sight");
 
     let steps = steps_up_to_the_start(&mut ui, &transcript);
@@ -150,7 +150,7 @@ fn taller_than_the_window() -> String {
     vec!["The lever frame holds each route clear until the train has gone by. ".repeat(4); 8].join("\n\n")
 }
 
-fn settle_at(ui: &mut Ui<'_>, newest: &SessionEvent) {
+fn settle_at(ui: &mut Ui<'_>, newest: &ChatEvent) {
     let last = ui.row_of(newest);
     wait_for_the_list_to_settle(ui, last);
 }
@@ -188,7 +188,7 @@ fn to_the_end(ui: &Ui<'_>, transcript: &Entity<Transcript>) -> Pixels {
     })
 }
 
-/// Lets the list come to rest after each. Returns how far it was from the top of the window to the end of the session
+/// Lets the list come to rest after each. Returns how far it was from the top of the window to the end of the chat
 /// after each.
 fn steps_up_to_the_start(ui: &mut Ui<'_>, transcript: &Entity<Transcript>) -> Vec<Pixels> {
     let top = |ui: &Ui<'_>| ui.cx.read_entity(transcript, |t, _| t.list().top());

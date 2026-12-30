@@ -150,7 +150,7 @@ mod tests {
             links,
             [
                 ("roundhouse://workspace/w%2F1", Link::Workspace("w/1".into())),
-                ("ROUNDHOUSE://chat/c", Link::Session("c".into())),
+                ("ROUNDHOUSE://chat/c", Link::Chat("c".into())),
                 ("roundhouse://project/p", Link::Project("p".into())),
                 ("roundhouse://proposal/d", Link::Proposal("d".into())),
             ]

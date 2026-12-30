@@ -8,7 +8,7 @@
 
 For a chat, the hub needs to know both what happened while it was away and what the worker still has to do.
 
-- **The worker accounts for every session command it admitted.** Once earlier connections can admit no more commands, the worker [reports what's outstanding](../../crates/protocol/src/worker/sessions/events.rs). Every command admitted before then must have an outcome earlier in the stream or [appear in that report](../../crates/worker-session/src/session/lane.rs), even if it's still queued.
+- **The worker accounts for every session command it admitted.** Once earlier connections can admit no more commands, the worker [reports what's outstanding](../../crates/protocol/src/worker/executions/events.rs). Every command admitted before then must have an outcome earlier in the stream or [appear in that report](../../crates/worker-execution/src/execution/lane.rs), even if it's still queued.
 - **The hub [waits for both](../../crates/hub/src/scheduling/link.rs) before sending more commands.** It must catch up on the events and read the worker's report for this connection. If the same worker reconnects and a command is missing from both, the worker never admitted it.
 
 **A replacement worker can't say what its predecessor did.** Preserve recorded outcomes. The hub can send a prompt it knows never reached the session. If delivery is uncertain, [only the person can resend it](../decisions/prompt-delivery.md). The agent may already have changed files.

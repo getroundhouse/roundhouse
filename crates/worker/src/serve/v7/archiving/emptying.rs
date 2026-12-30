@@ -11,10 +11,10 @@ use protocol::worker::archiving::{ArchiveProgress, ArchiveReached, ArchiveStep, 
 use rrpc::{Context, Error, Feed, HandlerResult};
 use tokio::sync::watch;
 use tracing::warn;
+use worker_execution::OpenExecutions;
 
 use super::super::super::{State, scripts};
 use super::super::service::Service;
-use crate::session::OpenSessions;
 
 impl Archiving for Service {
     fn progress(
@@ -25,7 +25,7 @@ impl Archiving for Service {
     }
 
     fn prepare(&self, cx: Context, attempt: u64, step: ArchiveStep) -> impl Future<Output = HandlerResult<()>> {
-        let emptying = Emptying { state: self.state.clone(), sessions: self.sessions.clone(), attempt };
+        let emptying = Emptying { state: self.state.clone(), executions: self.executions.clone(), attempt };
         ready(emptying.ask(step).and_then(|()| cx.reply(())))
     }
 }
@@ -116,7 +116,7 @@ impl Asked {
 
 pub(super) struct Emptying {
     pub(super) state: Arc<State>,
-    pub(super) sessions: Arc<OpenSessions>,
+    pub(super) executions: Arc<OpenExecutions>,
     pub(super) attempt: u64,
 }
 
@@ -145,7 +145,7 @@ impl Emptying {
     }
 
     fn close(&self) {
-        self.sessions.refuse_work();
+        self.executions.refuse_work();
         self.state.stopping.send_replace(true);
         self.state.setup.close();
         self.state.terminals.close();
@@ -177,11 +177,11 @@ impl Emptying {
         }
     }
 
-    /// Closing each session settles what it admitted and then ends its agent.
+    /// Closing each chat settles what it admitted and then ends its agent.
     async fn drained(&self) -> Result<(), String> {
-        self.sessions.close();
+        self.executions.close();
         let (agents, set_up, terminals) =
-            tokio::join!(self.sessions.exited(), self.state.setup.end(), self.state.terminals.stop_all());
+            tokio::join!(self.executions.exited(), self.state.setup.end(), self.state.terminals.stop_all());
         let left: Vec<String> = [agents, set_up, terminals].into_iter().filter_map(Result::err).collect();
         if left.is_empty() { Ok(()) } else { Err(left.join(". ")) }
     }

@@ -1,5 +1,6 @@
-use protocol::client::conversation::SessionConversationEnd;
-use protocol::model::{DeviceId, Session, SessionId};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::client::voice::VoiceChat;
+use protocol::model::{ChatId, DeviceId};
 use protocol::tail::Tail;
 
 use super::bar::{Bar, HereNow, Shows};
@@ -10,7 +11,7 @@ use crate::client::{Reply, Result};
 pub struct Conversation {
     /// `None` until there's been a connection.
     this: Option<DeviceId>,
-    session: SessionId,
+    chat: ChatId,
     reading: Option<ReadingOut>,
     /// This device turned the mode off, and the chat's record doesn't say so yet, so it doesn't read again meanwhile.
     left: bool,
@@ -23,16 +24,8 @@ pub struct Conversation {
 }
 
 impl Conversation {
-    pub fn new(session: SessionId) -> Self {
-        Self {
-            this: None,
-            session,
-            reading: None,
-            left: false,
-            talking: false,
-            ending: Vec::new(),
-            bar: Bar::default(),
-        }
+    pub fn new(chat: ChatId) -> Self {
+        Self { this: None, chat, reading: None, left: false, talking: false, ending: Vec::new(), bar: Bar::default() }
     }
 
     /// Says on `tell` when what it reads changes. Once the chat is closed here, turns the mode off, as closing its tab
@@ -40,23 +33,23 @@ impl Conversation {
     pub fn follow<V: Voice>(
         &mut self,
         hub: &Hub,
-        session: &Session,
+        chat: &VoiceChat,
         voice: impl FnOnce() -> V,
         tell: &flume::Sender<()>,
     ) {
-        debug_assert_eq!(session.id, self.session);
+        debug_assert_eq!(chat.id, self.chat);
         self.this = hub.device();
-        self.bar.saw(session, self.this.as_ref());
-        let here = session.interaction.device().is_some_and(|device| Some(&device.id) == self.this.as_ref());
+        self.bar.saw(Some(&chat.device), self.this.as_ref());
+        let here = Some(&chat.device) == self.this.as_ref();
         self.left &= here;
-        if here && !session.is_open() && !self.left && self.ending.is_empty() {
+        if here && chat.closed && !self.left && self.ending.is_empty() {
             // The chat is closed here, so nothing shows the hub refusing.
             drop(self.end(hub));
             return;
         }
         let reads = here && !self.left;
         if reads != self.reading.is_some() {
-            self.reading = reads.then(|| ReadingOut::start(hub, session, voice(), tell.clone()));
+            self.reading = reads.then(|| ReadingOut::start(hub, &chat.id, voice(), tell.clone()));
         }
     }
 
@@ -76,16 +69,16 @@ impl Conversation {
 
     fn end_now(&mut self, hub: &Hub, answer: flume::Sender<Result<()>>) {
         self.left = true;
-        let place = hub.line_up(&self.session);
+        let place = hub.line_up(&self.chat);
         if let Some(reading) = self.reading.take() {
             return reading.leave(place, answer);
         }
-        let id = self.session.clone();
+        let id = self.chat.clone();
         // One that can't start drops the answer, which says the connection was lost, and the place, so no prompt waits
         // for it.
         drop(hub.start(move |connection| {
             place.wait_turn();
-            let _ = answer.send(connection.call(SessionConversationEnd { id }).map(drop));
+            let _ = answer.send(connection.end_conversation(&id));
             Ok(())
         }));
     }
@@ -128,9 +121,9 @@ impl Conversation {
         self.reading.as_ref().is_some_and(ReadingOut::reading)
     }
 
-    pub fn shows(&self, session: &Session, tail: &Tail, here: &HereNow) -> Shows {
-        debug_assert_eq!(session.id, self.session);
-        self.bar.shows(session, tail, self.this.as_ref(), here)
+    pub fn shows(&self, chat: &ChatControlState, tail: &Tail, here: &HereNow) -> Shows {
+        debug_assert_eq!(chat.id, self.chat);
+        self.bar.shows(chat, tail, self.this.as_ref(), here)
     }
 
     /// Whether it's reading a reply out, and not only a line said for the agent, which the bar shows as the agent at

@@ -2,11 +2,11 @@ use protocol::client::accounts::Choice;
 
 use super::super::automatic::Heard;
 use super::*;
-use crate::store::SessionLogin;
+use crate::store::ChatLogin;
 
 fn handed(logins: &Logins, now: i64) -> Option<(AccountId, String)> {
     logins
-        .to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), now)
+        .to_hand(AgentKind::Claude, &ChatLogin::NoneYet, &Heard::default(), now)
         .unwrap()
         .map(|handed| (handed.account, handed.login.token.as_str().to_string()))
 }
@@ -39,12 +39,12 @@ fn expiry_disconnect_and_missing_tokens_block_instead_of_changing_identity() {
     let first = logins.connect(&connect("Work", "work-token", None)).unwrap().account.id;
     logins.connect(&Connect { ends_at_ms: None, ..connect("Personal", "personal-token", None) }).unwrap();
     assert_eq!(
-        logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), 2000).unwrap_err().code,
+        logins.to_hand(AgentKind::Claude, &ChatLogin::NoneYet, &Heard::default(), 2000).unwrap_err().code,
         ErrorCode::Conflict
     );
     logins.disconnect(&first).unwrap();
     assert_eq!(
-        logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), 1700).unwrap_err().code,
+        logins.to_hand(AgentKind::Claude, &ChatLogin::NoneYet, &Heard::default(), 1700).unwrap_err().code,
         ErrorCode::Conflict
     );
     logins.connect(&connect("Work", "renewed-token", Some(&first))).unwrap();
@@ -56,10 +56,10 @@ fn expiry_disconnect_and_missing_tokens_block_instead_of_changing_identity() {
     std::fs::remove_file(path).unwrap();
     logins.tidy().unwrap();
     assert_eq!(
-        logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), 1700).unwrap_err().code,
+        logins.to_hand(AgentKind::Claude, &ChatLogin::NoneYet, &Heard::default(), 1700).unwrap_err().code,
         ErrorCode::Conflict
     );
-    assert!(logins.to_hand(AgentKind::Unknown, &SessionLogin::NoneYet, &Heard::default(), 1700).unwrap().is_none());
+    assert!(logins.to_hand(AgentKind::Unknown, &ChatLogin::NoneYet, &Heard::default(), 1700).unwrap().is_none());
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_l
     let personal = logins.connect(&connect("Personal", "personal-token", None)).unwrap().account.id;
     let on = |account: &AccountId| {
         logins
-            .to_hand(AgentKind::Claude, &SessionLogin::Hub(account.clone()), &Heard::default(), 1700)
+            .to_hand(AgentKind::Claude, &ChatLogin::Hub(account.clone()), &Heard::default(), 1700)
             .unwrap()
             .unwrap()
             .account
@@ -80,7 +80,7 @@ fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_l
     choose(&logins.store, &Choice::Account(personal.clone())).unwrap();
     assert_eq!(on(&work), work);
     assert_eq!(handed(&logins, 1700).unwrap().0, personal, "a chat on none yet is handed the default");
-    assert!(logins.to_hand(AgentKind::Claude, &SessionLogin::Ambient, &Heard::default(), 1700).unwrap().is_none());
+    assert!(logins.to_hand(AgentKind::Claude, &ChatLogin::Ambient, &Heard::default(), 1700).unwrap().is_none());
 }
 
 /// The refusal says it's the chat's account.
@@ -93,7 +93,7 @@ fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
 
     logins.disconnect(&personal).unwrap();
 
-    let refused = logins.to_hand(AgentKind::Claude, &SessionLogin::Hub(personal), &Heard::default(), 1700).unwrap_err();
+    let refused = logins.to_hand(AgentKind::Claude, &ChatLogin::Hub(personal), &Heard::default(), 1700).unwrap_err();
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert!(refused.message.contains("this chat's account Personal"), "{}", refused.message);
     assert!(handed(&logins, 1700).is_some(), "the default is still handed to chats on none yet");

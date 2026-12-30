@@ -25,7 +25,7 @@ fn a_queued_rows_buttons_and_model_stay_clear_of_its_text_until_the_pointer_move
     ui.hover(id("queued", &second));
     let buttons_left = ui.bounds(edit(&second)).left();
 
-    ui.click(edit(&second));
+    crate::queue::open_edit(&mut ui, &second);
     ui.click("cancel-queued-edit");
     assert!(clear_of_the_text(&mut ui, &edit(&second), buttons_left), "Cancel leaves the pointer on the row");
     ui.hover(id("queued", &second));

@@ -41,6 +41,9 @@ impl QuestionPanel {
     /// keys for the half second the panel does when it's just come, so an Enter meant for what was chosen here can't
     /// send what was chosen elsewhere.
     pub fn take_so_far(&mut self, kept: Option<&DecisionDraft>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.answered {
+            return;
+        }
         let kept = kept.map_or_default(|kept| self.asks.answers_drafted(&kept.so_far));
         for q in 0..self.asked.len() {
             if self.asks.secret(q) {

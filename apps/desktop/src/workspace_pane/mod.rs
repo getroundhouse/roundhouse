@@ -3,7 +3,6 @@ pub use conversing::{CONVERSATION_BAR, CONVERSATION_MODE, CONVERSATION_STOP, CON
 pub use dictation_ui::{LIVE_LINE, NOTHING_HEARD, SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER, SPACE_TALKS_AFTER};
 pub use event::PaneEvent;
 pub use file_tab::Opened;
-pub(crate) use keeping::drafted;
 pub use microphone::{HIDE, MICROPHONE, TURN_ON};
 pub(crate) use of_hub::OfHub;
 pub(crate) use reading::OnScreen;
@@ -20,6 +19,8 @@ pub(crate) use attaching::Composed;
 mod band;
 mod changes_sidebar;
 mod chat_keys;
+mod chat_reads;
+mod chat_selection;
 mod chats;
 mod closed;
 mod composer;

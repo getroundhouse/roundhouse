@@ -9,9 +9,9 @@ use desktop::file_view::opened_with_system;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
-use protocol::model::{AttachmentId, FileContents, Seq, SessionStatus, WorktreeFiles};
-use test_hub::TestHub;
+use protocol::model::{AttachmentId, FileContents, Seq, WorktreeFiles};
 use test_hub::events::{finished_turn, taken, text_pointing, user_prompt};
+use test_hub::{TestHub, Turn};
 use video::fixtures::{AV1, MP4, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
 
 use crate::support::Ui;
@@ -36,7 +36,7 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (T
     let workspace = hub.workspace(&project, "ledger");
     let events =
         vec![user_prompt("Show me."), taken(Seq::new(1)), text_pointing("shown", reply, kept), finished_turn(3, 0.01)];
-    hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.chat(&workspace, Turn::Idle, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the video's still", |ui| ui.labelled("Play").len() == 2);
     (hub, ui)
@@ -119,7 +119,7 @@ fn opened_by<'a>(
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.update_workspace(&workspace, |w| w.provider = provider.into());
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec![path.to_string()], folders: Vec::new(), truncated: false });
     let contents = FileContents::Video { media_type, bytes: u64::try_from(bytes.len()).unwrap() };
     hub.set_worktree_file(path, contents);
@@ -271,7 +271,7 @@ fn a_video_a_markdown_file_points_to_plays_where_it_is(cx: &mut TestAppContext) 
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let paths = vec!["demo.md".to_string(), "media/demo.webm".to_string()];
     hub.set_worktree(WorktreeFiles { paths, folders: Vec::new(), truncated: false });
     let text = "# Demo\n\n![The demo](media/demo.webm)\n".to_string();

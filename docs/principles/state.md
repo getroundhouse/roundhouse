@@ -4,7 +4,7 @@
 
 ## Owners
 
-- **The hub records what clients must agree on**, including after a restart. Personal state such as [drafts and read positions](../../crates/protocol/src/model/session/record.rs) follows the person across devices.
+- **The hub records what clients must agree on**, including after a restart. Personal state such as [drafts](../../crates/hub/src/store/drafts/draft_rows.rs) and [read positions](../../crates/hub/src/store/reading/read_marks.rs) follows the person across devices.
 - **A worker owns the processes it runs** and the [contents of its terminals](../decisions/worker-holds-the-only-terminal.md).
 - **A client owns what's specific to its device**, such as the [last workspace it opened](../../crates/client-core/src/this_device/preferences.rs) and the scroll position. It can cache what the hub sends.
 - **Outside systems own theirs.** The hub can cache a pull request's status, but GitHub decides it.
@@ -22,7 +22,7 @@
 
 ## Make state transitions explicit
 
-**Model facts that can change independently as small state machines.** A [chat can be closed](../../crates/hub/src/hub/sessions/session_calls.rs) while its agent is still running. Combine their current states to decide what can happen next and what to show.
+**Model facts that can change independently as small state machines.** A [chat can be closed](../../crates/hub/src/hub/chats/chat_calls.rs) while its agent is still running. Combine their current states to decide what can happen next and what to show.
 
 For each operation, answer five questions.
 

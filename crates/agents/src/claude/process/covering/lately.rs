@@ -1,15 +1,12 @@
 use std::collections::VecDeque;
 
-use protocol::event::{AgentRunState, ContentBlock, EventBody};
+use protocol::event::{ContentBlock, EventBody};
 
 const KEPT: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Lately {
     doings: VecDeque<String>,
-    /// True from when it takes a prompt or starts a turn by itself until the turn ends, so what's said meanwhile finds
-    /// it busy with something else, rather than thinking about it.
-    pub(super) in_turn: bool,
     in_background: usize,
 }
 
@@ -17,20 +14,10 @@ impl Lately {
     /// A subagent's own events are left out, since the stand-in speaks for the agent.
     pub(super) fn heard(&mut self, body: &EventBody) {
         match body {
-            // The CLI says whenever it's at work, so a turn the agent starts by itself is one too, whatever started it.
-            // A turn that starts straight after another ends has a new `init` and no change of state between.
-            EventBody::PromptTaken { .. }
-            | EventBody::AgentInit { .. }
-            | EventBody::AgentState { state: AgentRunState::Running | AgentRunState::RequiresAction } => {
-                self.in_turn = true;
-            }
-            EventBody::AgentState { state: AgentRunState::Idle } => self.in_turn = false,
             EventBody::OwnTurn(_) => {
-                self.in_turn = true;
                 self.note("started a turn by itself, after something it was waiting on ended".into());
             }
             EventBody::TurnEnded { .. } => {
-                self.in_turn = false;
                 self.note("finished its turn".into());
             }
             EventBody::AgentTasks { tasks, .. } => self.in_background = tasks.len(),
@@ -43,7 +30,9 @@ impl Lately {
             | EventBody::PromptDropped { .. }
             | EventBody::PromptUnconfirmed { .. }
             | EventBody::AgentStarted { .. }
-            | EventBody::AgentState { state: AgentRunState::Unknown }
+            | EventBody::AgentInit { .. }
+            | EventBody::PromptTaken { .. }
+            | EventBody::AgentState { .. }
             | EventBody::TaskChanged { .. }
             | EventBody::AgentLimits { .. }
             | EventBody::SubagentContext { .. }
@@ -104,8 +93,8 @@ impl Lately {
         self.note(format!("the person said: {}", clip(text, 160)));
     }
 
-    pub(super) fn asking(&self, text: &str) -> String {
-        let doing = if self.in_turn {
+    pub(super) fn asking(&self, text: &str, in_turn: bool) -> String {
+        let doing = if in_turn {
             "You're in the middle of something else."
         } else {
             "You're thinking about what they just said."

@@ -111,12 +111,12 @@ pub(in crate::hub::tools::mcp) async fn answer(
     }
     // A retry still describes the same questions after a later revision or a retraction from the queue.
     let read = ReadProposal { id: id.clone(), revision: Some(revision) };
-    let (record, _) = caller.hub.read_proposal_revision(caller.session.id.clone(), read).await?;
+    let (record, _) = caller.hub.read_proposal_revision(caller.chat.chat_id.clone(), read).await?;
     let proposed = &record.revision.as_deref().unwrap_or(&record.proposal.current).proposed;
     let answers = args.parts(proposed)?;
     let mut receipt = json!({
         "workspace":Link::Workspace(record.proposal.workspace_id.clone()).to_string(),
-        "chat":Link::Session(record.proposal.session_id.clone()).to_string(),
+        "chat":Link::Chat(record.proposal.chat_id.clone()).to_string(),
         "proposal":Link::Proposal(id).to_string(),"revision":revision,"title":proposed.title,
         "question_count":answers.len(),"answer_count":args.answers.len(),"with_note":!args.note.trim().is_empty()});
     if let [ProposalPart::Chosen { place }] = answers.as_slice()
@@ -127,9 +127,9 @@ pub(in crate::hub::tools::mcp) async fn answer(
     }
     caller
         .write_chat(ANSWER, call_of(params).as_ref(), args, async |args, operation| {
-            messages::target(caller, &record.proposal.session_id).await?;
+            messages::target(caller, &record.proposal.chat_id).await?;
             let response = Response::Replied(ProposalResponse {
-                by: Some(caller.session.id.clone()),
+                by: Some(caller.chat.chat_id.clone()),
                 answers,
                 note: args.note.trim().to_owned(),
                 at_ms: caller.hub.now_ms(),

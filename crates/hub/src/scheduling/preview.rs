@@ -6,14 +6,14 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::event::EventBody;
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::tail::{DeltaChange, Tail};
-use protocol::worker::sessions::{LiveChange, LiveOutput, LiveUpdate, SessionsClient, WorkerEvent};
+use protocol::worker::executions::{ExecutionsClient, LiveChange, LiveOutput, LiveUpdate, WorkerEvent};
 use rrpc::{Error, Event, Update};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::session::Transcript;
+use crate::chat::Transcript;
 
 /// Past this many, the oldest is forgotten, and writing from before it isn't shown.
 const ENDS: usize = 256;
@@ -46,9 +46,9 @@ enum End {
 }
 
 impl Preview {
-    pub(super) fn start(session: SessionId, client: SessionsClient, transcript: Arc<Transcript>) -> Self {
+    pub(super) fn start(chat: ChatId, client: ExecutionsClient, transcript: Arc<Transcript>) -> Self {
         let shown = Arc::new(Shown { transcript, ends: Mutex::default(), committed: watch::channel(None).0 });
-        let following = tokio::spawn(shown.clone().follow(session, client));
+        let following = tokio::spawn(shown.clone().follow(chat, client));
         Self { shown, following }
     }
 
@@ -76,15 +76,15 @@ impl Drop for Preview {
 }
 
 impl Shown {
-    async fn follow(self: Arc<Self>, session: SessionId, client: SessionsClient) {
+    async fn follow(self: Arc<Self>, chat: ChatId, client: ExecutionsClient) {
         // The worker opens a chat for its events alone, and refuses to watch the output of one it hasn't opened.
         self.reached(0).await;
         // One that fell behind starts again from what's being written now.
-        while self.watch(&session, &client).await == Err(Error::Lagged) {}
+        while self.watch(&chat, &client).await == Err(Error::Lagged) {}
     }
 
-    async fn watch(&self, session: &SessionId, client: &SessionsClient) -> rrpc::Result<()> {
-        let (writing, mut updates) = client.output(session.clone()).watch().await?.into_parts();
+    async fn watch(&self, chat: &ChatId, client: &ExecutionsClient) -> rrpc::Result<()> {
+        let (writing, mut updates) = client.output(chat.clone()).watch().await?.into_parts();
         self.replace(writing, updates.through()).await;
         loop {
             let update = updates.next().await?;
@@ -190,7 +190,7 @@ impl End {
     #[expect(clippy::wildcard_enum_match_arm, reason = "only what ends some writing counts, as `Tail` reads it")]
     fn of(event: &WorkerEvent) -> Option<Self> {
         match event {
-            WorkerEvent::TurnEnded { run, .. } => Some(Self::Turn(*run)),
+            WorkerEvent::TurnEnded { turn, .. } => Some(Self::Turn(turn.run)),
             WorkerEvent::RunExited { run, .. } => Some(Self::Run(*run)),
             WorkerEvent::Said { run, said } => match &said.body {
                 // Without what it says, which can be long.
@@ -221,13 +221,13 @@ mod tests {
     use protocol::fixtures::events::text;
     use protocol::model::Seq;
     use protocol::tail::{StreamDelta, TailMessage};
-    use protocol::worker::sessions::Said;
+    use protocol::worker::executions::Said;
     use rrpc::SourceId;
-    use test_worker::ScriptedSessions;
+    use test_worker::ScriptedExecutions;
     use waiting::task::for_signal;
 
     use super::*;
-    use crate::session::Now;
+    use crate::chat::Now;
 
     const RUN: RunId = RunId::new(1);
 
@@ -305,7 +305,7 @@ mod tests {
     #[expect(clippy::disallowed_methods, reason = "the paused clock moves only once nothing else has any work left")]
     #[tokio::test(start_paused = true)]
     async fn output_is_asked_for_only_once_the_worker_has_opened_the_chat() {
-        let (worker, chat) = (ScriptedSessions::default(), SessionId::from("s"));
+        let (worker, chat) = (ScriptedExecutions::default(), ChatId::from("s"));
         worker.writes(&chat, writing(["m"]));
         let link = worker.connect();
         let preview = Preview::start(chat.clone(), link.client(), transcript());

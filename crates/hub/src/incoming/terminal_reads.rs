@@ -10,19 +10,23 @@ use crate::hub::TerminalWorker;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_application_copies_a_selection_only_while_its_rows_and_its_shell_are_there() {
     let dir = tempfile::tempdir().unwrap();
-    let running = TerminalWorker::with_terminal(dir.path()).await;
+    let running = TerminalWorker::running(dir.path()).await;
+    let shell = running.open().await;
     let TerminalWorker { hub, worker } = &running;
     running.writes("first\r\nlast");
-    let shell = hub.records_list().await.unwrap().terminals.remove(0);
     let key = ClientKey::make();
     let listener = Listener::start(dir.path(), hub, &key).await;
     let paired = listener.paired();
     let runtime = tokio::runtime::Handle::current();
     let window =
         client_core::OnHub::connect(move || client_dial::connect(&runtime, &paired, &key, Route::Any, "desktop"));
-    waiting::task::until(WITHIN, "terminal records", || window.hub().caught_up()).await;
-    let records = window.hub().records().unwrap().snapshot();
-    assert_eq!(records.terminals(&shell.workspace_id), std::slice::from_ref(&shell));
+    waiting::task::until(WITHIN, "hub records", || window.hub().caught_up()).await;
+    let feed = window.hub().records().unwrap();
+    let _held = feed.follow_terminals(&shell.workspace_id);
+    waiting::task::until(WITHIN, "terminal records", || {
+        feed.snapshot().terminals(&shell.workspace_id) == std::slice::from_ref(&shell)
+    })
+    .await;
     let open = window.hub().open_terminal(&shell.id);
     let first = || open.take_frame().filter(|frame| frame.rows[0].text() == "first").ok_or("the terminal's picture");
     waiting::task::until_ok(WITHIN, first).await;

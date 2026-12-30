@@ -1,6 +1,6 @@
 use client_core::hints::{Around, Field, Workspace};
 use client_core::records::{HubRecords, InWorkspace};
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
@@ -14,7 +14,7 @@ pub(crate) struct Built<'c> {
     case: &'c Case,
     shown: Option<InWorkspace>,
     pull_request: Option<PullRequestSaid>,
-    chat: Option<SessionLog>,
+    chat: Option<TranscriptLog>,
     question: Option<Question>,
     proposal: Option<Proposed>,
 }
@@ -106,8 +106,8 @@ fn pull_request(title: &str) -> PullRequestSaid {
     said
 }
 
-fn chat(entries: &[ChatEntry]) -> SessionLog {
-    let mut log = SessionLog::new(Place::default());
+fn chat(entries: &[ChatEntry]) -> TranscriptLog {
+    let mut log = TranscriptLog::new(Place::default());
     let mut seq = Seq::default();
     let mut record = |body| {
         seq = seq.next();

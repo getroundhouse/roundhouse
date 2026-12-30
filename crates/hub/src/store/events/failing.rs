@@ -1,5 +1,5 @@
 use protocol::event::{Again, EventBody, RequestFailure, TurnOutcome};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::{Transaction, params};
 
 use super::super::{Columns, StoreError, columns, required_json_at, seq_column, seq_of};
@@ -18,7 +18,7 @@ pub(super) fn newest_own_failure() -> String {
 /// log, so it's the same after the hub restarts.
 pub(in crate::store) fn again_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     failure: &RequestFailure,
 ) -> Result<Option<Again>, StoreError> {
     let c = Entry::at(0);

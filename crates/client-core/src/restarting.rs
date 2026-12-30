@@ -1,9 +1,6 @@
 //! What a client asks before restarting a chat's agent, once the hub has refused to stop what it's doing without
 //! being told to.
 
-use protocol::event::TaskKind;
-use protocol::model::Session;
-
 use crate::calls::count;
 
 const PICKS_UP: &str = "The conversation picks up where it was.";
@@ -18,13 +15,10 @@ pub enum Restarting {
 }
 
 impl Restarting {
-    /// Says what restarting stops, from the chat as it stands: its turn, or else its commands in the background. A
-    /// wait isn't one, since the hub keeps it through a restart.
-    pub fn stops(&self, session: &Session) -> String {
-        let commands = session.background_tasks.iter().filter(|task| task.kind != TaskKind::Wait).count();
-        if commands > 0 && !session.status.in_turn() {
+    pub fn stops(&self, turn: bool, commands: u32) -> String {
+        if commands > 0 && !turn {
             let them = if commands == 1 { "it" } else { "them" };
-            let running = count(commands, "command", "commands");
+            let running = count(usize::try_from(commands).unwrap_or(usize::MAX), "command", "commands");
             return format!("It has {running} running in the background, and restarting stops {them}. {PICKS_UP}");
         }
         match self {
@@ -38,38 +32,28 @@ impl Restarting {
 
 #[cfg(test)]
 mod tests {
-    use protocol::event::AgentTask;
-    use protocol::fixtures;
-    use protocol::model::SessionStatus;
-
     use super::*;
-
-    fn chat(status: SessionStatus, tasks: &[TaskKind]) -> Session {
-        let background_tasks = tasks.iter().enumerate().map(|(at, kind)| AgentTask::new(format!("t-{at}"), *kind));
-        Session { status, background_tasks: background_tasks.collect(), ..fixtures::session("s") }
-    }
 
     #[test]
     fn it_names_the_turn_it_stops_or_else_the_commands_in_the_background() {
         let menu = Restarting::TheAgent;
         let reload = Restarting::ToReload("Brilliant".into());
-        let two = [TaskKind::Command, TaskKind::Monitor, TaskKind::Wait];
 
         assert_eq!(
-            menu.stops(&chat(SessionStatus::Running, &two)),
+            menu.stops(true, 2),
             "It's working, and restarting stops its turn. The conversation picks up where it was.",
             "a turn, whatever runs beside it"
         );
         assert_eq!(
-            reload.stops(&chat(SessionStatus::WaitingApproval, &[])),
+            reload.stops(true, 0),
             "Reloading Brilliant restarts the agent, which stops its turn. The conversation picks up where it was."
         );
-        let background = chat(SessionStatus::Background, &two);
+
         let commands = "It has 2 commands running in the background, and restarting stops them. The conversation \
                         picks up where it was.";
-        assert_eq!((menu.stops(&background), reload.stops(&background)), (commands.into(), commands.into()));
+        assert_eq!((menu.stops(false, 2), reload.stops(false, 2)), (commands.into(), commands.into()));
         assert_eq!(
-            menu.stops(&chat(SessionStatus::Background, &[TaskKind::Command])),
+            menu.stops(false, 1),
             "It has 1 command running in the background, and restarting stops it. The conversation picks up where it \
              was."
         );

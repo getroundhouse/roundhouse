@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
@@ -9,11 +9,11 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 fn resting_on_a_workspace_s_name_shows_where_it_is_and_its_button_copies_the_path_until_the_pointer_has_gone(
     cx: &mut TestAppContext,
 ) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let id = hub.workspaces()[0].id.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    let path = |ui: &Ui| ui.view().records().workspace(&id).and_then(|workspace| workspace.path.clone());
-    assert!(path(&ui).is_some(), "the record says where its worktree is");
+    let path = |ui: &Ui| ui.view().records().workspace_detail(&id).and_then(|workspace| workspace.path.clone());
+    ui.wait("the worktree path", |ui| path(ui).is_some());
 
     ui.hover("workspace-title");
     assert!(!ui.has("workspace-card"), "passing over the name shows nothing");
@@ -40,7 +40,7 @@ fn every_name_the_hub_assigns_has_a_station() {
     }
 }
 
-fn station_hub() -> (test_hub::TestHub, protocol::model::SessionId) {
+fn station_hub() -> (test_hub::TestHub, protocol::model::ChatId) {
     let hub = test_hub::TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "sants-4");
@@ -48,7 +48,7 @@ fn station_hub() -> (test_hub::TestHub, protocol::model::SessionId) {
         workspace.title = protocol::model::Title::tidied("Add the timetable");
         workspace.path = Some("/Users/ada/Developer/roundhouse/workspaces/signals/sants-4".into());
     });
-    let chat = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    let chat = hub.chat(&workspace, Turn::Idle, vec![]);
     (hub, chat)
 }
 
@@ -145,7 +145,7 @@ fn opening_the_station_leaves_neither_button_under_the_train_or_its_name(cx: &mu
     let hub = test_hub::TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ogilvie-2");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    let chat = hub.chat(&workspace, Turn::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     show_card(&mut ui);
     let icon = ui.bounds("station");

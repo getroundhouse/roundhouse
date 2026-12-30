@@ -21,10 +21,10 @@ impl WorkspacePane {
     /// Shows the chat, so the agent can be seen taking it up.
     fn ask(&mut self, ask: Ask, cx: &mut Context<Self>) {
         let prompt = ask.prompt(self.base());
+        self.show_chat(cx);
         if let Some(transcript) = self.transcript() {
             transcript.update(cx, |t, cx| t.send_prompt(prompt, cx));
         }
-        self.show_chat(cx);
     }
 
     /// The branch the pull request goes into, or the one the workspace started from while there's none to say.
@@ -32,7 +32,7 @@ impl WorkspacePane {
         if let Some(pr) = self.pull_request().pull_request() {
             return pr.summary.base_branch.as_str();
         }
-        let from = self.workspace().base_ref.as_deref().unwrap_or("the default branch");
+        let from = self.detail().and_then(|detail| detail.base_ref.as_deref()).unwrap_or("the default branch");
         from.trim_prefix("origin/")
     }
 

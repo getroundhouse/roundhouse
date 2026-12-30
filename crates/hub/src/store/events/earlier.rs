@@ -4,7 +4,7 @@
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EventBody, Started, Try};
-use protocol::model::{MessageId, Place, Seq, SessionId};
+use protocol::model::{ChatId, MessageId, Place, Seq};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::store::{ByColumn, Columns, OneValue, StoreError, columns, json_at, place_column, seq_column, seq_of};
@@ -33,7 +33,7 @@ columns! { struct Entry {
 /// Where an event is, or where the one being recorded goes.
 pub(in crate::store) struct At<'a> {
     pub(in crate::store) conn: &'a Connection,
-    pub(in crate::store) session: &'a SessionId,
+    pub(in crate::store) chat: &'a ChatId,
     pub(in crate::store) seq: Seq,
     pub(in crate::store) place: Place,
     pub(in crate::store) ts_ms: i64,
@@ -56,7 +56,7 @@ impl At<'_> {
     fn last_mode(&self) -> Result<Option<ApprovalMode>, StoreError> {
         let mut query = self.conn.prepare_cached(LAST_MODE)?;
         let said = query
-            .query_row(params![self.session.as_str(), seq_column(self.seq)], |row| json_at(row, OneValue))
+            .query_row(params![self.chat.as_str(), seq_column(self.seq)], |row| json_at(row, OneValue))
             .optional()?
             .flatten();
         Ok(match said {
@@ -70,7 +70,7 @@ impl At<'_> {
     fn last_reply(&self) -> Result<Option<MessageId>, StoreError> {
         let mut query = self.conn.prepare_cached(LAST_REPLY)?;
         let id = query
-            .query_row(params![self.session.as_str(), place_column(self.place)], OneValue::read::<Option<String>>)
+            .query_row(params![self.chat.as_str(), place_column(self.place)], OneValue::read::<Option<String>>)
             .optional()?;
         Ok(id.flatten().map(MessageId::from))
     }
@@ -88,7 +88,7 @@ impl At<'_> {
     fn tries_of(&self, failure: Seq) -> Result<Vec<Try>, StoreError> {
         let mut query = self.conn.prepare_cached("SELECT body FROM events WHERE session_id=? AND seq=?")?;
         let body = query
-            .query_row(params![self.session.as_str(), seq_column(failure)], |row| json_at(row, OneValue))
+            .query_row(params![self.chat.as_str(), seq_column(failure)], |row| json_at(row, OneValue))
             .optional()?
             .flatten();
         let Some(EventBody::RequestFailed { tries, .. }) = body else { return Ok(Vec::new()) };
@@ -105,7 +105,7 @@ impl At<'_> {
             Entry::LIST
         ))?;
         let c = Entry::at(0);
-        let mut rows = query.query(params![self.session.as_str(), place_column(self.place)])?;
+        let mut rows = query.query(params![self.chat.as_str(), place_column(self.place)])?;
         let mut turn_started = self.ts_ms;
         while let Some(row) = rows.next()? {
             let mut at_ms: i64 = row.at(c.ts_ms)?;

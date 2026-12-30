@@ -5,8 +5,9 @@
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px, size};
 use look::Region;
 use protocol::event::EventBody;
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus};
+use protocol::model::{CommitId, FileContents, GitDiff};
 use scenes::support::chip;
+use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 
 use crate::all_files::viewer;
@@ -39,7 +40,7 @@ fn a_path_the_bar_cuts_short_has_a_card_under_the_pointer_and_one_that_fits_has_
     let (deep, long) = (deep("notes.txt"), format!("{}.txt", "a-name-with-no-folder-".repeat(20)));
     let said = [link("first", &deep), link("second", SHORT), link("third", &long)];
     let events = [user_prompt("Where are they?")].into_iter().chain(said).collect();
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     for path in [SHORT, deep.as_str(), long.as_str()] {
         hub.set_worktree_file(path, FileContents::Text { text: path.into(), version: None });
     }
@@ -81,7 +82,7 @@ fn left_at(ui: &mut Ui<'_>, width: f32) -> (bool, Pixels) {
 #[gpui_kit::test]
 fn a_narrowing_bar_drops_what_it_says_whole_and_keeps_the_name_whole_meanwhile(cx: &mut TestAppContext) {
     let deep = deep("shot.png");
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("Where is it?"), link("first", &deep)]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![user_prompt("Where is it?"), link("first", &deep)]);
     hub.set_worktree_file(&deep, read_as_image(&png(40, 30)));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     open(&mut ui, &deep);

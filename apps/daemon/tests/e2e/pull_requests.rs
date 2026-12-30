@@ -2,15 +2,14 @@
 
 use std::path::Path;
 
-use client_core::Connection;
+use client_core::{Connection, RecordsFeed};
 use hub::GithubPullRequestState::{Merged, Open};
 use hub::Watchers;
-use protocol::client::subscriptions::Subject;
 use protocol::model::{BranchName, Head, PrState, WorkspaceId};
 
 use crate::carrying_on::update;
 use crate::support::github::{StandInGithub, pull_request_on, workspace_on_github};
-use crate::support::{self, is_alive, started_pid, wait_for_turn_end, wait_until};
+use crate::support::{self, is_alive, started_pid, wait_until};
 
 fn recorded(client: &Connection, id: &WorkspaceId) -> Option<u64> {
     support::workspace(client, id).pull_request_linked().map(|link| link.number.get())
@@ -44,7 +43,8 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     let client = daemon.client();
     let (workspace, _) = workspace_on_github(&daemon, &client);
     let branch = workspace.branch.as_str();
-    let following = client.follow(Subject::Workspace { id: workspace.id.clone() }).unwrap();
+    let feed = RecordsFeed::start(&client);
+    let following = feed.follow_workspace(&workspace.id);
     support::wait_for_pull_request_looked_for(&client, &workspace.id);
     assert_eq!(recorded(&client, &workspace.id), None, "pushed nowhere");
     assert_eq!(github.queries(), 0);
@@ -75,16 +75,11 @@ fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
 
     update(&mut daemon);
     let client = daemon.client();
-    let _following = following_the_hub(&client);
+    let _following = RecordsFeed::start(&client);
 
     wait_until("both to be read", || {
         recorded(&client, &first.id) == Some(7) && recorded(&client, &second.id) == Some(8)
     });
-}
-
-/// Has the hub read what nobody asked for, as an app connecting does, until what this returns is dropped.
-fn following_the_hub(client: &Connection) -> client_core::Subscription {
-    client.follow(Subject::Hub).unwrap()
 }
 
 /// A merged pull request is the workspace's only until the worktree checks out another branch, so the hub reads it
@@ -92,7 +87,7 @@ fn following_the_hub(client: &Connection) -> client_core::Subscription {
 #[test]
 fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged() {
     let github = StandInGithub::start();
-    let (daemon, _gh) = github.daemon();
+    let (mut daemon, _gh) = github.daemon();
     let client = daemon.client();
     let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
@@ -109,10 +104,16 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
 
     support::git(Path::new(&workspace.path.unwrap()), &["switch", "-q", "-c", "next-thing"]);
 
-    wait_until("the pull request to be read again", || recorded(&client, &workspace.id).is_none());
-    let found_on = support::workspace(&client, &workspace.id).pull_request_branch;
-    assert_eq!(head(&client), Some(Head::Branch { name: BranchName::from("next-thing") }));
-    assert_eq!(found_on, Some(BranchName::from("next-thing")), "found on the branch it's on now");
+    wait_until("the pull request to be read again", || {
+        let current = support::workspace(&client, &workspace.id);
+        current.pull_request_link.is_some() && current.pull_request_linked().is_none()
+    });
+    let branch = BranchName::from("next-thing");
+    assert_eq!(head(&client), Some(Head::Branch { name: branch.clone() }));
+    daemon.stop_hub();
+    let paths = daemon.paths();
+    let store = hub::store::Store::open(&paths.database, &paths.backups_dir).unwrap();
+    assert_eq!(store.get_workspace(&workspace.id).unwrap().pull_request_branch, Some(branch));
 }
 
 /// It's stopped, so two hundred workspaces don't keep two hundred workers running.
@@ -121,17 +122,17 @@ fn a_worker_started_only_for_a_read_is_stopped_after() {
     let github = StandInGithub::start();
     let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = daemon.client();
-    let (workspace, session) = github.pushed_workspace(&daemon, &client);
+    let (workspace, chat) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
 
     update(&mut daemon);
     let client = daemon.client();
-    let _following = following_the_hub(&client);
+    let _following = RecordsFeed::start(&client);
     wait_until("it to be read", || recorded(&client, &workspace.id) == Some(7));
 
     wait_until("its worker to stop", || client.hub_status().unwrap().workers == 0);
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
-    assert!(support::assistant_text(&wait_for_turn_end(&client, &session.id, 1)).ends_with("still here"));
+    client.chat_prompt(&chat.id, "say:still here", None).unwrap();
+    assert!(support::assistant_text(&daemon.wait_for_turn_end(&client, &chat.id, 1)).ends_with("still here"));
 }
 
 #[test]
@@ -139,19 +140,19 @@ fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
     let github = StandInGithub::start();
     let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = daemon.client();
-    let (workspace, session) = github.pushed_workspace(&daemon, &client);
+    let (workspace, chat) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
     let asked = github.queries();
     github.hold();
 
     update(&mut daemon);
     let client = daemon.client();
-    let _following = following_the_hub(&client);
+    let _following = RecordsFeed::start(&client);
     wait_until("it to be read again", || github.queries() > asked);
-    client.session_prompt(&session.id, "hang", None).unwrap();
+    client.chat_prompt(&chat.id, "hang", None).unwrap();
     let mut agent = None;
     wait_until("the prompt's agent to start", || {
-        agent = started_pid(&support::read_all(&client, &session.id));
+        agent = started_pid(&daemon.events(&chat.id));
         agent.is_some()
     });
     github.release();
@@ -173,7 +174,7 @@ fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
 
     update(&mut daemon);
     let client = daemon.client();
-    let _following = following_the_hub(&client);
+    let _following = RecordsFeed::start(&client);
     wait_until("GitHub to be asked", || github.queries() > asked);
     wait_until("the worker started for the token to stop", || client.hub_status().unwrap().workers == 0);
 

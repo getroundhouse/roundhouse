@@ -3,7 +3,7 @@ use crate::list::layout::Anchor;
 
 impl State {
     /// Keeps the row where it is in the window, if it's in sight, so what was clicked stays under the pointer to click
-    /// again. So opening something in the latest row leaves the session's end out of sight, as if someone had scrolled
+    /// again. So opening something in the latest row leaves the chat's end out of sight, as if someone had scrolled
     /// away from it.
     ///
     /// Closing something while the list keeps to its latest row leaves it doing so, since the rows come down to put the

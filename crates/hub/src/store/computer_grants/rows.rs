@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use protocol::computer::{AccessId, ClientTarget, Grant, GrantId, Permissions};
-use protocol::model::{DeviceId, SessionId};
+use protocol::model::{ChatId, DeviceId};
 use rusqlite::{Connection, Row, params};
 use tokio::sync::watch;
 
@@ -23,7 +23,7 @@ fn grant_from(row: &Row<'_>) -> rusqlite::Result<Grant> {
 }
 
 /// Called as the chat closes, which its permissions last until.
-pub(in crate::store) fn chat_closed_on(conn: &Connection, chat: &SessionId) -> rusqlite::Result<()> {
+pub(in crate::store) fn chat_closed_on(conn: &Connection, chat: &ChatId) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM computer_grants WHERE chat_id = ?", [chat.as_str()])?;
     Ok(())
 }
@@ -61,7 +61,7 @@ impl Store {
         Ok(kept)
     }
 
-    pub(crate) fn computer_allows(&self, chat: &SessionId, target: &ClientTarget) -> Result<bool, StoreError> {
+    pub(crate) fn computer_allows(&self, chat: &ChatId, target: &ClientTarget) -> Result<bool, StoreError> {
         // On the writer, so one just revoked can't be read as still in force.
         let conn = lock(&self.writer);
         let mut allowed =

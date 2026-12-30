@@ -33,6 +33,10 @@ pub(super) fn text() -> Value {
     json!({"type":"string"})
 }
 
+pub(super) fn nonnegative() -> Value {
+    json!({"type":"integer", "minimum":0})
+}
+
 pub(super) fn positive() -> Value {
     json!({"type":"integer", "minimum":1})
 }

@@ -32,9 +32,9 @@ pub(crate) use hub_kinds::{ProviderDeclared, ProviderImages};
 pub(crate) use keepers::Keeper;
 pub(crate) use kept::Observations;
 pub(crate) use kinds::{
-    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionGoal,
-    SessionKey, SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines,
-    WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    AccountIdentity, AccountLimits, ChatCache, ChatContext, ChatGoal, ChatKey, ChatTodos, ChatToolServers, Kind,
+    ModelCatalog, Referenced, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 #[cfg(test)]
 pub(crate) use subjects::ChildWorktreeKey;

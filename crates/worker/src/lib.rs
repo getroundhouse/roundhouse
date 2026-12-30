@@ -20,7 +20,7 @@ mod linked_images;
 mod metrics;
 mod replacing;
 mod serve;
-pub use worker_session as session;
+
 mod settling;
 pub mod setup;
 mod terminals;

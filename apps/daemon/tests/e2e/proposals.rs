@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use client_core::{Connection, RecordsFeed, View};
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
 use protocol::model::{
-    ClientMessageId, OptionPlace, Proposal, ResponseSummary, RevisionNumber, RevisionStanding, SessionId, ToolUseId,
+    ChatId, ClientMessageId, OptionPlace, Proposal, ResponseSummary, RevisionNumber, RevisionStanding, ToolUseId,
 };
 use protocol::prompt::PromptFrom;
 
-use crate::support::{TestDaemon, read_all, session_records, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, related_records, wait_until};
 
 pub(super) const PROPOSE: &str = r#"mcp:propose {"title":"Search","context":"Find what was said.","questions":[{"header":"Index","question":"Where does it live?","options":[{"label":"The hub's database","description":"FTS5","body":"**In step** after a crash."},{"label":"The logs","description":"Nothing kept"}],"recommended":"A","why":"It's fast."}]}"#;
 
@@ -18,9 +18,15 @@ fn record(text: &str) -> serde_json::Value {
     serde_json::from_str(text).unwrap_or_else(|e| panic!("{e} in {text}"))
 }
 
-fn calls(client: &Connection, chat: &SessionId, script: &str, turn: usize) -> Vec<(String, String, bool)> {
-    client.session_prompt(chat, script, None).unwrap();
-    let events = wait_for_turn_end(client, chat, turn);
+fn calls(
+    daemon: &TestDaemon,
+    client: &Connection,
+    chat: &ChatId,
+    script: &str,
+    turn: usize,
+) -> Vec<(String, String, bool)> {
+    client.chat_prompt(chat, script, None).unwrap();
+    let events = daemon.wait_for_turn_end(client, chat, turn);
     let since = events.iter().rposition(|event| matches!(event.body, EventBody::UserPrompt { .. })).unwrap();
     blocks(&events[since..])
         .filter_map(|block| match block {
@@ -32,14 +38,14 @@ fn calls(client: &Connection, chat: &SessionId, script: &str, turn: usize) -> Ve
         .collect()
 }
 
-fn blocks(events: &[SessionEvent]) -> impl Iterator<Item = &ContentBlock> {
+fn blocks(events: &[ChatEvent]) -> impl Iterator<Item = &ContentBlock> {
     events.iter().flat_map(|event| match &event.body {
         EventBody::AgentUser { blocks, .. } => blocks.as_slice(),
         _ => &[],
     })
 }
 
-fn proposals(feed: &RecordsFeed, chat: &SessionId) -> Vec<Arc<Proposal>> {
+fn proposals(feed: &RecordsFeed, chat: &ChatId) -> Vec<Arc<Proposal>> {
     feed.snapshot().proposals(chat).to_vec()
 }
 
@@ -50,11 +56,11 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     let (_, chat) = daemon.workspace(&client);
     let hub = daemon.hub();
     let feed = hub.hub().records().unwrap();
-    // The chat open, as a client that shows it has it, which follows its session, and with it the session's records.
-    let _open = hub.hub().open_transcript(&chat, View::Own);
+    // The chat open, as a client that shows it has it, which follows its chat, and with it the chat's records.
+    let _open = hub.hub().open_transcript(&chat.id, View::Own);
     wait_until("the feed to follow", || feed.connected());
 
-    let proposed = calls(&client, &chat.id, PROPOSE, 1);
+    let proposed = calls(&daemon, &client, &chat.id, PROPOSE, 1);
 
     let [(call, text, false)] = proposed.as_slice() else { panic!("one call that worked: {proposed:?}") };
     wait_until("the feed to be told of it", || !proposals(&feed, &chat.id).is_empty());
@@ -66,8 +72,13 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     let recommended = question.recommended.as_ref().and_then(|r| question.letter(r.option)).map(|l| l.to_string());
     assert_eq!((question.options.len(), recommended.as_deref()), (2, Some("A")));
 
-    let read =
-        calls(&client, &chat.id, &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, kept.id), 2);
+    let read = calls(
+        &daemon,
+        &client,
+        &chat.id,
+        &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, kept.id),
+        2,
+    );
 
     let [(_, text, false)] = read.as_slice() else { panic!("one call that worked: {read:?}") };
     let q = &record(text)["questions"][0];
@@ -83,12 +94,12 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     let (_, chat) = daemon.workspace(&client);
     let one_option = r#"mcp:propose {"title":"Search","questions":[{"header":"Index","question":"Where?","options":[{"label":"The hub"}]}]}"#;
 
-    let refused = calls(&client, &chat.id, one_option, 1);
+    let refused = calls(&daemon, &client, &chat.id, one_option, 1);
 
     let [(_, text, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
     assert_eq!(record(text)["code"], "refused");
 
-    assert!(session_records(&client, &chat.id).proposals.is_empty());
+    assert!(related_records(&client, &chat.id).proposals.is_empty());
 }
 
 #[test]
@@ -96,8 +107,8 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
-    calls(&client, &chat.id, PROPOSE, 1);
-    let [proposal] = session_records(&client, &chat.id).proposals.try_into().unwrap();
+    calls(&daemon, &client, &chat.id, PROPOSE, 1);
+    let [proposal] = related_records(&client, &chat.id).proposals.try_into().unwrap();
     let answer = |chosen, note: &str, request: &str| {
         client.proposal_answer(ProposalAnswer {
             id: proposal.id.clone(),
@@ -109,9 +120,9 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     };
 
     let answered = answer(1, "Keep it small.", "r1").unwrap();
-    wait_for_turn_end(&client, &chat.id, 2);
+    daemon.wait_for_turn_end(&client, &chat.id, 2);
     let again = answer(1, "Keep it small.", "r1").unwrap();
-    let events = read_all(&client, &chat.id);
+    let events = daemon.events(&chat.id);
 
     assert_eq!(again, answered, "the same request reads it back");
     let told: Vec<(Option<&str>, &PromptFrom, &str)> = events
@@ -137,6 +148,7 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     assert!(otherwise.to_string().contains("answered already"), "{otherwise}");
 
     let read = calls(
+        &daemon,
         &client,
         &chat.id,
         &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, proposal.id),
@@ -153,8 +165,8 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
-    calls(&client, &chat.id, PROPOSE, 1);
-    let [proposal] = session_records(&client, &chat.id).proposals.try_into().unwrap();
+    calls(&daemon, &client, &chat.id, PROPOSE, 1);
+    let [proposal] = related_records(&client, &chat.id).proposals.try_into().unwrap();
     let round = ProposalAnotherRound {
         id: proposal.id.clone(),
         revision: proposal.current.number,
@@ -163,9 +175,9 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     };
 
     client.proposal_another_round(round).unwrap();
-    wait_for_turn_end(&client, &chat.id, 2);
-    let events = read_all(&client, &chat.id);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     let read = calls(
+        &daemon,
         &client,
         &chat.id,
         &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, proposal.id),
@@ -178,7 +190,7 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
             proposal.id
         ),
     );
-    let revised = calls(&client, &chat.id, &revise, 4);
+    let revised = calls(&daemon, &client, &chat.id, &revise, 4);
 
     let told = events.iter().find_map(|event| match &event.body {
         EventBody::UserPrompt { prompt, from: PromptFrom::ProposalResponse { .. }, .. } => Some(prompt.text.as_str()),
@@ -189,7 +201,7 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     assert_eq!(record(text)["note"], "Could the logs keep their own index?");
 
     let [(_, _, false)] = revised.as_slice() else { panic!("one call that worked: {revised:?}") };
-    let [newest] = session_records(&client, &chat.id).proposals.try_into().unwrap();
+    let [newest] = related_records(&client, &chat.id).proposals.try_into().unwrap();
     assert_eq!((newest.current.number, newest.current.standing()), (RevisionNumber(2), RevisionStanding::Waiting));
     assert!(matches!(newest.revisions[0].response, Some(ResponseSummary::AnotherRound { .. })), "{newest:?}");
 }
@@ -210,11 +222,11 @@ fn a_proposal_keeps_each_linked_image_once_from_the_callers_worktree() {
         "![Missing](gone.png) ![Now](right%20now.png) ![Again](docs/flow.svg) ![Alias](<right now.png>)",
     );
 
-    let proposed = calls(&client, &chat.id, &prompt, 1);
+    let proposed = calls(&daemon, &client, &chat.id, &prompt, 1);
     assert!(matches!(proposed.as_slice(), [(_, _, false)]), "{proposed:?}");
     std::fs::remove_file(worktree.join("right now.png")).unwrap();
 
-    let records = session_records(&client, &chat.id);
+    let records = related_records(&client, &chat.id);
     let images = &records.proposals[0].current.images;
     let addresses: Vec<_> = images.iter().map(|image| image.address.as_str()).collect();
     assert_eq!(addresses, ["docs/flow.svg", "right%20now.png", "right now.png"]);

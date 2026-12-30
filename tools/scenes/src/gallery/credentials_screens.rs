@@ -21,13 +21,13 @@ const fn page(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) 
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
-const fn open(shows: &'static str) -> [Step; 7] {
-    [Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROJECT, CREDENTIALS, AWS, Step::WaitFor(shows)]
+const fn open(shows: &'static str) -> [Step; 6] {
+    [Step::Select(FOCUS), Step::OpenSettings, PROJECT, CREDENTIALS, AWS, Step::WaitFor(shows)]
 }
 
-const fn by_hand(shows: &'static str) -> [Step; 8] {
-    let [first, select, settings, project, credentials, aws, _] = open(shows);
-    [first, select, settings, project, credentials, aws, MANUAL_SETUP, Step::WaitFor(shows)]
+const fn by_hand(shows: &'static str) -> [Step; 7] {
+    let [select, settings, project, credentials, aws, _] = open(shows);
+    [select, settings, project, credentials, aws, MANUAL_SETUP, Step::WaitFor(shows)]
 }
 
 pub(super) const SCREENS: &[Screen] = &[
@@ -44,7 +44,6 @@ pub(super) const SCREENS: &[Screen] = &[
         "settings-project-aws-typed",
         || on(no_role()),
         &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -60,7 +59,6 @@ pub(super) const SCREENS: &[Screen] = &[
         "settings-project-aws-not-saved",
         || on(no_role()),
         &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -79,7 +77,6 @@ pub(super) const SCREENS: &[Screen] = &[
         "settings-project-aws-smallest",
         refused,
         &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -95,7 +92,6 @@ pub(super) const SCREENS: &[Screen] = &[
         "settings-local-project-roles",
         || with_role(providers_project_account()),
         &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-providers"),

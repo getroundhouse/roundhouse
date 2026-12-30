@@ -18,7 +18,7 @@ impl Page {
                 let around = transcript.as_ref().map_or_else(Around::default, |t| t.read(cx).dictation_around(cx));
                 let within = dictation_ui::Within {
                     workspace: around.workspace.as_ref().map(|w| w.shown.workspace().id.to_string()),
-                    chat: transcript.as_ref().map(|t| t.read(cx).session_id().to_string()),
+                    chat: transcript.as_ref().map(|t| t.read(cx).chat_id().to_string()),
                     said_out_loud: false,
                 };
                 dictation_ui::About::new(within, Field::Answer { typed, question, around }.picked())

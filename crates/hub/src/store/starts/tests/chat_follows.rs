@@ -7,11 +7,11 @@ use serde_json::Value;
 
 use super::super::PendingStart;
 use super::started::{archive, chat, key, lisbon, lisbon_id, start, unfollow, with_its_chat, with_its_prompt_sent};
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::store::{Store, WorkspacePlacement};
 
 fn requested(dir: &Path) -> Store {
-    let store = store_with_session(dir);
+    let store = store_with_chat(dir);
     let start = PendingStart { follow_chat: true, ..start() };
     let placement = WorkspacePlacement::local_checkout("/repo");
     store.record_start(&lisbon(), &placement, &start, &start_follow("f", "w-lisbon"), &key("k")).unwrap().unwrap();
@@ -28,7 +28,7 @@ fn stopping_the_chat_before_it_has_the_prompt_ends_only_startup_and_archiving_en
     drop(requested(dir.path()));
     let store = open_in(dir.path());
     with_its_chat(&store);
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.follows.len(), 2);
+    assert_eq!(store.open_follows(&"s".into()).unwrap().len(), 2);
     drop(store);
 
     let store = open_in(dir.path());
@@ -41,9 +41,9 @@ fn stopping_the_chat_before_it_has_the_prompt_ends_only_startup_and_archiving_en
     assert_eq!(startup["follow_ended"], true);
     assert_eq!(startup["happened"], "prompt_dropped");
     assert_eq!(startup["why"], "not_taken");
-    let open = store.get_session(&"s".into()).unwrap().session.follows;
+    let open = store.open_follows(&"s".into()).unwrap();
     assert_eq!(open.len(), 1);
-    assert_eq!(open[0].of, FollowOf::Chat { session: chat() });
+    assert_eq!(open[0].of, FollowOf::Chat { chat: chat() });
     assert_eq!(startup["chat_follow_id"], open[0].id.as_str());
     assert_ne!(open[0].id.as_str(), "f");
 
@@ -53,7 +53,7 @@ fn stopping_the_chat_before_it_has_the_prompt_ends_only_startup_and_archiving_en
     assert_eq!(notices[1]["follow_id"], startup["chat_follow_id"]);
     assert_eq!(notices[1]["follow_ended"], true);
     assert_eq!(notices[1]["happened"], "workspace_archived");
-    assert!(store.get_session(&"s".into()).unwrap().session.follows.is_empty());
+    assert!(store.open_follows(&"s".into()).unwrap().is_empty());
 }
 
 #[test]
@@ -62,9 +62,9 @@ fn stopping_startup_reporting_before_creation_doesnt_cancel_the_chat_follow() {
     let store = requested(dir.path());
     unfollow(&store);
     with_its_prompt_sent(&store);
-    let open = store.get_session(&"s".into()).unwrap().session.follows;
+    let open = store.open_follows(&"s".into()).unwrap();
     assert_eq!(open.len(), 1);
-    assert_eq!(open[0].of, FollowOf::Chat { session: chat() });
+    assert_eq!(open[0].of, FollowOf::Chat { chat: chat() });
     let ended = FollowEnded { at_ms: 6, how: FollowEnd::CalledOffByPerson };
     store.end_follow(&"s".into(), &open[0].id, ended).unwrap();
     archive(&store);

@@ -21,7 +21,7 @@ async fn a_chat_names_its_account_as_soon_as_its_agent_launches_and_one_login_in
     let mut accounts = Vec::new();
     for chat in [&first, &second] {
         a_turn_hearing(&hub, &asked, &chat.id, Vec::new()).await;
-        // Who it is is told once the session names it, so it's waited for too.
+        // Who it is is told once the chat names it, so it's waited for too.
         accounts.push(named(&hub, &chat.id, |account| account.identity.email.is_some()).await);
     }
 
@@ -79,7 +79,7 @@ async fn a_launchs_account_is_asked_again_when_the_worker_couldnt_say_and_what_i
     assert_eq!(Some(&account.id), ada.id.as_ref());
     assert_eq!(without_when(&account.limits), [the_week()]);
     assert_eq!(calls.load(Ordering::SeqCst), 3, "asked again until it could say");
-    assert_eq!(hub.store.get_session(&chat.id).unwrap().session.account, ada.id);
+    assert_eq!(crate::store::tests::control_state(&hub.store, &chat.id).agent.account.id, ada.id);
 }
 
 #[tokio::test]

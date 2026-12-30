@@ -2,7 +2,7 @@ use protocol::fixtures;
 use protocol::model::{ChildStatus, ChildWorktree, Rev};
 use rusqlite::params;
 
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{OneValue, Record, Store, lock};
 
 impl Store {
@@ -21,7 +21,7 @@ impl Store {
             child.workspace_id.as_str(),
             child.path,
             child.branch.as_str(),
-            child.session_id.as_str(),
+            child.chat_id.as_str(),
             serde_json::to_string(&child.made_by).unwrap(),
             child.created_at_ms,
             state,
@@ -39,7 +39,7 @@ impl Store {
 #[test]
 fn those_there_or_being_made_are_listed_and_a_removed_one_keeps_its_record() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let ready = fixtures::child_worktree("ready");
     let making = |id: &str| ChildWorktree { status: ChildStatus::Creating, ..fixtures::child_worktree(id) };
     for child in [ready.clone(), fixtures::child_worktree("removed"), making("making")] {

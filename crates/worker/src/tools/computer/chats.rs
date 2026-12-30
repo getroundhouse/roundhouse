@@ -10,7 +10,7 @@ use agents::AgentProcess;
 use computer::{Action, Answer, Failed, Helper, Limits};
 use parking_lot::Mutex;
 use process::{Environment, Program};
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::ToolsToken;
 
 use crate::tools::Caller;
@@ -36,7 +36,7 @@ pub(crate) struct Computers {
     /// helpers too.
     records: PathBuf,
     limits: Limits,
-    chats: Mutex<HashMap<SessionId, Arc<Launch>>>,
+    chats: Mutex<HashMap<ChatId, Arc<Launch>>>,
     /// Numbers each helper's record, since one ended at its limit can still be ending as the next starts.
     started: AtomicU64,
     #[cfg(any(test, feature = "testing"))]
@@ -120,7 +120,7 @@ impl Computers {
             process: OnceLock::new(),
             helper: tokio::sync::Mutex::default(),
         });
-        self.chats.lock().insert(launch.caller.session_id.clone(), launch.clone());
+        self.chats.lock().insert(launch.caller.chat_id.clone(), launch.clone());
         Lease { computers: self.clone(), launch }
     }
 
@@ -131,7 +131,7 @@ impl Computers {
     }
 
     fn launch(&self, caller: &Caller) -> Option<Arc<Launch>> {
-        let launch = self.chats.lock().get(&caller.session_id).cloned()?;
+        let launch = self.chats.lock().get(&caller.chat_id).cloned()?;
         // Only the caller authenticated by this launch's computer token can use its helper.
         (std::ptr::eq(launch.caller.as_ref(), caller) && !launch.process.get()?.is_gone()).then_some(launch)
     }
@@ -200,16 +200,16 @@ impl Computers {
         if let Some(running) = helper.as_ref().filter(|running| !running.helper.is_gone()) {
             return Ok(running.clone());
         }
-        let started = self.start(&caller.session_id).await?;
+        let started = self.start(&caller.chat_id).await?;
         check()?;
         let running = Arc::new(Running { helper: started, retired: AtomicBool::new(false) });
         *helper = Some(running.clone());
         Ok(running)
     }
 
-    async fn start(&self, session_id: &SessionId) -> Result<Helper, Failed> {
+    async fn start(&self, chat_id: &ChatId) -> Result<Helper, Failed> {
         let n = self.started.fetch_add(1, Ordering::Relaxed);
-        let record = self.records.join(format!("computer-{session_id}-{}-{n}.pid", std::process::id()));
+        let record = self.records.join(format!("computer-{chat_id}-{}-{n}.pid", std::process::id()));
         let mut command = self.helper.0.command();
         self.machine.apply(&mut command);
         Helper::start(command, self.limits, Some(record)).await
@@ -228,8 +228,8 @@ impl Drop for Lease {
     /// Leaves the chat to a newer lease, which a restarted agent took before its last one was dropped.
     fn drop(&mut self) {
         let mut chats = self.computers.chats.lock();
-        if chats.get(&self.launch.caller.session_id).is_some_and(|chat| Arc::ptr_eq(chat, &self.launch)) {
-            chats.remove(&self.launch.caller.session_id);
+        if chats.get(&self.launch.caller.chat_id).is_some_and(|chat| Arc::ptr_eq(chat, &self.launch)) {
+            chats.remove(&self.launch.caller.chat_id);
         }
     }
 }

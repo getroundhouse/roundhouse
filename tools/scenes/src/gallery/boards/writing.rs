@@ -3,9 +3,8 @@
 use gpui_kit::px;
 use look::Region;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
 use spec_screens::question_chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::super::frame::{COMPOSER, Part};
 use super::super::steps::{DictateWith, Target};
@@ -28,7 +27,7 @@ fn question() -> TestHub {
     if let Some(EventBody::QuestionAsked { questions, .. }) = events.last_mut() {
         questions.truncate(1);
     }
-    worlds::chat_world(SessionStatus::Idle, events)
+    worlds::chat_world(Turn::Idle, events)
 }
 
 pub(super) const EXAMPLES: &[Screen] = &[

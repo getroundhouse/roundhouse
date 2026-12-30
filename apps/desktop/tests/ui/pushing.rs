@@ -2,8 +2,8 @@
 
 use gpui_kit::TestAppContext;
 use protocol::fixtures::observed;
-use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -15,7 +15,7 @@ fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: 
     let hub = TestHub::new();
     let project = hub.project("cli");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let repository = GithubRepositoryName::named("cli/cli");
     let reason = "Permission to cli/cli.git denied to ada.".to_string();
     let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
@@ -41,7 +41,7 @@ fn a_workspace_says_why_agents_cant_push_and_its_card_opens_git(cx: &mut TestApp
     hub.prepare_preview_providers(&project);
     let workspace = hub.workspace(&project, "ledger");
     hub.update_workspace(&workspace, |w| w.provider = "remote".into());
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let repository = GithubRepositoryName::named("cli/cli");
     let reason = "Permission to cli/cli.git denied to ada.".to_string();
     let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
@@ -88,7 +88,7 @@ fn the_keyboard_opens_the_installation_and_escape_closes_its_card(cx: &mut TestA
     let workspace = hub.workspace(&project, "ledger");
     hub.observe(observed::managed_provider("remote"));
     hub.update_workspace(&workspace, |w| w.provider = "remote".into());
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let bot = "ada-roundhouse[bot]";
     let installation = Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
     let reason = format!("Permission to adalabs/app.git denied to {bot}.");
@@ -122,7 +122,7 @@ fn the_read_warning_survives_push_recovery(cx: &mut TestAppContext) {
     let workspace = hub.workspace(&hub.project("app"), "ledger");
     hub.observe(observed::managed_provider("remote"));
     hub.update_workspace(&workspace, |w| w.provider = "remote".into());
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let repo = hub.workspace_record(&workspace).repository_id.unwrap();
     let repository = GithubRepositoryName::named("adalabs/app");
     let approval = "https://github.com/settings/connections/applications/made-up";
@@ -164,7 +164,7 @@ fn a_push_warning_and_the_hub_share_a_narrow_header_without_moving_the_chat(cx: 
     let workspace = hub.workspace(&project, "a-long-workspace-name-that-needs-to-shorten");
     hub.observe(observed::managed_provider("remote"));
     hub.update_workspace(&workspace, |w| w.provider = "remote".into());
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let repo = hub.workspace_record(&workspace).repository_id.unwrap();
     let reach = Reach::TokenRefused {
         repository: GithubRepositoryName::named("signals/app"),

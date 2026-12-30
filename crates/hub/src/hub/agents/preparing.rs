@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use protocol::attachment::{Attachment, AttachmentFile};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
-use protocol::model::{AgentKind, Session, SessionId, WorkspaceId};
+use protocol::model::{AgentKind, ChatId, WorkspaceId};
 use protocol::worker::preparation::{ChatPreparation, LaunchInputs, PreparationClient, PrepareRefusal};
 
 use crate::error::internal;
 use crate::hub::{Hub, WorkerLinkV7};
 use crate::logins::{Handed, Launching, NO_ACCOUNT_TO_SPARE};
-use crate::store::{LaunchLogin, SessionLogin};
+use crate::store::LaunchLogin;
 use crate::worker_link::WorkerLinkId;
 
 /// Across every chat, since one can close and open again while its worker's connection goes on.
@@ -21,7 +21,7 @@ static REVISIONS: AtomicU64 = AtomicU64::new(1);
 
 /// What the chat is about to send.
 pub(crate) struct ToPrepare {
-    pub(crate) chat: SessionId,
+    pub(crate) chat: ChatId,
     /// A chat changes agent as the prompt goes, so its record can still name another.
     pub(crate) agent: AgentKind,
     pub(crate) files: Vec<Attachment>,
@@ -44,13 +44,10 @@ impl Hub {
         // First, so a preparation that was dropped can't replace this one.
         let revision = REVISIONS.fetch_add(1, Ordering::Relaxed);
         let link = &self.held_link(link).ok_or_else(|| unreachable(&"its connection has ended"))?;
-        let session = self.session_get(chat.clone()).await?;
-        let files = self.placed(&session.workspace_id, chat, files).await?;
-        let on = if session.agent == agent {
-            SessionLogin::of(session.account_source, session.account.as_ref())
-        } else {
-            SessionLogin::NoneYet
-        };
+        let id = chat.clone();
+        let (workspace_id, on) = self.blocking(move |store| store.launch_for(&id, agent)).await?;
+        let key = crate::hub::ChatKey { workspace_id, chat_id: chat.clone() };
+        let files = self.placed(&key.workspace_id, chat, files).await?;
         let handed = self.launching(agent, on.clone()).await;
         let no_account_to_spare = matches!(handed, Ok(Launching::NoAccountToSpare));
         let handed = handed.and_then(|launching| match launching {
@@ -66,7 +63,7 @@ impl Hub {
                     supplied = handed.supplied;
                     (handed.account.clone(), handed.placed)
                 });
-                match self.launch_inputs(link, &session, agent, handed).await {
+                match self.launch_inputs(link, &key, agent, handed).await {
                     Err(e) if e.code == ErrorCode::Unavailable => return Err(e),
                     inputs => (inputs.map_err(|e| e.message), given),
                 }
@@ -84,7 +81,7 @@ impl Hub {
     async fn placed(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         files: &[Attachment],
     ) -> Result<Vec<AttachmentFile>, ApiError> {
         if files.is_empty() { Ok(Vec::new()) } else { self.place_attachments(chat, workspace, files).await }
@@ -93,14 +90,14 @@ impl Hub {
     async fn launch_inputs(
         &self,
         link: &WorkerLinkV7,
-        session: &Session,
+        key: &crate::hub::ChatKey,
         agent: AgentKind,
         login: Option<Handed>,
     ) -> Result<LaunchInputs, ApiError> {
-        let (workspace, cwd) = self.ready_workspace(&session.workspace_id).await?.into_parts();
+        let (workspace, cwd) = self.ready_workspace(&key.workspace_id).await?.into_parts();
         let mut env = self.workspace_env(&workspace).await?;
-        env.push(("CONDUCTOR_SESSION_ID".to_string(), session.id.to_string()));
-        let (_, tools_token) = link.tools_for(&workspace.id, &session.id).await.map_err(|e| {
+        env.push(("CONDUCTOR_SESSION_ID".to_string(), key.chat_id.to_string()));
+        let (_, tools_token) = link.tools_for(&workspace.id, &key.chat_id).await.map_err(|e| {
             if e == rrpc::Error::Unauthorized {
                 internal("the worker doesn't serve this chat's workspace")
             } else if e == rrpc::Error::Unavailable {

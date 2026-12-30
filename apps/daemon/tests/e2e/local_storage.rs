@@ -11,7 +11,7 @@ use protocol::model::{GithubToken, ProjectId, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
-use crate::support::{TestDaemon, git, wait_for_setup, wait_for_turn_end};
+use crate::support::{TestDaemon, git, wait_for_setup};
 
 fn read(hub: &client_core::Hub) -> LocalStorage {
     hub.send(|api: ProvidersClient| api.storage()).wait().unwrap()
@@ -55,20 +55,20 @@ fn local_storage_is_checked_on_the_hub_and_a_missing_drive_never_falls_back() {
     assert_eq!(read(hub), saved);
     // A checkout never needs the managed clones directory.
     fs::remove_dir(root.join("clones")).unwrap();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let tree = Path::new(workspace.path.as_deref().unwrap());
     assert!(tree.starts_with(root.join("workspaces")));
     assert!(!root.join("clones").exists());
-    client.session_prompt(&session.id, "tool:echo $TMPDIR > scratch; say:done", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:echo $TMPDIR > scratch; say:done");
     let temporary = fs::read_to_string(tree.join("scratch")).unwrap();
     assert_eq!(temporary.trim(), std::env::var("TMPDIR").unwrap_or_default(), "the machine's, not the drive's");
     fs::remove_file(tree.join("scratch")).unwrap();
     let reset = save(hub, Path::new(&first.default_folder), saved.revision);
     assert_eq!(reset.folder, reset.default_folder);
-    assert_eq!(client.workspace_archive(&workspace.id, false).unwrap().status, WorkspaceStatus::Archived);
-    let restored = client.workspace_restore(&workspace.id).unwrap();
-    assert_eq!(restored.path, workspace.path);
+    client.workspace_archive(&workspace.id, false).unwrap();
+    assert_eq!(crate::support::workspace(&client, &workspace.id).status, WorkspaceStatus::Archived);
+    client.workspace_restore(&workspace.id).unwrap();
+    assert_eq!(test_hub::workspace_detail(&client, &workspace.id).path, workspace.path);
     assert!(tree.is_dir());
     let next = test_hub::create_workspace(&client, &project.id).unwrap();
     assert!(Path::new(&next.path.unwrap()).starts_with(daemon.path("workspaces")));
@@ -141,6 +141,7 @@ fn only_a_finished_clone_keeps_its_drive_across_storage_changes_and_restarts() {
     let new_tree = Path::new(second.path.as_deref().unwrap());
     assert!(new_tree.starts_with(daemon.path("other/workspaces")));
     assert_eq!(clone_of(new_tree), original);
-    assert_eq!(client.workspace_restore(&first.id).unwrap().path, first.path);
+    client.workspace_restore(&first.id).unwrap();
+    assert_eq!(test_hub::workspace_detail(&client, &first.id).path, first.path);
     assert_eq!(clone_of(tree), original);
 }

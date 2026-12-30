@@ -3,41 +3,55 @@
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use protocol::client::HubFrame;
-use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Subject;
+use client_core::Connection;
+use protocol::client::workspaces::{DetailChange, WorkspaceDetail, WorkspacesClient};
 use protocol::model::{ChangeSummary, ChangedFile, LineCounts, Observed};
 
-use crate::support::{RawConnection, TestDaemon, changes_in, following, wait_for_turn_end, workspace};
+use crate::support::TestDaemon;
 
-/// Makes a workspace with an untracked `.gitignore` that ignores `target/`, and follows it on a new connection. Returns
-/// once the summary the connection holds is current.
-fn followed(daemon: &TestDaemon) -> (PathBuf, RawConnection, ChangeSummary) {
-    let client = daemon.client();
-    let (made, session) = daemon.workspace(&client);
-    let worktree = PathBuf::from(workspace(&client, &made.id).path.unwrap());
-    std::fs::write(worktree.join(".gitignore"), "target/\n").unwrap();
-    client.session_prompt(&session.id, "tool:true", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-
-    let mut connection = following(daemon, vec![Subject::Workspace { id: made.id }]);
-    let listed =
-        connection.sent.iter().any(|frame| matches!(frame, HubFrame::Listed { listed: Listed::Workspace(_), .. }));
-    assert!(listed, "where the workspace stands came before the reply: {:#?}", connection.sent);
-    let summary = next_current(&mut connection, "the summary to be current", |_| true);
-    (worktree, connection, summary)
+struct Changes<'a> {
+    daemon: &'a TestDaemon,
+    _client: Connection,
+    updates: rrpc::Updates<WorkspaceDetail, DetailChange>,
 }
 
-fn next_current(connection: &mut RawConnection, what: &str, wanted: impl Fn(&ChangeSummary) -> bool) -> ChangeSummary {
-    let before = connection.sent.len();
-    let current = |frame: &HubFrame| match changes_in(frame) {
-        Some(Observed::Current { value }) if wanted(value) => Some(value.clone()),
-        _ => None,
+impl Changes<'_> {
+    fn next_current(&mut self, wanted: impl Fn(&ChangeSummary) -> bool) -> ChangeSummary {
+        self.daemon.runtime().block_on(waiting::task::for_signal("a current change summary", async {
+            loop {
+                let changes = match self.updates.next().await.unwrap() {
+                    rrpc::Update::Replace(detail) => detail.changes,
+                    rrpc::Update::Value(DetailChange::Changes(changes)) => changes,
+                    _ => continue,
+                };
+                if let Observed::Current { value } = changes
+                    && wanted(&value)
+                {
+                    return value;
+                }
+            }
+        }))
+    }
+}
+
+fn followed(daemon: &TestDaemon) -> (PathBuf, Changes<'_>, ChangeSummary) {
+    let client = daemon.client();
+    let (made, chat) = daemon.workspace(&client);
+    let worktree = PathBuf::from(made.path.unwrap());
+    std::fs::write(worktree.join(".gitignore"), "target/\n").unwrap();
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:true");
+
+    let copy = daemon.client();
+    let api: WorkspacesClient = copy.application_client().unwrap();
+    let watching = daemon.runtime().block_on(api.detail(made.id).watch()).unwrap();
+    let (initial, updates) = watching.into_parts();
+    let mut changes = Changes { daemon, _client: copy, updates };
+    let first = match initial.changes {
+        Observed::Current { value } if file(&value, ".gitignore").is_some() => value,
+        _ => changes.next_current(|summary| file(summary, ".gitignore").is_some()),
     };
-    connection.until(what, |sent| sent[before..].iter().any(|frame| current(frame).is_some()));
-    connection.sent[before..].iter().find_map(current).unwrap()
+    (worktree, changes, first)
 }
 
 fn file<'a>(summary: &'a ChangeSummary, path: &str) -> Option<&'a ChangedFile> {
@@ -56,9 +70,9 @@ fn an_edit_outside_any_turn_reaches_a_client_that_follows_the_workspace() {
     let (worktree, mut connection, first) = followed(&daemon);
 
     write(&worktree, "edited.txt", "one\ntwo\nthree\n");
-    let made = next_current(&mut connection, "the new file", |summary| file(summary, "edited.txt").is_some());
+    let made = connection.next_current(|summary| file(summary, "edited.txt").is_some());
     write(&worktree, "edited.txt", "one\ntwo\nthree\nfour\n");
-    let edited = next_current(&mut connection, "the edit", |summary| {
+    let edited = connection.next_current(|summary| {
         file(summary, "edited.txt").is_some_and(|edited| edited.lines == Some(LineCounts { added: 4, removed: 0 }))
     });
 
@@ -77,11 +91,9 @@ fn a_build_into_an_ignored_folder_brings_no_summary() {
     for n in 0..1_000 {
         write(&worktree, &format!("target/debug/deps/{}/{n}.o", n % 10), "built\n");
     }
-    // Ten times the quiet a summary waits for, to give one the build woke time to arrive.
-    let after_the_build: Vec<HubFrame> = connection.within(Duration::from_secs(1)).to_vec();
+    // The next summary must already include the edit. A summary from the build alone would arrive first.
     write(&worktree, "edited.txt", "one\n");
-    let edited = next_current(&mut connection, "the edit", |summary| file(summary, "edited.txt").is_some());
-
-    assert!(!after_the_build.iter().any(|frame| changes_in(frame).is_some()), "{after_the_build:#?}");
+    let edited = connection.next_current(|_| true);
+    assert!(file(&edited, "edited.txt").is_some(), "{edited:?}");
     assert!(edited.files.iter().all(|file| !file.path.starts_with("target/")), "{edited:?}");
 }

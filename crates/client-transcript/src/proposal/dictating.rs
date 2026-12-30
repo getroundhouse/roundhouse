@@ -77,7 +77,7 @@ impl ProposalView {
     fn dictated_within(&self) -> dictation_ui::Within {
         dictation_ui::Within {
             workspace: Some(self.proposal.workspace_id.to_string()),
-            chat: Some(self.proposal.session_id.to_string()),
+            chat: Some(self.proposal.chat_id.to_string()),
             said_out_loud: false,
         }
     }

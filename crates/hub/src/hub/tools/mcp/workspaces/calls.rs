@@ -52,10 +52,10 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
         Ok(read) => read,
         Err(why) => return refused("invalid_input", &why),
     };
-    let session = caller.session;
+    let chat = &caller.chat;
     if !paths.is_empty() {
         // A retry must still find the start after the agent has moved or removed the files.
-        match caller.hub.previous_start(&session.id, &asked.key).await {
+        match caller.hub.previous_start(&chat.chat_id, &asked.key).await {
             Ok(Some(earlier)) => return started(&earlier),
             Ok(None) => {}
             Err(error) => return refused("refused", &error.message),
@@ -66,7 +66,7 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
             Err(_) => return refused("refused", "the worker couldn't send the files"),
         };
     }
-    match caller.hub.start_workspace(&session.workspace_id, session.id.clone(), asked, model).await {
+    match caller.hub.start_workspace(&chat.workspace_id, chat.chat_id.clone(), asked, model).await {
         Ok(answer) => started(&answer),
         Err(error) => refused("refused", &error.message),
     }

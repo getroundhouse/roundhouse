@@ -2,7 +2,7 @@ use protocol::event::{AgentTask, TaskKind};
 
 use crate::folds::{Fold, Folds};
 use crate::item_key::ItemKey;
-use crate::transcript::OpenFollow;
+use crate::transcript::FollowStatus;
 
 /// With more, a group with several is gathered into one line. Four is as many as read at a glance under the working
 /// line.
@@ -73,7 +73,7 @@ impl Group {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Work {
     Task(TaskGroup, AgentTask),
-    Follow(OpenFollow),
+    Follow(FollowStatus),
 }
 
 impl Work {

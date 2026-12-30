@@ -26,7 +26,7 @@ impl Transcript {
         }
 
         let refreshing = query.steps.is_some();
-        let reply = self.hub.find_transcript(self.session.document(), query.needle.query().to_owned());
+        let reply = self.hub.find_transcript(self.reader.document(), query.needle.query().to_owned());
         query.counted = look::Counted::Counting;
         query.counting = Some(cx.spawn(async move |this, cx| match reply.recv().await {
             Ok(Matches::Found { through, hits }) => {

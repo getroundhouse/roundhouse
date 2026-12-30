@@ -38,7 +38,7 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     let result = &one["result"];
     assert_eq!(result["isError"], false, "{result}");
     let store = &hub.store;
-    let chats = store.list_sessions(&target.id).unwrap();
+    let chats = store.chats(&target.id).unwrap();
     let [chat] = chats.as_slice() else { panic!("expected one chat") };
     assert_eq!(chat.title.as_deref(), Some("Review the parser"));
     assert_eq!(store.get_workspace(&target.id).unwrap().title.as_deref(), Some("Review the parser"));
@@ -50,13 +50,14 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
         serde_json::from_str::<serde_json::Value>(&titles[0].context).unwrap()["first_prompt"],
         "Review the parser"
     );
-    let record = json!({"chat": Link::Session(chat.id.clone()).to_string(),"following":false});
+    let record = json!({"chat": Link::Chat(chat.id.clone()).to_string(),"following":false});
     assert_eq!(result["structuredContent"], record);
     assert_eq!(result["content"][0]["text"], record.to_string());
-    assert_eq!(chat.agent, AgentKind::Claude);
-    assert_eq!(chat.mode, protocol::fixtures::plan_mode());
-    assert_eq!(chat.effort, protocol::capability::settings::Effort::Low);
-    assert_eq!(chat.started_by, StartedBy::Session { session_id: "s".into(), call: Some("call".into()) });
+    let (selection, mode) = store.chat_settings(&chat.id).unwrap();
+    assert_eq!(selection.agent, AgentKind::Claude);
+    assert_eq!(mode, protocol::fixtures::plan_mode());
+    assert_eq!(selection.effort, protocol::capability::settings::Effort::Low);
+    assert_eq!(chat.started_by, StartedBy::Chat { chat_id: "s".into(), call: Some("call".into()) });
     assert_eq!(store.get_workspace(&target.id).unwrap().user_active_at_ms, target.user_active_at_ms);
     waiting::task::until(TIMEOUT, "the agent to get the prompt", || !asked.prompts_given(&chat.id).is_empty()).await;
     assert_eq!(asked.prompts_given(&chat.id).len(), 1);
@@ -69,7 +70,7 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
         })
         .unwrap();
     assert_eq!(prompt.text, "Review the parser");
-    assert_eq!(from, PromptFrom::Session { session: "s".into() });
+    assert_eq!(from, PromptFrom::Chat { chat: "s".into() });
     assert_eq!(prompt.files[0].name, "parser.log");
     assert_eq!(asked.requests::<AttachmentWrite>().len(), 1, "the agent's worker was given it");
 }
@@ -84,8 +85,8 @@ async fn a_supplied_chat_title_skips_the_first_call_and_the_next_check_can_chang
     let args = json!({"prompt":"Review the migration", "initial_title":" Migration  tests ", "model_scale_level":1});
     let started = server.success("review", "start_chat", &args).await;
     assert_eq!(server.success("review", "start_chat", &args).await, started);
-    let Link::Session(id) = started["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
-    let chat = store.get_session(&id).unwrap().session;
+    let Link::Chat(id) = started["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
+    let chat = store.chat(&id).unwrap();
     assert_eq!((chat.title.as_deref(), chat.title_source), (Some("Migration tests"), TitleSource::Generated));
     assert_eq!(store.get_workspace(&workspace.id).unwrap().title, workspace.title);
     let [(_, initial)] = &hub.title_events(&id)[..] else { panic!("one title for the retried start") };
@@ -109,10 +110,10 @@ async fn a_supplied_chat_title_skips_the_first_call_and_the_next_check_can_chang
     let (_, turn) = hub.title_events(&id).pop().unwrap();
     assert!(turn.prior_summary_seq.is_none());
     assert_eq!(turn.context.unwrap().responsibility.as_deref(), Some("Verify rollback"));
-    assert_eq!(store.get_session(&id).unwrap().session.title.as_deref(), Some("Schema rollback"));
+    assert_eq!(store.chat(&id).unwrap().title.as_deref(), Some("Schema rollback"));
 
     server.success("manual", "change_chat", &json!({"chat":started["chat"], "title":"Schema rollback"})).await;
-    assert_eq!(store.get_session(&id).unwrap().session.title_source, TitleSource::ByHand);
+    assert_eq!(store.chat(&id).unwrap().title_source, TitleSource::ByHand);
 }
 
 #[tokio::test]
@@ -128,19 +129,19 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
     assert_eq!(one["result"]["isError"], false, "{one}");
     let started = &one["result"]["structuredContent"];
     assert_eq!(started["following"], true);
-    let follows = server.hub.store.get_session(&"s".into()).unwrap().session.follows;
+    let follows = server.hub.store.open_follows(&"s".into()).unwrap();
     assert_eq!(follows.len(), 1);
     assert_eq!(started["follow_id"], follows[0].id.as_str());
-    let FollowOf::Chat { session } = &follows[0].of else { panic!("expected a chat follow") };
-    let reviewer = server.hub.store.get_session(session).unwrap().session;
+    let FollowOf::Chat { chat } = &follows[0].of else { panic!("expected a chat follow") };
+    let reviewer = server.hub.store.chat(chat).unwrap();
     assert_eq!(reviewer.workspace_id.as_str(), "w");
-    assert!(reviewer.mode.is_full_access());
+    assert!(server.hub.store.chat_settings(chat).unwrap().1.is_full_access());
     server.success("stop", "stop_following", &json!({"follow_id":follows[0].id})).await;
     let server = server.restarted().await;
     assert_eq!(server.forward("key", said(), &call("Review")).await, one);
     assert_eq!(server.forward("key", said(), &call("Different")).await["result"]["isError"], true);
-    assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 2);
-    assert!(server.hub.store.get_session(&"s".into()).unwrap().session.follows.is_empty());
+    assert_eq!(server.hub.store.chats(&"w".into()).unwrap().len(), 2);
+    assert!(server.hub.store.open_follows(&"s".into()).unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -158,5 +159,5 @@ async fn an_unavailable_model_or_file_leaves_no_chat() {
         let answer = server.forward(&crate::hub::new_id(), said(), &call).await;
         assert_eq!(answer["result"]["isError"], true, "{answer}");
     }
-    assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 1);
+    assert_eq!(server.hub.store.chats(&"w".into()).unwrap().len(), 1);
 }

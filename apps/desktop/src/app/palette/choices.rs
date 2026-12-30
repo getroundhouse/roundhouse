@@ -2,7 +2,8 @@ use std::cmp::Reverse;
 
 pub(super) use client_core::workspace_order::search::archived;
 use client_core::workspace_order::search::{self, rank};
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::WorkspaceId;
 
 use super::Palette;
 use super::commands::Group;
@@ -17,11 +18,7 @@ pub(super) enum Choice {
 }
 
 impl Palette {
-    pub(super) fn number(&self, w: &Workspace) -> Option<String> {
-        search::number(&self.records, w)
-    }
-
-    pub(super) fn accepts(&self, w: &Workspace) -> bool {
+    pub(super) fn accepts(&self, w: &WorkspaceRow) -> bool {
         self.archive.lists(w.status) && self.project.as_ref().is_none_or(|p| p == &w.project_id)
     }
 
@@ -77,7 +74,7 @@ impl Palette {
         let mut workspaces = Vec::new();
         if !only {
             for w in self.records.workspaces().iter().filter(|w| self.accepts(w)) {
-                if let Some(key) = rank(w, self.number(w).as_deref(), &query) {
+                if let Some(key) = rank(w, search::number(w).as_deref(), &query) {
                     workspaces.push((key, Choice::Workspace(w.id.clone())));
                 }
             }

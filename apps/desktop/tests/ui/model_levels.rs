@@ -1,9 +1,9 @@
 use gpui_kit::TestAppContext;
 use protocol::capability::settings::{Effort, Speed};
 use protocol::client::agent_catalog::AgentCatalogClient;
-use protocol::model::{AgentKind, ModelName, SessionStatus};
+use protocol::model::{AgentKind, ModelName};
 use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
@@ -52,7 +52,7 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
     let hub = TestHub::builder().agent_offers(vec![agent, codex_without_astra()]).build();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     change_scale(&mut ui, |levels| levels[3].choices.push(fable(Effort::Medium)));
@@ -61,7 +61,7 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     ui.wait("the first available model at 4", |ui| {
         ui.label("model-picker").as_deref() == Some("Opus High") && ui.on("send")
     });
-    let origin = || hub.session(&chat).unwrap().composer.unwrap().origin;
+    let origin = || hub.controls(&chat).composer.origin;
     assert_eq!(origin(), SelectionOrigin::Level(ScaleLevelId(4)));
     ui.press("secondary-j");
     assert!(ui.label(("level-choice", 0usize)).unwrap().contains("Unavailable"));
@@ -83,7 +83,7 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     assert_eq!(ui.label("model-picker").as_deref(), Some("Opus High"));
     ui.press("enter");
     ui.wait("the unranked choice", |ui| ui.label("model-picker").as_deref() == Some("Haiku Low Fast") && ui.on("send"));
-    assert_eq!(hub.session(&chat).unwrap().composer_selection().speed, Speed::Fast);
+    assert_eq!(hub.controls(&chat).composer_selection().speed, Speed::Fast);
     ui.hover("model-picker");
     ui.wait_out_a_tooltip();
     assert_eq!(ui.label("no-model-level").as_deref(), Some("No level"));
@@ -100,8 +100,8 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
 
 #[gpui_kit::test]
 fn resetting_returns_to_the_exact_choice_even_when_its_level_would_pick_another_model(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let original = protocol::prompt::ModelSelection::execution(&hub.session(&chat).unwrap());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
+    let original = hub.controls(&chat).agent.selection;
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     change_scale(&mut ui, |levels| levels[4].choices.insert(0, fable(Effort::High)));
@@ -112,7 +112,7 @@ fn resetting_returns_to_the_exact_choice_even_when_its_level_would_pick_another_
     ui.wait("the original choice at 5", |ui| {
         ui.on("send") && ui.label("model-picker").as_deref() == Some("Opus Extra high")
     });
-    assert_eq!(hub.session(&chat).unwrap().composer_selection(), original);
+    assert_eq!(hub.controls(&chat).composer_selection(), original);
     ui.input(" draft");
     assert_eq!(ui.composer_text(), "Keep this draft");
     assert!(ui.events().is_empty());
@@ -120,7 +120,7 @@ fn resetting_returns_to_the_exact_choice_even_when_its_level_would_pick_another_
 
 #[gpui_kit::test]
 fn revealing_levels_keeps_the_model_and_send_in_place(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     ui.input("Keep this");
@@ -150,7 +150,7 @@ fn revealing_levels_keeps_the_model_and_send_in_place(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_level_track_slides_to_the_right_and_back_without_moving_the_model(cx: &mut TestAppContext) {
     use look::motion::PANEL;
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     ui.allow_motion();
@@ -201,7 +201,7 @@ fn the_level_arrows_skip_missing_models_and_stop_at_the_ends(cx: &mut TestAppCon
     let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
     let hub = TestHub::builder().agent_offers(vec![agent]).build();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     change_scale(&mut ui, |levels| {
@@ -232,8 +232,8 @@ fn the_level_arrows_skip_missing_models_and_stop_at_the_ends(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn manage_opens_the_browsed_level_and_saves_without_changing_the_chat(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let original = hub.session(&chat).unwrap().composer_selection();
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
+    let original = hub.controls(&chat).composer_selection();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     ui.input("Keep the draft");
@@ -250,7 +250,7 @@ fn manage_opens_the_browsed_level_and_saves_without_changing_the_chat(cx: &mut T
     ui.click("settings-back");
     ui.wait("the chat", |ui| ui.has("model-picker"));
     assert_eq!(ui.composer_text(), "Keep the draft");
-    assert_eq!(hub.session(&chat).unwrap().composer_selection(), original);
+    assert_eq!(hub.controls(&chat).composer_selection(), original);
     ui.click("model-picker");
     ui.click(("browse-level", 2usize));
     ui.wait("the saved choice in the picker", |ui| {
@@ -268,7 +268,7 @@ fn manage_opens_the_browsed_level_and_saves_without_changing_the_chat(cx: &mut T
 
 #[gpui_kit::test]
 fn a_new_order_takes_effect_in_a_chat_when_the_level_is_chosen_again(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     hub.queue_turn(|mut turn| async move {
         turn.say("Checked");
     });
@@ -295,7 +295,7 @@ fn a_new_order_takes_effect_in_a_chat_when_the_level_is_chosen_again(cx: &mut Te
     ui.input("Check the change");
     ui.press("enter");
     ui.wait_idle_with("the next turn", |text| text.contains("Checked"));
-    assert_eq!(hub.session(&chat).unwrap().model.as_str(), "opus");
+    assert_eq!(hub.controls(&chat).agent.selection.model.as_str(), "opus");
 
     ui.open_new_workspace();
     ui.wait("the new default", |ui| ui.label("new-workspace-model").as_deref() == Some("Fable Medium"));
@@ -303,7 +303,7 @@ fn a_new_order_takes_effect_in_a_chat_when_the_level_is_chosen_again(cx: &mut Te
     ui.wait("the unchanged chat", |ui| ui.label("model-picker").as_deref() == Some("Opus High"));
     ui.click(("current-model-level", 4usize));
     ui.wait("the new composer model", |ui| ui.label("model-picker").as_deref() == Some("Fable Medium"));
-    assert_eq!(hub.session(&chat).unwrap().composer_selection().model.as_str(), "fable");
+    assert_eq!(hub.controls(&chat).composer_selection().model.as_str(), "fable");
 }
 
 #[gpui_kit::test]
@@ -313,7 +313,7 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
     let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
     let hub = TestHub::builder().agent_offers(vec![agent]).build();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     let catalog = client_core::ListWatch::new(ui.view().hub().client::<AgentCatalogClient>().current());
@@ -344,7 +344,7 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
 fn the_narrow_editor_steps_back_from_a_level_without_closing_settings(cx: &mut TestAppContext) {
     use gpui_kit::{px, size};
 
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 5usize)));
     ui.click("model-picker");

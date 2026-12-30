@@ -11,7 +11,7 @@ use super::conversation::{AgentPoint, PromptPoint, Start};
 use super::output::ThinkingForm;
 use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, Settings, Takes, Verbosity};
 use super::*;
-use crate::model::{AgentSessionId, ApprovalId, Seq, TaskId};
+use crate::model::{AgentConversationId, ApprovalId, Seq, TaskId};
 use crate::prompt::Prompt;
 
 fn mode(unasked: Unasked, plan: bool) -> ApprovalMode {
@@ -156,7 +156,7 @@ fn a_compaction_is_sent_something_to_keep_only_where_the_agent_reads_it() {
 
 #[test]
 fn a_launch_needs_what_it_starts_from() {
-    let conversation = || AgentSessionId::from("c");
+    let conversation = || AgentConversationId::from("c");
 
     assert_eq!(Start::New { conversation: None }.needs(), None);
     assert_eq!(
@@ -295,10 +295,10 @@ fn a_new_conversation_is_named_exactly_where_the_kind_takes_the_hubs_ids() {
         },
         ..Capabilities::default()
     };
-    let new = |named: bool| Start::New { conversation: named.then(|| AgentSessionId::from("c")) };
+    let new = |named: bool| Start::New { conversation: named.then(|| AgentConversationId::from("c")) };
     let fork = |named: bool| Start::Fork {
-        from: AgentSessionId::from("b"),
-        conversation: named.then(|| AgentSessionId::from("c")),
+        from: AgentConversationId::from("b"),
+        conversation: named.then(|| AgentConversationId::from("c")),
         before: None,
     };
     let given = ids(conversation::ConversationIds::Given);
@@ -373,7 +373,7 @@ fn a_reports_keeper_is_where_its_state_is_kept() {
     let aside = Report::Aside { asked: Seq::new(1), answer: "yes".into() };
 
     assert_eq!(Report::Findings { findings: vec![] }.needs(), Some(turns::Capability::ReviewFindings.into()));
-    assert_eq!(Report::Models { models: vec![] }.keeper(), Keeper::Session);
+    assert_eq!(Report::Models { models: vec![] }.keeper(), Keeper::Chat);
     assert_eq!(aside.keeper(), Keeper::Log);
     assert_eq!(Report::ThinkingProgress { tokens: 1 }.keeper(), Keeper::Shown);
     let covered = Report::Covered { wait: output::CoverWait(1) };

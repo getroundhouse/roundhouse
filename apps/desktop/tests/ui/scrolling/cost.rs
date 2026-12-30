@@ -2,16 +2,16 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::Seq;
 use test_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::{A_FRAME, long_reply, open_on_a_chat_saying, wait_for_the_list_to_settle};
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 /// Only the rows in the window, and a few to a frame of those out of sight, are measured again.
 #[gpui_kit::test]
-fn a_change_of_width_measures_what_shows_and_not_the_whole_session(cx: &mut TestAppContext) {
+fn a_change_of_width_measures_what_shows_and_not_the_whole_chat(cx: &mut TestAppContext) {
     /// More than a window holds with what's laid out past its ends, and far fewer than are loaded.
     const A_WINDOWFUL: u64 = 60;
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 850, long_reply);
@@ -89,8 +89,8 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));
         turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
     }
-    let session = hub.chat(&workspace, SessionStatus::Idle, events);
-    let mut newest = hub.events_from(&session, Seq::default()).pop().unwrap();
+    let chat = hub.chat(&workspace, Turn::Idle, events);
+    let mut newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let last = ui.row_of(&newest);
@@ -125,7 +125,7 @@ fn a_working_chats_marks_move_without_drawing_its_rows_again(cx: &mut TestAppCon
     /// The frames drawn, over which the time so far goes on twice.
     const FRAMES: u32 = 12;
     let events = first_turn(user_prompt("Keep the ledger."), [text("msg-0", "Reading the ledger.")]);
-    let (hub, chat) = one_chat(SessionStatus::Running, events);
+    let (hub, chat) = one_chat(Turn::Working, events);
     hub.working_for(&chat, 31_600);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();

@@ -2,7 +2,7 @@
 //! changed the running tasks or cleared a failure by the time the follower wakes up.
 use serde::{Deserialize, Serialize};
 
-use super::{ApprovalId, FollowEnd, ProposalId, RevisionNumber, Seq, SessionId};
+use super::{ApprovalId, ChatId, FollowEnd, ProposalId, RevisionNumber, Seq};
 use crate::event::TaskKind;
 use crate::link::Link;
 
@@ -93,7 +93,8 @@ pub enum StoppedBy {
     #[n(2)]
     Chat {
         #[n(1)]
-        session: SessionId,
+        #[serde(rename = "session")]
+        chat: ChatId,
     },
     #[serde(other)]
     #[n(3)]
@@ -171,8 +172,8 @@ impl ChatNews {
         }
     }
 
-    pub(super) fn said(&self, session: &SessionId) -> String {
-        let chat = Link::Session(session.clone());
+    pub(super) fn said(&self, chat: &ChatId) -> String {
+        let chat = Link::Chat(chat.clone());
         match self {
             Self::TurnEnded { .. } => format!("A turn ended in {chat}"),
             Self::TurnStopped { .. } => format!("The turn stopped in {chat}"),

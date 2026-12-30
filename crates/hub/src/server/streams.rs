@@ -54,7 +54,7 @@ pub(super) fn serve(
 }
 
 impl Connection {
-    /// A session's list, log, tail and changes share a stream. Workspace lists stay ahead of the Subscribe reply
+    /// A chat's list, log, tail and changes share a stream. Workspace lists stay ahead of the Subscribe reply
     /// on the control stream.
     pub(super) fn feed(&self) -> mpsc::Sender<Outgoing> {
         self.feeds

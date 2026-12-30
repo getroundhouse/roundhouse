@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use protocol::model::{AgentDescription, AgentSessionId, ModelName};
+use protocol::model::{AgentConversationId, AgentDescription, ModelName};
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -115,7 +115,7 @@ impl JsonRpcAgent for Antigravity {
         _bin: &Path,
         options: &AgentOptions,
         _work: &Path,
-        id: &AgentSessionId,
+        id: &AgentConversationId,
     ) -> Result<(), Failed> {
         if let Some(files) =
             options.binary.home.as_deref().and_then(|home| super::super::files::ConversationFiles::of(home, id))

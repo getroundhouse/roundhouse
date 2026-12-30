@@ -6,11 +6,10 @@ use std::time::Duration;
 use client_dial::PairedHub;
 use desktop::last_input::last_input_was;
 use gpui_kit::{TestAppContext, point, px};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::menus::choose;
-use crate::support::{Ui, direct_source, direct_source_six, one_chat};
+use crate::support::{Ui, direct_source, one_chat};
 
 const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" } else { "This computer" };
 const STUDIO: &str = "Studio";
@@ -41,12 +40,13 @@ fn switch(ui: &mut Ui<'_>, key: &str, expected: &str) {
 
 #[gpui_kit::test]
 fn cycling_wraps_in_switcher_order_and_returns_to_the_draft(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
     let (_dir, source) = direct_source(&hub);
     save_hubs(&source.paths.data_dir, &[STUDIO, "Den"]);
     let mut ui = Ui::open_on_source(cx, source);
-    ui.wait("the composer", |ui| ui.has(look::Region::Composer.id()));
+    ui.wait("the editable composer", |ui| ui.has("send") && !ui.off("send"));
     ui.input("half");
+    assert_eq!(ui.composer_text(), "half");
 
     switch(&mut ui, "`", STUDIO);
     assert!(!ui.has("toggle-sidebar"));
@@ -89,7 +89,7 @@ fn only_the_hub_on_screen_hears_that_the_app_is_in_use(cx: &mut TestAppContext) 
     let hub = TestHub::new();
     let asked = hub.asked();
     let said = || asked.last("client_in_use")?.get("in_use")?.as_bool();
-    let (_dir, source) = direct_source_six(&hub);
+    let (_dir, source) = direct_source(&hub);
     save_hubs(&source.paths.data_dir, &[STUDIO]);
     let mut ui = Ui::open_on_source(cx, source);
     ui.cx.update(|cx| last_input_was(Some(Duration::from_secs(1)), cx));
@@ -137,14 +137,14 @@ fn performance_stats_keep_the_tab_and_position_but_release_the_paused_sample_whe
 
 #[gpui_kit::test]
 fn the_palette_offers_cycling_and_other_hubs_by_name_including_after_the_tenth(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
     let (_dir, source) = direct_source(&hub);
     save_hubs(
         &source.paths.data_dir,
         &[STUDIO, "Den", "Loft", "Lab", "Attic", "Desk", "Office", "Shed", "Hall", "Barn"],
     );
     let mut ui = Ui::open_on_source(cx, source);
-    ui.wait("the composer", |ui| ui.has(look::Region::Composer.id()));
+    ui.wait("the editable composer", |ui| ui.has("send") && !ui.off("send"));
     ui.press("secondary-k");
     ui.input("> hub");
     let rows = ui.labels_in("command-palette");

@@ -3,11 +3,9 @@
 use gpui_kit::px;
 use look::Region;
 use protocol::event::{EventBody, FileChange, Hunk};
-use protocol::model::{
-    CommentId, CommitId, DiffComment, DiffSide, FileContents, GitDiff, Rev, SessionStatus, Title, WorktreeFiles,
-};
-use test_hub::TestHub;
+use protocol::model::{CommentId, CommitId, DiffComment, DiffSide, FileContents, GitDiff, Rev, Title, WorktreeFiles};
 use test_hub::events::{changed, edit, first_turn, read_back, read_lines, replied, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::super::steps::Target;
 use super::super::{file_chats, patch};
@@ -127,7 +125,7 @@ fn ignored() -> TestHub {
 fn deleted() -> TestHub {
     let hub = TestHub::new();
     let focus = worlds::sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, vec![]);
+    hub.chat(&focus, Turn::Idle, vec![]);
     let removed = BASE.lines().collect::<Vec<_>>().join("\n-");
     let patch = format!(
         "diff --git a/{PATH} b/{PATH}\ndeleted file mode 100644\n--- a/{PATH}\n+++ /dev/null\n@@ -1,17 +0,0 @@\n-{removed}\n"
@@ -144,7 +142,7 @@ fn workspace(patch: String, did: Vec<EventBody>) -> TestHub {
         ws.title = Title::tidied("Allow slow uploads");
         ws.branch = "upload-timeout".into();
     });
-    hub.chat(&focus, SessionStatus::Idle, did);
+    hub.chat(&focus, Turn::Idle, did);
     hub.set_worktree(WorktreeFiles {
         paths: ["src/client.rs", "src/lib.rs", "Cargo.toml", "README.md"].map(String::from).to_vec(),
         folders: vec![],
@@ -196,13 +194,13 @@ fn introduction() -> Vec<EventBody> {
 
 fn early() -> TestHub {
     let events = first_turn(user_prompt("Allow slower uploads."), with_test());
-    worlds::chat_world(SessionStatus::Idle, events)
+    worlds::chat_world(Turn::Idle, events)
 }
 
 fn large() -> TestHub {
     let mut events = introduction();
     events.extend(with_test());
-    worlds::chat_world(SessionStatus::Idle, events)
+    worlds::chat_world(Turn::Idle, events)
 }
 
 fn with_test() -> [EventBody; 2] {

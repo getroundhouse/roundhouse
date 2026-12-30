@@ -2,7 +2,7 @@ use protocol::capability::output::{RerouteLasts, RerouteReason, Rerouted};
 use protocol::capability::{Capabilities, Claimed, Report};
 use protocol::event::{EventBody, ModelReroute, TurnOutcome};
 use protocol::model::{ModelName, RunId};
-use protocol::worker::sessions::{AgentRun, Execution, WorkerEvent};
+use protocol::worker::executions::{AgentRun, Execution, WorkerEvent};
 
 use super::bench::{Bench, idle, running};
 
@@ -57,8 +57,8 @@ async fn a_reroute_is_logged_before_its_turn_ends_and_is_on_only_that_turns_card
     bench.reroutes(1, "terra");
     bench.turn_ends(TurnOutcome::Success);
     bench.runs(claiming(idle()));
-    bench.runs(claiming(running()));
-    bench.turn_ends(TurnOutcome::Success);
+    bench.runs(claiming(super::bench::running_turn(2)));
+    bench.turn_ends_on(1, 2, TurnOutcome::Success);
     bench.settled().await;
 
     let logged = bench.logged_reroutes();

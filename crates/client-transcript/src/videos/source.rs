@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 use client_core::Hub;
 use protocol::client::attachments::AttachmentReadRange;
 use protocol::client::files::WorkspaceFileReadRange;
-use protocol::model::{AttachmentId, MAX_RANGE_BYTES, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ChatId, MAX_RANGE_BYTES, WorkspaceId};
 use video::{About, Fetch, OpenError, Part, Parts, WebmVideo};
 
 /// How much of the file each read asks for, so the first frame comes after a quarter of a second's reading of a
@@ -19,7 +19,7 @@ const THREADS: NonZeroU32 = NonZeroU32::new(2).unwrap();
 #[derive(Clone)]
 pub enum VideoSource {
     /// The copy the hub kept of one an agent's text pointed to.
-    Kept { hub: Hub, session: SessionId, id: AttachmentId },
+    Kept { hub: Hub, chat: ChatId, id: AttachmentId },
     /// One in a workspace's worktree, as it is now.
     Worktree { hub: Hub, workspace: WorkspaceId, path: String },
 }
@@ -50,8 +50,8 @@ impl VideoSource {
 impl Fetch for VideoSource {
     fn fetch(&mut self, start: u64, length: u32) -> io::Result<Part> {
         let read = match self {
-            VideoSource::Kept { hub, session, id } => {
-                hub.call(AttachmentReadRange { session_id: session.clone(), id: id.clone(), start, length })
+            VideoSource::Kept { hub, chat, id } => {
+                hub.call(AttachmentReadRange { chat_id: chat.clone(), id: id.clone(), start, length })
             }
             VideoSource::Worktree { hub, workspace, path } => {
                 hub.call(WorkspaceFileReadRange { id: workspace.clone(), path: path.clone(), start, length })

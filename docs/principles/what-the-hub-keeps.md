@@ -40,4 +40,4 @@ When [adding an observation](../reference/layout.md#observations), implement the
 
 ## Live output
 
-**Only the current source can update live output.** The hub's [`Transcript`](../../crates/hub/src/session/transcript.rs) ignores writing from a replaced run. After a disconnect, a client can show the [last complete terminal screen](../../crates/client-core/src/client/open_terminal/window/rows.rs) until it has a fresh picture.
+**Only the current source can update live output.** The hub's [`Transcript`](../../crates/hub/src/chat/transcript.rs) ignores writing from a replaced run. After a disconnect, a client can show the [last complete terminal screen](../../crates/client-core/src/client/open_terminal/window/rows.rs) until it has a fresh picture.

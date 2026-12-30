@@ -18,7 +18,7 @@ impl Index<'_> {
                  CROSS JOIN transcript_calls c ON c.session_id=s.session_id AND c.seq=s.seq AND c.member=s.member
                  WHERE s.session_id=? AND s.child=? AND s.role='launch' AND s.seq IS NOT NULL LIMIT 1",
             )?
-            .query_row(params![self.session, child.as_str()], OneValue::read)
+            .query_row(params![self.chat, child.as_str()], OneValue::read)
             .optional()?;
         let (role, turn) = match first {
             None => {
@@ -50,7 +50,7 @@ impl Index<'_> {
                 "SELECT source_seq FROM transcript_sources INDEXED BY child_starts
                  WHERE session_id=? AND child=? ORDER BY source_seq DESC LIMIT 1",
             )?
-            .query_row(params![self.session, child.as_str()], |row| seq_of(row, OneValue))
+            .query_row(params![self.chat, child.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
         if let Some(seq) = start {
             let at = Occurrence { seq, member: 0 };

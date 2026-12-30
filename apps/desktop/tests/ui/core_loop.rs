@@ -1,18 +1,18 @@
 #![cfg(test)]
 
 use desktop::app::BuildLine;
-use desktop::new_workspace::Request;
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::Theme;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, ProjectId, SessionStatus, WorkspaceId, WorkspaceStatus};
+use protocol::model::{WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::PrepareWorkspace;
-use test_hub::{TestHub, WorkerAnswer};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 
-use crate::support::{TestDaemon, Ui, git, home_row};
+use crate::support::{TestDaemon, Ui, git, home_row, sidebar_row};
 
 #[gpui_kit::test]
 fn starts_empty_and_dark_says_which_build_is_running_and_shows_a_repository_added_from_elsewhere(
@@ -127,9 +127,9 @@ fn two_workspaces(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId, Wor
     let hub = TestHub::scripted();
     let repo = hub.project("signals");
     let first = hub.workspace(&repo, "first");
-    hub.chat(&first, SessionStatus::Idle, Vec::new());
+    hub.chat(&first, Turn::Idle, Vec::new());
     let second = hub.workspace(&repo, "second");
-    hub.chat(&second, SessionStatus::Idle, Vec::new());
+    hub.chat(&second, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the second workspace", |ui| ui.view().selected() == Some(&second) && ui.transcript().is_some());
     (hub, ui, first, second)
@@ -189,31 +189,43 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppContext) {
+fn the_sidebar_shows_the_requested_workspace_before_creation_and_removes_it_on_failure(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let repo = hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
+    let start = |ui: &mut Ui<'_>| {
+        let held = hub.wire().hold_seven_requests("Workspaces.create");
+        ui.open_new_workspace();
+        ui.wait("the empty workspace action", |ui| ui.on("new-workspace-empty"));
+        ui.click("new-workspace-empty");
+        ui.wait("the creation request", |_| held.held() == 1);
+        let (request,) = hub.asked().last_input::<(NewWorkspaceCreate,)>("Workspaces.create").unwrap();
+        let id = request.workspace_id;
+        assert_eq!(request.made_of.project_id.as_ref(), Some(&repo));
+        assert!(!ui.is_free());
+        assert!(ui.has(sidebar_row(&id)));
+        assert!(ui.view().records().workspace(&id).is_none());
+        held.let_go();
+        id
+    };
 
-    let view = ui.view.clone();
-    ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
-    assert_eq!(ui.creating_in(), Some(repo.clone()));
-    ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.is_free());
+    let id = start(&mut ui);
+    assert_eq!(ui.wait_for_a_new_workspace(0), id);
 
     hub.on_worker_request(|_: &PrepareWorkspace| {
         Some(WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Internal, "the checkout is gone"))))
     });
-    ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
-    assert_eq!(ui.creating_in(), Some(repo.clone()));
-    // The hub announced it on its way, and then removed it, so its note goes too.
-    let gone = |ui: &mut Ui| ui.view().records().workspaces().iter().all(|w| w.status != WorkspaceStatus::Creating);
-    ui.wait("the failure", |ui| ui.view().latest_error().is_some() && ui.is_free() && gone(ui));
-    let error = ui.view().latest_error().unwrap().to_owned();
-    assert!(error.contains("Couldn't create the workspace"), "the hub's failure is shown rather than lost: {error}");
-}
-
-fn nothing_typed(repo: &ProjectId) -> Request {
-    Request::new(repo.clone(), Prompt::default(), AgentKind::Claude, (None, None), None)
+    let failed = start(&mut ui);
+    ui.wait("the failure", |ui| {
+        ui.visible("retry-create")
+            && ui.is_free()
+            && ui.view().records().workspace(&failed).is_none()
+            && !ui.has(sidebar_row(&failed))
+    });
+    let failure = ui.cx.read_entity(&ui.dialog(), |pane, _| pane.failure().unwrap().to_owned());
+    assert!(failure.contains("Couldn't create the workspace"), "{failure}");
+    assert!(ui.has(sidebar_row(&id)));
 }
 
 #[gpui_kit::test]
@@ -221,7 +233,7 @@ fn an_archive_that_force_cant_help_shows_the_error_rather_than_offering_force(cx
     let hub = TestHub::scripted();
     let repo = hub.project("signals");
     let id = hub.workspace(&repo, "ledger");
-    hub.chat(&id, SessionStatus::Idle, Vec::new());
+    hub.chat(&id, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&id) && ui.pane().is_some());
 

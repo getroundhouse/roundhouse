@@ -40,8 +40,8 @@ fn wait_for_workspace(client: &Connection, id: &WorkspaceId, status: WorkspaceSt
     wait_until(&format!("the workspace to be {status:?}"), || workspace(client, id).status == status);
 }
 
-fn worker_of(daemon: &TestDaemon, client: &Connection, id: &WorkspaceId) -> u32 {
-    let instance = daemon.paths().instances_dir.join(workspace(client, id).instance_id.to_string());
+fn worker_of(daemon: &TestDaemon, made: &Workspace) -> u32 {
+    let instance = daemon.paths().instances_dir.join(made.instance_id.to_string());
     ProcessRecord::read(&instance.join(WORKER_RECORD_FILE)).expect("the worker's record").pid
 }
 
@@ -51,13 +51,13 @@ fn an_archive_cut_short_while_its_script_runs_ends_once_that_script_does() {
     let client = daemon.client();
     let (made, started, go) = workspace_with_a_held_archive(&daemon, &client);
     archive_until_the_script_runs(&daemon, &made.id, &started);
-    let archiving = worker_of(&daemon, &client, &made.id);
+    let archiving = worker_of(&daemon, &made);
 
     daemon.restart_hub();
     let client = daemon.client();
     // Only the worker running the script can say how it ends, so the next hub keeps that worker to ask.
     assert_eq!(workspace(&client, &made.id).status, WorkspaceStatus::Archiving);
-    assert_eq!(worker_of(&daemon, &client, &made.id), archiving);
+    assert_eq!(worker_of(&daemon, &made), archiving);
 
     go.open();
     wait_for_workspace(&client, &made.id, WorkspaceStatus::Archived);
@@ -84,7 +84,7 @@ fn a_restore_cut_short_is_settled_once_the_worker_has_finished_putting_the_workt
     });
     wait_until("the checkout to start", || started.exists());
     assert_eq!(workspace(&client, &made.id).status, WorkspaceStatus::Restoring);
-    let restoring = worker_of(&daemon, &client, &made.id);
+    let restoring = worker_of(&daemon, &made);
 
     daemon.restart_hub();
     let client = daemon.client();
@@ -96,7 +96,7 @@ fn a_restore_cut_short_is_settled_once_the_worker_has_finished_putting_the_workt
     wait_for_workspace(&client, &made.id, WorkspaceStatus::Ready);
     // By the worker that was putting the worktree back, which answers once it has finished, rather than one started
     // since, which would find the folder there at once. The hub's own tests have it take a worker's answer over that.
-    assert_eq!(worker_of(&daemon, &client, &made.id), restoring, "settled by the worker that was restoring it");
+    assert_eq!(worker_of(&daemon, &made), restoring, "settled by the worker that was restoring it");
     // As a restore that wasn't cut short ends: setup runs again, and an agent can work in it.
     assert_eq!(wait_for_setup(&client, &made.id), SetupStatus::Succeeded);
     assert!(workspace(&client, &made.id).archived_at_ms.is_none());

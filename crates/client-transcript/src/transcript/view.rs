@@ -3,8 +3,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::hints::Around;
-use client_core::session_log::SessionLog;
-use client_core::{Hub, OpenSession, RecordsFeed, Round, View};
+use client_core::transcript_log::TranscriptLog;
+use client_core::{Hub, RecordsFeed, Round, View};
 use client_ui::references::References;
 use events::TranscriptEvent;
 use find::Finding;
@@ -12,7 +12,10 @@ use gpui_kit::{
     App, Context, Entity, EventEmitter, IntoElement, ParentElement as _, StyleRefinement, Styled as _, Task, div,
 };
 use look::MovingMarks;
-use protocol::model::{Seq, Session, SessionId, SubagentId, WorkspaceId};
+use protocol::client::background::BackgroundWork;
+use protocol::client::chat_controls::ChatControlState;
+use protocol::client::chats::ChatMeta;
+use protocol::model::{ChatId, Seq, SubagentId, WorkspaceId};
 
 use super::at_work::{AtWork, tick};
 use super::connection::RetrySite;
@@ -36,12 +39,16 @@ pub struct Transcript {
     pub(super) read_only: bool,
     pub(super) first_prompt_saved: bool,
     pub(super) workspace_id: WorkspaceId,
-    pub(super) session_id: SessionId,
+    pub(super) chat_id: ChatId,
     /// The list's id, which differs between a chat and the subagent tab showing its work.
     pub(super) list_id: String,
-    pub(super) session: OpenSession,
+    pub(super) reader: super::shown::Reading,
+    pub(super) demand: super::shown::Demand,
+    pub(super) chat: Arc<ChatControlState>,
+    pub(super) meta: Option<Arc<ChatMeta>>,
+    pub(super) background: Arc<BackgroundWork>,
     /// Every row of a frame is drawn from it, and everything else reads it, until the next catch up.
-    pub(super) log: Arc<SessionLog>,
+    pub(super) log: Arc<TranscriptLog>,
     pub(super) model: Rc<RefCell<Model>>,
     pub(super) linked: LinkedImages<Of>,
     pub(super) references: References<Of>,
@@ -52,7 +59,6 @@ pub struct Transcript {
     pub(super) goal: Option<super::GoalInChat>,
     /// `None` for a subagent's work.
     pub(super) following: Option<super::standing::Following>,
-    pub(super) _changes: Task<()>,
     pub(super) ticking: Option<Task<()>>,
     pub(super) outline: outline::Outline,
     pub(super) asking: Option<Entity<QuestionPanel>>,
@@ -71,9 +77,9 @@ impl EventEmitter<TranscriptEvent> for Transcript {}
 impl Transcript {
     /// Each subagent's call is drawn from its record, which `records` keeps, as it does the chat's other records while
     /// this shows it.
-    pub fn new(hub: Hub, records: &RecordsFeed, session: &Session, cx: &mut Context<Self>) -> Self {
-        let at_work = AtWork::of(&records.snapshot(), session);
-        Self::start(hub, records, session, View::Own, at_work, cx)
+    pub fn new(hub: Hub, records: &RecordsFeed, chat: &ChatControlState, cx: &mut Context<Self>) -> Self {
+        let at_work = AtWork::of(&records.snapshot(), chat, None, &BackgroundWork::default());
+        Self::start(hub, records, chat, View::Own, at_work, cx)
     }
 
     #[must_use]
@@ -93,12 +99,12 @@ impl Transcript {
     pub fn subagent(
         hub: Hub,
         records: &RecordsFeed,
-        session: &Session,
+        chat: &ChatControlState,
         subagent: SubagentId,
         cx: &mut Context<Self>,
     ) -> Self {
         let view = View::Subagent(subagent.clone());
-        let transcript = Self::start(hub, records, session, view, AtWork::default(), cx);
+        let transcript = Self::start(hub, records, chat, view, AtWork::default(), cx);
         transcript.model.borrow_mut().alone = Some(subagent);
         transcript
     }
@@ -106,46 +112,44 @@ impl Transcript {
     pub(super) fn start(
         hub: Hub,
         records: &RecordsFeed,
-        session: &Session,
+        chat: &ChatControlState,
         view: View,
         at_work: AtWork,
         cx: &mut Context<Self>,
     ) -> Self {
         let (list_id, following) = match &view {
-            View::Subagent(call) => (format!("{}-{call}", session.id), None),
-            View::Own => (session.id.to_string(), Some(super::standing::Following::new(&hub, &session.id, cx))),
+            View::Subagent(call) => (format!("{}-{call}", chat.id), None),
+            View::Own => (chat.id.to_string(), Some(super::standing::Following::default())),
         };
-        let open = hub.open_transcript(session, view);
+        let open = hub.open_transcript(&chat.id, view);
         let log = open.version();
         let this = cx.weak_entity();
         let texts = Texts::new(move |of, cx| {
             let _ = this.update(cx, |transcript, cx| transcript.redraw(of, cx));
         });
-        let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
+        let references = crate::references::of_transcript(chat.workspace_id.clone(), cx.weak_entity());
         references.links.follow_records(records.clone());
         let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
         list.set_rows(&log);
         let linked =
-            LinkedImages::new(hub.clone(), ReadFrom::Chat(session.id.clone()), Self::redraw_each(cx.weak_entity()));
+            LinkedImages::new(hub.clone(), ReadFrom::Chat(chat.id.clone()), Self::redraw_each(cx.weak_entity()));
         let ticking = tick(&at_work, cx);
-        let model = Rc::new(RefCell::new(Model {
-            call_groups: crate::rows::repeated::CallGroups::of(log.groups()),
-            claims: session.agent_capabilities.clone(),
-            tool_servers: records.snapshot().tool_server_names(&session.id),
-            records: records.snapshot(),
-            ..Model::with(at_work)
-        }));
-        let changes = Self::listen(&open, cx);
-        Self {
+        let model = Self::model_for(chat, records, &log, at_work);
+        let reader = super::shown::Reading::start(open, records, cx);
+        let mut result = Self {
+            chat: Arc::new(chat.clone()),
+            meta: None,
+            background: Arc::default(),
             round: hub.round(),
             hub,
             read_only: false,
             first_prompt_saved: false,
-            workspace_id: session.workspace_id.clone(),
-            session_id: session.id.clone(),
+            workspace_id: chat.workspace_id.clone(),
+            chat_id: chat.id.clone(),
             list_id,
-            session: open,
+            reader,
+            demand: super::shown::Demand { shown: true, needed: true, sends: 0 },
             log,
             model,
             linked,
@@ -156,7 +160,6 @@ impl Transcript {
             setup: None,
             goal: None,
             following,
-            _changes: changes,
             ticking,
             outline: outline::Outline::default(),
             asking: None,
@@ -165,18 +168,27 @@ impl Transcript {
             passages: super::passages::Passages::default(),
             dictation_hints: None,
             moving: MovingMarks::default(),
-        }
+        };
+        result.show_work(cx);
+        result.take_view(cx);
+        result
     }
 
-    fn listen(open: &OpenSession, cx: &mut Context<Self>) -> Task<()> {
-        let signals = open.changed().clone();
-        cx.spawn(async move |this, cx| {
-            while signals.recv_async().await.is_ok() {
-                if this.update(cx, Transcript::catch_up).is_err() {
-                    return;
-                }
-            }
-        })
+    fn model_for(
+        chat: &ChatControlState,
+        records: &RecordsFeed,
+        log: &TranscriptLog,
+        at_work: AtWork,
+    ) -> Rc<RefCell<Model>> {
+        let snapshot = records.snapshot();
+        Rc::new(RefCell::new(Model {
+            call_groups: crate::rows::repeated::CallGroups::of(log.groups()),
+            claims: chat.agent.capabilities.clone(),
+            tool_servers: snapshot.tool_server_names(chat),
+            starts: snapshot.starts(&chat.id),
+            records: snapshot,
+            ..Model::with(at_work)
+        }))
     }
 
     /// Cached, so it's drawn again only when it changes, with the marks that move at the end of the chat painted over
@@ -195,10 +207,10 @@ impl Transcript {
 
     /// The first prompt can leave its preview as soon as this transcript has its requested window.
     pub fn current_window(&self) -> bool {
-        self.log.window() == Some(self.session.requested()) && self.log.complete()
+        self.log.window() == Some(self.reader.requested()) && self.log.complete()
     }
 
-    pub fn log(&self) -> &SessionLog {
+    pub fn log(&self) -> &TranscriptLog {
         &self.log
     }
 
@@ -211,15 +223,15 @@ impl Transcript {
         Around { chat: Some(&self.log), ..around }
     }
 
-    pub fn session_id(&self) -> &SessionId {
-        &self.session_id
+    pub fn chat_id(&self) -> &ChatId {
+        &self.chat_id
     }
 
     pub fn list(&self) -> &TranscriptList {
         &self.list
     }
 
-    /// Asks again for what failed on the one before, in case the connection was why. It's called whenever the session
+    /// Asks again for what failed on the one before, in case the connection was why. It's called whenever the chat
     /// or the records change.
     pub(super) fn caught_up_again(&mut self, cx: &mut Context<Self>) {
         let round = self.hub.round();
@@ -259,11 +271,12 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Takes the session's newest log and tells the list what changed, so every frame until the next is drawn from a
+    /// Takes the chat's newest log and tells the list what changed, so every frame until the next is drawn from a
     /// log whose changes the list has been told of.
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = self.reader.active().cloned() else { return };
         self.caught_up_again(cx);
-        let (log, changes) = self.session.catch_up();
+        let (log, changes) = reader.catch_up();
         self.model.borrow_mut().call_groups.update(log.groups(), |rows| self.list.out_of_date(rows));
         self.list.relocate(|row| log.item_row(self.log.row(row)?.first()?.order.id));
         self.find_news(&log);
@@ -276,25 +289,31 @@ impl Transcript {
             cx.emit(TranscriptEvent::ViewChanged);
         }
         self.passages.retain(&self.log);
-        let errors = self.session.take_errors();
+        let errors = reader.take_errors();
         self.list.set_rows(&self.log);
         self.place_setup();
         self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry(cx);
         self.texts.let_go(&self.log, self.selection.held().as_ref());
-        self.model.borrow_mut().outputs.let_go(|seq| self.log.item_of(seq).is_some());
+        let mut model = self.model.borrow_mut();
+        model.outputs.let_go(|seq| self.log.item_of(seq).is_some());
+        let drawn = model.chips_drawn.get_mut();
+        let before = drawn.len();
+        drawn.retain(|(seq, _), _| self.log.item_of(*seq).is_some());
+        if drawn.len() != before {
+            model.follow_chips();
+        }
+        drop(model);
         if let Some(changed) = changes.rows {
             self.list.out_of_date(changed);
         }
         if changes.waiting {
             self.follow_requests(cx);
+            self.follow_waits(cx);
         }
         self.go_on(cx);
         for error in errors {
             cx.emit(TranscriptEvent::Error(error.to_string()));
-        }
-        if changes.turns_ended > 0 {
-            cx.emit(TranscriptEvent::TurnEnded);
         }
         cx.notify();
     }

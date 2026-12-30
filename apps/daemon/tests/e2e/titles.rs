@@ -5,12 +5,12 @@
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::client::chats::{ChatRename, ChatsClient};
 use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
-use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{self, ChatsClient};
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
-use protocol::model::{AttachmentId, Session, TitleSource};
+use protocol::model::{AttachmentId, TitleSource};
 use protocol::prompt::Prompt;
 use rrpc::Error;
 use rrpc_runtime::{Channel, Limits};
@@ -22,19 +22,19 @@ use crate::support::{
 fn prompt_for_a_held_title(
     daemon: &TestDaemon,
     client: &Connection,
-    chat: &Session,
+    chat: &ChatControlState,
     title: &str,
 ) -> std::path::PathBuf {
     let state = ready_to_title(daemon, title);
     std::fs::write(state.join("title-held"), "").unwrap();
-    client.session_prompt(&chat.id, "say:fix the login\nit loops", None).unwrap();
+    client.chat_prompt(&chat.id, "say:fix the login\nit loops", None).unwrap();
     wait_until("the call for a title", || state.join("title-pids").exists());
     state
 }
 
 /// An image is enough of a PNG for anything that only looks at how it starts, which is all the hub and the fake agent
 /// do.
-fn add(client: &Connection, chat: &Session, name: &str, media_type: MediaType) -> Attachment {
+fn add(client: &Connection, chat: &ChatControlState, name: &str, media_type: MediaType) -> Attachment {
     let data = if media_type == MediaType::Png {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         png.resize(300, 7);
@@ -64,10 +64,12 @@ fn a_prompts_images_go_with_it_for_its_title() {
     let carried =
         vec![add(&client, &chat, "shot.png", MediaType::Png).id, add(&client, &chat, "build.log", MediaType::Text).id];
 
-    client.session_prompt_with(&chat.id, None, Prompt::carrying("say:how do we fix this?", carried)).unwrap();
+    client.chat_prompt_with(&chat.id, None, Prompt::carrying("say:how do we fix this?", carried)).unwrap();
 
     wait_until("the chat's generated title", || {
-        test_hub::listed_session(&client, &chat.id).title_source == TitleSource::Generated
+        test_hub::listed_chats(&client, &made.id)
+            .iter()
+            .any(|row| row.id == chat.id && row.title_source == TitleSource::Generated)
     });
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Fix the queue error"));
     let images = std::fs::read_to_string(state.join("title-images")).unwrap();
@@ -91,7 +93,7 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
         (daemon.paths(), made.id.clone(), daemon.runtime().clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || {
         let answer = local_hub::connect_local(&runtime, &paths, "test").unwrap().workspace_archive(&id, true);
-        archived.send(answer.map(drop).map_err(|e| e.to_string()))
+        archived.send(answer.map_err(|e| e.to_string()))
     });
 
     // Long before the hub would end a worker that a call kept running, which it gives ten minutes here.
@@ -106,7 +108,7 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
 async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (made, session) = daemon.workspace(&client);
+    let (made, chat) = daemon.workspace(&client);
     wait_for_setup(&client, &made.id);
     let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
     let endpoint = ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
@@ -123,13 +125,13 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     let chats = ChatsClient::new(closing.clone());
     let workspaces = WorkspacesClient::new(closing.clone());
     let projects = ProjectsClient::new(closing);
-    let chat = SessionRename { id: session.id.clone(), title: " Alpha\n one ".into() };
+    let rename = ChatRename { id: chat.id.clone(), title: " Alpha\n one ".into() };
     let title = WorkspaceRename { id: made.id.clone(), title: "  Alpha\t two".into() };
     let project = |name: &str| Rename { project: made.project_id.clone(), name: name.into() };
 
     let first_project = project(" Alpha three ");
     let pending = tokio::spawn(async move {
-        tokio::join!(chats.rename(chat), workspaces.rename(title), projects.rename(first_project))
+        tokio::join!(chats.rename(rename), workspaces.rename(title), projects.rename(first_project))
     });
     let replies = tokio::time::timeout(TIMEOUT, async {
         [held.recv().await.unwrap(), held.recv().await.unwrap(), held.recv().await.unwrap()]
@@ -137,14 +139,11 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     .await
     .unwrap();
 
-    assert_eq!(test_hub::listed_session(&client, &session.id).title.as_deref(), Some("Alpha one"));
+    assert_eq!(test_hub::chat_meta(&client, &chat.id).title.as_deref(), Some("Alpha one"));
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Alpha two"));
     assert_eq!(client.records().unwrap().projects[0].name, "Alpha three");
-    assert_eq!(client.send(test_hub::rename_chat(&session.id, "Beta one")).wait(), Ok(titles::RenameOutcome::Renamed));
-    assert_eq!(
-        client.send(test_hub::rename_workspace(&made.id, "Beta two")).wait(),
-        Ok(titles::RenameOutcome::Renamed)
-    );
+    assert_eq!(client.send(test_hub::rename_chat(&chat.id, "Beta one")).wait(), Ok(Ok(())));
+    assert_eq!(client.send(test_hub::rename_workspace(&made.id, "Beta two")).wait(), Ok(Ok(())));
     assert_eq!(client.send(|api: ProjectsClient| api.rename(project("Beta three"))).wait(), Ok(RenameOutcome::Renamed));
     for reply in replies {
         reply.send(()).unwrap();
@@ -157,6 +156,6 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     let current = workspace(&fresh, &made.id);
     assert_eq!((current.name, current.branch), (made.name, made.branch));
     assert_eq!(current.title.as_deref(), Some("Beta two"));
-    assert_eq!(test_hub::listed_session(&fresh, &session.id).title.as_deref(), Some("Beta one"));
+    assert_eq!(test_hub::chat_meta(&fresh, &chat.id).title.as_deref(), Some("Beta one"));
     assert_eq!(fresh.records().unwrap().projects[0].name, "Beta three");
 }

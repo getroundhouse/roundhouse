@@ -1,5 +1,6 @@
 //! A start the hub carries on with from where an earlier hub left it.
 
+use protocol::client::chats::ChatRename;
 use protocol::event::titles::Outcome;
 use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName, Title, TitleSource};
 use protocol::prompt::PromptFrom;
@@ -8,7 +9,7 @@ use protocol::worker::one_off::CheckTitle;
 
 use super::starting::{asking, followed, given_a_prompt, left_ready, prompts, start, started_one, told};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_environment, hub_with_stand_in_workers};
-use crate::hub::tests::described;
+use crate::hub::tests::{chats, described};
 use crate::store::PendingStart;
 
 #[tokio::test]
@@ -41,14 +42,15 @@ async fn resuming_a_start_keeps_each_title_renamed_during_setup() {
                 .await;
         let id = followed(&follow);
         hub.workspace_rename(id.clone(), "Schema changes").await.unwrap();
-        let opened = hub.session_ensure(id.clone(), AgentKind::Claude).await.unwrap();
+        let client = chats(&hub);
+        let opened = client.ensure_open(id.clone(), AgentKind::Claude).await.unwrap().unwrap();
         if name_chat {
-            hub.session_rename(opened.id.clone(), "Rollback").await.unwrap();
+            client.rename(ChatRename { id: opened.clone(), title: "Rollback".into() }).await.unwrap().unwrap();
         }
 
         hub.clone().carry_on_starts().await;
         let (chat, _) = given_a_prompt(&hub, &asked, &id).await;
-        assert_eq!(chat.id, opened.id);
+        assert_eq!(chat.id, opened);
         assert_eq!(hub.workspace(&id).await.unwrap().title.as_deref(), Some("Schema changes"));
         let expected = if name_chat {
             (Some("Rollback"), TitleSource::ByHand)
@@ -73,11 +75,11 @@ async fn a_hub_carries_on_a_start_whose_workspace_was_ready_and_sends_its_prompt
     let (started, _) = given_a_prompt(&hub, &asked, &id).await;
 
     waiting::task::until(TIMEOUT, "the prompt to title the chat and workspace", || {
-        hub.store.get_session(&started.id).unwrap().session.title.as_deref() == Some("Faster builds")
+        hub.store.chat(&started.id).unwrap().title.as_deref() == Some("Faster builds")
             && hub.store.get_workspace(&id).unwrap().title.as_deref() == Some("Faster builds")
     })
     .await;
-    let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
+    let from_the_chat = PromptFrom::Chat { chat: chat.id.clone() };
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
     assert_eq!(hub.store.pending_start(&id).unwrap(), None);
 }
@@ -96,7 +98,7 @@ async fn a_start_whose_chat_cant_be_given_what_it_asked_for_sends_nothing_and_en
     hub.clone().carry_on_starts().await;
     let news = told(&hub, &asked, &chat.id).await;
 
-    let made = hub.store.list_sessions(&id).unwrap();
+    let made = hub.store.chats(&id).unwrap();
     let [made] = made.as_slice() else { panic!("one chat: {made:?}") };
     let said = format!(
         "Roundhouse started roundhouse://chat/{} in roundhouse://workspace/{id} but couldn't give it what you asked \
@@ -106,7 +108,7 @@ async fn a_start_whose_chat_cant_be_given_what_it_asked_for_sends_nothing_and_en
     );
     assert_eq!(news, [said]);
     assert_eq!(hub.store.follow(&follow.id).unwrap().ended.map(|ended| ended.how), Some(FollowEnd::PromptNotTaken));
-    assert!(made.queued.is_empty() && asked.prompts_given(&made.id).is_empty(), "nothing sent");
+    assert!(hub.store.queued(&made.id).unwrap().is_empty() && asked.prompts_given(&made.id).is_empty(), "nothing sent");
     assert_eq!(hub.store.pending_start(&id).unwrap(), None);
     assert!(hub.workspace(&id).await.is_ok(), "the workspace stays");
 }
@@ -117,14 +119,14 @@ async fn two_clients_opening_a_workspace_as_its_start_resumes_share_the_first_ch
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
     let id = followed(&left_ready(&hub, &chat, |start| start).await);
-    let open = || hub.session_ensure(id.clone(), AgentKind::Claude);
+    let open = async || chats(&hub).ensure_open(id.clone(), AgentKind::Claude).await;
 
     let (one, other, ()) = tokio::join!(open(), open(), hub.clone().carry_on_starts());
     let (started, prompts) = given_a_prompt(&hub, &asked, &id).await;
 
-    assert_eq!(one.unwrap().id, started.id);
-    assert_eq!(other.unwrap().id, started.id);
-    assert_eq!(hub.store.list_sessions(&id).unwrap().len(), 1);
+    assert_eq!(one.unwrap().unwrap(), started.id);
+    assert_eq!(other.unwrap().unwrap(), started.id);
+    assert_eq!(hub.store.chats(&id).unwrap().len(), 1);
     assert_eq!(prompts.len(), 1);
 }
 
@@ -138,9 +140,9 @@ async fn a_client_that_opens_a_started_workspace_first_makes_its_chat_with_the_a
     let (_, chat) = a_chat(&hub).await;
     let follow = left_ready(&hub, &chat, |start| PendingStart { agent: AgentKind::Codex, ..start }).await;
 
-    let opened = hub.session_ensure(followed(&follow), AgentKind::Claude).await.unwrap();
+    let opened = chats(&hub).ensure_open(followed(&follow), AgentKind::Claude).await.unwrap().unwrap();
 
-    assert_eq!(opened.agent, AgentKind::Codex);
+    assert_eq!(hub.store.chat_selection(&opened).unwrap().agent, AgentKind::Codex);
 }
 
 /// The workspace is ready but its first prompt is still pending. An independent chat can be there already.
@@ -159,13 +161,14 @@ async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
         json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser","model_scale_level":1});
     let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
     let ask = ForwardMcp {
+        turn: None,
         question_run: None,
         key: "review".into(),
         headers: said(),
         body: String::from_utf8(call).unwrap(),
     };
     hub.answer_forwarded(&chat.id, ask).await;
-    let review = hub.store.list_sessions(&id).unwrap().pop().unwrap();
+    let review = hub.store.chats(&id).unwrap().pop().unwrap();
 
     hub.clone().carry_on_starts().await;
     waiting::task::until(TIMEOUT, "the workspace prompt to be queued", || {
@@ -173,14 +176,14 @@ async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
     })
     .await;
 
-    let sessions = hub.store.list_sessions(&id).unwrap();
-    assert_eq!(sessions.len(), 2);
-    let first = sessions.iter().find(|other| other.id != review.id).unwrap();
+    let chats = hub.store.chats(&id).unwrap();
+    assert_eq!(chats.len(), 2);
+    let first = chats.iter().find(|other| other.id != review.id).unwrap();
     waiting::task::until(TIMEOUT, "both chats to get their own prompts", || {
-        sessions.iter().all(|s| !asked.prompts_given(&s.id).is_empty())
+        chats.iter().all(|s| !asked.prompts_given(&s.id).is_empty())
     })
     .await;
-    let from = PromptFrom::Session { session: chat.id };
+    let from = PromptFrom::Chat { chat: chat.id };
     assert_eq!(prompts(&hub, &first.id), [("Make the build faster".into(), from.clone())]);
     assert_eq!(prompts(&hub, &review.id), [("Review the parser".into(), from)]);
 }

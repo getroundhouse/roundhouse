@@ -1,14 +1,14 @@
 use std::path::Path;
 
-use protocol::event::{EventBody, ExitReason, SessionEvent};
-use protocol::model::{Seq, SessionStatus, SetupStatus, WorkspaceStatus};
-use protocol::worker::sessions::{Intent, PromptFailure};
+use protocol::event::{ChatEvent, EventBody, ExitReason};
+use protocol::model::{Seq, SetupStatus, WorkspaceStatus};
+use protocol::worker::executions::{Intent, PromptFailure};
 use rusqlite::Connection;
 
 use super::super::before::BEFORE_CHAT_SCHEDULING;
 use super::super::{migrate_to, open_connection};
 use crate::lifecycle::Phase;
-use crate::scheduling::{Attempt, Disposition, Ending, Failure, SessionControl};
+use crate::scheduling::{Attempt, Disposition, Ending, Failure, ScheduleControl};
 use crate::store::{OneValue, Store};
 
 fn older(path: &Path) -> Connection {
@@ -61,11 +61,11 @@ fn upgraded(conn: Connection, dir: &Path) -> Store {
     Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap()
 }
 
-fn log(store: &Store, chat: &str) -> Vec<SessionEvent> {
+fn log(store: &Store, chat: &str) -> Vec<ChatEvent> {
     store.read_events(&chat.into(), Seq::FIRST, 100, u64::MAX, false).unwrap()
 }
 
-const INTERRUPTED: SessionControl = SessionControl::Failed { why: Failure::Interrupted };
+const INTERRUPTED: ScheduleControl = ScheduleControl::Failed { why: Failure::Interrupted };
 
 const LATER: &str = r#"[{"client_msg_id":"later","text":"review"}]"#;
 
@@ -76,22 +76,22 @@ fn only_a_chat_with_nothing_cut_off_or_held_goes_on_by_itself() {
     let goal = |action| format!(r#"{{"type":"goal_resolved","blocked":1,"resolution":{{"action":"{action}"}}}}"#);
     let blocked = ("goal_blocked", r#"{"type":"goal_blocked"}"#.to_owned());
     let chats = [
-        ("idle", "queue_held = 0", vec![], SessionControl::Active),
-        ("held", "queue_held = 1", vec![], SessionControl::Stopped),
+        ("idle", "queue_held = 0", vec![], ScheduleControl::Active),
+        ("held", "queue_held = 1", vec![], ScheduleControl::Stopped),
         ("working", "status = 'running'", vec![], INTERRUPTED),
         ("in the background", "status = 'background'", vec![], INTERRUPTED),
         ("interrupted", "status = 'interrupted'", vec![], INTERRUPTED),
         ("from a newer build", "status = 'dreaming'", vec![], INTERRUPTED),
-        ("tasks left", r#"background_tasks = '[{"id":"t"}]'"#, vec![], SessionControl::Stopped),
-        ("closed", "closed_at_ms = 5", vec![], SessionControl::Stopped),
-        ("blocked", "queue_held = 0", vec![blocked.clone()], SessionControl::Stopped),
+        ("tasks left", r#"background_tasks = '[{"id":"t"}]'"#, vec![], ScheduleControl::Stopped),
+        ("closed", "closed_at_ms = 5", vec![], ScheduleControl::Stopped),
+        ("blocked", "queue_held = 0", vec![blocked.clone()], ScheduleControl::Stopped),
         (
             "resumed",
             "queue_held = 0",
             vec![blocked.clone(), ("goal_resolved", goal("resumed"))],
-            SessionControl::Stopped,
+            ScheduleControl::Stopped,
         ),
-        ("cleared", "queue_held = 0", vec![blocked, ("goal_resolved", goal("cleared"))], SessionControl::Active),
+        ("cleared", "queue_held = 0", vec![blocked, ("goal_resolved", goal("cleared"))], ScheduleControl::Active),
     ];
     for (id, change, goals, _) in &chats {
         add_chat(&conn, "w", id, LATER);
@@ -116,23 +116,20 @@ fn only_a_chat_with_nothing_cut_off_or_held_goes_on_by_itself() {
     let store = upgraded(conn, dir.path());
 
     for (id, _, _, control) in chats {
-        let saved = store.saved_session(&id.into()).unwrap();
+        let saved = store.saved_schedule(&id.into()).unwrap();
         assert_eq!(saved.control, control, "{id}");
         let queued: Vec<_> = saved.queue.iter().map(|p| (p.id.as_str(), p.intent, &p.disposition)).collect();
         assert_eq!(queued, [("later", Intent::SeparateTurn, &Disposition::Queued)], "{id}");
-        let chat = store.get_session(&id.into()).unwrap().session;
-        let stopped = control != SessionControl::Active;
-        assert_eq!((chat.queue_held, chat.follows.is_empty()), (stopped, stopped), "{id}");
-        assert_eq!((chat.queued.len(), chat.background_tasks.len(), chat.agent_capabilities), (1, 0, None), "{id}");
+        assert_eq!(store.open_follows(&id.into()).unwrap().is_empty(), control != ScheduleControl::Active, "{id}");
     }
     let count = |sql| store.writer.lock().query_row(sql, [], OneValue::read::<i64>).unwrap();
     assert_eq!(count("SELECT count(*) FROM archives_after_turn"), 0);
     assert_eq!(count("SELECT count(*) FROM rpc_operations"), 1);
     let waited = "waiting on a task".into();
-    assert_eq!(store.saved_session(&waited).unwrap().control, SessionControl::Active);
-    assert!(store.get_session(&waited).unwrap().session.follows.is_empty());
+    assert_eq!(store.saved_schedule(&waited).unwrap().control, ScheduleControl::Active);
+    assert!(store.open_follows(&waited).unwrap().is_empty());
     assert!(matches!(&log(&store, "waiting on a task")[..],
-        [SessionEvent { body: EventBody::Notice { message, .. }, .. }] if message.contains("#7")));
+        [ChatEvent { body: EventBody::Notice { message, .. }, .. }] if message.contains("#7")));
 }
 
 /// Waiting for an approval, with a steer its agent never confirmed, and a queue of everything the old one could hold.
@@ -171,16 +168,28 @@ fn an_interrupted_chat_keeps_its_history_and_queue_and_resends_nothing() {
     let store = upgraded(conn, dir.path());
 
     let id = "s".into();
-    let saved = store.saved_session(&id).unwrap();
+    let saved = store.saved_schedule(&id).unwrap();
     assert_eq!((&saved.control, saved.handoff.as_ref()), (&INTERRUPTED, None));
     let queued: Vec<_> =
         saved.queue.iter().map(|p| (p.id.as_str(), p.prompt.text.as_str(), p.prompt.files.len())).collect();
     assert_eq!(queued, [("edited", "review", 1), ("compact", "/compact the API", 0)]);
     assert!(saved.queue.iter().all(|p| p.prompt.selection.is_some()));
-    let unconfirmed: Vec<_> = saved.unconfirmed.iter().map(|p| (p.id.as_str(), p.withdrawn)).collect();
-    assert_eq!(unconfirmed, [("logged:3", false)]);
+    assert!(saved.queue.iter().all(|p| p.device.is_none()));
+    crate::store::tests::with_scan(|scan| {
+        let page = store.prompt_queue(scan, &id, None).unwrap();
+        let [edited, compact] = &page.rows[..] else { panic!("expected the two recovered prompts") };
+        assert_eq!(edited.file_name.as_deref(), Some("build.log"));
+        assert_eq!(edited.revision, 0);
+        let full = store.read_queued(scan, &id, &edited.client_msg_id, edited.revision).unwrap();
+        assert_eq!(full.prompt, saved.queue[0].prompt);
+        assert_eq!(full.from, saved.queue[0].from);
+        assert_eq!(compact.compaction, saved.queue[1].compaction);
+    });
     let steer = store.scheduled_prompt(&id, &"logged:3".into()).unwrap();
-    assert_eq!((steer.prompt.text.as_str(), steer.logged), ("steer", Some(Seq::new(3))));
+    assert_eq!(steer.device, None);
+    assert_eq!(store.prompt_device(&id, Seq::new(3)).unwrap(), None);
+    assert_eq!(steer.logged, Some(Seq::new(3)));
+    assert!(!steer.has_contents);
     assert!(matches!(steer.disposition, Disposition::Ended { how: Ending::Failed(PromptFailure::Unconfirmed(_)) }));
     let withdrawn = Disposition::Ended { how: Ending::Withdrawn(Attempt::NotDelivered) };
     for message in ["start:f1", "old chat message"] {
@@ -189,6 +198,7 @@ fn an_interrupted_chat_keeps_its_history_and_queue_and_resends_nothing() {
 
     let events = log(&store, "s");
     assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=9).map(Seq::new).collect::<Vec<_>>());
+    assert!(matches!(&events[2].body, EventBody::UserPrompt { prompt, .. } if prompt.text == "steer"));
     let resolved = &events[3].body;
     assert!(
         matches!(resolved, EventBody::ApprovalResolved { approval_id, decision: None, .. } if approval_id.as_str() == "a")
@@ -198,11 +208,7 @@ fn an_interrupted_chat_keeps_its_history_and_queue_and_resends_nothing() {
         assert!(matches!(&events[sent].body, EventBody::UserPrompt { prompt, .. } if prompt.text == text));
         assert!(matches!(&events[sent + 1].body, EventBody::PromptDropped { prompt } if *prompt == events[sent].seq));
     }
-    let chat = store.get_session(&id).unwrap().session;
-    assert_eq!(saved.summary().status, chat.status, "the first worker report must preserve the interruption");
-    assert_eq!((chat.status, chat.last_seq, chat.untaken), (SessionStatus::Interrupted, Seq::new(9), Some(vec![])));
-    assert_eq!(chat.queued.iter().map(|p| p.client_msg_id.as_str()).collect::<Vec<_>>(), ["edited", "compact"]);
-    assert!(chat.open_approvals.is_empty());
+    assert!(store.open_approvals(&id).unwrap().is_empty());
     assert_eq!(store.attachments(&id, &["f".into()]).unwrap().len(), 1);
     let read = |sql| store.writer.lock().query_row(sql, [], OneValue::read::<String>).unwrap();
     assert_eq!(read("SELECT compaction FROM scheduled_prompts WHERE id = 'compact'"), r#"{"keeping":"the API"}"#);
@@ -210,8 +216,8 @@ fn an_interrupted_chat_keeps_its_history_and_queue_and_resends_nothing() {
     let origins = "SELECT group_concat(origin, ' ' ORDER BY position) FROM scheduled_prompts WHERE session_id = 's'";
     assert_eq!(read(origins), "person chat person chat person");
     let other = "other".into();
-    assert_eq!(store.saved_session(&other).unwrap().control, SessionControl::Active);
-    assert!(store.get_session(&other).unwrap().session.queued.is_empty(), "the chat that asked isn't told");
+    assert_eq!(store.saved_schedule(&other).unwrap().control, ScheduleControl::Active);
+    assert!(store.saved_schedule(&other).unwrap().queue.is_empty(), "the chat that asked isn't told");
 }
 
 #[test]
@@ -233,7 +239,7 @@ fn an_answer_never_delivered_can_be_given_again() {
 
     let store = upgraded(conn, dir.path());
 
-    assert!(store.saved_session(&"s".into()).unwrap().queue.is_empty());
+    assert!(store.saved_schedule(&"s".into()).unwrap().queue.is_empty());
     let read = |sql| store.writer.lock().query_row(sql, [], OneValue::read::<String>).unwrap();
     assert_eq!(read("SELECT format('%d %d %s', replied, dropped, draft) FROM chat_questions"), "2 1 []");
     assert_eq!(read("SELECT undelivered_response FROM proposal_revisions"), "{}");
@@ -266,14 +272,85 @@ fn an_unfinished_archive_or_restore_can_only_look_and_a_setup_cut_off_holds_noth
     ] {
         let view = store.lifecycle(&id.into()).unwrap();
         assert_eq!((view.status, view.action().map(|a| (a.phase, a.confirmed))), (status, phase.map(|p| (p, false))));
-        let saved = store.saved_session(&id.into()).unwrap();
-        assert_eq!((saved.control, saved.queue.len()), (SessionControl::Stopped, 1), "{id}");
+        let saved = store.saved_schedule(&id.into()).unwrap();
+        assert_eq!((saved.control, saved.queue.len()), (ScheduleControl::Stopped, 1), "{id}");
     }
     let setup = store.lifecycle(&"setup".into()).unwrap();
     assert_eq!((setup.setup, setup.setup_attempt()), (SetupStatus::Failed { code: None }, None));
     for (id, next) in [("waiting", Some("later")), ("untaken", None)] {
-        let saved = store.saved_session(&id.into()).unwrap();
+        let saved = store.saved_schedule(&id.into()).unwrap();
         assert_eq!((saved.hold, saved.next_in_line().map(|prompt| prompt.id.as_str())), (None, next), "{id}");
         assert_eq!(saved.queue.len(), 1, "{id}");
     }
+}
+
+#[test]
+fn an_upgrade_keeps_the_end_even_if_the_worker_hadnt_reported_idle() {
+    use protocol::worker::executions::{Foreground, Input};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = older(&dir.path().join("hub.db"));
+    for id in ["turn", "run", "working"] {
+        add_chat(&conn, "w", id, "[]");
+    }
+    migrate_to(&mut conn, None, super::super::before::BEFORE_EXECUTION_ENDS).unwrap();
+    let running = hub_scheduling::testing::running();
+    let mut old = serde_json::to_value(&running).unwrap();
+    old["foreground"]["turn"] = "native-id".into();
+    let execution = old.to_string();
+    conn.execute_batch("UPDATE chats SET status = 'running'").unwrap();
+    conn.execute(
+        r#"INSERT INTO scheduled_sessions (session_id, control, execution, ended)
+           SELECT id, '{"state":"active"}', ?, CASE WHEN id <> 'working' THEN json_quote(id) END FROM chats"#,
+        [execution],
+    )
+    .unwrap();
+
+    let store = upgraded(conn, dir.path());
+    let work = |id: &str| store.saved_schedule(&id.into()).unwrap().execution.unwrap();
+    let turn = work("turn");
+    assert_eq!(turn.run, running.run);
+    assert_eq!((turn.foreground, turn.input), (Foreground::Idle, Input::Unavailable));
+    let exit = work("run");
+    assert_eq!(exit.run, None);
+    assert_eq!((exit.foreground, exit.input), (Foreground::Terminating { turn: None }, Input::Unavailable));
+    assert!(store.unfinished_chats(None).unwrap().contains(&"run".into()));
+    let working = work("working");
+    assert_eq!(working.foreground, Foreground::Running { turn: 0 });
+    assert_eq!(working.run, running.run);
+}
+
+#[test]
+fn upgrading_keeps_the_prompts_a_worker_can_still_answer_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = older(&dir.path().join("hub.db"));
+    add_chat(&conn, "w", "s", "[]");
+    migrate_to(&mut conn, None, super::super::before::BEFORE_EXECUTION_ENDS).unwrap();
+    for (seq, id, disposition) in [
+        (1, "taken", Disposition::Delivered),
+        (3, "waiting", Disposition::Pending),
+        (4, "stopping", Disposition::Ended { how: Ending::Withdrawn(Attempt::Unknown) }),
+    ] {
+        let body = format!(r#"{{"type":"user_prompt","text":"{id}"}}"#);
+        add_event(&conn, "s", seq, "user_prompt", &body);
+        if seq == 1 {
+            add_event(&conn, "s", 2, "prompt_taken", r#"{"type":"prompt_taken","prompt":1}"#);
+        }
+        conn.execute(
+            r#"INSERT INTO scheduled_prompts(session_id,id,position,prompt,source,origin,intent,disposition,logged)
+               VALUES ('s',?1,?2,json_object('text',?1),'{"from":"person"}','person','immediate',?3,?2)"#,
+            (id, seq, serde_json::to_string(&disposition).unwrap()),
+        )
+        .unwrap();
+    }
+    conn.execute("UPDATE chats SET untaken = '[3,4]'", []).unwrap();
+    let store = upgraded(conn, dir.path());
+    let chat = "s".into();
+    let receipt = |id: &str| store.scheduled_prompt(&chat, &id.into()).unwrap();
+    assert!(!receipt("taken").has_contents);
+    assert!(receipt("waiting").has_contents);
+    assert!(receipt("stopping").has_contents);
+    assert_eq!(store.history_through(&chat, None).unwrap().len(), 1);
+    assert_eq!(store.submitted(&chat, &"taken".into()).unwrap().unwrap().at, Some(Seq::new(1)));
+    assert_eq!(log(&store, "s").len(), 4);
 }

@@ -3,9 +3,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
+use protocol::client::chat_drafts::{self, KeptDecision};
 use protocol::model::{
-    AttachmentId, CommentDraft, DecisionDraft, Draft, DraftToKeep, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Rev,
-    Session, SessionId, Workspace, WorkspaceId,
+    ApprovalId, AttachmentId, ChatId, CommentDraft, DecisionDraft, Draft, DraftToKeep, NewWorkspaceDraft,
+    NewWorkspaceDraftToKeep, Rev, WorkspaceId,
 };
 
 use super::keeper;
@@ -16,16 +17,16 @@ pub(crate) const PAUSE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum DraftKey {
-    Composer(SessionId),
-    Decision(SessionId),
-    Question(SessionId, protocol::model::ApprovalId),
+    Composer(ChatId),
+    Decision(ChatId, ApprovalId),
+    Question(ChatId, protocol::model::ApprovalId),
     Comment(WorkspaceId),
     NewWorkspace,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FilesFor {
-    Chat(SessionId),
+    Chat(ChatId),
     NewWorkspace,
 }
 
@@ -41,8 +42,8 @@ impl FilesFor {
 /// `None` for a decision or a comment with nothing in it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DraftChange {
-    Composer(SessionId, DraftToKeep),
-    Decision(SessionId, Option<DecisionDraft>),
+    Composer(ChatId, DraftToKeep),
+    Decision(ChatId, ApprovalId, Option<DecisionDraft>),
     Question(protocol::client::drafts::ChatQuestionAnswers),
     Comment(WorkspaceId, Option<CommentDraft>),
     NewWorkspace(NewWorkspaceDraftToKeep),
@@ -53,7 +54,7 @@ impl DraftChange {
         match self {
             Self::Composer(id, _) => DraftKey::Composer(id.clone()),
             Self::Question(q) => DraftKey::Question(q.id.clone(), q.question_id.clone()),
-            Self::Decision(id, _) => DraftKey::Decision(id.clone()),
+            Self::Decision(id, approval, _) => DraftKey::Decision(id.clone(), approval.clone()),
             Self::Comment(id, _) => DraftKey::Comment(id.clone()),
             Self::NewWorkspace(_) => DraftKey::NewWorkspace,
         }
@@ -67,22 +68,22 @@ pub struct KeptDraft {
 }
 
 impl KeptDraft {
-    pub fn composer(session: &Session) -> Self {
-        let copy = Agreed { rev: session.rev, said: Said::Composer(session.draft.clone()) };
-        Self { key: DraftKey::Composer(session.id.clone()), copy }
+    pub fn composer(chat: &chat_drafts::KeptDraft) -> Self {
+        let copy = Agreed { rev: chat.rev, said: Said::Composer(chat.draft.clone()) };
+        Self { key: DraftKey::Composer(chat.id.clone()), copy }
     }
 
     pub fn question(q: &protocol::model::OpenQuestion) -> Self {
-        let key = DraftKey::Question(q.session_id.clone(), q.question_id.clone());
+        let key = DraftKey::Question(q.chat_id.clone(), q.question_id.clone());
         Self { key, copy: Agreed { rev: q.rev, said: Said::Question(q.draft.clone()) } }
     }
 
-    pub fn decision(session: &Session) -> Self {
-        let copy = Agreed { rev: session.rev, said: Said::Decision(session.decision_draft.clone()) };
-        Self { key: DraftKey::Decision(session.id.clone()), copy }
+    pub fn decision(chat: &KeptDecision) -> Self {
+        let copy = Agreed { rev: chat.rev, said: Said::Decision(chat.draft.clone()) };
+        Self { key: DraftKey::Decision(chat.id.clone(), chat.approval.clone()), copy }
     }
 
-    pub fn comment(workspace: &Workspace) -> Self {
+    pub fn comment(workspace: &protocol::client::workspaces::WorkspaceDetail) -> Self {
         let copy = Agreed { rev: workspace.rev, said: Said::Comment(workspace.comment_draft.clone()) };
         Self { key: DraftKey::Comment(workspace.id.clone()), copy }
     }
@@ -104,6 +105,7 @@ pub struct Drafts {
 /// is known.
 #[derive(Default)]
 pub(super) struct Counted {
+    pub(super) generation: u64,
     pub(super) unkept: HashMap<DraftKey, usize>,
     /// What a recreated composer or question card shows until its record catches up.
     pub(super) on_its_way: HashMap<DraftKey, DraftChange>,
@@ -114,7 +116,20 @@ pub(super) struct Counted {
 }
 
 impl Counted {
-    pub(super) fn forget_dialog(&mut self) {
+    fn reconnect(&mut self) {
+        self.generation += 1;
+        // Keep the displayed value for comparison, even when the next snapshot is empty.
+        for (key, copy) in &mut self.agreed {
+            if matches!(key, DraftKey::Composer(_) | DraftKey::Decision(..) | DraftKey::Comment(_)) {
+                copy.rev = Rev::default();
+            }
+        }
+        for (key, rev) in &mut self.overruled {
+            if matches!(key, DraftKey::Composer(_) | DraftKey::Decision(..) | DraftKey::Comment(_)) {
+                *rev = Rev::default();
+            }
+        }
+
         self.agreed.remove(&DraftKey::NewWorkspace);
         self.overruled.remove(&DraftKey::NewWorkspace);
     }
@@ -145,7 +160,7 @@ impl Said {
         match key {
             DraftKey::Composer(_) => Self::Composer(Draft::default()),
             DraftKey::Question(..) => Self::Question(Vec::new()),
-            DraftKey::Decision(_) => Self::Decision(None),
+            DraftKey::Decision(..) => Self::Decision(None),
             DraftKey::Comment(_) => Self::Comment(None),
             DraftKey::NewWorkspace => Self::NewWorkspace(NewWorkspaceDraft::default()),
         }
@@ -169,7 +184,7 @@ pub(super) enum Request {
         from: FilesFor,
         file: AttachmentId,
     },
-    Reconnect(Connection),
+    Reconnect(Connection, u64),
     Flush(flume::Sender<()>),
 }
 
@@ -189,10 +204,11 @@ impl Drafts {
         Self { requests, counts, caught_up }
     }
 
-    /// The dialog's agreed copy goes, since it's the same draft on every hub, and another hub's revisions can be lower.
+    /// A restored hub may start at a lower revision. Local changes still wait for their receipt.
     pub(crate) fn reconnect(&self, connection: &Connection) {
-        self.counts.lock().forget_dialog();
-        let _ = self.requests.send(Request::Reconnect(connection.clone()));
+        let mut counts = self.counts.lock();
+        counts.reconnect();
+        let _ = self.requests.send(Request::Reconnect(connection.clone(), counts.generation));
     }
 
     /// Replaces the pending draft without postponing its next save, even while typing continues.
@@ -232,7 +248,7 @@ impl Drafts {
 
     /// Each question has its own key. Its text can go when the group leaves the chat subscription.
     pub fn forget_question(&self, question: &protocol::model::OpenQuestion) {
-        let key = DraftKey::Question(question.session_id.clone(), question.question_id.clone());
+        let key = DraftKey::Question(question.chat_id.clone(), question.question_id.clone());
         let mut counts = self.counts.lock();
         counts.agreed.remove(&key);
         counts.overruled.remove(&key);
@@ -264,27 +280,44 @@ impl Drafts {
 
     /// Show an edit on its way first, then the newest draft from the hub. A save can return before the feed
     /// reaches that revision, so reopening from the record alone could lose a just-pasted image.
-    pub fn take_composer(&self, session: &Session) -> DraftToKeep {
-        let kept = KeptDraft::composer(session);
+    pub fn take_composer(&self, chat: &chat_drafts::KeptDraft) -> DraftToKeep {
+        let kept = KeptDraft::composer(chat);
         let mut counts = self.counts.lock();
         if let Some(DraftChange::Composer(_, draft)) = counts.on_its_way.get(&kept.key) {
             return draft.clone();
         }
         let draft = if let Some(agreed) = counts.agreed.get(&kept.key)
-            && agreed.rev > session.rev
+            && agreed.rev > chat.rev
             && let Said::Composer(draft) = &agreed.said
         {
             draft
         } else {
             counts.overruled.remove(&kept.key);
             agree(&mut counts, kept.key, kept.copy);
-            &session.draft
+            &chat.draft
         };
         DraftToKeep {
             text: draft.text.clone(),
             files: draft.files.iter().map(|file| file.id.clone()).collect(),
             goal_budget_tokens: draft.goal_budget_tokens,
         }
+    }
+
+    pub fn take_decision(&self, draft: &KeptDecision) -> Option<DecisionDraft> {
+        let kept = KeptDraft::decision(draft);
+        let mut counts = self.counts.lock();
+        if let Some(DraftChange::Decision(_, _, pending)) = counts.on_its_way.get(&kept.key) {
+            return pending.clone();
+        }
+        if let Some(agreed) = counts.agreed.get(&kept.key)
+            && agreed.rev > draft.rev
+            && let Said::Decision(answer) = &agreed.said
+        {
+            return answer.clone();
+        }
+        counts.overruled.remove(&kept.key);
+        agree(&mut counts, kept.key, kept.copy);
+        draft.draft.clone()
     }
 
     pub fn take_question(
@@ -319,7 +352,7 @@ impl Drafts {
         {
             let mut counts = self.counts.lock();
             count_handed(&mut counts, &key);
-            if matches!(change, DraftChange::Composer(..) | DraftChange::Question(_)) {
+            if matches!(change, DraftChange::Composer(..) | DraftChange::Decision(..) | DraftChange::Question(_)) {
                 counts.on_its_way.insert(key, change.clone());
             }
         }

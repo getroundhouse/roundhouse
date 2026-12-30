@@ -1,5 +1,5 @@
 use protocol::link::Link;
-use protocol::model::{OptionLetter, Proposal, RevisionNumber, SessionId};
+use protocol::model::{ChatId, OptionLetter, Proposal, RevisionNumber};
 use protocol::prompt::PromptFrom;
 use protocol::worker::{Propose, Revise};
 use serde_json::json;
@@ -7,9 +7,9 @@ use serde_json::json;
 use super::proposals::{ANSWER, GET};
 use super::support::Working;
 
-async fn propose(w: &Working, chat: &SessionId) -> Proposal {
+async fn propose(w: &Working, chat: &ChatId) -> Proposal {
     let hub = &w.server.hub;
-    let workspace = hub.session_get(chat.clone()).await.unwrap().workspace_id;
+    let workspace = hub.store.chat_workspace(chat).unwrap();
     let mut proposed = protocol::fixtures::proposal("p").current.proposed;
     proposed.questions[0].options[1].letter = OptionLetter::read("C");
     let mut second = proposed.questions[0].clone();
@@ -26,7 +26,7 @@ async fn another_chats_proposal_reply_reaches_the_asking_agent_once_and_keeps_it
     let hub = &w.server.hub;
     let made = propose(&w, &w.id).await;
     let link = Link::Proposal(made.id.clone()).to_string();
-    let before = hub.session_get(w.id.clone()).await.unwrap().user_active_at_ms;
+    let before = crate::store::tests::sent_at(&hub.store, &w.id);
     let args = json!({"proposal":link,"revision":1,"note":"Check storage first.",
         "answers":[{"question":2,"text":"After setup"},{"question":1,"letter":"C"}]});
     let send = || w.success("send", ANSWER, &args);
@@ -44,7 +44,7 @@ async fn another_chats_proposal_reply_reaches_the_asking_agent_once_and_keeps_it
         }
     );
     assert!(text.contains("roundhouse://chat/s") && text.contains("revision 1"), "{text}");
-    assert_eq!(hub.session_get(w.id.clone()).await.unwrap().user_active_at_ms, before);
+    assert_eq!(crate::store::tests::sent_at(&hub.store, &w.id), before);
     let read = w.success("read", GET, &json!({"proposal":link})).await;
     assert_eq!(read["replied_by"], "roundhouse://chat/s");
     assert_eq!(read["answers"][0]["label"], "In each client");
@@ -114,7 +114,7 @@ async fn part_of_a_proposal_in_another_project_can_be_answered() {
     let link = Link::Proposal(made.id).to_string();
     let partial = json!({"proposal":link,"revision":1,"answers":[{"question":2,"text":"Tomorrow."}]});
     let receipt = w.success("send", ANSWER, &partial).await;
-    assert_eq!((&receipt["chat"], &receipt["answer_count"]), (&json!(Link::Session(chat.id).to_string()), &json!(1)));
+    assert_eq!((&receipt["chat"], &receipt["answer_count"]), (&json!(Link::Chat(chat.id).to_string()), &json!(1)));
     let read = w.success("read", GET, &json!({"proposal":link})).await;
     assert_eq!((&read["replied_by"], &read["answers"][0]["question"]), (&json!("roundhouse://chat/s"), &json!(2)));
 }
@@ -124,7 +124,7 @@ async fn a_proposal_in_a_closed_chat_cannot_be_answered() {
     let w = Working::new().await;
     let hub = &w.server.hub;
     let made = propose(&w, &w.id).await;
-    hub.session_close(w.id.clone()).await.unwrap();
+    hub.close_chat(w.id.clone()).await.unwrap();
     let link = Link::Proposal(made.id.clone()).to_string();
     let input = json!({"proposal":link,"revision":1,"note":"Do it."});
     assert_eq!(w.call("closed", ANSWER, &input).await["isError"], true);

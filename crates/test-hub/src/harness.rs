@@ -56,7 +56,7 @@ pub struct TestHub {
 }
 
 /// Stops the hub as a hub that runs stops, and hangs up on its clients as its process ending would, so nothing it
-/// started outlives it. Then fails the test if a turn it scripted broke a law of a session's log, unless the test has
+/// started outlives it. Then fails the test if a turn it scripted broke a law of a chat's log, unless the test has
 /// failed already, since a panic while it unwinds would abort the run.
 impl Drop for TestHub {
     fn drop(&mut self) {
@@ -358,7 +358,7 @@ impl TestHub {
     /// Seeds a proposal with explicit [`ProposalRevision`] history.
     pub fn add_proposal_revisions(&self, proposal: &Proposal, revisions: &[ProposalRevision]) -> Proposal {
         let made = if revisions.is_empty() { std::slice::from_ref(&proposal.current) } else { revisions };
-        self.sync_proposal_attachments(&proposal.session_id, made);
+        self.sync_proposal_attachments(&proposal.chat_id, made);
         self.hub.seed_proposal(proposal, revisions).unwrap()
     }
 

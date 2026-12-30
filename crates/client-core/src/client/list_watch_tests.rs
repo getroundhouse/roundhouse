@@ -43,7 +43,7 @@ fn schedule(work: Work) -> std::io::Result<Scheduled> {
     Ok(Box::new(running))
 }
 
-struct Current;
+pub(super) struct Current;
 
 impl Generation for Current {
     fn current(&self) -> bool {
@@ -55,7 +55,7 @@ impl Generation for Current {
     }
 }
 
-struct Feed(flume::Receiver<Result<Delivery>>);
+pub(super) struct Feed(pub(super) flume::Receiver<Result<Delivery>>);
 
 impl Incoming for Feed {
     fn generation(&self) -> Result<Arc<dyn Generation>> {
@@ -67,7 +67,7 @@ impl Incoming for Feed {
     }
 
     fn next(&mut self) -> Task<'_, Delivery> {
-        Box::pin(async { self.0.recv_async().await.unwrap() })
+        Box::pin(async { self.0.recv_async().await.unwrap_or(Err(Error::Disconnected)) })
     }
 }
 

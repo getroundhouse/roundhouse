@@ -151,7 +151,7 @@ impl MarkdownPlugin for SampleReferences {
                 Link::Workspace(_) => {
                     look::chip(ChipKind::WorkspaceOrChat, size, "Validation").doing(Signal::Idle, Work::Open)
                 }
-                Link::Project(_) | Link::Session(_) => return None,
+                Link::Project(_) | Link::Chat(_) => return None,
             }
         } else {
             github_chip(node.data::<Named>()?)?

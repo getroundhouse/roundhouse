@@ -1,6 +1,7 @@
 use protocol::capability::Control;
 use protocol::capability::setup::ServerName;
-use protocol::model::{RunId, Session};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::RunId;
 
 use super::Stands;
 
@@ -38,12 +39,12 @@ pub enum ReloadRequest {
 impl Reload {
     /// `server` is the name the agent has it under, where it has said.
     pub(super) fn of(
-        session: &Session,
+        chat: &ChatControlState,
         server: Option<&ServerName>,
         stands: &Stands,
         request: ReloadRequest,
     ) -> Option<Self> {
-        let run = session.agent_capabilities.as_ref()?;
+        let run = chat.agent.capabilities.as_ref()?;
         let offered = match stands {
             Stands::Tools(_) | Stands::Connected | Stands::WhenItsTurnEnds { connected: true } => Offered::Reload,
             Stands::WhenItsTurnEnds { connected: false } => Offered::ConnectNow,
@@ -70,7 +71,7 @@ mod tests {
     use protocol::capability::Claimed;
     use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
     use protocol::fixtures;
-    use protocol::model::{RunCapabilities, RunId, SessionId};
+    use protocol::model::{RunCapabilities, RunId};
 
     use super::super::tests::{held, named, needing_sign_in, said};
     use super::super::{ChatToolServer, ChatToolServers, OwnToolServers};
@@ -78,13 +79,15 @@ mod tests {
     use crate::records::Snapshot;
 
     /// `reconnects` claims connecting to a server it isn't connected to, and `reloads` to one it is.
-    fn chat(reconnects: bool, reloads: bool) -> Session {
+    fn chat(reconnects: bool, reloads: bool) -> ChatControlState {
         let mut claims = fixtures::claude_claims();
         claims.setup.tool_servers = Some(Claimed {});
         claims.setup.tool_server_reconnect = reconnects.then_some(Claimed {});
         claims.setup.tool_server_reload = reloads.then_some(Claimed {});
         let agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims));
-        Session { id: SessionId::from("s"), agent_capabilities, ..fixtures::session("s") }
+        let mut detail = fixtures::open_chat("s");
+        detail.agent.capabilities = agent_capabilities;
+        detail
     }
 
     fn one_of_each() -> Snapshot {
@@ -122,12 +125,12 @@ mod tests {
         servers.hubs.into_iter().chain(own).collect()
     }
 
-    fn of(records: &Snapshot, session: &Session, request: ReloadRequest) -> Vec<ChatToolServer> {
-        rows(ChatToolServers::of(records, session, None, request).unwrap())
+    fn of(records: &Snapshot, chat: &ChatControlState, request: ReloadRequest) -> Vec<ChatToolServer> {
+        rows(ChatToolServers::of(records, chat, None, request).unwrap())
     }
 
-    fn offering(session: &Session, request: ReloadRequest) -> Vec<(String, Offered)> {
-        let offered = of(&one_of_each(), session, request).into_iter().filter_map(|row| row.reload);
+    fn offering(chat: &ChatControlState, request: ReloadRequest) -> Vec<(String, Offered)> {
+        let offered = of(&one_of_each(), chat, request).into_iter().filter_map(|row| row.reload);
         let by_name = |reload: Reload| match reload.by {
             ReloadBy::Connecting(server) => (server.to_string(), reload.offered),
             ReloadBy::Restarting(run) => (format!("restarting run {run}"), reload.offered),
@@ -141,7 +144,7 @@ mod tests {
         let retry = |name: &str| (name.to_string(), Offered::Retry);
         let restarting = ("restarting run 1".to_string(), Offered::ConnectNow);
 
-        let known = |session: &Session| offering(session, ReloadRequest::Known);
+        let known = |chat: &ChatControlState| offering(chat, ReloadRequest::Known);
 
         let claude = known(&chat(true, true));
         assert_eq!(
@@ -162,7 +165,8 @@ mod tests {
         assert_eq!(codex, claude.into_iter().filter(|(_, how)| *how != Offered::Reload).collect::<Vec<_>>());
         let only_restarting = [restarting];
         assert_eq!(known(&chat(false, false)), only_restarting, "a run of an older build, or an agent that can't");
-        let none_said = Session { agent_capabilities: None, ..chat(true, true) };
+        let mut none_said = chat(true, true);
+        none_said.agent.capabilities = None;
         assert_eq!(known(&none_said), [], "whatever its kind can do");
         let unknown = offering(&chat(true, true), ReloadRequest::UnknownToTheHub);
         assert_eq!(unknown, only_restarting, "whatever the run claims, but for a restart, which is another request");
@@ -170,11 +174,11 @@ mod tests {
 
     #[test]
     fn while_a_change_waits_the_offer_depends_on_whether_the_server_is_connected() {
-        let when_it_ends = |state, session: &Session| {
+        let when_it_ends = |state, chat: &ChatControlState| {
             let when = Some(ConnectsAgain::WhenItsTurnEnds);
             let said = ToolServerState { connects_again: when, ..said("as-t-1", Some("t-1"), state) };
             let records = held(vec![named("t-1", "Docs")], Some(vec![said]));
-            let [row] = &of(&records, session, ReloadRequest::Known)[..] else { panic!("one server") };
+            let [row] = &of(&records, chat, ReloadRequest::Known)[..] else { panic!("one server") };
             row.reload.as_ref().map(|reload| reload.offered)
         };
         let (claude, codex) = (chat(true, true), chat(true, false));
@@ -196,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_card_says_whether_it_offers_anything_and_all_of_it_in_words() {
-        let of = |session| ChatToolServers::of(&one_of_each(), session, None, ReloadRequest::Known).unwrap();
+        let of = |chat| ChatToolServers::of(&one_of_each(), chat, None, ReloadRequest::Known).unwrap();
         let only = |servers| {
             let records = held(Vec::new(), Some(servers));
             ChatToolServers::of(&records, &chat(true, false), None, ReloadRequest::Known).unwrap()

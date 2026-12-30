@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{MessageId, Rev, SessionId};
+use super::{ChatId, MessageId, Rev};
 
 /// `through` bytes into the text of the reply's block `block`, which is numbered as the deltas that streamed it
 /// numbered it, its event's `first_index`, or by its place among its event's blocks if it never streamed. `through`
@@ -87,7 +87,8 @@ impl Ending {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ReplyHeard {
     #[n(1)]
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     #[n(2)]
     pub message: MessageId,
     #[n(3)]

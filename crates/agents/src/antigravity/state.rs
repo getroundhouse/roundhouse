@@ -7,11 +7,10 @@ use protocol::capability::calls::Call;
 use protocol::capability::settings;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TokenUsage};
-use protocol::model::{AgentSessionId, ApprovalId, ModelName, Seq, TaskId, ToolUseId};
+use protocol::model::{AgentConversationId, ApprovalId, ModelName, Seq, TaskId, ToolUseId};
 use serde_json::Value;
 
 use super::handoff::InFlight;
-use super::wakeup::IdleOwnTurn;
 use crate::acp::{ConfigOption, FieldSpec, PermissionRequest, StopReason, ToolCallWire};
 
 #[derive(Clone, Debug)]
@@ -41,7 +40,7 @@ pub(super) struct PlanArtifact {
 
 pub(super) struct Conversation {
     pub(super) history: Option<String>,
-    pub(super) session_id: Option<AgentSessionId>,
+    pub(super) session_id: Option<AgentConversationId>,
     pub(super) transcript: Option<TranscriptCursor>,
     pub(super) brain_dir: Option<PathBuf>,
     pub(super) plan_artifact: Option<PlanArtifact>,
@@ -52,19 +51,15 @@ pub(super) struct Conversation {
     pub(super) effort: settings::Effort,
     pub(super) hold_plans: bool,
     pub(super) config_options: Vec<ConfigOption>,
-    /// Ordered `session/prompt` RPCs still awaiting their JSON-RPC completion. A mid-turn steer appends a second
-    /// entry; `agy` resolves the superseded RPC first with `stopReason: "end_turn"` and keeps the turn open under the
-    /// newer ID.
+    /// Pending `session/prompt` RPCs. A steer adds one and `agy` answers the superseded RPC with `end_turn`.
     pub(super) prompts: VecDeque<InFlightPrompt>,
     /// Those sent that `agy` hasn't recorded in its transcript, oldest first. One can outlast its RPC.
     pub(super) unrecorded: VecDeque<u64>,
     /// The one whose sender hasn't been told what came of it.
     pub(super) handoff: Option<InFlight>,
-    /// Something has shown that `prompts` have a turn running, which has to be said to end.
-    pub(super) turn_shown: bool,
+    pub(super) turn: Turn,
     /// Why the last prompt that a steer replaced ended, for a turn whose steer is then refused.
     pub(super) replaced: Option<StopReason>,
-    pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,
     pub(super) cancelling: bool,
     /// What the turn's earlier prompts took. Each reply counts the model requests since the last reply that counted
@@ -90,6 +85,14 @@ pub(super) struct OpenCall {
     pub(super) call: Call,
     pub(super) order: u64,
     pub(super) outlives_turn: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Turn {
+    Between,
+    Prompted,
+    /// No prompt RPC to report its end unless a steer joins it.
+    Wakeup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +128,7 @@ impl InFlightPrompt {
 
 pub(super) struct Waiting {
     pub(super) native: NativeRequest,
+    pub(super) child: bool,
 }
 
 pub(super) enum NativeRequest {
@@ -150,9 +154,8 @@ impl Conversation {
             prompts: VecDeque::new(),
             unrecorded: VecDeque::new(),
             handoff: None,
-            turn_shown: false,
+            turn: Turn::Between,
             replaced: None,
-            idle_own_turn: IdleOwnTurn::None,
             ending: Ending::Not,
             cancelling: false,
             earlier_tokens: None,
@@ -171,12 +174,9 @@ impl Conversation {
         }
     }
 
+    /// The CLI can be occupied before a turn is observed, or free during the swap to implement a held plan.
     pub(super) fn in_turn(&self) -> bool {
-        !self.prompts.is_empty() || self.idle_own_turn == IdleOwnTurn::Active || self.ending != Ending::Not
-    }
-
-    pub(super) fn can_handle_server_request(&self) -> bool {
-        self.in_turn() || self.ending == Ending::Not
+        !self.prompts.is_empty() || self.turn == Turn::Wakeup || self.ending != Ending::Not
     }
 
     /// A fresh `agy acp` process is needed for `--dangerously-skip-permissions` to match `mode`.
@@ -226,10 +226,10 @@ impl Conversation {
     }
 
     pub(super) fn begin_own_turn(&mut self) -> Option<OwnTurn> {
-        if !self.prompts.is_empty() || self.ending != Ending::Not || self.idle_own_turn != IdleOwnTurn::None {
+        if !self.prompts.is_empty() || self.ending != Ending::Not || self.turn != Turn::Between {
             return None;
         }
-        self.idle_own_turn = IdleOwnTurn::Active;
+        self.turn = Turn::Wakeup;
         self.reply = None;
         self.cancelling = false;
         let ended = std::mem::take(&mut self.ended_tasks);

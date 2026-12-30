@@ -1,5 +1,5 @@
-use protocol::client::HubNotice;
 use protocol::client::accounts::Choice;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::fixtures::limits::share;
 use protocol::model::AgentKind;
 use protocol::model::limits::{A_WEEK, Limit};
@@ -7,7 +7,8 @@ use protocol::prompt::Prompt;
 
 use super::two_accounts::TwoAccounts;
 use crate::hub::LimitsTold;
-use crate::hub::stand_in_workers::{TIMEOUT, sends};
+use crate::hub::stand_in_workers::sends;
+use crate::hub::tests::until_chat;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
 use crate::scheduling::ControlError;
 use crate::store::now_ms;
@@ -24,18 +25,19 @@ async fn a_new_chat_goes_on_the_account_with_usage_to_spare_and_with_none_stops_
     let placed_under = chats.token_in_turn(&placed, None).await;
     chats.hub.reserve_all_for_test(personal.clone()).await;
     let failed = chats.refused_launch(&stopped).await;
-    let needing = chats.record(&stopped);
-    let moved = chats.assign(&stopped, work, false).await.unwrap();
+    let needing = chats.controls(&stopped).await;
+    chats.assign(&stopped, work, None).await.unwrap();
+    let moved = chats.controls(&stopped).await.agent.account;
     let stopped_under = chats.token_in_turn(&stopped, None).await;
 
     assert_eq!(placed_under.as_deref(), Some("personal-token"), "all of Work is reserved");
-    assert!(chats.record(&placed).placed_automatically);
-    assert!(needing.needs_an_account && needing.hub_account().is_none());
-    assert_eq!(needing.status, protocol::model::SessionStatus::Interrupted, "as any launch that fails leaves it");
+    assert!(chats.controls(&placed).await.agent.account.placed_automatically);
+    assert!(needing.agent.account.needs_an_account && needing.agent.account.id.is_none());
+    assert_eq!(needing.activity.status, ChatStatus::Failed, "as any launch that fails leaves it");
     assert!(failed.contains(NO_ACCOUNT_TO_SPARE), "{failed}");
-    assert!(!moved.needs_an_account && moved.hub_account() == Some(work));
+    assert!(!moved.needs_an_account && moved.id.as_ref() == Some(work));
     assert_eq!(stopped_under.as_deref(), Some("work-token"), "a chat put on an account spends what it reserves");
-    assert!(!chats.record(&stopped).placed_automatically, "the person chose it");
+    assert!(!chats.controls(&stopped).await.agent.account.placed_automatically, "the person chose it");
 }
 
 /// One whose limits nobody has heard has all of its week, as a new one has.
@@ -73,23 +75,17 @@ async fn a_chat_can_be_put_on_an_account_as_soon_as_it_says_it_needs_one() {
     chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
     let (prompted, started) = (accounts.another_chat().await, accounts.another_chat().await);
 
-    let mut feed = chats.hub.subscribe_feed();
+    let mut watch = chats.watch(&prompted).await;
     sends(&chats.hub, &prompted, Prompt::new("go")).await;
-    loop {
-        let told = tokio::time::timeout(TIMEOUT, feed.recv())
-            .await
-            .expect("the chat to need an account")
-            .expect("the feed goes on");
-        if matches!(&*told, HubNotice::Session(told) if told.id == prompted && told.needs_an_account) {
-            break;
-        }
-    }
-    let moved = chats.assign(&prompted, work, false).await.unwrap();
-    assert!(!moved.needs_an_account && moved.hub_account() == Some(work));
+    until_chat(&mut watch, |chat| chat.agent.account.needs_an_account).await;
+    chats.assign(&prompted, work, None).await.unwrap();
+    let moved = chats.controls(&prompted).await.agent.account;
+    assert!(!moved.needs_an_account && moved.id.as_ref() == Some(work));
 
-    let refused = chats.hub.scheduled_session(&started).await.unwrap().start_agent().await;
+    let refused = chats.hub.scheduler(&started).await.unwrap().start_agent().await;
     assert!(matches!(&refused, Err(ControlError::Refused(why)) if why == NO_ACCOUNT_TO_SPARE), "{refused:?}");
-    assert!(chats.record(&started).needs_an_account);
-    let moved = chats.assign(&started, work, false).await.unwrap();
-    assert!(!moved.needs_an_account && moved.hub_account() == Some(work));
+    assert!(chats.controls(&started).await.agent.account.needs_an_account);
+    chats.assign(&started, work, None).await.unwrap();
+    let moved = chats.controls(&started).await.agent.account;
+    assert!(!moved.needs_an_account && moved.id.as_ref() == Some(work));
 }

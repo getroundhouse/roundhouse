@@ -6,13 +6,20 @@ use super::super::{Caller, HubCalls, Tools, browser, computer};
 use super::{Called, Served};
 use crate::HubLinkV7;
 
-pub(in super::super) async fn forward(hub: &HubCalls, caller: &Caller, headers: Headers, body: &[u8]) -> Response {
+pub(in super::super) async fn forward(
+    hub: &HubCalls,
+    caller: &Caller,
+    turn: Option<u64>,
+    headers: Headers,
+    body: &[u8],
+) -> Response {
     let Ok(body) = std::str::from_utf8(body) else {
         return Reply::Answer(Answer { id: Value::Null, outcome: Err(RpcError::new(Code::Parse, "that isn't UTF-8")) })
             .into();
     };
     let question_run = caller.questions.for_request(&headers, body.as_bytes());
     let request = ForwardMcp {
+        turn,
         question_run,
         headers: headers.clone(),
         body: body.to_owned(),

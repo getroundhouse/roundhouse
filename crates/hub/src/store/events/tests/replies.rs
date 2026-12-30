@@ -1,58 +1,66 @@
 use hub_scheduling::testing::{idle, running, starting};
 use protocol::capability::conversation::HistoryFormat;
+use protocol::client::reader::Document;
+use protocol::client::window::Window;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::events::user_prompt;
 use protocol::fixtures::{conversation_opened, request_failed};
-use protocol::model::AgentKind;
-use protocol::model::SessionStatus::{Idle, Interrupted};
-use protocol::worker::sessions::WorkerEvent;
+use protocol::model::{AgentKind, Seq};
+use protocol::worker::executions::{Execution, Foreground, WorkerEvent};
 
-use super::session;
-use crate::store::follows::scripted::turn_ended;
-use crate::store::older::store_from_before;
-use crate::store::schema::BEFORE_REPOSITORIES;
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::follows::scripted::{turn_ended, turn_result};
+use crate::store::older::with_rows;
+use crate::store::schema::{BEFORE_CHAT_SCHEDULING, BEFORE_REPOSITORIES, migrate_to};
+use crate::store::tests::store_with_chat;
+
+fn active(turn: u64) -> Execution {
+    Execution { foreground: Foreground::Running { turn }, ..running() }
+}
 
 #[test]
 fn the_reply_says_how_its_turn_ended_until_the_next_turn_ends() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let before = session(&store).rev;
+    let store = store_with_chat(dir.path());
+    let id = "s".into();
+    let before = store.chat(&id).unwrap().rev;
     let now = |execution| store.hears("s", WorkerEvent::ExecutionChanged(Box::new(execution)));
 
     store.hears("s", turn_ended(TurnOutcome::Error));
     now(idle());
-    let ended = session(&store);
-    assert_eq!((ended.reply_seq, ended.reply_outcome), (ended.last_seq, Some(TurnOutcome::Error)));
-    assert!(ended.rev > before);
-    assert!(ended.turn_failed());
+    let ended = store.reply_seq(&id);
+    assert_eq!(ended, store.end_of_log(&id).unwrap());
+    assert_eq!(store.activity(&id).unwrap().reply, Some(TurnOutcome::Error));
+    assert!(store.chat(&id).unwrap().rev > before);
+    assert!(store.activity(&id).unwrap().stopped_short());
 
-    now(running());
-    let started = session(&store);
-    assert_eq!(started.reply_seq, ended.reply_seq, "the reply is still the failed turn's");
-    assert_eq!(started.reply_outcome, Some(TurnOutcome::Error));
-    assert!(!started.turn_failed(), "but a turn has started since");
-    store.hears("s", turn_ended(TurnOutcome::Success));
-    assert_eq!(session(&store).reply_outcome, Some(TurnOutcome::Success));
+    now(active(2));
+    let started = store.activity(&id).unwrap();
+    assert_eq!(store.reply_seq(&id), ended, "the reply is still the failed turn's");
+    assert_eq!(started.reply, Some(TurnOutcome::Error));
+    assert!(!started.stopped_short(), "but a turn has started since");
+    store.hears("s", turn_result(2, TurnOutcome::Success));
+    assert_eq!(store.activity(&id).unwrap().reply, Some(TurnOutcome::Success));
 }
 
 #[test]
 fn a_failed_request_can_be_tried_again_until_something_is_sent_or_another_turn_starts() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event.seq;
     let execution = |state| store.hears("s", WorkerEvent::ExecutionChanged(Box::new(state)));
-    let fail = || {
-        execution(running());
+    let document = Document { chat: "s".into(), child: None };
+    let retry = || store.subscription_batch(&document, Window::LATEST, Seq::default(), None).unwrap().waiting.retry;
+    let fail = |number| {
+        execution(active(number));
         let failed = append(&request_failed("limited", None));
         append(&request_failed("limited", Some("child")));
-        assert_eq!(session(&store).retry, None, "the turn is still going");
-        let mut ended = turn_ended(TurnOutcome::Error);
-        let WorkerEvent::TurnEnded { end, .. } = &mut ended else { unreachable!() };
+        assert_eq!(retry(), None, "the turn is still going");
+        let mut failed_turn = turn_result(number, TurnOutcome::Error);
+        let WorkerEvent::TurnEnded { end, .. } = &mut failed_turn else { unreachable!() };
         end.request_failed = true;
-        store.hears("s", ended);
+        store.hears("s", failed_turn);
         execution(idle());
-        assert_eq!(session(&store).retry, Some(failed), "not the subagent's");
+        assert_eq!(retry(), Some(failed), "not the subagent's");
     };
 
     let switched = EventBody::AgentChanged {
@@ -63,34 +71,32 @@ fn a_failed_request_can_be_tried_again_until_something_is_sent_or_another_turn_s
         history: HistoryFormat::Messages,
     };
     let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
-    for sent in [user_prompt("Try Sonnet"), switched, compact] {
-        fail();
+    for (number, sent) in (1..).zip([user_prompt("Try Sonnet"), switched, compact]) {
+        fail(number);
         execution(starting());
         append(&conversation_opened("thread".into()));
         execution(idle());
-        let before = session(&store).rev;
-        assert!(session(&store).retry.is_some(), "restarting sent nothing");
+        let id = "s".into();
+        let before = store.chat(&id).unwrap().rev;
+        assert!(retry().is_some(), "restarting sent nothing");
         append(&sent);
-        let after = session(&store);
-        assert_eq!(after.retry, None, "{sent:?}");
-        assert!(after.rev > before);
+        assert_eq!(retry(), None, "{sent:?}");
+        assert!(store.chat(&id).unwrap().rev > before);
     }
 
-    fail();
-    execution(running());
-    assert_eq!(session(&store).retry, None, "the agent went on by itself");
-    let ended = turn_ended(TurnOutcome::Error);
-    store.hears("s", ended);
-    assert_eq!(session(&store).retry, None, "a turn that failed some other way, after one that failed on a request");
+    fail(4);
+    execution(active(5));
+    assert_eq!(retry(), None, "the agent went on by itself");
+    store.hears("s", turn_result(5, TurnOutcome::Error));
+    assert_eq!(retry(), None, "a turn that failed some other way, after one that failed on a request");
 }
 
 #[test]
 fn migration_clears_only_requested_stops_of_background_work_in_archived_chats() {
     use crate::store::columns::OneValue;
-    use crate::store::lock;
 
     let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let exit = r#"{"type":"agent_exited","reason":"requested","code":0,"stderr_tail":[]}"#;
     let rows = format!(
         r#"
@@ -119,22 +125,21 @@ fn migration_clears_only_requested_stops_of_background_work_in_archived_chats() 
                         WHEN 'damaged' THEN 'not json' ELSE '{exit}' END FROM sessions;
         "#
     );
-    let store = store_from_before(dir.path(), BEFORE_REPOSITORIES, &rows);
+    let mut db = with_rows(dir.path(), BEFORE_REPOSITORIES, &rows);
+    migrate_to(&mut db, None, BEFORE_CHAT_SCHEDULING).unwrap();
 
-    let read = |sql: &str| lock(&store.reader).query_row(sql, [], OneValue::read::<String>).unwrap();
+    let read = |sql: &str| db.query_row(sql, [], OneValue::read::<String>).unwrap();
     let idle = read("SELECT coalesce(group_concat(id, ',' ORDER BY id), '') FROM chats WHERE status='idle'");
     assert_eq!(idle, "server,unlisted");
     assert_eq!(read("SELECT body FROM events WHERE session_id='server' AND seq=5"), exit);
-    for id in ["server", "unlisted"] {
-        let chat = store.get_session(&id.into()).unwrap().session;
-        assert_eq!(chat.reply_outcome, Some(TurnOutcome::Success));
-    }
+    let kept = "SELECT count(*) FROM chats WHERE status='idle' AND reply_outcome='success'";
+    assert_eq!(db.query_row(kept, [], OneValue::read::<i64>).unwrap(), 2);
 }
 
 #[test]
 fn migration_cancels_only_an_unfinished_turn_stopped_on_request_just_before_archive() {
     let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let rows = format!(
         r#"
         UPDATE workspaces SET status='archived', archived_at_ms=2000 WHERE id='w';
@@ -165,16 +170,12 @@ fn migration_cancels_only_an_unfinished_turn_stopped_on_request_just_before_arch
                 FROM sessions;
         "#
     );
-    let store = store_from_before(dir.path(), BEFORE_REPOSITORIES, &rows);
-    for id in ["second", "approval", "boundary"] {
-        let chat = store.get_session(&id.into()).unwrap().session;
-        assert_eq!(chat.status, Idle, "{id}");
-        assert_eq!(chat.reply_seq, chat.last_seq);
-        assert_eq!(chat.reply_outcome, Some(TurnOutcome::Cancelled));
-    }
-    for id in ["earlier", "after", "closed", "live", "crash", "replaced", "idle", "damaged", "dropped", "launch"] {
-        let chat = store.get_session(&id.into()).unwrap().session;
-        assert_eq!(chat.status, Interrupted, "{id}");
-        assert_eq!(chat.reply_outcome, None, "{id}");
-    }
+    let mut db = with_rows(dir.path(), BEFORE_REPOSITORIES, &rows);
+    migrate_to(&mut db, None, BEFORE_CHAT_SCHEDULING).unwrap();
+    let changed = "SELECT group_concat(id, ',' ORDER BY id) FROM chats
+        WHERE status='idle' AND reply_seq=last_seq AND reply_outcome='cancelled'";
+    assert_eq!(db.query_row(changed, [], crate::store::OneValue::read::<String>).unwrap(), "approval,boundary,second");
+    let other = "SELECT 1 FROM chats WHERE id NOT IN ('approval','boundary','second')
+        AND (status <> 'interrupted' OR reply_outcome IS NOT NULL)";
+    assert!(!db.prepare(other).unwrap().exists([]).unwrap());
 }

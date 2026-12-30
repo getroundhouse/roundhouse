@@ -6,7 +6,7 @@ use protocol::client::transcripts::{
     OutlineChange, OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
 };
 use protocol::client::window::{Delta, ReaderId, Snapshot, Window};
-use protocol::model::{Seq, SessionId, WorkspaceId};
+use protocol::model::{ChatId, Seq, WorkspaceId};
 use rrpc::{Context, Error, Feed, HandlerResult};
 
 use super::rpc::Service;
@@ -14,6 +14,15 @@ use crate::hub::Counted;
 use crate::store::{ReaderError, Scan, Store, StoreError};
 
 impl Transcripts for Service {
+    async fn related(
+        &self,
+        cx: Context,
+        id: ChatId,
+    ) -> rrpc::Result<Feed<protocol::client::related_records::Snapshot, protocol::client::related_records::Update>>
+    {
+        self.related_records(cx, id).await
+    }
+
     async fn follow(&self, cx: Context, document: Document, initial: Window) -> rrpc::Result<Feed<Snapshot, Delta>> {
         self.open_reader(cx, document, initial).await
     }
@@ -52,11 +61,9 @@ impl Transcripts for Service {
         .await
     }
 
-    async fn approval(&self, cx: Context, session: SessionId, seq: Seq) -> HandlerResult<Option<Item>> {
+    async fn approval(&self, cx: Context, chat: ChatId, seq: Seq) -> HandlerResult<Option<Item>> {
         let item = self
-            .scan_until(cx.deadline(), |scan| {
-                self.hub.read_store(move |store| store.approval_item(&session, seq, &scan))
-            })
+            .scan_until(cx.deadline(), |scan| self.hub.read_store(move |store| store.approval_item(&chat, seq, &scan)))
             .await?;
         cx.reply(item)
     }
@@ -89,10 +96,10 @@ impl Transcripts for Service {
     async fn outline(
         &self,
         cx: Context,
-        session: SessionId,
+        chat: ChatId,
         cursor: Option<OutlineCursor>,
     ) -> rrpc::Result<Feed<OutlineOutcome, Vec<OutlineChange>>> {
-        self.open_outline(cx, session, cursor).await
+        self.open_outline(cx, chat, cursor).await
     }
 
     async fn search(&self, cx: Context, search: Search) -> HandlerResult<SearchOutcome> {
@@ -159,7 +166,7 @@ mod tests {
     use crate::hub::tests::hub_in;
     use crate::server::tests::transcript_scans::{context, search};
     use crate::server::tests::{Pause, WAIT, application_session, revocable_service};
-    use crate::store::tests::{another_workspace, hold_reader, idle_session};
+    use crate::store::tests::{another_workspace, hold_reader, new_chat};
 
     #[tokio::test]
     async fn a_subagents_approval_is_read_in_the_main_chat_while_access_lasts() {
@@ -272,9 +279,9 @@ mod tests {
     async fn an_outline_snapshot_holds_its_log_boundary_and_times_out_without_all_its_pages() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
-        let session = SessionId::from("s");
+        let chat = ChatId::from("s");
         let text = "Outline ".repeat(24);
-        let events = hub.store().seed_events(&session, &[(2, user_prompt(&text))]).unwrap();
+        let events = hub.store().seed_events(&chat, &[(2, user_prompt(&text))]).unwrap();
         let client = hub.updates.clients.connection();
         let (mut service, _revoke) = revocable_service(hub.clone(), &client);
         service.limits = Limits { frame_bytes: 256, page_bytes: 32, ..Limits::default() };
@@ -284,22 +291,22 @@ mod tests {
         let unpaused_session = application_session(service, None);
         let unpaused = TranscriptsClient::new(unpaused_session.client());
 
-        let opening = tokio::spawn(reader.outline(session.clone(), None).snapshot());
+        let opening = tokio::spawn(reader.outline(chat.clone(), None).snapshot());
         tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
-        let latest = hub.store().seed_events(&session, &[(3, user_prompt("Later"))]).unwrap();
+        let latest = hub.store().seed_events(&chat, &[(3, user_prompt("Later"))]).unwrap();
         pause.resume.notify_one();
         let OutlineOutcome::Found(held) = opening.await.unwrap().unwrap() else { panic!() };
         assert_eq!(held.through, events[0].seq);
         assert_eq!(held.prompts.len(), 1);
         assert_eq!(held.prompts[0].text(), text.trim_end());
-        let OutlineOutcome::Found(fresh) = unpaused.outline(session.clone(), None).snapshot().await.unwrap() else {
+        let OutlineOutcome::Found(fresh) = unpaused.outline(chat.clone(), None).snapshot().await.unwrap() else {
             panic!()
         };
         assert_eq!(fresh.through, latest[0].seq);
         let prompts: Vec<_> = fresh.prompts.iter().map(PromptLine::text).collect();
         assert_eq!(prompts, [text.trim_end(), "Later"]);
 
-        let pending = tokio::spawn(reader.outline(session, None).snapshot());
+        let pending = tokio::spawn(reader.outline(chat, None).snapshot());
         tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
         tokio::time::pause();
         tokio::time::advance(INITIAL_READ).await;
@@ -355,11 +362,10 @@ mod tests {
         let names: Vec<_> = (0..24).map(|i| format!("workspace-{i:02}")).collect();
         for name in &names {
             another_workspace(hub.store(), name);
-            let mut chat = idle_session(1);
-            chat.session.id = name.as_str().into();
-            chat.session.workspace_id = name.as_str().into();
-            hub.store().insert_session(&chat, None).unwrap();
-            hub.store().seed_events(&chat.session.id, &[(2, user_prompt("plan"))]).unwrap();
+            let chat = new_chat(name, name);
+            let id = chat.id.clone();
+            hub.store().create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
+            hub.store().seed_events(&id, &[(2, user_prompt("plan"))]).unwrap();
         }
         let client = hub.updates.clients.connection();
         let (mut service, _revoke) = revocable_service(hub, &client);

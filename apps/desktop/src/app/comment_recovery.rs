@@ -8,7 +8,8 @@ use gpui_kit::{
     Window, div, px,
 };
 use look::{ButtonKind, ControlSize, Space};
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::WorkspaceId;
 
 use super::AppView;
 
@@ -31,7 +32,7 @@ impl AppView {
 
     pub(crate) fn comment_warning(
         &self,
-        workspace: &Workspace,
+        workspace: &WorkspaceRow,
         selected: bool,
         window: &mut Window,
         cx: &mut Context<Self>,

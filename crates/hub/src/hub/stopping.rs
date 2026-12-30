@@ -43,7 +43,7 @@ impl Hub {
 
     /// A worker out of reach can stay away indefinitely, and the next hub follows its setup once it's back.
     fn setup_holds_a_restart(&self) -> bool {
-        self.sessions.setting_up().iter().any(|id| !self.is_disconnected(id))
+        self.schedulers.setting_up().iter().any(|id| !self.is_disconnected(id))
     }
 
     pub(crate) fn restarting(&self) -> bool {
@@ -80,7 +80,7 @@ impl Hub {
         if let Err(e) = self.blocking(Store::forget_dialing_workers).await {
             warn!(name: "dialed.unforgotten", error = e.message, "Couldn't forget the workers that dialed the hub");
         }
-        self.sessions.finish().await;
+        self.schedulers.finish().await;
     }
 
     pub(crate) async fn leave_workers(self: &Arc<Self>) {
@@ -92,7 +92,7 @@ impl Hub {
             worker.start().give_up();
             worker.disconnect();
         }
-        self.sessions.finish().await;
+        self.schedulers.finish().await;
     }
 }
 

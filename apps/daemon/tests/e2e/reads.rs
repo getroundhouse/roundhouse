@@ -2,11 +2,12 @@
 use std::path::Path;
 
 use client_core::Connection;
+use protocol::client::chat_controls::ChatControlState;
 use protocol::link::Link;
-use protocol::model::{AgentKind, NewWorkspaceDraftToKeep, Session, SessionId, Workspace};
+use protocol::model::{AgentKind, ChatId, NewWorkspaceDraftToKeep, Workspace};
 use serde_json::{Value, json};
 
-use crate::support::{TestDaemon, calls, wait_for_approval, wait_for_turn_end};
+use crate::support::{TestDaemon, calls, wait_for_approval};
 
 fn call(tool: &str, args: &Value) -> String {
     format!("mcp:{tool} {args}")
@@ -22,13 +23,13 @@ fn answers(results: Vec<(String, bool)>) -> Vec<Value> {
         .collect()
 }
 
-fn another_project(daemon: &TestDaemon, client: &Connection) -> (Workspace, Session) {
+fn another_project(daemon: &TestDaemon, client: &Connection) -> (Workspace, ChatControlState) {
     process::testing::repository_with_a_commit(&daemon.path("site"));
     let site = test_hub::add_checkout(client, &daemon.path("site"));
     let draft =
         NewWorkspaceDraftToKeep { project_id: Some(site.id), agent: Some(AgentKind::Claude), ..Default::default() };
-    let made = client.new_workspace_create(&draft, client_core::new_request_id()).unwrap();
-    (made.workspace, made.session)
+    let made = test_hub::create_from_draft(client, draft).unwrap();
+    (made.workspace, test_hub::listed_chat(client, &made.first_chat))
 }
 
 #[test]
@@ -38,15 +39,14 @@ fn an_agent_can_read_and_prompt_a_waiting_chat_in_another_project() {
     let (home, caller) = daemon.workspace(&client);
     let (other, sibling) = another_project(&daemon, &client);
     let workspace = Link::Workspace(other.id.clone()).to_string();
-    let chat = Link::Session(sibling.id.clone()).to_string();
+    let chat = Link::Chat(sibling.id.clone()).to_string();
     std::fs::write(Path::new(other.path.as_deref().unwrap()).join("only-there.txt"), "new data\n").unwrap();
-    client.session_prompt(&sibling.id, "say:first reply", None).unwrap();
-    wait_for_turn_end(&client, &sibling.id, 1);
-    client.session_prompt(&sibling.id, "say:so far;ask:Which?=Red/Blue", None).unwrap();
+    crate::support::prompt_and_wait(&client, &sibling.id, "say:first reply");
+    client.chat_prompt(&sibling.id, "say:so far;ask:Which?=Red/Blue", None).unwrap();
     let group = wait_for_approval(&client, &sibling.id);
 
     let script = prompt_and_read(&chat, &workspace);
-    let records = answers(calls::run(&client, &caller.id, &script, 1));
+    let records = answers(calls::run(&daemon, &client, &caller.id, &script, 1));
     let [list, one, sent, status, log, prompts, search, diff, working, others, started] = records.as_slice() else {
         panic!("{records:?}")
     };
@@ -78,7 +78,7 @@ fn an_agent_can_read_and_prompt_a_waiting_chat_in_another_project() {
     assert_eq!(before, prompts["turns"][0]["get_transcript_before"]);
     let context = |view| call("get_transcript", &json!({"chat":chat,"before":before,"view":view}));
     let script = [context("conversation"), context("expanded")].join(";");
-    let opened = answers(calls::run(&client, &caller.id, &script, 2));
+    let opened = answers(calls::run(&daemon, &client, &caller.id, &script, 2));
     let [exchange, expanded] = opened.as_slice() else { panic!("{opened:?}") };
     assert_eq!(exchange["turns"], json!([log["turns"][0]]));
     assert_eq!(expanded["turns"][0]["parts"][1]["kind"], "passage");
@@ -116,11 +116,11 @@ fn an_unanswered_proposal_in_an_idle_chat_matches_both_filters_and_opens_by_link
     let client = daemon.client();
     let (_, author) = daemon.workspace(&client);
     let (_, caller) = another_project(&daemon, &client);
-    let proposed = calls::run(&client, &author.id, super::proposals::PROPOSE, 1);
+    let proposed = calls::run(&daemon, &client, &author.id, super::proposals::PROPOSE, 1);
     let [(text, false)] = proposed.as_slice() else { panic!("{proposed:?}") };
     let receipt: Value = serde_json::from_str(text).unwrap();
     let proposal = &receipt["proposal"];
-    let chat = Link::Session(author.id).to_string();
+    let chat = Link::Chat(author.id).to_string();
     let script = [
         call("list_workspaces", &json!({"status":["waiting"]})),
         call("list_workspaces", &json!({"status":["idle"]})),
@@ -129,7 +129,7 @@ fn an_unanswered_proposal_in_an_idle_chat_matches_both_filters_and_opens_by_link
         call("withdraw_proposal", &json!({"proposal":proposal,"why":"Changed my mind."})),
     ]
     .join(";");
-    let results = calls::run(&client, &caller.id, &script, 1);
+    let results = calls::run(&daemon, &client, &caller.id, &script, 1);
     let records: Vec<Value> = results.iter().map(|(s, _)| serde_json::from_str(s).unwrap()).collect();
     let [waiting, idle, status, full, refused] = records.as_slice() else { panic!("{records:?}") };
     for list in [waiting, idle] {
@@ -157,7 +157,7 @@ fn a_patch_cut_before_a_long_line_leaves_the_next_selected_path_for_the_next_pag
         "paths":["long.txt","small.txt"],
     });
     let page = |args: &Value, turn| {
-        let results = calls::run(&client, &caller.id, &call("get_workspace_diff", args), turn);
+        let results = calls::run(&daemon, &client, &caller.id, &call("get_workspace_diff", args), turn);
         let [(text, false)] = results.as_slice() else { panic!("{results:?}") };
         serde_json::from_str::<Value>(text).unwrap()
     };
@@ -180,14 +180,13 @@ fn an_agent_can_follow_its_own_prompt_from_the_message_to_the_reply_in_one_read(
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
-    client.session_prompt(&chat.id, "say:First answer", None).unwrap();
-    wait_for_turn_end(&client, &chat.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:First answer");
     let script = [
         call("get_diagnostics", &json!({"sections":["login","run","worker","resources"]})),
         call("get_transcript", &json!({"view":"timeline"})),
     ]
     .join(";");
-    let records = answers(calls::run(&client, &chat.id, &script, 2));
+    let records = answers(calls::run(&daemon, &client, &chat.id, &script, 2));
     let [current, timeline] = records.as_slice() else { panic!("{records:?}") };
     assert_eq!(current["worker"]["connection"], "connected", "{current}");
     assert_eq!(current["resources"]["state"], "unknown");
@@ -226,7 +225,7 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
     ]
     .join(";");
     let client = daemon.client();
-    let records = answers(calls::run(&client, &chat.id, &script, 2));
+    let records = answers(calls::run(&daemon, &client, &chat.id, &script, 2));
     let [current, page] = records.as_slice() else { panic!("{records:?}") };
     assert_eq!(current["worker"]["connection"], "connected");
     let run = &current["run"];
@@ -237,8 +236,8 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
     assert_eq!(start["run"], id);
     assert_eq!(reply["kind"], "turn_ended");
     assert_eq!(reply["run"], id);
-    let pid = crate::support::started_pid(&crate::support::read_all(&client, &chat.id)).unwrap();
-    let process = current_process(&client, &chat.id, 2);
+    let pid = crate::support::started_pid(&daemon.events(&chat.id)).unwrap();
+    let process = current_process(&daemon, &client, &chat.id, 2);
     assert_eq!(process["pid"], pid);
 }
 
@@ -247,15 +246,15 @@ fn the_hub_worker_and_agent_report_memory_and_cpu_before_the_first_diagnostics_r
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, chat) = daemon.workspace(&client);
-    client.session_prompt(&chat.id, "say:ready", None).unwrap();
-    let events = wait_for_turn_end(&client, &chat.id, 1);
+    client.chat_prompt(&chat.id, "say:ready", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     let agent = crate::support::started_pid(&events).unwrap();
     let hub = daemon.hub_pid();
     let worker = daemon.worker_pid();
     let mut turn = 1;
     let mut ask = |script: &str| {
         turn += 1;
-        answers(calls::run(&client, &chat.id, script, turn))
+        answers(calls::run(&daemon, &client, &chat.id, script, turn))
     };
 
     // CPU usage needs two observations of the same process. A new sample can arrive between the two tools.
@@ -306,11 +305,11 @@ fn assert_current_process(process: &Value, pid: u32) {
     }
 }
 
-fn current_process(client: &Connection, chat: &SessionId, mut turn: usize) -> Value {
+fn current_process(daemon: &TestDaemon, client: &Connection, chat: &ChatId, mut turn: usize) -> Value {
     let script = call("get_diagnostics", &json!({"sections":["run"]}));
     let process = waiting::thread::wait_ok(|| {
         turn += 1;
-        let result = answers(calls::run(client, chat, &script, turn));
+        let result = answers(calls::run(daemon, client, chat, &script, turn));
         let [current] = result.as_slice() else { panic!("{result:?}") };
         let process = &current["run"]["process"];
         if process["state"] == "current" { Ok(process.clone()) } else { Err(current.to_string()) }

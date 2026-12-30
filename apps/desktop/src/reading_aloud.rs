@@ -95,7 +95,7 @@ impl ReadingAloud {
     fn conversation_here(&self, turn: &TurnToRead, cx: &App) -> bool {
         let here = |conversations: &WeakEntity<Conversations>| {
             let conversations = conversations.upgrade()?;
-            Some(conversations.read(cx).get(&turn.session)?.is_here())
+            Some(conversations.read(cx).get(&turn.chat)?.is_here())
         };
         self.conversations.iter().any(|conversations| here(conversations) == Some(true))
     }

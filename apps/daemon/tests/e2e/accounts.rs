@@ -6,16 +6,14 @@
 use std::time::Instant;
 
 use client_core::Connection;
-use protocol::capability::settings::Settings;
 use protocol::client::account_limits::AccountLimitsClient;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::EventBody;
 use protocol::model::limits::{A_WEEK, Amount, AtZero, Covers, Limit, Limits, Standing};
-use protocol::model::{
-    Account, AccountId, AgentAccount, AgentKind, ModelName, Observation, Rev, Seq, SessionId, SessionStatus,
-};
+use protocol::model::{Account, AccountId, AgentAccount, AgentKind, ChatId, ModelName, Observation, Rev};
 use serde_json::json;
 
-use crate::support::{self, TIMEOUT, TestDaemon, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{self, TIMEOUT, TestDaemon, wait_for_status, wait_until};
 
 /// As the adapter names it and the hub keeps it.
 pub(crate) fn the_week() -> Limit {
@@ -73,12 +71,12 @@ fn account(client: &Connection, id: &AccountId) -> Option<Account> {
     client.records().unwrap().accounts.into_iter().find(|account| &account.id == id)
 }
 
-pub(crate) fn named_account(client: &Connection, session: &SessionId) -> Option<Account> {
-    account(client, &test_hub::listed_session(client, session).account?)
+pub(crate) fn named_account(client: &Connection, chat: &ChatId) -> Option<Account> {
+    account(client, &test_hub::listed_chat(client, chat).agent.account.id?)
 }
 
-pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
-    wait_for_adas_limits(client, session, &[the_week()]);
+pub(crate) fn wait_for_adas_week(client: &Connection, chat: &ChatId) {
+    wait_for_adas_limits(client, chat, &[the_week()]);
 }
 
 /// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
@@ -90,9 +88,9 @@ pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<Limit> {
     heard.of(id).0.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
 }
 
-fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Limit]) {
+fn wait_for_adas_limits(client: &Connection, chat: &ChatId, limits: &[Limit]) {
     wait_until("the account to have its limits", || {
-        named_account(client, session)
+        named_account(client, chat)
             .is_some_and(|account| Some(&account.id) == ada().id.as_ref() && limits_of(client, &account.id) == limits)
     });
 }
@@ -101,16 +99,15 @@ fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Limi
 fn a_chat_names_the_account_its_agent_launched_under_and_a_client_reading_limits_is_told_what_its_agents_hear() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    assert_eq!(session.account, None, "no agent has launched yet");
+    let (_, chat) = daemon.workspace(&client);
+    assert_eq!(chat.agent.account.id, None, "no agent has launched yet");
     let reading = client_core::Hub::caught_up_on(&client);
     let limits = client_core::ListWatch::new(reading.client::<AccountLimitsClient>().heard());
 
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    wait_for_adas_week(&client, &session.id);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
+    wait_for_adas_week(&client, &chat.id);
 
-    let account = named_account(&client, &session.id).unwrap();
+    let account = named_account(&client, &chat.id).unwrap();
     assert_eq!(Some(account.id.clone()), ada().id);
     let identity = support::at_the_hub(&client, |observation| match observation {
         Observation::AccountIdentity { account: of, identity, .. } if *of == account.id => {
@@ -172,10 +169,11 @@ fn a_cli_asked_beside_its_chat_has_its_limits_kept_under_the_sign_in_it_names() 
     let client = daemon.client();
     let repo = test_hub::add_checkout(&client, &daemon.repo());
     let workspace = test_hub::create_workspace(&client, &repo.id).unwrap();
-    let session = client.session_create(&workspace.id, AgentKind::Antigravity, Settings::default(), None).unwrap();
-    assert_eq!(session.model, ModelName::named("gemini-4-neon"));
+    let chat = test_hub::create_chat(&client, &workspace.id, AgentKind::Antigravity);
+    let chat = test_hub::listed_chat(&client, &chat);
+    assert_eq!(chat.agent.selection.model, ModelName::named("gemini-4-neon"));
 
-    client.session_prompt(&session.id, "go on", None).unwrap();
+    client.chat_prompt(&chat.id, "go on", None).unwrap();
 
     let week = |id: &str, group: &str, model: &'static str, used_percent| Limit {
         id: id.into(),
@@ -194,17 +192,20 @@ fn a_cli_asked_beside_its_chat_has_its_limits_kept_under_the_sign_in_it_names() 
     // What the adapter makes of the email, the same in every build.
     let sign_in = AccountId::from("antigravity-9ddca36f03eb7121");
     wait_until("the sign-in to have its limits", || {
-        named_account(&client, &session.id).is_some_and(|account| account.id == sign_in)
+        named_account(&client, &chat.id).is_some_and(|account| account.id == sign_in)
             && limits_of(&client, &sign_in) == heard
     });
-    let chats: Vec<String> =
-        Limits(&heard).watched(Some(&session.model), 0).into_iter().map(|limit| limit.id.to_string()).collect();
+    let chats: Vec<String> = Limits(&heard)
+        .watched(Some(&chat.agent.selection.model), 0)
+        .into_iter()
+        .map(|limit| limit.id.to_string())
+        .collect();
     assert_eq!(chats, ["gemini-weekly"], "not the other group's, which has less left");
 
     // An answer that lists no limit says the account has none now, as every answer says all it has.
-    wait_for_turn_end(&client, &session.id, 1);
+    daemon.wait_for_turn_end(&client, &chat.id, 1);
     std::fs::write(given.join("native-usage.json"), json!({"command": {"data": {"groups": []}}}).to_string()).unwrap();
-    client.session_prompt(&session.id, "and again", None).unwrap();
+    client.chat_prompt(&chat.id, "and again", None).unwrap();
     wait_until("the sign-in's limits to be forgotten", || limits_of(&client, &sign_in).is_empty());
 }
 
@@ -212,39 +213,36 @@ fn a_cli_asked_beside_its_chat_has_its_limits_kept_under_the_sign_in_it_names() 
 fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_kept() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     // As the real CLI after its first turn, which says what's left only once a process, so each launch is asked.
     std::fs::create_dir_all(daemon.agent_state()).unwrap();
     std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable")]);
-    client.session_prompt(&session.id, "crash:3", None).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
+    wait_for_adas_limits(&client, &chat.id, &[the_week(), models_week("Fable")]);
+    client.chat_prompt(&chat.id, "crash:3", None).unwrap();
+    wait_for_status(&client, &chat.id, &ChatStatus::Failed);
 
     // The provider labels the model anew, as for a newer version of it.
     std::fs::write(daemon.agent_state().join("model-label"), "Fable 5.1").unwrap();
-    client.session_prompt(&session.id, "say:again", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 2);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:again");
 
-    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable 5.1")]);
+    wait_for_adas_limits(&client, &chat.id, &[the_week(), models_week("Fable 5.1")]);
 }
 
 #[test]
 fn an_agent_that_doesnt_say_its_limits_by_itself_is_asked_and_the_answer_stays_out_of_the_log() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     std::fs::create_dir_all(daemon.agent_state()).unwrap();
     std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
 
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
 
     // The answer has Fable's own week too, by the model's label, which the line of what's left doesn't say.
-    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable")]);
+    wait_for_adas_limits(&client, &chat.id, &[the_week(), models_week("Fable")]);
     // It answers the adapter's own question, so none of it is in the log.
-    let (events, _) = client.session_read(&session.id, Seq::new(1), 500, true).unwrap();
+    let events = daemon.events(&chat.id);
     assert!(events.iter().all(|e| !matches!(e.body, EventBody::AgentLimits { .. })), "{events:?}");
     assert!(events.iter().all(|e| !e.raw.as_deref().unwrap_or_default().contains("get_usage")));
 }

@@ -35,7 +35,7 @@ async fn the_cli_call_names_the_proposal_and_its_revision_and_withdrawal() {
     let withdraw = call(proposals::WITHDRAW, json!({"proposal":link,"why":"  Decided. "}));
     let withdrawn = server.forward("withdraw", head(proposals::WITHDRAW), &withdraw).await;
     assert_eq!(withdrawn["result"]["structuredContent"]["withdrawn"], true);
-    let records = server.hub.session_records("s".into()).await.unwrap();
+    let records = server.hub.related_records("s".into()).await.unwrap();
     let [kept] = records.proposals.as_slice() else { panic!("one proposal") };
     assert_eq!(kept.current.call.as_ref().map(ToolUseId::as_str), Some("toolu_1"));
     assert_eq!(kept.current.changed, "Dropped B.");
@@ -56,7 +56,7 @@ async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_
     let made = server.forward("key", said(), &call(input.clone())).await;
     assert_eq!(made["result"]["isError"], false, "{made}");
     let read = ReadToolFiles {
-        session_id: "s".into(),
+        chat_id: "s".into(),
         key: "key".into(),
         paths: vec!["docs/flow diagram.svg".into(), "new/chart.svg".into()],
         kind: ToolFileKind::AvailableMedia,
@@ -71,13 +71,13 @@ async fn a_replacement_hub_recognizes_an_unnamed_call_before_reading_its_images_
     let conflict = server.forward("key", said(), &call(input)).await;
     assert_eq!(conflict["result"]["isError"], true);
     assert!(conflict["result"]["content"][0]["text"].as_str().unwrap().contains("different arguments"));
-    assert_eq!(server.hub.session_records("s".into()).await.unwrap().proposals.len(), 1);
+    assert_eq!(server.hub.related_records("s".into()).await.unwrap().proposals.len(), 1);
 }
 
 #[tokio::test]
 async fn a_file_the_worker_refuses_prevents_the_start() {
     let (server, _asked) = Server::reading(|request| {
-        assert_eq!((request.session_id.as_str(), request.key.as_str()), ("s", "start"));
+        assert_eq!((request.chat_id.as_str(), request.key.as_str()), ("s", "start"));
         assert_eq!(
             (&request.paths[..], request.kind),
             (&["parser.log".into(), "missing.log".into()][..], ToolFileKind::Required)

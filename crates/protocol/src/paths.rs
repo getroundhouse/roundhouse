@@ -128,7 +128,7 @@ pub struct Paths {
     /// What the hub last read from GitHub, a cache apart from the database, which the hub empties rather than
     /// migrates.
     pub github_cache: PathBuf,
-    /// The files prompts carry, one directory per session, kept out of the database so it stays small to copy.
+    /// The files prompts carry, one directory per chat, kept out of the database so it stays small to copy.
     pub attachments_dir: PathBuf,
     /// The git bundles of archived workspaces whose provider doesn't keep repository clones across archiving, one file
     /// per workspace, kept out of the database.

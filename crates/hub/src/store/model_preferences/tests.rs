@@ -2,10 +2,9 @@ use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
 use protocol::client::ErrorCode;
 use protocol::model::{AgentKind, ModelName};
 use protocol::model_scale::{ModelPreferences, ModelSpeed, ScaleLevelId};
-use protocol::prompt::ModelSelection;
 
 use crate::store::Store;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 
 #[test]
 fn default_scale_agrees_with_the_review_tool_including_priority() {
@@ -79,9 +78,9 @@ fn the_default_resolves_in_priority_order_for_every_agent_subset() {
 #[test]
 fn custom_choices_survive_reopening_and_reset_preserves_independent_settings() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = "s".into();
-    let chat = store.get_session(&id).unwrap().session;
+    let chat = crate::store::tests::control_state(&store, &id);
     let initial = store.model_preferences().unwrap();
     let mut custom = initial.clone();
     custom.custom = true;
@@ -100,7 +99,7 @@ fn custom_choices_survive_reopening_and_reset_preserves_independent_settings() {
     assert_eq!(save(initial.clone()).unwrap_err().code, ErrorCode::Conflict);
     let bad = ModelPreferences { levels: Vec::new(), ..saved.clone() };
     assert_eq!(save(bad).unwrap_err().code, ErrorCode::InvalidRequest);
-    assert_eq!(chat, store.get_session(&id).unwrap().session);
+    assert_eq!(chat, crate::store::tests::control_state(&store, &id));
     drop(store);
     let reopened = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
     assert_eq!(reopened.model_preferences().unwrap(), saved);
@@ -114,19 +113,19 @@ fn custom_choices_survive_reopening_and_reset_preserves_independent_settings() {
 #[test]
 fn a_speed_change_alone_is_durable_and_can_be_cleared() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = "s".into();
-    let initial = store.get_session(&id).unwrap().session;
+    let initial = store.chat(&id).unwrap();
     let speed = Speed::from("priority".to_owned());
     let set = Settings { speed: Some(speed.clone()), ..Settings::default() };
     store.configures(&id, &set).unwrap();
     drop(store);
     let reopened = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
-    let chat = reopened.get_session(&id).unwrap().session;
+    let chat = reopened.chat(&id).unwrap();
     assert!(chat.rev > initial.rev);
-    assert_eq!(ModelSelection::execution(&chat).speed, speed);
-    assert_eq!(chat.composer_selection().speed, speed);
+    assert_eq!(reopened.chat_selection(&id).unwrap().speed, speed);
+    assert_eq!(reopened.composer(&id).selection.speed, speed);
     let clear = Settings { speed: Some(Speed::Standard), ..Settings::default() };
     reopened.configures(&id, &clear).unwrap();
-    assert_eq!(reopened.get_session(&id).unwrap().session.speed, Speed::Standard);
+    assert_eq!(reopened.chat_selection(&id).unwrap().speed, Speed::Standard);
 }

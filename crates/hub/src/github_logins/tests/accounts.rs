@@ -7,10 +7,10 @@ use protocol::model::{GithubLoginKind, GithubUsername};
 use super::sign_ins::{login_ending, sign_in_kept};
 use super::*;
 use crate::login_files::LoginFile;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 pub(super) fn logins_in(dir: &Path) -> (Arc<GithubLogins>, Arc<Store>) {
-    let store = Arc::new(store_with_session(dir));
+    let store = Arc::new(store_with_chat(dir));
     (Arc::new(super::logins_over(&store, dir, 1000)), store)
 }
 

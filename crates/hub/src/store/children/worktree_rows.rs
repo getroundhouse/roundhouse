@@ -22,7 +22,7 @@ fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
         workspace_id: row.at::<String>(c.workspace_id)?.into(),
         path: row.at(c.path)?,
         branch: row.at::<String>(c.branch)?.as_str().into(),
-        session_id: row.at::<String>(c.session_id)?.into(),
+        chat_id: row.at::<String>(c.session_id)?.into(),
         made_by: json_at(row, c.made_by)?.unwrap_or(MadeBy::Unknown),
         created_at_ms: row.at(c.created_at_ms)?,
         status,

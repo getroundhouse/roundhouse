@@ -38,7 +38,6 @@ pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, 
                 )
                 .await;
         }
-        super::execution::report(&shared).await;
     }
 }
 
@@ -136,6 +135,9 @@ async fn dispatch(
                 shared.state.lock().retries = 0;
             }
             items::Reader { shared, scope }.item(params, method == "item/completed", raw).await?;
+            if scope.parent.is_none() {
+                super::execution::report(shared).await;
+            }
         }
         "item/agentMessage/delta" | "item/plan/delta" | "item/reasoning/summaryTextDelta" => {
             delta(shared, method, params, scope).await;
@@ -145,7 +147,10 @@ async fn dispatch(
         "model/rerouted" if scope.parent.is_none() => usage::rerouted(shared, params).await?,
         "account/rateLimits/updated" => usage::limits(shared, params, scope, raw).await,
         "warning" => notices::warning(shared, params, scope, raw).await,
-        "error" => notices::error(shared, params, scope, raw).await,
+        "error" => {
+            notices::error(shared, params, scope, raw).await;
+            super::execution::report(shared).await;
+        }
         "turn/plan/updated" => turn_reports::plan(shared, params, scope).await?,
         // From a Codex that sends them though it was asked not to.
         method if UNUSED.contains(&method) => {}
@@ -165,6 +170,9 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
     let id: TurnId = serde_json::from_value(params["turn"]["id"].clone())?;
     let (compacting, for_goal) = {
         let mut state = shared.state.lock();
+        if state.last_ended.as_ref() == Some(&id) || shared.turn_started.borrow().as_ref() == Some(&id) {
+            return Ok(());
+        }
         let for_goal = state.goal.as_ref().is_some_and(|g| g.status == protocol::capability::turns::GoalStatus::Active)
             && state.compaction.is_none()
             && state.turn_mode.is_none();
@@ -174,6 +182,7 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
         }
         (state.started(id.clone()), for_goal)
     };
+    super::execution::report(shared).await;
     shared.turn_started.send_replace(Some(id));
     if for_goal {
         shared.run.event(EventBody::OwnTurn(protocol::capability::turns::OwnTurn::Goal), None).await;
@@ -181,8 +190,6 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
     shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, Some(raw)).await;
     tool_servers::turn_started(shared).await;
     if let Some(prompt) = compacting {
-        // Whoever reads that it's taken goes by the last foreground for its turn.
-        super::execution::report(shared).await;
         shared.run.event(EventBody::PromptTaken { prompt }, None).await;
     }
     Ok(())
@@ -202,16 +209,23 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         Some("interrupted") => TurnOutcome::Cancelled,
         _ => TurnOutcome::Error,
     };
-    // Keep the turn active while saving. A prompt crossing its end must wait for the approval.
+    // Block steering before saving a plan. Its approval keeps the logical turn open.
     let submitted = {
         let mut state = shared.state.lock();
-        if state.turn.as_ref() != Some(&id) {
-            return Ok(());
+        match &state.turn {
+            Some(current) if current != &id => return Ok(()),
+            None if state.finishing || state.last_ended.as_ref() == Some(&id) => return Ok(()),
+            // A completion can be the first evidence of a turn.
+            Some(_) | None => {}
         }
+        state.finishing = true;
         state.take_plan().filter(|_| outcome == TurnOutcome::Success && !state.cancelling)
     };
     let saved = match submitted {
-        Some(text) => Plan::save(shared, text).await.map(Some),
+        Some(text) => {
+            super::execution::report(shared).await;
+            Plan::save(shared, text).await.map(Some)
+        }
         None => Ok(None),
     };
     let (left_running, error) = {
@@ -219,7 +233,6 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         let error = TurnError::take(state.work(None), turn);
         state.turn = None;
         state.last_ended = Some(id.clone());
-        state.unrecorded_end = Some(id.clone());
         if let Some(handoff) = &mut state.handoff {
             handoff.ended.push(id.clone());
         }
@@ -295,8 +308,6 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         request_failed,
         reply: None,
     };
-    shared.run.event(end, raw).await;
-    shared.state.lock().unrecorded_end = None;
-    super::execution::report(shared).await;
+    super::execution::finish(shared, end, raw).await;
     control::report_state(shared).await;
 }

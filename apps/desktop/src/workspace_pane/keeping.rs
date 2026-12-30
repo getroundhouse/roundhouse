@@ -2,22 +2,18 @@
 //! only what the hub hasn't had yet.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use client_core::{CameBack, DraftChange, DraftKey, FilesFor, KeptDraft, ReadBack};
 use client_transcript::QuestionPanel;
-use gpui_kit::{App, Context, Entity};
+use gpui_kit::{App, Context, Entity, Window};
 use protocol::attachment::Attachment;
-use protocol::model::{AttachmentId, CommentDraft, Draft, DraftToKeep, Session, SessionId};
+use protocol::model::{AttachmentId, ChatId, CommentDraft, Draft, DraftToKeep};
 use protocol::prompt::says_or_carries;
 
 use super::attaching::Composed;
 use super::{Chat, PaneEvent, WorkspacePane};
 use crate::attached::{Attachments, read_back};
-
-/// Whether an open chat has something written or attached in its draft, for a workspace that has no pane yet.
-pub(crate) fn drafted(sessions: &[Session]) -> bool {
-    sessions.iter().any(|s| s.is_open() && says_or_carries(&s.draft.text, s.draft.files.len()))
-}
 
 /// Whether anything is typed, and whether the hub hasn't had all of it yet.
 #[derive(Clone, Copy, Default)]
@@ -58,13 +54,17 @@ impl WorkspacePane {
         self.keep_chat(&id, at_once, cx);
     }
 
-    pub(super) fn keep_draft(&mut self, id: &SessionId, cx: &App) {
+    pub(super) fn keep_draft(&mut self, id: &ChatId, cx: &App) {
         self.keep_chat(id, true, cx);
     }
 
     /// Files the hub kept that haven't been read back yet come first, where they'll be put back, so the draft goes on
     /// naming them.
-    fn keep_chat(&mut self, id: &SessionId, at_once: bool, cx: &App) {
+    fn keep_chat(&mut self, id: &ChatId, at_once: bool, cx: &App) {
+        // Until the first draft arrives a save would replace whatever the hub kept.
+        if self.chats.get(id).is_none_or(|chat| !chat.restored) {
+            return;
+        }
         let restoring = self.chats.get(id).and_then(|chat| chat.restoring.as_ref());
         let coming_back: Vec<AttachmentId> = restoring.into_iter().flatten().map(|file| file.id.clone()).collect();
         let mut none = Attachments::default();
@@ -85,63 +85,116 @@ impl WorkspacePane {
     }
 
     /// Closing takes the draft and the files it named, and this catches one that reached the hub after.
-    pub(super) fn let_go_of_files(&self, id: &SessionId, files: &Attachments) {
+    pub(super) fn let_go_of_files(&self, id: &ChatId, files: &Attachments) {
         let kept_for = FilesFor::Chat(id.clone());
         for file in files.given_for(&kept_for) {
             self.keeper.detach(kept_for.clone(), &file);
         }
     }
 
-    /// Says it shows each, so a newer record carrying the same draft isn't taken for one made elsewhere.
-    pub(super) fn take_kept_drafts(&mut self, cx: &mut Context<Self>) {
-        for session in self.open_sessions().cloned().collect::<Vec<Session>>() {
-            self.keeper.took(KeptDraft::composer(&session));
-            if !session.draft.is_empty() {
-                self.take_draft(&session.id, session.draft, cx);
-            }
-        }
-    }
-
-    /// None is shown while something from here is on its way to the hub, so what's typed here is never undone as it's
-    /// typed. Whatever comes in its place is the hub's already, so none of it is kept again.
+    /// Local edits win until the hub has kept them. Only the selected chat supplies full drafts.
     pub(crate) fn take_drafts_from_elsewhere(&mut self, cx: &mut Context<Self>) {
-        let elsewhere = self.open_sessions().filter(|s| self.keeper.from_elsewhere(&KeptDraft::composer(s)));
-        for session in elsewhere.cloned().collect::<Vec<Session>>() {
-            self.keeper.took(KeptDraft::composer(&session));
-            self.take_draft(&session.id, session.draft, cx);
-        }
-        if self.keeper.from_elsewhere(&KeptDraft::comment(self.workspace())) {
+        if self.detail().is_some_and(|detail| self.keeper.from_elsewhere(&KeptDraft::comment(detail))) {
             self.take_writing(cx);
         }
-        let asked = self.open_sessions().filter(|s| self.keeper.from_elsewhere(&KeptDraft::decision(s)));
-        let asked = asked.map(|s| s.id.clone());
-        for chat in asked.collect::<Vec<_>>() {
-            self.take_answer(&chat, cx);
+        self.take_answer(false, cx);
+        let Some(saved) = self.saved_draft() else { return };
+        if self.reads.draft_ready && !self.keeper.from_elsewhere(&KeptDraft::composer(&saved)) {
+            return;
         }
+        self.with_window(cx, move |pane, window, cx| {
+            if !pane.saved_draft().as_ref().is_some_and(|current| Arc::ptr_eq(current, &saved)) {
+                return;
+            }
+            let opening = !pane.held(&saved.id).restored;
+            let draft = KeptDraft::composer(&saved);
+            if opening || pane.keeper.from_elsewhere(&draft) {
+                pane.keeper.took(draft);
+                pane.held(&saved.id).restored = true;
+                pane.take_draft(&saved.id, saved.draft.clone(), opening, window, cx);
+            }
+            if !pane.reads.draft_ready {
+                pane.reads.draft_ready = true;
+                pane.dictation_follows_its_composer(cx);
+                pane.finish_if_hidden(cx);
+                cx.notify();
+            }
+        });
+    }
+
+    fn saved_draft(&self) -> Option<Arc<protocol::client::chat_drafts::KeptDraft>> {
+        let (editor, _) = self.reads.selected.as_ref()?;
+        editor.composer(self.reads.open.as_ref()?).ok()?
     }
 
     /// The diff is made once, so there's nothing to take before it is.
     pub(super) fn take_writing(&self, cx: &mut Context<Self>) {
-        let Some(diff) = &self.diff else { return };
-        self.keeper.took(KeptDraft::comment(self.workspace()));
-        let (comments, kept) = (diff.comments.clone(), self.workspace().comment_draft.clone());
+        let (Some(diff), Some(detail)) = (&self.diff, self.detail()) else { return };
+        self.keeper.took(KeptDraft::comment(detail));
+        let (comments, kept) = (diff.comments.clone(), detail.comment_draft.clone());
         self.with_window(cx, move |_, window, cx| {
             comments.update(cx, |f, cx| f.take_writing(kept.as_ref(), window, cx));
         });
     }
 
-    /// One kept for a question that has gone means nothing.
-    pub(super) fn take_answer(&self, chat: &SessionId, cx: &mut Context<Self>) {
-        let (Some(panel), Some(session)) = (self.question(chat, cx), self.shown.session(chat)) else {
+    pub(super) fn follow_answer(&mut self, chat: &ChatId, cx: &mut Context<Self>) {
+        if self.active.as_ref() != Some(chat) || self.reads.selected.is_none() {
             return;
-        };
-        self.keeper.took(KeptDraft::decision(session));
-        let question = panel.read(cx).approval_id().clone();
-        let kept = session.decision_draft.clone().filter(|kept| kept.approval_id == question && kept.says_anything());
-        self.with_window(cx, move |_, window, cx| panel.update(cx, |p, cx| p.take_so_far(kept.as_ref(), window, cx)));
+        }
+        self.reads.decision = None;
+        let Some(panel) = self.question(chat, cx) else { return };
+        let approval = panel.read(cx).approval_id().clone();
+        let client = self.linked.client::<protocol::client::chat_drafts::ChatDraftsClient>();
+        let watch = client_core::ListWatch::new(client.decision(chat.clone(), approval));
+        let changed = watch.changed().clone();
+        let task = cx.spawn(async move |this, cx| {
+            let mut first = true;
+            loop {
+                if this
+                    .update(cx, |pane, cx| {
+                        if pane.take_answer(first, cx) {
+                            first = false;
+                        }
+                    })
+                    .is_err()
+                    || changed.recv_async().await.is_err()
+                {
+                    break;
+                }
+            }
+        });
+        self.reads.decision = Some((watch, task));
     }
 
-    fn question(&self, chat: &SessionId, cx: &App) -> Option<Entity<QuestionPanel>> {
+    fn take_answer(&self, first: bool, cx: &mut Context<Self>) -> bool {
+        let Some((watch, _)) = &self.reads.decision else { return false };
+        let Ok(Some(saved)) = watch.fresh() else { return false };
+        if !first && !self.keeper.from_elsewhere(&KeptDraft::decision(&saved)) {
+            return true;
+        }
+        self.with_window(cx, move |pane, window, cx| {
+            let Some((watch, _)) = &pane.reads.decision else { return };
+            let Ok(Some(current)) = watch.fresh() else { return };
+            if !Arc::ptr_eq(&current, &saved) || pane.active.as_ref() != Some(&saved.id) {
+                return;
+            }
+            let Some((editor, _)) = &pane.reads.selected else { return };
+            let Ok(Some(chat)) = editor.selected() else { return };
+            if !saved.open || chat.id != saved.id || !chat.is_open() {
+                return;
+            }
+            let Some(panel) = pane.question(&saved.id, cx) else { return };
+            if panel.read(cx).approval_id() != &saved.approval {
+                return;
+            }
+            let kept =
+                pane.keeper.take_decision(&saved).filter(|d| d.approval_id == saved.approval && d.says_anything());
+            panel.update(cx, |p, cx| p.take_so_far(kept.as_ref(), window, cx));
+        });
+        true
+    }
+
+    fn question(&self, chat: &ChatId, cx: &App) -> Option<Entity<QuestionPanel>> {
         let (transcript, _) = self.chats.get(chat)?.transcript.as_ref()?;
         transcript.read(cx).question().cloned()
     }
@@ -174,9 +227,11 @@ impl WorkspacePane {
         .detach();
     }
 
-    pub(super) fn keep_answer(&self, chat: &SessionId, at_once: bool, cx: &App) {
-        let so_far = self.question(chat, cx).and_then(|panel| panel.read(cx).so_far(cx));
-        let so_far = DraftChange::Decision(chat.clone(), so_far);
+    pub(super) fn keep_answer(&self, chat: &ChatId, at_once: bool, cx: &App) {
+        let Some(panel) = self.question(chat, cx) else { return };
+        let approval = panel.read(cx).approval_id().clone();
+        let so_far = panel.read(cx).so_far(cx);
+        let so_far = DraftChange::Decision(chat.clone(), approval, so_far);
         if at_once {
             self.keeper.set(so_far);
         } else {
@@ -185,36 +240,30 @@ impl WorkspacePane {
     }
 
     /// A file it stopped naming is let go of by whoever took it out.
-    fn take_draft(&mut self, id: &SessionId, draft: Draft, cx: &mut Context<Self>) {
+    fn take_draft(&mut self, id: &ChatId, draft: Draft, opening: bool, window: &mut Window, cx: &mut Context<Self>) {
         let named: HashSet<AttachmentId> = draft.files.iter().map(|file| file.id.clone()).collect();
         let files = self.files_for(Some(id));
-        files.retain(|file| named.contains(file));
+        if !opening {
+            files.retain(|file| named.contains(file));
+        }
         let here: HashSet<AttachmentId> = files.ids().collect();
         let missing: Vec<Attachment> = draft.files.into_iter().filter(|file| !here.contains(&file.id)).collect();
-        if self.active.as_ref() == Some(id) {
-            let (chat, text) = (id.clone(), draft.text);
-            self.with_window(cx, move |t, window, cx| {
-                // Another chat may be showing by now, with its draft. Setting the same text would still move the
-                // cursor to the end and forget what undo had.
-                if t.active.as_ref() != Some(&chat) || *t.composer.input.read(cx).text() == text {
-                    return;
-                }
-                t.composer.restore_at_end(text, window, cx);
-            });
-        } else {
-            // One whose files are still coming back stays, so the chat still shows it has something.
-            let chat = self.held(id);
-            let here = chat.draft.get_or_insert_default();
-            here.text = draft.text;
-            if here.text.is_empty() && !here.files.has_items() && missing.is_empty() {
-                chat.draft = None;
+        let typed = self.composer.text(cx);
+        if opening && !typed.is_empty() {
+            if !draft.text.is_empty() {
+                self.composer.restore_at_end(crate::attached::joined(draft.text, &typed), window, cx);
             }
+        } else if typed != draft.text {
+            self.composer.restore_at_end(draft.text, window, cx);
         }
         if missing.is_empty() {
             self.held(id).restoring = None;
         } else {
             self.held(id).restoring = Some(missing.clone());
             self.bring_back(id.clone(), missing, cx);
+        }
+        if opening && (!typed.is_empty() || self.attached.has_items()) {
+            self.keep_typed(true, cx);
         }
         cx.notify();
     }
@@ -227,7 +276,7 @@ impl WorkspacePane {
         }
     }
 
-    fn bring_back(&self, chat: SessionId, files: Vec<Attachment>, cx: &mut Context<Self>) {
+    fn bring_back(&self, chat: ChatId, files: Vec<Attachment>, cx: &mut Context<Self>) {
         let kept_for = FilesFor::Chat(chat.clone());
         read_back(
             self.linked.clone(),
@@ -241,7 +290,7 @@ impl WorkspacePane {
     /// Puts the files read back into the chat's draft, before any attached since, where every draft kept meanwhile has
     /// named them, so nothing needs keeping again, which could undo a change made elsewhere. Without a connection,
     /// they're read again on the next connection.
-    fn brought_back(&mut self, chat: &SessionId, read: ReadBack, cx: &mut Context<Self>) {
+    fn brought_back(&mut self, chat: &ChatId, read: ReadBack, cx: &mut Context<Self>) {
         let waiting = self.chats.get(chat).and_then(|held| held.restoring.as_deref()).unwrap_or_default();
         let Some(CameBack { files, unread }) = read.came_back(waiting) else { return };
         self.held(chat).restoring = None;
@@ -261,26 +310,36 @@ impl WorkspacePane {
         (chats, usize::from(comment && unkept))
     }
 
-    pub(crate) fn has_unsent(&self, cx: &App) -> bool {
+    pub(crate) fn has_unsent(&self, drafted: bool, cx: &App) -> bool {
+        if !self.needs_chat_reads() {
+            return drafted || self.unsent_chats(cx).any(Unsent::lost);
+        }
         self.unsent_chats(cx).any(Unsent::any)
+            || self.open_chats().any(|row| row.drafted && self.chat().is_none_or(|s| s.id != row.id))
     }
 
     /// Each is only worked out as it's asked for, since the sidebar asks on every frame and wants only the first chat.
     fn unsent_chats<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = Unsent> + 'a {
-        let answering = move |id: &SessionId| {
+        let answering = move |id: &ChatId| {
             let Some((transcript, _)) = self.chats.get(id).and_then(|chat| chat.transcript.as_ref()) else {
                 return Typed::default();
             };
             let transcript = transcript.read(cx);
-            let any = transcript.question().is_some_and(|question| question.read(cx).has_typed(cx));
-            let mut answers = Typed { any, unkept: any && self.keeper.unkept(&DraftKey::Decision(id.clone())) };
+            let mut answers = transcript.question().map_or_default(|panel| {
+                let panel = panel.read(cx);
+                let any = panel.has_typed(cx);
+                Typed {
+                    any,
+                    unkept: any && self.keeper.unkept(&DraftKey::Decision(id.clone(), panel.approval_id().clone())),
+                }
+            });
             transcript.for_each_drafted_question(cx, |question| {
                 answers.any = true;
                 answers.unkept |= self.keeper.unkept(&DraftKey::Question(id.clone(), question.clone()));
             });
             answers
         };
-        let only_here = move |id: &SessionId| {
+        let only_here = move |id: &ChatId| {
             self.linked.is_sending(id)
                 || matches!(&self.start_error, Some((chat, super::FirstIssue::Unsent { next: Some(_), .. })) if chat == id)
                 || self
@@ -296,7 +355,8 @@ impl WorkspacePane {
                 Some(id) => {
                     // As for a chat not showing, one whose files are on their way back has them on the hub.
                     let restoring = self.chats.get(id).is_some_and(|chat| chat.restoring.is_some());
-                    let unkept = self.keeper.unkept(&DraftKey::Composer(id.clone()));
+                    let unkept = self.chats.get(id).is_none_or(|chat| !chat.restored)
+                        || self.keeper.unkept(&DraftKey::Composer(id.clone()));
                     Unsent {
                         composed: Typed { any: composed || restoring, unkept },
                         answering: answering(id),
@@ -307,14 +367,11 @@ impl WorkspacePane {
                 None => Unsent { only_here: composed, ..Unsent::default() },
             }
         });
-        let drafted = move |(id, chat): (&SessionId, &Chat)| Unsent {
-            composed: Typed {
-                // A chat whose files are on their way back has them on the hub.
-                any: chat.draft.as_ref().is_some_and(Composed::has_anything) || chat.restoring.is_some(),
-                unkept: self.keeper.unkept(&DraftKey::Composer(id.clone())),
-            },
-            answering: answering(id),
-            only_here: only_here(id),
+        let drafted = move |(id, chat): (&ChatId, &Chat)| {
+            // Once saved, the tab knows if another device cleared the draft.
+            let unkept = !chat.restored || self.keeper.unkept(&DraftKey::Composer(id.clone()));
+            let any = unkept && (chat.draft.as_ref().is_some_and(Composed::has_anything) || chat.restoring.is_some());
+            Unsent { composed: Typed { any, unkept }, answering: answering(id), only_here: only_here(id) }
         };
         let others = self.chats.iter().filter(|(id, chat)| {
             (chat.draft.is_some() || chat.transcript.is_some()) && self.active.as_ref() != Some(*id)
@@ -322,7 +379,7 @@ impl WorkspacePane {
         let others = others.map(drafted);
         // Handed back before there was a chat to keep it in.
         let waiting = std::iter::once_with(|| Unsent {
-            only_here: self.waiting.as_ref().is_some_and(|waiting| waiting.draft.has_anything()),
+            only_here: self.waiting.as_ref().is_some_and(Composed::has_anything),
             ..Unsent::default()
         });
         showing.chain(others).chain(waiting)

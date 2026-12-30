@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
 use protocol::client::HubNotice;
@@ -8,7 +8,7 @@ use protocol::client::subscriptions::Subject;
 use protocol::model::{Observation, ObservationKey, RecordKey, WorkspaceId};
 
 use super::super::follow::{FollowError, Following, Reach, Source};
-use super::super::workspace_level::{FollowedWorkspace, Workspaces};
+use super::super::workspace_reads::{FollowedTerminals, FollowedWorkspace, Workspaces};
 use super::super::{ChipFeed, ClientError, Connection, Lists, Result, Subscription, SubscriptionItem};
 use super::required::Required;
 use crate::Agents;
@@ -19,14 +19,15 @@ use crate::records::{HubRecords, Snapshot};
 pub struct RecordsFeed {
     pub(super) follow: Following<HubRecords>,
     chips: ChipFeed,
-    workspaces: Workspaces,
+    lists: Arc<Mutex<Lists>>,
+    workspaces: Arc<OnceLock<Workspaces>>,
 }
 
 impl RecordsFeed {
-    /// Caught up once the hub has said where its records stand. Every record a reply on `connection` carries is taken
-    /// in too, so whoever made the call needn't hand it on.
+    /// Starts both the hub feed and the workspace directory. Each publishes its own first snapshot.
     pub fn start(connection: &Connection) -> RecordsFeed {
-        let lists = Arc::new(Mutex::new(Lists::new(Arc::default())));
+        let recorder = connection.inner.lasting.lock().recorder.clone();
+        let lists = Arc::new(Mutex::new(Lists::new(recorder)));
         Lists::connected(&lists, connection);
         RecordsFeed::started(Some(connection), lists)
     }
@@ -39,12 +40,13 @@ impl RecordsFeed {
             connection.inner.folding.attach(&mut initial);
         }
         let records = Following::unstarted(initial);
-        let chips = ChipFeed::start(connection, records.reach());
-        let workspaces = Workspaces::start(connection, records.reach());
-        let follow = records.start(connection, || RecordsSource { lists, required: None });
-        let feed = RecordsFeed { follow, chips, workspaces };
+        let chips = ChipFeed::start(connection, records.reach(), lists.clone());
+        let source = RecordsSource { lists: lists.clone(), required: None };
+        let follow = records.start(connection, || source);
+        let feed = RecordsFeed { follow, chips, lists, workspaces: Arc::default() };
         if let Some(connection) = connection {
             connection.inner.folding.reach(&feed.follow);
+            feed.read_directory();
         }
         feed
     }
@@ -61,7 +63,7 @@ impl RecordsFeed {
     }
 
     /// The first list of each level on it replaces what's held of that level, since it may be to another hub. Call it
-    /// before anything that follows a session carries on on `connection`, since what that takes in goes into the same
+    /// before anything that follows a chat carries on on `connection`, since what that takes in goes into the same
     /// copy.
     pub(crate) fn reconnect(&self, connection: &Connection) {
         self.follow.quietly(|records| {
@@ -71,15 +73,27 @@ impl RecordsFeed {
         connection.inner.folding.reach(&self.follow);
         self.follow.reconnect(connection);
         self.chips.reconnect(connection);
-        self.workspaces.reconnect(connection);
+    }
+
+    /// Command-only connections and the link's startup check don't need the directory.
+    pub(crate) fn read_directory(&self) {
+        self.workspace_reads();
+    }
+
+    fn workspace_reads(&self) -> &Workspaces {
+        self.workspaces.get_or_init(|| Workspaces::start(self.lists.clone(), self.follow.reach()))
     }
 
     /// Follows the workspace until the handle this returns, and every other kept on it, is dropped.
     pub fn follow_workspace(&self, id: &WorkspaceId) -> FollowedWorkspace {
-        self.workspaces.follow(id)
+        self.workspace_reads().follow(id)
     }
 
-    /// A handle that doesn't keep the copy followed, for records that come another way, as a session's records do.
+    pub fn follow_terminals(&self, id: &WorkspaceId) -> FollowedTerminals {
+        self.workspace_reads().terminals(id)
+    }
+
+    /// A handle that doesn't keep the copy followed, for records that come another way, as a chat's records do.
     pub(in crate::client) fn reach(&self) -> Reach<HubRecords> {
         self.follow.reach()
     }
@@ -172,11 +186,7 @@ pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: Subs
                 }
                 held.apply_list(*records)
             }
-            Listed::Session(_)
-            | Listed::Workspace(_)
-            | Listed::Reference(_)
-            | Listed::Proposal(_)
-            | Listed::Unknown => false,
+            Listed::Reference(_) | Listed::Proposal(_) | Listed::Unknown => false,
         },
         SubscriptionItem::Notice(notice) => {
             if connection.has_application()
@@ -192,10 +202,6 @@ pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: Subs
             }
             held.apply_notice(*notice)
         }
-        SubscriptionItem::Event(_)
-        | SubscriptionItem::Tail(_)
-        | SubscriptionItem::Delta(_)
-        | SubscriptionItem::Terminal(_)
-        | SubscriptionItem::TerminalPicture(_) => false,
+        SubscriptionItem::Terminal(_) | SubscriptionItem::TerminalPicture(_) => false,
     })
 }

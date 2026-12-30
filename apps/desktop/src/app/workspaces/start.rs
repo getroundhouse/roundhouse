@@ -6,7 +6,7 @@ use crate::app::home::Main;
 use crate::new_workspace::{self, Keeping, ModelsOffered, NewWorkspacePane, Offer, StartEvent};
 
 pub(crate) struct Starting {
-    pub(crate) id: Option<WorkspaceId>,
+    pub(crate) id: WorkspaceId,
     pub(crate) project: ProjectId,
     pub(crate) section: Option<SectionId>,
     pub(crate) title: String,
@@ -132,11 +132,10 @@ impl AppView {
             return;
         }
         let request = page.update(cx, |page, cx| page.take_request(window, cx));
-        let id = self.linked.new_workspace_id();
         let start = Starting {
-            id: id.clone(),
+            id: request.creation.workspace_id.clone(),
             project: request.project.clone(),
-            section: request.section.clone(),
+            section: request.creation.section.clone(),
             title: request
                 .prompt
                 .text
@@ -149,16 +148,14 @@ impl AppView {
             from_home,
             page: page.clone(),
         };
-        if id.is_some() {
-            self.expand_project(&request.project, cx);
-            if let Some(section) = &request.section {
-                self.expand_section(section.clone(), cx);
-            }
+        self.expand_project(&start.project, cx);
+        if let Some(section) = &start.section {
+            self.expand_section(section.clone(), cx);
         }
         self.main = Main::Starting;
         self.starting = Some(start);
         self.new_workspace = None;
-        if let Err(request) = self.create_with_id(request, id, cx) {
+        if let Err(request) = self.create_workspace(request, cx) {
             self.restore_start(*request, None, window, cx);
         }
         cx.notify();

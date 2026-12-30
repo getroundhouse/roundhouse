@@ -1,13 +1,13 @@
 //! Conversation mode: who can say a prompt out loud, and how each reply ended for the person.
 
 use protocol::capability::{Claimed, Control};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{ChatEvent, ContentBlock, EventBody, TurnOutcome};
 use protocol::model::{
     ClientDevice, Ending, InteractionMode, MessageId, ReplyPlace, RunId, Seq, SettledBy, SpokenThrough,
 };
 use protocol::prompt::Prompt;
-use protocol::worker::sessions::{AgentRun, ControlOutcome, Execution, Foreground, Intent, Said, WorkerEvent};
-use test_worker::SessionCommand;
+use protocol::worker::executions::{AgentRun, ControlOutcome, Execution, Foreground, Intent, Said, WorkerEvent};
+use test_worker::ExecutionCommand;
 use tokio::sync::watch;
 use waiting::task::for_signal;
 
@@ -25,7 +25,7 @@ fn air() -> ClientDevice {
 
 fn spoken(id: &str, timing: Timing, device: Option<ClientDevice>) -> Submission {
     let typed = submission(id, timing);
-    Submission { prompt: Prompt { spoken: true, ..typed.prompt.clone() }, device, ..typed }
+    Submission { prompt: Prompt { spoken: true, ..typed.prompt.clone() }, device: device.map(|d| d.id), ..typed }
 }
 
 fn at(message: &str, through: u32) -> SpokenThrough {
@@ -72,14 +72,14 @@ impl Bench {
         self.store.reply_heard(&"s".into(), &message.into()).unwrap().map(|heard| (heard.ending, heard.settled_by))
     }
 
-    fn being_read(&self) -> Option<SpokenThrough> {
-        self.chat.transcript().snapshot().tail.speaking
+    async fn being_read(&self) -> Option<SpokenThrough> {
+        self.owners.transcript(&self.store, &"s".into()).await.unwrap().writing(None, false).1.speaking
     }
 
     /// Each prompt in the log, with whether it was said out loud and the mode it was recorded under.
     fn prompts(&self) -> Vec<(String, bool, InteractionMode)> {
         let events = self.store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false).unwrap();
-        let prompt = |event: SessionEvent| {
+        let prompt = |event: ChatEvent| {
             let EventBody::UserPrompt { client_msg_id: Some(id), prompt, .. } = event.body else { return None };
             Some((id.to_string(), prompt.spoken, event.interaction))
         };
@@ -89,7 +89,7 @@ impl Bench {
     /// The device of each rule in the log that says the mode came on.
     fn rules(&self) -> Vec<ClientDevice> {
         let events = self.store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false).unwrap();
-        let rule = |event: SessionEvent| {
+        let rule = |event: ChatEvent| {
             let EventBody::ConversationStarted { device } = event.body else { return None };
             assert_eq!(event.interaction, InteractionMode::Conversation, "the rule is the mode's first event");
             Some(device)
@@ -158,7 +158,7 @@ async fn only_the_device_with_the_conversation_can_say_a_prompt_or_how_a_reply_w
     assert_eq!(refusal(bench.reads_out(air(), at("m", 1), &reading).await), elsewhere);
 
     assert_eq!((bench.prompts(), bench.saved().queue), (Vec::new(), Vec::new()));
-    assert_eq!((bench.ending("m"), bench.being_read()), (None, None));
+    assert_eq!((bench.ending("m"), bench.being_read().await), (None, None));
     assert_eq!(bench.saved().interaction.device(), Some(&studio()), "a refusal leaves the mode on");
 }
 
@@ -182,7 +182,7 @@ async fn a_prompt_said_out_loud_stays_so_unless_it_leaves_the_queue_once_the_mod
     bench.turn_ends(TurnOutcome::Success);
     bench.runs(Execution { foreground: Foreground::Idle, ..converses.clone() });
     assert!(bench.next_is("in the mode", Intent::SeparateTurn).await.prompt.spoken);
-    bench.runs(converses);
+    bench.runs(Execution { foreground: Foreground::Running { turn: 2 }, ..converses });
     bench.accepts("in the mode");
     bench.settled().await;
 
@@ -196,7 +196,7 @@ async fn a_prompt_said_out_loud_stays_so_unless_it_leaves_the_queue_once_the_mod
     let typed = bench.next_is("typed", Intent::Immediate).await;
     assert_eq!((typed.prompt.spoken, typed.opening.interaction), (false, InteractionMode::Typing));
     bench.accepts("typed");
-    bench.ends_its_turn();
+    bench.ends_its_turn(2);
     assert!(!bench.next_is("after it", Intent::SeparateTurn).await.prompt.spoken, "nobody listens for a reply");
     let (on, off) = (InteractionMode::Conversation, InteractionMode::Typing);
     let logged = [("said", true, on), ("in the mode", true, on), ("typed", false, off), ("after it", false, off)];
@@ -232,14 +232,14 @@ async fn the_place_being_read_moves_only_forward_until_the_device_says_how_the_r
     bench.reads_out(studio(), at("m", 10), &connection).await.unwrap();
     bench.reads_out(studio(), at("m", 4), &connection).await.unwrap();
     bench.settled().await;
-    assert_eq!(bench.being_read(), Some(at("m", 10)));
+    assert_eq!(bench.being_read().await, Some(at("m", 10)));
 
     let cut = Ending::TalkedOver { through: ReplyPlace { block: 0, through: 12 } };
     bench.heard(Some(studio()), "m", cut).await.unwrap();
     bench.heard(Some(studio()), "m", Ending::ToTheEnd).await.unwrap();
     bench.reads_out(studio(), at("m", 20), &connection).await.unwrap();
     bench.settled().await;
-    assert_eq!((bench.ending("m"), bench.being_read()), (Some((cut, SettledBy::Device)), None));
+    assert_eq!((bench.ending("m"), bench.being_read().await), (Some((cut, SettledBy::Device)), None));
 }
 
 #[tokio::test]
@@ -251,7 +251,7 @@ async fn a_closed_connection_settles_its_reply_and_the_device_can_put_that_right
     first.send_replace(true);
     bench.settles("m1").await;
     assert_eq!(bench.ending("m1"), Some((stopped(12), SettledBy::Hub)));
-    assert_eq!(bench.being_read(), None);
+    assert_eq!(bench.being_read().await, None);
 
     bench.reads_out(studio(), at("m1", 15), &second).await.unwrap();
     bench.heard(Some(studio()), "m1", Ending::ToTheEnd).await.unwrap();
@@ -261,7 +261,7 @@ async fn a_closed_connection_settles_its_reply_and_the_device_can_put_that_right
     bench.reads_out(studio(), at("m2", 9), &third).await.unwrap();
     second.send_replace(true);
     bench.settled().await;
-    assert_eq!(bench.being_read(), Some(at("m2", 9)), "it went on elsewhere");
+    assert_eq!(bench.being_read().await, Some(at("m2", 9)), "it went on elsewhere");
     // A connection that goes without a word has closed too.
     drop(third);
     bench.settles("m2").await;
@@ -272,7 +272,7 @@ impl Bench {
     /// The next command says so, and the run takes it.
     async fn is_told(&mut self, interaction: InteractionMode) {
         let command = self.commanded().await.command;
-        let SessionCommand::Control(asked) = command else { panic!("{command:?}") };
+        let ExecutionCommand::Control(asked) = command else { panic!("{command:?}") };
         assert_eq!(asked.control.as_deref(), Some(&Control::Interaction { mode: interaction }));
         self.runs(told(interaction, true));
         let (id, run) = (asked.id, asked.run);
@@ -322,6 +322,23 @@ async fn leaving_the_conversation_settles_what_its_device_had_yet_to_read_out() 
         assert_eq!(bench.ending("reading"), Some((stopped(3), SettledBy::Hub)), "{leaving:?}");
         assert_eq!(bench.ending("unread"), Some((Ending::NotReadOut, SettledBy::Hub)), "{leaving:?}");
         assert_eq!((bench.ending("before"), bench.ending("silent")), (None, None), "{leaving:?}");
-        assert_eq!(bench.being_read(), None, "{leaving:?}");
+        assert_eq!(bench.being_read().await, None, "{leaving:?}");
     }
+}
+
+#[tokio::test]
+async fn playback_keeps_an_open_chat_until_the_connection_ends() {
+    let bench = Bench::offline().await;
+    let id = "s".into();
+    let mut work = bench.owners.observe_work(&id).unwrap();
+    let (connection, _) = watch::channel(false);
+    bench.converses_on(studio()).await.unwrap();
+    bench.reads_out(studio(), at("m", 8), &connection).await.unwrap();
+    bench.settled_offline().await;
+    drop(bench.chat);
+
+    drop(connection);
+    for_signal("the scheduler to leave memory", async { while work.changed().await.is_ok() {} }).await;
+    let heard = bench.store.reply_heard(&id, &"m".into()).unwrap().unwrap();
+    assert_eq!((heard.ending, heard.settled_by), (stopped(8), SettledBy::Hub));
 }

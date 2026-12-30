@@ -11,7 +11,7 @@ fn a_refusal_keeps_its_form() {
 
 #[test]
 fn a_request_that_doesnt_decode_still_names_its_call() {
-    let line = br#"{"id":7,"request":{"method":"session_decide","id":"s","approval_id":"a","decision":{"decision":"allow","remember":"for_the_project"}}}"#;
+    let line = br#"{"id":7,"request":{"method":"attachment_read","id":false}}"#;
 
     let call = frame::read_call::<ClientRequest>(line).unwrap();
 

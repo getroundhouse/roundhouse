@@ -9,7 +9,7 @@ use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HubFrame, HubNotice, HubStart, HubStatus,
     ReplyOutcome,
 };
-use protocol::event::{AgentTask, EventBody, SessionEvent, TaskKind, TaskTool};
+use protocol::event::{AgentTask, ChatEvent, EventBody, TaskKind, TaskTool};
 use protocol::frame;
 use protocol::model::{LimitWindow, ModelLabel, ModelName, Place, RecordKey, Rev};
 use protocol::tail::{StreamDelta, Tail};
@@ -21,6 +21,7 @@ mod approvals;
 mod calls;
 mod capabilities;
 mod change_summaries;
+mod chat_observations;
 mod client_calls;
 mod compactions;
 mod cover_lines;
@@ -45,8 +46,6 @@ mod refusals;
 mod replies_heard;
 mod repos;
 mod restarts;
-mod session_observations;
-mod sessions;
 mod started_by;
 mod subagents;
 mod subscribe;
@@ -79,7 +78,7 @@ fn process_control_requests_and_replies_keep_their_json_form() {
     let HubFrame::Reply { outcome: ReplyOutcome::Response(ClientResponse::HubStatus(status)), .. } = reply else {
         panic!("{reply:?}");
     };
-    assert_eq!((status.pid, status.running_sessions, status.on_demand), (7, 2, true));
+    assert_eq!((status.pid, status.running_chats, status.on_demand), (7, 2, true));
 
     let reply: HubFrame = frame::decode(br#"{"frame":"reply","id":2,"response":{"result":"ok"}}"#).unwrap();
     assert_eq!(reply, HubFrame::Reply { id: 2, outcome: ReplyOutcome::Response(ClientResponse::Ok) });
@@ -126,7 +125,7 @@ fn a_known_request_with_a_new_field_still_decodes() {
 /// The event is one the hub records itself, and the delta as a worker sends it before the hub sets its run.
 #[test]
 fn an_event_or_delta_that_names_no_run_has_none() {
-    let event: SessionEvent =
+    let event: ChatEvent =
         frame::decode(br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"turn_ended","outcome":"success","result":null,"duration_ms":null,"cost_usd":null,"num_turns":null}}"#)
             .unwrap();
     let delta: StreamDelta =
@@ -146,7 +145,7 @@ fn a_removed_record_of_a_kind_this_build_does_not_know_still_reads() {
 
 #[test]
 fn what_an_agent_heard_of_its_accounts_limits_keeps_its_form_and_a_newer_window_still_reads() {
-    let event: SessionEvent = frame::decode(
+    let event: ChatEvent = frame::decode(
         br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"agent_limits","limits":[{"window":"seven_days","used_percent":4,"resets_at_ms":9},{"window":"thirty_days","used_percent":1}]}}"#,
     )
     .unwrap();
@@ -161,7 +160,7 @@ fn what_an_agent_heard_of_its_accounts_limits_keeps_its_form_and_a_newer_window_
 
 #[test]
 fn a_models_own_week_keeps_its_form_with_the_models_label() {
-    let event: SessionEvent = frame::decode(
+    let event: ChatEvent = frame::decode(
         br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"agent_limits","limits":[{"window":"model_seven_days","model":"Fable","used_percent":88,"resets_at_ms":9}]}}"#,
     )
     .unwrap();
@@ -177,7 +176,7 @@ fn a_models_own_week_keeps_its_form_with_the_models_label() {
 /// The event is as a worker sends it, before the hub adds when the turn started.
 #[test]
 fn a_turns_end_that_doesnt_say_its_start_models_or_tokens_has_none() {
-    let event: SessionEvent =
+    let event: ChatEvent =
         frame::decode(br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"turn_ended","outcome":"success","result":null,"duration_ms":9,"cost_usd":null,"num_turns":null}}"#)
             .unwrap();
 
@@ -190,7 +189,7 @@ fn a_turns_end_that_doesnt_say_its_start_models_or_tokens_has_none() {
 fn a_turns_end_keeps_the_form_of_its_models_and_tokens() {
     let stored = br#"{"session_id":"s","seq":1,"ts_ms":9,"place":1,"body":{"type":"turn_ended","outcome":"success","result":null,"errors":[],"duration_ms":9,"cost_usd":null,"num_turns":null,"started_at_ms":1,"models":["claude-sonnet-5-5","claude-haiku-5-5"],"tokens":{"input_tokens":6,"output_tokens":550,"cache_read_tokens":1142851,"cache_write_tokens":1615}}}"#;
 
-    let event: SessionEvent = frame::decode(stored).unwrap();
+    let event: ChatEvent = frame::decode(stored).unwrap();
 
     let EventBody::TurnEnded { models, tokens, .. } = &event.body else { panic!("{event:?}") };
     let models: Vec<&str> = models.iter().map(ModelName::as_str).collect();
@@ -231,7 +230,7 @@ fn a_dropped_call_keeps_the_form_and_the_kind_it_s_stored_under() {
     let stored =
         br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"tool_call_dropped","tool_use_id":"srvtoolu_1"}}"#;
 
-    let event: SessionEvent = frame::decode(stored).unwrap();
+    let event: ChatEvent = frame::decode(stored).unwrap();
 
     assert_eq!(event.body, EventBody::ToolCallDropped { tool_use_id: "srvtoolu_1".into() });
     assert_eq!(event.body.kind(), "tool_call_dropped");
@@ -295,11 +294,11 @@ fn a_background_task_that_names_no_tool_has_none() {
 fn an_event_without_its_place_doesnt_read_and_one_that_names_no_subagent_is_the_agents_event() {
     let line = r#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"agent_other","kind":"tool_progress"}}"#;
 
-    let event: SessionEvent = frame::decode(line.as_bytes()).unwrap();
+    let event: ChatEvent = frame::decode(line.as_bytes()).unwrap();
 
     assert_eq!((event.subagent, event.place), (None, Place::FIRST));
     assert_eq!(event.body.subagent(), None);
-    assert!(frame::decode::<SessionEvent>(line.replace(r#""place":1,"#, "").as_bytes()).is_err());
+    assert!(frame::decode::<ChatEvent>(line.replace(r#""place":1,"#, "").as_bytes()).is_err());
 }
 
 #[test]

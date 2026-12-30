@@ -64,7 +64,7 @@ async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat
         (titled.title.as_deref(), titled.title_source),
         (Some("Fix the login redirect"), TitleSource::Generated)
     );
-    assert_eq!(named.session(&chat).title.as_deref(), Some("Fix the login redirect"));
+    assert_eq!(named.chat(&chat).title.as_deref(), Some("Fix the login redirect"));
     assert_eq!((titled.name, titled.branch), (made.name, made.branch));
     let [asked] = &named.calls()[..] else { panic!("one call for both") };
     assert_eq!(
@@ -103,6 +103,8 @@ async fn a_title_typed_while_one_is_generated_stays() {
         let chat = named.chat.id.clone();
         let answer = named.hold();
         let mut feed = named.hub.subscribe_feed();
+        let client = crate::hub::tests::chats(&named.hub);
+        let mut meta = client.meta(chat.clone()).watch().await.unwrap();
         named.prompt(&chat, Prompt::new("fix the login")).await;
         named.asked_for(1).await;
 
@@ -112,32 +114,31 @@ async fn a_title_typed_while_one_is_generated_stays() {
             ((renamed.title, renamed.title_source), "Login bug")
         } else {
             named.rename_chat("fix the login").await;
-            let renamed = named.session(&chat);
+            let renamed = named.chat(&chat);
             ((renamed.title, renamed.title_source), "fix the login")
         };
         answer(first_reply("Fix the login redirect"));
 
         assert_eq!((renamed.0.as_deref(), renamed.1), (Some(typed), TitleSource::ByHand), "{renaming_the_workspace}");
-        // Told of the other's generated title once both are saved.
-        let told = async {
-            loop {
-                let notice = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap());
-                let generated = if renaming_the_workspace {
-                    matches!(&notice, HubNotice::Session(s) if s.title_source == TitleSource::Generated)
-                } else {
-                    matches!(&notice, HubNotice::Workspace(w) if w.title_source == TitleSource::Generated)
-                };
-                if generated {
-                    break;
+        if renaming_the_workspace {
+            crate::hub::tests::until_chat(&mut meta, |chat| chat.title.as_deref() == Some("Fix the login redirect"))
+                .await;
+        } else {
+            waiting::task::for_signal("the generated workspace title", async {
+                loop {
+                    let notice = feed.recv().await.unwrap();
+                    if matches!(&*notice, HubNotice::Workspace(w) if w.title_source==TitleSource::Generated) {
+                        break;
+                    }
                 }
-            }
-        };
-        waiting::task::for_signal("the other's generated title", told).await;
+            })
+            .await;
+        }
         let history = named.title_events();
         let [(_, event)] = history.as_slice() else { panic!("one opening check") };
         assert_eq!(event.workspace_named, !renaming_the_workspace);
         assert_eq!(event.context.is_some(), renaming_the_workspace);
-        let (workspace, chat) = (named.workspace(), named.session(&chat));
+        let (workspace, chat) = (named.workspace(), named.chat(&chat));
         let [kept, generated] = if renaming_the_workspace {
             [(workspace.title, workspace.title_source), (chat.title, chat.title_source)]
         } else {
@@ -159,12 +160,12 @@ async fn a_prompt_of_only_an_image_is_titled_once_its_generated_title_comes() {
     named.prompt(&chat, Prompt::carrying("", vec![shot.id.clone()])).await;
 
     named.asked_for(1).await;
-    assert!(named.workspace().title.is_none() && named.session(&chat).title.is_none());
+    assert!(named.workspace().title.is_none() && named.chat(&chat).title.is_none());
     answer(first_reply("Fix the queue error"));
     named.generated(&chat).await;
     let titled = named.workspace();
     assert_eq!((titled.title.as_deref(), titled.title_source), (Some("Fix the queue error"), TitleSource::Generated));
-    assert_eq!(named.session(&chat).title.as_deref(), Some("Fix the queue error"));
+    assert_eq!(named.chat(&chat).title.as_deref(), Some("Fix the queue error"));
     assert_eq!(named.calls().len(), 1, "one call for both");
     assert_eq!(named.images(), [[(shot, png())]]);
 }

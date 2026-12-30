@@ -1,0 +1,329 @@
+use std::sync::Arc;
+use std::time::Instant;
+
+use protocol::client::chat_lists::{Work, WorkspaceActivity, WorkspaceChange, WorkspaceRow};
+use protocol::client::chat_references::Reference;
+use protocol::event::{TaskKind, TurnOutcome};
+use protocol::model::{DraftToKeep, StartedBy};
+use protocol::worker::executions::{Foreground, WorkerEvent};
+
+use crate::store::tests::{another_workspace, ask_question, new_chat, open_in, store_with_chat, turn_ended};
+use crate::store::{Creation, Scan, Schedule, lock};
+
+#[test]
+fn an_archive_takes_its_chats_out_of_every_view_including_the_callers() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    another_workspace(&store, "elsewhere");
+    let caller = protocol::model::ChatId::from("s");
+    let mut target = new_chat("target", "elsewhere");
+    target.by = StartedBy::Chat { chat_id: caller.clone(), call: Some("call".into()) };
+    store.create_chat(&target, Creation::Seed).unwrap();
+    let id = target.workspace;
+    lock(&store.writer).execute("UPDATE workspaces SET status='archived' WHERE id=?", [id.as_str()]).unwrap();
+    let before = store.get_workspace(&id).unwrap();
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let index = store.watch_index();
+    let (initial, mut changes) = index.snapshot(&store, &scan, |_, _| None, |_| {}).unwrap();
+    let mut archived = WorkspaceRow::from(&before);
+    archived.activity.has_chats = true;
+    assert_eq!(initial.get(&id), Some(&archived));
+    let readers = [
+        store.watch_chat(&target.id),
+        store.watch_meta(&target.id),
+        store.watch_background(&target.id),
+        store.watch_queue(&target.id),
+        store.watch_starts(&caller),
+        store.watch_chats(&id),
+    ];
+    store.delete_archive(&id, before.rev).unwrap();
+    for watch in readers {
+        assert!(watch.has_changed().unwrap());
+    }
+    assert!(store.list_related_records(&caller).unwrap().starts.is_empty());
+    index.refresh_changed(&store, &scan, |_, _| None, |_| {}).unwrap();
+    assert_eq!(changes.try_recv().unwrap(), WorkspaceChange::Remove(id));
+}
+
+#[test]
+fn a_read_mark_changes_metadata_and_the_picker_without_refreshing_controls_or_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    let id = ask_question(&store, "first").chat_id;
+    let meta = store.watch_meta(&id);
+    let picker = store.watch_chats(&"w".into());
+    let unchanged = [store.watch_chat(&id), store.watch_queue(&id), store.watch_background(&id)];
+    assert!(store.mark_read(&id, store.end_of_log(&id).unwrap()).unwrap());
+    assert!(meta.has_changed().unwrap());
+    assert!(picker.has_changed().unwrap());
+    for watch in unchanged {
+        assert!(!watch.has_changed().unwrap());
+    }
+}
+
+#[test]
+fn the_initial_scan_leaves_the_reader_free_and_only_draft_presence_changes_a_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    another_workspace(&store, "elsewhere");
+    store.create_chat(&new_chat("other", "elsewhere"), Creation::Seed).unwrap();
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let index = store.watch_index();
+    let (initial, mut changes) = index
+        .snapshot(
+            &store,
+            &scan,
+            |_, _| {
+                assert!(store.reader.try_lock().is_some());
+                None
+            },
+            |_| {},
+        )
+        .unwrap();
+    assert_eq!(initial.workspaces.len(), 2);
+    let id = "s".into();
+    let mut waiting = index.waiting();
+    store.set_draft(&id, &DraftToKeep::new("draft"), None).unwrap();
+    assert!(waiting.has_changed().unwrap());
+    waiting.borrow_and_update();
+    index
+        .refresh_changed(
+            &store,
+            &scan,
+            |_, chat| {
+                assert_eq!(chat, &id);
+                None
+            },
+            |_| {},
+        )
+        .unwrap();
+    let WorkspaceChange::Activity { activity, .. } = changes.try_recv().unwrap() else { panic!() };
+    assert!(activity.drafted);
+    let chat_signal = store.watch_chat(&id);
+    store.set_draft(&id, &DraftToKeep::new("longer draft"), None).unwrap();
+    assert!(!chat_signal.has_changed().unwrap());
+    assert!(!waiting.has_changed().unwrap());
+}
+
+#[test]
+fn a_batch_refresh_keeps_observations_and_reads_only_chats_in_changed_workspaces() {
+    use protocol::model::{LineCounts, Observed, Title};
+
+    use crate::store::TitleTarget;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    for workspace in ["a", "z"] {
+        another_workspace(&store, workspace);
+        store.create_chat(&new_chat(workspace, workspace), Creation::Seed).unwrap();
+    }
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let index = store.watch_index();
+    let (before, mut updates) = index.snapshot(&store, &scan, |_, _| None, |_| {}).unwrap();
+    let lines = Observed::Current { value: LineCounts { added: 4, removed: 3 } };
+    let observe = |row: &mut WorkspaceRow| row.lines = lines.clone();
+    let id = "a".into();
+    let picker = store.watch_chats(&id);
+    store.workspace_observations_changed(&id);
+    assert!(!picker.has_changed().unwrap());
+    index.refresh_changed(&store, &scan, |_, _| panic!("read a chat for a line count"), observe).unwrap();
+    let WorkspaceChange::Put(row) = updates.try_recv().unwrap() else { panic!() };
+    assert_eq!(row.lines, lines);
+    assert_eq!(row.rev, before.get(&id).unwrap().rev);
+
+    let title = Title::typed("New title").unwrap();
+    store.rename_title(*deadline, &TitleTarget::Workspace(id.clone()), &title, || Ok(())).unwrap().unwrap();
+    store.workspace_row_changed(&"z".into());
+    store.set_draft(&"z".into(), &DraftToKeep::new("draft"), None).unwrap();
+    let reads = std::cell::Cell::new(0);
+    let (after, _) = index
+        .snapshot(
+            &store,
+            &scan,
+            |workspace, _| {
+                assert_eq!(workspace.as_str(), "z");
+                reads.set(reads.get() + 1);
+                None
+            },
+            observe,
+        )
+        .unwrap();
+    assert_eq!(reads.get(), 1);
+    assert_eq!(after.get(&id).unwrap().activity, before.get(&id).unwrap().activity);
+    assert_eq!(after.get(&id).unwrap().lines, lines);
+    assert_eq!(after.get(&id).unwrap().label(), title.as_str());
+    assert_eq!(after.get(&id).unwrap().rev, store.get_workspace(&id).unwrap().rev);
+    assert!(after.get(&"z".into()).unwrap().activity.drafted);
+    let unchanged = "w".into();
+    assert!(Arc::ptr_eq(before.shared(&unchanged).unwrap(), after.shared(&unchanged).unwrap()));
+    let mut local = before;
+    rrpc::Apply::apply(&mut local, WorkspaceChange::Put(row), 1).unwrap();
+    for through in 2..=3 {
+        rrpc::Apply::apply(&mut local, updates.try_recv().unwrap(), through).unwrap();
+    }
+    assert_eq!(local, after);
+}
+
+#[test]
+fn the_menu_counts_work_in_closed_chats_and_the_sidebar_only_marks_open_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    for name in ["wait", "closed", "failed"] {
+        store.create_chat(&new_chat(name, "w"), Creation::Seed).unwrap();
+    }
+    let set = |id: &str, kind| {
+        let mut run = hub_scheduling::testing::idle();
+        run.tasks.push(protocol::event::AgentTask::new(id.to_owned(), kind));
+        store.hears(id, WorkerEvent::ExecutionChanged(Box::new(run)));
+    };
+    store.hears("s", turn_ended(TurnOutcome::Success));
+    store.hears("failed", turn_ended(TurnOutcome::Error));
+    store.hears("closed", turn_ended(TurnOutcome::Success));
+    set("wait", TaskKind::Wait);
+    set("closed", TaskKind::Command);
+    store.closes("closed", true);
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let activity = || store.workspace_rows(&scan, None, |_, _| None).unwrap().into_values().next().unwrap().activity;
+    let first = WorkspaceActivity {
+        running: 1,
+        unread: 2,
+        background: 1,
+        stopped_short: 1,
+        has_chats: true,
+        ..WorkspaceActivity::default()
+    };
+    assert_eq!(activity(), first);
+
+    set("s", TaskKind::Subagent);
+    let id = "s".into();
+    store.mark_read(&id, store.end_of_log(&id).unwrap()).unwrap();
+    store.create_chat(&new_chat("approval", "w"), Creation::Seed).unwrap();
+    let mut asking = hub_scheduling::testing::running();
+    asking.foreground = Foreground::WaitingApproval { turn: 1 };
+    store.hears("approval", WorkerEvent::ExecutionChanged(Box::new(asking)));
+
+    assert_eq!(activity(), WorkspaceActivity { running: 3, unread: 1, working: 1, waiting_for_approval: 1, ..first });
+    let list = store.chat_list(&scan, "w".into(), |_| None).unwrap();
+    let chat = |id: &str| list.chats.iter().find(|c| c.id.as_str() == id).unwrap();
+    assert!(chat("approval").waiting);
+    assert_eq!(chat("approval").open_questions, 0);
+    assert_eq!(chat("failed").work, Work::Failed);
+    assert_eq!(chat("s").work, Work::Working);
+    assert_eq!(chat("wait").work, Work::Background);
+
+    let interrupted = &chat("approval").id;
+    store.worker_lost(&mut Schedule::new(interrupted.clone())).unwrap();
+    let Reference::Found(reference) = store.chat_reference(&scan, interrupted).unwrap() else { panic!() };
+    assert_eq!(reference.work, Work::Failed);
+    assert_eq!(activity().stopped_short, 2);
+
+    let mut retry = hub_scheduling::testing::running();
+    retry.foreground = Foreground::Running { turn: 2 };
+    store.hears("failed", WorkerEvent::ExecutionChanged(Box::new(retry)));
+    let next = activity();
+    assert_eq!((next.working, next.stopped_short, next.waiting_for_approval), (2, 1, 0));
+}
+
+#[tokio::test]
+async fn both_lists_count_cards_while_the_agent_works_and_reopen_a_dropped_answer() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::model::{QuestionReply, RunId};
+    use protocol::worker::executions::PromptFailure;
+
+    use crate::chat::Announcer;
+    use crate::hub::ChatKey;
+    use crate::hub::tests::hub_in;
+    use crate::store::follows::scripted::plays;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let store = hub.store();
+    let first = ask_question(store, "first");
+    let id = first.chat_id;
+    let key = ChatKey { workspace_id: "w".into(), chat_id: id.clone() };
+    let mut announcer = Announcer::new(key, store.activity(&id).unwrap().agent);
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let index = store.watch_index();
+    let (mut directory, mut changes) = index.snapshot(store, &scan, |_, _| None, |_| {}).unwrap();
+    let mut picker = store.watch_chats(&"w".into());
+    assert_eq!(directory.workspaces[0].activity.open_questions, 1);
+    let mut through = 0;
+    let mut check = |expected| {
+        assert!(picker.has_changed().unwrap());
+        picker.borrow_and_update();
+        index.refresh_changed(store, &scan, |_, _| None, |_| {}).unwrap();
+        through += 1;
+        rrpc::Apply::apply(&mut directory, changes.try_recv().unwrap(), through).unwrap();
+        let row = &directory.workspaces[0];
+        let stored = store.get_workspace(&row.id).unwrap();
+        assert_eq!((row.rev, row.user_active_at_ms), (stored.rev, stored.user_active_at_ms));
+        let activity = &row.activity;
+        assert_eq!((activity.working, activity.waiting_for_approval, activity.open_questions), (1, 0, expected));
+        let list = store.chat_list(&scan, "w".into(), |_| None).unwrap();
+        let chat = &list.chats[0];
+        assert_eq!((chat.work, chat.waiting, chat.open_questions), (Work::Working, false, expected));
+        assert!(!hub.has_scheduler(&id));
+    };
+
+    let run = RunId::new(1);
+    let questions = vec![first.questions[0].clone(); 2];
+    let asked = plays("s", |chat| store.ask_question(chat, run, "second".into(), questions));
+    announcer.committed(&hub, asked, None).await;
+    check(2);
+
+    let answers = vec![QuestionAnswer { typed: Some("main".into()), picked: vec![] }];
+    let reply = QuestionReply { by: None, answers };
+    let sent =
+        plays("s", |chat| store.reply_to_question(chat, &first.question_id, reply, "m".into(), |_, _| "main".into()));
+    announcer.committed(&hub, sent, None).await;
+    check(1);
+
+    let failure = PromptFailure::Rejected("too long".into());
+    let dropped = store.hears("s", WorkerEvent::PromptFailed { prompt: "m".into(), failure });
+    announcer.committed(&hub, dropped, None).await;
+    check(2);
+
+    let withdrawn = plays("s", |chat| store.withdraw_question(chat, run, first.question_id, "Found it".into()));
+    announcer.committed(&hub, withdrawn, None).await;
+    check(1);
+}
+
+#[test]
+fn a_card_survives_stop_and_restart_and_only_counts_in_the_workspace_while_its_chat_is_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    let id = ask_question(&store, "first").chat_id;
+    store.hears("s", turn_ended(TurnOutcome::Success));
+    assert!(store.mark_read(&id, store.end_of_log(&id).unwrap()).unwrap());
+    store.stops("s");
+    store.hears("s", WorkerEvent::Stopped);
+    store.create_chat(&new_chat("untouched", "w"), Creation::Seed).unwrap();
+    drop(store);
+
+    let store = open_in(dir.path());
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
+    let scan = Scan::new(&deadline);
+    let check = |expected| {
+        let rows = store.workspace_rows(&scan, None, |_, _| None).unwrap();
+        let summary = &rows[&"w".into()].activity;
+        assert_eq!(
+            *summary,
+            WorkspaceActivity { open_questions: expected, has_chats: true, ..WorkspaceActivity::default() }
+        );
+        let list = store.chat_list(&scan, "w".into(), |_| None).unwrap();
+        let [chat, untouched] = list.chats.as_slice() else { panic!() };
+        assert_eq!(chat.id, id);
+        assert_eq!(untouched.open_questions, 0);
+        assert_eq!((chat.work, chat.waiting, chat.open_questions), (Work::Idle, false, 1));
+    };
+    check(1);
+    store.closes("s", true);
+    check(0);
+    store.closes("s", false);
+    check(1);
+}

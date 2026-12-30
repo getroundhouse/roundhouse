@@ -8,7 +8,7 @@ use protocol::event::ContentBlock;
 use transcript::calls::{agent, first_line, typed};
 
 use super::english::{all_common_english, is_boilerplate};
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 const MAX_HINTS: usize = 160;
 const MAX_TEXT_MESSAGES: usize = 24;
@@ -19,7 +19,7 @@ const MAX_PROPOSAL_MARKDOWN_HINTS: usize = 40;
 
 /// Most immediate first: what's typed, what the field is about, names from the workspace, then words from `chat`, as
 /// far as `from` says it was loaded. What's kept of a dictation is `from`, so nothing else goes into them.
-pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
+pub fn pick(from: &PickedFrom, chat: Option<&TranscriptLog>) -> Vec<HintWord> {
     let mut collector = HintCollector::default();
     collector.add_prose(&from.typed);
     collector.add_paths(from.attached.iter().chain(&from.open_file));
@@ -38,7 +38,7 @@ pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
     }
     collector.add_paths(&from.changed);
     if let Some(chat) = chat {
-        collector.add_session_log(chat);
+        collector.add_transcript(chat);
     }
     collector.out
 }
@@ -164,7 +164,7 @@ impl HintCollector {
 
     /// Messages and tool calls have separate budgets, so a turn with dozens of tool calls doesn't crowd out the names
     /// discussed a turn or two earlier.
-    fn add_session_log(&mut self, log: &SessionLog) {
+    fn add_transcript(&mut self, log: &TranscriptLog) {
         let mut text_messages = 0;
         let mut tool_events = 0;
         for message in log.items().chunk_by(|a, b| a.order.id.seq == b.order.id.seq).rev() {

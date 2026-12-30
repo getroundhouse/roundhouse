@@ -5,10 +5,10 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, SessionStatus};
+use protocol::model::AttachmentId;
 use serde_json::{Value, json};
-use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::pictures;
 use super::worlds::sidebar;
@@ -28,7 +28,7 @@ pub(crate) fn browser_calls() -> TestHub {
         media_type: MediaType::Png,
         size_bytes,
     };
-    let chat = hub.chat(&focus, SessionStatus::Idle, calls(image.clone()));
+    let chat = hub.chat(&focus, Turn::Idle, calls(image.clone()));
     hub.attachments().add_from_agent(&chat, &image, shot);
     hub
 }

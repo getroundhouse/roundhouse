@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use protocol::client::{
-    ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, agent, attachments, comments, conversation, drafts,
-    files, github_accounts, github_apps, log, references, sessions, tool_server_saves, tool_servers, tool_sign_ins,
-    waits, workspaces,
+    ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, attachments, comments, drafts, files,
+    github_accounts, github_apps, references, tool_server_saves, tool_servers, tool_sign_ins, workspaces,
 };
 use protocol::model::ByteRange;
 
@@ -22,17 +21,17 @@ pub(super) async fn handle<T: protocol::client::Respond>(
     let caller = Some(greeting.device.id.as_str());
     let policy = crate::retries::policy(request.durable_method(), greeting.operation_id.as_ref(), request.retry())?;
     let Some(attempt) = hub.client_attempts.enter(caller, policy, greeting.operation_id.is_some(), &request)? else {
-        return perform(hub, connection, greeting, request).await;
+        return perform(hub, connection, request).await;
     };
     let reply = request.replier::<T>();
     let operation = greeting.operation_id.as_ref().and_then(|_| attempt.operation());
     let result = attempt
         .run(async || {
-            let Some(operation) = operation else { return perform(hub, connection, greeting, request).await };
+            let Some(operation) = operation else { return perform(hub, connection, request).await };
             if let Some(saved) = hub.recorded(operation).await? {
                 return super::replay::replay(hub, saved, &request).await;
             }
-            operation.run(perform(hub, connection, greeting, request)).await
+            operation.run(perform(hub, connection, request)).await
         })
         .await?;
     reply(result).ok_or_else(|| crate::error::internal("the shared reply was for another request"))
@@ -42,11 +41,9 @@ pub(super) async fn handle<T: protocol::client::Respond>(
 async fn perform<T: protocol::client::Respond>(
     hub: &Arc<Hub>,
     connection: &Arc<Connection>,
-    greeting: Greeting,
     request: ClientRequest,
 ) -> Result<T, ApiError> {
     use Incoming as R;
-    let Greeting { device, .. } = greeting;
     Ok(match request.dispatch::<T>() {
         R::Hello(_, _) => return Err(ApiError::new(ErrorCode::InvalidRequest, "already said hello")),
         R::Unknown => return Err(hub.unsupported(None)),
@@ -111,31 +108,22 @@ async fn perform<T: protocol::client::Respond>(
             hub.comment_delete(id).await?;
             reply(())
         }
-        R::SessionCreate(sessions::SessionCreate { workspace_id, agent: kind, settings, client_request_id }, reply) => {
-            reply(hub.session_create(workspace_id, kind, settings, client_request_id).await?)
-        }
-        R::SessionEnsure(sessions::SessionEnsure { workspace_id, agent: kind }, reply) => {
-            reply(hub.session_ensure(workspace_id, kind).await?)
-        }
-        R::SessionRead(log::SessionRead { id, from_seq, limit, max_bytes, include_raw }, reply) => {
-            reply(hub.session_read(id, from_seq, limit, max_bytes, include_raw).await?)
-        }
         R::ProposalAnswer(answer, reply) => reply(hub.answer_proposal(answer).await?),
         R::ProposalReply(answer, reply) => reply(hub.reply_to_proposal(answer).await?),
         R::ProposalAnotherRound(round, reply) => reply(hub.ask_another_round(round).await?),
-        R::AttachmentAdd(attachments::AttachmentAdd { session_id, id, name, media_type, data }, reply) => {
-            let kept_for = FileFor::Session(session_id);
+        R::AttachmentAdd(attachments::AttachmentAdd { chat_id, id, name, media_type, data }, reply) => {
+            let kept_for = FileFor::Chat(chat_id);
             reply(hub.file_add(kept_for, id, name, media_type, data, AddedBy::Client).await?)
         }
-        R::AttachmentRead(attachments::AttachmentRead { session_id, id }, reply) => {
-            reply(attachments::AttachmentData { data: hub.file_read(FileFor::Session(session_id), id).await? })
+        R::AttachmentRead(attachments::AttachmentRead { chat_id, id }, reply) => {
+            reply(attachments::AttachmentData { data: hub.file_read(FileFor::Chat(chat_id), id).await? })
         }
-        R::AttachmentReadRange(attachments::AttachmentReadRange { session_id, id, start, length }, reply) => {
+        R::AttachmentReadRange(attachments::AttachmentReadRange { chat_id, id, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
-            reply(hub.file_read_range(FileFor::Session(session_id), id, range).await?)
+            reply(hub.file_read_range(FileFor::Chat(chat_id), id, range).await?)
         }
-        R::AttachmentRemove(attachments::AttachmentRemove { session_id, id }, reply) => {
-            hub.file_remove(FileFor::Session(session_id), id).await?;
+        R::AttachmentRemove(attachments::AttachmentRemove { chat_id, id }, reply) => {
+            hub.file_remove(FileFor::Chat(chat_id), id).await?;
             reply(())
         }
         R::NewWorkspaceDraftKeep(drafts::NewWorkspaceDraftKeep { draft }, reply) => {
@@ -151,7 +139,6 @@ async fn perform<T: protocol::client::Respond>(
             hub.file_remove(FileFor::NewWorkspace, id).await?;
             reply(())
         }
-        R::SessionAssignAccount(asked, reply) => reply(hub.session_assign_account(asked).await?),
         R::AccountSignInStart(asked, reply) => reply(hub.account_sign_in_start(asked).await?),
         R::AccountSignInFinish(asked, reply) => reply(hub.account_sign_in_finish(asked).await?),
         R::AccountSignInCancel(asked, reply) => {
@@ -194,61 +181,9 @@ async fn perform<T: protocol::client::Respond>(
             hub.tool_sign_in_cancel(&id);
             reply(())
         }
-        R::SessionDecide(agent::SessionDecide { id, approval_id, decision }, reply) => {
-            hub.session_decide(id, approval_id, decision).await?;
-            reply(())
-        }
-        R::SessionSelect(request, reply) => reply(hub.session_select(request).await?),
-        R::SessionConfigure(sessions::SessionConfigure { id, settings }, reply) => {
-            reply(hub.session_configure(id, settings).await?)
-        }
-        R::SessionClose(sessions::SessionClose { id }, reply) => reply(hub.session_close(id).await?),
-        R::SessionReopen(sessions::SessionReopen { id }, reply) => reply(hub.session_reopen(id).await?),
-        R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }, reply) => {
-            reply(hub.session_restart_agent(id, run, force).await?)
-        }
-        R::SessionRetryFresh(sessions::SessionRetryFresh { id, reply_seq }, reply) => {
-            hub.session_retry_fresh(id, reply_seq).await?;
-            reply(())
-        }
-        R::SessionConversationStart(conversation::SessionConversationStart { id }, reply) => {
-            reply(hub.session_conversation_start(id, device).await?)
-        }
-        R::SessionConversationEnd(conversation::SessionConversationEnd { id }, reply) => {
-            reply(hub.session_conversation_end(id).await?)
-        }
-        R::SessionReplyHeard(conversation::SessionReplyHeard { id, message, ending }, reply) => {
-            hub.session_reply_heard(id, Some(device), message, ending).await?;
-            reply(())
-        }
-        R::SessionSpeaking(conversation::SessionSpeaking { id, through }, reply) => {
-            hub.session_speaking(id, Some(device), connection.closed.subscribe(), through).await?;
-            reply(())
-        }
-        R::SessionCallOffWait(waits::SessionCallOffWait { id, wait }, reply) => {
-            reply(hub.session_call_off_wait(id, wait).await?)
-        }
-        R::SessionDraft(drafts::SessionDraft { id, draft, typed_at_ms }, reply) => {
-            reply(hub.session_draft(id, draft, typed_at_ms).await?)
-        }
         R::ChatQuestionDraft(draft, reply) => reply(hub.draft_question(draft).await?),
         R::ChatQuestionAnswer(change, reply) => {
             hub.answer_question(change, None).await?;
-            reply(())
-        }
-        R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }, reply) => {
-            reply(hub.session_decision_draft(id, draft).await?)
-        }
-        R::SessionCompact(agent::SessionCompact { id, client_msg_id, keeping }, reply) => {
-            hub.session_compact(id, client_msg_id, keeping).await?;
-            reply(())
-        }
-        R::SessionGoal(agent::SessionGoal { id, change }, reply) => {
-            hub.session_goal(id, change).await?;
-            reply(())
-        }
-        R::SessionReloadToolServer(agent::SessionReloadToolServer { id, server }, reply) => {
-            hub.session_reload_tool_server(id, server).await?;
             reply(())
         }
     })

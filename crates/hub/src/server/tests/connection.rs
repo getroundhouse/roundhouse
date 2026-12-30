@@ -88,12 +88,6 @@ impl Connection {
         }
     }
 
-    pub(in crate::server) async fn until_closed(&mut self) {
-        while let Some(frame) = self.next().await {
-            self.sent.push(frame);
-        }
-    }
-
     async fn next(&mut self) -> Option<HubFrame> {
         let line = timeout(WAIT, self.replies.next_line()).await;
         let line = line.unwrap_or_else(|_| panic!("the hub sent nothing more, having sent {:#?}", self.sent)).unwrap();

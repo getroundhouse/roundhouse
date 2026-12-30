@@ -3,7 +3,7 @@
 use hub_transcript::Role;
 use protocol::computer::Refusal;
 use protocol::event::{CommandEnd, EventBody, Printed};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::{Connection, params};
 
 use super::{insert_scheduled, links};
@@ -29,19 +29,19 @@ columns! { struct Asked { session_id = "a.session_id", seq = "a.seq", body = "a.
 impl Store {
     /// Returns false for a request the chat already shows, as when the agent asks a new hub about the same job.
     pub(crate) fn record_command(&self, chat: &mut Schedule, body: &EventBody) -> Result<bool, StoreError> {
-        chat.change(self, |tx, session, now, _| {
+        chat.change(self, |tx, chat, now, _| {
             if let EventBody::CommandAsked { id, .. } = body
-                && tx.prepare_cached(BY_ID)?.exists(params![session.as_str(), id.as_str(), i64::MAX])?
+                && tx.prepare_cached(BY_ID)?.exists(params![chat.as_str(), id.as_str(), i64::MAX])?
             {
                 return Ok(false);
             }
-            insert_scheduled(tx, session, now, None, body, None)?;
+            insert_scheduled(tx, chat, now, None, body, None)?;
             Ok(true)
         })
     }
 
     /// An end for each command the last hub was carrying out, saying as much as its record does.
-    pub(crate) fn ends_of_unfinished_commands(&self) -> Result<Vec<(SessionId, EventBody)>, StoreError> {
+    pub(crate) fn ends_of_unfinished_commands(&self) -> Result<Vec<(ChatId, EventBody)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement =
             conn.prepare(&format!("SELECT {} {UNFINISHED} ORDER BY a.session_id, a.seq", Asked::LIST))?;
@@ -49,7 +49,7 @@ impl Store {
         let c = Asked::at(0);
         let mut ends = Vec::new();
         while let Some(row) = rows.next()? {
-            let chat = SessionId::from(row.at::<String>(c.session_id)?);
+            let chat = ChatId::from(row.at::<String>(c.session_id)?);
             let EventBody::CommandAsked { id, .. } = required_json_at(row, c.body)? else { continue };
             let end = end_of(&conn, &chat, seq_of(row, c.seq)?)?;
             ends.push((chat, EventBody::CommandEnded { id, end, printed: Printed::default() }));
@@ -59,7 +59,7 @@ impl Store {
 }
 
 /// A command nobody had allowed can't have run. An open request expires with the hub that asked.
-fn end_of(conn: &Connection, chat: &SessionId, asked: Seq) -> Result<CommandEnd, StoreError> {
+fn end_of(conn: &Connection, chat: &ChatId, asked: Seq) -> Result<CommandEnd, StoreError> {
     let mut statement = conn.prepare_cached(RECORDED_OF)?;
     let mut rows = statement.query(params![chat.as_str(), seq_column(asked), links::name(Role::Command)])?;
     let mut end = CommandEnd::Lost { started: false };

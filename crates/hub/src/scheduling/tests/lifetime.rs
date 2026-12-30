@@ -1,18 +1,18 @@
-//! One task from the first read until the last write, including across close and reopen.
+//! A chat keeps one scheduler until the last caller and the last obligation are gone.
 
 use std::future::poll_fn;
 use std::pin::{Pin, pin};
 use std::sync::mpsc;
 use std::task::Poll;
 
-use protocol::model::{RunId, StoppedBy};
-use protocol::worker::sessions::{EndRunOutcome, StopRequest, WorkerEvent};
+use protocol::model::{DeviceId, RunId, StoppedBy};
+use protocol::worker::executions::{EndRunOutcome, Execution, StopRequest, WorkerEvent};
 use rusqlite::functions::FunctionFlags;
-use test_worker::SessionCommand;
+use test_worker::ExecutionCommand;
 use tokio::sync::oneshot;
 use waiting::task::for_signal;
 
-use super::super::{Attempt, Hold, Refusal, SessionControl, SubmitError, Timing};
+use super::super::{Attempt, Hold, Refusal, ScheduleControl, SubmitError, Timing};
 use super::bench::{Bench, busy, idle, pending, queued, submission, withdrawn};
 use crate::hub::tests::hub_in;
 use crate::store::Store;
@@ -22,15 +22,15 @@ async fn concurrent_callers_share_one_queue() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let id = "s".into();
-    let (a, b) = tokio::join!(hub.scheduled_session(&id), hub.scheduled_session(&id));
+    let (a, b) = tokio::join!(hub.scheduler(&id), hub.scheduler(&id));
     let (a, b) = (a.unwrap(), b.unwrap());
     assert!(a.asks.same_channel(&b.asks));
     a.submit(submission("a", Timing::Now)).await.unwrap();
     b.stop(StoppedBy::Person).await.unwrap();
-    assert!(hub.store().saved_session(&id).unwrap().queue.is_empty());
+    assert!(hub.store().saved_schedule(&id).unwrap().queue.is_empty());
     hub.stop().await;
     assert!(matches!(a.stop(StoppedBy::Person).await, Err(SubmitError::Closing)));
-    assert!(matches!(hub.scheduled_session(&id).await, Err(SubmitError::Closing)));
+    assert!(matches!(hub.scheduler(&id).await, Err(SubmitError::Closing)));
 }
 
 #[tokio::test]
@@ -38,19 +38,19 @@ async fn closing_a_used_chat_withdraws_pending_input_and_releases_the_task_with_
     let b = Bench::offline().await;
     b.send("a").await;
     b.queue("later").await;
-    let mut view = b.chat.view();
+    let mut work = b.owners.observe_work(&"s".into()).unwrap();
     b.chat.close().await.unwrap();
     assert_eq!(b.saved_queue(), [queued("later")]);
     assert_eq!(b.saved().hold, Some(Hold::ChatClosed));
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert!(b.chat.submit(submission("too soon", Timing::Now)).await.is_err());
     drop(b.chat);
-    for_signal("the closed chat to leave memory", async { while view.changed().await.is_ok() {} }).await;
+    for_signal("the closed chat to leave memory", async { while work.changed().await.is_ok() {} }).await;
     let id = "s".into();
     let reopened = b.owners.open(&b.store, &id, || [super::bench::claude()].into()).await.unwrap();
     reopened.reopen().await.unwrap();
     reopened.submit(submission("fresh", Timing::Now)).await.unwrap();
-    let saved = b.store.saved_session(&id).unwrap();
+    let saved = b.store.saved_schedule(&id).unwrap();
     assert_eq!(saved.hold, None);
     assert_eq!(saved.queue.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["later", "fresh"]);
 }
@@ -124,7 +124,7 @@ async fn a_failed_close_rolls_back_the_withdrawal_and_leaves_the_same_task_ready
     b.chat.close().await.unwrap();
     let b = b.restart_the_hub().await;
     assert_eq!(b.saved().hold, Some(Hold::ChatClosed));
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert_eq!(b.log(), ["a sent", "a dropped"]);
 }
 fn pause_insert(store: &Store, table: &str) -> (oneshot::Receiver<()>, mpsc::Sender<()>) {
@@ -217,15 +217,15 @@ async fn a_warm_agent_keeps_a_closed_chat_until_the_run_and_the_request_to_end_i
     b.runs(idle());
     b.report(WorkerEvent::Stopped);
     let run = RunId::new(1);
-    assert_eq!(b.commanded().await.command, SessionCommand::Stop(StopRequest::End(run)));
-    let mut view = b.chat.view();
+    assert_eq!(b.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(run)));
+    let mut work = b.owners.observe_work(&"s".into()).unwrap();
     b.agent_goes(1);
     b.settled().await;
     drop(b.chat);
     let held = b.owners.open(&b.store, &"s".into(), || panic!("the end request is outstanding")).await.unwrap();
     drop(held);
     b.worker.publish(&"s".into(), WorkerEvent::EndRunCompleted { run, outcome: EndRunOutcome::Gone });
-    for_signal("the task to end", async { while view.changed().await.is_ok() {} }).await;
+    for_signal("the task to end", async { while work.changed().await.is_ok() {} }).await;
 }
 
 #[tokio::test]
@@ -237,7 +237,7 @@ async fn failing_to_end_a_closed_chats_agent_waits_for_a_person_even_across_a_re
     b.settled().await;
     b.chat.close().await.unwrap();
     let run = RunId::new(1);
-    assert_eq!(b.commanded().await.command, SessionCommand::Stop(StopRequest::End(run)));
+    assert_eq!(b.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(run)));
     b.report(WorkerEvent::EndRunCompleted { run, outcome: EndRunOutcome::Failed("still here".into()) });
     b.settled().await;
     let mut b = b.restart_the_hub().await;
@@ -245,7 +245,7 @@ async fn failing_to_end_a_closed_chats_agent_waits_for_a_person_even_across_a_re
     b.caught_up().await;
     assert_eq!(
         b.saved().control,
-        SessionControl::Stopping { failed: Some("still here".into()), by: StoppedBy::Person }
+        ScheduleControl::Stopping { failed: Some("still here".into()), by: StoppedBy::Person }
     );
     assert!(b.log().last().unwrap().contains("still here"));
     b.chat.reopen().await.unwrap();
@@ -258,20 +258,31 @@ async fn failing_to_end_a_closed_chats_agent_waits_for_a_person_even_across_a_re
 }
 
 #[tokio::test]
-async fn an_admitted_reopen_keeps_the_task_even_if_the_last_caller_goes_away_before_the_write() {
+async fn a_prompt_admitted_behind_reopen_keeps_the_task_after_the_last_caller_goes_away() {
     let b = Bench::offline().await;
     b.send("a").await;
     b.chat.close().await.unwrap();
     b.chat.reconsider().await.unwrap();
+    let (inside, go) = pause_insert(&b.store, "scheduled_sessions");
     {
         let mut reopen = pin!(b.chat.reopen());
         pending_once(reopen.as_mut()).await;
+        for_signal("the reopen to reach the database", inside).await.unwrap();
+        let mut send = pin!(b.chat.submit(submission("fresh", Timing::Now)));
+        pending_once(send.as_mut()).await;
     }
-    drop(b.chat);
     let id = "s".into();
-    let same = b.owners.open(&b.store, &id, || panic!("the reopen should keep it")).await.unwrap();
-    same.submit(submission("fresh", Timing::Now)).await.unwrap();
-    assert_eq!(b.store.saved_session(&id).unwrap().queue[0].id.as_str(), "fresh");
+    let original = b.chat.asks.downgrade();
+    drop(b.chat);
+    go.send(()).unwrap();
+    waiting::task::wait("the admitted prompt to be committed", || {
+        !b.store.saved_schedule(&id).unwrap().queue.is_empty()
+    })
+    .await;
+    let same = b.owners.open(&b.store, &id, || panic!("the admitted prompt needs the same owner")).await.unwrap();
+    assert!(original.upgrade().unwrap().same_channel(&same.asks));
+    same.reconsider().await.unwrap();
+    assert_eq!(b.store.saved_schedule(&id).unwrap().queue[0].id.as_str(), "fresh");
 }
 
 #[tokio::test]
@@ -292,4 +303,75 @@ async fn a_delayed_connection_cannot_displace_a_newer_one_even_after_it_disconne
             b.send_to_worker("a").await;
         }
     }
+}
+
+#[tokio::test]
+async fn a_held_queue_keeps_its_sending_device_without_a_resident_scheduler() {
+    let mut b = Bench::offline().await;
+    let id = "s".into();
+    let device = DeviceId::from("studio");
+    let mut prompt = submission("later", Timing::Later);
+    prompt.device = Some(device.clone());
+    b.chat.submit(prompt.clone()).await.unwrap();
+    b.chat.stop(StoppedBy::Person).await.unwrap();
+    let mut work = b.owners.observe_work(&id).unwrap();
+    drop(b.chat);
+    for_signal("the open chat to leave memory", async { while work.changed().await.is_ok() {} }).await;
+
+    b.chat = b.owners.open(&b.store, &id, || [super::bench::claude()].into()).await.unwrap();
+    assert!(b.chat.submit(prompt).await.unwrap().again);
+    b.connect().await;
+    b.chat.send_now("later".into()).await.unwrap();
+    b.start_of("later").await;
+    b.runs(super::bench::running());
+    b.accepts("later");
+    b.settled().await;
+    let at = b.store.submitted(&id, &"later".into()).unwrap().unwrap().at.unwrap();
+    assert_eq!(b.store.prompt_device(&id, at).unwrap(), Some(device));
+}
+
+#[tokio::test]
+async fn a_warm_idle_run_keeps_reporting_until_its_exit_and_last_acknowledgement() {
+    let b = Bench::running_a().await;
+    b.ends_its_turn(1);
+    b.settled().await;
+    let id = "s".into();
+    let mut work = b.owners.observe_work(&id).unwrap();
+    assert_eq!(b.owners.running_chats(), 0);
+    drop(b.chat);
+
+    let report = |event| b.worker.publish(&id, event);
+    report(WorkerEvent::ExecutionChanged(Box::new(super::bench::running_turn(2))));
+    for_signal("autonomous work", work.wait_for(|work| work.running)).await.unwrap();
+    assert_eq!(b.owners.running_chats(), 1);
+    assert!(b.owners.keeps_awake());
+    report(WorkerEvent::RunExited {
+        run: RunId::new(1),
+        requested: false,
+        during_a_turn: true,
+        exit: protocol::worker::executions::RunExit::default(),
+    });
+    for_signal("the exit to be acknowledged", b.worker.recorded()).await;
+    assert_eq!(
+        b.store.unfinished_chats(None).unwrap(),
+        std::slice::from_ref(&id),
+        "restart still owes the final report"
+    );
+    let last = report(WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent())));
+    for_signal("the scheduler to leave memory", async { while work.changed().await.is_ok() {} }).await;
+    for_signal("the final idle report to be acknowledged", b.worker.recorded()).await;
+    assert_eq!(b.store.saved_schedule(&id).unwrap().cursor, Some(last));
+    assert!(b.store.unfinished_chats(None).unwrap().is_empty());
+    assert!(!b.owners.keeps_awake());
+}
+
+#[tokio::test]
+async fn another_chats_commit_wakes_the_scheduler_even_when_the_caller_immediately_leaves() {
+    let b = Bench::new().await;
+    b.submits("s", "follow", Timing::Now).unwrap();
+    b.chat.wake();
+    drop(b.chat);
+    let command = for_signal("the committed prompt", b.worker.commanded()).await;
+    let ExecutionCommand::Deliver(delivery) = command.command else { panic!("expected the follow-up") };
+    assert_eq!(delivery.id.as_str(), "follow");
 }

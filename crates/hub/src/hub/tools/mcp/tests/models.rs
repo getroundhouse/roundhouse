@@ -1,10 +1,11 @@
 use protocol::capability::Claimed;
 use protocol::capability::settings::{Effort, ModelCatalog, ModelOffer, Speed, SpeedInfo};
+use protocol::client::chat_controls::ChatControlState;
 use protocol::fixtures::offer;
 use protocol::link::Link;
-use protocol::model::{AgentKind, ModelName, Session};
+use protocol::model::{AgentKind, ModelName};
 use protocol::model_scale::{ModelChoice, ModelSpeed, ScaleLevel, ScaleLevelId};
-use protocol::prompt::{ModelSelection, SelectionOrigin};
+use protocol::prompt::SelectionOrigin;
 use serde_json::{Value, json};
 
 use super::reads::read;
@@ -12,6 +13,7 @@ use super::{Server, body, said};
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, hub_set_up_with_stand_in_workers, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_offering};
 use crate::hub::{AgentOffer, Hub};
+use crate::store::tests::control_state;
 
 fn server(offered: Vec<ModelOffer>) -> Server {
     let dir = tempfile::tempdir().unwrap();
@@ -42,11 +44,11 @@ fn custom(server: &Server, choices: Vec<ModelChoice>) {
     store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
 }
 
-async fn start(server: &Server, args: Value) -> Session {
+async fn start(server: &Server, args: Value) -> ChatControlState {
     let answer = Box::pin(read(server, "start_chat", &args)).await;
-    let Link::Session(id) = answer["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
+    let Link::Chat(id) = answer["chat"].as_str().unwrap().parse().unwrap() else { panic!("chat link") };
     assert_eq!(answer, json!({"chat":answer["chat"],"following":false}));
-    server.hub.store.get_session(&id).unwrap().session
+    control_state(&server.hub.store, &id)
 }
 
 #[tokio::test]
@@ -71,19 +73,19 @@ async fn positions_and_the_configured_default_use_the_same_priority_and_speed_as
         json!({"prompt":"Use level two","model_scale_level":second["level"],"speed":"express"}),
     ] {
         let chat = start(&server, args).await;
-        assert_eq!(chat.model.as_str(), "opus");
-        assert_eq!(chat.effort, Effort::High);
-        assert_eq!(chat.speed, Speed::Fast);
-        let composer = chat.composer.as_ref().unwrap();
+        assert_eq!(chat.agent.selection.model.as_str(), "opus");
+        assert_eq!(chat.agent.selection.effort, Effort::High);
+        assert_eq!(chat.agent.selection.speed, Speed::Fast);
+        let composer = &chat.composer;
         assert_eq!(composer.origin, SelectionOrigin::Level(ScaleLevelId(42)));
-        assert_eq!(composer.selection, ModelSelection::execution(&chat));
+        assert_eq!(composer.selection, chat.agent.selection);
     }
     let chat = start(&server, json!({"prompt":"Slow down","speed":"standard"})).await;
-    assert_eq!(chat.speed, Speed::Standard);
+    assert_eq!(chat.agent.selection.speed, Speed::Standard);
     let id = &second["choices"][2]["selection_id"];
     let chat = start(&server, json!({"prompt":"Pick another","selection_id":id})).await;
-    assert_eq!(chat.model.as_str(), "other");
-    assert_eq!(chat.composer.unwrap().origin, SelectionOrigin::Manual);
+    assert_eq!(chat.agent.selection.model.as_str(), "other");
+    assert_eq!(chat.composer.origin, SelectionOrigin::Manual);
 }
 
 #[tokio::test]
@@ -106,8 +108,8 @@ async fn an_alias_and_its_pin_can_both_start_and_a_model_needing_no_effort_has_a
     for model in models {
         let id = &model["selections"][0]["selection_id"];
         let chat = start(&server, json!({"prompt":"Check it","selection_id":id})).await;
-        assert_eq!(chat.model.as_str(), model["model"]);
-        assert_eq!(chat.effort == Effort::Unset, chat.model.as_str() == "plain");
+        assert_eq!(chat.agent.selection.model.as_str(), model["model"]);
+        assert_eq!(chat.agent.selection.effort == Effort::Unset, chat.agent.selection.model.as_str() == "plain");
     }
 }
 
@@ -141,16 +143,18 @@ async fn neither_start_accepts_mixed_old_or_unavailable_choices_or_drops_to_anot
             assert_eq!(reply["result"]["isError"], true, "{name} {args} {reply}");
         }
     }
-    assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 1);
+    assert_eq!(server.hub.store.chats(&"w".into()).unwrap().len(), 1);
     assert_eq!(server.hub.store.list_workspaces(true).unwrap().len(), 1);
-    assert!(server.hub.store.get_session(&"s".into()).unwrap().session.follows.is_empty());
+    assert!(server.hub.store.open_follows(&"s".into()).unwrap().is_empty());
 }
 
-async fn delivered(server: &Server, asked: &Asked, receipt: &Value) -> Session {
+async fn delivered(server: &Server, asked: &Asked, receipt: &Value) -> ChatControlState {
     let Link::Workspace(id) = receipt["workspace"].as_str().unwrap().parse().unwrap() else { panic!("workspace link") };
     waiting::task::until_ok(TIMEOUT, || {
-        let chat = server.hub.store.list_sessions(&id).unwrap().pop().ok_or("no chat")?;
-        (!asked.prompts_given(&chat.id).is_empty()).then_some(chat).ok_or("no prompt")
+        let chat = server.hub.store.chats(&id).unwrap().pop().ok_or("no chat")?;
+        (!asked.prompts_given(&chat.id).is_empty())
+            .then(|| control_state(&server.hub.store, &chat.id))
+            .ok_or("no prompt")
     })
     .await
 }
@@ -165,8 +169,8 @@ async fn three_parallel_level_starts_choose_independently_and_leave_the_callers_
     let offers_codex = |hub: &mut Hub| hub.agents.push(AgentOffer::static_models(codex, models));
     let (hub, asked) = hub_set_up_with_stand_in_workers(dir.path(), offers_codex);
     let server = Server::on(hub, dir);
-    let caller = || server.hub.store.get_session(&"s".into()).unwrap().session;
-    let before = ModelSelection::execution(&caller());
+    let caller = || server.hub.store.chat_selection(&"s".into()).unwrap();
+    let before = caller();
     assert_eq!(before.agent, AgentKind::Claude);
     let delegate =
         async |prompt: &str| read(&server, "start_workspace", &json!({"prompt":prompt,"model_scale_level":3})).await;
@@ -175,15 +179,15 @@ async fn three_parallel_level_starts_choose_independently_and_leave_the_callers_
     for receipt in [a, b, c] {
         assert!(ids.insert(receipt["workspace"].clone()));
         let chat = delivered(&server, &asked, &receipt).await;
-        assert_eq!(chat.agent, AgentKind::Codex);
-        assert_eq!(chat.model.as_str(), "gpt-6.3-astra");
-        assert_eq!(chat.effort, Effort::Medium);
+        assert_eq!(chat.agent.selection.agent, AgentKind::Codex);
+        assert_eq!(chat.agent.selection.model.as_str(), "gpt-6.3-astra");
+        assert_eq!(chat.agent.selection.effort, Effort::Medium);
     }
     let default = read(&server, "start_workspace", &json!({"prompt":"Review"})).await;
     let review = delivered(&server, &asked, &default).await;
-    assert_eq!(review.agent, AgentKind::Codex);
-    assert_eq!(review.effort, Effort::High);
-    assert_eq!(ModelSelection::execution(&caller()), before);
+    assert_eq!(review.agent.selection.agent, AgentKind::Codex);
+    assert_eq!(review.agent.selection.effort, Effort::High);
+    assert_eq!(caller(), before);
 }
 
 #[tokio::test]
@@ -200,8 +204,8 @@ async fn a_workspace_uses_the_configured_level_and_retries_keep_its_receipt_afte
     custom(&server, vec![choice(ModelName::named("gone"))]);
     assert_eq!(server.forward("same", said(), &call).await, first);
     let chat = delivered(&server, &asked, receipt).await;
-    assert_eq!(chat.effort, Effort::Low);
-    assert_eq!(chat.composer.unwrap().origin, SelectionOrigin::Level(ScaleLevelId(42)));
+    assert_eq!(chat.agent.selection.effort, Effort::Low);
+    assert_eq!(chat.composer.origin, SelectionOrigin::Level(ScaleLevelId(42)));
 }
 
 #[tokio::test]
@@ -237,14 +241,14 @@ async fn a_provider_override_selects_from_that_machine_before_creating_the_works
     });
     let receipt = &read(&server, "start_workspace", &args).await;
     let chat = delivered(&server, &asked, receipt).await;
-    assert_eq!(chat.model.as_str(), "opus");
-    assert_eq!(chat.effort, Effort::Medium);
-    assert_eq!(chat.speed, Speed::Fast);
+    assert_eq!(chat.agent.selection.model.as_str(), "opus");
+    assert_eq!(chat.agent.selection.effort, Effort::Medium);
+    assert_eq!(chat.agent.selection.speed, Speed::Fast);
     let here = json!({"workspace":receipt["workspace"]});
     let catalog = read(&server, "get_model_catalog", &here).await;
     assert_eq!(catalog["models"][0]["model"], "opus");
     let next = start(&server, json!({"workspace":receipt["workspace"],"model_scale_level":3,"prompt":"Review"})).await;
-    assert_eq!(next.model, chat.model);
+    assert_eq!(next.agent.selection.model, chat.agent.selection.model);
 }
 
 #[tokio::test]

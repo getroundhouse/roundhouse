@@ -11,7 +11,7 @@ use zbus_secret_service_keyring_store::cred::Wrapper;
 use super::super::started::ACCOUNT;
 use super::gpuis_label::gpuis;
 
-/// Connects to the session's bus for each, as the store this build keeps the key in does.
+/// Connects to the chat's bus for each, as the store this build keeps the key in does.
 fn item(name: &str) -> Result<Option<Entry>, StoreError> {
     let found = SecretService::new()?.search(&HashMap::from([("url", name), ("username", ACCOUNT)]))?;
     gpuis(found, |entry| {

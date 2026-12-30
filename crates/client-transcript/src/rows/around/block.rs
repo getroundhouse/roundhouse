@@ -65,6 +65,6 @@ fn directed_to(m: &Model, seq: Seq, id: &ToolUseId, call: &Call, reply: &Reply) 
         Some((subject, action)) => {
             m.live_chip(seq, &subject).map(|chip| Directed { chip, kind: DirectedKind::Action(action) })
         }
-        None => m.starts.get(id).cloned(),
+        None => m.started(seq, id),
     }
 }

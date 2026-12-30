@@ -3,8 +3,9 @@
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
-use protocol::model::{EndedWait, FollowEnd, FollowEnded, SessionStatus};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded};
 use serde_json::json;
+use test_hub::Turn;
 use test_hub::events::{
     first_turn, launched, mcp, mcp_said, replied, subagent, subagent_ended, subagent_started, task, text, user_prompt,
 };
@@ -16,7 +17,7 @@ use super::worlds::chat_world;
 
 pub(crate) const SCREENS: &[Screen] = &[Screen {
     name: "picked-up-by-itself",
-    hub: Some(|| chat_world(SessionStatus::Idle, picked_up())),
+    hub: Some(|| chat_world(Turn::Idle, picked_up())),
     frame: CHAT,
     steps: &[Step::Select(FOCUS)],
 }];

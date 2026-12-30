@@ -1,4 +1,6 @@
-use protocol::model::Session;
+use protocol::client::chat_lists::ChatRow;
+use protocol::client::chats::ChatMeta;
+use protocol::model::{ChatId, Seq};
 
 use crate::{ClientError, Hub, Reply, refusals};
 
@@ -18,24 +20,32 @@ impl Mark {
     }
 
     /// `chat` is the copy that was shown, so a reply that has come since isn't marked read unseen.
-    pub fn chat(self, hub: &Hub, chat: &Session) -> Reply<()> {
-        self.chats(hub, vec![chat.clone()])
+    pub fn chat(self, hub: &Hub, chat: &ChatRow) -> Reply<()> {
+        self.send(hub, [(chat.id.clone(), chat.reply_seq)])
+    }
+
+    pub fn open_chat(self, hub: &Hub, chat: &ChatMeta) -> Reply<()> {
+        self.send(hub, [(chat.id.clone(), chat.reading.reply_seq)])
     }
 
     /// Stops at the first the hub refuses.
-    pub fn chats(self, hub: &Hub, chats: Vec<Session>) -> Reply<()> {
+    pub fn chats(self, hub: &Hub, chats: Vec<ChatRow>) -> Reply<()> {
+        self.send(hub, chats.into_iter().map(|chat| (chat.id, chat.reply_seq)))
+    }
+
+    fn send(self, hub: &Hub, chats: impl IntoIterator<Item = (ChatId, Seq)>) -> Reply<()> {
         let connection = match hub.ready() {
             Ok(connection) => connection,
             Err(e) => return Reply::now(Err(e)),
         };
         // A later Mark Unread must wait even for a chat the workspace read hasn't reached yet.
-        let marks: Vec<_> = chats.into_iter().map(|chat| (connection.line_up_mark(&chat.id), chat)).collect();
+        let marks: Vec<_> = chats.into_iter().map(|(id, reply)| (connection.line_up_mark(&id), id, reply)).collect();
         connection.start(move |connection| {
-            for (place, chat) in marks {
+            for (place, id, reply) in marks {
                 place.wait_turn();
                 match self {
-                    Mark::Read => connection.session_mark_read(&chat.id, chat.reply_seq)?,
-                    Mark::Unread => connection.session_mark_unread(&chat.id)?,
+                    Mark::Read => connection.chat_mark_read(&id, reply)?,
+                    Mark::Unread => connection.chat_mark_unread(&id)?,
                 }
             }
             Ok(())
@@ -51,14 +61,13 @@ impl Mark {
     }
 }
 
-/// Reads every open chat with an unread reply, or with none, marks the newest reply unread again in the open chat
-/// last worked in that has one. `None` when no open chat has a reply.
-pub fn workspace_marking(chats: &[Session], unread: impl Fn(&Session) -> bool) -> Option<(Mark, Vec<Session>)> {
+/// Read every unread open chat. With none unread, mark the last worked in open chat with a reply unread.
+pub fn workspace_marking(chats: &[ChatRow], unread: impl Fn(&ChatRow) -> bool) -> Option<(Mark, Vec<ChatRow>)> {
     let open = || chats.iter().filter(|chat| chat.is_open());
-    let unread: Vec<Session> = open().filter(|chat| unread(chat)).cloned().collect();
+    let unread: Vec<_> = open().filter(|chat| unread(chat)).cloned().collect();
     if !unread.is_empty() {
         return Some((Mark::Read, unread));
     }
-    let replied = Session::last_worked_in(open().filter(|chat| chat.has_reply()));
+    let replied = ChatRow::last_worked_in(open().filter(|chat| chat.has_reply()));
     replied.map(|chat| (Mark::Unread, vec![chat.clone()]))
 }

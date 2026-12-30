@@ -2,9 +2,8 @@
 
 use desktop::app::Quitting;
 use gpui_kit::{App, TestAppContext};
-use protocol::client::titles::RenameOutcome;
-use protocol::model::{SessionStatus, WorkspaceId, WorktreeFiles};
-use test_hub::{HeldList, TestHub, rename_workspace};
+use protocol::model::{WorkspaceId, WorktreeFiles};
+use test_hub::{HeldList, TestHub, Turn, rename_workspace};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{ClientDir, Ui, direct_source, wait_until};
@@ -14,7 +13,7 @@ fn open_with_control(cx: &mut TestAppContext) -> (ClientDir, TestHub, WorkspaceI
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let (dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven_control()));
     ui.allow_quit_to_finish();
@@ -86,7 +85,7 @@ fn quit_waits_for_dropped_rename_and_ignores_pending_activity_and_later_admissio
     assert_eq!(hub.workspace_record(&workspace).title.as_deref(), Some("First"));
     second.let_go();
     activity.let_go();
-    assert_eq!(later.wait(), Ok(RenameOutcome::Renamed), "the later command must still be live when Quit finishes");
+    assert_eq!(later.wait(), Ok(Ok(())), "the later command must still be live when Quit finishes");
 }
 
 #[gpui_kit::test]

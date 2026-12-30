@@ -18,7 +18,7 @@ fn heights(rows: &[Option<f32>]) -> Heights {
 /// The law below pins where a row starts and a place inside one. This pins what it leaves open, at a row of no height
 /// and past the end.
 #[test]
-fn a_place_down_the_session_is_in_the_row_that_covers_it() {
+fn a_place_down_the_transcript_is_in_the_row_that_covers_it() {
     let all = heights(&[Some(10.0), None, Some(30.0), None, Some(0.0), Some(50.0)]);
 
     assert_eq!(all.row_at(px(0.0)), (0, px(0.0)));

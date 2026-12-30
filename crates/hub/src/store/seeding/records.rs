@@ -1,5 +1,5 @@
 use protocol::event::EventBody;
-use protocol::model::{Project, Proposal, ProposalRevision, RepoOrigin, Seq, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{ChatId, Project, Proposal, ProposalRevision, RepoOrigin, Seq, ToolUseId, WorkspaceId};
 use rusqlite::params;
 
 use super::super::{Store, StoreError, lock, seq_column};
@@ -37,7 +37,7 @@ impl Store {
 
     pub(crate) fn seed_update_event(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         seq: Seq,
         ts_ms: i64,
         body: &EventBody,
@@ -48,15 +48,15 @@ impl Store {
             let tx = conn.transaction()?;
             tx.execute(
                 "DELETE FROM command_output WHERE session_id=? AND result_seq=?",
-                params![session_id.as_str(), seq_column(seq)],
+                params![chat_id.as_str(), seq_column(seq)],
             )?;
             tx.execute(
                 "UPDATE events SET ts_ms=?, kind=?, body=?, original_bytes=? WHERE session_id=? AND seq=?",
-                params![ts_ms, body.kind(), encoded.body, encoded.original_bytes, session_id.as_str(), seq_column(seq)],
+                params![ts_ms, body.kind(), encoded.body, encoded.original_bytes, chat_id.as_str(), seq_column(seq)],
             )?;
-            encoded.write(&tx, session_id, seq)?;
-            super::super::events::backfill::rebuild(&tx, session_id)?;
-            super::super::events::groups::note_all(&tx, Some(session_id))?;
+            encoded.write(&tx, chat_id, seq)?;
+            super::super::events::backfill::rebuild(&tx, chat_id)?;
+            super::super::events::groups::note_all(&tx, Some(chat_id))?;
             tx.commit()?;
         }
         // Searches keep what they read of an event, which nothing else changes.
@@ -81,7 +81,7 @@ impl Store {
                 params![
                     proposal.id.as_str(),
                     proposal.workspace_id.as_str(),
-                    proposal.session_id.as_str(),
+                    proposal.chat_id.as_str(),
                     format!("seeded-{}", proposal.id),
                     proposal.created_at_ms,
                     withdrawn,
@@ -118,18 +118,18 @@ impl Store {
         self.get_proposal(&proposal.id)
     }
 
-    /// Restores exact `user_active_at_ms` timestamps after seeding sessions and events.
+    /// Restores exact `user_active_at_ms` timestamps after seeding chats and events.
     pub(crate) fn seed_activity(
         &self,
         workspaces: &[(&WorkspaceId, Option<i64>)],
-        sessions: &[(&SessionId, Option<i64>)],
+        chats: &[(&ChatId, Option<i64>)],
     ) -> Result<(), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         for (id, at_ms) in workspaces {
             tx.execute("UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
         }
-        for (id, at_ms) in sessions {
+        for (id, at_ms) in chats {
             tx.execute("UPDATE chats SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
         }
         tx.commit()?;

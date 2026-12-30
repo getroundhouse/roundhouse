@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use protocol::model::{AgentKind, ClientMessageId};
 use protocol::prompt::ModelSelection;
+use protocol::worker::executions::Intent;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 
 use super::running::Shared;
 use super::state::{Conversation, ThreadId, TurnId};
-use super::{control, execution, goals, turn};
+use super::{control, goals, turn};
 use crate::jsonrpc::REPLY_WAIT;
 use crate::registry::Launch;
 use crate::{AgentError, Handoff, HandoffOutcome, NotHandedOff, unattended};
@@ -50,7 +51,7 @@ pub(super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> Result<(), 
     let Request { id, method, params, settled } = match begin(shared, handoff, input) {
         Ok(request) => request,
         Err(outcome) => {
-            execution::settled(shared, handoff.id.clone(), outcome).await;
+            shared.execution.lock().await.settled(shared, handoff.id.clone(), outcome).await;
             return Ok(());
         }
     };
@@ -85,7 +86,7 @@ fn begin(shared: &Shared, handoff: &Handoff, input: Vec<Value>) -> Result<Reques
     };
     // Codex takes other settings only with a turn's start.
     let differs = settings != state.settings;
-    let joins = !handoff.prompt.separate_turn && !differs;
+    let joins = handoff.intent == Intent::Immediate && !differs;
     // Codex can start the goal's next turn first. It then adds the prompt to that turn, drops the prompt's settings,
     // and answers as if it had started one with them.
     let could_lose_them = differs && state.goal.as_ref().is_some_and(goals::is_active);
@@ -141,6 +142,7 @@ fn starting(state: &mut Conversation, thread: &ThreadId, settings: &Launch) -> V
 
 /// Says so if nothing has been said of the prompt. It stays in flight, since Codex can still answer.
 async fn unknown(shared: &Shared, request: u64, why: &AgentError) {
+    let mut reports = shared.execution.lock().await;
     let prompt = {
         let mut state = shared.state.lock();
         let handoff = state.handoff.as_mut().filter(|handoff| handoff.request == request);
@@ -148,15 +150,20 @@ async fn unknown(shared: &Shared, request: u64, why: &AgentError) {
     };
     if let Some(prompt) = prompt {
         let why = protocol::client::error_chain(why);
-        execution::settled(shared, prompt, HandoffOutcome::Unknown { why }).await;
+        reports.settled(shared, prompt, HandoffOutcome::Unknown { why }).await;
     }
 }
 
 /// `true` when `reply` answers the prompt in flight.
 pub(super) async fn answered(shared: &Shared, reply: &Value) -> bool {
+    // Launch replies can arrive while the missing-thread notice still waits for room in the output.
+    if shared.state.lock().handoff.is_none() {
+        return false;
+    }
+    let Some((request, answer)) = shared.rpc.decode_reply(reply) else { return false };
+    let mut reports = shared.execution.lock().await;
     let settled = {
         let mut state = shared.state.lock();
-        let Some((request, answer)) = shared.rpc.decode_reply(reply) else { return false };
         let Some(mut handoff) = state.handoff.take_if(|handoff| handoff.request == request) else { return false };
         let outcome = match answer {
             Ok(result) => taken(&mut state, &handoff, &result),
@@ -172,23 +179,21 @@ pub(super) async fn answered(shared: &Shared, reply: &Value) -> bool {
         }
         (prompt, outcome)
     };
-    execution::settled(shared, settled.0, settled.1).await;
+    reports.settled(shared, settled.0, settled.1).await;
     true
 }
 
 fn taken(state: &mut Conversation, handoff: &InFlight, result: &Value) -> HandoffOutcome {
-    let turn = match &handoff.steers {
-        Some(steered) => Some(steered.clone()),
-        None => serde_json::from_value::<TurnId>(result["turn"]["id"].clone()).ok(),
-    };
-    let Some(turn) = turn else {
-        return HandoffOutcome::Unknown { why: "Codex started a turn without naming it".into() };
-    };
-    if state.turn.is_none() && !handoff.ended.contains(&turn) && handoff.steers.is_none() {
-        state.turn = Some(turn.clone());
+    if handoff.steers.is_none() {
+        let Ok(turn) = serde_json::from_value::<TurnId>(result["turn"]["id"].clone()) else {
+            return HandoffOutcome::Unknown { why: "Codex started a turn without naming it".into() };
+        };
+        if state.turn.is_none() && !handoff.ended.contains(&turn) {
+            state.turn = Some(turn);
+        }
     }
     confirmed(state, handoff);
-    HandoffOutcome::Accepted { turn: Some(turn.public()) }
+    HandoffOutcome::Accepted
 }
 
 /// Codex can start a turn without a prompt, so only confirmation changes the conversation's settings.
@@ -229,6 +234,7 @@ fn turn_took_no_steer(error: &Value, why: &str) -> bool {
 /// Codex recorded a message in the conversation. It can say so before it answers the request.
 pub(super) async fn echoed(shared: &Shared, params: &Value) {
     let Some(client) = params["item"]["clientId"].as_str() else { return };
+    let mut reports = shared.execution.lock().await;
     let taken = {
         let mut state = shared.state.lock();
         let taken = state.handoff.take_if(|handoff| handoff.id.as_str() == client);
@@ -238,7 +244,6 @@ pub(super) async fn echoed(shared: &Shared, params: &Value) {
         taken
     };
     if let Some(handoff) = taken {
-        let turn = params["turnId"].as_str().map(crate::TurnId::from);
-        execution::settled(shared, handoff.id, HandoffOutcome::Accepted { turn }).await;
+        reports.settled(shared, handoff.id, HandoffOutcome::Accepted).await;
     }
 }

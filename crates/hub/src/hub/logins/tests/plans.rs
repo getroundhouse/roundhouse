@@ -19,8 +19,8 @@ use url::Url;
 use super::super::sign_ins::{PlanService, Plans};
 use crate::hub::tests::{described, hub_offering};
 use crate::hub::{AgentOffer, Hub, ModelContext};
-use crate::logins::plan_session;
-use crate::store::SessionLogin;
+use crate::logins::plan_chat;
+use crate::store::ChatLogin;
 
 #[derive(Default)]
 pub(super) struct Service {
@@ -37,7 +37,7 @@ pub(super) struct Service {
 #[async_trait]
 impl PlanService for Service {
     async fn finish(&self, _: Pending, _: Returned, now: i64) -> Result<Session, Error> {
-        let mut session = plan_session("issued", "first");
+        let mut session = plan_chat("issued", "first");
         session.expires_at_ms = if self.expired { now + 1_000 } else { now + 3_600_000 };
         if self.approvals.fetch_add(1, Ordering::Relaxed) == 0 && self.decline {
             return Err(Error::NoPermission(session.registration));
@@ -54,7 +54,7 @@ impl PlanService for Service {
             return Err(Error::Expired);
         }
         assert_eq!(old.access.as_str(), "first");
-        let mut session = plan_session("issued", "second");
+        let mut session = plan_chat("issued", "second");
         session.expires_at_ms = now + 3_600_000;
         Ok(session)
     }
@@ -115,7 +115,7 @@ async fn a_callback_has_to_belong_to_this_attempt_and_the_person_has_to_grant_pl
     assert!(hub.account_sign_in_finish(wrong).await.is_err());
     assert_eq!(service.approvals.load(Ordering::Relaxed), 0);
     assert_eq!(hub.account_sign_in_finish(finish.clone()).await.unwrap(), AccountSignInEnded::Declined);
-    assert!(hub.login_for(AgentKind::Codex, SessionLogin::NoneYet).await.unwrap().is_none());
+    assert!(hub.login_for(AgentKind::Codex, ChatLogin::NoneYet).await.unwrap().is_none());
     let (again, retry) = opening(&hub, asking()).await;
     let param = |url: &Url, name: &str| url.query_pairs().find(|(key, _)| key == name).unwrap().1.into_owned();
     assert_eq!(param(&first, "ext_agent_host_id"), param(&again, "ext_agent_host_id"));
@@ -143,11 +143,11 @@ async fn two_workers_refused_the_same_token_share_its_replacement_and_disconnect
     assert_eq!(a.unwrap().token.as_str(), "second");
     assert_eq!(b.unwrap().token.as_str(), "second");
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
-    let handed = hub.login_for(AgentKind::Codex, SessionLogin::NoneYet).await.unwrap().unwrap();
+    let handed = hub.login_for(AgentKind::Codex, ChatLogin::NoneYet).await.unwrap().unwrap();
     assert_eq!(handed.login.token.as_str(), "second");
     hub.account_disconnect(id.clone()).await.unwrap();
     assert!(refused().await.is_err());
-    assert!(hub.login_for(AgentKind::Codex, SessionLogin::NoneYet).await.is_err());
+    assert!(hub.login_for(AgentKind::Codex, ChatLogin::NoneYet).await.is_err());
     assert_eq!(service.revoked.lock()[0].access.as_str(), "second");
     let (again, _) = opening(&hub, AccountSignInStart { id: "new".into(), account: Some(id), ..asking() }).await;
     assert!(again.query_pairs().any(|(k, v)| k == "client_id" && v == "issued"));
@@ -197,12 +197,12 @@ async fn a_launch_renews_before_expiry_and_cannot_fall_back_after_a_terminal_ref
     let result = hub.account_sign_in_finish(finish.clone()).await.unwrap();
     let AccountSignInEnded::Connected { account } = result else { panic!("expected a login") };
     for _ in 0..2 {
-        assert!(hub.login_for(AgentKind::Codex, SessionLogin::NoneYet).await.is_err());
+        assert!(hub.login_for(AgentKind::Codex, ChatLogin::NoneYet).await.is_err());
     }
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
     assert!(hub.account_sign_in_finish(finish).await.is_err());
-    assert!(hub.login_for(AgentKind::Codex, SessionLogin::Hub(account.id)).await.is_err());
-    assert!(hub.login_for(AgentKind::Codex, SessionLogin::Ambient).await.unwrap().is_none());
+    assert!(hub.login_for(AgentKind::Codex, ChatLogin::Hub(account.id)).await.is_err());
+    assert!(hub.login_for(AgentKind::Codex, ChatLogin::Ambient).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -210,7 +210,7 @@ async fn only_the_login_of_the_recorded_run_is_renewed() {
     use protocol::model::RunId;
     use protocol::worker::RenewAgentLogin;
 
-    use crate::hub::stand_in_workers::a_turn;
+    use crate::hub::stand_in_workers::{a_turn, create_chat};
 
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(Service::default());
@@ -218,18 +218,10 @@ async fn only_the_login_of_the_recorded_run_is_renewed() {
     let (_, finish) = opening(&hub, asking()).await;
     hub.account_sign_in_finish(finish).await.unwrap();
     let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
-    let chat = hub
-        .session_create(
-            workspace.id.clone(),
-            AgentKind::Codex,
-            protocol::capability::settings::Settings::default(),
-            None,
-        )
-        .await
-        .unwrap();
+    let chat = create_chat(&hub, &workspace.id, AgentKind::Codex).await;
     let spec = a_turn(&hub, &asked, &chat.id, protocol::prompt::Prompt::new("go"), None).await;
     assert_eq!(spec.login.unwrap().token.as_str(), "first");
-    let chat = hub.session_get(chat.id).await.unwrap();
+    let chat = crate::hub::ChatKey { workspace_id: workspace.id, chat_id: chat.id };
     let renew = |run| {
         let previous = LoginToken::new("first");
         hub.renew_agent_login(chat.clone(), RenewAgentLogin { attempt: Some(1), run, previous, can_reuse: false })

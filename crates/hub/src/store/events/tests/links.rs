@@ -9,7 +9,7 @@ use protocol::fixtures::events::{command, subagent, subagent_ended, subagent_sta
 use protocol::fixtures::{self, command_output};
 use protocol::model::{RunId, Seq};
 
-use crate::store::tests::{idle_session, open_in, store_with_session};
+use crate::store::tests::{new_chat, open_in, store_with_chat};
 use crate::store::{OneValue, Store, StoreError};
 
 pub(super) fn append(store: &Store, body: &EventBody, run: u64) {
@@ -68,7 +68,7 @@ fn init(id: &str) -> EventBody {
 #[test]
 fn resumed_work_names_the_earlier_block_and_keeps_the_return_and_failure_separate() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     append(&store, &init("original"), 1);
     let mut calls = command("m", "c", "pwd", None);
     let EventBody::Assistant { blocks, .. } = &mut calls else { unreachable!() };
@@ -111,7 +111,7 @@ fn own(task: &str) -> EventBody {
 #[test]
 fn a_relisted_task_can_name_the_call_but_disappearing_and_conflicting_lists_give_no_outcome() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let listed = |calls: &[&str]| EventBody::AgentTasks {
         tasks: calls
             .iter()
@@ -143,7 +143,7 @@ fn start(id: &str, child: &str) -> EventBody {
 #[test]
 fn a_nested_child_keeps_its_launch_and_only_a_reported_send_explains_a_later_turn() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let nested = |mut body| {
         let EventBody::Assistant { subagent, .. } = &mut body else { unreachable!() };
         *subagent = Some("parent".into());
@@ -198,10 +198,9 @@ fn a_nested_child_keeps_its_launch_and_only_a_reported_send_explains_a_later_tur
 #[test]
 fn a_result_needs_one_earlier_call_in_the_same_chat_document_and_conversation() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let mut other = idle_session(1);
-    other.session.id = "other".into();
-    store.insert_session(&other, None).unwrap();
+    let store = store_with_chat(dir.path());
+    let other = new_chat("other", "w");
+    store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
     let call = |id| command("m", id, "pwd", None);
     store.append(&"other".into(), None, &call("foreign")).unwrap();
     let mut child = result("c");
@@ -233,7 +232,7 @@ fn a_result_needs_one_earlier_call_in_the_same_chat_document_and_conversation() 
 #[test]
 fn a_failed_link_rolls_back_the_event_and_chunks_and_deleting_the_log_removes_every_reference() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     append(&store, &command("m", "a", "pwd", None), 1);
     let result = typed_result("a", command_output(&"a".repeat(70000), Some(0), Ended::Exited), false);
     let count = |table| {
@@ -258,7 +257,7 @@ proptest! {
     #[test]
     fn later_events_do_not_change_the_links_at_a_cutoff(events in prop::collection::vec((any::<bool>(), 0..4u8), 1..25)) {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let mut prefixes = Vec::new();
         for (call, id) in events {
             let id = id.to_string();
@@ -276,7 +275,7 @@ proptest! {
 #[test]
 fn another_conversation_cannot_claim_the_result_or_hide_the_original_launch() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     append(&store, &init("original"), 1);
     append(&store, &command("m", "c", "pwd", None), 1);
     append(&store, &subagent("m", "launch", "review", "check", "read", Runs::Background), 1);
@@ -292,7 +291,7 @@ fn another_conversation_cannot_claim_the_result_or_hide_the_original_launch() {
 #[test]
 fn a_task_ending_can_name_a_call_directly_without_a_tool_return_or_a_list() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     append(&store, &command("m", "a", "pwd", None), 1);
     let ending = EventBody::TaskChanged {
         task: "t".into(),
@@ -309,7 +308,7 @@ fn a_task_ending_can_name_a_call_directly_without_a_tool_return_or_a_list() {
 #[test]
 fn recovery_and_a_fresh_launch_prevent_links_even_when_the_native_id_repeats() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut recovered = init("a");
     let EventBody::AgentInit { recovered: flag, .. } = &mut recovered else { unreachable!() };
     *flag = true;
@@ -332,7 +331,7 @@ fn recovery_and_a_fresh_launch_prevent_links_even_when_the_native_id_repeats() {
 #[test]
 fn an_approval_links_both_ways_and_only_its_own_denied_call_explains_the_resolution() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let request = |id, call| fixtures::typed_request(id, call, Call::Command(fixtures::typed_command("ls")));
     let denied = |id| EventBody::AgentUser {
         subagent: None,

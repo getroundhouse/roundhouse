@@ -1,13 +1,11 @@
 use desktop::workspace_pane::{CONVERSATION_MODE, CONVERSATION_TURN_ON, DICTATION_PROGRESS};
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::event::EventBody;
-use protocol::model::{
-    ClientDevice, Ending, Interaction, MessageId, ReplyPlace, SessionId, SessionStatus, SettledBy, SpokenThrough,
-};
+use protocol::model::{ChatId, ClientDevice, Ending, Interaction, MessageId, ReplyPlace, SettledBy, SpokenThrough};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{Covering, Tail};
-use test_hub::TestHub;
 use test_hub::events::{replied, start_turn, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::capture::THIS_MAC;
 use super::frame::{CHAT, CONVERSATION_BAR, CONVERSATION_CARD};
@@ -119,7 +117,7 @@ fn waiting(device: ClientDevice) -> TestHub {
     let mut events = vec![turned_on_on(device.clone())];
     let asked = said_out_loud("Can you get a subagent on the parser bug?");
     turn_ending_with(&mut events, asked, [text("msg-1", ANSWER)], replied(ANSWER, 6, 0.02));
-    let chat = hub.chat(&focus, SessionStatus::Idle, events);
+    let chat = hub.chat(&focus, Turn::Idle, events);
     on(&hub, &chat, device);
     hub
 }
@@ -133,7 +131,7 @@ fn working(device: ClientDevice, speaking: bool) -> TestHub {
     if speaking {
         events.push(text("msg-1", ANSWER));
     }
-    let chat = hub.chat(&focus, SessionStatus::Running, events);
+    let chat = hub.chat(&focus, Turn::Working, events);
     hub.working_for(&chat, 4_000);
     on(&hub, &chat, device);
     let tail = if speaking {
@@ -147,10 +145,8 @@ fn working(device: ClientDevice, speaking: bool) -> TestHub {
     hub
 }
 
-fn on(hub: &TestHub, chat: &SessionId, device: ClientDevice) {
-    hub.update_session(chat, |session| {
-        session.interaction = Interaction::Conversation { device: Box::new(device) };
-    });
+fn on(hub: &TestHub, chat: &ChatId, device: ClientDevice) {
+    hub.set_interaction(chat, Interaction::Conversation { device: Box::new(device) });
 }
 
 const TALKED_OVER: &str = "Sure, the parser agent's on it. For the sidebar, I'd keep the badge and let the name shrink \
@@ -173,7 +169,7 @@ fn talked_over_and_speaking() -> TestHub {
     turn_ending_with(&mut events, asked, [text("msg-1", TALKED_OVER)], replied(TALKED_OVER, 9, 0.04));
     let asked = said_out_loud("Wait, what about narrow windows? Does the badge still fit?");
     turn_ending_with(&mut events, asked, [text("msg-2", SPEAKING)], replied(SPEAKING, 5, 0.02));
-    let chat = hub.chat(&focus, SessionStatus::Idle, events);
+    let chat = hub.chat(&focus, Turn::Idle, events);
     let talked_over = Ending::TalkedOver { through: through(TALKED_OVER, "then") };
     hub.keep_reply_heard(&chat, &MessageId::from("msg-1"), talked_over, SettledBy::Device);
     on(&hub, &chat, mac_studio());
@@ -192,7 +188,7 @@ fn stopped_and_not_read_out() -> TestHub {
     turn_ending_with(&mut events, asked, [text("msg-2", NOT_READ_OUT)], replied(NOT_READ_OUT, 4, 0.01));
     let asked = user_prompt("Do that. Use the mark the sidebar already draws, not a new icon.");
     turn_ending_with(&mut events, asked, [text("msg-3", WRITTEN)], replied(WRITTEN, 41, 0.11));
-    let chat = hub.chat(&focus, SessionStatus::Idle, events);
+    let chat = hub.chat(&focus, Turn::Idle, events);
     let stopped = Ending::Stopped { through: through(STOPPED, "count") };
     hub.keep_reply_heard(&chat, &MessageId::from("msg-1"), stopped, SettledBy::Device);
     hub.keep_reply_heard(&chat, &MessageId::from("msg-2"), Ending::NotReadOut, SettledBy::Device);

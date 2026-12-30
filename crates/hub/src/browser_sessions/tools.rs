@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use browser::{CommandError, Tab, TargetId};
 use protocol::attachment::MediaType;
-use protocol::model::{AskKey, SessionId, WorkspaceId};
+use protocol::model::{AskKey, ChatId, WorkspaceId};
 use protocol::worker::{BrowserAnswer, BrowserTabId, PageImage, PageImageBytes};
 use tokio::time::Instant;
 
@@ -16,7 +16,7 @@ use super::{BrowserError, BrowserSessions, ChatTab, Closed, acting};
 
 /// How long a tool's call has once its tab is ready, waiting for another call acting on the tab included, so it answers
 /// before the agent's CLI gives up on it and the agent tries again, acting twice. Claude gives an HTTP server's call 60
-/// seconds, the least of the three CLIs, as their references in `docs/reference/` say, and opening a session's tab
+/// seconds, the least of the three CLIs, as their references in `docs/reference/` say, and opening a chat's tab
 /// takes some of that first. A first call that waits for Chrome to start, or to download, can take longer than Claude
 /// waits, which nothing here bounds. Reading the tab's address, a screenshot and listing the tabs don't count against
 /// this, but each has its own limit in `crates/browser`, which a browser that's stuck can add to it. *Unconfirmed.*
@@ -30,7 +30,7 @@ impl BrowserSessions {
     pub(crate) async fn use_tool(
         &self,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         call: BrowserCall,
         key: Option<AskKey>,
     ) -> BrowserAnswer {
@@ -39,7 +39,7 @@ impl BrowserSessions {
     }
 
     /// Every answer has a summary: what the tool said of what it did, or else that it couldn't, or what it did.
-    async fn answer(&self, workspace: &WorkspaceId, chat: &SessionId, call: BrowserCall) -> BrowserAnswer {
+    async fn answer(&self, workspace: &WorkspaceId, chat: &ChatId, call: BrowserCall) -> BrowserAnswer {
         let ChatTab { tab, closed_before } = match self.chat_tab(workspace, chat).await {
             Ok(chat_tab) => chat_tab,
             Err(e) => {
@@ -71,7 +71,7 @@ impl BrowserSessions {
     async fn used(
         &self,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         tab: &Tab,
         call: BrowserCall,
         deed: &mut Deed,
@@ -134,7 +134,7 @@ impl BrowserSessions {
     async fn switched(
         &self,
         workspace: &WorkspaceId,
-        chat: &SessionId,
+        chat: &ChatId,
         to: &BrowserTabId,
         deed: &Deed,
     ) -> Result<BrowserAnswer, BrowserError> {

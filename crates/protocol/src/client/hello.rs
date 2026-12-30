@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::versions::Versions;
 
-/// Opens a JSON application session. Older peers still need Hello and its refusal across version breaks.
+/// Opens a JSON application chat. Older peers still need Hello and its refusal across version breaks.
 /// A client that omits the oldest version speaks only the one it names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hello {

@@ -7,14 +7,15 @@ use super::{
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
 use crate::model::{
-    AgentSessionId, ApprovalId, ClientDevice, ClientMessageId, CommandId, InteractionMode, MessageId, ModelName, Place,
-    RunId, Seq, SessionId, SubagentId, TaskId, ToolUseId, UsageLimit,
+    AgentConversationId, ApprovalId, ChatId, ClientDevice, ClientMessageId, CommandId, InteractionMode, MessageId,
+    ModelName, Place, RunId, Seq, SubagentId, TaskId, ToolUseId, UsageLimit,
 };
 use crate::prompt::{Prompt, PromptFrom};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionEvent {
-    pub session_id: SessionId,
+pub struct ChatEvent {
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     pub seq: Seq,
     /// When the hub recorded the event.
     pub ts_ms: i64,
@@ -26,7 +27,7 @@ pub struct SessionEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<SubagentId>,
     pub place: Place,
-    /// As the session's record said once the event had changed it. Typing in older events.
+    /// As the chat's record said once the event had changed it. Typing in older events.
     #[serde(default, skip_serializing_if = "InteractionMode::is_typing")]
     pub interaction: InteractionMode,
     /// The agent at this point in the chat. The hub supplies it on turn endings and model reroutes on
@@ -102,7 +103,8 @@ pub enum EventBody {
         /// replacement can still be empty on disk.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         recovered: bool,
-        agent_session_id: Option<AgentSessionId>,
+        #[serde(rename = "agent_session_id")]
+        agent_conversation_id: Option<AgentConversationId>,
         /// Untrusted, so not a [`ModelName`], which refuses some names as it's read and would fail every read of the
         /// log that reached this event.
         model: Option<String>,
@@ -320,7 +322,7 @@ pub enum EventBody {
     /// An agent event with no normalized form. The stored raw line has the details.
     AgentOther {
         kind: String,
-        /// `None` in an older one, whose `SessionEvent::subagent` says.
+        /// `None` in an older one, whose `ChatEvent::subagent` says.
         #[serde(default, rename = "parent_tool_use_id", skip_serializing_if = "Option::is_none")]
         subagent: Option<SubagentId>,
     },
@@ -332,7 +334,7 @@ pub enum EventBody {
     /// The hub records it only while the agent isn't on a turn, and the agent takes or drops it as it does a prompt,
     /// with `PromptTaken` or `PromptDropped` naming it.
     CompactionAsked {
-        /// `None` for one asked for with `session_compact` from a client that sent no ID.
+        /// `None` for one asked for with `chat_compact` from a client that sent no ID.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client_msg_id: Option<ClientMessageId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

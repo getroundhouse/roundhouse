@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -43,7 +43,7 @@ impl Drop for Cancel {
 }
 
 impl Store {
-    pub fn schema(&self, caller: &SessionId, table: Option<&str>, search: Option<&str>) -> Result<Value, QueryError> {
+    pub fn schema(&self, caller: &ChatId, table: Option<&str>, search: Option<&str>) -> Result<Value, QueryError> {
         let tables = catalog(table, search).ok_or(QueryError::UnknownTable)?;
         let mut result = Pages::new(ReadKind::Schema, json!({"version":1, "dialect":"DuckDB", "limits":limits()}))?;
         for table in tables {
@@ -52,17 +52,17 @@ impl Store {
         self.results.lock().start(caller, result)
     }
 
-    pub fn more(&self, caller: &SessionId, kind: ReadKind, cursor: &str) -> Result<Value, QueryError> {
+    pub fn more(&self, caller: &ChatId, kind: ReadKind, cursor: &str) -> Result<Value, QueryError> {
         self.results.lock().more(caller, kind, cursor)
     }
 
-    pub async fn query(&self, caller: &SessionId, sql: String, parameters: Vec<Value>) -> Result<Value, QueryError> {
+    pub async fn query(&self, caller: &ChatId, sql: String, parameters: Vec<Value>) -> Result<Value, QueryError> {
         self.query_within(caller, sql, parameters, DEADLINE).await
     }
 
     pub(super) async fn query_within(
         &self,
-        caller: &SessionId,
+        caller: &ChatId,
         sql: String,
         parameters: Vec<Value>,
         within: Duration,

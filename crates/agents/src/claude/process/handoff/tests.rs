@@ -1,9 +1,8 @@
 #![cfg(test)]
-use protocol::capability::Control;
-use protocol::capability::approvals::{Decision, Remember};
 use protocol::capability::settings::{Effort, Speed};
-use protocol::model::{AgentKind, ModelName, Seq};
+use protocol::model::{AgentKind, ModelName};
 use protocol::prompt::{ModelSelection, Prompt};
+use protocol::worker::executions::Intent;
 use serde_json::json;
 use tokio::io::AsyncBufReadExt as _;
 
@@ -12,37 +11,35 @@ use crate::{Handoff, NotHandedOff};
 
 #[tokio::test]
 async fn a_prompt_is_accepted_into_the_turn_it_starts_and_the_next_steers_it() {
-    let (mut cli, turn) = in_a_turn().await;
+    let (mut cli, first) = in_a_turn().await;
 
     let giving = cli.give(prompt("b"));
     let steer = cli.prompted("b").await;
     cli.lifecycle(&steer, "queued").await;
     giving.await.unwrap().unwrap();
     cli.lifecycle(&steer, "started").await;
-    let accepted = format!("b accepted in {turn}");
-    assert_eq!(cli.until(&accepted).await, [accepted]);
+    assert_eq!(cli.until("b accepted").await, ["b accepted"]);
 
     // The CLI says a turn's own prompt ended only after the turn's result.
     cli.lifecycle(&steer, "completed").await;
     cli.ends().await;
-    cli.lifecycle(&turn, "completed").await;
+    cli.lifecycle(&first, "completed").await;
     assert_eq!(cli.until("idle, ready").await, ["turn ended: Success", "idle, ready"]);
 
     cli.give(prompt("c"));
     let next = cli.prompted("c").await;
     cli.takes(&next).await;
-    let accepted = format!("c accepted in {next}");
-    assert_eq!(cli.until(&accepted).await, [format!("running {next}, ready"), accepted]);
+    assert_eq!(cli.until("c accepted").await, ["begin working, ready", "c accepted"]);
     cli.agent.stop().await;
 }
 
 #[tokio::test]
-async fn a_prompt_the_cli_never_starts_is_blocked_or_rejected_as_it_says() {
+async fn a_prompt_can_settle_without_a_turn_start() {
     for (states, outcome) in [
         (&["queued", "cancelled"][..], "a blocked"),
         (&["queued", "discarded"], "a blocked"),
         (&["refused"], "a rejected: Claude Code wouldn't take the prompt"),
-        (&["queued", "completed"], "a accepted in ?"),
+        (&["queued", "completed"], "a accepted"),
     ] {
         let mut cli = open().await;
         cli.give(prompt("a"));
@@ -59,9 +56,9 @@ async fn a_prompt_the_cli_never_starts_is_blocked_or_rejected_as_it_says() {
 
 #[tokio::test]
 async fn a_prompt_that_has_to_wait_is_blocked_without_being_sent() {
-    let (mut cli, turn) = in_a_turn().await;
+    let (mut cli, _) = in_a_turn().await;
     let mut separate = prompt("separate");
-    separate.prompt.separate_turn = true;
+    separate.intent = Intent::SeparateTurn;
     let on_another_model = with(ModelSelection { model: ModelName::named("opus"), ..launched() }, "opus");
     for waits in [separate, on_another_model] {
         let blocked = format!("{} blocked", waits.id);
@@ -76,7 +73,7 @@ async fn a_prompt_that_has_to_wait_is_blocked_without_being_sent() {
     cli.agent.hand_off(&prompt("c")).await.unwrap();
     assert_eq!(cli.until("c blocked").await, ["c blocked"], "the CLI has yet to take the one before");
     cli.lifecycle(&steer, "started").await;
-    cli.until(&format!("b accepted in {turn}")).await;
+    cli.until("b accepted").await;
     cli.agent.stop().await;
 }
 
@@ -91,16 +88,17 @@ async fn a_prompts_own_model_and_effort_are_set_before_its_sent() {
     cli.asked("get_settings", json!({"applied":{"effort":"low"}})).await;
     let turn = cli.prompted("a").await;
     cli.takes(&turn).await;
-    let accepted = format!("a accepted in {turn}");
-    assert_eq!(cli.until(&accepted).await, [format!("running {turn}, ready, opus at Low"), accepted]);
+    assert_eq!(
+        cli.until("a accepted").await,
+        ["idle, ready, opus at Low", "begin working, ready, opus at Low", "a accepted"]
+    );
 
     cli.give(with(ModelSelection { effort: Effort::Max, ..opus.clone() }, "b"));
     assert_eq!(cli.asked("apply_flag_settings", json!(null)).await["settings"]["effortLevel"], "max");
     cli.asked("get_settings", json!({"applied":{"effort":"max"}})).await;
     let steer = cli.prompted("b").await;
     cli.lifecycle(&steer, "started").await;
-    let accepted = format!("b accepted in {turn}");
-    assert_eq!(cli.until(&accepted).await, [format!("running {turn}, ready, opus at Max"), accepted]);
+    assert_eq!(cli.until("b accepted").await, ["during working, ready, opus at Max", "b accepted"]);
 
     cli.give(with(opus, "c"));
     cli.asked("apply_flag_settings", json!(null)).await;
@@ -141,8 +139,7 @@ async fn a_prompt_the_cli_says_nothing_of_is_unknown_once_and_can_still_be_taken
     assert_eq!(cli.until("a unknown").await, ["a unknown"]);
 
     cli.takes(&turn).await;
-    let accepted = format!("a accepted in {turn}");
-    assert_eq!(cli.until(&accepted).await, [format!("running {turn}, ready"), accepted]);
+    assert_eq!(cli.until("a accepted").await, ["begin working, ready", "a accepted"]);
     cli.agent.stop().await;
 }
 
@@ -158,95 +155,6 @@ async fn a_prompt_whose_sender_gives_up_partway_is_still_sent_whole() {
     assert!(giving.await.unwrap_err().is_cancelled());
 
     cli.prompted(&long).await;
-    cli.agent.stop().await;
-}
-
-#[tokio::test]
-async fn a_cancel_returns_only_once_the_turn_is_over() {
-    let (mut cli, turn) = in_a_turn().await;
-
-    let cancelling = cli.control(Control::Cancel);
-    let asked = cli.asked("interrupt", json!({"still_queued":[],"cancelled":[]})).await;
-    assert_eq!(asked["cancel_queued"], true);
-    let stopping = format!("running {turn}, not ready");
-    assert_eq!(cli.until(&stopping).await, [stopping]);
-    // Its answer has been read by the time this has.
-    cli.agent.hand_off(&prompt("b")).await.unwrap();
-    cli.say(json!({"type":"system","subtype":"status","permissionMode":"plan"})).await;
-    assert_eq!(cli.until("b blocked").await, ["b blocked"]);
-    assert!(!cancelling.is_finished());
-
-    cli.say(json!({"type":"result","subtype":"error_during_execution","is_error":true,
-        "terminal_reason":"aborted_tools","errors":[]}))
-        .await;
-    assert_eq!(cli.until("idle, ready").await, ["turn ended: Cancelled", "idle, ready"]);
-    waiting::task::for_signal("the cancel", cancelling).await.unwrap().unwrap();
-
-    let idle = cli.control(Control::Cancel);
-    cli.asked("interrupt", json!({"still_queued":[],"cancelled":[]})).await;
-    waiting::task::for_signal("a cancel with nothing running", idle).await.unwrap().unwrap();
-    cli.agent.stop().await;
-}
-
-fn asks(id: &str, subagent: Option<&str>) -> serde_json::Value {
-    let mut request = json!({"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"tool_use_id":id});
-    if let Some(subagent) = subagent {
-        request["agent_id"] = json!(subagent);
-    }
-    json!({"type":"control_request","request_id":id,"request":request})
-}
-
-#[tokio::test]
-async fn only_the_agents_own_approval_holds_it_up() {
-    let (mut cli, turn) = in_a_turn().await;
-    cli.say(asks("child", Some("subagent"))).await;
-    cli.say(asks("own", None)).await;
-    let asking = format!("asking in {turn}, not ready");
-    assert_eq!(cli.until(&asking).await, [asking]);
-    cli.agent.hand_off(&prompt("b")).await.unwrap();
-    assert_eq!(cli.until("b blocked").await, ["b blocked"]);
-
-    let decision = Decision::Allow { remember: Remember::Once };
-    cli.agent.control(&Control::Decide { approval: "own".into(), decision }).await.unwrap();
-
-    let running = format!("running {turn}, ready");
-    assert_eq!(cli.until(&running).await, [running]);
-    cli.agent.stop().await;
-}
-
-#[tokio::test]
-async fn a_turn_the_agent_starts_by_itself_is_shown_and_can_be_steered() {
-    let mut cli = open().await;
-    cli.begins().await;
-    let giving = cli.give(prompt("a"));
-    let steer = cli.prompted("a").await;
-    cli.lifecycle(&steer, "started").await;
-    giving.await.unwrap().unwrap();
-    cli.ends().await;
-
-    let said = cli.until("idle, ready").await;
-
-    let turn = said[0].strip_prefix("running ").and_then(|said| said.strip_suffix(", ready")).unwrap();
-    assert_ne!(turn, steer);
-    assert_eq!(said[1..], [&format!("a accepted in {turn}"), "turn ended: Success", "idle, ready"]);
-    cli.agent.stop().await;
-}
-
-#[tokio::test]
-async fn nothing_is_given_to_an_agent_thats_compacting() {
-    let mut cli = open().await;
-    let compacting = cli.control(Control::Compact { asked: Seq::new(7), keeping: None });
-    let turn = cli.prompted("/compact").await;
-    compacting.await.unwrap().unwrap();
-    assert_eq!(cli.until("running ?, not ready").await, ["running ?, not ready"]);
-    cli.agent.hand_off(&prompt("a")).await.unwrap();
-    assert_eq!(cli.until("a blocked").await, ["a blocked"]);
-
-    cli.takes(&turn).await;
-    cli.ends().await;
-
-    let said = cli.until("idle, ready").await;
-    assert_eq!(said, [&format!("running {turn}, not ready"), "turn ended: Success", "idle, ready"]);
     cli.agent.stop().await;
 }
 
@@ -268,8 +176,7 @@ async fn a_prompt_sent_to_a_launch_that_lost_its_conversation_goes_to_the_next_a
     let said = cli.until("idle, ready").await;
     assert_eq!(said, ["idle, ready"]);
     let said = cli.until("idle, ready").await;
-    let accepted = format!("a accepted in {turn}");
-    assert_eq!(said, [&format!("running {turn}, ready"), &accepted, "turn ended: Success", "idle, ready"]);
+    assert_eq!(said, ["begin working, ready", "a accepted", "turn ended: Success", "idle, ready"]);
     cli.agent.stop().await;
     assert_eq!(cli.until("exited").await, ["exited"]);
 }

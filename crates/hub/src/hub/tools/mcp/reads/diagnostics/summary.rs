@@ -6,7 +6,7 @@ use hub_telemetry::Latest;
 use protocol::Build;
 use protocol::capability::setup::ToolServerState;
 use protocol::event::diagnostic::LoginSource;
-use protocol::model::{RunId, Session, Workspace};
+use protocol::model::{RunId, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Connection {
@@ -38,7 +38,7 @@ pub(super) struct Processes {
 }
 
 pub(super) struct Chat<'a> {
-    pub(super) session: &'a Session,
+    pub(super) record: &'a crate::store::DiagnosticChat,
     pub(super) history: &'a History,
     pub(super) run: Option<RunId>,
     pub(super) selected_login: Option<LoginSource>,
@@ -55,10 +55,10 @@ impl Chat<'_> {
     }
 
     pub(super) fn model(&self) -> Option<&str> {
-        SettingId::validated(self.session.model.as_str())
+        SettingId::validated(self.record.model.as_str())
     }
 
     pub(super) fn effort(&self) -> Option<&str> {
-        self.session.effort.as_str().and_then(SettingId::validated)
+        self.record.effort.as_str().and_then(SettingId::validated)
     }
 }

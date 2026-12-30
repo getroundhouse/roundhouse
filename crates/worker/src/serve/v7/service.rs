@@ -21,6 +21,7 @@ use rrpc_jobs::{Cancellation, Job, Jobs, Refusal, Run};
 use rrpc_runtime::{Limits, ServerDrain};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
+use worker_execution::{ConnectedExecutions, OpenExecutions};
 
 use super::super::{Config, DialFailed, State, dialing, usage};
 use super::link::HubLinkV7;
@@ -29,7 +30,6 @@ use super::preparing::Revisions;
 use super::stopping::Shutdown;
 use super::worktree_reads::{Read, read};
 use crate::InstanceClaim;
-use crate::session::{ConnectedSessions, OpenSessions};
 use crate::tools::ServeError;
 
 /// Room for the largest archived bundle, which the worker reads from the hub in pages.
@@ -40,7 +40,7 @@ pub struct WorkerToolsV7 {
     connected: watch::Sender<Option<HubLinkV7>>,
     pub(super) state: Arc<State>,
     pub(super) preflight: Arc<PreflightJobs>,
-    pub(super) sessions: Arc<OpenSessions>,
+    pub(super) executions: Arc<OpenExecutions>,
     #[cfg(test)]
     pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
 }
@@ -53,15 +53,15 @@ impl WorkerToolsV7 {
             connected,
             preflight: Arc::new(PreflightJobs::new(state.clone())),
             state,
-            sessions: Arc::default(),
+            executions: Arc::default(),
             #[cfg(test)]
             hold_reply: None,
         }
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn sessions(&self) -> Arc<OpenSessions> {
-        self.sessions.clone()
+    pub fn executions(&self) -> Arc<OpenExecutions> {
+        self.executions.clone()
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -88,8 +88,8 @@ pub(super) struct Service {
     /// Calls back on the same connection.
     pub(super) hub: rrpc::Client,
     preflight: Arc<PreflightJobs>,
-    pub(super) sessions: Arc<OpenSessions>,
-    pub(super) chats: ConnectedSessions,
+    pub(super) executions: Arc<OpenExecutions>,
+    pub(super) chats: ConnectedExecutions,
     pub(super) revisions: Revisions,
     #[cfg(test)]
     pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
@@ -108,7 +108,7 @@ impl Control for Service {
 
     /// Refuses new work before it replies. [`serve`] then ends the rest, which can take longer than a call may.
     fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<StopOutcome>> {
-        self.sessions.close();
+        self.executions.close();
         self.preflight.refuse();
         self.stop.ask();
         ready(cx.reply(StopOutcome::Stopping))
@@ -211,8 +211,8 @@ async fn serve(
         state: owner.state.clone(),
         hub: session.client(),
         preflight: owner.preflight.clone(),
-        sessions: owner.sessions.clone(),
-        chats: owner.sessions.connect(),
+        executions: owner.executions.clone(),
+        chats: owner.executions.connect(),
         revisions: Revisions::default(),
         #[cfg(test)]
         hold_reply: owner.hold_reply.clone(),

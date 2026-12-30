@@ -1,12 +1,12 @@
 use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind, TurnOutcome};
 use protocol::model::RunId;
-use protocol::worker::sessions::{RunExit, WorkerEvent};
+use protocol::worker::executions::{Execution, Foreground, Input, RunExit, WorkerEvent};
 
 use super::super::StoreError;
 use super::reporting::Recorder;
 use super::said::cancel_approvals;
 use super::turns::turn_replied;
-use crate::scheduling::{Ended, Failure, Hold, SessionControl};
+use crate::scheduling::{Failure, Hold, ScheduleControl};
 
 impl Recorder<'_, '_> {
     pub(super) fn exited(
@@ -16,7 +16,7 @@ impl Recorder<'_, '_> {
         (requested, during_a_turn): (bool, bool),
         exit: &RunExit,
     ) -> Result<(), StoreError> {
-        cancel_approvals(self.tx, self.session, self.now, Some(run))?;
+        cancel_approvals(self.tx, self.chat, self.now, Some(run))?;
         self.answers_missed(run)?;
         let reason = if requested { ExitReason::Requested } else { ExitReason::Unexpected };
         let (code, signal, stderr_tail) = (exit.code, exit.signal, exit.stderr_tail.clone());
@@ -24,23 +24,32 @@ impl Recorder<'_, '_> {
         if !self.is_current(run) {
             return Ok(());
         }
-        self.saved.ended = Some(Ended::Run);
         if during_a_turn && requested && self.saved.hold == Some(Hold::EndingForArchive) {
             // The archive cancelled the turn, and its agent went before it could say so.
-            turn_replied(self.tx, self.session, seq, TurnOutcome::Cancelled, false)?;
+            turn_replied(self.tx, self.chat, seq, TurnOutcome::Cancelled, false)?;
         }
         let tasks = self.saved.execution.as_ref().map_or_default(|execution| execution.tasks.as_slice());
+        if !tasks.is_empty() {
+            self.tx.tasks_changed.set(true);
+        }
         if during_a_turn || self.cuts_background_work_short(exit.stopped_work || any_work(tasks)) {
             self.tell(event, seq)?;
             self.fail(Failure::Exit { code, signal });
         }
+        // The worker still owes its final execution report and may have a prompt to settle first.
+        self.saved.execution = Some(Execution {
+            run: None,
+            foreground: Foreground::Terminating { turn: None },
+            input: Input::Unavailable,
+            tasks: Vec::new(),
+        });
         Ok(())
     }
 
     /// Whether losing the run fails the chat, given whether it had any work in the background. Stop ends that work
     /// itself.
     pub(super) fn cuts_background_work_short(&self, had_work: bool) -> bool {
-        had_work && matches!(self.saved.control, SessionControl::Active | SessionControl::Failed { .. })
+        had_work && matches!(self.saved.control, ScheduleControl::Active | ScheduleControl::Failed { .. })
     }
 }
 

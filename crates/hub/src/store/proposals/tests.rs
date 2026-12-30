@@ -1,15 +1,15 @@
-use protocol::client::listed::SessionRecords;
 use protocol::client::proposals::{ProposalRef, RevisionsOutcome};
+use protocol::client::related_records::Snapshot;
 use protocol::fixtures;
 use protocol::model::{AnswerProblem, Choice, OptionPlace, Proposal, Response, RevisionNumber, StoppedBy};
 use protocol::prompt::PromptFrom;
 use protocol::worker::ReadProposal;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
 use super::super::{Made, Schedule, Store, StoreError, lock};
 use super::{AnswerToKeep, NewRevision, Revising};
 use crate::scheduling::{Disposition, PromptRecord};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 fn revise_to(store: &Store, newest: u32) {
     for number in 2..=newest {
@@ -48,13 +48,13 @@ fn answer(
 }
 
 fn queue(store: &Store) -> Vec<PromptRecord> {
-    store.saved_session(&"s".into()).unwrap().queue
+    store.saved_schedule(&"s".into()).unwrap().queue
 }
 
 #[test]
 fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = fixtures::proposal("p1");
     let second = fixtures::proposal("p2");
 
@@ -65,7 +65,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
     assert!(new && !again_new, "the same ask makes it once");
     assert_eq!(again, kept);
     assert!(kept.rev > protocol::model::Rev::default(), "it has a new revision");
-    let SessionRecords { proposals: listed, rev, .. } = store.list_session_records(&"s".into()).unwrap();
+    let Snapshot { proposals: listed, rev, .. } = store.list_related_records(&"s".into()).unwrap();
     let ids: Vec<_> = listed.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["p1", "p2"]);
     assert!(rev >= listed[1].rev);
@@ -76,7 +76,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
 #[test]
 fn a_proposal_is_answered_once_and_its_agent_told_in_the_same_commit() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (proposed, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
     let first = RevisionNumber::FIRST;
 
@@ -139,7 +139,7 @@ fn an_answer_is_taken_back_only_once_its_agent_cant_have_it() {
     ];
     for (end, ends, taken_back) in ends {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
         revise_to(&store, 2);
         let two = RevisionNumber(2);
@@ -166,12 +166,12 @@ fn an_answer_is_taken_back_only_once_its_agent_cant_have_it() {
 #[test]
 fn only_a_proposals_newest_revision_is_listed_in_full() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (first, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
 
     revise_to(&store, 5);
 
-    let listed = store.list_session_records(&"s".into()).unwrap().proposals;
+    let listed = store.list_related_records(&"s".into()).unwrap().proposals;
     let newest = &listed[0];
     assert_eq!((newest.current.number, newest.current.proposed.title.as_str()), (RevisionNumber(5), "Revision 5"));
     assert!(newest.rev > first.rev, "the feed's copy is newer");
@@ -182,7 +182,7 @@ fn only_a_proposals_newest_revision_is_listed_in_full() {
 #[test]
 fn only_the_newest_revision_can_be_answered() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
     revise_to(&store, 2);
     let answer = |revision| answer(&store, ("r1", "m1"), revision, &chose(&[1]));
@@ -205,7 +205,7 @@ fn only_the_newest_revision_can_be_answered() {
 #[test]
 fn an_answer_that_doesnt_fit_the_revision_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
 
     let refused = answer(&store, ("r1", "m1"), RevisionNumber::FIRST, &chose(&[1, 0]));
@@ -220,7 +220,7 @@ fn an_answer_that_doesnt_fit_the_revision_is_refused_and_nothing_is_kept() {
 #[test]
 fn a_response_this_build_cant_read_is_still_a_response() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
     lock(&store.writer)
         .execute(
@@ -239,11 +239,10 @@ fn a_response_this_build_cant_read_is_still_a_response() {
 #[test]
 fn a_follower_hears_each_proposal_revision_once_even_if_the_call_is_retried() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let mut other = crate::store::tests::idle_session(1);
-    other.session.id = "observer".into();
-    store.insert_session(&other, None).unwrap();
-    store.follow_chat(&other.session.id, &"s".into()).unwrap();
+    let store = store_with_chat(dir.path());
+    let other = crate::store::tests::new_chat("observer", "w");
+    store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
+    store.follow_chat(&other.id, &"s".into()).unwrap();
     let proposal = fixtures::proposal("p");
     let (_, told) = store.insert_proposal(&proposal, &"first".into()).unwrap();
     assert_eq!(told.chats.len(), 1);
@@ -263,7 +262,7 @@ fn a_follower_hears_each_proposal_revision_once_even_if_the_call_is_retried() {
 #[test]
 fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_reference() {
     let dir = tempfile::tempdir().unwrap();
-    let store = std::sync::Arc::new(store_with_session(dir.path()));
+    let store = std::sync::Arc::new(store_with_chat(dir.path()));
     let (proposal, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
     let kept = answer(&store, ("reply", "message"), RevisionNumber::FIRST, &chose(&[0])).unwrap();
     revise_to(&store, 2);
@@ -276,7 +275,7 @@ fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_referen
         reader
             .create_scalar_function("take_back", 1, rusqlite::functions::FunctionFlags::SQLITE_UTF8, move |ctx| {
                 let mut chat = Schedule::new("s".into());
-                writer.upgrade().unwrap().stop_session(&mut chat, StoppedBy::Person, false).unwrap();
+                writer.upgrade().unwrap().stop_chat(&mut chat, StoppedBy::Person, false).unwrap();
                 ctx.get::<i64>(0)
             })
             .unwrap();

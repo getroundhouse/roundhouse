@@ -1,6 +1,6 @@
 use gpui_kit::TestAppContext;
-use protocol::model::{AgentKind, SessionStatus};
-use test_hub::{PreflightAnswer, TestHub};
+use protocol::model::AgentKind;
+use test_hub::{PreflightAnswer, TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -14,7 +14,7 @@ fn unconfigured_agents_are_hidden_from_pickers_and_levels(cx: &mut TestAppContex
     });
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace and catalog", |ui| ui.transcript().is_some() && ui.has(("current-model-level", 5usize)));
 

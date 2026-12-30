@@ -1,6 +1,6 @@
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    Proposal, ProposalId, ProposalRevision, Response, RevisionNumber, SessionId, Withdrawal, WorkspaceId,
+    ChatId, Proposal, ProposalId, ProposalRevision, Response, RevisionNumber, Withdrawal, WorkspaceId,
 };
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 
@@ -12,17 +12,17 @@ impl Hub {
     pub(crate) async fn propose(
         self: &std::sync::Arc<Self>,
         workspace_id: &WorkspaceId,
-        session_id: SessionId,
+        chat_id: ChatId,
         asked: Propose,
     ) -> Result<ProposalRecord, ApiError> {
         let Propose { proposed, call, key, images, attachments } = asked;
         proposed.check()?;
-        let (asking, asked_key) = (session_id.clone(), key.clone());
+        let (asking, asked_key) = (chat_id.clone(), key.clone());
         // Before its images are kept, so asking again for one already made keeps nothing more.
         if let Some(proposal) = self.blocking(move |store| store.proposal_asked(&asking, &asked_key)).await? {
             return Ok(ProposalRecord { proposal, revision: None });
         }
-        self.keep_from_agent(&session_id, attachments).await;
+        self.keep_from_agent(&chat_id, attachments).await;
         let made_at_ms = self.now_ms();
         let current = ProposalRevision {
             number: RevisionNumber::FIRST,
@@ -36,7 +36,7 @@ impl Hub {
         let proposal = Proposal {
             id: new_id().into(),
             workspace_id: workspace_id.clone(),
-            session_id,
+            chat_id,
             revisions: vec![current.summary()],
             withdrawn: None,
             current,
@@ -52,7 +52,7 @@ impl Hub {
     /// key, it returns the proposal as it is now.
     pub(crate) async fn revise(
         self: &std::sync::Arc<Self>,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         asked: Revise,
     ) -> Result<ProposalRecord, ApiError> {
         let Revise { id, proposed, changed, call, key, images, attachments } = asked;
@@ -60,8 +60,8 @@ impl Hub {
         if changed.trim().is_empty() {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "say what changed since the revision before"));
         }
-        self.read_proposal(session_id, id.clone()).await?;
-        self.keep_from_agent(session_id, attachments).await;
+        self.read_proposal(chat_id, id.clone()).await?;
+        self.keep_from_agent(chat_id, attachments).await;
         let revision =
             NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: self.now_ms(), images };
         match self.judging(move |store| store.revise_proposal(&id, &revision, &key)).await? {
@@ -77,12 +77,12 @@ impl Hub {
 
     /// Another chat's proposal is refused as not found, one without why as an invalid request, and one the person has
     /// chosen in as a conflict. Asked again, it returns the proposal as it was withdrawn.
-    pub(crate) async fn withdraw(&self, session_id: &SessionId, asked: Withdraw) -> Result<ProposalRecord, ApiError> {
+    pub(crate) async fn withdraw(&self, chat_id: &ChatId, asked: Withdraw) -> Result<ProposalRecord, ApiError> {
         let Withdraw { id, why, call } = asked;
         if why.trim().is_empty() {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "say why you're withdrawing it"));
         }
-        self.read_proposal(session_id, id.clone()).await?;
+        self.read_proposal(chat_id, id.clone()).await?;
         let withdrawal = Withdrawal { why: why.trim().to_string(), call, at_ms: self.now_ms() };
         let proposal = match self.blocking(move |store| store.withdraw_proposal(&id, &withdrawal)).await? {
             Withdrawing::Withdrew(withdrawn) => {
@@ -99,9 +99,9 @@ impl Hub {
     }
 
     /// Only the author may revise or withdraw.
-    pub(crate) async fn read_proposal(&self, session_id: &SessionId, id: ProposalId) -> Result<Proposal, ApiError> {
+    pub(crate) async fn read_proposal(&self, chat_id: &ChatId, id: ProposalId) -> Result<Proposal, ApiError> {
         let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
-        if proposal.session_id != *session_id {
+        if proposal.chat_id != *chat_id {
             return Err(ApiError::new(ErrorCode::NotFound, "that proposal isn't in this chat"));
         }
         Ok(proposal)
@@ -109,7 +109,7 @@ impl Hub {
 
     pub(crate) async fn read_proposal_revision(
         &self,
-        reader: SessionId,
+        reader: ChatId,
         read: ReadProposal,
     ) -> Result<(ProposalRecord, Option<Response>), ApiError> {
         self.blocking(move |store| store.proposal_for_agent(&reader, read)).await

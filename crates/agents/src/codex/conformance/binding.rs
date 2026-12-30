@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use protocol::model::{AgentDescription, AgentKind, AgentSessionId, ModelName};
+use protocol::model::{AgentConversationId, AgentDescription, AgentKind, ModelName};
 use protocol::worker::AgentSpec;
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -105,7 +105,13 @@ stream_max_retries = 0
     }
 
     /// Deletes only the conversation this trial created. No history of the person's is listed.
-    async fn forget(&self, bin: &Path, options: &AgentOptions, work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
+    async fn forget(
+        &self,
+        bin: &Path,
+        options: &AgentOptions,
+        work: &Path,
+        id: &AgentConversationId,
+    ) -> Result<(), Failed> {
         let (output, mut receiver) = mpsc::channel(64);
         let reader = tokio::spawn(async move { while receiver.recv().await.is_some() {} });
         let process = super::super::running::transport(

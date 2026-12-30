@@ -5,6 +5,10 @@ use super::Notices;
 use crate::hub::Hub;
 
 impl Hub {
+    pub(crate) fn committed_chat(&self, chat: &crate::hub::ChatKey) {
+        self.store.chat_list_changed(&chat.chat_id, &chat.workspace_id);
+    }
+
     pub(crate) fn subscribe_feed(&self) -> Notices {
         Notices(self.feed.subscribe())
     }
@@ -16,6 +20,9 @@ impl Hub {
         } else {
             notice
         };
+        if let HubNotice::Workspace(workspace) = &notice {
+            self.store.workspace_row_changed(&workspace.id);
+        }
         self.feed.send(notice);
     }
 

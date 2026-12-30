@@ -10,14 +10,15 @@ use gpui_kit::{
     AnyElement, App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
 };
 use look::TaskRing;
-use protocol::model::{Follow, FollowOf, PullRequestNumber, ToldBy};
+use protocol::client::background::OpenFollow;
+use protocol::model::{FollowOf, PullRequestNumber, ToldBy};
 
 use super::background::{BackgroundLine, Said, ring, wait_line};
 use super::clipped;
 use crate::rows::Shared;
 use crate::rows::line::set_apart;
 use crate::texts::Of;
-use crate::transcript::OpenFollow;
+use crate::transcript::FollowStatus;
 
 /// How readily where it stands shrinks, against 1 for its chips, so it's cut off before a chip gives way, as a call
 /// line's summary is.
@@ -119,8 +120,8 @@ impl FollowLine {
     }
 }
 
-pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> BackgroundLine {
-    let OpenFollow { follow, read, destination } = open;
+pub(super) fn line(open: &FollowStatus, shared: &Shared, window: &Window, cx: &App) -> BackgroundLine {
+    let FollowStatus { follow, read, destination } = open;
     if let Some((chip, stage)) = destination {
         if matches!(follow.of, FollowOf::Chat { .. }) {
             let id = ElementId::Name(format!("follow-chat/{}", follow.id).into());
@@ -164,7 +165,7 @@ pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App
 }
 
 /// Its Stop ends `follow`, told as it's told.
-fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
+fn stops(line: FollowLine, follow: &OpenFollow, shared: &Shared) -> FollowLine {
     let (this, id, told_by) = (shared.this.clone(), follow.id.clone(), follow.told_by);
     line.on_stop(move |cx| {
         let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
@@ -173,7 +174,7 @@ fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
 
 /// One chip per follow so the count, including the overflow, always counts follows. A failing PR in a stack takes
 /// precedence over the first requested PR. A failed refresh doesn't assert a stale failure.
-pub(super) fn preview(open: &OpenFollow, shared: &Shared) -> Option<super::FollowChip> {
+pub(super) fn preview(open: &FollowStatus, shared: &Shared) -> Option<super::FollowChip> {
     if let Some((chip, _)) = &open.destination {
         let id = ElementId::Name(format!("follow-preview/{}", open.follow.id).into());
         let (chip, go, moving) = (chip.clone(), shared.go_to(), shared.moving.clone());

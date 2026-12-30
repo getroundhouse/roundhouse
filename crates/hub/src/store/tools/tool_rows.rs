@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use protocol::model::{InstanceId, SessionId, WorkspaceId};
+use protocol::model::{ChatId, InstanceId, WorkspaceId};
 use protocol::worker::ToolsToken;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -19,7 +19,7 @@ impl Store {
     }
 
     /// The first time, that's `made`, which is kept from then on.
-    pub fn tools_token(&self, id: &SessionId, made: &ToolsToken) -> Result<ToolsToken, StoreError> {
+    pub fn tools_token(&self, id: &ChatId, made: &ToolsToken) -> Result<ToolsToken, StoreError> {
         token_for(&lock(&self.writer), id, made)
     }
 
@@ -28,7 +28,7 @@ impl Store {
     pub(crate) fn record_tools_if(
         &self,
         worker: (&InstanceId, &str),
-        chat: &SessionId,
+        chat: &ChatId,
         port: u16,
         made: &ToolsToken,
         deadline: Instant,
@@ -58,7 +58,7 @@ fn set_port(conn: &Connection, id: &WorkspaceId, port: u16) -> Result<(), StoreE
     Ok(())
 }
 
-fn token_for(conn: &Connection, id: &SessionId, made: &ToolsToken) -> Result<ToolsToken, StoreError> {
+fn token_for(conn: &Connection, id: &ChatId, made: &ToolsToken) -> Result<ToolsToken, StoreError> {
     conn.execute(
         "INSERT INTO tools_tokens (session_id, token) VALUES (?, ?) ON CONFLICT (session_id) DO NOTHING",
         params![id.as_str(), made.as_str()],

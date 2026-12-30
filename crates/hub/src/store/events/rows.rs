@@ -1,5 +1,5 @@
-use protocol::event::{EventClock, EventTiming, SessionEvent};
-use protocol::model::{InteractionMode, RunId, SessionId, SubagentId};
+use protocol::event::{ChatEvent, EventClock, EventTiming};
+use protocol::model::{ChatId, InteractionMode, RunId, SubagentId};
 
 use crate::store::{ByColumn, StoreError, columns, maybe_text_at, place_of, seq_of};
 
@@ -16,9 +16,9 @@ columns! {
 /// The event, and how many bytes its body and raw line take.
 pub(super) fn event_in(
     conn: &rusqlite::Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     row: &rusqlite::Row<'_>,
-) -> Result<(SessionEvent, u64), StoreError> {
+) -> Result<(ChatEvent, u64), StoreError> {
     let c = EventColumns::at(0);
     let body: String = row.at(c.body)?;
     let raw: Option<String> = row.at(c.raw)?;
@@ -31,17 +31,17 @@ pub(super) fn event_in(
     } else {
         None
     };
-    let event = SessionEvent {
+    let event = ChatEvent {
         timing,
         answered_by: None,
-        session_id: session_id.clone(),
+        chat_id: chat_id.clone(),
         seq,
         ts_ms: row.at(c.ts_ms)?,
         run: row.at::<Option<i64>>(c.run)?.map(|run| RunId::new(run.cast_unsigned())),
         subagent: row.at::<Option<String>>(c.subagent)?.map(SubagentId::from),
         place: place_of(row, c.place)?,
         interaction: maybe_text_at(row, c.interaction)?.unwrap_or(InteractionMode::Typing),
-        body: super::output::decode(conn, session_id, seq, c.body, &body, original.is_some())?,
+        body: super::output::decode(conn, chat_id, seq, c.body, &body, original.is_some())?,
         raw,
     };
     Ok((event, size))

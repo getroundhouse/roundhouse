@@ -1,7 +1,7 @@
 //! What a file is never changes once it's added. Its bytes are in a file, which `attachment_files` keeps.
 
 #[cfg(test)]
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 #[cfg(test)]
 use rusqlite::params;
 

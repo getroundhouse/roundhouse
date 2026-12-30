@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
-use client_core::session_log::PromptState;
 use client_core::tool_servers::ToolServerNames;
+use client_core::transcript_log::PromptState;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::client::reader::Document;
 use protocol::model::{
-    AttachmentId, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, Subagent, SubagentId,
-    ToolUseId,
+    AttachmentId, FollowOf, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, Subagent,
+    SubagentId, ToolUseId,
 };
 
 use super::at_work::AtWork;
@@ -21,6 +21,7 @@ use crate::find::FindLook;
 use crate::folds::Folds;
 use crate::rows::Standing;
 use crate::rows::repeated::CallGroups;
+use crate::task_lines::Work;
 
 pub(crate) struct Model {
     /// `None` until the hub has described it, and for a kind it doesn't describe or this build can't name.
@@ -62,7 +63,8 @@ pub(crate) struct Model {
     pub(crate) records: Snapshot,
     /// Rows with live names and marks need measuring again only when their particular chip changes.
     pub(crate) chips_drawn: RefCell<DrawnChips>,
-    pub(crate) starts: HashMap<ToolUseId, super::Directed>,
+    pub(crate) starts: HashMap<ToolUseId, Subject>,
+    pub(crate) chips: Option<client_core::ChipView>,
     /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,
@@ -89,9 +91,35 @@ impl Model {
     pub(crate) fn live_chip(&self, seq: Seq, subject: &Subject) -> Option<LiveChip> {
         let chip = LiveChip::of_subject(&self.records, subject);
         if subject.is_live() {
-            self.chips_drawn.borrow_mut().insert((seq, subject.clone()), chip.clone());
+            let added = self.chips_drawn.borrow_mut().insert((seq, subject.clone()), chip.clone()).is_none();
+            if added {
+                self.follow_chips();
+            }
         }
         chip
+    }
+
+    pub(super) fn follow_chips(&self) {
+        let Some(chips) = &self.chips else { return };
+        let drawn = self.chips_drawn.borrow();
+        let mut chats = BTreeSet::new();
+
+        for work in &self.at_work.background {
+            if let Work::Follow(status) = work
+                && let FollowOf::Chat { chat } = &status.follow.of
+            {
+                chats.insert(chat.clone());
+            }
+        }
+        for (_, subject) in drawn.keys() {
+            match subject {
+                Subject::Chat(id) => {
+                    chats.insert(id.clone());
+                }
+                Subject::Workspace(_) | Subject::Gone(_) | Subject::PullRequests(_) => {}
+            }
+        }
+        chips.show_chats(chats.into_iter().collect());
     }
 
     pub(super) fn with(at_work: AtWork) -> Self {
@@ -121,6 +149,7 @@ impl Model {
             records: Snapshot::default(),
             chips_drawn: RefCell::default(),
             starts: HashMap::new(),
+            chips: None,
             alone: None,
             find: Rc::default(),
             partial_match: None,

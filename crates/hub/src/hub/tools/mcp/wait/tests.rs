@@ -11,7 +11,7 @@ const POLL: Duration = crate::Timers::DEFAULT.wait_poll;
 pub(in crate::hub::tools::mcp) fn waiting() -> Follow {
     Follow {
         id: "w1".into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "v".into(),
         call: Some("toolu_1".into()),
         started_at_ms: 1_000,

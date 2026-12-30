@@ -3,7 +3,7 @@ use protocol::capability::Control;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::event::EventBody;
-use protocol::model::{AgentSessionId, Seq};
+use protocol::model::{AgentConversationId, Seq};
 use protocol::prompt::Prompt;
 use serde_json::json;
 
@@ -76,7 +76,7 @@ async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() 
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
         super::super::claims::full_access(),
-        Start::Resume { conversation: AgentSessionId::from("missing-id"), history },
+        Start::Resume { conversation: AgentConversationId::from("missing-id"), history },
     );
     let agent = h.started().await;
     let resume = h.request("session/resume").await;
@@ -84,11 +84,11 @@ async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() 
     let fresh = h.request("session/new").await;
     assert_eq!(fresh["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "Roundhouse instructions");
     loop {
-        if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, recovered, .. }, .. } =
+        if let AgentOutput::Event { body: EventBody::AgentInit { agent_conversation_id, recovered, .. }, .. } =
             h.next().await
         {
             assert!(recovered);
-            assert_eq!(agent_session_id, Some(AgentSessionId::from("fresh-session")));
+            assert_eq!(agent_conversation_id, Some(AgentConversationId::from("fresh-session")));
             break;
         }
     }
@@ -108,7 +108,7 @@ async fn a_conversation_agy_cant_read_but_still_has_is_kept_rather_than_started_
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
         super::super::claims::full_access(),
-        Start::Resume { conversation: AgentSessionId::from("kept-id"), history: Vec::new() },
+        Start::Resume { conversation: AgentConversationId::from("kept-id"), history: Vec::new() },
         "kept-id",
     );
 
@@ -127,7 +127,7 @@ async fn a_resume_that_fails_for_another_reason_fails_the_launch_even_with_the_c
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
         super::super::claims::full_access(),
-        Start::Resume { conversation: AgentSessionId::from("gone-id"), history: Vec::new() },
+        Start::Resume { conversation: AgentConversationId::from("gone-id"), history: Vec::new() },
     );
 
     let refused = h.refused().await;

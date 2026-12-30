@@ -70,6 +70,34 @@ async fn send(tools: &Tools, method: &Method, path: &str, headers: &HeaderMap, b
 }
 
 #[tokio::test]
+async fn a_body_read_during_the_next_turn_keeps_the_turn_at_authentication_even_on_retry() {
+    for observed in [None, Some(1)] {
+        let (calls, mut hub) = Hub::connected();
+        let tools = Tools::for_a_test(calls);
+        let (turns, turn) = tokio::sync::watch::channel(observed);
+        tools.admit(ToolsToken::new("token-s"), Caller { turn, ..Caller::for_a_test("s") });
+        let body = Full::new(list()).map_frame(|frame| {
+            turns.send_replace(Some(2));
+            frame
+        });
+        let uri = "/mcp".parse().unwrap();
+        let headers = sent_headers();
+        let reply = async {
+            let first = hub.next().await;
+            assert_eq!(*turns.borrow(), Some(2));
+            hub.reconnect();
+            let again = hub.next().await;
+            assert_eq!(first.asked, again.asked);
+            let Asked::Mcp(request) = &again.asked else { panic!("expected a forwarded POST") };
+            assert_eq!(request.turn, observed);
+            again.answer(Answered::Mcp(protocol::mcp::Response { status: 200, body: None }));
+        };
+        let (response, ()) = tokio::join!(respond(&tools, PORT, &Method::POST, &uri, &headers, body), reply);
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
 async fn an_authenticated_request_reaches_the_hub_and_the_run_sees_only_what_that_hub_lists() {
     let (tools, mut listings, mut hub) = connected();
     let headers = sent_headers();

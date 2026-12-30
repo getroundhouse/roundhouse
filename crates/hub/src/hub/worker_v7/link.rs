@@ -5,16 +5,16 @@ use std::time::{Duration, Instant};
 
 use protocol::client::ApiError;
 use protocol::dialing::{HubAddress, WorkerTicket};
-use protocol::model::{InstanceId, ProviderName, RunId, SessionId, WorkspaceId};
+use protocol::model::{ChatId, InstanceId, ProviderName, RunId, WorkspaceId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::ToolsToken;
 use protocol::worker::aws::{SignedForAws, WorkloadIdentity};
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::connection::{StopOutcome, WorkerClient};
+use protocol::worker::executions::ExecutionsClient;
 use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
 use protocol::worker::metrics::{Batch, Metrics, Receipt};
 use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, PreflightClient};
-use protocol::worker::sessions::SessionsClient;
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
 use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
 use rrpc::{Admission, Context, Error, Feed, HandlerResult};
@@ -24,7 +24,7 @@ use rrpc_runtime::{ConnectionBuilder, Limits};
 use super::super::Hub;
 #[cfg(any(test, feature = "testing"))]
 use super::super::pause::Pause;
-use crate::scheduling::{Lost, SessionHandle};
+use crate::scheduling::{Lost, SchedulerHandle};
 use crate::store::WorkerScope;
 use crate::worker_link::{LinkState, Serves, WorkerLinkId};
 
@@ -84,7 +84,7 @@ impl Peer {
     pub(in crate::hub) async fn current(
         &self,
         deadline: Instant,
-        chat: Option<SessionId>,
+        chat: Option<ChatId>,
     ) -> rrpc::Result<(ProviderName, WorkerScope)> {
         let (instance, key) = (self.instance.clone(), self.key.clone());
         let scope = self.hub.blocking(move |store| store.worker_scope(&instance, &key, chat.as_ref()));
@@ -105,7 +105,7 @@ impl Peer {
 pub(in crate::hub) struct Service(pub(in crate::hub) Arc<Peer>);
 
 impl Computer for Service {
-    async fn allowed(&self, cx: Context, chat: SessionId, run: RunId) -> HandlerResult<Permission> {
+    async fn allowed(&self, cx: Context, chat: ChatId, run: RunId) -> HandlerResult<Permission> {
         let (_, scope) = self.0.current(cx.deadline(), Some(chat.clone())).await?;
         let permission = self.0.hub.computer_permission(scope, self.0.id, &chat, run).await;
         self.0.connected()?;
@@ -175,8 +175,8 @@ impl WorkerLinkV7 {
     /// this link or a newer one, or if a newer link replaces this one.
     pub(in crate::hub) async fn connect_chat(
         &self,
-        id: &SessionId,
-    ) -> rrpc::Result<(SessionHandle, tokio::sync::oneshot::Receiver<Lost>)> {
+        id: &ChatId,
+    ) -> rrpc::Result<(SchedulerHandle, tokio::sync::oneshot::Receiver<Lost>)> {
         let hub = &self.peer.hub;
         let (instance, key, chat) = (self.peer.instance.clone(), self.peer.key.clone(), id.clone());
         let check = hub.blocking(move |store| store.can_observe_chat(&instance, &key, &chat));
@@ -184,9 +184,9 @@ impl WorkerLinkV7 {
             return Err(Error::Unauthorized);
         }
         self.connected()?;
-        let owner = hub.scheduled_session(id).await.map_err(|_| Error::Unavailable)?;
+        let owner = hub.scheduler(id).await.map_err(|_| Error::Unavailable)?;
         self.connected()?;
-        let client = SessionsClient::new(self.session.client());
+        let client = ExecutionsClient::new(self.session.client());
         let lost = owner.connect_worker(self, client).await.map_err(|_| Error::Unavailable)?;
         Ok((owner, lost))
     }
@@ -197,8 +197,8 @@ impl WorkerLinkV7 {
     }
 
     #[cfg(test)]
-    pub(in crate::hub) fn sessions(&self) -> SessionsClient {
-        SessionsClient::new(self.session.client())
+    pub(in crate::hub) fn executions(&self) -> ExecutionsClient {
+        ExecutionsClient::new(self.session.client())
     }
 
     pub(crate) fn dial(&self) -> WorkerDial {
@@ -250,7 +250,7 @@ impl WorkerLinkV7 {
     /// Ask this link's worker to listen. Remember the workspace port and chat token across redials
     /// for resumed MCP tasks. Computer access still needs a separate token for one launch. `Unavailable` if it can't
     /// serve them.
-    pub async fn tools_for(&self, workspace: &WorkspaceId, chat: &SessionId) -> rrpc::Result<(NonZeroU16, ToolsToken)> {
+    pub async fn tools_for(&self, workspace: &WorkspaceId, chat: &ChatId) -> rrpc::Result<(NonZeroU16, ToolsToken)> {
         let deadline = Instant::now() + RPC_TIMEOUT;
         let hub = &self.peer.hub;
         tokio::time::timeout_at(deadline.into(), async {

@@ -4,7 +4,7 @@ use rrpc::minicbor::{Decoder, decode};
 use serde::{Deserialize, Serialize};
 
 /// An alias such as `opus`, or a full ID, as the CLI takes it. Never `default`, the Claude CLI's name for whatever it
-/// picks for the account, so a session always says which model it runs.
+/// picks for the account, so a chat always says which model it runs.
 #[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]

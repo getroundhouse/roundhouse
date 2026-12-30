@@ -1,7 +1,7 @@
 use protocol::event::EventBody;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
-use super::super::tests::{notice, store_with_session};
+use super::super::tests::{notice, store_with_chat};
 
 fn started(build: Option<&str>) -> EventBody {
     EventBody::AgentStarted {
@@ -17,8 +17,8 @@ fn started(build: Option<&str>) -> EventBody {
 #[test]
 fn a_chat_s_last_build_is_its_newest_agent_s() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let append = |body: &EventBody| store.append(&id, None, body).unwrap();
     assert_eq!(store.last_agent_build(&id).unwrap(), None, "before any agent");
 

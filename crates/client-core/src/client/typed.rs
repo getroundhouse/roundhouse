@@ -1,23 +1,10 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::drafts;
-use protocol::model::{
-    AttachmentId, CommentDraft, DecisionDraft, DraftToKeep, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Session,
-    SessionId, Workspace, WorkspaceId,
-};
+use protocol::model::{AttachmentId, CommentDraft, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Workspace, WorkspaceId};
 
 use super::{Connection, Result};
 
 impl Connection {
-    /// `typed_at_ms` is when the change was typed, and one without it counts as typed as it arrives. A hub that has a
-    /// change typed after it refuses it as `is_conflict` says.
-    pub fn session_draft(&self, id: &SessionId, draft: &DraftToKeep, typed_at_ms: Option<i64>) -> Result<Session> {
-        self.call(drafts::SessionDraft { id: id.clone(), draft: draft.clone(), typed_at_ms })
-    }
-
-    pub fn session_decision_draft(&self, id: &SessionId, draft: Option<&DecisionDraft>) -> Result<Session> {
-        self.call(drafts::SessionDecisionDraft { id: id.clone(), draft: draft.cloned() })
-    }
-
     pub fn workspace_comment_draft(&self, id: &WorkspaceId, draft: Option<&CommentDraft>) -> Result<Workspace> {
         self.call(drafts::WorkspaceCommentDraft { id: id.clone(), draft: draft.cloned() })
     }

@@ -4,12 +4,12 @@ use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
-use protocol::model::{SessionStatus, WorkspaceStatus};
+use protocol::model::WorkspaceStatus;
 use protocol::terminal::{
     MOST_TEXT_BYTES, RowJson, RowNumber, RowRun, Span, TerminalPicture, TerminalRow, TerminalSize,
 };
 use protocol::worker::terminals::TerminalText;
-use test_hub::{TestHub, WorkerAnswer};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 use tokio::sync::oneshot;
 
 use super::{rows, showing};
@@ -28,7 +28,7 @@ pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (TestHub, Ui<'
     hub.keep_terminal_sizes();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let tab = SharedString::from(format!("terminal-{}", hub.terminal(&workspace, SIZE, SHOWS)));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
@@ -171,7 +171,7 @@ fn terminal_copy_reaches_the_clipboard_after_the_first_page_scrolls_away(cx: &mu
     let hub = TestHub::new();
     hub.keep_terminal_sizes();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let line = "x".repeat(70);
     let output = format!("{line}\r\n").repeat(usize::try_from(LINES).unwrap()) + "end";
     let expected = output.replace('\r', "");

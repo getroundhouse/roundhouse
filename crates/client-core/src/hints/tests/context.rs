@@ -7,7 +7,7 @@ use protocol::model::{Place, Project, Records, Rev, Seq};
 
 use crate::hints::Workspace;
 use crate::records::{HubRecords, InWorkspace};
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 pub(super) fn sample_workspace() -> InWorkspace {
     let mut records = HubRecords::default();
@@ -16,7 +16,13 @@ pub(super) fn sample_workspace() -> InWorkspace {
     ws.branch = "entrecampos/dictation-hints".into();
     ws.project_id = "r1".into();
     let repo = Project { name: "roundhouse".into(), rev: Rev::new(1), ..fixtures::project("r1") };
-    records.apply_list(Records { projects: vec![repo], workspaces: vec![ws], ..Records::default() });
+    records.apply_list(Records { projects: vec![repo], ..Records::default() });
+    records.apply_workspaces(
+        protocol::client::chat_lists::WorkspaceIndex {
+            workspaces: vec![protocol::client::chat_lists::WorkspaceRow::from(&ws).into()],
+        }
+        .into(),
+    );
     records.snapshot().in_workspace(&"w1".into()).unwrap()
 }
 
@@ -24,8 +30,8 @@ pub(super) fn workspace(shown: &InWorkspace) -> Workspace<'_> {
     Workspace { shown, pull_request: None, changed: Vec::new() }
 }
 
-pub(super) fn sample_log() -> SessionLog {
-    let mut log = SessionLog::new(Place::default());
+pub(super) fn sample_log() -> TranscriptLog {
+    let mut log = TranscriptLog::new(Place::default());
     log.apply_event(fixtures::event(
         Seq::new(1),
         EventBody::Assistant {

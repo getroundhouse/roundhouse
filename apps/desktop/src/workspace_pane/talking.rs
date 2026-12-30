@@ -1,13 +1,13 @@
 use gpui_kit::{App, Context, Window};
-use protocol::client::chat_view::ChatStatus;
-use protocol::model::SessionId;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::model::ChatId;
 use protocol::prompt::Prompt;
 
 use super::WorkspacePane;
 
 /// A chat being talked to, from the start of dictation until what was said has settled.
 pub(super) struct Talking {
-    pub(super) chat: SessionId,
+    pub(super) chat: ChatId,
     /// What the composer held as talking began, which isn't part of what they say, and is put back once it's sent.
     pub(super) before: String,
     /// What was typed since, which waits to go in until what's said has, so it isn't said too.
@@ -55,17 +55,17 @@ impl WorkspacePane {
         }
         let Some(chat) = self.active.clone() else { return };
         self.conversations.update(cx, |conversations, _| conversations.talk(&chat));
-        let release = self.chat_view(cx).map_or(Release::Send, |view| Release::start(&view.status));
+        let release = self.controls().map_or(Release::Send, |s| Release::start(&s.activity.status));
         self.talking = Some(Talking { chat, before: self.composer.text(cx), typed: String::new(), release });
     }
 
-    pub(super) fn keep_speech_on_stop(&mut self, chat: &SessionId, cx: &App) {
+    pub(super) fn keep_speech_on_stop(&mut self, chat: &ChatId) {
         if self.talking.is_none() || self.active.as_ref() != Some(chat) {
             return;
         }
-        let Some(view) = self.chat_view(cx) else { return };
+        let Some(selected) = self.reads.open.as_ref() else { return };
         if let Some(talking) = self.talking.as_mut().filter(|t| &t.chat == chat) {
-            talking.release = talking.release.seeing(&view.status);
+            talking.release = talking.release.seeing(&selected.controls.activity.status);
         }
     }
 
@@ -81,8 +81,8 @@ impl WorkspacePane {
         let now = self.composer.text(cx);
         let said = said_since(&before, &now).trim().to_string();
         let transcript = self.transcript().filter(|_| release != Release::Keep && !said.is_empty());
-        let sent = transcript.zip(self.session()).is_some_and(|(t, session)| {
-            let prompt = Prompt::new(said.clone()).said_out_loud().with_composer(session);
+        let sent = transcript.zip(self.controls()).is_some_and(|(t, chat)| {
+            let prompt = Prompt::new(said.clone()).said_out_loud().with_selection(chat.composer_selection());
             t.update(cx, |t, cx| t.send_prompt_with(prompt, cx))
         });
         // After it's sent, so an end asked for meanwhile comes after it.

@@ -7,7 +7,7 @@ use protocol::model::Seq;
 #[cfg(test)]
 use crate::attachments::FileToSend;
 #[cfg(test)]
-use crate::client::{Connection, OpenSession};
+use crate::client::{Connection, TranscriptReader};
 
 #[cfg(test)]
 mod tests;

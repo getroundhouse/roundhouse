@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use client_core::session_log::{Position, PromptState, SessionLog};
+use client_core::transcript_log::{Position, PromptState, TranscriptLog};
 use gpui_kit::{Bounds, Context, Pixels, Window};
 use protocol::capability::setup::ServerName;
 use protocol::client::reader::{Body, Document, Item};
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 use protocol::model::{AttachmentId, Seq};
 
 use super::Transcript;
@@ -17,7 +17,7 @@ impl Transcript {
 
     /// A filtered status can advance the reader without adding a visible row.
     pub fn has_saved(&self, event: Seq, through: Seq) -> bool {
-        self.session.read(|log| log.complete() && log.through() >= through && log.item_of(event).is_some())
+        self.reader.read(|log| log.complete() && log.through() >= through && log.item_of(event).is_some())
     }
 
     pub fn loaded_events(&self) -> usize {
@@ -25,38 +25,38 @@ impl Transcript {
     }
 
     /// UI tests inspect the messages the list has caught up with, including every loaded block.
-    pub fn loaded_test_events(&self) -> Vec<SessionEvent> {
-        let document = self.session.document();
+    pub fn loaded_test_events(&self) -> Vec<ChatEvent> {
+        let document = self.reader.document();
         events(&document, self.log.loaded_items()).collect()
     }
 
     /// Newest last.
-    pub fn open_approvals(&self) -> Vec<SessionEvent> {
-        let document = self.session.document();
+    pub fn open_approvals(&self) -> Vec<ChatEvent> {
+        let document = self.reader.document();
         self.log.open_requests().into_iter().map(|item| item.event(&document)).collect()
     }
 
-    /// The event at `row` in the session's log, which can be ahead of what the transcript draws until it hears the log
+    /// The event at `row` in the chat's log, which can be ahead of what the transcript draws until it hears the log
     /// has changed.
-    pub fn event_at(&self, row: usize) -> Option<SessionEvent> {
-        let document = self.session.document();
-        self.session.read(|log| events(&document, log.row(row)?.items()).next())
+    pub fn event_at(&self, row: usize) -> Option<ChatEvent> {
+        let document = self.reader.document();
+        self.reader.read(|log| events(&document, log.row(row)?.items()).next())
     }
 
-    /// The session's log as it was when the transcript last caught up with it. So a test that waits for a row to be
+    /// The chat's log as it was when the transcript last caught up with it. So a test that waits for a row to be
     /// drawn waits with this.
-    pub fn drawn_event_at(&self, row: usize) -> Option<SessionEvent> {
-        events(&self.session.document(), self.log.row(row)?.items()).next()
+    pub fn drawn_event_at(&self, row: usize) -> Option<ChatEvent> {
+        events(&self.reader.document(), self.log.row(row)?.items()).next()
     }
 
     /// `None` for one the transcript doesn't follow.
-    pub fn event_row(&self, event: &SessionEvent) -> Option<usize> {
+    pub fn event_row(&self, event: &ChatEvent) -> Option<usize> {
         let followed = event.subagent == self.model.borrow().alone;
         followed.then(|| Position::of_place(event.place).row()).flatten()
     }
 
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {
-        self.session.read(|log| {
+        self.reader.read(|log| {
             let item = log.row(row)?.first()?;
             matches!(item.body, Body::UserPrompt { .. }).then(|| item.into())
         })
@@ -71,12 +71,12 @@ impl Transcript {
     }
 
     pub fn streaming_text(&self) -> String {
-        self.session.read(|log| log.tail().messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect())
+        self.reader.read(|log| log.tail().messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect())
     }
 
     /// This can be ahead of the list, which is told of them as the transcript catches up with the log.
     pub fn loaded_rows(&self) -> usize {
-        self.session.read(|log| 1 + log.loaded_rows().iter().map(ExactSizeIterator::len).sum::<usize>())
+        self.reader.read(|log| 1 + log.loaded_rows().iter().map(ExactSizeIterator::len).sum::<usize>())
     }
 
     /// Whether all batches for the last move and the visible rows' full texts have reached the list.
@@ -84,19 +84,19 @@ impl Transcript {
         self.current_window() && !self.passages.reading()
     }
 
-    /// Whether all the session follows has arrived, though the last of it may not have reached the list yet.
+    /// Whether all the chat follows has arrived, though the last of it may not have reached the list yet.
     pub fn all_arrived(&self) -> bool {
-        self.session.caught_up()
+        self.reader.active().is_some_and(|reader| reader.caught_up())
     }
 
-    /// Whether every long text is parsed. Until then the session's height isn't settled.
+    /// Whether every long text is parsed. Until then the chat's height isn't settled.
     pub fn long_texts_parsed(&self) -> bool {
         self.texts.all_parsed()
     }
 
     /// What's still loading, for a test whose wait for its rows timed out to say.
     pub fn loading(&self) -> String {
-        let log = self.session.read(SessionLog::loading);
+        let log = self.reader.read(TranscriptLog::loading);
         format!("{log}; {} long texts are being parsed", self.texts.still_parsing())
     }
 
@@ -134,7 +134,7 @@ impl Transcript {
     }
 }
 
-fn events(document: &Document, items: &[Arc<Item>]) -> impl Iterator<Item = SessionEvent> {
+fn events(document: &Document, items: &[Arc<Item>]) -> impl Iterator<Item = ChatEvent> {
     items.chunk_by(|a, b| a.order.id.seq == b.order.id.seq).map(|group| {
         let mut event = group[0].event(document);
         event.place = group[0].order.position;

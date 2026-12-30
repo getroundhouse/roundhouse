@@ -1,90 +1,129 @@
+use protocol::client::chat_drafts::{KeptDecision, KeptDraft};
 use protocol::model::{
-    AttachmentId, CommentDraft, DecisionDraft, Draft, DraftToKeep, SessionId, Workspace, WorkspaceId,
+    ApprovalId, AttachmentId, ChatId, CommentDraft, DecisionDraft, Draft, DraftToKeep, Workspace, WorkspaceId,
 };
+use protocol::prompt::says_or_carries;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::attachments::named_on;
+use super::super::chats::workspace_of;
+use super::super::operations::{Operation, Previous};
 use super::super::scheduling::WAITING;
-use super::super::sessions::{draft_column, session_on};
 use super::super::workspaces::workspace_on;
-use super::super::{OneValue, Reading, Saved, Store, StoreError, lock};
+use super::super::{ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, lock, required_json_at, rev_of};
 use crate::attachment_files::FileFor;
 
 impl Store {
-    /// Refused if what's kept is from a change typed after it, as `SessionDraft` says of `typed_at_ms`. Files the
-    /// session hasn't been given are left out, as are any past what a prompt can carry. A closed session keeps none.
-    /// Keeping what's kept already changes nothing, so the revision only moves when the draft does.
-    ///
-    /// It lets go of no file, even one the draft stops naming, since the prompt that carries the draft's files may not
-    /// be recorded yet. A client asks for each with `AttachmentRemove`.
-    pub fn set_draft(
-        &self,
-        id: &SessionId,
-        draft: &DraftToKeep,
-        typed_at_ms: Option<i64>,
-    ) -> Result<Reading, StoreError> {
-        let mut writer = lock(&self.writer);
-        let conn = writer.transaction()?;
-        let files = named_on(&conn, &FileFor::Session(id.clone()), &draft.files)?;
-        let kept =
-            draft_column(&Draft { text: draft.text.clone(), files, goal_budget_tokens: draft.goal_budget_tokens })?;
-        let now = self.clock.now_ms();
-        let typed = typed_at_ms.map_or(now, |at| at.min(now));
-        // Only a change that says when it was typed can be typed earlier. One that doesn't, as the hub keeps a new
-        // workspace's unsent first prompt, is typed as it comes.
-        if typed_at_ms.is_some() {
-            let typed_later = conn.query_row(
-                "SELECT draft_typed_at_ms > ?3 AND draft IS NOT ?1 FROM chats WHERE id = ?2 AND closed_at_ms IS NULL",
-                params![kept, id.as_str(), typed],
-                OneValue::read::<Option<bool>>,
-            );
-            if typed_later.optional()?.flatten() == Some(true) {
-                return Err(StoreError::TypedEarlier);
-            }
+    /// A save can race a retry on another connection. Check the receipt under the same lock as the edit.
+    fn draft_replay(&self, tx: &Connection) -> Result<bool, StoreError> {
+        let Some(operation) = Operation::current() else { return Ok(false) };
+        match self.previous_on(tx, operation)? {
+            Previous::New => Ok(false),
+            Previous::Same(_) => Ok(true),
+            Previous::Conflict => Err(StoreError::RequestConflict),
         }
-        let changed = conn.execute(
-            "UPDATE chats SET draft = ?1, draft_typed_at_ms = ?3
-                 WHERE id = ?2 AND closed_at_ms IS NULL AND draft IS NOT ?1",
-            params![kept, id.as_str(), typed],
-        )? > 0;
-        if !changed {
-            // The same again, typed later, such as on another device. Only when it was typed moves, which no record
-            // shows, so the revision stays.
-            conn.execute(
-                "UPDATE chats SET draft_typed_at_ms = ?2 WHERE id = ?1 AND closed_at_ms IS NULL
-                     AND (draft_typed_at_ms IS NULL OR draft_typed_at_ms < ?2)",
-                params![id.as_str(), typed],
-            )?;
-        }
-        let result = Reading { session: session_on(&conn, id)?, changed };
-        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
-        Ok(result)
     }
 
-    /// `None` clears it. What's typed in answer to a secret question isn't kept. A closed session keeps none, nor does
-    /// a request that's been decided or cancelled, since one typed in another client can arrive after. Keeping what's
-    /// kept already doesn't move the revision.
-    pub fn set_decision_draft(&self, id: &SessionId, draft: Option<&DecisionDraft>) -> Result<Reading, StoreError> {
+    /// Files stay until the client releases them because a prompt may still be on its way.
+    pub(crate) fn set_draft(
+        &self,
+        id: &ChatId,
+        draft: &DraftToKeep,
+        typed_at_ms: Option<i64>,
+    ) -> Result<(KeptDraft, bool), StoreError> {
+        columns! { struct Composer { draft = "coalesce(draft, '{}')", rev, draft_typed_at_ms, closed_at_ms } }
         let mut writer = lock(&self.writer);
-        let conn = writer.transaction()?;
-        let mut draft = draft.cloned();
-        if let Some(kept) = &draft
-            && let Some(request) = super::super::approvals::request_on(&conn, id, &kept.approval_id)?
-        {
-            draft = draft.map(|draft| draft.without_secrets(&request));
+        let tx = writer.transaction()?;
+        let c = Composer::at(0);
+        let query = format!("SELECT {} FROM chats WHERE id = ?", Composer::LIST);
+        let (mut kept, last, closed) = tx
+            .prepare_cached(&query)?
+            .query_row([id.as_str()], |row| {
+                Ok((
+                    KeptDraft { id: id.clone(), draft: required_json_at(row, c.draft)?, rev: rev_of(row, c.rev)? },
+                    row.at::<Option<i64>>(c.draft_typed_at_ms)?,
+                    row.at::<Option<i64>>(c.closed_at_ms)?.is_some(),
+                ))
+            })
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "chat", id: id.to_string() })?;
+        if self.draft_replay(&tx)? {
+            return Ok((kept, false));
         }
+        let mut workspace = None;
+        let mut changed = false;
+        if !closed {
+            let files = named_on(&tx, &FileFor::Chat(id.clone()), &draft.files)?;
+            let mut next = Draft { text: draft.text.clone(), files, goal_budget_tokens: draft.goal_budget_tokens };
+            if next.is_empty() {
+                next = Draft::default();
+            }
+            let now = self.clock.now_ms();
+            let typed = typed_at_ms.map_or(now, |at| at.min(now));
+            changed = next != kept.draft;
+            if changed {
+                // An unsent first prompt for a new workspace has no device time.
+                if typed_at_ms.is_some() && last.is_some_and(|last| last > typed) {
+                    return Err(StoreError::TypedEarlier);
+                }
+                if present(&next) != present(&kept.draft) {
+                    workspace = Some(workspace_of(&tx, id)?);
+                }
+                tx.execute(
+                    "UPDATE chats SET draft = ?1, draft_typed_at_ms = ?3 WHERE id = ?2",
+                    params![draft_column(&next)?, id.as_str(), typed],
+                )?;
+                kept.draft = next;
+                kept.rev =
+                    tx.query_row("SELECT rev FROM chats WHERE id = ?", [id.as_str()], |row| rev_of(row, OneValue))?;
+            } else if last.is_none_or(|last| last < typed) {
+                // The timestamp orders later saves but isn't visible to readers.
+                tx.execute("UPDATE chats SET draft_typed_at_ms = ?2 WHERE id = ?1", params![id.as_str(), typed])?;
+            }
+        }
+        self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
+        if let Some(workspace) = workspace {
+            self.chats_changed(&workspace);
+        }
+        if changed {
+            self.composer_changed(id);
+        }
+        Ok((kept, changed))
+    }
+
+    pub(crate) fn set_decision_draft(
+        &self,
+        id: &ChatId,
+        approval: &ApprovalId,
+        draft: Option<&DecisionDraft>,
+    ) -> Result<(KeptDecision, bool), StoreError> {
+        let mut writer = lock(&self.writer);
+        let tx = writer.transaction()?;
+        if self.draft_replay(&tx)? {
+            return Ok((decision_on(&tx, id, approval)?, false));
+        }
+        let Some(request) = super::super::approvals::request_on(&tx, id, approval)? else {
+            let kept = decision_on(&tx, id, approval)?;
+            self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
+            return Ok((kept, false));
+        };
+        let draft = draft.filter(|d| &d.approval_id == approval).map(|d| d.without_secrets(&request));
         let draft = draft.as_ref().filter(|draft| draft.says_anything());
         let json = draft.map(serde_json::to_string).transpose()?;
-        let changed = conn.execute(
+        let changed = tx.execute(
             "UPDATE chats SET decision_draft = ?1 WHERE id = ?2 AND closed_at_ms IS NULL AND decision_draft IS NOT ?1
-                 AND NOT EXISTS (
-                     SELECT 1 FROM events WHERE session_id = ?2 AND kind = 'approval_resolved'
-                         AND json_extract(body, '$.approval_id') = ?3)",
-            params![json, id.as_str(), draft.map(|draft| draft.approval_id.as_str())],
+                 AND (?1 IS NOT NULL OR json_extract(decision_draft, '$.approval_id') = ?3)
+                 AND EXISTS (
+                     SELECT 1 FROM json_each(chats.open_approvals)
+                     WHERE json_extract(value, '$.approval_id') = ?3)",
+            params![json, id.as_str(), approval.as_str()],
         )? > 0;
-        let result = Reading { session: session_on(&conn, id)?, changed };
-        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
-        Ok(result)
+        let kept = decision_on(&tx, id, approval)?;
+        self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
+        if changed {
+            self.decision_changed(id);
+        }
+        Ok((kept, changed))
     }
 
     /// `None` clears it. Keeping what's kept already doesn't move the workspace's revision.
@@ -107,16 +146,16 @@ impl Store {
 
     /// Lets go of an attachment nothing will send, as [`let_go`] says. Says whether it did, so the caller lets go of
     /// its bytes too.
-    pub fn let_go_of_attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<bool, StoreError> {
-        let_go(&lock(&self.writer), session_id, id)
+    pub fn let_go_of_attachment(&self, chat_id: &ChatId, id: &AttachmentId) -> Result<bool, StoreError> {
+        let_go(&lock(&self.writer), chat_id, id)
     }
 }
 
-/// Inside the change that closes the session, once its draft has gone with its composer, with any decision being
+/// Inside the change that closes the chat, once its draft has gone with its composer, with any decision being
 /// drafted on its request. Returns the files let go of.
 pub(in super::super) fn forget_drafts(
     conn: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     at_ms: i64,
 ) -> Result<Vec<AttachmentId>, StoreError> {
     let mut named = conn.prepare(
@@ -144,11 +183,7 @@ pub(in super::super) fn forget_drafts(
 /// One nothing will send: it isn't in the worktree, and neither the draft, a queued prompt, nor a sent prompt names it.
 /// Those are all that can name a client's file, so the log's other events aren't read. An image from the agent is never
 /// let go of, nor is a file from before the hub knew who added it.
-pub(in super::super) fn let_go(
-    conn: &Connection,
-    session_id: &SessionId,
-    id: &AttachmentId,
-) -> Result<bool, StoreError> {
+pub(in super::super) fn let_go(conn: &Connection, chat_id: &ChatId, id: &AttachmentId) -> Result<bool, StoreError> {
     let scheduled = format!(
         "AND NOT EXISTS (
                  SELECT 1 FROM scheduled_prompts, json_each(prompt, '$.attachments') AS named
@@ -165,6 +200,67 @@ pub(in super::super) fn let_go(
                      AND json_extract(named.value, '$.id') = ?2)
              {scheduled}"
     );
-    let removed = conn.execute(&query, params![session_id.as_str(), id.as_str()])?;
+    let removed = conn.execute(&query, params![chat_id.as_str(), id.as_str()])?;
     Ok(removed > 0)
+}
+
+fn present(draft: &Draft) -> bool {
+    says_or_carries(&draft.text, draft.files.len())
+}
+
+impl Store {
+    pub(crate) fn composer_draft(&self, scan: &super::super::Scan, id: &ChatId) -> Result<KeptDraft, StoreError> {
+        let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        columns! { struct ComposerDraft { draft = "coalesce(draft, '{}')", rev } }
+        let c = ComposerDraft::at(0);
+        let sql = format!("SELECT {} FROM chats WHERE id=?", ComposerDraft::LIST);
+        reader
+            .query_row(&sql, [id.as_str()], |row| {
+                Ok(KeptDraft { id: id.clone(), draft: required_json_at(row, c.draft)?, rev: rev_of(row, c.rev)? })
+            })
+            .optional()?
+            .ok_or(StoreError::ChatGone)
+    }
+
+    pub(crate) fn decision_for(
+        &self,
+        scan: &super::super::Scan,
+        id: &ChatId,
+        approval: &ApprovalId,
+    ) -> Result<KeptDecision, StoreError> {
+        let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        match decision_on(&reader, id, approval) {
+            Err(StoreError::NotFound { .. }) => Err(StoreError::ChatGone),
+            result => result,
+        }
+    }
+}
+
+fn decision_on(tx: &Connection, id: &ChatId, approval: &ApprovalId) -> Result<KeptDecision, StoreError> {
+    columns! { struct DecisionColumns {
+        decision_draft = "coalesce(decision_draft, 'null')", rev,
+        open = "EXISTS (SELECT 1 FROM json_each(chats.open_approvals)
+                       WHERE json_extract(value, '$.approval_id') = ?2)"
+    } }
+    let c = DecisionColumns::at(0);
+    let query = format!("SELECT {} FROM chats WHERE id = ?1", DecisionColumns::LIST);
+    tx.prepare_cached(&query)?
+        .query_row([id.as_str(), approval.as_str()], |row| {
+            let draft: Option<DecisionDraft> = required_json_at(row, c.decision_draft)?;
+            let open = row.at(c.open)?;
+            Ok(KeptDecision {
+                open,
+                id: id.clone(),
+                approval: approval.clone(),
+                draft: draft.filter(|d| open && &d.approval_id == approval),
+                rev: rev_of(row, c.rev)?,
+            })
+        })
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound { kind: "chat", id: id.to_string() })
+}
+
+/// NULL when nothing is typed.
+fn draft_column(draft: &Draft) -> serde_json::Result<Option<String>> {
+    (!draft.is_empty()).then(|| serde_json::to_string(draft)).transpose()
 }

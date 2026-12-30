@@ -1,4 +1,4 @@
-//! A desktop UI test never waits on bare `ui.session_status() == Some(SessionStatus::Idle)`, which races the separate
+//! A desktop UI test never waits on bare `ui.chat_status() == Some(ChatStatus::Idle)`, which races the separate
 //! transcript feed and can match an earlier turn's `Idle` status.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,7 +123,7 @@ fn is_bare_idle_expr(tokens: &[TokenTree]) -> bool {
         TokenTree::Group(some_args),
     ] = tokens
         && dot.as_char() == '.'
-        && method == "session_status"
+        && method == "chat_status"
         && empty_args.delimiter() == Delimiter::Parenthesis
         && empty_args.stream().is_empty()
         && eq1.as_char() == '='
@@ -135,7 +135,7 @@ fn is_bare_idle_expr(tokens: &[TokenTree]) -> bool {
         return matches!(
             inner.as_slice(),
             [.., TokenTree::Ident(ty), TokenTree::Punct(c1), TokenTree::Punct(c2), TokenTree::Ident(var)]
-                if ty == "SessionStatus" && c1.as_char() == ':' && c2.as_char() == ':' && var == "Idle"
+                if ty == "ChatStatus" && c1.as_char() == ':' && c2.as_char() == ':' && var == "Idle"
         );
     }
     false
@@ -172,7 +172,7 @@ fn bare_idle_waits(code: TokenStream) -> usize {
 }
 
 #[test]
-fn a_desktop_ui_test_never_waits_for_bare_session_status_idle() {
+fn a_desktop_ui_test_never_waits_for_bare_chat_status_idle() {
     let mut offenders = Vec::new();
     for (rel, path) in ui_test_files(&DESKTOP) {
         let tokens: TokenStream = std::fs::read_to_string(&path).unwrap().parse().unwrap();
@@ -183,7 +183,7 @@ fn a_desktop_ui_test_never_waits_for_bare_session_status_idle() {
     }
     assert!(
         offenders.is_empty(),
-        "bare `ui.session_status() == Some(SessionStatus::Idle)` waits race the separate transcript feed and earlier \
+        "bare `ui.chat_status() == Some(ChatStatus::Idle)` waits race the separate transcript feed and earlier \
          turns; use `ui.wait_for_the_turn()`, `ui.wait_for_turn_after(before)`, or `ui.wait_idle_with(...)` (see \
          docs/standards/testing.md): {offenders:#?}"
     );
@@ -228,8 +228,8 @@ fn real_hub_files_are_justified(app: &App) {
 fn bare_idle_waits_catches_only_bare_idle_predicates() {
     let bad: TokenStream = r#"
         fn t() {
-            ui.wait("the turn", |ui| ui.session_status() == Some(SessionStatus::Idle));
-            ui.wait("braced", |ui| { ui.session_status() == Some(protocol::model::SessionStatus::Idle) });
+            ui.wait("the turn", |ui| ui.chat_status() == Some(ChatStatus::Idle));
+            ui.wait("braced", |ui| { ui.chat_status() == Some(protocol::client::chat_controls::ChatStatus::Idle) });
         }
     "#
     .parse()
@@ -238,8 +238,8 @@ fn bare_idle_waits_catches_only_bare_idle_predicates() {
 
     let ok: TokenStream = r#"
         fn t() {
-            ui.wait("drawn", |ui| ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end());
-            ui.wait("file", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.exists());
+            ui.wait("drawn", |ui| ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end());
+            ui.wait("file", |ui| ui.chat_status() == Some(ChatStatus::Idle) && path.exists());
             ui.wait_for_the_turn();
         }
     "#

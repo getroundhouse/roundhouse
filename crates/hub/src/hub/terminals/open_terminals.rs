@@ -11,9 +11,7 @@ use crate::worker_link::WorkerLinkId;
 
 #[derive(Default)]
 pub(crate) struct Terminals {
-    /// Held while a terminal's record changes and takes its revision, and while every record is listed, so a list has
-    /// every terminal whose revision it takes in. A stored record gets that from the transaction it changes in, and
-    /// one kept in memory has no transaction.
+    /// Serializes worker reports while opens and closes take their revisions.
     pub(super) changing: AsyncMutex<()>,
     pub(super) known: Mutex<Known>,
 }
@@ -127,11 +125,13 @@ impl Terminals {
         known.opening.entry(id.clone()).or_insert_with(opening).waiting.push(waiting);
         Ok(Asked::Opening(Waiting { terminals: self, id: id.clone(), opened }))
     }
+}
 
-    pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Vec<Terminal>) {
-        let _changing = self.changing.lock().await;
-        let listed = list.await;
-        let records = self.known.lock().open.values().map(|open| open.record.clone()).collect();
-        (listed, records)
+impl crate::hub::Hub {
+    pub(crate) fn workspace_terminals(&self, id: &WorkspaceId) -> Vec<Terminal> {
+        let mut records: Vec<_> =
+            self.terminals.known.lock().in_workspace(id).map(|open| open.record.clone()).collect();
+        records.sort_by(|a, b| (a.opened_at_ms, &a.id).cmp(&(b.opened_at_ms, &b.id)));
+        records
     }
 }

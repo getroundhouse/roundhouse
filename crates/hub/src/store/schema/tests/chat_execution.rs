@@ -1,16 +1,24 @@
 use protocol::capability::settings::{Effort, Settings};
+use protocol::event::EventBody;
 use protocol::model::{AccountSource, AgentKind, Rev, RunId, Seq, Title};
-use protocol::worker::sessions::{OpenedConversation, WorkerEvent};
+use protocol::worker::executions::{OpenedConversation, WorkerEvent};
 
 use super::super::before::BEFORE_CHAT_EXECUTION;
 use super::super::{migrate_to, open_connection};
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::tests::{new_chat, store_with_chat};
 use crate::store::{Made, OneValue, Schedule, Store, StoreError};
 
-fn check_composer(chat: &protocol::model::Session) {
-    let choice = chat.composer.as_ref().unwrap();
-    assert_eq!(choice.selection, protocol::prompt::ModelSelection::execution(chat));
+fn check_composer(store: &Store, id: &protocol::model::ChatId) {
+    let choice = store.composer(id);
+    assert_eq!(choice.selection, store.chat_selection(id).unwrap());
     assert_eq!(choice.origin, protocol::prompt::SelectionOrigin::Unknown);
+}
+
+fn check_account(store: &Store, id: &protocol::model::ChatId) {
+    let account = crate::store::tests::control_state(store, id).agent.account;
+    assert_eq!(account.source, Some(AccountSource::Hub));
+    assert_eq!(account.id, Some("a".into()));
+    assert!(account.placed_automatically);
 }
 
 #[test]
@@ -44,33 +52,36 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     let store = Store::open(&path, &dir.path().join("backups")).unwrap();
 
     let id = "s".into();
-    let crate::store::StoredSession { session: chat, agent_session_id } = store.get_session(&id).unwrap();
+    let chat = store.chat(&id).unwrap();
     assert!(chat.rev > Rev::new(before));
-    check_composer(&chat);
-    assert_eq!(chat.agent, AgentKind::Claude);
-    assert_eq!(chat.model.as_str(), "sonnet");
-    assert_eq!(chat.mode, protocol::fixtures::plan_mode());
-    assert_eq!(chat.effort, Effort::High);
-    assert_eq!(chat.account_source, Some(AccountSource::Hub));
-    assert_eq!(chat.account, Some("a".into()));
-    assert!(chat.placed_automatically);
-    assert_eq!(agent_session_id, Some("native".into()));
-    assert_eq!(chat.agent_opened, Some(true));
-    assert!(chat.queue_held);
-    assert_eq!(chat.queued[0].prompt.text, "review");
-    assert_eq!(chat.queued[0].prompt.selection.as_deref(), Some(&protocol::prompt::ModelSelection::execution(&chat)));
-    let events = store.read_events(&id, Seq::FIRST, 1, u64::MAX, false).unwrap();
-    assert_eq!(events[0].seq, chat.last_seq);
+    check_composer(&store, &id);
+    let (selection, mode) = store.chat_settings(&id).unwrap();
+    assert_eq!(selection.agent, AgentKind::Claude);
+    assert_eq!(selection.model.as_str(), "sonnet");
+    assert_eq!(mode, protocol::fixtures::plan_mode());
+    assert_eq!(selection.effort, Effort::High);
+    check_account(&store, &id);
+    let conversation = store.saved_schedule(&id).unwrap().conversation;
+    assert_eq!(conversation.id, Some("native".into()));
+    assert!(conversation.opened);
+    assert!(store.activity(&id).unwrap().held());
+    let queued = store.queued(&id).unwrap();
+    assert_eq!(queued[0].prompt.text, "review");
+    assert_eq!(queued[0].prompt.selection.as_deref(), Some(&selection));
+    let events = store.read_events(&id, Seq::FIRST, 2, u64::MAX, false).unwrap();
+    assert_eq!(events[1].seq, store.end_of_log(&id).unwrap());
+    assert!(matches!(events[1].body, EventBody::PromptUnconfirmed { prompt: Seq::FIRST, withdrawn: false }));
     assert!(
-        matches!(&events[0].body, protocol::event::EventBody::UserPrompt { prompt, .. } if prompt.text == "go" && prompt.selection.is_none())
+        matches!(&events[0].body, EventBody::UserPrompt { prompt, .. } if prompt.text == "go" && prompt.selection.is_none())
     );
-    let new = store.get_session(&"new".into()).unwrap();
-    check_composer(&new.session);
-    assert_eq!(new.session.agent, AgentKind::Codex);
-    assert_eq!(new.agent_session_id, Some("reserved".into()));
-    assert_eq!(new.session.agent_opened, Some(false));
-    assert_eq!(store.list_sessions(&"w".into()).unwrap(), [chat, new.session]);
-    store.delete_unused_session(&"new".into()).unwrap().unwrap();
+    let new = store.chat(&"new".into()).unwrap();
+    check_composer(&store, &new.id);
+    let conversation = store.saved_schedule(&new.id).unwrap().conversation;
+    assert_eq!(conversation.agent, AgentKind::Codex);
+    assert_eq!(conversation.id, Some("reserved".into()));
+    assert!(!conversation.opened);
+    assert_eq!(store.chats(&"w".into()).unwrap(), [chat, new]);
+    store.delete_unused_chat(&"new".into()).unwrap().unwrap();
     let db = store.writer.lock();
     assert!(!db.prepare("SELECT 1 FROM chat_execution WHERE chat_id='new'").unwrap().exists([]).unwrap());
     assert!(!db.prepare("PRAGMA foreign_key_check").unwrap().exists([]).unwrap());
@@ -79,55 +90,54 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
 #[test]
 fn opening_a_conversation_advances_the_chat_revision_but_replacing_its_private_id_does_not() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = "s".into();
     let open = |name: &str| {
         let opened = Box::new(OpenedConversation { id: Some(name.into()), ..OpenedConversation::default() });
         store.hears("s", WorkerEvent::ConversationOpened { run: RunId::new(1), opened });
     };
     store.meets_its_worker("s");
-    let before = store.get_session(&id).unwrap().session.rev;
+    let before = store.chat(&id).unwrap().rev;
     open("first");
-    let opened = store.get_session(&id).unwrap().session;
-    assert_eq!(opened.agent_opened, Some(true));
+    let opened = store.chat(&id).unwrap();
+    assert!(store.saved_schedule(&id).unwrap().conversation.opened);
     assert!(opened.rev > before);
     let hub_rev = store.current_rev().unwrap();
 
     open("new");
 
-    let after = store.get_session(&id).unwrap();
-    assert_eq!(after.session.rev, opened.rev);
+    assert_eq!(store.chat(&id).unwrap().rev, opened.rev);
     assert_eq!(store.current_rev().unwrap(), hub_rev);
-    assert_eq!(after.agent_session_id, Some("new".into()));
+    assert_eq!(store.saved_schedule(&id).unwrap().conversation.id, Some("new".into()));
 }
 
 #[test]
 fn a_failed_execution_insert_leaves_the_chat_id_and_request_free_for_a_retry() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let mut chat = idle_session(1);
-    chat.session.id = "another".into();
+    let store = store_with_chat(dir.path());
+    let chat = new_chat("another", "w");
     let request = "create".into();
     let before = store.current_rev().unwrap();
     let refuse = "CREATE TEMP TRIGGER refuse_execution BEFORE INSERT ON chat_execution
                   BEGIN SELECT RAISE(ABORT, 'execution unavailable'); END";
     store.writer.lock().execute_batch(refuse).unwrap();
 
-    let create = || store.insert_session(&chat, Some(&request));
+    let create = || store.create_chat(&chat, crate::store::Creation::Requested(&request));
     assert!(matches!(create(), Err(StoreError::Database(_))));
     assert_eq!(store.current_rev().unwrap(), before);
 
     store.writer.lock().execute_batch("DROP TRIGGER refuse_execution").unwrap();
-    assert!(matches!(create().unwrap(), Made::New(_)));
-    assert!(matches!(create().unwrap(), Made::Earlier(_)));
+    assert!(matches!(create().unwrap().unwrap(), Made::New(_)));
+    assert!(matches!(create().unwrap().unwrap(), Made::Earlier(_)));
 }
 
 #[test]
 fn a_failed_rename_rolls_back_the_execution_change_and_its_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = "s".into();
-    let before = store.get_session(&id).unwrap().session;
+    let before = store.chat(&id).unwrap();
+    let settings = store.chat_settings(&id).unwrap();
     store
         .writer
         .lock()
@@ -142,5 +152,6 @@ fn a_failed_rename_rolls_back_the_execution_change_and_its_revision() {
     let renamed = store.configure(&mut Schedule::new(id.clone()), &change, Some(&title));
     assert!(matches!(renamed, Err(StoreError::Database(_))));
 
-    assert_eq!(store.get_session(&id).unwrap().session, before);
+    assert_eq!(store.chat(&id).unwrap(), before);
+    assert_eq!(store.chat_settings(&id).unwrap(), settings);
 }

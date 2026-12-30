@@ -261,7 +261,7 @@ fn system(value: &Value, servers: &Servers) -> Parsed {
         "init" => Parsed::Event(EventBody::AgentInit {
             launch_only: false,
             recovered: false,
-            agent_session_id: id_of(value, "session_id"),
+            agent_conversation_id: id_of(value, "session_id"),
             model: string_of(value, "model"),
             cwd: string_of(value, "cwd"),
             mode: str_of(value, "permissionMode").map(super::super::mode::mode),

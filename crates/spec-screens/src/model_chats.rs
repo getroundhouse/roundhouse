@@ -1,7 +1,7 @@
 //! The same change of model on a phone and at a desk.
 use protocol::event::{EventBody, ModelReroute};
 use protocol::fixtures::events::{first_turn, read, read_back, replied, text, user_prompt};
-use protocol::model::{AgentKind, ModelName, Session};
+use protocol::model::ModelName;
 
 const LUNA: ModelName = ModelName::named("gpt-6-luna");
 const SOL: ModelName = ModelName::named("gpt-6.2-sol");
@@ -16,12 +16,11 @@ pub enum Change {
 }
 
 impl Change {
-    pub fn on_codex(self, session: &mut Session) {
-        session.agent = AgentKind::Codex;
-        session.model = match self {
+    pub fn codex_model(self) -> ModelName {
+        match self {
             Change::BeforeFirstReply | Change::AfterFirstReply => LUNA,
             Change::AfterPlan => SOL,
-        };
+        }
     }
 }
 

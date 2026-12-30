@@ -52,7 +52,7 @@ pub struct Account {
     /// `None` for an account agents run under through their worker's machine's login, and once disconnected.
     #[serde(default)]
     pub held_login: Option<HeldLogin>,
-    /// When the person last sent something in a session that names the account, by the hub's clock. `None` until they
+    /// When the person last sent something in a chat that names the account, by the hub's clock. `None` until they
     /// have, and for an account last used before the hub kept this.
     #[serde(default)]
     pub used_at_ms: Option<i64>,

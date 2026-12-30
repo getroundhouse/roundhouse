@@ -80,7 +80,7 @@ impl WorkspacePane {
     }
 
     pub(super) fn sync_setup(&self, chat: &Entity<Transcript>, cx: &mut Context<Self>) {
-        let shown = self.running_setup.current().ok().flatten().and_then(|read| read.value.running);
+        let shown = self.detail().and_then(|detail| detail.running_setup);
         let pane = cx.weak_entity();
         Transcript::sync_setup(
             chat,

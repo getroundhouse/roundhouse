@@ -3,11 +3,12 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use hub_scheduling::Stream;
 use hub_scheduling::testing::{idle, submission};
-use protocol::client::chat_view::{PromptState, PromptView};
+use protocol::client::window::{PromptState, SentPrompt};
 use protocol::model::RunId;
-use protocol::worker::sessions::WorkerEvent;
-use test_worker::SessionCommand;
+use protocol::worker::executions::WorkerEvent;
+use test_worker::ExecutionCommand;
 use waiting::task::for_signal;
 
 use super::final_events_tests::{Chat, NEVER, agent_goes, exits, recorded, runs_an_agent, says, started, working};
@@ -23,7 +24,7 @@ async fn a_worker_can_finish_reporting_after_refusing_a_prompt_during_shutdown()
         let chat = Chat::on(&link).await;
         says(&sevens, working());
         recorded(&sevens).await;
-        let (arrived, reply) = sevens.services.sessions().hold_delivery();
+        let (arrived, reply) = sevens.services.executions().hold_delivery();
         chat.hub.submit(submission("queued", Timing::Later)).await.unwrap();
         says(&sevens, WorkerEvent::ExecutionChanged(Box::new(idle())));
         for_signal("the prompt to reach the worker", arrived).await.unwrap();
@@ -48,7 +49,7 @@ async fn a_worker_can_finish_reporting_after_refusing_a_prompt_during_shutdown()
 
         let store = &started.hub.store;
         assert_eq!((exits(store), runs_an_agent(store)), (1, false));
-        assert_eq!(store.saved_session(&"s".into()).unwrap().handoff, Some("queued".into()));
+        assert_eq!(store.saved_schedule(&"s".into()).unwrap().handoff, Some("queued".into()));
         close.send(()).unwrap();
         for_signal("the hub to stop", stop).await.unwrap();
     }
@@ -60,7 +61,7 @@ async fn shutdown_records_the_prompt_admitted_before_its_reply_and_leaves_the_ne
     let (started, link) = started(dir.path(), &sevens, NEVER).await;
     let chat = Chat::on(&link).await;
     chat.hub.submit(submission("first", Timing::Now)).await.unwrap();
-    let receipt = for_signal("the worker to admit the prompt", sevens.services.sessions().commanded()).await;
+    let receipt = for_signal("the worker to admit the prompt", sevens.services.executions().commanded()).await;
     says(&sevens, working());
     recorded(&sevens).await;
     chat.hub.submit(submission("queued", Timing::Later)).await.unwrap();
@@ -68,12 +69,14 @@ async fn shutdown_records_the_prompt_admitted_before_its_reply_and_leaves_the_ne
 
     let stop = stopping(&started.hub);
     waiting::task::wait("the worker to receive shutdown", || !sevens.asked_to_stop().is_empty()).await;
-    says(&sevens, WorkerEvent::PromptAccepted { prompt: "first".into(), run: RunId::new(1), turn: None });
+    says(&sevens, WorkerEvent::PromptAccepted { prompt: "first".into(), run: RunId::new(1) });
     recorded(&sevens).await;
     drop(receipt);
     for_signal("the worker to finish replying", ending).await.unwrap();
-    let selection =
-        *started.hub.store.scheduled_prompt(&"s".into(), &"queued".into()).unwrap().prompt.selection.unwrap();
+    let queue = started.hub.store.saved_schedule(&"s".into()).unwrap().queue;
+    let [queued] = queue.as_slice() else { panic!("only the next prompt remains") };
+    assert_eq!(queued.id.as_str(), "queued");
+    let selection = *queued.prompt.selection.clone().unwrap();
     chat.hub.prepared("queued".into(), selection).await.unwrap();
     says(&sevens, WorkerEvent::ExecutionChanged(Box::new(idle())));
     recorded(&sevens).await;
@@ -81,7 +84,7 @@ async fn shutdown_records_the_prompt_admitted_before_its_reply_and_leaves_the_ne
 
     let store = &started.hub.store;
     assert_eq!(store.scheduled_prompt(&"s".into(), &"first".into()).unwrap().disposition, Disposition::Delivered);
-    let saved = store.saved_session(&"s".into()).unwrap();
+    let saved = store.saved_schedule(&"s".into()).unwrap();
     assert_eq!(saved.handoff, None);
     assert_eq!(saved.queue[0].disposition, Disposition::Queued);
     close.send(()).unwrap();
@@ -94,8 +97,8 @@ async fn a_chat_doesnt_close_a_worker_that_refuses_a_prompt_as_its_workspace_sto
     let (started, link) = started(dir.path(), &sevens, NEVER).await;
     let (hub, workspace) = (started.hub.clone(), started.workspace.clone());
     link.attach(&"s".into()).await;
-    let chat = hub.scheduled_session(&"s".into()).await.unwrap();
-    let (arrived, reply) = sevens.services.sessions().hold_delivery();
+    let chat = hub.scheduler(&"s".into()).await.unwrap();
+    let (arrived, reply) = sevens.services.executions().hold_delivery();
     chat.submit(submission("first", Timing::Now)).await.unwrap();
     for_signal("the prompt to reach the worker", arrived).await.unwrap();
     says(&sevens, working());
@@ -109,17 +112,20 @@ async fn a_chat_doesnt_close_a_worker_that_refuses_a_prompt_as_its_workspace_sto
     waiting::task::wait("the worker to receive shutdown", || !sevens.asked_to_stop().is_empty()).await;
     reply.send(Err(rrpc::Error::Unavailable)).unwrap();
     for_signal("the worker to finish replying", ending).await.unwrap();
-    let mut view = chat.view();
-    let uncertain = view
-        .wait_for(|view| matches!(view.prompts.as_slice(), [PromptView::Sent { state: PromptState::Uncertain, .. }]));
-    drop(for_signal("the chat to hear the refusal", uncertain).await.unwrap());
+    waiting::task::wait("the chat to hear the refusal", || {
+        let id = "s".into();
+        let (memory, _, _) = started.hub.scheduling_facts(&id);
+        let sent = started.hub.store.sent_prompts(&id, &memory).unwrap();
+        matches!(sent.as_slice(), [SentPrompt { state: PromptState::Uncertain, .. }])
+    })
+    .await;
     assert!(link.connected().is_ok());
     agent_goes(&sevens);
     recorded(&sevens).await;
 
     let store = &started.hub.store;
     assert_eq!((exits(store), runs_an_agent(store)), (1, false));
-    assert_eq!(store.saved_session(&"s".into()).unwrap().handoff, Some("first".into()));
+    assert_eq!(store.saved_schedule(&"s".into()).unwrap().handoff, Some("first".into()));
     close.send(()).unwrap();
     for_signal("the provider to end the worker", stop).await.unwrap();
     assert_eq!(sevens.counts(), (1, 2));
@@ -143,9 +149,11 @@ async fn a_ready_prompt_stays_queued_even_before_the_chat_can_hear_that_its_link
         }
         let chat = Chat::on(&link).await;
         recorded(&sevens).await;
-        let mut view = chat.hub.view();
         if how != BeforeAttach {
-            drop(for_signal("the chat to catch up", view.wait_for(|view| !view.stale)).await.unwrap());
+            waiting::task::wait("the chat to catch up", || {
+                started.hub.scheduling_facts(&"s".into()).2 == Stream::CaughtUp
+            })
+            .await;
         }
         let mut prompt = submission("queued", Timing::Later);
         let selection = idle().run.unwrap().selection;
@@ -173,7 +181,7 @@ async fn a_ready_prompt_stays_queued_even_before_the_chat_can_hear_that_its_link
             .unwrap();
         chat.hub.reconsider().await.unwrap();
 
-        let saved = started.hub.store.saved_session(&"s".into()).unwrap();
+        let saved = started.hub.store.saved_schedule(&"s".into()).unwrap();
         assert_eq!(saved.handoff, None, "{how:?}");
         assert_eq!(saved.queue[0].disposition, Disposition::Queued, "{how:?}");
         assert_eq!(link.connected().is_err(), matches!(how, Hub | Disconnected));
@@ -189,19 +197,19 @@ async fn a_refusal_while_the_worker_is_running_still_requests_a_new_dial() {
     let (dir, sevens) = (tempfile::tempdir().unwrap(), Arc::<Sevens>::default());
     let (started, link) = started(dir.path(), &sevens, NEVER).await;
     link.attach(&"s".into()).await;
-    let chat = started.hub.scheduled_session(&"s".into()).await.unwrap();
-    let sessions = sevens.services.sessions();
-    let (arrived, reply) = sessions.hold_delivery();
+    let chat = started.hub.scheduler(&"s".into()).await.unwrap();
+    let executions = sevens.services.executions();
+    let (arrived, reply) = executions.hold_delivery();
     chat.submit(submission("first", Timing::Now)).await.unwrap();
     for_signal("the prompt to reach the worker", arrived).await.unwrap();
     reply.send(Err(rrpc::Error::Unavailable)).unwrap();
 
     for_signal("the hub to close the link", link.closed()).await;
-    assert_eq!(started.hub.store.saved_session(&"s".into()).unwrap().handoff, Some("first".into()));
+    assert_eq!(started.hub.store.saved_schedule(&"s".into()).unwrap().handoff, Some("first".into()));
     sevens.worker().dial().await;
 
-    let sent = for_signal("a new attempt after the worker reported what it had", sessions.commanded()).await;
-    assert!(matches!(sent.command, SessionCommand::Deliver(prompt) if prompt.id.as_str() == "first"));
+    let sent = for_signal("a new attempt after the worker reported what it had", executions.commanded()).await;
+    assert!(matches!(sent.command, ExecutionCommand::Deliver(prompt) if prompt.id.as_str() == "first"));
     assert_eq!(sevens.counts(), (1, 1));
     started.close().await;
 }

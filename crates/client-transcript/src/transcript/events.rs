@@ -11,10 +11,8 @@ pub enum TranscriptEvent {
     NotSent { message: String, prompt: Prompt<FileToSend> },
     /// The person wants to change a prompt that didn't get through and send it again.
     Resend(Prompt<FileToSend>),
-    /// [`Transcript::chat_view`](super::Transcript::chat_view) or the warning on its tab changed.
+    /// [`Transcript::controls`](super::Transcript::controls) or the warning on its tab changed.
     ViewChanged,
-    /// The turn ended, so anything derived from the worktree may be out of date.
-    TurnEnded,
     /// `left` is the focus of the one that went, if one did, so focus that was in it can move to what's drawn now.
     Asking { left: Option<FocusHandle> },
     /// The person's answer changed, so the hub can keep it: within a moment while it's typed, or at once as something's

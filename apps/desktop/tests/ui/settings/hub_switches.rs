@@ -1,7 +1,7 @@
 use gpui_kit::TestAppContext;
 use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
-use protocol::model::{AgentAccount, AgentKind, HubSettings, SessionStatus};
-use test_hub::{PreflightAnswer, TestHub};
+use protocol::model::{AgentAccount, AgentKind, HubSettings};
+use test_hub::{PreflightAnswer, TestHub, Turn};
 
 use super::open_settings;
 use crate::support::{self, Ui};
@@ -189,7 +189,7 @@ fn a_model_that_needs_usage_credits_joins_the_picker_when_turned_on_and_stays_in
         Ok(PreflightAnswer::Found { catalog: models.clone(), account: Some(on_pro.clone()) })
     });
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = support::open_on_the_chat(cx, &hub, &chat);
     ui.wait("the models", |ui| ui.has("model-picker") && !ui.has("load-models"));
     ui.press("secondary-j");
@@ -208,7 +208,7 @@ fn a_model_that_needs_usage_credits_joins_the_picker_when_turned_on_and_stays_in
         ui.input(prompt);
         ui.press("enter");
         ui.wait_idle_with(reply, |text| text.contains(reply));
-        assert_eq!(hub.session(&chat).unwrap().model.as_str(), "fable");
+        assert_eq!(hub.controls(&chat).agent.selection.model.as_str(), "fable");
     };
     send(&mut ui, "Start", "Started");
 

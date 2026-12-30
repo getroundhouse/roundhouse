@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use client_core::records::Snapshot;
-use client_core::{FileToSend, Hub, RecordsFeed, Round};
+use client_core::{FileToSend, Hub, RecordsFeed, Round, SelectedChat};
 use client_transcript::{Transcript, TranscriptEvent};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, MessageOptions};
@@ -11,11 +14,11 @@ use gpui_kit::{
     SharedString, Styled as _, Subscription, Task, Window, div,
 };
 use protocol::capability::output::TodoList;
-use protocol::client::sessions::SessionEnsure;
-use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ChatId, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
 
-use super::changes::{Changes, ReturnToChat};
+use super::changes::{Changes, ChangesEvent};
 use super::chats::chats_menu;
 use super::dictating::Dictation;
 use super::draft::Kept;
@@ -30,21 +33,23 @@ pub(super) fn prose_lines(window: &Window) -> Pixels {
     look::Type::Body.default_lines(window)
 }
 
-pub(crate) enum ChatEvent {
+pub(crate) enum ChatViewEvent {
     Back,
+    RetryWorkspace,
     GoTo(client_ui::Destination),
 }
 
 pub(crate) struct ChatView {
-    pub(super) workspace: Workspace,
+    pub(super) workspace: WorkspaceRow,
     pub(super) hub: Hub,
-    round: Round,
+    pub(super) round: Round,
     pub(super) feed: RecordsFeed,
     pub(super) shown: Option<Shown>,
+    pub(super) settings: HashMap<ChatId, client_core::chat_settings::Edits>,
     pub(super) over: Over,
     pub(super) changes: Entity<Changes>,
     _changes_events: Subscription,
-    pub(super) pending_proposal: Option<(SessionId, client_ui::LinkedProposal)>,
+    pub(super) pending_proposal: Option<(ChatId, client_ui::LinkedProposal)>,
     pub(super) composer: MessageEditor,
     pub(super) links: Links<()>,
     pub(super) kept: Kept,
@@ -54,12 +59,12 @@ pub(crate) struct ChatView {
     pub(super) error: Option<SharedString>,
     /// Put in the composer at the next draw, since changing it needs a window.
     pub(super) put_back: Option<String>,
-    pub(super) opening: Option<Task<()>>,
+    pub(super) reads: super::chats::Reads,
 }
 
 pub(super) struct Shown {
-    pub(super) session: Session,
-    pub(super) selecting: bool,
+    pub(super) chat: Arc<SelectedChat>,
+    pub(super) draft: Option<Arc<protocol::client::chat_drafts::KeptDraft>>,
     pub(super) picking_photos: Option<Task<()>>,
     pub(super) transcript: Entity<Transcript>,
     pub(super) todos: Option<TodoList>,
@@ -68,13 +73,13 @@ pub(super) struct Shown {
     _events: Subscription,
 }
 
-impl EventEmitter<ChatEvent> for ChatView {}
+impl EventEmitter<ChatViewEvent> for ChatView {}
 
 impl ChatView {
-    /// With no `session`, joins or starts the workspace's chat.
+    /// With no `chat`, joins or starts the workspace's chat.
     pub(crate) fn new(
-        workspace: Workspace,
-        session: Option<Session>,
+        workspace: WorkspaceRow,
+        id: Option<ChatId>,
         hub: Ready,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -99,10 +104,13 @@ impl ChatView {
         links.follow_records(feed.clone());
         let kept = Kept::new(hub.drafts());
         let changes = cx.new(|cx| Changes::new(&workspace, hub.clone(), &feed, window, cx));
-        let changes_events = cx.subscribe(&changes, |chat, _, _: &ReturnToChat, cx| {
-            chat.over.put_behind();
-            chat.showing_changed(cx);
-            cx.notify();
+        let changes_events = cx.subscribe(&changes, |chat, _, event: &ChangesEvent, cx| match event {
+            ChangesEvent::ReturnToChat => {
+                chat.over.put_behind();
+                chat.showing_changed(cx);
+                cx.notify();
+            }
+            ChangesEvent::Retry => cx.emit(ChatViewEvent::RetryWorkspace),
         });
         let models = client_ui::FollowedModels::new(&hub, cx);
         let mut chat = ChatView {
@@ -113,6 +121,7 @@ impl ChatView {
             hub,
             feed,
             shown: None,
+            settings: HashMap::new(),
             over: Over::default(),
             pending_proposal: None,
             composer,
@@ -123,41 +132,36 @@ impl ChatView {
             models,
             error: None,
             put_back: None,
-            opening: None,
+            reads: super::chats::Reads::default(),
         };
-        match session {
-            Some(session) if !session.is_open() => chat.reopen(session.id, cx),
-            Some(session) => chat.show(session, cx),
-            None => chat.ensure_chat(cx),
+        if let Some(id) = id {
+            chat.open_chat(&id, true, cx);
         }
+        chat.follow_chats(cx);
         chat
     }
 
-    /// Once a new connection has caught up, as the hub's round says, a chat that couldn't be found or started is asked
-    /// for again.
     pub(crate) fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         self.links.records_changed(records, cx);
         let round = self.hub.round();
         let reconnected = std::mem::replace(&mut self.round, round) != round;
+        if reconnected {
+            self.settings.clear();
+            cx.notify();
+        }
         let reviewing = self.over.front == Front::Changes;
         if self.changes.update(cx, |changes, cx| changes.sync(records, reconnected, reviewing, cx)) {
             cx.notify();
         }
-        if reconnected && self.shown.is_none() {
-            self.error = None;
-            self.ensure_chat(cx);
-        }
         if let Some(workspace) = records.workspace(&self.workspace.id)
+            && workspace.status != WorkspaceStatus::Creating
             && *workspace != self.workspace
         {
             self.workspace = workspace.clone();
             cx.notify();
         }
         if let Some(shown) = &mut self.shown {
-            if let Some(session) = records.session(&shown.session.id) {
-                shown.session.clone_from(session);
-            }
-            if shown.goal.sync(records, &shown.session, self.hub.round()) {
+            if shown.goal.sync(records, &shown.chat.controls, self.hub.round()) {
                 cx.notify();
             }
             shown.transcript.update(cx, |transcript, cx| transcript.records_changed(records, cx));
@@ -168,8 +172,13 @@ impl ChatView {
         self.over_records_changed(records, cx);
     }
 
-    pub(crate) fn session(&self) -> Option<&SessionId> {
-        self.shown.as_ref().map(|shown| &shown.session.id)
+    pub(crate) fn chat(&self) -> Option<&ChatId> {
+        self.shown.as_ref().map(|shown| &shown.chat.id)
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn shown_record(&self) -> Option<&SelectedChat> {
+        self.shown.as_ref().map(|shown| shown.chat.as_ref())
     }
 
     pub(crate) fn workspace(&self) -> &WorkspaceId {
@@ -190,11 +199,6 @@ impl ChatView {
         self.composer.text(cx)
     }
 
-    #[cfg(feature = "testing")]
-    pub(crate) fn shown_record(&self) -> Option<&Session> {
-        self.shown.as_ref().map(|shown| &shown.session)
-    }
-
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn transcript(&self) -> Option<Entity<Transcript>> {
         self.shown.as_ref().map(|shown| shown.transcript.clone())
@@ -204,59 +208,25 @@ impl ChatView {
         self.models.default_agent(&self.workspace.provider, self.feed.snapshot().agents())
     }
 
-    /// Another client, or whoever made this workspace, may be about to give it a chat, so this joins that rather than
-    /// making a second.
-    fn ensure_chat(&mut self, cx: &mut Context<Self>) {
-        let (id, agent) = (self.workspace.id.clone(), self.default_agent());
-        let found = self.hub.ask(SessionEnsure { workspace_id: id, agent });
-        self.opening = Some(cx.spawn(async move |this, cx| {
-            let found = found.recv().await;
-            let _ = this.update(cx, |chat, cx| {
-                chat.opening = None;
-                match found {
-                    Ok(session) => chat.show(session, cx),
-                    Err(e) => chat.error = Some(format!("Couldn't open a chat: {e}").into()),
-                }
-                cx.notify();
-            });
-        }));
-    }
-
-    pub(super) fn show(&mut self, session: Session, cx: &mut Context<Self>) {
+    pub(super) fn show(&mut self, chat: Arc<SelectedChat>, cx: &mut Context<Self>) {
         self.end_dictation(cx);
-        let opening = self.shown.is_none();
-        let pasted = std::mem::take(&mut self.kept.files);
+        if self.shown.is_some() {
+            self.kept = Kept::new(self.hub.drafts());
+            self.put_back = Some(String::new());
+        }
         let records = self.feed.snapshot();
-        let transcript = cx.new(|cx| Transcript::new(self.hub.clone(), &self.feed, &session, cx));
+        let transcript = cx.new(|cx| Transcript::new(self.hub.clone(), &self.feed, &chat.controls, cx));
         let events = cx.subscribe(&transcript, |chat, _, event: &TranscriptEvent, cx| chat.heard(event, cx));
         transcript.update(cx, |transcript, cx| transcript.records_changed(&records, cx));
-        let todos = records.todos(&session).filter(|list| !list.items.is_empty()).cloned();
+        let todos = records.todos(&chat.id).filter(|list| !list.items.is_empty()).cloned();
         let mut steps = client_ui::StepsTrayState::default();
         steps.sync(todos.as_ref());
         let mut goal = client_ui::goals::Bar::default();
-        goal.sync(&records, &session, self.hub.round());
-        self.shown = Some(Shown {
-            session,
-            selecting: false,
-            picking_photos: None,
-            transcript,
-            todos,
-            steps,
-            goal,
-            _events: events,
-        });
+        goal.sync(&records, &chat.controls, self.hub.round());
+        self.shown =
+            Some(Shown { chat, draft: None, picking_photos: None, transcript, todos, steps, goal, _events: events });
         if let Some((id, proposal)) = self.pending_proposal.take() {
             self.open_linked_proposal(id, proposal, cx);
-        }
-        self.take_draft(cx);
-        if opening {
-            if self.put_back.as_deref() == Some("") && !self.composer.text(cx).trim().is_empty() {
-                self.put_back = None;
-            }
-            for problem in self.kept.files.append(pasted) {
-                self.say(&problem, cx);
-            }
-            self.keep_typed(true, cx);
         }
         self.showing_changed(cx);
         cx.notify();
@@ -292,14 +262,14 @@ impl ChatView {
             // Drawn in the composer's place, or gone from it, which dictation follows.
             TranscriptEvent::Asking { .. } => self.showing_changed(cx),
             TranscriptEvent::GoTo(target) => {
-                cx.emit(ChatEvent::GoTo(target.clone()));
+                cx.emit(ChatViewEvent::GoTo(target.clone()));
                 return;
             }
             TranscriptEvent::OpenSubagent { subagent, title } => {
                 self.open_subagent(subagent.clone(), title.clone(), cx);
             }
             TranscriptEvent::OpenProposal { proposal } => self.open_proposal(proposal, cx),
-            TranscriptEvent::TurnEnded | TranscriptEvent::Answering { .. } | TranscriptEvent::FindClosed => return,
+            TranscriptEvent::Answering { .. } | TranscriptEvent::FindClosed => return,
         }
         cx.notify();
     }
@@ -314,7 +284,7 @@ impl Render for ChatView {
             return over;
         }
         let sheet = self.dictation_sheet(window, cx);
-        let back = chrome::back(cx, |_, _, cx| cx.emit(ChatEvent::Back));
+        let back = chrome::back(cx, |_, _, cx| cx.emit(ChatViewEvent::Back));
         let title = SharedString::from(self.title().to_string());
         let branch = chrome::branch_under_name(&self.workspace);
         let body: AnyElement = match &self.shown {
@@ -336,7 +306,8 @@ impl Render for ChatView {
                     None => banner,
                 })
             })
-            .children(self.stop_banner(cx))
+            .children(self.changes.read(cx).warning(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::RetryWorkspace))))
+            .children(self.stop_banner())
             .child(body)
             .children(self.goal_heading(window, cx))
             .children(self.steps_tray(window, cx))

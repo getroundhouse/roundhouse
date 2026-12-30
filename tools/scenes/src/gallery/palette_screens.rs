@@ -1,8 +1,8 @@
 use gpui_kit::px;
 use protocol::fixtures::events::{replied, text, turn_ending_with, user_prompt};
-use protocol::model::{Local, OwnPullRequest, PrState, SessionStatus, Title, WorkspaceStatus};
+use protocol::model::{Local, OwnPullRequest, PrState, Title, WorkspaceStatus};
 use spec_screens::chats;
-use test_hub::{HOUR_MS, NOW_MS, TestHub};
+use test_hub::{HOUR_MS, NOW_MS, TestHub, Turn};
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -17,11 +17,11 @@ pub(super) fn searchable() -> TestHub {
     let question = "Where can I see the setup log if I switch to another workspace in the sidebar?";
     let answer = "Select the workspace in the sidebar and click Setup above the chat. The log stays there even after \
                   setup finishes, so you can go back and check what ran.";
-    hub.chat(&cedar, SessionStatus::Idle, chats::answered(question, answer));
+    hub.chat(&cedar, Turn::Idle, chats::answered(question, answer));
     let chestnut = hub.workspace(&project, "chestnut-3");
     hub.chat(
         &chestnut,
-        SessionStatus::Idle,
+        Turn::Idle,
         chats::answered(
             "Can we remember which folders I had open in the sidebar when the hub reconnects?",
             "The sidebar now restores the expanded folders for each workspace.",
@@ -39,12 +39,12 @@ pub(super) fn searchable() -> TestHub {
         [text("msg-2", reply)],
         replied(reply, 9, 0.04),
     );
-    let chat = hub.chat(&cottonwood, SessionStatus::Idle, events);
+    let chat = hub.chat(&cottonwood, Turn::Idle, events);
     hub.idle_before(&chat, latest, 3 * 24 * HOUR_MS);
     let maple = hub.workspace(&project, "maple");
     let prompt = "When a PR merges, keep the row in place in the sidebar. I still want to see the last reply.";
     let reply = "I’ll change the mark to show the merge and leave the workspace where it is until you archive it.";
-    hub.chat(&maple, SessionStatus::Idle, chats::answered(prompt, reply));
+    hub.chat(&maple, Turn::Idle, chats::answered(prompt, reply));
     hub.update_workspace(&maple, |w| w.status = WorkspaceStatus::Archived);
     workspace_rows(&hub);
     hub
@@ -149,7 +149,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Press("secondary-k"),
             Step::Type("sidebar"),
@@ -162,7 +161,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(480.0)),
             Step::Press("secondary-shift-k"),
@@ -175,7 +173,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(480.0)),
             Step::Press("secondary-shift-k"),
@@ -190,7 +187,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(640.0)),
             Step::Press("secondary-shift-k"),
@@ -211,7 +207,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Press("secondary-k"),
             Step::Type("keep the row"),

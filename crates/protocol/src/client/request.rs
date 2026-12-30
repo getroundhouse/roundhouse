@@ -6,15 +6,15 @@ use protocol_macros::protocol;
 
 use super::messages::{ClientResponse, HubStatus, Reply, Request};
 use super::{
-    Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, drafts, files,
-    github_accounts, github_apps, log, new_workspace, proposals, records, references, sessions, subscriptions,
-    terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
+    Hello, HelloReply, account_sign_ins, accounts, admin, attachments, comments, drafts, files, github_accounts,
+    github_apps, new_workspace, proposals, records, references, subscriptions, terminals, tool_server_checks,
+    tool_server_saves, tool_servers, tool_sign_ins, workspaces,
 };
 use crate::attachment::Attachment;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GithubAccount,
-    GithubApp, GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Session, Terminal,
-    Workspace, WorktreeFile, WorktreeFiles,
+    GithubApp, GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Terminal, Workspace,
+    WorktreeFile, WorktreeFiles,
 };
 use crate::terminal::TerminalFitReply;
 
@@ -78,11 +78,6 @@ pub trait Client {
     fn comment_delete(request: comments::CommentDelete) -> ();
 
     #[call(stream = independent, retry = durable(client_request_id))]
-    fn session_create(request: sessions::SessionCreate) -> Session;
-    #[call(stream = independent, retry = never)]
-    fn session_ensure(request: sessions::SessionEnsure) -> Session;
-
-    #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_answer(request: proposals::ProposalAnswer) -> Proposal;
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_reply(request: proposals::ProposalReply) -> Proposal;
@@ -91,11 +86,6 @@ pub trait Client {
 
     #[call(stream = independent, retry = safe)]
     fn attachment_remove(request: attachments::AttachmentRemove) -> ();
-
-    #[call(stream = independent, retry = never)]
-    fn session_assign_account(request: sessions::SessionAssignAccount) -> Session;
-    #[call(stream = independent, retry = never)]
-    fn session_restart_agent(request: sessions::SessionRestartAgent) -> Session;
 
     #[call(stream = independent, retry = never)]
     fn account_sign_in_start(request: account_sign_ins::AccountSignInStart) -> account_sign_ins::AccountSignInBegun;
@@ -156,42 +146,6 @@ pub trait Client {
     #[call(stream = independent, retry = safe)]
     fn workspace_file_open_at(request: files::WorkspaceFileOpenAt) -> FileOpened;
 
-    #[call(stream = independent, retry = never)]
-    fn session_decide(request: agent::SessionDecide) -> ();
-    #[call(stream = independent, retry = durable(client_msg_id, id))]
-    fn session_compact(request: agent::SessionCompact) -> ();
-    #[call(stream = independent, retry = never)]
-    fn session_goal(request: agent::SessionGoal) -> ();
-    #[call(stream = independent, retry = never)]
-    fn session_reload_tool_server(request: agent::SessionReloadToolServer) -> ();
-
-    #[call(stream = independent, retry = never)]
-    fn session_retry_fresh(request: sessions::SessionRetryFresh) -> ();
-    #[call(stream = independent, retry = durable)]
-    fn session_configure(request: sessions::SessionConfigure) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_select(request: sessions::SessionSelect) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_close(request: sessions::SessionClose) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_reopen(request: sessions::SessionReopen) -> Session;
-
-    #[call(stream = independent, retry = never)]
-    fn session_conversation_start(request: conversation::SessionConversationStart) -> Session;
-    #[call(stream = independent, retry = never)]
-    fn session_conversation_end(request: conversation::SessionConversationEnd) -> Session;
-    #[call(stream = independent, retry = never)]
-    fn session_reply_heard(request: conversation::SessionReplyHeard) -> ();
-    #[call(stream = independent, retry = never)]
-    fn session_speaking(request: conversation::SessionSpeaking) -> ();
-
-    #[call(stream = independent, retry = safe)]
-    fn session_call_off_wait(request: waits::SessionCallOffWait) -> Session;
-
-    #[call(stream = independent, retry = durable)]
-    fn session_draft(request: drafts::SessionDraft) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_decision_draft(request: drafts::SessionDecisionDraft) -> Session;
     #[call(stream = independent, retry = durable)]
     fn chat_question_draft(request: drafts::ChatQuestionDraft) -> OpenQuestion;
     #[call(stream = independent, retry = durable)]
@@ -208,9 +162,6 @@ pub trait Client {
 
     #[call(stream = transfer, retry = safe)]
     fn workspace_file_diff(request: workspaces::WorkspaceFileDiff) -> FileDiff;
-
-    #[call(stream = transfer, retry = safe)]
-    fn session_read(request: log::SessionRead) -> log::Events;
 
     #[call(stream = transfer, retry = safe)]
     fn attachment_add(request: attachments::AttachmentAdd) -> Attachment;

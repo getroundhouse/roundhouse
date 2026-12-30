@@ -95,7 +95,7 @@ impl TestHub {
                 Some(wire.seven_pause()),
                 serves(intro, &key),
             );
-            let rpc = admitted(seven, &wire);
+            let rpc = application_channel(seven, &wire);
             connection.use_client_seven_on(rpc, runtime::handle())?;
             Ok(connection)
         }
@@ -126,7 +126,7 @@ impl TestHub {
                 serves(intro, &key),
             );
             let ends = TestEnds { key: key.clone(), seven: seven.closer(), pipe: Some((pipe, open)) };
-            let rpc = admitted(seven, &wire);
+            let rpc = application_channel(seven, &wire);
             let transport = Transport::new(client_read, client_write, ends);
             let (connection, _ended) = Connection::with_control(rpc, transport, runtime::handle())?;
             connection.hello(intro.clone())?;
@@ -149,7 +149,7 @@ impl TestHub {
         );
         let closer = seven.closer();
         let ends = TestEnds { key, seven: closer.clone(), pipe: None };
-        let rpc = admitted(seven, &wire);
+        let rpc = application_channel(seven, &wire);
         let (connection, _ended) = Connection::application(rpc, None, ends, runtime::handle())?;
         Ok((connection, closer))
     }
@@ -161,16 +161,14 @@ fn serves<'a>(intro: &'a Introduction, key: &str) -> Option<(&'a str, rrpc::Rout
     Some((intro.device_name.as_deref().unwrap_or(CLIENT_NAME), serves.on(key.into())))
 }
 
-fn admitted(seven: hub::SevenSession, wire: &WireRules) -> ApplicationChannel {
-    let status = wire.status_read(seven.status.clone());
+fn application_channel(seven: hub::SevenSession, wire: &WireRules) -> ApplicationChannel {
     let asked = wire.asked.clone();
-    let rpc = ApplicationChannel::with_drain(seven.client.clone(), move |excluded| {
+    ApplicationChannel::with_drain(wire.client(seven.client.clone()), move |excluded| {
         // The hub's calls to the client last as long as all of it does.
         let seven = &seven;
         asked.record_drain();
         Box::pin(seven.session.drain_commands_except(excluded))
-    });
-    rpc.admitted(&status)
+    })
 }
 
 struct TestEnds {

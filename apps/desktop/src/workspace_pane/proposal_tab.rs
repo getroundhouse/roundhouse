@@ -14,7 +14,7 @@ use gpui_kit::{
     Subscription, Window, div,
 };
 use look::{IconSizing as _, InRegion as _, Region};
-use protocol::model::{Proposal, ProposalId, SessionId};
+use protocol::model::{ChatId, Proposal, ProposalId};
 
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};
@@ -27,7 +27,7 @@ pub(super) struct Proposals {
 }
 
 struct ProposalTab {
-    session: SessionId,
+    id: ChatId,
     content: Content,
     in_front: bool,
 }
@@ -57,8 +57,8 @@ impl Proposals {
         }
     }
 
-    pub(super) fn tab_session(&self) -> Option<&SessionId> {
-        self.tab.as_ref().map(|tab| &tab.session)
+    pub(super) fn tab_chat(&self) -> Option<&ChatId> {
+        self.tab.as_ref().map(|tab| &tab.id)
     }
 
     pub(super) fn view(&self) -> Option<&Entity<ProposalView>> {
@@ -82,16 +82,16 @@ impl WorkspacePane {
     /// A chip can name a proposal before the feed of its chat has caught up.
     pub(super) fn open_linked_proposal(
         &mut self,
-        session: SessionId,
+        id: ChatId,
         proposal: client_ui::LinkedProposal,
         cx: &mut Context<Self>,
     ) {
-        if self.shown.all().proposal(&session, &proposal.id).is_some() {
-            self.open_proposal_tab(session, &proposal.id, true, cx);
+        if self.shown.all().proposal(&id, &proposal.id).is_some() {
+            self.open_proposal_tab(id, &proposal.id, true, cx);
             return;
         }
         self.proposals.take(cx);
-        self.proposals.tab = Some(ProposalTab { session, content: Content::Loading(proposal), in_front: true });
+        self.proposals.tab = Some(ProposalTab { id, content: Content::Loading(proposal), in_front: true });
         self.bring_to_front(Showing::Proposal, cx);
     }
 
@@ -101,28 +101,22 @@ impl WorkspacePane {
 
     /// The pane takes records in after the feed has them, and decides then whether the tab shows it by itself.
     #[cfg(any(test, feature = "testing"))]
-    pub fn has_proposal(&self, session: &SessionId, proposal: &ProposalId) -> bool {
-        self.shown.all().proposal(session, proposal).is_some()
+    pub fn has_proposal(&self, id: &ChatId, proposal: &ProposalId) -> bool {
+        self.shown.all().proposal(id, proposal).is_some()
     }
 
     /// Until the pane has its record there's nothing to show, so the tab stays as it is, rather than coming to the
     /// front with another proposal in it.
-    pub fn open_proposal_tab(
-        &mut self,
-        session: SessionId,
-        proposal: &ProposalId,
-        to_front: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn open_proposal_tab(&mut self, id: ChatId, proposal: &ProposalId, to_front: bool, cx: &mut Context<Self>) {
         let showing = self.proposal_tab(cx).as_ref() == Some(proposal);
         if !showing {
-            let Some(record) = self.shown.all().proposal(&session, proposal).cloned() else { return };
+            let Some(record) = self.shown.all().proposal(&id, proposal).cloned() else { return };
             let in_front = self.proposals.in_front();
             let hub = self.linked.clone();
             let links = Self::file_links(cx);
             let view = cx.new(|cx| ProposalView::new(record, hub, cx).with_file_links(links));
             let pane = cx.weak_entity();
-            let chat = session.clone();
+            let chat = id.clone();
             view.update(cx, |view, _| {
                 view.set_dictation_hints(move |cx| {
                     pane.upgrade().map_or_else(Around::default, |pane| pane.read(cx).chat_around(&chat, cx))
@@ -137,7 +131,7 @@ impl WorkspacePane {
             });
             self.proposals.take(cx);
             self.proposals.tab =
-                Some(ProposalTab { session, content: Content::Ready { view, _answers: answers }, in_front });
+                Some(ProposalTab { id, content: Content::Ready { view, _answers: answers }, in_front });
         }
         if to_front {
             // Open on a line in the chat asks for the proposal as it is now, so a revision the tab held back shows.
@@ -157,8 +151,8 @@ impl WorkspacePane {
     }
 
     pub(super) fn keep_proposal_tab_valid(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.proposals.tab_session() else { return };
-        if !self.open_sessions().any(|s| &s.id == session) {
+        let Some(id) = self.proposals.tab_chat() else { return };
+        if !self.open_chats().any(|s| &s.id == id) {
             self.close_proposal_tab(cx);
         }
     }
@@ -182,16 +176,16 @@ impl WorkspacePane {
                     unseen.filter(|newest| newest.created_at_ms > proposal.created_at_ms).or(Some(proposal.clone()));
             }
         }
-        if let Some(ProposalTab { session, content: Content::Loading(proposal), in_front }) = &self.proposals.tab {
-            if changes.proposals(session) {
-                self.open_proposal_tab(session.clone(), &proposal.id.clone(), *in_front, cx);
+        if let Some(ProposalTab { id, content: Content::Loading(proposal), in_front }) = &self.proposals.tab {
+            if changes.proposals(id) {
+                self.open_proposal_tab(id.clone(), &proposal.id.clone(), *in_front, cx);
             }
             return;
         }
         // Not over what the person has chosen or written in the tab and not sent, which showing another would lose.
         let unsent = self.proposals.view().is_some_and(|view| view.read(cx).has_unsent(cx));
         if let Some(proposal) = unseen.filter(|_| !self.proposals.in_front() && !unsent) {
-            self.open_proposal_tab(proposal.session_id.clone(), &proposal.id, false, cx);
+            self.open_proposal_tab(proposal.chat_id.clone(), &proposal.id, false, cx);
         }
     }
 
@@ -217,7 +211,7 @@ impl WorkspacePane {
             Content::Loading(..) => look::nothing_to_show("Loading proposal…").into_any_element(),
             Content::Ready { view, .. } => view.clone().into_any_element(),
         };
-        let from = self.shown.session(&tab.session).map(|chat| (chat.id.clone(), chat.label().to_string()));
+        let from = self.row(&tab.id).map(|chat| (chat.id.clone(), chat.label().to_string()));
         v_flex()
             .region(Region::Proposal)
             .flex_1()

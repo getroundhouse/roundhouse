@@ -1,7 +1,7 @@
 use protocol::capability::approvals::SettingsChange;
 use protocol::capability::calls::Call;
 use protocol::event::{About, EventBody};
-use protocol::model::{ApprovalId, AwsRole, Seq, SessionStatus};
+use protocol::model::{ApprovalId, AwsRole, Seq};
 use serde_json::json;
 use test_hub::TestHub;
 use test_hub::events::{command, first_turn, said, text, typed_call, user_prompt};
@@ -28,7 +28,7 @@ fn asking(before: Vec<EventBody>, tool: &str, change: &SettingsChange, why: &str
     let call = Call::Mcp { server: "roundhouse".into(), tool: tool.into(), input: json!({ "reason": why }) };
     events.push(typed_call("msg-9", "mcp-9", call));
     let hub = TestHub::new();
-    let chat = hub.chat(&sidebar(&hub), SessionStatus::WaitingApproval, events);
+    let chat = hub.chat(&sidebar(&hub), test_hub::Turn::Working, events);
     // Once the chat is there, since a hub that finds one from before it started cancels it.
     if let Some(mut last) = hub.events_from(&chat, Seq::FIRST).pop() {
         let request = EventBody::ApprovalRequested {

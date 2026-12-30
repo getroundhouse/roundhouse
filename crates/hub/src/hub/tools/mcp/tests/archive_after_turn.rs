@@ -11,7 +11,7 @@ use crate::hub::stand_in_workers::{TIMEOUT, the_agent_says};
 const ARCHIVE: &str = "archive_self_after_turn";
 
 fn workspace(w: &Working) -> WorkspaceId {
-    w.server.hub.store.get_session(&w.id).unwrap().session.workspace_id
+    w.server.hub.store.chat_workspace(&w.id).unwrap()
 }
 
 fn status(w: &Working) -> WorkspaceStatus {
@@ -34,7 +34,7 @@ async fn the_workspace_is_archived_after_the_reply_and_a_retry_never_archives_it
     assert_eq!(status(&w), WorkspaceStatus::Ready);
     the_agent_says(hub, &w.asked, &w.id, [replied("Merged.", 2, 0.01)]).await;
     waiting::task::until(TIMEOUT, "archived", || status(&w) == WorkspaceStatus::Archived).await;
-    let reply = hub.store.get_session(&w.id).unwrap().session.reply_seq;
+    let reply = hub.store.reply_seq(&w.id);
     let events = hub.store.read_events(&w.id, reply, 1, u64::MAX, false).unwrap();
     assert!(matches!(&events[0].body, EventBody::TurnEnded { result: Some(text), .. } if text == "Merged."));
 

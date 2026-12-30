@@ -8,7 +8,7 @@ use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::McpContent;
 use protocol::client::switches::{SetOutcome, Switch};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AttachmentId, Seq, SessionId};
+use protocol::model::{AttachmentId, ChatId};
 
 use crate::support::{TestDaemon, calls, is_alive, wait_until};
 
@@ -40,8 +40,8 @@ type Shown = Vec<(AttachmentId, MediaType)>;
 type Said = (Option<String>, Vec<String>);
 
 /// Each tool's result in the chat, in turn: what it says, and its images.
-fn results(daemon: &TestDaemon, chat: &SessionId) -> Vec<(Said, Shown)> {
-    let (events, _) = daemon.client().session_read(chat, Seq::new(1), 1000, true).unwrap();
+fn results(daemon: &TestDaemon, chat: &ChatId) -> Vec<(Said, Shown)> {
+    let events = daemon.events(chat);
     let blocks = events.into_iter().filter_map(|event| match event.body {
         EventBody::AgentUser { blocks, .. } => Some(blocks),
         _ => None,
@@ -77,11 +77,11 @@ fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_o
     assert_eq!(client.set_switch(Switch::Browser, true).unwrap(), SetOutcome::Applied);
     let (_, chat) = daemon.workspace(&client);
 
-    let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
+    let shot = calls::run(&daemon, &client, &chat.id, SCREENSHOT, 1);
     let given_while_on = daemon.last_given_servers();
     let started = browsers(&record);
     assert_eq!(client.set_switch(Switch::Browser, false).unwrap(), SetOutcome::Applied);
-    let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);
+    let refused = calls::run(&daemon, &client, &chat.id, SCREENSHOT, 2);
 
     assert_eq!(given_while_on, ["browser", "roundhouse"]);
     let [(_, false)] = shot.as_slice() else { panic!("one call that worked: {shot:?}") };

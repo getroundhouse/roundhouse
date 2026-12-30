@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::area::area;
 use super::{Capabilities, Claimed};
-use crate::model::{AgentSessionId, Seq, ids};
+use crate::model::{AgentConversationId, Seq, ids};
 
 area! { "a conversation";
     /// Starts with a bounded history from a different agent, without asking a model to answer it.
@@ -137,14 +137,14 @@ pub enum Start {
     New {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(1)]
-        conversation: Option<AgentSessionId>,
+        conversation: Option<AgentConversationId>,
     },
     /// A new conversation seeded from the chat after a switch or a failed recovery.
     #[n(2)]
     Handoff {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(1)]
-        conversation: Option<AgentSessionId>,
+        conversation: Option<AgentConversationId>,
         #[n(2)]
         history: Vec<HistoryItem>,
     },
@@ -152,7 +152,7 @@ pub enum Start {
     #[n(3)]
     Resume {
         #[n(1)]
-        conversation: AgentSessionId,
+        conversation: AgentConversationId,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[n(2)]
         history: Vec<HistoryItem>,
@@ -161,10 +161,10 @@ pub enum Start {
     #[n(4)]
     Fork {
         #[n(1)]
-        from: AgentSessionId,
+        from: AgentConversationId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(2)]
-        conversation: Option<AgentSessionId>,
+        conversation: Option<AgentConversationId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[n(3)]
         before: Option<AgentPoint>,
@@ -173,7 +173,7 @@ pub enum Start {
     #[n(5)]
     Import {
         #[n(1)]
-        conversation: AgentSessionId,
+        conversation: AgentConversationId,
     },
 }
 
@@ -203,7 +203,7 @@ impl Start {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Outside {
-    pub conversation: AgentSessionId,
+    pub conversation: AgentConversationId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// By the worker's clock, which a client only sorts by.

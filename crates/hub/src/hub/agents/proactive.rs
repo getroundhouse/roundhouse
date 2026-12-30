@@ -25,7 +25,7 @@ impl Hub {
     }
 
     /// Runs while the hub serves, warming desired dynamic catalogs on startup and whenever providers, accounts,
-    /// defaults, local CLI selections, or open ambient sessions change, and refreshing stale catalogs on schedule.
+    /// defaults, local CLI selections, or open ambient chats change, and refreshing stale catalogs on schedule.
     pub(crate) async fn watch_model_catalogs(self: Arc<Self>) {
         let mut providers = self.provider_changes();
         let mut wake = self.model_lists.wake.subscribe();
@@ -135,11 +135,11 @@ impl Hub {
         if !self.agents.iter().any(super::catalog::AgentOffer::discovers_models) {
             return Ok(Vec::new());
         }
-        let ambient_sessions = self.blocking(crate::store::Store::open_ambient_agent_providers).await?;
+        let ambient_chats = self.blocking(crate::store::Store::open_ambient_agent_providers).await?;
         let now = self.now_ms();
         let heard = self.observations.values_of::<AccountLimits>();
         let connected = self.connected_preflight_providers().await;
-        let ambient_pairs: HashSet<(AgentKind, ProviderName)> = ambient_sessions.into_iter().collect();
+        let ambient_pairs: HashSet<(AgentKind, ProviderName)> = ambient_chats.into_iter().collect();
         let mut keys = Vec::new();
         for offer in self.agents.iter().filter(|offer| offer.discovers_models()) {
             let agent = offer.kind();

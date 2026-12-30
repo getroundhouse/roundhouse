@@ -1,10 +1,6 @@
-use protocol::client::HubNotice;
-use protocol::client::listed::WorkspaceObservations;
-use protocol::model::{
-    ChangeSummary, Level, LineCounts, Observation, ObservationKey, Observed, Records, Rev, WorkspaceId,
-};
+use protocol::model::{Level, Rev};
 
-use super::super::{HubRecords, Taken};
+use super::super::Taken;
 use super::{ByRevision, Revised};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,106 +131,4 @@ fn letting_go_of_a_level_drops_its_copies_and_removals_and_nothing_else() {
     assert_eq!((value(&kept, &OF_W), value(&kept, &LISTED), value(&kept, &APART)), (None, Some(1), Some(1)));
     assert!(kept.apply(made(other, 3, 4), &mut taken), "its removal was let go of with it");
     assert!(!kept.let_go(&Level::Workspace { id: "v".into() }), "nothing held of that");
-}
-
-#[test]
-fn letting_go_of_a_workspaces_level_leaves_its_observations_of_the_hubs_level() {
-    let mut held = HubRecords::default();
-    held.apply_list(list(vec![lines("w", 1, 2)], 3));
-
-    let changed = held.let_go_of(&Level::Workspace { id: "w".into() });
-
-    assert_eq!((changed, shown(&held, "w")), (false, current(1)));
-}
-
-fn lines(workspace: &str, added: u64, rev: u64) -> Observation {
-    let lines = Observed::Current { value: LineCounts { added, removed: 0 } };
-    Observation::WorkspaceLines { workspace_id: workspace.into(), lines, rev: Rev::new(rev) }
-}
-
-fn shown(held: &HubRecords, workspace: &str) -> Observed<LineCounts> {
-    held.snapshot().workspace_lines(&workspace.into()).clone()
-}
-
-fn current(added: u64) -> Observed<LineCounts> {
-    Observed::Current { value: LineCounts { added, removed: 0 } }
-}
-
-fn list(observations: Vec<Observation>, rev: u64) -> Records {
-    Records { observations, rev: Rev::new(rev), ..Records::default() }
-}
-
-#[test]
-fn an_observation_keeps_its_newest_copy_and_goes_when_the_feed_says_as_a_record_does() {
-    let mut held = HubRecords::default();
-    assert_eq!(shown(&held, "w"), Observed::NotKnown, "until it's arrived");
-    held.apply_list(list(vec![lines("w", 1, 2), lines("v", 1, 2), Observation::Unknown], 3));
-    let listed = held.snapshot();
-
-    assert!(held.apply_notice(HubNotice::Observation(lines("w", 3, 5))), "a newer copy");
-    assert!(!held.apply_notice(HubNotice::Observation(lines("w", 2, 4))), "an older copy that arrives late");
-    assert!(!held.apply_notice(HubNotice::Observation(lines("v", 9, 1))), "a copy older than the list");
-    assert!(!held.apply_notice(HubNotice::Observation(Observation::Unknown)), "a kind this build doesn't know");
-    assert!(held.snapshot().changes_since(&listed).any());
-    held.apply_list(list(vec![lines("w", 1, 2), lines("v", 1, 2)], 4));
-    assert_eq!((shown(&held, "w"), shown(&held, "v")), (current(3), current(1)), "after a list from before the change");
-    let gone = ObservationKey::WorkspaceLines { workspace_id: "w".into() };
-    assert!(held.apply_notice(HubNotice::ObservationRemoved { observation: gone, rev: Rev::new(6) }));
-    assert!(!held.apply_notice(HubNotice::Observation(lines("w", 3, 5))), "a copy older than its removal");
-    held.apply_list(list(Vec::new(), 7));
-
-    assert_eq!((shown(&held, "w"), shown(&held, "v")), (Observed::NotKnown, Observed::NotKnown));
-}
-
-fn changes(workspace: &str, base: &str, rev: u64) -> Observation {
-    let changes = Observed::AsOf { value: ChangeSummary::new(base.into(), Vec::new()), as_of_ms: 1 };
-    Observation::WorkspaceChanges { workspace_id: workspace.into(), changes, rev: Rev::new(rev) }
-}
-
-fn workspace_list(workspace: &str, observations: Vec<Observation>, rev: u64) -> WorkspaceObservations {
-    WorkspaceObservations { workspace_id: workspace.into(), observations, rev: Rev::new(rev) }
-}
-
-#[derive(Debug, PartialEq)]
-enum Read {
-    /// That the hub hasn't listed the workspace's level.
-    Unsent,
-    NotKnown,
-    Against(String),
-}
-
-fn read(held: &HubRecords, workspace: &str) -> Read {
-    match held.snapshot().workspace_changes(&WorkspaceId::from(workspace)) {
-        None => Read::Unsent,
-        Some(Observed::AsOf { value, .. } | Observed::Current { value }) => {
-            Read::Against(value.base_commit.to_string())
-        }
-        Some(Observed::NotKnown | Observed::Unknown) => Read::NotKnown,
-    }
-}
-
-#[test]
-fn a_workspace_s_list_says_what_is_held_of_its_level_alone_until_it_s_let_go_of() {
-    let mut held = HubRecords::default();
-    assert!(held.apply_notice(HubNotice::Observation(changes("v", "b1", 2))));
-    held.apply_list(list(vec![lines("w", 1, 2)], 3));
-    assert_eq!(read(&held, "w"), Read::Unsent, "no list of w's level yet");
-
-    assert!(held.apply_workspace_list(workspace_list("w", Vec::new(), 4)), "the hub sends w's level");
-    assert_eq!(read(&held, "w"), Read::NotKnown, "not read yet");
-    assert!(held.apply_notice(HubNotice::Observation(changes("w", "b1", 5))));
-    let before = held.snapshot();
-    assert!(held.apply_workspace_list(workspace_list("w", vec![changes("w", "b2", 6)], 6)));
-    assert!(held.snapshot().changes_since(&before).workspace_changes(&"w".into()));
-    assert!(!held.snapshot().changes_since(&before).workspace_changes(&"v".into()));
-    let lines_of_w = |snapshot: &super::super::Snapshot| std::ptr::from_ref(snapshot.workspace_lines(&"w".into()));
-    assert_eq!(lines_of_w(&held.snapshot()), lines_of_w(&before), "w's lines, which didn't change, are shared");
-    assert_eq!(read(&held, "w"), Read::Against("b2".into()));
-    assert!(held.apply_workspace_list(workspace_list("w", Vec::new(), 7)), "gone from the list");
-    held.apply_workspace_list(workspace_list("v", vec![changes("v", "b1", 2)], 8));
-
-    assert_eq!((read(&held, "w"), read(&held, "v")), (Read::NotKnown, Read::Against("b1".into())));
-    assert_eq!(shown(&held, "w"), current(1), "the hub's level stays");
-    assert!(held.let_go_of(&Level::Workspace { id: "w".into() }));
-    assert_eq!((read(&held, "w"), read(&held, "v")), (Read::Unsent, Read::Against("b1".into())));
 }

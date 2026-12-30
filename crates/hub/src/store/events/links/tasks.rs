@@ -18,7 +18,7 @@ impl Index<'_> {
             WHERE s.session_id=? AND s.task=?",
             Binding::LIST
         ))?;
-        let mut rows = query.query(params![self.session, task.id.as_str()])?;
+        let mut rows = query.query(params![self.chat, task.id.as_str()])?;
         let c = Binding::at(0);
         let mut prior = None;
         let mut ended = false;
@@ -40,7 +40,7 @@ impl Index<'_> {
                 WHERE session_id=? AND seq=? AND member=? AND role=?",
                 )?
                 .query_row(
-                    params![self.session, seq_column(site.at.seq), site.at.member, name(Role::Launch)],
+                    params![self.chat, seq_column(site.at.seq), site.at.member, name(Role::Launch)],
                     OneValue::read::<String>,
                 )
                 .optional()?

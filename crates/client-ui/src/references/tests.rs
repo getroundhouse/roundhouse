@@ -44,3 +44,25 @@ fn a_cards_words_for_a_pull_request_in_the_merge_queue_are_the_bars() {
 
     assert_eq!(said, cases.map(|(_, word)| ("Pull request", word)));
 }
+
+#[test]
+fn a_link_can_open_a_chat_outside_the_current_workspace_and_only_reports_a_confirmed_miss() {
+    use client_core::records::HubRecords;
+    use protocol::client::chat_references::Reference;
+    use protocol::link::Link;
+    use protocol::model::ChatId;
+
+    use super::roundhouse::Resolved;
+    use crate::Destination;
+
+    let mut held = HubRecords::default();
+    let id = ChatId::from("other");
+    let link = Link::Chat(id.clone());
+    assert_eq!(Resolved::read(&held.snapshot(), &link), None);
+    let chat = protocol::fixtures::chat_reference("other");
+    let destination = Destination::Chat(chat.workspace_id.clone(), id.clone());
+    held.apply_chip_references([(id.clone(), Reference::Found(chat).into())].into());
+    assert_eq!(Resolved::read(&held.snapshot(), &link).and_then(Resolved::destination), Some(destination));
+    held.apply_chip_references([(id.clone(), Reference::Missing(id).into())].into());
+    assert!(matches!(Resolved::read(&held.snapshot(), &link), Some(Resolved::Missing(_))));
+}

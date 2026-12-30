@@ -1,23 +1,23 @@
 //! Multi-level [`RecordsFeed`] and [`Hub`] integration tests running against the real in-memory `hub::Hub` via
 //! [`TestHub`].
 
-use client_core::{Hub, OpenSession, RecordsFeed, View};
+use client_core::{Hub, RecordsFeed, TranscriptReader, View};
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::switches::HubSwitchesClient;
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, Ending, Level, LineCounts, MessageId, Observation, Observed,
-    ReferenceAsk, ReplyPlace, Rev, SessionId, SessionStatus, SettledBy, SubagentId, SubagentStatus, WorkspaceId,
+    ChangeStatus, ChangeSummary, ChangedFile, ChatId, Ending, Level, LineCounts, MessageId, Observation, Observed,
+    ReferenceAsk, ReplyPlace, Rev, SettledBy, SubagentId, SubagentStatus, WorkspaceId,
 };
 use test_hub::events::{subagent_ended, subagent_started};
-use test_hub::{Following, TestHub};
+use test_hub::{Following, TestHub, Turn};
 
 /// Each level that has a list says `n`. Passing `extra_repos` advances SQLite's monotonic revision before the
-/// workspace, session, replies, and observations are seeded, without changing `elm` or `chat`'s IDs.
-fn reconnect_hub(n: u32, extra_repos: usize) -> (TestHub, WorkspaceId, SessionId) {
+/// workspace, chat, replies, and observations are seeded, without changing `elm` or `chat`'s IDs.
+fn reconnect_hub(n: u32, extra_repos: usize) -> (TestHub, WorkspaceId, ChatId) {
     let hub = TestHub::new();
     let project = hub.project("aspen");
     let elm = hub.workspace(&project, "elm");
-    let chat = hub.chat(&elm, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&elm, Turn::Idle, Vec::new());
     for i in 0..extra_repos {
         hub.project(&format!("extra-{i}"));
     }
@@ -46,7 +46,7 @@ struct Read {
 }
 
 impl Read {
-    fn of(feed: &RecordsFeed, elm: &WorkspaceId, chat: &SessionId, reference: &ReferenceAsk) -> Read {
+    fn of(feed: &RecordsFeed, elm: &WorkspaceId, chat: &ChatId, reference: &ReferenceAsk) -> Read {
         let snapshot = feed.snapshot();
         let base = match snapshot.workspace_changes(elm) {
             Some(Observed::Current { value } | Observed::AsOf { value, .. }) => Some(value.base_commit.to_string()),
@@ -112,8 +112,7 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let feed = hub.records().unwrap();
     waiting::thread::wait("the first hub's records", || feed.connected());
     let _followed = feed.follow_workspace(&elm);
-    let session = feed.snapshot().session(&chat).unwrap().clone();
-    let _open = hub.open_transcript(&session, View::Own);
+    let _open = hub.open_transcript(&chat, View::Own);
     let twelve = protocol::fixtures::issue("example/project", 12, "").asked().unwrap();
     let view = feed.chips().view();
     view.show(vec![client_core::ChipKey::Github(twelve.clone())]);
@@ -153,7 +152,12 @@ fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     assert_eq!(following.count(elm_followed), 1, "still followed through the other handle");
     assert!(told());
     drop((another, oak_followed));
-    waiting::thread::wait("elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
+    waiting::thread::wait("both details to be released", || {
+        let snapshot = feed.snapshot();
+        following.count(elm_followed) == 0
+            && snapshot.workspace_detail(&elm).is_none()
+            && snapshot.workspace_detail(&oak).is_none()
+    });
 }
 
 /// Followed on one hub, then on another that doesn't have it.
@@ -175,46 +179,48 @@ fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
     hub.carry_on_to(&without_it);
 
     waiting::thread::wait("the hub to be followed", || following.any(|level| *level == Level::Hub));
-    waiting::thread::wait("elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
+    waiting::thread::wait("the new hub to confirm elm is missing", || {
+        let snapshot = feed.snapshot();
+        snapshot.workspaces_loaded() && snapshot.workspaces().is_empty() && snapshot.workspace_missing(&elm)
+    });
+    assert_eq!(changed_paths(&feed, &elm), None);
 }
 
-/// The copy is on another connection, which no reply on the session's reaches.
+/// The copy is on another connection, which no reply on the chat's reaches.
 #[test]
-fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
+fn a_chats_records_go_into_the_copy_its_view_is_handed() {
     let test_hub = TestHub::new();
     let project = test_hub.project("aspen");
     let workspace = test_hub.workspace(&project, "elm");
-    let chat =
-        test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
-    let session = test_hub.session(&chat).unwrap();
+    let chat = test_hub.chat(&workspace, Turn::Working, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let elsewhere = test_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&elsewhere);
     let feed = hub.records().unwrap();
 
-    let _open = hub.open_transcript(&session, View::Own);
+    let _open = hub.open_transcript(&chat, View::Own);
 
     let held = || feed.snapshot().subagents(&chat).len();
     waiting::thread::wait("the chat's subagent to be held", || held() == 1);
 }
 
 /// A hub with one chat, whose subagent has finished with `report`. Each such hub gives its records the same IDs.
-fn finished_subagent(report: &str) -> (TestHub, SessionId) {
+fn finished_subagent(report: &str) -> (TestHub, ChatId) {
     let test_hub = TestHub::new();
     let project = test_hub.project("aspen");
     let workspace = test_hub.workspace(&project, "elm");
     let events = vec![subagent_started("toolu_1", "explore", "Look", "Look"), subagent_ended("toolu_1", report, 10)];
-    let chat = test_hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = test_hub.chat(&workspace, Turn::Idle, events);
     (test_hub, chat)
 }
 
 /// The second hub tells it differently, so what's held after is what the new connection listed.
 #[test]
-fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
+fn an_open_chats_subagents_are_listed_again_on_a_new_connection() {
     let (first_hub, chat) = finished_subagent("A README.");
     let (second_hub, _) = finished_subagent("A README and a licence.");
     let hub = Hub::caught_up_on(&first_hub.connector_with_seven()(&"test".into()).unwrap());
     let feed = hub.records().unwrap();
-    let _open = hub.open_transcript(&first_hub.session(&chat).unwrap(), View::Own);
+    let _open = hub.open_transcript(&chat, View::Own);
     let report = || {
         let snapshot = feed.snapshot();
         let subagent = snapshot.subagent(&chat, &SubagentId::from("toolu_1"))?;
@@ -229,35 +235,32 @@ fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
     assert!(errors.is_empty(), "{errors:?}");
 }
 
-/// The records stay while another follower, such as a subagent's tab beside its chat, still follows the session.
+/// The records stay while another follower, such as a subagent's tab beside its chat, still follows the chat.
 #[test]
-fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
+fn a_client_that_stops_following_a_chat_lets_go_of_its_records() {
     let test_hub = TestHub::new();
     let project = test_hub.project("aspen");
     let workspace = test_hub.workspace(&project, "elm");
-    let chat =
-        test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
-    let session = test_hub.session(&chat).unwrap();
+    let chat = test_hub.chat(&workspace, Turn::Working, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let following = test_hub.following();
     let client = test_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&client);
     let feed = hub.records().unwrap();
     let held = |feed: &RecordsFeed| feed.snapshot().subagents(&chat).len();
-    let (chat_open, subagent_tab) =
-        (hub.open_transcript(&session, View::Own), hub.open_transcript(&session, View::Own));
+    let (chat_open, subagent_tab) = (hub.open_transcript(&chat, View::Own), hub.open_transcript(&chat, View::Own));
     waiting::thread::wait("the chat's subagent to be held", || held(&feed) == 1);
-    let followed = |following: &Following| following.count(|level| *level == Level::Session { id: chat.clone() });
-    let has_the_event = |open: &OpenSession| open.read(client_core::session_log::SessionLog::complete);
-    waiting::thread::wait("both to have taken in the session", || {
-        followed(&following) == 2 && has_the_event(&chat_open) && has_the_event(&subagent_tab)
+    let followed = |following: &Following| following.count(|level| *level == Level::Chat { id: chat.clone() });
+    let has_the_event = |open: &TranscriptReader| open.read(client_core::transcript_log::TranscriptLog::complete);
+    waiting::thread::wait("both to have taken in the chat", || {
+        followed(&following) == 1 && has_the_event(&chat_open) && has_the_event(&subagent_tab)
     });
 
     drop(chat_open);
-    waiting::thread::wait("the chat to stop following", || followed(&following) == 1);
+    assert_eq!(followed(&following), 1);
     let while_the_tab_follows = held(&feed);
     drop(subagent_tab);
 
-    waiting::thread::wait("the subagent to be let go of", || held(&feed) == 0);
+    waiting::thread::wait("the subagent to be let go of", || held(&feed) == 0 && followed(&following) == 0);
     assert_eq!(while_the_tab_follows, 1);
 }
 

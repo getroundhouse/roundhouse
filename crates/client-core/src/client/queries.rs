@@ -70,3 +70,20 @@ pub(crate) fn schedule(mut work: Work) -> std::io::Result<Scheduled> {
     })?;
     Ok(Box::new(Cancel(cancel)))
 }
+
+pub(crate) struct Answering<F>(pub(crate) F);
+
+impl<F> rrpc::Link for Answering<F>
+where
+    F: Fn(rrpc::Request) -> Result<Vec<u8>> + Send + Sync + 'static,
+{
+    fn enqueue(&self, request: rrpc::Request) -> Result<Pending<Vec<u8>>> {
+        let deadline = request.deadline.unwrap_or_else(|| std::time::Instant::now() + request.method.timeout.unwrap());
+        let answer = (self.0)(request);
+        Ok(Pending::new(deadline, Box::pin(async move { answer })))
+    }
+
+    fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+        Box::pin(async { Err(rrpc::Error::Unsupported) })
+    }
+}

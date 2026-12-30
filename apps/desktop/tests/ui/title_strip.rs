@@ -130,7 +130,7 @@ fn in_a_new_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let project = hub.project("signals");
     with_a_chat(&hub, &project, "ledger");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the composer", |ui| ui.has(look::Region::Composer.id()));
+    ui.wait("the composer to be ready", |ui| ui.on("send"));
     (hub, ui)
 }
 

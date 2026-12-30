@@ -32,7 +32,7 @@ impl Store {
     ) -> Result<Option<StartRecorded>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        if let Some(earlier) = follow_by_key(&tx, &follow.session_id, key)? {
+        if let Some(earlier) = follow_by_key(&tx, &follow.chat_id, key)? {
             return Ok(Some(StartRecorded::Again(earlier)));
         }
         if !insert_workspace_on(&tx, workspace, placement, None)? {
@@ -42,6 +42,8 @@ impl Store {
         let follow = insert_on(&tx, follow, &Told::default(), Some(key))?;
         let workspace = workspace_on(&tx, &workspace.id)?;
         tx.commit()?;
+        self.background_changed(&follow.chat_id);
+        self.starts_changed(&workspace.started_by);
         Ok(Some(StartRecorded::Started { workspace: Box::new(workspace), follow }))
     }
 }

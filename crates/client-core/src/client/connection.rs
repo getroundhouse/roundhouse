@@ -7,10 +7,8 @@ use std::time::{Instant, SystemTime};
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubNotice, Request};
-use protocol::event::SessionEvent;
 use protocol::frame::{self, Invocation};
-use protocol::model::{AttachmentId, DeviceId, SessionId};
-use protocol::tail::{StreamDelta, Tail};
+use protocol::model::{AttachmentId, ChatId, DeviceId};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -25,10 +23,6 @@ use super::{commands, lines, queueing};
 /// To carry on once a subscription ends, subscribe again from one past the last event's `seq`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SubscriptionItem {
-    Event(Box<SessionEvent>),
-    /// Replaces any streaming tail held so far.
-    Tail(Tail),
-    Delta(StreamDelta),
     Notice(Box<HubNotice>),
     Listed(Box<Listed>),
     Terminal(TerminalUpdate),
@@ -63,8 +57,8 @@ pub(super) struct Inner {
     pub(super) hub_version: OnceLock<String>,
     pub(super) control_device: OnceLock<DeviceId>,
     pub(super) lasting: Mutex<Lasting>,
-    /// Files this connection has added to a session or read back, so a prompt that carries one doesn't send its bytes.
-    pub(super) given: Mutex<HashSet<(SessionId, AttachmentId)>>,
+    /// Files this connection has added to a chat or read back, so a prompt that carries one doesn't send its bytes.
+    pub(super) given: Mutex<HashSet<(ChatId, AttachmentId)>>,
     pub(super) folding: Folding,
 }
 

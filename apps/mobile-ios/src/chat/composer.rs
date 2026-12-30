@@ -9,7 +9,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, Corner, EDGE, Lined as _, Shaped as _, Space, Strength, Type, Typeset as _};
-use protocol::client::chat_view::ChatStatus;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::prompt::{Prompt, says_or_carries};
 
 use super::view::{ChatView, Shown};
@@ -17,8 +17,11 @@ use crate::chrome::TAPPED;
 
 impl ChatView {
     fn waiting_to_send(&self) -> bool {
-        self.shown.as_ref().is_none_or(|shown| shown.selecting || shown.picking_photos.is_some())
-            || self.kept.restoring()
+        self.shown.as_ref().is_none_or(|shown| {
+            shown.draft.is_none()
+                || self.settings.get(&shown.chat.id).is_some_and(|edits| edits.waiting(&shown.chat.controls))
+                || shown.picking_photos.is_some()
+        }) || self.kept.restoring()
     }
 
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -29,9 +32,10 @@ impl ChatView {
         if self.submit_goal(&text, window, cx) || !says_or_carries(&text, self.kept.files.len()) {
             return;
         }
-        let Some(Shown { transcript, session, .. }) = &self.shown else { return };
+        let Some(Shown { transcript, chat, .. }) = &self.shown else { return };
         let text = text.trim().to_string();
-        let prompt = Prompt::carrying(text.clone(), self.kept.files.take()).with_composer(session);
+        let prompt =
+            Prompt::carrying(text.clone(), self.kept.files.take()).with_selection(chat.controls.composer_selection());
         if transcript.update(cx, |transcript, cx| transcript.send_prompt_with(prompt, cx)) {
             self.error = None;
             self.composer.clear(window, cx);
@@ -54,11 +58,10 @@ impl ChatView {
             let has_steps = self.shown.as_ref().is_some_and(|shown| shown.todos.is_some());
             return row.when(has_steps, |r| r.line_over(cx)).child(question);
         }
-        let actions = self.actions(cx);
         let colors = look::colors(cx);
         let dictating = self.is_dictating(cx);
         let focused = !dictating && self.composer.input.focus_handle(cx).contains_focused(window, cx);
-        let planning = self.shown.as_ref().is_some_and(|shown| shown.session.mode.plan);
+        let planning = self.shown.as_ref().is_some_and(|shown| shown.chat.controls.agent.mode.plan);
         let (surface, resting) = plan_mode::colors(planning, colors.control_edge, cx);
         let edge = match (dictating, focused) {
             (true, _) => Strength::Strong.of(colors.brand),
@@ -86,7 +89,7 @@ impl ChatView {
             .children(live)
             .child(fine_line)
             .test_support();
-        let typed = h_flex().items_end().gap(Space::Small).child(field).children(actions);
+        let typed = h_flex().items_end().gap(Space::Small).child(field).children(self.actions(cx));
         let under = self.dictation_controls(window, cx).or_else(|| {
             let settings = self.settings_row(window, cx);
             let microphone = self.microphone(window, cx);
@@ -107,6 +110,7 @@ impl ChatView {
         let field = self
             .composer
             .textarea(&self.links, window, cx)
+            .readonly(!self.draft_ready())
             .on_paste(move |item, _, cx| this.update(cx, |chat, cx| chat.paste(item, cx)).unwrap_or(false))
             .typeset(Type::Body, window)
             .aria_label("Message");
@@ -120,9 +124,7 @@ impl ChatView {
 
     /// Stop stays at the end so a second tap on Send can't land on it.
     fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {
-        let offer = self.shown.as_ref().map_or_default(|shown| {
-            StopOffer::of(&shown.session, shown.transcript.read(cx).chat_view().map(AsRef::as_ref))
-        });
+        let offer = self.shown.as_ref().map_or_default(|shown| StopOffer::of(&shown.chat.controls));
         let send = || {
             look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
                 .accessibility_label("Send")
@@ -139,10 +141,10 @@ impl ChatView {
         if ready { vec![send(), stop] } else { vec![stop] }
     }
 
-    pub(super) fn stop_banner(&self, cx: &gpui_kit::App) -> Option<look::Banner> {
-        let view = self.shown.as_ref()?.transcript.read(cx).chat_view()?;
+    pub(super) fn stop_banner(&self) -> Option<look::Banner> {
+        let view = &self.shown.as_ref()?.chat.controls;
         let message = client_core::chat_waits::of_stop(view)?;
-        if matches!(view.status, ChatStatus::Stopping(Some(_))) {
+        if matches!(view.activity.status, ChatStatus::Stopping(true)) {
             return Some(crate::chrome::error(message.into()));
         }
         Some(look::banner(look::BannerKind::Warning).id("stop-offline").child(message))

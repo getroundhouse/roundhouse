@@ -1,5 +1,5 @@
 //! Up to five completed exchanges, with each prompt paired at delivery.
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use protocol::short_text::start_of;
 use rusqlite::{Connection, params};
 use serde::Serialize;
@@ -29,7 +29,7 @@ columns! {
 
 /// Pair prompts at delivery with the successful turn's final reply. A steer joins that turn.
 /// Keep scanning past a switch, but never pair an unfinished prompt with the next agent's reply.
-pub(super) fn exchanges(conn: &Connection, id: &SessionId, end: Seq) -> Result<Vec<Exchange>, StoreError> {
+pub(super) fn exchanges(conn: &Connection, id: &ChatId, end: Seq) -> Result<Vec<Exchange>, StoreError> {
     let mut query = conn.prepare_cached(&format!(
         "SELECT {}
          FROM events e LEFT JOIN events p ON e.kind='prompt_taken' AND p.session_id=e.session_id
@@ -100,13 +100,13 @@ mod tests {
 
     use super::*;
     use crate::store::lock;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn the_window_crosses_agent_switches_and_pairs_at_delivery() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
-        let id = SessionId::from("s");
+        let store = store_with_chat(dir.path());
+        let id = ChatId::from("s");
         let add = |body| store.append(&id, Some(RunId::new(1)), &body).unwrap().event.seq;
         for task in ["Investigate", "Plan", "Design", "Review"] {
             let prompt = add(user_prompt(task));

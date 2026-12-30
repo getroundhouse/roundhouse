@@ -82,8 +82,8 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let link = workspace.pull_request_link.and_then(|linked| linked.link);
     assert_eq!(link.map(|link| link.url).as_deref(), Some("https://github.com/ada/rails/pull/7"));
     assert_eq!(store.workspace_placement(&"w".into()).unwrap(), WorkspacePlacement::local_checkout("/src/rails"));
-    let session = store.get_session(&"s".into()).unwrap().session;
-    assert_eq!(session.title.map(|title| title.to_string()).as_deref(), Some("Tidy the parser"));
+    let chat = store.chat(&"s".into()).unwrap();
+    assert_eq!(chat.title.map(|title| title.to_string()).as_deref(), Some("Tidy the parser"));
     let events = store.read_events(&"s".into(), Seq::new(1), 10, u64::MAX, false).unwrap();
     let places: Vec<Place> = events.iter().map(|event| event.place).collect();
     assert_eq!(places, [Place::new(1), Place::new(2), Place::new(3), Place::new(4)]);
@@ -93,8 +93,8 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let kinds = |tasks: &[AgentTask]| tasks.iter().map(|task| (task.id.to_string(), task.kind)).collect::<Vec<_>>();
     let given = vec![("t1".to_string(), TaskKind::Command)];
     assert_eq!(kinds(tasks), given, "each task's kind given");
-    assert!(session.background_tasks.is_empty(), "they ended with their worker");
-    let subagents = store.list_session_records(&"s".into()).unwrap().subagents;
+    assert!(store.saved_schedule(&"s".into()).unwrap().execution.is_none(), "the worker ended");
+    let subagents = store.list_related_records(&"s".into()).unwrap().subagents;
     let named: Vec<_> =
         subagents.iter().map(|subagent| (subagent.id.as_str(), subagent.call.as_str(), subagent.rev)).collect();
     assert_eq!(named, [("task_1", "toolu_2", Rev::new(9))]);

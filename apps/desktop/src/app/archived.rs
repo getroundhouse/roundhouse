@@ -1,5 +1,7 @@
 //! Reading history never starts a workspace pane. A live pane can reopen a closed chat, create one,
 //! follow the worktree or send a draft.
+use std::sync::Arc;
+
 use client_transcript::{Transcript, TranscriptEvent};
 use client_ui::{Destination, LinkedProposal};
 use gpui_kit::assets::IconName as Lucide;
@@ -8,25 +10,36 @@ use gpui_kit::component::input::Copy;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div,
+    StatefulInteractiveElement, Styled, Task, Window, div,
 };
 use look::{BarKind, BarSize, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, TabWidth, Type, Typeset as _};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::client::chat_lists::{ChatList, ChatRow};
 use protocol::find::transcript::TranscriptQuery;
-use protocol::model::{Place, Seq, Session, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ChatId, Place, Seq, WorkspaceId, WorkspaceStatus};
 
 use super::AppView;
 use crate::{Find, FindNext, FindPrevious, NextChat, PreviousChat};
 
 pub(super) struct History {
     pub id: WorkspaceId,
+    tabs: Option<Arc<ChatList>>,
+    _following: Task<()>,
+    selected: Option<(ChatId, Task<()>)>,
     reading: Option<Entity<Transcript>>,
     scroll: gpui_kit::ScrollHandle,
+}
+
+impl History {
+    fn chats(&self) -> &[ChatRow] {
+        self.tabs.as_ref().map_or(&[], |list| &list.chats)
+    }
 }
 
 #[derive(Clone)]
 pub(super) struct Jump {
     pub workspace: WorkspaceId,
-    pub chat: SessionId,
+    pub chat: ChatId,
     pub seq: Seq,
     pub place: Place,
     pub query: TranscriptQuery,
@@ -66,7 +79,7 @@ impl AppView {
     fn visit_workspace(
         &mut self,
         id: WorkspaceId,
-        chat: Option<(SessionId, Option<LinkedProposal>)>,
+        chat: Option<(ChatId, Option<LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -77,15 +90,12 @@ impl AppView {
             }
             self.selection.choose(id.clone());
             self.show_workspace(cx);
-            self.archived = Some(History { id: id.clone(), reading: None, scroll: gpui_kit::ScrollHandle::new() });
+            self.follow_history(id, window, cx);
             self.say_what_shows();
             self.close_settings(window, cx);
             self.read_on_screen(window.is_window_active(), cx);
-            let chat = chat
-                .map(|(chat, _)| chat)
-                .or_else(|| Session::last_worked_in(self.records.sessions(&id)).map(|s| s.id.clone()));
             window.focus(&self.focus, cx);
-            if let Some(chat) = chat {
+            if let Some((chat, _)) = chat {
                 self.read_archived(&chat, window, cx);
             }
             cx.notify();
@@ -114,18 +124,85 @@ impl AppView {
             .and_then(|h| h.reading.clone())
             .or_else(|| self.selected_pane()?.read(cx).transcript());
         if let Some(reading) = reading
-            && reading.read(cx).session_id() == &jump.chat
+            && reading.read(cx).chat_id() == &jump.chat
             && let Some(jump) = self.jump.take()
         {
             reading.update(cx, |t, cx| t.go_to_message(jump.seq, jump.place, jump.query, cx));
         }
     }
 
-    fn read_archived(&mut self, id: &SessionId, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow_history(&mut self, id: WorkspaceId, window: &Window, cx: &mut Context<Self>) {
+        let watch = self.linked.chat_list(&id);
+        let following = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                let result = watch.fresh();
+                let updated = this.update_in(cx, |app, window, cx| {
+                    let Some(history) = &mut app.archived else { return };
+                    let tabs = match result {
+                        Ok(Some(tabs)) if tabs.workspace_id == history.id => tabs,
+                        Ok(_) => return,
+                        Err(error) => {
+                            return app.show_error(client_core::refusals::couldnt("list the chats", &error.into()), cx);
+                        }
+                    };
+                    history.tabs = Some(tabs);
+                    // History includes closed chats. A direct link takes precedence over the most recent one.
+                    if history.selected.is_none()
+                        && let Some(chat) = ChatRow::last_worked_in(history.chats()).map(|chat| chat.id.clone())
+                    {
+                        app.read_archived(&chat, window, cx);
+                    }
+                    cx.notify();
+                });
+                if updated.is_err() || watch.changed().recv_async().await.is_err() {
+                    break;
+                }
+            }
+        });
+        self.archived = Some(History {
+            id,
+            tabs: None,
+            _following: following,
+            selected: None,
+            reading: None,
+            scroll: gpui_kit::ScrollHandle::new(),
+        });
+    }
+
+    fn read_archived(&mut self, id: &ChatId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(history) = &mut self.archived else { return };
+        let watch = self.linked.open_chat(id);
+        let reading = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                match watch.fresh() {
+                    Ok(Some(chat)) => {
+                        let _ = this.update_in(cx, |app, window, cx| app.show_history(&chat, window, cx));
+                        break;
+                    }
+                    Ok(None) => {
+                        if watch.changed().recv_async().await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let message = client_core::refusals::couldnt("open the chat", &error.into());
+                        let _ = this.update(cx, |app, cx| app.show_error(message, cx));
+                        break;
+                    }
+                }
+            }
+        });
+        history.selected = Some((id.clone(), reading));
+        window.focus(&self.focus, cx);
+    }
+
+    fn show_history(&mut self, chat: &ChatControlState, window: &mut Window, cx: &mut Context<Self>) {
         let Some(feed) = self.feed() else { return };
         let Some(history) = &mut self.archived else { return };
-        let Some(session) = self.records.session(id).filter(|s| s.workspace_id == history.id) else { return };
-        let view = cx.new(|cx| Transcript::new(self.linked.clone(), &feed, session, cx).read_only());
+        if history.id != chat.workspace_id || history.selected.as_ref().is_none_or(|(id, _)| *id != chat.id) {
+            return;
+        }
+        let view = cx.new(|cx| Transcript::new(self.linked.clone(), &feed, chat, cx).read_only());
         cx.subscribe_in(&view, window, |t, _, event, window, cx| {
             if let TranscriptEvent::GoTo(target) = event {
                 t.go_to(target.clone(), window, cx);
@@ -143,7 +220,6 @@ impl AppView {
         .detach();
         view.update(cx, |t, cx| t.records_changed(&self.records, cx));
         history.reading = Some(view);
-        window.focus(&self.focus, cx);
         self.jump_when_ready(cx);
         cx.notify();
     }
@@ -160,16 +236,16 @@ impl AppView {
 
     fn step_history(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(history) = &self.archived else { return };
-        let sessions = self.records.sessions(&history.id);
-        let Some(reading) = &history.reading else { return };
-        let Some(at) = sessions.iter().position(|s| &s.id == reading.read(cx).session_id()) else { return };
-        let chat = sessions[super::wrapped_step(at, by, sessions.len())].id.clone();
+        let chats = history.chats();
+        let Some((selected, _)) = &history.selected else { return };
+        let Some(at) = chats.iter().position(|s| &s.id == selected) else { return };
+        let chat = chats[super::wrapped_step(at, by, chats.len())].id.clone();
         self.read_archived(&chat, window, cx);
     }
 
-    fn history_tabs(&self, history: &History, reading: &Transcript, window: &Window, cx: &Context<Self>) -> look::Bar {
-        let active = reading.session_id();
-        let tabs = self.records.sessions(&history.id).iter().map(|s| {
+    fn history_tabs(history: &History, reading: &Transcript, window: &Window, cx: &Context<Self>) -> look::Bar {
+        let active = reading.chat_id();
+        let tabs = history.chats().iter().map(|s| {
             let chat = s.id.clone();
             let selected = active == &chat;
             let tab = look::tab(format!("history-{}", s.id), s.label().to_owned(), TabWidth::Even)
@@ -225,10 +301,12 @@ impl AppView {
         let mut pane = v_flex().id("archived-workspace").size_full().child(heading);
         if let Some(reading) = &history.reading {
             pane = pane
-                .child(self.history_tabs(history, reading.read(cx), window, cx))
+                .child(Self::history_tabs(history, reading.read(cx), window, cx))
                 .child(div().flex_1().min_h_0().child(Transcript::drawn(reading, cx)));
-        } else {
+        } else if history.tabs.is_some() && history.chats().is_empty() {
             pane = pane.child(div().flex_1().child(look::nothing_to_show("No chats in this workspace")));
+        } else {
+            pane = pane.child(div().flex_1());
         }
         let more = self.archive_menu(w, cx);
         let actions = h_flex().gap(Space::Small).child(more).child(button);

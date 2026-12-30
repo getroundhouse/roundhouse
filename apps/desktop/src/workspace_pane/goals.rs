@@ -1,8 +1,8 @@
 use client_transcript::Transcript;
 use client_ui::goals::Effect;
 use gpui_kit::{Context, Window};
-use protocol::client::agent::SessionGoal;
-use protocol::model::SessionId;
+use protocol::client::chat_controls::ChatControlsClient;
+use protocol::model::ChatId;
 
 use super::{PaneEvent, WorkspacePane};
 
@@ -38,7 +38,7 @@ impl WorkspacePane {
         true
     }
 
-    fn goal_effect(&mut self, id: &SessionId, effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
+    fn goal_effect(&mut self, id: &ChatId, effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         match effect {
             Effect::Nothing => {}
@@ -53,9 +53,9 @@ impl WorkspacePane {
                 let id = id.clone();
                 let text = self.composer.text(cx);
                 let round = self.linked.round();
-                let changing = self.linked.ask(SessionGoal { id: id.clone(), change });
+                let changing = self.linked.send(|api: ChatControlsClient| api.change_goal(id.clone(), change));
                 cx.spawn_in(window, async move |this, cx| {
-                    let result = changing.recv().await;
+                    let result = client_core::refusals::edited(changing.await);
                     let _ = this.update_in(cx, |pane, window, cx| {
                         let Some(chat) = pane.chats.get_mut(&id) else { return };
                         if chat.goal.answered(&result, round) {

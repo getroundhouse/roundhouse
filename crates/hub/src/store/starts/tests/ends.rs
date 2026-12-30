@@ -1,7 +1,7 @@
 //! Each end is told once, in the commit that ends it, and nothing is told of a follow that has ended.
 
 use protocol::model::FollowEnd;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
 use super::started::{
     archive, chat, fails, how_it_ended, lisbon_id, made, pending, start, started, takes, told, unfollow, with_its_chat,
@@ -99,7 +99,7 @@ fn ends() -> [End; 15] {
         (
             "deleted",
             with_its_chat,
-            |store| store.delete_unused_session(&chat()).unwrap().expect("nothing was sent in it").2,
+            |store| store.delete_unused_chat(&chat()).unwrap().expect("nothing was sent in it").2,
             CLOSED,
             PromptNotTaken,
         ),
@@ -188,8 +188,7 @@ fn failing_to_send_the_news_keeps_nothing_of_the_end_until_its_worker_says_it_ag
     let dir = tempfile::tempdir().unwrap();
     let store = started(dir.path());
     with_its_prompt_on_its_way(&store);
-    let taken =
-        WorkerEvent::PromptAccepted { prompt: start().prompt_id(), run: protocol::model::RunId::new(1), turn: None };
+    let taken = WorkerEvent::PromptAccepted { prompt: start().prompt_id(), run: protocol::model::RunId::new(1) };
     let taken = store.worker_event("s-lisbon", taken);
     let record = |store: &Store| store.record_worker_event(&mut Schedule::new(chat()), &taken, FromWorker::default());
     lock(&store.writer)
@@ -198,12 +197,12 @@ fn failing_to_send_the_news_keeps_nothing_of_the_end_until_its_worker_says_it_ag
              WHEN NEW.session_id = 's' BEGIN SELECT RAISE(ABORT, 'no room'); END",
         )
         .unwrap();
-    let before = store.saved_session(&chat()).unwrap();
+    let before = store.saved_schedule(&chat()).unwrap();
     assert!(record(&store).is_err());
     drop(store);
 
     let store = open_in(dir.path());
-    assert_eq!(store.saved_session(&chat()).unwrap(), before);
+    assert_eq!(store.saved_schedule(&chat()).unwrap(), before);
     assert_eq!((how_it_ended(&store), told(&store).len()), (None, 0));
     assert_eq!(record(&store).unwrap(), crate::store::Report::Recorded);
     assert_eq!((how_it_ended(&store), told(&store).len()), (Some(FollowEnd::PromptTaken), 1));
@@ -214,9 +213,8 @@ fn an_archive_called_off_and_closing_another_chat_leave_it_be() {
     let dir = tempfile::tempdir().unwrap();
     let store = started(dir.path());
     with_its_chat(&store);
-    let mut another = crate::store::tests::idle_session(1);
-    (another.session.id, another.session.workspace_id) = ("s-other".into(), lisbon_id());
-    store.insert_session(&another, None).unwrap();
+    let another = crate::store::tests::new_chat("s-other", lisbon_id().as_str());
+    store.create_chat(&another, crate::store::Creation::Seed).unwrap().unwrap();
 
     store.advance_workspace(&lisbon_id(), Input::Archive, None).unwrap().expect("it was ready");
     let called_off = store.advances(&lisbon_id(), Evidence::Blocked);
@@ -248,7 +246,7 @@ fn restoring_it_or_opening_its_chat_again_sends_nothing() {
             ends(&store);
             undo(&store);
 
-            assert!(store.saved_session(&chat()).unwrap().queue.is_empty());
+            assert!(store.saved_schedule(&chat()).unwrap().queue.is_empty());
             assert!(!store.send_start_prompt(&lisbon_id(), &"f".into()).unwrap().0);
             assert_eq!(told(&store).len(), 1);
         }

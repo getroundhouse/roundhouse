@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use client_core::session_log::Row;
+use client_core::transcript_log::Row;
 use gpui_kit::{Context, Window};
 use protocol::model::Seq;
 

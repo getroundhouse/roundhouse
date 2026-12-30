@@ -1,6 +1,5 @@
 use hint_words::{PickedFrom, Places};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
-use protocol::client::HubNotice;
 use protocol::event::EventBody;
 use protocol::fixtures;
 use protocol::model::{
@@ -12,7 +11,7 @@ use protocol::prompt::{Prompt, PromptFrom};
 use super::context::{sample_log, texts};
 use crate::hints::{Around, Field, Workspace, pick};
 use crate::records::{HubRecords, InWorkspace};
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 fn workspace() -> InWorkspace {
     let mut workspace = fixtures::workspace("w1");
@@ -38,8 +37,21 @@ fn workspace() -> InWorkspace {
         had: vec![branch("entrecampos/hawick"), branch("entrecampos/melrose")],
     };
     let mut records = HubRecords::default();
-    records.apply_list(Records { projects: vec![repo], workspaces: vec![workspace], comments, ..Records::default() });
-    records.apply_notice(HubNotice::Observation(fixtures::observed::branches("w1", branches)));
+    records.apply_list(Records { projects: vec![repo], ..Records::default() });
+    records.apply_workspaces(
+        protocol::client::chat_lists::WorkspaceIndex {
+            workspaces: vec![protocol::client::chat_lists::WorkspaceRow::from(&workspace).into()],
+        }
+        .into(),
+    );
+    records.apply_detail(
+        protocol::client::workspaces::WorkspaceDetail {
+            branches: protocol::model::Observed::Current { value: branches },
+            comments,
+            ..workspace.into()
+        }
+        .into(),
+    );
     records.snapshot().in_workspace(&"w1".into()).unwrap()
 }
 
@@ -86,7 +98,7 @@ fn proposal() -> Proposed {
 }
 
 /// What it picked from, read back from a file, gives the same words with `chat`, and the words it'd pick without one.
-fn gives_its_words_again(field: &Field<'_>, chat: Option<&SessionLog>, words: &[&str]) {
+fn gives_its_words_again(field: &Field<'_>, chat: Option<&TranscriptLog>, words: &[&str]) {
     let picked = field.picked();
     let picks = texts(picked.words.clone());
     for word in words {
@@ -176,7 +188,7 @@ fn a_chats_word_still_spells_the_workspaces() {
         chat: None,
     };
     let from = Field::Composer { typed: "", attached: &[], open_file: None, around }.picked().from;
-    let mut log = SessionLog::new(Place::default());
+    let mut log = TranscriptLog::new(Place::default());
     let said = EventBody::UserPrompt {
         client_msg_id: None,
         prompt: Prompt::new("Load `stale-reports` here"),
@@ -194,7 +206,7 @@ fn a_chats_word_still_spells_the_workspaces() {
 /// The hub has the chat, so what's kept says only which of it the app had.
 #[test]
 fn the_chats_loaded_events_are_kept_by_their_places() {
-    let picked_with = |log: &SessionLog| {
+    let picked_with = |log: &TranscriptLog| {
         let around = Around { workspace: None, chat: Some(log) };
         Field::Composer { typed: "", attached: &[], open_file: None, around }.picked().from
     };
@@ -203,7 +215,7 @@ fn the_chats_loaded_events_are_kept_by_their_places() {
     assert_eq!(picked_with(&whole), PickedFrom { chat: vec![Places { first: 1, last }], ..PickedFrom::default() });
 
     let body = || EventBody::AgentOther { kind: "k".into(), subagent: None };
-    let mut later = SessionLog::new(Place::new(500));
+    let mut later = TranscriptLog::new(Place::new(500));
     later.apply_event(fixtures::event(Seq::new(501), body()));
     let chat = picked_with(&later).chat;
     assert_eq!(chat, [Places { first: 501, last: 501 }], "an event before it that isn't loaded isn't said to be");

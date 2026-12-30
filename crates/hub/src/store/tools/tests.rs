@@ -1,16 +1,16 @@
 use std::time::Instant;
 
 use protocol::dialing::TicketSecret;
-use protocol::model::{InstanceId, Rev, SessionId, WorkspaceId};
+use protocol::model::{ChatId, InstanceId, Rev, WorkspaceId};
 use protocol::worker::ToolsToken;
 
 use crate::store::WorkerAdmission;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 #[test]
 fn a_workspace_keeps_the_port_its_tools_were_last_served_on_without_changing_its_record() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = WorkspaceId::from("w");
     let rev = store.get_workspace(&id).unwrap().rev;
 
@@ -24,10 +24,10 @@ fn a_workspace_keeps_the_port_its_tools_were_last_served_on_without_changing_its
 }
 
 #[test]
-fn a_session_keeps_the_first_token_made_for_it() {
+fn a_chat_keeps_the_first_token_made_for_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
 
     let first = store.tools_token(&id, &ToolsToken::new("first")).unwrap();
     let again = store.tools_token(&id, &ToolsToken::new("second")).unwrap();
@@ -37,18 +37,18 @@ fn a_session_keeps_the_first_token_made_for_it() {
 }
 
 #[test]
-fn a_session_without_a_record_gets_no_token() {
+fn a_chat_without_a_record_gets_no_token() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
-    assert!(store.tools_token(&SessionId::from("nobody"), &ToolsToken::new("t")).is_err());
+    assert!(store.tools_token(&ChatId::from("nobody"), &ToolsToken::new("t")).is_err());
 }
 
 #[test]
 fn recording_the_port_and_token_needs_an_open_chat_a_current_link_and_time_left() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let (instance, workspace, chat) = (InstanceId::from("w"), WorkspaceId::from("w"), SessionId::from("s"));
+    let store = store_with_chat(dir.path());
+    let (instance, workspace, chat) = (InstanceId::from("w"), WorkspaceId::from("w"), ChatId::from("s"));
     let secret = TicketSecret::from("once".to_owned());
     let deadline = Instant::now() + waiting::LIMIT;
     assert!(store.instance_ticket(&instance, &secret).unwrap());

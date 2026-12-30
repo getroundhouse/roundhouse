@@ -3,7 +3,7 @@ use protocol::capability::asking::Question;
 use protocol::model::{ProposalQuestion, Proposed};
 
 use super::{Around, Workspace};
-use crate::session_log::{Position, SessionLog};
+use crate::transcript_log::{Position, TranscriptLog};
 
 pub(super) fn around(around: &Around<'_>) -> PickedFrom {
     let workspace = around.workspace.as_ref();
@@ -59,7 +59,7 @@ fn in_workspace(workspace: &Workspace<'_>) -> hint_words::Workspace {
     }
 }
 
-fn loaded(log: &SessionLog) -> Vec<Places> {
+fn loaded(log: &TranscriptLog) -> Vec<Places> {
     let place = |row| Position::of_row(row).place().get();
     log.loaded_rows().into_iter().map(|rows| Places { first: place(rows.start), last: place(rows.end - 1) }).collect()
 }

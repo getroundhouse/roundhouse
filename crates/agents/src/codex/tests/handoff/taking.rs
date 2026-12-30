@@ -1,8 +1,9 @@
 #![cfg(test)]
 use protocol::capability::Control;
+use protocol::worker::executions::Intent;
 use serde_json::json;
 
-use super::script::{accepted, asked, echo, open, prompt, requests, started, steered, until};
+use super::script::{accepted, asked, echo, ended, open, prompt, requests, started, steered, until};
 use crate::AgentProcess;
 use crate::codex::tests::script::turn;
 
@@ -17,7 +18,7 @@ async fn a_turn_is_shown_running_before_the_prompt_that_opened_it_is_accepted_wh
 
         agent.hand_off(&prompt("a")).await.unwrap();
 
-        assert_eq!(until(&mut h, "a accepted in one").await, ["running one, ready", "a accepted in one"], "{order}");
+        assert_eq!(until(&mut h, "a accepted").await, ["begin working, ready", "a accepted"], "{order}");
         agent.stop().await;
         assert_eq!(until(&mut h, "exited").await, ["exited"], "accepted once with {order}");
     }
@@ -33,14 +34,14 @@ async fn an_immediate_prompt_steers_the_turn_it_was_checked_against() {
     agent.hand_off(&prompt("a")).await.unwrap();
 
     let mut separate = prompt("queued");
-    separate.prompt.separate_turn = true;
+    separate.intent = Intent::SeparateTurn;
     agent.hand_off(&separate).await.unwrap();
     assert_eq!(asked(&h), ["turn/start"]);
     let said = until(&mut h, "queued blocked").await;
-    assert_eq!(said, ["running one, ready", "a accepted in one", "queued blocked"]);
+    assert_eq!(said, ["begin working, ready", "a accepted", "queued blocked"]);
 
     agent.hand_off(&prompt("b")).await.unwrap();
-    assert_eq!(until(&mut h, "b accepted in one").await, ["b accepted in one"]);
+    assert_eq!(until(&mut h, "b accepted").await, ["b accepted"]);
     let steer = requests(&h).into_iter().find(|request| request["method"] == "turn/steer").unwrap();
     assert_eq!(steer["params"]["expectedTurnId"], "one");
     assert_eq!(steer["params"]["clientUserMessageId"], "b");
@@ -56,13 +57,22 @@ async fn a_cancelled_turns_end_is_reported_before_the_agent_is_shown_free() {
     ]);
     let (mut h, agent) = open(&rules).await;
     agent.hand_off(&prompt("a")).await.unwrap();
-    until(&mut h, "a accepted in one").await;
+    until(&mut h, "a accepted").await;
 
     agent.control(&Control::Cancel).await.unwrap();
 
     let said = until(&mut h, "idle, ready").await;
-    let end = said.iter().position(|said| said == "turn ended: Cancelled").unwrap();
-    assert!(said[..end].iter().all(|said| said == "running one, not ready"), "{said:?}");
-    assert_eq!(said[end + 1..], ["idle, ready"]);
+    assert_eq!(said, ["during working, not ready", "turn ended: Cancelled", "idle, ready"]);
+    agent.stop().await;
+}
+
+#[tokio::test]
+async fn a_result_without_a_start_never_offers_a_steer_and_a_late_reply_doesnt_reopen_it() {
+    let actions = [ended("one"), ended("one"), accepted("one")];
+    let (mut h, agent) = open(&json!([{"on":"turn/start","actions":actions}])).await;
+
+    agent.hand_off(&prompt("a")).await.unwrap();
+
+    assert_eq!(until(&mut h, "a accepted").await, ["turn ended: Success", "idle, ready", "a accepted"]);
     agent.stop().await;
 }

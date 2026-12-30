@@ -6,8 +6,8 @@ use protocol::capability::approvals::Sandbox;
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::offer;
-use protocol::model::{AccountSource, AgentKind, ModelName, Session, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{AccountSource, AgentKind, ModelName};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -50,8 +50,8 @@ fn cases() -> [Choosing; 2] {
     ]
 }
 
-fn on(session: &Session) -> (AgentKind, &str, Effort) {
-    (session.agent, session.model.as_str(), session.effort.clone())
+fn on(chat: &protocol::client::chat_controls::ChatControlState) -> (AgentKind, &str, Effort) {
+    (chat.agent.selection.agent, chat.agent.selection.model.as_str(), chat.agent.selection.effort.clone())
 }
 
 #[gpui_kit::test]
@@ -62,29 +62,28 @@ fn new_chat_from_the_menu_and_keyboard_keeps_the_composers_agent_model_and_effor
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
 
     for case in cases() {
         let agent = case.agent;
         pick(&mut ui, &case.first_model, agent);
         let previous = ui.active_chat();
-        let selection = test_hub::listed_session(&client, &previous).composer_selection();
+        let selection = test_hub::listed_chat(&client, &previous).composer_selection();
 
         ui.click("new-tab");
         assert_eq!(ui.labels_in(crate::support::MENU), ["New chat", "New terminal"]);
         ui.click_menu_item("New chat");
         ui.wait("the new chat", |ui| ui.active_chat() != previous && ui.transcript().is_some());
         let chosen = ui.active_chat();
-        assert_eq!(test_hub::listed_session(&client, &chosen).composer_selection(), selection);
+        assert_eq!(test_hub::listed_chat(&client, &chosen).composer_selection(), selection);
         for picked in &case.picked {
             pick(&mut ui, picked, agent);
         }
-        assert_eq!(test_hub::listed_session(&client, &previous).composer_selection(), selection);
+        assert_eq!(test_hub::listed_chat(&client, &previous).composer_selection(), selection);
 
         let before = ui.open_chats().len();
         ui.press("secondary-t");
@@ -93,7 +92,7 @@ fn new_chat_from_the_menu_and_keyboard_keeps_the_composers_agent_model_and_effor
             ui.open_chats().len() == before + 1 && ui.active_chat() != chosen
         });
         let (model, effort) = case.left_on;
-        let next = test_hub::listed_session(&client, &ui.active_chat());
+        let next = test_hub::listed_chat(&client, &ui.active_chat());
         assert_eq!(on(&next), (agent, model, effort), "{agent:?}: the keyboard's chat keeps what was picked");
     }
 }
@@ -106,8 +105,7 @@ fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let mode = |ui: &Ui<'_>| ui.cx.read_entity(&ui.dialog(), |d, _| d.mode());
     ui.open_new_workspace();
@@ -124,7 +122,7 @@ fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     assert_eq!(mode(&ui), None, "off, for the mode Claude starts a chat in");
 }
 
-/// Waits for the chat to show it, since the next shortcut reads the app's session, once the hub's answer has arrived.
+/// Waits for the chat to show it, since the next shortcut reads the app's chat, once the hub's answer has arrived.
 fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     let pane = ui.pane().unwrap();
     ui.wait("the chat model catalog", |ui| ui.has("model-picker") && !ui.has("load-models"));
@@ -138,8 +136,8 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     ui.press("enter");
     ui.wait(&format!("{agent:?}: {} shown", picked.item), |ui| {
         ui.cx.read_entity(&pane, |p, _| {
-            p.session().is_some_and(|s| {
-                let s = s.composer_selection();
+            p.chat().is_some_and(|s| {
+                let s = s.controls.composer_selection();
                 s.agent == agent
                     && picked.model.is_none_or(|model| s.model.as_str() == model)
                     && picked.effort.as_ref().is_none_or(|effort| &s.effort == effort)
@@ -191,11 +189,11 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    hub.update_session(&chat, |s| {
-        s.agent = AgentKind::Codex;
-        s.model = ModelName::named("orchard");
-        s.effort = Effort::Low;
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    hub.set_agent(&chat, |s| {
+        s.selection.agent = AgentKind::Codex;
+        s.selection.model = ModelName::named("orchard");
+        s.selection.effort = Effort::Low;
     });
     hub.wire().omit_model_records();
     let mut ui = Ui::open_on(cx, &hub);
@@ -205,20 +203,20 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
     };
     ui.wait("the model from the machine's list", listed);
 
-    hub.update_session(&chat, |s| {
-        s.account_source = Some(AccountSource::Ambient);
-        s.account = Some("personal".into());
+    hub.set_agent(&chat, |s| {
+        s.account.source = Some(AccountSource::Ambient);
+        s.account.id = Some("personal".into());
     });
     let pane = ui.pane().unwrap();
     ui.wait("the machine's account", |ui| {
-        ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.account.is_some()))
+        ui.cx.read_entity(&pane, |p, _| p.chat().is_some_and(|s| s.controls.agent.account.id.is_some()))
     });
     assert!(ui.has("model-picker") && listed(&mut ui), "{}", ui.texts_shown());
 
     // Switching to an unknown hub account stops showing the ambient catalog; switching back restores it immediately.
-    hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Hub));
+    hub.set_agent(&chat, |s| s.account.source = Some(AccountSource::Hub));
     ui.wait("the ambient catalog withdrawn for the hub account", |ui| ui.texts_shown().contains("Loading models…"));
-    hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Ambient));
+    hub.set_agent(&chat, |s| s.account.source = Some(AccountSource::Ambient));
     ui.wait("the machine's offer restored", |ui| listed(ui) && !ui.has("load-models"));
 }
 
@@ -230,15 +228,15 @@ fn an_open_picker_withdraws_the_previous_logins_models_even_when_the_name_stays(
     let hub = TestHub::builder().agent_offers(vec![test_hub::AgentOffer::discoverable(agent, None)]).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let connect = |token, id| client.account_connect(AgentKind::Claude, "Work", LoginToken::new(token), id).unwrap();
     let login = connect("synthetic-first", None);
-    hub.update_session(&chat, |session| {
-        session.account_source = Some(AccountSource::Hub);
-        session.account = Some(login.id.clone());
-        session.model = ModelName::named("orchard");
-        session.effort = Effort::Low;
+    hub.set_agent(&chat, |chat| {
+        chat.account.source = Some(AccountSource::Hub);
+        chat.account.id = Some(login.id.clone());
+        chat.selection.model = ModelName::named("orchard");
+        chat.selection.effort = Effort::Low;
     });
     hub.on_model_preflight(|_, _, _| Ok(codex_models()));
     hub.wire().omit_model_records();
@@ -295,7 +293,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.pick_item("filter-agents", "Claude Code");
     ui.wait("a failed model lookup", |ui| ui.has("retry-agent-models"));
     assert_eq!(ui.dialog_text(), "read the project");
-    assert!(client.records().unwrap().workspaces.is_empty());
+    assert!(test_hub::listed_workspaces(&client).workspaces.is_empty());
     repaired.store(true, Ordering::SeqCst);
     ui.click("retry-agent-models");
     ui.wait("models from the repaired CLI", |ui| ui.shows_label("agent-picker-panel", "Orchard"));
@@ -306,9 +304,9 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     assert!(ui.has("new-workspace-model"), "the saved choices stay visible immediately on reopen");
     ui.click("new-workspace-create");
     ui.wait_for_a_new_workspace(0);
-    let session = test_hub::listed_session(&client, &ui.active_chat());
-    assert_eq!(session.model.as_str(), "orchard");
-    assert_eq!(session.effort.as_str(), Some("deep"));
+    let chat = test_hub::listed_chat(&client, &ui.active_chat());
+    assert_eq!(chat.agent.selection.model.as_str(), "orchard");
+    assert_eq!(chat.agent.selection.effort.as_str(), Some("deep"));
 }
 
 #[gpui_kit::test]
@@ -319,15 +317,14 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     ui.paste_text("Review the plan");
     ui.attach_a_file("notes.txt", "Keep the timeout.");
     ui.press("shift-tab");
-    ui.wait("plan mode", |ui| ui.chat_mode().is_some_and(|mode| mode.plan));
+    ui.wait("plan mode", |ui| ui.chat_mode().is_some_and(|mode| mode.plan) && ui.on("send"));
     ui.press("secondary-j");
     ui.wait("the search", |ui| ui.has("agent-picker-panel"));
     ui.input("codex orchard");
@@ -341,23 +338,23 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     assert_eq!(ui.active_chat(), chat);
     assert_eq!(ui.composer_text(), "Review the plan");
     assert_eq!(ui.attached(), ["notes.txt"]);
-    let before = hub.session(&chat).unwrap();
+    let before = hub.controls(&chat);
     let selected = before.composer_selection();
-    assert_eq!(before.agent, AgentKind::Claude);
+    assert_eq!(before.agent.selection.agent, AgentKind::Claude);
     assert_eq!((selected.agent, selected.model.as_str(), selected.effort), (AgentKind::Codex, "orchard", Effort::Low));
-    assert_eq!(before.mode, protocol::fixtures::plan_mode());
+    assert_eq!(before.agent.mode, protocol::fixtures::plan_mode());
     ui.choose_model("model-picker", "Meadow");
     let chosen = (AgentKind::Codex, "meadow", Effort::Medium);
     ui.wait("Meadow and its supported effort", |ui| {
         ui.label("model-picker").as_deref() == Some("Meadow Medium") && ui.on("send")
     });
-    assert_eq!(on(&hub.session(&chat).unwrap()), on(&before));
+    assert_eq!(on(&hub.controls(&chat)), on(&before));
     ui.press("enter");
     ui.wait_saying(
         "the handoff on submission",
-        |_| on(&hub.session(&chat).unwrap()) == chosen,
+        |_| on(&hub.controls(&chat)) == chosen,
         |ui| format!("{:?}", ui.view().latest_error()),
     );
-    let switched = hub.session(&chat).unwrap();
-    assert!(switched.mode.plan && switched.mode.sandbox == Some(Sandbox::ReadOnly));
+    let switched = hub.controls(&chat);
+    assert!(switched.agent.mode.plan && switched.agent.mode.sandbox == Some(Sandbox::ReadOnly));
 }

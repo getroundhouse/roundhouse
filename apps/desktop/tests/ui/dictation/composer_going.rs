@@ -1,8 +1,8 @@
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{asking, question};
-use protocol::model::{SessionStatus, WorkspaceStatus};
-use test_hub::NOW_MS;
+use protocol::model::WorkspaceStatus;
+use test_hub::{NOW_MS, Turn};
 
 use super::support::{
     ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat, press_space, ready, say,
@@ -29,7 +29,7 @@ fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (hub, mut ui, _) = open_accepting(cx, Turn::Idle);
     let first = ui.active_chat();
     let engine = ready(&mut ui);
     ui.click("dictate");
@@ -45,14 +45,14 @@ fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContex
     ui.click(dictation_ui::STOP);
     ui.wait("only what's said in this chat", |ui| ui.composer_text() == "In hub.");
     ui.wait_for_commands();
-    assert_eq!(ui.view().records().session(&first).unwrap().draft.text, "");
+    assert_eq!(test_hub::composer_draft(&hub.connect("test").unwrap(), &first).draft.text, "");
     ui.show_chat(&first);
     assert_eq!(ui.composer_text(), "");
 }
 
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
@@ -64,7 +64,7 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
-    ui.wait("the answer to be sent", |_| asked.count("session_decide") == 1);
+    ui.wait("the answer to be sent", |_| asked.count("ChatControls.answer_approval") == 1);
     ui.wait_for_commands();
     ui.wait("the composer to come back", |ui| !ui.has(id("question")) && ui.has("dictate"));
 
@@ -74,7 +74,7 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn archiving_the_workspace_ends_dictation_and_another_can_be_dictated_to(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let first = hub.workspaces()[0].id.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);

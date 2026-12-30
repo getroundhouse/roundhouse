@@ -19,7 +19,7 @@ impl Folding {
         records.origin = Arc::downgrade(&self.origin);
     }
 
-    pub(super) fn owns(&self, records: &HubRecords) -> bool {
+    pub(in crate::client) fn owns(&self, records: &HubRecords) -> bool {
         records.origin.ptr_eq(&Arc::downgrade(&self.origin))
     }
 

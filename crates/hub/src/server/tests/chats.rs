@@ -1,20 +1,20 @@
 use std::sync::Arc;
 
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 use protocol::model::Seq;
 use protocol::tail::Tail;
-use protocol::worker::sessions::LiveOutput;
+use protocol::worker::executions::LiveOutput;
 
+use crate::chat::Now;
 use crate::hub::Hub;
-use crate::scheduling::SessionHandle;
-use crate::session::Now;
+use crate::scheduling::SchedulerHandle;
 
-pub(in crate::server) async fn the_chat(hub: &Arc<Hub>) -> SessionHandle {
-    hub.scheduled_session(&"s".into()).await.unwrap()
+pub(in crate::server) async fn the_chat(hub: &Arc<Hub>) -> SchedulerHandle {
+    hub.scheduler(&"s".into()).await.unwrap()
 }
 
 /// Returns once it's saved, which can be before a reader hears of it.
-pub(in crate::server) async fn logs(chat: &SessionHandle, body: EventBody) -> SessionEvent {
+pub(in crate::server) async fn logs(chat: &SchedulerHandle, body: EventBody) -> ChatEvent {
     let logged = chat.change(move |store, chat| {
         store.log(chat, &body)?;
         let id = "s".into();
@@ -25,8 +25,7 @@ pub(in crate::server) async fn logs(chat: &SessionHandle, body: EventBody) -> Se
 }
 
 /// Its agent is writing `tail`, whichever run that's of.
-pub(in crate::server) fn writes(chat: &SessionHandle, tail: Tail) {
-    let transcript = chat.transcript();
+pub(in crate::server) fn writes(transcript: &crate::chat::Transcript, tail: Tail) {
     let run = tail.messages.iter().map(|message| message.run).next().flatten();
     let run = run.or(tail.retrying.as_ref().and_then(|retrying| retrying.run));
     transcript.committed([], &Now { through: Seq::default(), run, conversing: false });

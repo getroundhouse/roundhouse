@@ -111,7 +111,7 @@ mod tests {
 
     fn ended(message: &str, ending: Ending) -> ReplyHeard {
         ReplyHeard {
-            session_id: "chat".into(),
+            chat_id: "chat".into(),
             message: message.into(),
             ending,
             settled_by: SettledBy::Device,

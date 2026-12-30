@@ -1,6 +1,6 @@
 use look::Region;
-use protocol::model::SessionStatus;
 use spec_screens::{chats, mcp_output, question_chats, repeated_calls};
+use test_hub::Turn;
 
 use super::browser_chats::{SCREENSHOT, browser_calls};
 use super::frame::{CHAT, Frame, Part};
@@ -16,13 +16,13 @@ use super::{file_chats, tool_chats, typed_chats};
 pub(crate) const TOOL_SCREENS: &[Screen] = &[
     Screen {
         name: "tool-repeated",
-        hub: Some(|| chat_world(SessionStatus::Idle, repeated_calls::workspaces())),
+        hub: Some(|| chat_world(Turn::Idle, repeated_calls::workspaces())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "tool-repeated-open",
-        hub: Some(|| chat_world(SessionStatus::Idle, repeated_calls::workspaces())),
+        hub: Some(|| chat_world(Turn::Idle, repeated_calls::workspaces())),
         frame: CHAT,
         steps: &[
             Step::Select(FOCUS),
@@ -33,79 +33,79 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "question-in-chat",
-        hub: Some(|| chat_world(SessionStatus::Idle, question_chats::in_chat())),
+        hub: Some(|| chat_world(Turn::Idle, question_chats::in_chat())),
         frame: Frame::Transcript(&[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "answered-in-chat",
-        hub: Some(|| chat_world(SessionStatus::Idle, question_chats::answered_in_chat())),
+        hub: Some(|| chat_world(Turn::Idle, question_chats::answered_in_chat())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Click(question_chats::FAILED_CHECK), Step::MoveAway],
     },
     Screen {
         name: "questions-further-up",
-        hub: Some(|| chat_world(SessionStatus::Running, question_chats::further_up())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::further_up())),
         frame: Frame::Transcript(&[Part::Region(Region::Composer)]),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "question-answered",
-        hub: Some(|| chat_world(SessionStatus::Idle, question_chats::answered())),
+        hub: Some(|| chat_world(Turn::Idle, question_chats::answered())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "question-answered-opened",
-        hub: Some(|| chat_world(SessionStatus::Idle, question_chats::answered())),
+        hub: Some(|| chat_world(Turn::Idle, question_chats::answered())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(question_chats::TWO_ASKED)],
     },
     Screen {
         name: "tool-commands",
-        hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
+        hub: Some(|| chat_world(Turn::Idle, tool_chats::commands())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(tool_chats::FORMAT_LINE), Step::Open(tool_chats::SEARCH_LINE)],
     },
     Screen {
         name: "tool-commands-ended",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::commands_that_ended())),
+        hub: Some(|| chat_world(Turn::Idle, typed_chats::commands_that_ended())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(typed_chats::BACKGROUND_LINE)],
     },
     Screen {
         name: "tool-files-typed",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::files_changed())),
+        hub: Some(|| chat_world(Turn::Idle, typed_chats::files_changed())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(typed_chats::PATCH_LINE)],
     },
     Screen {
         name: "tool-patches",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::one_file_patches())),
+        hub: Some(|| chat_world(Turn::Idle, typed_chats::one_file_patches())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Click("calls/event/4/0"), Step::MoveAway],
     },
     Screen {
         name: "tool-search-typed",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::searched())),
+        hub: Some(|| chat_world(Turn::Idle, typed_chats::searched())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open(typed_chats::SEARCH_LINE), Step::Open(typed_chats::WEB_LINE)],
     },
     Screen {
         name: "finding",
-        hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
+        hub: Some(|| chat_world(Turn::Idle, tool_chats::commands())),
         frame: Frame::Transcript(&[Part::Region(Region::FindBar)]),
         steps: &[Step::Select(FOCUS), Step::Find("fmt")],
     },
     Screen {
         name: "tool-mcp-matching",
-        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::workspace())),
+        hub: Some(|| chat_world(Turn::Idle, mcp_output::workspace())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Click(mcp_output::CALL), Step::MoveAway],
     },
     Screen {
         name: "tool-mcp-original",
-        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::workspace())),
+        hub: Some(|| chat_world(Turn::Idle, mcp_output::workspace())),
         frame: CHAT,
         steps: &[
             Step::Select(FOCUS),
@@ -116,13 +116,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-mcp-different",
-        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::stations())),
+        hub: Some(|| chat_world(Turn::Idle, mcp_output::stations())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Click(mcp_output::CALL), Step::MoveAway],
     },
     Screen {
         name: "tool-mcp-folded",
-        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::stations())),
+        hub: Some(|| chat_world(Turn::Idle, mcp_output::stations())),
         frame: CHAT,
         steps: &[
             Step::Select(FOCUS),
@@ -133,37 +133,37 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-any",
-        hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::any_tool())),
+        hub: Some(|| chat_world(Turn::Idle, tool_chats::any_tool())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Create issue")],
     },
     Screen {
         name: "tool-any-typed",
-        hub: Some(|| chat_with_a_server(SessionStatus::Idle, typed_chats::mcp_tools())),
+        hub: Some(|| chat_with_a_server(Turn::Idle, typed_chats::mcp_tools())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Create issue")],
     },
     Screen {
         name: "tool-later-typed",
-        hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::later())),
+        hub: Some(|| chat_world(Turn::Idle, typed_chats::later())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Schedule a prompt")],
     },
     Screen {
         name: "tool-files",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::files())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Edit")],
     },
     Screen {
         name: "tool-edit-hovered",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::files())),
         frame: Frame::Exactly(Part::Line("Edit"), &[]),
         steps: &[Step::Select(FOCUS), Step::Point("call/event/7/0")],
     },
     Screen {
         name: "tool-file-chip-hovered",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::files())),
         frame: Frame::Around(Part::Line("Edit"), &[Part::Region(Region::EditPreview)]),
         steps: &[
             Step::Select(FOCUS),
@@ -172,13 +172,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-edit-preview",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::files())),
         frame: Frame::Around(Part::Line("Edit"), &[Part::Region(Region::EditPreview)]),
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Label("Edit"), shows: Region::EditPreview.id() }],
     },
     Screen {
         name: "tool-file-contents",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::file_contents())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::file_contents())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Read 10 lines"), Step::Open("Write 12 lines")],
     },
@@ -196,13 +196,13 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-search",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::searches())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::searches())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Search")],
     },
     Screen {
         name: "tool-failures",
-        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::failures())),
+        hub: Some(|| chat_world(Turn::Idle, file_chats::failures())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Edit"), Step::Open("Search")],
     },
@@ -246,7 +246,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "thinking",
-        hub: Some(|| chat_world(SessionStatus::Idle, chats::thinking())),
+        hub: Some(|| chat_world(Turn::Idle, chats::thinking())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Thinking")],
     },
@@ -254,7 +254,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     Screen { name: "steered-thinking", hub: Some(steered_thinking), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "tool-web",
-        hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::web())),
+        hub: Some(|| chat_world(Turn::Idle, tool_chats::web())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Search the web"), Step::Open("Fetch")],
     },
@@ -267,7 +267,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "tool-advisor",
-        hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::advisor())),
+        hub: Some(|| chat_world(Turn::Idle, tool_chats::advisor())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Ask the advisor")],
     },

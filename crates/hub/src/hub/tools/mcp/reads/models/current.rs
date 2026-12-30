@@ -54,7 +54,7 @@ async fn destination(
     let provider = input.field::<ProviderName>("provider")?;
     let id = match project {
         Some(id) => id,
-        None => hub.workspace(&caller.session.workspace_id).await.map_err(workspace_error)?.project_id,
+        None => hub.workspace(&caller.chat.workspace_id).await.map_err(workspace_error)?.project_id,
     };
     let project = hub.blocking(move |store| store.get_project(&id)).await.map_err(|e| problem("project", &e))?;
     hub.providers()

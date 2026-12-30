@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use agents::{Activity, AgentOutput, Handoff, HandoffOutcome, TurnId};
+use agents::{Activity, AgentOutput, Handoff, HandoffOutcome};
 use protocol::attachment::{AttachmentFile, NewAttachment};
 use protocol::capability::Report;
 use protocol::capability::approvals::{Decision, Request};
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{About, AgentRunState, ContentBlock, EventBody, TurnOutcome};
-use protocol::model::{ApprovalId, ClientMessageId, MessageId, RunId, Seq, SessionId, SubagentId, ToolUseId};
+use protocol::model::{ApprovalId, ChatId, ClientMessageId, MessageId, RunId, Seq, SubagentId, ToolUseId};
 use protocol::prompt::Prompt;
 use protocol::tail::{BlockKind, DeltaChange, Retrying, StreamDelta};
 use protocol::worker::agent_calls::AgentCallsClient;
@@ -18,12 +18,12 @@ use super::process::{Asked, Run, next_name};
 
 /// A turn for a test's closure to play. It ends once dropped, unless the closure ended it.
 pub struct AgentTurn {
-    pub session_id: SessionId,
+    pub chat_id: ChatId,
     pub run: RunId,
     pub prompt: Prompt<AttachmentFile>,
     /// The request this turn answers, if it only compacts.
     pub compaction: Option<Seq>,
-    pub(super) id: TurnId,
+    pub(super) id: String,
     agent: Arc<Run>,
     asked: Asked,
     last_text: Option<String>,
@@ -32,13 +32,13 @@ pub struct AgentTurn {
 impl AgentTurn {
     pub(super) fn new(
         agent: Arc<Run>,
-        id: TurnId,
+        id: String,
         compaction: Option<Seq>,
         prompt: Prompt<AttachmentFile>,
         asked: Asked,
     ) -> Self {
-        let (session_id, run) = (agent.spec.session_id.clone(), agent.spec.run);
-        Self { session_id, run, prompt, compaction, id, agent, asked, last_text: None }
+        let (chat_id, run) = (agent.spec.chat_id.clone(), agent.spec.run);
+        Self { chat_id, run, prompt, compaction, id, agent, asked, last_text: None }
     }
 
     pub fn text(&self) -> &str {
@@ -134,6 +134,7 @@ impl AgentTurn {
         let mut body = mcp::current("tools/call", &serde_json::json!({"name":name, "arguments":arguments}));
         body["params"]["_meta"]["claudecode/toolUseId"] = call.into();
         let request = protocol::worker::ForwardMcp {
+            turn: *self.agent.observed.borrow(),
             question_run: None,
             key: self.next_id("mcp").into(),
             headers: mcp::headers("tools/call", Some(name)),
@@ -141,7 +142,7 @@ impl AgentTurn {
         };
         let lost = |why: rrpc::Error| ApiError::new(ErrorCode::Unavailable, why.to_string());
         let hub = AgentCallsClient::new(self.agent.links.current().ok_or_else(|| lost(rrpc::Error::Disconnected))?);
-        let response = hub.forward_mcp(self.session_id.clone(), self.run, request).await.map_err(lost)??;
+        let response = hub.forward_mcp(self.chat_id.clone(), self.run, request).await.map_err(lost)??;
         let body = response.body.ok_or_else(|| ApiError::new(ErrorCode::Internal, "no MCP response"))?;
         let result = &body["result"];
         if result["isError"] != false {
@@ -163,7 +164,7 @@ impl AgentTurn {
         self.request_approval(approval_id.clone(), tool_use_id, asked_by, request);
         while let Some((answered, decision)) = self.next_decision().await {
             if answered == approval_id {
-                self.agent.now(Activity::Running(Some(self.id.clone())));
+                self.agent.during(Activity::Working);
                 self.event(EventBody::AgentState { state: AgentRunState::Running });
                 return Some(decision);
             }
@@ -186,7 +187,7 @@ impl AgentTurn {
             about: About::call(tool_use_id),
             asked_by,
         });
-        self.agent.now(Activity::WaitingApproval(Some(self.id.clone())));
+        self.agent.during(Activity::WaitingApproval);
         self.event(EventBody::AgentState { state: AgentRunState::RequiresAction });
     }
 
@@ -230,13 +231,13 @@ impl AgentTurn {
     }
 
     fn take(&self, steer: Handoff) -> (ClientMessageId, Prompt<AttachmentFile>) {
-        let Handoff { id, prompt, context: _ } = steer;
+        let Handoff { id, prompt, .. } = steer;
         if let Some(selection) = prompt.selection.clone() {
             self.agent.run_with(*selection);
-            self.agent.now(Activity::Running(Some(self.id.clone())));
+            self.agent.during(Activity::Working);
         }
         self.agent.history.lock().push(prompt.text.clone());
-        self.agent.settle(id.clone(), HandoffOutcome::Accepted { turn: Some(self.id.clone()) });
+        self.agent.settle(id.clone(), HandoffOutcome::Accepted);
         (id, prompt)
     }
 

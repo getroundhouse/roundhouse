@@ -1,4 +1,4 @@
-//! The wire a connection's rRPC calls go out on, with what its hub said of itself as it opened.
+//! The wire a connection's rRPC calls go out on.
 
 use protocol::client::hub::{HubClient, HubStatus};
 use rrpc::{Client, Error, Read};
@@ -13,7 +13,6 @@ type Drain = Box<dyn Fn(&[&str]) -> Work + Send + Sync>;
 pub struct ApplicationChannel {
     pub(super) channel: Channel,
     pub(super) client: Client,
-    pub(super) takes_workspace_ids: bool,
     #[cfg(any(test, feature = "testing"))]
     pub(super) drain: Option<Drain>,
 }
@@ -23,7 +22,6 @@ impl ApplicationChannel {
         Self {
             client: Client::new(protocol::client::v7::ClientToHub::spec(), channel.clone()),
             channel,
-            takes_workspace_ids: false,
             #[cfg(any(test, feature = "testing"))]
             drain: None,
         }
@@ -31,13 +29,6 @@ impl ApplicationChannel {
 
     pub fn status(&self) -> Read<HubStatus, HubStatus> {
         HubClient::new(self.client.clone()).status()
-    }
-
-    /// Keeps what the opening read of [`Self::status`] said this hub does. Until then it counts as an older one.
-    #[must_use]
-    pub fn admitted(mut self, status: &HubStatus) -> Self {
-        self.takes_workspace_ids = status.takes_workspace_ids;
-        self
     }
 
     /// An in-memory adapter admits commands on its own channel.

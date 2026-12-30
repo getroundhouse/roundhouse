@@ -1,4 +1,5 @@
 use protocol::computer::{CommandTold, CommandToolName, End, MAX_COMMAND_BYTES, Output, Refusal, ToldState};
+use protocol::model::Seq;
 use serde_json::{Map, Value, json};
 
 use super::super::{Called, Caller, call_of, key_of};
@@ -25,11 +26,21 @@ fn required<'a>(params: &'a Map<String, Value>, name: &str) -> Result<&'a str, S
     text(params, name)?.ok_or_else(|| format!("Give `{name}`."))
 }
 
-pub(in super::super) async fn list(caller: &Caller<'_>) -> Called {
-    let computers: Vec<Value> = caller
-        .hub
-        .computers_offered(&caller.session.id)
-        .await
+pub(in super::super) async fn list(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+    let prompt = match params.get("arguments").and_then(|args| args.get("prompt")) {
+        None => None,
+        Some(value) => {
+            let Some(number) = value.as_u64().filter(|n| *n > 0) else {
+                return invalid("Give the positive number from [prompt N] in this chat.");
+            };
+            Some(Seq::new(number))
+        }
+    };
+    let offered = match caller.hub.computers_offered(&caller.chat.chat_id, prompt).await {
+        Ok(offered) => offered,
+        Err(error) => return Called::error("refused", error.message),
+    };
+    let computers: Vec<Value> = offered
         .into_iter()
         .map(|ComputerOffered { device, here }| json!({"id":device.id, "name":device.name, "prompt_sent_from":here}))
         .collect();
@@ -42,7 +53,7 @@ pub(in super::super) async fn run(caller: &Caller<'_>, params: &Map<String, Valu
         Err(why) => return invalid(why),
     };
     let key = key_of(call_of(params).as_ref(), &caller.key);
-    let ran = caller.hub.run_on_computer(&caller.session.id, caller.from, &key, asked).await;
+    let ran = caller.hub.run_on_computer(&caller.chat.chat_id, caller.from, &key, asked).await;
     match ran {
         Ok(view) => shown(view),
         Err(refusal) => Called::error(&code(refusal), refusal.to_string()),
@@ -67,14 +78,14 @@ fn asked(params: &Map<String, Value>) -> Result<CommandAsked, String> {
 
 pub(in super::super) async fn watch(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     match required(params, "command_id") {
-        Ok(id) => found(caller.hub.computer_command(&caller.session.id, &id.into()).await),
+        Ok(id) => found(caller.hub.computer_command(&caller.chat.chat_id, &id.into()).await),
         Err(why) => invalid(why),
     }
 }
 
 pub(in super::super) async fn stop(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     match required(params, "command_id") {
-        Ok(id) => found(caller.hub.stop_computer_command(&caller.session.id, &id.into()).await),
+        Ok(id) => found(caller.hub.stop_computer_command(&caller.chat.chat_id, &id.into()).await),
         Err(why) => invalid(why),
     }
 }

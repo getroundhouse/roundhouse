@@ -6,7 +6,7 @@ use gpui_kit::{
     SharedString, Styled as _, Window, div,
 };
 use look::{ButtonKind, ControlSize};
-use protocol::model::Workspace;
+use protocol::client::chat_lists::WorkspaceRow;
 
 use crate::hub_link::LinkState;
 
@@ -91,11 +91,17 @@ pub(crate) fn error(error: SharedString) -> look::Banner {
     look::banner(look::BannerKind::Error).id("error").child(error)
 }
 
+pub(crate) fn workspace_error(what: &str, error: rrpc::Error) -> look::Banner {
+    look::banner(look::BannerKind::Warning)
+        .id("workspace-error")
+        .child(client_core::refusals::couldnt_call(what, error))
+}
+
 pub(crate) fn empty(heading: impl Into<SharedString>, says: impl Into<SharedString>) -> AnyElement {
     div().flex_1().child(look::empty(look::EmptyKind::Missing, heading).says(says)).into_any_element()
 }
 
-pub(crate) fn branch_under_name(workspace: &Workspace) -> Option<SharedString> {
+pub(crate) fn branch_under_name(workspace: &WorkspaceRow) -> Option<SharedString> {
     let branch = workspace.branch.to_string();
     (branch != workspace.label()).then(|| branch.into())
 }

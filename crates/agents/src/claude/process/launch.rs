@@ -66,7 +66,7 @@ pub(in crate::claude) fn resolve_binary(lookup: &BinaryLookup) -> Option<PathBuf
     crate::binary::resolve_binary("claude", &[".claude/local"], lookup)
 }
 
-pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentSessionId, AgentError> {
+pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentConversationId, AgentError> {
     use protocol::capability::conversation::Start;
     match &spec.start {
         Start::New { conversation: Some(id) }

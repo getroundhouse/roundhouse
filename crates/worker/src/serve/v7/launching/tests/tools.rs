@@ -1,7 +1,7 @@
 //! How an agent discovers and calls Roundhouse tools.
 
 use agents_managed::AgentClis;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;

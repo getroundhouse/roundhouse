@@ -4,13 +4,14 @@ use protocol::capability::conversation::Start;
 use protocol::capability::turns::OwnTurn;
 use protocol::capability::{Control, laws};
 use protocol::event::{
-    AgentRunState, AgentTask, EndedTask, EventBody, ExitReason, SessionEvent, TaskKind, TaskOutcome, TurnOutcome,
+    AgentRunState, AgentTask, ChatEvent, EndedTask, EventBody, ExitReason, TaskKind, TaskOutcome, TurnOutcome,
 };
 use protocol::fixtures;
 use protocol::model::{ApprovalId, RunId, Seq, ToolUseId};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
+use super::handoff::until;
 use super::harness::{Harness, append_transcript, msg_chunk, plan_written, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
@@ -51,10 +52,10 @@ fn prompt_count(room: &std::path::Path) -> usize {
         .count()
 }
 
-fn push_event(events: &mut Vec<SessionEvent>, next_seq: &mut u64, run: Option<RunId>, body: EventBody) -> Seq {
+fn push_event(events: &mut Vec<ChatEvent>, next_seq: &mut u64, run: Option<RunId>, body: EventBody) -> Seq {
     let seq = Seq::new(*next_seq);
     *next_seq += 1;
-    events.push(SessionEvent { run, ..fixtures::event(seq, body) });
+    events.push(ChatEvent { run, ..fixtures::event(seq, body) });
     seq
 }
 
@@ -158,6 +159,19 @@ async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("draft")).await.unwrap();
 
+    assert_eq!(
+        until(&mut h, "during asking, not ready").await,
+        [
+            "idle, ready",
+            "begin working, ready",
+            "during working, not ready",
+            "1 accepted",
+            "turn ended: Success on gemini-4-neon",
+            "idle, ready",
+            "begin working, ready",
+            "during asking, not ready"
+        ]
+    );
     let perm_id: ApprovalId = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } =
             h.next().await
@@ -168,9 +182,11 @@ async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
     };
     let allow = Decision::Allow { remember: Remember::Once };
     agent.control(&Control::Decide { approval: perm_id, decision: allow }).await.unwrap();
+    assert_eq!(until(&mut h, "during working, ready").await, ["during working, ready"]);
     while !matches!(h.next().await, AgentOutput::Delta(_)) {}
     append_wakeup_done(h.room.path(), "Ready for review.");
 
+    assert_eq!(until(&mut h, "during asking, not ready").await, ["during asking, not ready"]);
     let plan = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { request, .. }, .. } = h.next().await
             && let Asks::Plan { plan, .. } = request.asks
@@ -180,10 +196,7 @@ async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
     };
     assert_eq!(plan, "1. Final plan");
     agent.cancel().await.unwrap();
-    while !matches!(
-        h.next().await,
-        AgentOutput::Event { body: EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. }, .. }
-    ) {}
+    assert_eq!(until(&mut h, "idle, ready").await, ["turn ended: Cancelled", "idle, ready"]);
     agent.stop().await;
     assert_eq!(prompt_count(h.room.path()), 1, "must not send DRAIN_PROMPT");
 }

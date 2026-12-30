@@ -106,7 +106,7 @@ impl Hub {
         if moving {
             return Ok(true);
         }
-        let idle_known = if but_idle_agents { self.sessions.fresh() } else { HashSet::new() };
+        let idle_known = if but_idle_agents { self.schedulers.fresh() } else { HashSet::new() };
         let owned = id.clone();
         let at_risk = self.blocking(move |store| store.work_at_risk(&owned, &idle_known)).await?;
         // The hub follows for a chat, whichever worker it has.

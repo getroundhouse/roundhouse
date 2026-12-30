@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
+use protocol::client::workspaces::WorkspacesClient;
 use protocol::fixtures::{pull_request_wait, pull_requests_of, workspace};
 use protocol::model::{Follow, FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, ToldBy, WorkspaceId};
 
 use crate::hub::tests::{hub_on_github, hub_reading_github, pushed};
 use crate::hub::{Followed, Hub};
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
 
 async fn soon(what: &str, done: impl Fn() -> bool) {
     waiting::task::wait(format!("{what} never happened"), done).await;
@@ -40,10 +41,8 @@ fn waiting_in_v_too(hub: &Hub) -> FollowId {
 }
 
 fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> FollowId {
-    let mut session = idle_session(1);
-    (session.session.id, session.session.workspace_id) = (chat.into(), workspace.clone());
-    hub.store.insert_session(&session, None).unwrap();
-    let wait = Follow { workspace_id: workspace, session_id: chat.into(), ..follow(chat) };
+    hub.store.create_chat(&new_chat(chat, workspace.as_str()), crate::store::Creation::Seed).unwrap().unwrap();
+    let wait = Follow { workspace_id: workspace, chat_id: chat.into(), ..follow(chat) };
     hub.store.start_follow(&wait).unwrap().id
 }
 
@@ -53,6 +52,24 @@ fn read_error(hub: &Hub, wait: &FollowId) -> Option<String> {
 
 fn ended(hub: &Hub, wait: &FollowId) -> Option<FollowEnd> {
     hub.store.follow(wait).unwrap().ended.map(|ended| ended.how)
+}
+
+#[tokio::test]
+async fn a_detail_watch_refreshes_only_its_workspace_without_a_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
+    pull_requests.set(7, PullRequestState::Open);
+    crate::store::tests::another_workspace(hub.store(), "v");
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let id = WorkspaceId::from("w");
+
+    let _detail = api.detail(id.clone()).watch().await.unwrap();
+    soon("the initial read", || hub.pull_requests.schedules.lock().contains_key(&id)).await;
+    assert!(hub.to_read_in_turn().await.is_empty());
+    hub.pull_requests.schedules.lock().remove(&id);
+    let due = hub.to_read_in_turn().await;
+
+    assert_eq!(due.into_iter().map(|w| w.id).collect::<Vec<_>>(), [id]);
 }
 
 /// `w` and `v` are on the same branch, which nothing stops.
@@ -67,8 +84,8 @@ async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
         .unwrap();
     hub.store.workspace_ready(&v(), "/v", &"birch".into(), "main").unwrap();
     hub.branches_known(&v(), pushed("head-7", "head-7", (0, 0))).await;
-    // As while a client follows the hub, so every workspace's pull request is read in turn.
-    let _following = hub.follow([Followed::Hub]);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _list = api.list().watch().await.unwrap();
     let number =
         |id: &WorkspaceId| hub.store.get_workspace(id).unwrap().pull_request_linked().map(|link| link.number.get());
 

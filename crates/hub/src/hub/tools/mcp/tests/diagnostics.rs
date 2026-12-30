@@ -3,8 +3,8 @@ use protocol::event::{EventBody, FailureKind, TurnOutcome};
 use protocol::fixtures::{self, events};
 use protocol::model::{RunId, Seq};
 use protocol::worker::WORKER_PROTOCOL_VERSION;
+use protocol::worker::executions::WorkerEvent;
 use protocol::worker::reads::TARGET_ANSWER_BYTES;
-use protocol::worker::sessions::WorkerEvent;
 use serde_json::json;
 
 use super::reads::read;

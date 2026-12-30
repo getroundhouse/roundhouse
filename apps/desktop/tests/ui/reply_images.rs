@@ -7,10 +7,10 @@ use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment
 use protocol::capability::calls::Call;
 use protocol::event::{About, ContentBlock, EventBody, LinkedImage};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
-use protocol::model::{AttachmentId, MessageId, SessionStatus};
+use protocol::model::{AttachmentId, MessageId};
 use protocol::tail::BlockKind;
 use test_hub::events::{finished_turn, first_turn, text, text_pointing, typed_call, user_prompt};
-use test_hub::{AgentTurn, TestHub};
+use test_hub::{AgentTurn, TestHub, Turn};
 
 use crate::support::{Ui, scripted_workspace};
 
@@ -85,7 +85,7 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, Medi
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let events = first_turn(user_prompt("Show me."), [text_pointing("shown", reply, images), finished_turn(3, 0.01)]);
-    hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.chat(&workspace, Turn::Idle, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     (hub, ui)
@@ -275,7 +275,7 @@ fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
     let planned = "1. Ask.\n\n```mermaid\nflowchart TD\n  A[Ask] --> B[Build]\n```";
     let asked = ApprovalRequest { about: About::Call("toolu-1".into()), ..approval_request("ask-1", plan(planned)) };
     let events = first_turn(user_prompt("Plan it."), [typed_call("msg-1", "toolu-1", Call::Plan), asked.into()]);
-    hub.chat(&workspace, SessionStatus::WaitingApproval, events);
+    hub.chat(&workspace, Turn::Working, events);
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the plan's diagram", |ui| ui.shown("diagram/").len() == 1);

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use client_core::workspace_lines;
-use client_ui::sidebar::{MARK_GAP, WorkspaceRow};
+use client_ui::sidebar::{MARK_GAP, WorkspaceRow as SidebarRow};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::Popover;
 use gpui_kit::base::motion::transition;
@@ -12,8 +12,9 @@ use gpui_kit::{
     Role, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Placed};
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::sidebar::Edit;
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::model::WorkspaceId;
 
 use super::{Layout, Standing, drag, standing};
 use crate::app::AppView;
@@ -25,9 +26,8 @@ const ICON_BOX: look::IconSize = look::IconSize::Large;
 
 pub(super) fn starting(app: &AppView, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
     let Some(start) = &app.starting else { return div().into_any_element() };
-    let Some(id) = &start.id else { return div().into_any_element() };
-    let row = WorkspaceRow {
-        id: ElementId::Name(format!("workspace-{id}").into()),
+    let row = SidebarRow {
+        id: ElementId::Name(format!("workspace-{}", start.id).into()),
         name: start.title.clone().into(),
         project: None,
         mark: (look::Signal::SettingUp, look::Work::NoPr),
@@ -40,7 +40,7 @@ pub(super) fn starting(app: &AppView, line_text: &LineText, cx: &mut Context<App
 
 pub(super) fn workspace_row(
     app: &AppView,
-    workspace: &Workspace,
+    workspace: &WorkspaceRow,
     line_text: &LineText,
     window: &mut Window,
     cx: &mut Context<AppView>,
@@ -55,7 +55,7 @@ pub(super) fn workspace_row(
     let mixed = showing.is_some_and(|order| (order.layout != Layout::Project || pinned) && order.filter.is_none());
     let project = app.records().project(&workspace.project_id).filter(|_| mixed);
     let says_project = project.is_some();
-    let row = WorkspaceRow {
+    let row = SidebarRow {
         id: ElementId::Name(format!("workspace-{}", workspace.id).into()),
         name: workspace.label().to_string().into(),
         project: project.map(|project| project.name.clone().into()),
@@ -100,7 +100,7 @@ pub(crate) fn warning_popover(
 
 fn details(
     app: &AppView,
-    workspace: &Workspace,
+    workspace: &WorkspaceRow,
     selected: bool,
     line_text: &LineText,
     window: &mut Window,
@@ -117,11 +117,10 @@ fn details(
     // Not on the workspace showing, whose composer is in view.
     let drafted = !selected
         && match app.panes.get(&workspace.id) {
-            Some(pane) => pane.read(cx).has_unsent(cx),
-            None => crate::workspace_pane::drafted(app.records().sessions(&workspace.id)),
+            Some(pane) => pane.read(cx).has_unsent(workspace.activity.drafted, cx),
+            None => workspace.activity.drafted,
         };
-    let its_chats = app.records().sessions(&workspace.id).iter();
-    let expiring = prompt_cache::soonest_expiring(app.records(), its_chats, look::now_ms(cx));
+    let expiring = app.expiring_in_ms(&workspace.id, look::now_ms(cx));
     let lines = workspace_lines::drawn(workspace.status, app.records().workspace_lines(&workspace.id));
     let end = End { lines, drafted, expiring, pointing, waiting };
     right_end(app, workspace, end, line_text, window, cx)
@@ -175,7 +174,7 @@ struct End {
 /// cut short for a button that isn't there. None when there's nothing.
 fn right_end(
     app: &AppView,
-    workspace: &Workspace,
+    workspace: &WorkspaceRow,
     end: End,
     line_text: &LineText,
     window: &mut Window,
@@ -239,7 +238,7 @@ pub(crate) fn doing(id: String, waiting: &'static str, small: &Placed, cx: &App)
 }
 
 /// Drawn only while the pointer is over the row, and as it fades, so no name is cut short to keep room for it.
-fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView>) -> impl IntoElement {
+fn archive_button(app: &AppView, workspace: &WorkspaceRow, cx: &mut Context<AppView>) -> impl IntoElement {
     let id = workspace.id.clone();
     let button = look::icon_button(
         ElementId::Name(format!("archive-{}", workspace.id).into()),
@@ -262,20 +261,14 @@ fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView
     div().flex_none().child(button)
 }
 
-/// The sidebar lists no archived workspace, so every row can be archived.
 fn row_menu(
     app: &AppView,
-    workspace: &Workspace,
-    cx: &mut Context<AppView>,
+    workspace: &WorkspaceRow,
+    cx: &Context<AppView>,
 ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
     let this = cx.weak_entity();
     let (to_mark, to_rename, to_retitle, to_archive) = (this.clone(), this.clone(), this.clone(), this.clone());
-    let marking = app.workspace_marking(&workspace.id, cx).map(|(marking, chats)| {
-        let mark: client_ui::Choose = Rc::new(move |_, cx| {
-            let _ = to_mark.update(cx, |t, cx| t.mark_chats(marking, chats.clone(), cx));
-        });
-        (marking, mark)
-    });
+    let id = workspace.id.clone();
     let (renamed, retitled, archived) = (workspace.id.clone(), workspace.id.clone(), workspace.id.clone());
     let pin = app.sidebar.editable.then(|| {
         let pinned = app.sidebar.sections.pinned.contains(&workspace.id);
@@ -288,7 +281,6 @@ fn row_menu(
     });
     let menu = client_ui::WorkspaceMenu {
         pin,
-        marking,
         rename: Rc::new(move |window, cx| {
             let _ = to_rename.update(cx, |t, cx| t.start_renaming(renamed.clone(), window, cx));
         }),
@@ -301,9 +293,21 @@ fn row_menu(
         retitling: app.is_retitling(&workspace.id, cx),
         archiving: !app.is_free(cx),
     }
-    .of(workspace);
+    .of(workspace, app.is_connected().then(|| app.hub().clone()), this.clone(), move |chats, cx| {
+        let view = to_mark.upgrade()?;
+        let pane = view.read(cx).panes.get(&id).map(|pane| pane.read(cx));
+        let (mark, chats) = client_core::marking::workspace_marking(chats, |chat| {
+            pane.map_or_else(|| chat.unread(), |pane| pane.shows_unread(chat))
+        })?;
+        let to_mark = to_mark.clone();
+        Some((
+            mark,
+            Rc::new(move |_, cx| {
+                let _ = to_mark.update(cx, |t, cx| t.mark_chats(mark, chats.clone(), cx));
+            }),
+        ))
+    });
     move |opening, window, cx| {
-        // Built as it opens, so this is when the order starts to hold still for it.
         let opened = opening.open();
         let _ = this.update(cx, |t, cx| crate::reorder::hold_while_open(t, &opened, |t| &mut t.sidebar.hold, cx));
         menu(opening, window, cx)

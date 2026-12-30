@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use browser::{CommandError, Contexts, StartError, Tab, TabError, TargetId, UpdateError};
 use parking_lot::Mutex;
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use tokio::sync::{Mutex as AsyncMutex, Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -143,7 +143,7 @@ impl BrowserSessions {
 
     /// The tab the chat acts on in its workspace's session, opening the session, and starting the browser, if need be.
     /// The first on a hub with no build waits for one to download.
-    pub(crate) async fn chat_tab(&self, workspace: &WorkspaceId, chat: &SessionId) -> Result<ChatTab, BrowserError> {
+    pub(crate) async fn chat_tab(&self, workspace: &WorkspaceId, chat: &ChatId) -> Result<ChatTab, BrowserError> {
         let (contexts, context) = match self.open_already(workspace) {
             Some(open) => open,
             None => self.open_session(workspace).await?,
@@ -180,7 +180,7 @@ impl BrowserSessions {
     }
 
     /// Has the chat act on another of its workspace's tabs.
-    pub(crate) fn switch(&self, workspace: &WorkspaceId, chat: &SessionId, to: &TargetId) -> Result<Tab, BrowserError> {
+    pub(crate) fn switch(&self, workspace: &WorkspaceId, chat: &ChatId, to: &TargetId) -> Result<Tab, BrowserError> {
         let (contexts, context) = self.open_already(workspace).ok_or(BrowserError::NoSuchTab)?;
         let tab = contexts.tab(to).filter(|tab| *tab.context() == context).ok_or(BrowserError::NoSuchTab)?;
         self.state.lock().table.switched(workspace, chat, to.clone());

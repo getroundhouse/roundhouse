@@ -1,6 +1,6 @@
 use gpui_kit::App;
 use look::{Signal, Work};
-use protocol::model::Workspace;
+use protocol::client::chat_lists::WorkspaceRow;
 
 use crate::app::AppView;
 
@@ -10,21 +10,20 @@ pub(crate) struct Standing {
     pub(crate) needs_a_look: bool,
 }
 
-pub(crate) fn standing(app: &AppView, workspace: &Workspace, cx: &App) -> Standing {
-    let chats = app.records().sessions(&workspace.id);
-    let needs_a_look = needs_a_look(app, workspace, cx);
-    let signal = client_ui::workspace_signal(workspace, chats);
-    let work = client_ui::recorded_work(&app.records().workspace_pull_request(&workspace.id));
+pub(crate) fn standing(app: &AppView, workspace: &WorkspaceRow, cx: &App) -> Standing {
+    let needs_a_look = app.row_alerts(workspace, cx).needs_a_look();
+    let signal = client_ui::workspace_signal(workspace);
+    let work = client_ui::recorded_work(workspace);
     Standing { signal, work, needs_a_look }
 }
 
-fn needs_a_look(app: &AppView, workspace: &Workspace, cx: &App) -> bool {
-    let chats = app.records().sessions(&workspace.id);
-    client_core::marking::needs_a_look(workspace, chats, app.shows_unread(&workspace.id, cx))
-}
-
 pub(crate) fn needing_a_look(app: &AppView, cx: &App) -> usize {
-    app.records().workspaces().iter().filter(|w| super::lists(w) && needs_a_look(app, w, cx)).count()
+    app.records()
+        .workspaces()
+        .iter()
+        .filter(|row| app.row_alerts(row, cx).needs_a_look())
+        .filter(|row| super::lists(row))
+        .count()
 }
 
 #[cfg(any(test, feature = "testing"))]

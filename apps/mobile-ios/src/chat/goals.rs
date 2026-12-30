@@ -1,14 +1,14 @@
 use client_transcript::Transcript;
 use client_ui::goals::Effect;
 use gpui_kit::{AnyElement, Context, Window};
-use protocol::client::agent::SessionGoal;
+use protocol::client::chat_controls::ChatControlsClient;
 
 use super::view::ChatView;
 
 impl ChatView {
     pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
-        let (id, this) = (shown.session.id.clone(), cx.weak_entity());
+        let (id, this) = (shown.chat.id.clone(), cx.weak_entity());
         Transcript::headings(
             &shown.transcript,
             &shown.goal,
@@ -16,7 +16,7 @@ impl ChatView {
             self.hub.caught_up(),
             move |action, window, cx| {
                 let _ = this.update(cx, |view, cx| {
-                    let Some(current) = view.shown.as_mut().filter(|s| s.session.id == id) else { return };
+                    let Some(current) = view.shown.as_mut().filter(|s| s.chat.id == id) else { return };
                     let effect = current.goal.act(action);
                     view.goal_effect(effect, window, cx);
                 });
@@ -48,14 +48,14 @@ impl ChatView {
             }
             Effect::Error(message) => self.say(message, cx),
             Effect::Ask(change) => {
-                let Some(id) = self.session().cloned() else { return };
+                let Some(id) = self.chat().cloned() else { return };
                 let text = self.composer.text(cx);
                 let round = self.hub.round();
-                let changing = self.hub.ask(SessionGoal { id: id.clone(), change });
+                let changing = self.hub.send(|api: ChatControlsClient| api.change_goal(id.clone(), change));
                 cx.spawn_in(window, async move |this, cx| {
-                    let result = changing.recv().await;
+                    let result = client_core::refusals::edited(changing.await);
                     let _ = this.update_in(cx, |view, window, cx| {
-                        let Some(shown) = view.shown.as_mut().filter(|s| s.session.id == id) else { return };
+                        let Some(shown) = view.shown.as_mut().filter(|s| s.chat.id == id) else { return };
                         if shown.goal.answered(&result, round) && view.composer.text(cx) == text {
                             view.empty_goal(window, cx);
                         }

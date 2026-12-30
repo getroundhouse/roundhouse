@@ -1,10 +1,10 @@
 use protocol::capability::Claimed;
 use protocol::capability::setup::{ConnectsAgain, ListsTools, ServerState, ToolServerState};
-use protocol::client::listed::SessionRecords;
+use protocol::client::chat_controls::ChatControlState;
+use protocol::client::related_records;
 use protocol::fixtures::{self, observed};
 use protocol::model::{
-    Project, Records, Rev, RunCapabilities, RunId, Session, SessionId, ToolServer, ToolServerAuth, ToolServerName,
-    ToolSignInStatus,
+    Project, Records, Rev, RunCapabilities, RunId, ToolServer, ToolServerAuth, ToolServerName, ToolSignInStatus,
 };
 
 use super::{
@@ -38,27 +38,36 @@ fn held_with(servers: Vec<ToolServer>, theirs: &[&str], said: Option<Vec<ToolSer
 }
 
 fn holding(listed: Records, said: Option<Vec<ToolServerState>>) -> Snapshot {
-    let observations = said.map(|said| observed::tool_servers("s", said)).into_iter().collect();
+    let observations = said.map(|said| observed::tool_servers("s", said).try_into().unwrap()).into_iter().collect();
     let mut held = HubRecords::default();
     held.apply_list(listed);
-    held.want_session(&"s".into());
-    held.apply_session_list(SessionRecords {
-        session_id: "s".into(),
+    held.apply_workspaces(
+        protocol::client::chat_lists::WorkspaceIndex {
+            workspaces: vec![protocol::fixtures::workspace_row("w").into()],
+        }
+        .into(),
+    );
+    held.want_chat(&"s".into());
+    held.related(&std::sync::Arc::new(related_records::Snapshot {
+        starts: Vec::new(),
+        chat_id: "s".into(),
         subagents: Vec::new(),
         proposals: Vec::new(),
         open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations,
         rev: Rev::new(1),
-    });
+    }));
     held.snapshot()
 }
 
-fn chat(says: bool) -> Session {
+fn chat(says: bool) -> ChatControlState {
     let mut claims = fixtures::claude_claims();
     claims.setup.tool_servers = says.then_some(Claimed {});
     let agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims));
-    Session { id: SessionId::from("s"), agent_capabilities, ..fixtures::session("s") }
+    let mut detail = fixtures::open_chat("s");
+    detail.agent.capabilities = agent_capabilities;
+    detail
 }
 
 /// The project `id`, whose record lists `servers`.
@@ -320,14 +329,14 @@ fn a_server_the_run_says_it_has_is_shown_as_the_one_its_worker_says_it_is() {
         said("Docs", None, ServerState::Connected),
         said("Old_one", Some("t-9"), ServerState::Connected),
     ];
-    let names = held(hub.clone(), Some(agents)).tool_server_names(&"s".into());
+    let names = held(hub.clone(), Some(agents)).tool_server_names(&chat(true));
     let shown = |server: &str| names.shown(&server.into()).to_string();
 
     assert_eq!(shown("Linear"), "Linear (Northwind)", "as it was called as the agent started");
     assert_eq!(shown("Docs"), "Docs", "the CLI's server");
     assert_eq!(shown("Old_one"), "Old_one", "removed since");
     assert_eq!(shown("Linear_Northwind"), "Linear (Northwind)", "not said, so as agents are given it now");
-    let before = held(hub, None).tool_server_names(&"s".into());
+    let before = held(hub, None).tool_server_names(&chat(true));
     assert_eq!(before.shown(&"Docs".into()), "Docs!", "before the run has said");
 }
 

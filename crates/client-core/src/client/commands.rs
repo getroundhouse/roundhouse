@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::{ClientError, Connection, Lasting, Place, Result};
 use crate::{Hub, Round};
@@ -205,18 +205,18 @@ impl Connection {
 
     /// Taken now, on the caller's thread, so it's in the order the prompts were written rather than the order their
     /// threads start.
-    pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
-        self.lasting().line_up(session_id)
+    pub(crate) fn line_up(&self, chat_id: &ChatId) -> Place {
+        self.lasting().line_up(chat_id)
     }
 
     #[cfg(test)]
-    pub(crate) fn line_waiters(&self, session_id: &SessionId) -> usize {
-        self.lasting().lines.waiters(session_id)
+    pub(crate) fn line_waiters(&self, chat_id: &ChatId) -> usize {
+        self.lasting().lines.waiters(chat_id)
     }
 
     /// Whether a prompt written in the chat, to send or to queue, or the end of conversation mode, is still on its way.
-    pub fn is_sending(&self, session_id: &SessionId) -> bool {
-        self.lasting().is_sending(session_id)
+    pub fn is_sending(&self, chat_id: &ChatId) -> bool {
+        self.lasting().is_sending(chat_id)
     }
 
     pub fn commands(&self) -> Commands {
@@ -225,12 +225,12 @@ impl Connection {
 }
 
 impl Lasting {
-    pub(crate) fn is_sending(&self, session_id: &SessionId) -> bool {
-        self.lines.holds(session_id)
+    pub(crate) fn is_sending(&self, chat_id: &ChatId) -> bool {
+        self.lines.holds(chat_id)
     }
 
-    pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
-        self.lines.join(session_id)
+    pub(crate) fn line_up(&self, chat_id: &ChatId) -> Place {
+        self.lines.join(chat_id)
     }
 
     pub(crate) fn commands(&self) -> Commands {
@@ -243,8 +243,8 @@ impl Lasting {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn line_waiters(&self, session_id: &SessionId) -> usize {
-        self.lines.waiters(session_id)
+    pub(crate) fn line_waiters(&self, chat_id: &ChatId) -> usize {
+        self.lines.waiters(chat_id)
     }
 }
 

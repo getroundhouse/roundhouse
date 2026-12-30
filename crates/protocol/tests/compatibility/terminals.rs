@@ -1,7 +1,7 @@
 use protocol::client::terminals::{TerminalClose, TerminalOpen};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, HubNotice, HubStatus, ReplyOutcome};
 use protocol::frame;
-use protocol::model::{RecordKey, Records, Rev, Terminal};
+use protocol::model::{RecordKey, Rev, Terminal};
 use protocol::terminal::{
     CellColor, CellStyle, Numbering, RowJson, RowNumber, RowRun, Span, TerminalExit, TerminalPicture, TerminalRow,
     TerminalSize, TerminalUpdate,
@@ -72,19 +72,6 @@ fn what_a_hub_sends_a_client_that_watches_keeps_its_form() {
             r#""kept_from":800}}"#,
         ),
     );
-}
-
-#[test]
-fn a_list_of_records_has_its_terminals_and_reads_without_them() {
-    let before: Records =
-        serde_json::from_str(r#"{"repos":[],"workspaces":[],"sessions":[],"comments":[],"rev":4}"#).unwrap();
-    assert_eq!(before.terminals, Vec::new());
-    assert!(!serde_json::to_string(&before).unwrap().contains("terminals"));
-
-    let with = Records { terminals: vec![terminal()], ..Records::default() };
-    let line = serde_json::to_string(&with).unwrap();
-    assert!(line.contains(r#""terminals":[{"id":"t","workspace_id":"w","opened_at_ms":5,"rev":9}]"#), "{line}");
-    assert_eq!(serde_json::from_str::<Records>(&line).unwrap(), with);
 }
 
 #[test]

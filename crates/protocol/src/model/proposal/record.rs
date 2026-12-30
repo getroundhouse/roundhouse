@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Proposed, Response, RevisionSummary};
 use crate::event::LinkedImage;
-use crate::model::{ProposalId, Rev, SessionId, ToolUseId, WorkspaceId};
+use crate::model::{ChatId, ProposalId, Rev, ToolUseId, WorkspaceId};
 
 /// Only the newest revision can be answered. A list carries only that revision in full.
 /// Read earlier bodies with [`Proposals.revisions`](crate::client::proposals::Proposals::revisions).
@@ -16,7 +16,8 @@ pub struct Proposal {
     #[n(2)]
     pub workspace_id: WorkspaceId,
     #[n(3)]
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     /// Its number says how many revisions there are.
     #[n(4)]
     pub current: ProposalRevision,

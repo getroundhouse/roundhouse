@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use protocol::client::reader::{Document, ItemId, Order};
 use protocol::client::window::{CallGroup, Filter};
-use protocol::model::{Seq, SessionId, SubagentId};
+use protocol::model::{ChatId, Seq, SubagentId};
 use rusqlite::{Connection, Row, params};
 use transcript::calls::repeated::{Groups, InGroup, in_group};
 
@@ -21,7 +21,7 @@ const IN_ORDER: &str =
     "transcript_items INDEXED BY conversation_order WHERE context_only=0 AND doc=? AND in_group IS NOT NULL";
 
 /// Once the event's links are recorded, since it can change an item from before it, such as a call that failed.
-pub(in crate::store) fn note(db: &Connection, chat: &SessionId, seq: Seq) -> Result<(), StoreError> {
+pub(in crate::store) fn note(db: &Connection, chat: &ChatId, seq: Seq) -> Result<(), StoreError> {
     let changed = changed_by(db, chat, seq..=seq, u32::MAX)?.unwrap_or_default();
     let changed = changed.iter().map(|id| (id.seq.get(), Some(id.member)));
     let items: Vec<_> = std::iter::once((seq.get(), None)).chain(changed).collect();
@@ -46,13 +46,13 @@ pub(in crate::store) fn note(db: &Connection, chat: &SessionId, seq: Seq) -> Res
 }
 
 /// Everything recorded so far, in one chat or in all of them.
-pub(in crate::store) fn note_all(db: &Connection, chat: Option<&SessionId>) -> Result<(), StoreError> {
+pub(in crate::store) fn note_all(db: &Connection, chat: Option<&ChatId>) -> Result<(), StoreError> {
     columns! { struct Of { session_id, child } }
     let mut select =
         db.prepare(&format!("SELECT {} FROM transcript_documents WHERE ?1 IS NULL OR session_id=?1", Of::LIST))?;
     let c = Of::at(0);
     let documents = select
-        .query_map([chat.map(SessionId::as_str)], |row| {
+        .query_map([chat.map(ChatId::as_str)], |row| {
             let child = row.at::<Option<String>>(c.child)?.map(SubagentId::from);
             Ok(Document { chat: row.at::<String>(c.session_id)?.into(), child })
         })?
@@ -72,7 +72,7 @@ fn open<'a>(db: &'a Connection, document: &'a Document) -> Result<View<'a>, Stor
         | ReaderError::Changed
         | ReaderError::Invalid
         | ReaderError::Limit
-        | ReaderError::Incomplete => StoreError::NotFound { kind: "session", id: document.chat.to_string() },
+        | ReaderError::Incomplete => StoreError::NotFound { kind: "chat", id: document.chat.to_string() },
     })
 }
 

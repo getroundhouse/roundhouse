@@ -1,4 +1,4 @@
-use client_core::session_log::PromptState;
+use client_core::transcript_log::PromptState;
 use gpui_kit::SharedString;
 
 /// Where a prompt stands, and what its row says until the agent has it.

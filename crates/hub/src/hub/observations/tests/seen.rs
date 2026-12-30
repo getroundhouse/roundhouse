@@ -25,8 +25,7 @@ pub(super) fn as_of(value: LineCounts, as_of_ms: i64) -> Observed<LineCounts> {
 }
 
 pub(super) async fn listed(hub: &Hub) -> (Vec<Observation>, Rev) {
-    let records = hub.records_list().await.unwrap();
-    (records.observations, records.rev)
+    hub.observations_at(&protocol::model::Level::Workspace { id: "w".into() }).await.unwrap()
 }
 
 pub(super) fn told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {

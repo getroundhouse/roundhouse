@@ -11,7 +11,7 @@ pub(super) fn transcript(read: TranscriptRead) -> Option<Value> {
     if read.turns.iter().flat_map(|t| &t.parts).any(|p| matches!(p.content, PartContent::Unknown)) {
         return None;
     }
-    let header = optional(json!({"chat":Link::Session(read.chat).to_string(), "title":read.title}));
+    let header = optional(json!({"chat":Link::Chat(read.chat).to_string(), "title":read.title}));
     let turns = read.turns.iter().map(|t| {
         let first = t.parts.first().map(|p| p.seq).or(t.end_seq);
         (turn(t), first)
@@ -83,7 +83,7 @@ fn part(p: &PartRead) -> Value {
                         item["kind"] = json!("prompt");
                     }
                 }
-                PromptFrom::Session { .. } | PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::Unknown => {}
+                PromptFrom::Chat { .. } | PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::Unknown => {}
             }
             item
         }

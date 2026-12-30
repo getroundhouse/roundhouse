@@ -1,5 +1,5 @@
 use super::{Place, Seq};
-use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
+use crate::event::{ChatEvent, CompactedBy, CompactionOutcome, EventBody};
 
 /// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the
 /// agent's compactions, since a subagent's isn't in the chat.
@@ -19,7 +19,7 @@ pub struct CompactionLine {
 }
 
 impl CompactionLine {
-    pub fn of(event: &SessionEvent) -> Option<Self> {
+    pub fn of(event: &ChatEvent) -> Option<Self> {
         if event.subagent.is_some() {
             return None;
         }
@@ -39,8 +39,8 @@ impl CompactionLine {
 mod tests {
     use super::*;
 
-    fn event(subagent: Option<&str>, body: EventBody) -> SessionEvent {
-        SessionEvent {
+    fn event(subagent: Option<&str>, body: EventBody) -> ChatEvent {
+        ChatEvent {
             subagent: subagent.map(Into::into),
             place: Place::new(7),
             ..crate::fixtures::event(Seq::new(9), body)

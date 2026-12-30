@@ -1,8 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::{ElementId, SharedString};
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::SessionStatus;
 
 use super::Ui;
 
@@ -14,7 +14,7 @@ impl Ui<'_> {
     pub(crate) fn ask(&mut self, prompt: &str) {
         self.paste_text(prompt);
         self.press("enter");
-        self.wait("the agent to ask", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
+        self.wait("the agent to ask", |ui| ui.chat_status() == Some(ChatStatus::WaitingApproval));
         let asked = self.next_open_approval();
         self.wait("what it asks to show", |ui| ui.has(id("question")));
         // What's asked can show before the chat behind it has what came before it, which comes through the chat's own
@@ -70,8 +70,6 @@ impl Ui<'_> {
     /// separate log subscription.
     #[track_caller]
     pub(crate) fn wait_for_the_turn(&mut self) {
-        self.wait("the turn to end", |ui| {
-            ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end()
-        });
+        self.wait("the turn to end", |ui| ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end());
     }
 }

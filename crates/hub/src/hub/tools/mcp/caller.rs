@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
 use protocol::client::ApiError;
-use protocol::model::{AskKey, Session, ToolUseId};
+use protocol::model::{AskKey, ToolUseId};
 use protocol::rpc::Retry;
 use protocol::worker::tool_proxy::ToolProxyClient;
 use protocol::worker::{ReadToolFiles, ToolFile, ToolFileKind, ToolFiles};
 use serde::Serialize;
 
 use crate::error::internal;
-use crate::hub::Hub;
+use crate::hub::{ChatKey, Hub};
 use crate::retries::{Attempt, Attempts};
 use crate::scheduling::RunCaller;
 use crate::store::operations::{Operation, Saved};
@@ -17,7 +17,8 @@ use crate::worker_link::{failed, worker_calls};
 /// Constructed only after the hub checks that this run is the chat's, on its worker's current connection.
 pub(super) struct Caller<'a> {
     pub(super) hub: &'a Arc<Hub>,
-    pub(super) session: &'a Session,
+    pub(super) chat: ChatKey,
+    pub(super) can_ask: bool,
     pub(super) from: RunCaller,
     pub(super) key: AskKey,
 }
@@ -38,7 +39,7 @@ impl Caller<'_> {
     ) -> Result<Attempt<'a, R>, ApiError> {
         let retry = Retry::Keyed { method, key: key.as_str(), scope: None };
         attempts
-            .enter(Some(self.session.id.as_str()), retry, true, input)?
+            .enter(Some(self.chat.chat_id.as_str()), retry, true, input)?
             .ok_or_else(|| internal("a tool write needs a key"))
     }
 
@@ -76,7 +77,7 @@ impl Caller<'_> {
         if paths.is_empty() {
             return Ok(Vec::new());
         }
-        let request = ReadToolFiles { session_id: self.session.id.clone(), key: self.key.clone(), paths, kind };
+        let request = ReadToolFiles { chat_id: self.chat.chat_id.clone(), key: self.key.clone(), paths, kind };
         let link = self.hub.held_link(self.from.link).ok_or_else(|| failed(rrpc::Error::Disconnected))?;
         Ok(link.call(request).await?.files)
     }

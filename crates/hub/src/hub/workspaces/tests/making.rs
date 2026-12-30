@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::Settings;
+use protocol::client::chats::{ChatCreate, ChatRefusal, InitialSettings};
 use protocol::client::comments::CommentAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AgentKind, ClientRequestId, DiffSide, RecordKey, SetupStatus, Workspace, WorkspaceStatus};
@@ -89,9 +89,13 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let a_workspace = || hub.workspace_create("r".into(), None, None, Some("a workspace".into()));
     let workspace = a_workspace().await.unwrap();
-    let a_chat = |request: &str| {
-        let (unchanged, request) = (Settings::default(), ClientRequestId::from(request));
-        hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, Some(request))
+    let client = crate::hub::tests::chats(&hub);
+    let a_chat = || ChatCreate {
+        id: crate::hub::new_id().into(),
+        request_id: crate::hub::new_id().into(),
+        workspace_id: workspace.id.clone(),
+        agent: AgentKind::Claude,
+        settings: InitialSettings::default(),
     };
     let a_comment = || {
         let request = Some(ClientRequestId::from("a comment"));
@@ -105,20 +109,22 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
             client_request_id: request,
         })
     };
-    let chat = a_chat("a chat").await.unwrap();
+    let chat = a_chat();
+    client.create(chat.clone()).await.unwrap().unwrap();
     let comment = a_comment().await.unwrap();
     hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
 
-    let (workspace_again, chat_again) = (a_workspace().await.unwrap(), a_chat("a chat").await.unwrap());
+    let workspace_again = a_workspace().await.unwrap();
+    client.create(chat.clone()).await.unwrap().unwrap();
     let comment_again = a_comment().await.unwrap();
 
     assert_eq!((&workspace_again.id, workspace_again.status), (&workspace.id, WorkspaceStatus::Archived));
-    assert_eq!(chat_again.id, chat.id);
+    assert_eq!(hub.store.chats(&workspace.id).unwrap().into_iter().map(|chat| chat.id).collect::<Vec<_>>(), [chat.id]);
     assert_eq!(comment_again.id, comment.id, "the comment it added");
     assert_eq!(hub.comment_list(workspace.id.clone()).await.unwrap().len(), 1, "and no second comment");
     assert_eq!(asked.requests::<PrepareWorkspace>().len(), 1, "its worker wasn't asked for a second worktree");
-    let another = a_chat("another chat").await.map_err(|refused| refused.code);
-    assert_eq!(another.err(), Some(ErrorCode::Conflict), "a new one is checked, and refused");
+    let another = client.create(a_chat()).await.unwrap();
+    assert!(matches!(another, Err(ChatRefusal::Conflict(_))), "a new one is checked, and refused");
 }
 
 #[tokio::test]

@@ -9,8 +9,9 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tracing::warn;
 
+use super::execution::Conversation;
 use super::lifecycle::{self, Answering};
-use super::{Shared, context, execution, plan, usage, write_line};
+use super::{Shared, context, plan, usage, write_line};
 use crate::AgentOutput;
 use crate::claude::approvals::Waiting;
 use crate::claude::login_check::Output;
@@ -57,10 +58,10 @@ pub(super) async fn read_stdout(
                 AgentOutput::event_with_attachments(body, Some(raw), images)
             }
             Parsed::Prompt { uuid, progress } => {
-                match lifecycle::said(&shared, &output, &mut answering, &uuid, progress).await {
-                    Some(body) => AgentOutput::event(body, Some(line)),
-                    None => continue,
+                if !lifecycle::said(&shared, &output, &mut answering, &uuid, progress, line).await {
+                    return;
                 }
+                continue;
             }
             Parsed::Request(request) => AgentOutput::Report(Report::Cache { request: answering.name(request) }),
             Parsed::Limits(limits) => usage::said(&shared, limits),
@@ -100,7 +101,9 @@ async fn event_item(
     if let EventBody::AgentInit { recovered, .. } = &mut body {
         *recovered = recovering && !shared.confirmed.load(Ordering::SeqCst);
     }
-    note(shared, &mut body, &line);
+    if matches!(body, EventBody::TurnEnded { .. }) {
+        shared.questions.turn_ended();
+    }
     answering.note(&body);
     // Not of a launch that hasn't opened, which may be about to be replaced by another.
     if opens(&body) || shared.confirmed.load(Ordering::SeqCst) {
@@ -137,10 +140,6 @@ async fn deliver_said(
     after: Option<EventBody>,
     todos: Option<TodoList>,
 ) -> bool {
-    let opened = matches!(&item, AgentOutput::Event { body, .. } if opens(body));
-    if opened && !confirm(shared, output).await {
-        return false;
-    }
     let servers = match &item {
         AgentOutput::Event { body, raw: Some(line), .. } => {
             tool_servers::said(body, line).map(|servers| shared.tool_servers.lock().listed(servers))
@@ -152,21 +151,8 @@ async fn deliver_said(
         | AgentOutput::Execution(_)
         | AgentOutput::Exited { .. } => None,
     };
-    // One held back is of a launch that may be about to be replaced by another.
-    let change = match &item {
-        AgentOutput::Event { body, .. } if shared.confirmed.load(Ordering::SeqCst) => execution::Change::of(body),
-        AgentOutput::Event { .. }
-        | AgentOutput::Delta(_)
-        | AgentOutput::Retrying(_)
-        | AgentOutput::Report(_)
-        | AgentOutput::Execution(_)
-        | AgentOutput::Exited { .. } => None,
-    };
     if !deliver(shared, output, item).await || !deliver_shown(shared, output, after).await {
         return false;
-    }
-    if let Some(change) = change {
-        execution::changed(shared, change).await;
     }
     if let Some(servers) = servers
         && !deliver(shared, output, AgentOutput::Report(servers)).await
@@ -198,8 +184,14 @@ async fn deliver_shown(
 
 /// The CLI reads a prompt only once it has opened the conversation. A prompt cancelled before the first turn gets no
 /// `init`, so by `init` alone a chat stopped as it started would stay at work on a prompt the CLI dropped.
-pub(super) fn opens(body: &EventBody) -> bool {
-    matches!(body, EventBody::AgentInit { .. } | EventBody::PromptTaken { .. } | EventBody::PromptDropped { .. })
+fn opens(body: &EventBody) -> bool {
+    matches!(
+        body,
+        EventBody::AgentInit { .. }
+            | EventBody::TurnEnded { .. }
+            | EventBody::PromptTaken { .. }
+            | EventBody::PromptDropped { .. }
+    )
 }
 
 pub(super) async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>) -> bool {
@@ -218,15 +210,48 @@ pub(super) async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>)
 
 /// False once nobody is reading.
 pub(super) async fn deliver(shared: &Shared, output: &mpsc::Sender<AgentOutput>, item: AgentOutput) -> bool {
-    let _saying = shared.covering.saying.lock().await;
+    let mut state = shared.state.lock().await;
+    deliver_locked(shared, &mut state, output, item).await
+}
+
+pub(super) async fn deliver_locked(
+    shared: &Shared,
+    state: &mut Conversation,
+    output: &mpsc::Sender<AgentOutput>,
+    mut item: AgentOutput,
+) -> bool {
+    let mut approval_changed = false;
+    if let AgentOutput::Event { body, raw, .. } = &mut item {
+        if opens(body) && !confirm(shared, output).await {
+            return false;
+        }
+        if matches!(body, EventBody::AgentInit { .. } | EventBody::PromptTaken { .. }) {
+            state.begin(shared).await;
+        }
+        state.compacts.answer(body);
+        if let Some(line) = raw {
+            approval_changed = track_approval(state, body, line) && shared.confirmed.load(Ordering::SeqCst);
+        }
+    }
+    let ended = matches!(item, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. });
+    let dropped = matches!(item, AgentOutput::Event { body: EventBody::PromptDropped { .. }, .. });
     let closed = shared.covering.took_in(&item);
     if !send_on(shared, output, item).await {
         return false;
     }
-    match closed {
-        Some(closed) => send_on(shared, output, AgentOutput::Report(closed)).await,
-        None => true,
+    if let Some(closed) = closed
+        && !send_on(shared, output, AgentOutput::Report(closed)).await
+    {
+        return false;
     }
+    if ended {
+        state.ended(shared).await;
+    } else if dropped {
+        state.compact_dropped(shared).await;
+    } else if approval_changed {
+        state.report(shared).await;
+    }
+    true
 }
 
 /// False once nobody is reading.
@@ -272,31 +297,20 @@ async fn send_control_reply(shared: &Arc<Shared>, reply: serde_json::Value) {
     }
 }
 
-fn note(shared: &Shared, body: &mut EventBody, line: &str) {
-    if matches!(body, EventBody::TurnEnded { .. }) {
-        shared.questions.turn_ended();
-    }
-    shared.state.lock().compacts.answer(body);
-    track_approval(shared, body, line);
-}
-
-fn track_approval(shared: &Shared, body: &EventBody, line: &str) {
+fn track_approval(state: &mut Conversation, body: &EventBody, line: &str) -> bool {
     match body.approval_change() {
         Some(ApprovalChange::Opens { approval_id, request }) => {
             let asked = serde_json::from_str::<serde_json::Value>(line).unwrap_or_default();
             let asked = &asked["request"];
             let waiting = Waiting { input: asked["input"].clone(), asks: request.asks.clone() };
-            shared.waiting.lock().insert(approval_id.clone(), waiting);
-            // Before it's passed on, so an answer can't come first. A subagent's leaves the agent free to work.
-            if matches!(body, EventBody::ApprovalRequested { asked_by: None, .. }) {
-                shared.state.lock().asked(approval_id);
-            }
+            state.waiting.insert(approval_id.clone(), waiting);
+            matches!(body, EventBody::ApprovalRequested { asked_by: None, .. }) && state.asked(approval_id)
         }
         Some(ApprovalChange::Closes(approval_id)) => {
-            shared.waiting.lock().remove(approval_id);
-            shared.state.lock().answered(approval_id);
+            state.waiting.remove(approval_id);
+            state.answered(approval_id)
         }
-        None => {}
+        None => false,
     }
 }
 

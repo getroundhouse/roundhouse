@@ -10,7 +10,7 @@ use protocol::fixtures::{full_access, plan_mode, request_failed, turn_ended, tur
 use protocol::model::Seq;
 
 use super::links::verify_replay;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{Store, lock};
 
 pub(in crate::store) fn picked_up(task: &str) -> EventBody {
@@ -83,7 +83,7 @@ fn said_in(store: &Store, seqs: impl IntoIterator<Item = u64>) -> Vec<Option<u64
 #[test]
 fn the_newest_failure_in_a_row_says_every_try_and_the_rows_it_stands_for_name_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(
         &store,
         &[
@@ -119,7 +119,7 @@ fn the_newest_failure_in_a_row_says_every_try_and_the_rows_it_stands_for_name_it
 #[test]
 fn work_and_a_turn_no_failure_followed_are_said_where_they_are() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(
         &store,
         &[
@@ -143,7 +143,7 @@ fn work_and_a_turn_no_failure_followed_are_said_where_they_are() {
 fn a_try_started_with_whatever_came_last_before_it() {
     let read = |bodies: &[EventBody]| {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         record(&store, bodies);
         let last = u64::try_from(bodies.len()).unwrap();
         (tries(&store, last), said_in(&store, [1]))
@@ -171,7 +171,7 @@ fn a_try_started_with_whatever_came_last_before_it() {
 #[test]
 fn a_subagents_failure_and_one_that_names_no_earlier_failure_have_no_other_tries() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut subagents = request_failed("limited", Some("child"));
     let EventBody::RequestFailed { tries: claimed, .. } = &mut subagents else { unreachable!() };
     claimed.push(Try { from: Seq::FIRST, started: Started::Prompt, at_ms: 0 });
@@ -186,7 +186,7 @@ fn a_subagents_failure_and_one_that_names_no_earlier_failure_have_no_other_tries
 #[test]
 fn a_long_row_of_failures_keeps_its_newest_tries() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut bodies = vec![user_prompt("Build it"), failed()];
     for times in 2..=40 {
         let previous = u64::try_from(bodies.len()).unwrap();
@@ -202,7 +202,7 @@ fn a_long_row_of_failures_keeps_its_newest_tries() {
 #[test]
 fn a_change_of_mode_says_the_mode_before_it_however_far_back() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut bodies = vec![changed_to(plan_mode()), turn_init(Some(plan_mode())), changed_to(full_access())];
     bodies.extend((0..80).map(|_| turn_init(None)));
     bodies.push(changed_to(plan_mode()));
@@ -220,7 +220,7 @@ fn a_change_of_mode_says_the_mode_before_it_however_far_back() {
 #[test]
 fn a_turns_end_names_the_last_reply_in_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(
         &store,
         &[
@@ -245,7 +245,7 @@ fn a_turns_end_names_the_last_reply_in_it() {
 #[test]
 fn an_unreadable_event_doesnt_stop_what_is_recorded_after_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(&store, &[changed_to(plan_mode()), text("m", "On it."), picked_up("build"), failed()]);
     lock(&store.writer).execute("UPDATE events SET body='?' WHERE seq<=4", []).unwrap();
 

@@ -3,13 +3,13 @@ use std::time::Instant;
 use gpui_kit::px;
 use look::motion::Scrolling;
 
-use super::super::tests::{at, kept_at_the_bottom, lay_from, scrolled_to, session};
+use super::super::tests::{at, chat, kept_at_the_bottom, lay_from, scrolled_to};
 use super::*;
 use crate::list::layout::Start;
 
-/// A session of 100 rows of 50 in a window 300 tall, keeping to its latest row, as a frame left it.
+/// A chat of 100 rows of 50 in a window 300 tall, keeping to its latest row, as a frame left it.
 fn at_the_end() -> State {
-    let mut state = session(100, 50.0);
+    let mut state = chat(100, 50.0);
     state.laid_out(at(94, 0.0), None, true);
     state
 }
@@ -59,7 +59,7 @@ fn opening_something_in_the_latest_row_keeps_the_row_still_rather_than_its_end_a
     assert!(state.is_scrolled_up(), "the end is out of sight, as if someone had scrolled away from it");
 }
 
-/// The rows come down to put the session's end at the window's bottom either way, so the list goes on following
+/// The rows come down to put the chat's end at the window's bottom either way, so the list goes on following
 /// what arrives, and isn't scrolled away from it meanwhile.
 #[test]
 fn closing_something_while_keeping_to_the_latest_row_goes_on_keeping_to_it() {

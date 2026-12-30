@@ -1,7 +1,7 @@
 use gpui_kit::AppContext as _;
 use mobile::MobileApp;
-use protocol::client::chat_view::ChatStatus;
-use protocol::event::{ContentBlock, EventBody, ExitReason, SessionEvent};
+use protocol::client::chat_controls::ChatStatus;
+use protocol::event::{ChatEvent, ContentBlock, EventBody, ExitReason};
 use protocol::model::{RunId, Seq};
 
 use super::{Phone, TestDaemon};
@@ -12,7 +12,7 @@ impl Phone<'_> {
         self.send(prompt);
         self.wait("the agent to start working", |phone| {
             let Some(t) = phone.cx.read_entity(&phone.app, MobileApp::transcript) else { return false };
-            phone.cx.read_entity(&t, |t, _| t.chat_view().is_some_and(|v| v.status == ChatStatus::Working))
+            phone.cx.read_entity(&t, |t, _| t.controls().is_some_and(|v| v.activity.status == ChatStatus::Working))
         });
         assert!(self.has("stop") && !self.has("send"));
     }
@@ -40,7 +40,7 @@ impl Phone<'_> {
         self.seen_approval
     }
 
-    fn events(&self) -> Vec<SessionEvent> {
+    fn events(&self) -> Vec<ChatEvent> {
         let Some(transcript) = self.cx.read_entity(&self.app, MobileApp::transcript) else { return Vec::new() };
         self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
     }
@@ -49,21 +49,21 @@ impl Phone<'_> {
     #[track_caller]
     pub(crate) fn ask_when_hub_returns(&mut self, daemon: &mut TestDaemon, answer: &str) -> RunId {
         let before = self.shown_record().unwrap();
+        let previous = before.meta.reading.reply_seq;
         self.wait("the connection to go", |phone| !phone.is_connected());
         daemon.start_hub();
         self.wait("the connection to come back", |phone| phone.is_connected());
 
         let turn_ended = |phone: &Self| {
-            phone.shown_record().is_some_and(|chat| chat.id == before.id && chat.reply_seq > before.reply_seq)
+            phone.shown_record().is_some_and(|chat| chat.id == before.id && chat.meta.reading.reply_seq > previous)
         };
         self.send(&format!("say:{answer}"));
         self.wait_saying(
             "the agent's answer",
             |phone| turn_ended(phone) && phone.assistant_text().contains(answer),
             |phone| {
-                let from = before.reply_seq.next();
-                let hub = daemon.try_client().and_then(|client| client.session_read(&before.id, from, 100, false));
-                let recorded = hub.map(|(events, _)| event_kinds(&events, from));
+                let from = previous.next();
+                let recorded = daemon.recorded_events(&before.id).map(|events| event_kinds(&events, from));
                 let loaded = event_kinds(&phone.events(), from);
                 format!(
                     ", from event {from} the hub recorded {recorded:?}, the phone loaded {loaded:?}, \
@@ -74,7 +74,12 @@ impl Phone<'_> {
             },
         );
         assert!(self.has("composer"), "still in the chat");
-        self.shown_record().unwrap().agent_capabilities.unwrap().run
+        self.events()
+            .into_iter()
+            .find(|event| event.seq > previous && matches!(event.body, EventBody::Assistant { .. }))
+            .expect("the new reply")
+            .run
+            .expect("the run that answered")
     }
 
     pub(crate) fn assistant_text(&self) -> String {
@@ -93,7 +98,7 @@ impl Phone<'_> {
 
     /// A prompt sent while the agent works shows here once it's steered it rather than queued.
     pub(crate) fn prompts(&self) -> Vec<String> {
-        let prompt = |event: SessionEvent| match event.body {
+        let prompt = |event: ChatEvent| match event.body {
             EventBody::UserPrompt { prompt, .. } => Some(prompt.text),
             _ => None,
         };
@@ -101,7 +106,7 @@ impl Phone<'_> {
     }
 }
 
-fn event_kinds(events: &[SessionEvent], from: Seq) -> Vec<&'static str> {
+fn event_kinds(events: &[ChatEvent], from: Seq) -> Vec<&'static str> {
     use protocol::event::diagnostic::Report;
 
     events

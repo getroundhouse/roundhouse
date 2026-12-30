@@ -2,11 +2,9 @@ use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::limits::{A_WEEK, FIVE_HOURS, Limit};
-use protocol::model::{
-    Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, Reserve, Seq, SessionStatus,
-};
+use protocol::model::{Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, Reserve, Seq};
 use test_hub::events::user_prompt;
-use test_hub::{HOUR_MS, NOW_MS, TestHub};
+use test_hub::{HOUR_MS, NOW_MS, TestHub, Turn};
 
 use super::conversation;
 use super::scenarios::context_base;
@@ -88,9 +86,9 @@ pub fn none_found() -> TestHub {
 pub(in crate::gallery) fn context_held_login() -> TestHub {
     let hub = context_base();
     let account = Heard { limits: None, ..work() };
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        (session.account, session.account_source) = (Some(account.account.id.clone()), Some(AccountSource::Hub));
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        (record.account.id, record.account.source) = (Some(account.account.id.clone()), Some(AccountSource::Hub));
     });
     hold(&hub, vec![account]);
     hub
@@ -100,9 +98,9 @@ pub(in crate::gallery) fn context_held_login() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in crate::gallery) fn context_to_move() -> TestHub {
     let hub = context_base();
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        (session.account, session.account_source) = (Some(work().account.id), Some(AccountSource::Hub));
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        (record.account.id, record.account.source) = (Some(work().account.id), Some(AccountSource::Hub));
     });
     hold(&hub, vec![work(), personal(), side_project(), contractor()]);
     hub.accounts().set_default(&claude_default(&work().account.id));
@@ -117,8 +115,17 @@ pub(in crate::gallery) fn found() -> Heard {
         email: Some("ada@example.com".to_string()),
     };
     let account = Account { used_at_ms: Some(NOW_MS - 20 * HOUR_MS), ..account("claude-0000000000000000") };
-    let limits = vec![limit(FIVE_HOURS, 29, 3 * HOUR_MS), limit(A_WEEK, 4, 150 * HOUR_MS)];
-    Heard { identity: Some(identity), ..Heard::of(account) }.limited(limits)
+    Heard { identity: Some(identity), ..Heard::of(account) }.limited(context_limits())
+}
+
+pub(super) fn for_tools(agent: AgentKind) -> Heard {
+    let account =
+        Account { login_agent: Some(agent), held_login: Some(held(NOW_MS - HOUR_MS)), ..account("tools-login-0001") };
+    Heard::of(account).limited(context_limits())
+}
+
+fn context_limits() -> Vec<Limit> {
+    vec![limit(FIVE_HOURS, 29, 3 * HOUR_MS), limit(A_WEEK, 4, 150 * HOUR_MS)]
 }
 
 pub(in crate::gallery) fn plan_login() -> TestHub {
@@ -146,10 +153,10 @@ pub(in crate::gallery) fn plan_usage() -> TestHub {
     let hub = with_plan();
     super::chat_servers::on_codex(&hub);
     hub.on_model_preflight(|_, _, _| Ok(super::super::codex_screens::models()));
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        session.account = Some("codex-login-0001".into());
-        session.account_source = Some(AccountSource::Hub);
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        record.account.id = Some("codex-login-0001".into());
+        record.account.source = Some(AccountSource::Hub);
     });
     hub.say_context(&chat, super::scenarios::how_full());
     hub
@@ -209,9 +216,9 @@ pub fn reserves() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in crate::gallery) fn context_in_reserve() -> TestHub {
     let hub = context_base();
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        (session.account, session.account_source) = (Some(personal().account.id), Some(AccountSource::Hub));
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        (record.account.id, record.account.source) = (Some(personal().account.id), Some(AccountSource::Hub));
     });
     hold(&hub, vec![work_reserving(), personal_reserving()]);
     hub.accounts().set_default(&claude_default(&work().account.id));
@@ -227,9 +234,9 @@ pub fn automatic() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in crate::gallery) fn context_placed_automatically() -> TestHub {
     let hub = context_base();
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        (session.account, session.account_source, session.placed_automatically) =
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        (record.account.id, record.account.source, record.account.placed_automatically) =
             (Some(work().account.id), Some(AccountSource::Hub), true);
     });
     hold(&hub, vec![work_reserving(), personal_reserving()]);
@@ -278,9 +285,9 @@ fn needs_an_account_with(accounts: Vec<Heard>) -> TestHub {
         signal: None,
         stderr_tail: vec![NO_ACCOUNT_TO_SPARE.to_string()],
     };
-    let hub = super::chat_world(SessionStatus::Interrupted, vec![user_prompt(prompt), dropped, failed]);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.needs_an_account = true);
+    let hub = super::chat_world(Turn::Interrupted, vec![user_prompt(prompt), dropped, failed]);
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| record.account.needs_an_account = true);
     hold(&hub, accounts);
     hub.accounts().set_default(&automatically());
     hub

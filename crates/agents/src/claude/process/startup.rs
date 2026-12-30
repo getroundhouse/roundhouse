@@ -15,7 +15,6 @@ use super::execution::Conversation;
 use super::run_files::RunFiles;
 use super::running::{ClaudeProcess, Shared};
 use super::{Tap, launch, plan, supervise};
-use crate::execution::Reporter;
 use crate::limits::UsageWatch;
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
@@ -44,11 +43,9 @@ pub(super) async fn begin(
         confirmed: AtomicBool::new(false),
         held_output: Mutex::new(Vec::new()),
         unconfirmed_prompts: Mutex::new(Vec::new()),
-        state: Mutex::new(Conversation::new(settings)),
-        moved: watch::Sender::default(),
-        execution: Reporter::default(),
+        state: tokio::sync::Mutex::new(Conversation::new(settings)),
+        finished: watch::Sender::default(),
         controls: tokio::sync::Mutex::new(()),
-        waiting: Mutex::new(HashMap::new()),
         pending_controls: Mutex::new(HashMap::new()),
         tool_servers: Mutex::default(),
         given: Mutex::new(super::given::Given::launched_with(options.tools.as_ref())),
@@ -63,6 +60,7 @@ pub(super) async fn begin(
         ),
     });
     plan::start_in(mode, &shared, &mut *shared.stdin.lock().await, &output).await;
+    shared.state.lock().await.report(&shared).await;
     // Until the supervisor takes over, cancelling a write to the CLI must still stop its whole group.
     launched.group.finished();
     tokio::spawn(

@@ -11,7 +11,7 @@ use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, WorkspaceId};
 
 use crate::support::{
     TestDaemon, a_sleep_unique_to_this_run, assistant_text, commit_settings, git, is_alive, parent_of,
-    patient_with_workers, signal, wait_for_pid, wait_for_setup, wait_for_turn_end, wait_until, workspace,
+    patient_with_workers, signal, wait_for_pid, wait_for_setup, wait_until, workspace,
 };
 
 #[test]
@@ -46,8 +46,8 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
 /// Skips the setup the app shows.
 fn skip_setup(daemon: &TestDaemon, workspace: &WorkspaceId) {
     let app = daemon.hub();
-    let shown = ListWatch::new(app.hub().client::<WorkspacesClient>().running_setup(workspace.clone()));
-    let running = || shown.fresh().unwrap().and_then(|progress| progress.running);
+    let shown = ListWatch::new(app.hub().client::<WorkspacesClient>().detail(workspace.clone()));
+    let running = || shown.fresh().unwrap().and_then(|detail| detail.running_setup);
     wait_until("the app to show setup running", || running().is_some());
     let attempt = running().unwrap().attempt;
     let skipping = app.hub().send(|api: WorkspacesClient| api.skip_setup(workspace.clone(), attempt));
@@ -60,15 +60,15 @@ fn skipping_setup_ends_its_script_then_delivers_what_waited_and_it_can_be_run_ag
     let needle = a_sleep_unique_to_this_run();
     commit_settings(&daemon, &format!("[scripts]\nsetup = \"{needle}\"\n"));
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let script = wait_for_pid("the script to start", &needle);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
+    client.chat_prompt(&chat.id, "say:hello", None).unwrap();
 
     skip_setup(&daemon, &workspace.id);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
     assert!(!is_alive(script), "setup ended before its script had gone");
-    assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "hello");
+    assert_eq!(assistant_text(&daemon.wait_for_turn_end(&client, &chat.id, 1)), "hello");
 
     client.workspace_rerun_setup(&workspace.id).unwrap();
     wait_for_pid("the script to start again", &needle);
@@ -165,19 +165,19 @@ fn archiving_runs_the_archive_script_and_a_failure_blocks_unless_forced() {
 fn the_agent_sees_the_workspace_variables_and_each_workspace_has_its_own_ports() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (first, session) = daemon.workspace(&client);
+    let (first, chat) = daemon.workspace(&client);
     let (second, _) = daemon.workspace(&client);
     assert_eq!(second.port_base, first.port_base + PORTS_PER_WORKSPACE);
     client
-        .session_prompt(
-            &session.id,
+        .chat_prompt(
+            &chat.id,
             "env:CONDUCTOR_PORT; env:CONDUCTOR_SESSION_ID; env:CONDUCTOR_WORKSPACE_PATH; env:CONDUCTOR_IS_LOCAL",
             None,
         )
         .unwrap();
-    let text = assistant_text(&wait_for_turn_end(&client, &session.id, 1));
+    let text = assistant_text(&daemon.wait_for_turn_end(&client, &chat.id, 1));
     assert!(text.contains(&format!("CONDUCTOR_PORT={}", first.port_base)), "{text}");
-    assert!(text.contains(&format!("CONDUCTOR_SESSION_ID={}", session.id)), "{text}");
+    assert!(text.contains(&format!("CONDUCTOR_SESSION_ID={}", chat.id)), "{text}");
     assert!(text.contains(&format!("CONDUCTOR_WORKSPACE_PATH={}", first.path.unwrap())), "{text}");
     assert!(text.contains("CONDUCTOR_IS_LOCAL=1"), "{text}");
 }

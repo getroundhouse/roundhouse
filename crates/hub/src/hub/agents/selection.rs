@@ -12,7 +12,7 @@ use protocol::prompt::{ModelSelection, SelectionOrigin};
 use serde::Serialize;
 
 use super::super::{Hub, ModelContext};
-use crate::session::ChatSettings;
+use crate::chat::ChatSettings;
 use crate::store::Store;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]

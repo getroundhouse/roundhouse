@@ -101,7 +101,7 @@ pub(super) fn summarized(
     let asked = hub.asked();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, protocol::model::SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, test_hub::Turn::Idle, Vec::new());
     let base = CommitId::from(BASE);
     let changes = said(ChangeSummary::listing_at_most(base.clone(), files, most));
     hub.observe(Observation::WorkspaceChanges { workspace_id: workspace.clone(), changes, rev: Rev::default() });

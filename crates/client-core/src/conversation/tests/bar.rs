@@ -1,6 +1,7 @@
 use protocol::capability::output::{CoverLine, CoverWait};
-use protocol::fixtures::session;
-use protocol::model::{ClientDevice, DeviceId, Interaction, ReplyPlace, Session, SessionStatus, SpokenThrough};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::fixtures::open_chat;
+use protocol::model::{ClientDevice, DeviceId, Interaction, ReplyPlace, SpokenThrough};
 use protocol::tail::{Covering, Tail};
 
 use crate::conversation::{Bar, HereNow, Needs, Readiness, Shows, Stage};
@@ -13,8 +14,11 @@ fn air() -> DeviceId {
     "air".into()
 }
 
-fn on(device: ClientDevice, status: SessionStatus) -> Session {
-    Session { interaction: Interaction::Conversation { device: Box::new(device) }, status, ..session("s") }
+fn on(device: ClientDevice, status: ChatStatus) -> ChatControlState {
+    let mut chat = open_chat("s");
+    chat.interaction = Interaction::Conversation { device: Box::new(device) };
+    chat.activity.status = status;
+    chat
 }
 
 fn idle() -> HereNow {
@@ -26,9 +30,9 @@ fn covered(line: &str) -> Tail {
     Tail { covering: Some(Box::new(Covering { run: None, line })), ..Tail::default() }
 }
 
-fn shows(bar: &mut Bar, session: &Session, tail: &Tail, this: Option<&DeviceId>, now: &HereNow) -> Shows {
-    bar.saw(session, this);
-    bar.shows(session, tail, this, now)
+fn shows(bar: &mut Bar, chat: &ChatControlState, tail: &Tail, this: Option<&DeviceId>, now: &HereNow) -> Shows {
+    bar.saw(chat.interaction.device().map(|device| &device.id), this);
+    bar.shows(chat, tail, this, now)
 }
 
 fn here(stage: Stage) -> Shows {
@@ -40,12 +44,17 @@ fn here(stage: Stage) -> Shows {
 fn here_the_bar_says_what_the_conversation_is_at() {
     let mut bar = Bar::default();
     let this = studio().id;
-    let working = on(studio(), SessionStatus::Running);
+    let working = on(studio(), ChatStatus::Working);
     let line = covered("Hold on, one sec.");
 
-    assert_eq!(shows(&mut bar, &session("s"), &Tail::default(), Some(&this), &idle()), Shows::Composer);
-    assert_eq!(shows(&mut bar, &on(studio(), SessionStatus::Idle), &line, Some(&this), &idle()), here(Stage::Waiting));
+    assert_eq!(shows(&mut bar, &open_chat("s"), &Tail::default(), Some(&this), &idle()), Shows::Composer);
+    assert_eq!(shows(&mut bar, &on(studio(), ChatStatus::Idle), &line, Some(&this), &idle()), here(Stage::Waiting));
     assert_eq!(shows(&mut bar, &working, &Tail::default(), Some(&this), &idle()), here(Stage::Working { line: None }));
+    let preparing = on(studio(), ChatStatus::Preparing);
+    assert_eq!(
+        shows(&mut bar, &preparing, &Tail::default(), Some(&this), &idle()),
+        here(Stage::Working { line: None })
+    );
     assert_eq!(
         shows(&mut bar, &working, &line, Some(&this), &idle()),
         here(Stage::Working { line: Some("Hold on, one sec.".into()) })
@@ -71,10 +80,10 @@ fn elsewhere_the_bar_says_where_the_conversation_is_or_went() {
     let speaking = SpokenThrough { message: "m1".into(), through: ReplyPlace { block: 0, through: 4 } };
 
     assert_eq!(
-        shows(&mut bar, &on(studio(), SessionStatus::Idle), &Tail::default(), Some(&air()), &idle()),
+        shows(&mut bar, &on(studio(), ChatStatus::Idle), &Tail::default(), Some(&air()), &idle()),
         elsewhere(None)
     );
-    let working = on(studio(), SessionStatus::Running);
+    let working = on(studio(), ChatStatus::Working);
     assert_eq!(
         shows(&mut bar, &working, &covered("Hold on."), Some(&air()), &idle()),
         elsewhere(Some(Stage::Working { line: Some("Hold on.".into()) }))
@@ -83,13 +92,13 @@ fn elsewhere_the_bar_says_where_the_conversation_is_or_went() {
     assert_eq!(shows(&mut bar, &working, &read, Some(&air()), &idle()), elsewhere(Some(Stage::Speaking)));
 
     let air_device = ClientDevice { id: air(), name: "Ada's MacBook Air".into() };
-    shows(&mut bar, &on(air_device, SessionStatus::Idle), &Tail::default(), Some(&air()), &idle());
+    shows(&mut bar, &on(air_device, ChatStatus::Idle), &Tail::default(), Some(&air()), &idle());
     let moved = Shows::MovedTo { device: "Mac Studio".into() };
-    assert_eq!(shows(&mut bar, &on(studio(), SessionStatus::Idle), &Tail::default(), Some(&air()), &idle()), moved);
+    assert_eq!(shows(&mut bar, &on(studio(), ChatStatus::Idle), &Tail::default(), Some(&air()), &idle()), moved);
 
-    shows(&mut bar, &session("s"), &Tail::default(), Some(&air()), &idle());
+    shows(&mut bar, &open_chat("s"), &Tail::default(), Some(&air()), &idle());
     assert_eq!(
-        shows(&mut bar, &on(studio(), SessionStatus::Idle), &Tail::default(), Some(&air()), &idle()),
+        shows(&mut bar, &on(studio(), ChatStatus::Idle), &Tail::default(), Some(&air()), &idle()),
         elsewhere(None),
         "once the mode has ended, it's no longer where it went"
     );
