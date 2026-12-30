@@ -104,6 +104,11 @@ impl Progress {
         self.hub_start.read(cx).updated()
     }
 
+    /// Whether the hub has been reached and is still starting, however long that takes.
+    pub(super) fn hears_hub_start(&self, cx: &App) -> bool {
+        self.hub_start.read(cx).is_going()
+    }
+
     pub(super) fn forget_hub_start(&self, cx: &mut Context<AppView>) {
         self.hub_start.update(cx, HubStart::forget);
     }
@@ -158,7 +163,7 @@ pub(crate) enum HubSignal {
 impl AppView {
     /// A hub that's saying how its start goes isn't out of reach, however long that takes.
     fn is_late(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.progress.hub_start.read(cx).is_going() {
+        if self.progress.hears_hub_start(cx) {
             return false;
         }
         if self.following.is_some() {
@@ -173,11 +178,11 @@ impl AppView {
         if self.following.is_some() && !matches!(self.link.state(), LinkState::Connecting(_)) {
             return self.progress.forget_hub_start(cx);
         }
-        let start = self.progress.hub_start.read(cx);
-        let (is_going, updated) = (start.is_going(), start.updated());
-        self.progress.updating |= updated.is_some();
-        if is_going && self.progress.late() {
-            self.progress.wait(true, cx);
+        self.progress.updating |= self.progress.hub_updated(cx).is_some();
+        if self.progress.hears_hub_start(cx) && !matches!(self.linking, Linking::Connecting) {
+            if self.progress.late() {
+                self.progress.wait(true, cx);
+            }
             self.link_changed(cx);
         }
         cx.notify();
@@ -247,7 +252,7 @@ impl AppView {
     }
 
     pub fn hears_hub_start(&self, cx: &App) -> bool {
-        self.progress.hub_start.read(cx).is_going()
+        self.progress.hears_hub_start(cx)
     }
 
     /// Holds a hub's update at `percent`, over whatever page is open.

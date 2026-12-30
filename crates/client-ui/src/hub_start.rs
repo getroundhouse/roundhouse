@@ -51,6 +51,9 @@ impl HubStart {
     }
 
     fn hears(&mut self, step: Startup, cx: &mut Context<Self>) {
+        if matches!((&step, &self.update), (Startup::Ready, Update::Quiet { .. })) {
+            self.update = Update::None;
+        }
         if matches!(step, Startup::UpdatingDatabase { .. }) && matches!(self.update, Update::None) {
             let shows = cx.background_executor().timer(SHOW_UPDATE_AFTER);
             let shows = cx.spawn(async move |this, cx| {
@@ -175,6 +178,19 @@ mod tests {
         hears.hear(&Startup::Ready);
         cx.run_until_parked();
         assert_eq!(updated(&start, cx), Some(100), "it holds until the app opens");
+    }
+
+    #[gpui_kit::test]
+    fn an_update_over_within_a_second_never_shows_however_long_the_app_then_takes(cx: &mut TestAppContext) {
+        let (start, hears) = cx.update(HubStart::heard_by);
+        hears.hear(&Startup::UpdatingDatabase { percent: 43 });
+        hears.hear(&Startup::Ready);
+        cx.run_until_parked();
+
+        cx.executor().advance_clock(SHOW_UPDATE_AFTER);
+        cx.run_until_parked();
+        assert_eq!(updated(&start, cx), None);
+        assert!(cx.read_entity(&start, |start, _| start.is_going()));
     }
 
     #[gpui_kit::test]

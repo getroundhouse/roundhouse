@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use desktop::app::{AppView, ConnectionFailure, Linking};
+use desktop::app::{AppView, ConnectionFailure, Linking, StoppedHub};
 use gpui_kit::{AppContext as _, TestAppContext};
+use local_hub::service::Manager;
 use protocol::client::startup::{Startup, StartupFailure};
 use test_hub::{TestHub, Turn};
 
@@ -95,6 +96,25 @@ fn an_open_workspace_stays_while_a_hub_that_was_offline_comes_back_updating(cx: 
 
     ui.wait("the hub to serve it", |ui| ui.view().is_connected() && !ui.has("update-card"));
     assert!(!ui.label("hub-switcher").unwrap().contains("Updating"));
+}
+
+/// The app looks for the hub between its service stopping and starting again, as it does when it updates itself.
+#[gpui_kit::test]
+fn a_service_found_stopped_shows_its_update_once_the_next_hub_says_so(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let (does, connect) = starting(&hub);
+    let _caught_up = ui.view().connect_directly(connect);
+    ui.wait("the connection to go", |ui| ui.label("hub-switcher").unwrap().ends_with(", Reconnecting"));
+    let (view, stopped) = (ui.view.clone(), StoppedHub::Service(Manager::Launchd));
+    ui.cx.update_entity(&view, |app, cx| app.show_stopped(stopped, cx));
+    assert!(ui.label("hub-switcher").unwrap().ends_with(", Stopped"));
+
+    does.send(updated(43)).unwrap();
+
+    ui.wait("the hub to be back", |ui| matches!(ui.view().linking(), Linking::Connecting));
+    wait_a_while(&mut ui, 2);
+    assert!(ui.label("hub-switcher").unwrap().ends_with(", Updating"));
 }
 
 #[gpui_kit::test]
