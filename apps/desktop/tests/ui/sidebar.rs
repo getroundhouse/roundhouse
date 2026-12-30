@@ -169,7 +169,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(at, MouseButton::Left, cx)).unwrap();
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&pressed));
     assert!(ui.has(button.clone()), "let go on the row, the pointer is still over it");
-    ui.hover(ELSEWHERE);
+    ui.hover("workspaces-heading");
     assert!(!ui.has(button), "and it goes once the pointer does");
 }
 

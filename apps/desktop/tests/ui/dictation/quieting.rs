@@ -24,6 +24,7 @@ fn choose(ui: &mut Ui, how: Quieting) {
         Quieting::PauseMedia => "Pause media while dictating",
     });
     ui.press("escape");
+    ui.wait_for_editable_draft();
 }
 
 fn choose_all(ui: &mut Ui) {
