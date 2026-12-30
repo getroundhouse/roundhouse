@@ -95,7 +95,7 @@ fn letting_go_of_the_key_in_a_dialog_stops_it_and_space_types_there_again(cx: &m
 
     // A dialog the kit draws beside the app's view, with the focus, opened while the key is held.
     ui.right_click(sidebar_row(&hub.workspaces()[0].id));
-    ui.click_label("Rename…");
+    ui.click_menu_item("Rename…");
     ui.wait("Rename workspace", Ui::has_dialog);
     let_go(&mut ui);
 

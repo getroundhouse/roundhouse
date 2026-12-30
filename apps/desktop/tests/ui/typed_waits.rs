@@ -11,8 +11,7 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn start_renaming(ui: &mut Ui<'_>, id: &str, title: &str) {
     ui.right_click(SharedString::from(id.to_string()));
-    ui.wait("Rename in the menu", |ui| !ui.labelled("Rename…").is_empty());
-    ui.click_label("Rename…");
+    ui.click_menu_item("Rename…");
     ui.input(title);
 }
 

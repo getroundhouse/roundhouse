@@ -19,7 +19,7 @@ fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: 
     let mut ui = open_on_the_chat(cx, &hub, &start);
     ui.input("Check ");
     ui.right_click(sidebar_row(&workspace));
-    ui.click_label("Copy link");
+    ui.click_menu_item("Copy link");
     assert_eq!(ui.active_chat(), start);
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()), Some(link.clone()));
 

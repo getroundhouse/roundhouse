@@ -14,7 +14,7 @@ use crate::support::{Ui, direct_source, one_chat, scripted_workspace};
 
 fn rename(ui: &mut Ui, id: &str) {
     ui.right_click(SharedString::from(id.to_string()));
-    ui.click_label("Rename…");
+    ui.click_menu_item("Rename…");
 }
 
 #[gpui_kit::test]
