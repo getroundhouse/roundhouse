@@ -304,6 +304,16 @@ fn a_hidden_read_warns_only_after_opening_that_workspace(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_workspace_whose_detail_fails_keeps_no_space_for_its_changes(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
+    let id = hub.workspaces()[0].id.clone();
+    hub.wire().omit_next_seven("Workspaces.detail");
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the failure", |ui| ui.view().records().workspace_detail_error(&id).is_some());
+    assert!(!ui.has("right-sidebar-edge"));
+}
+
+#[gpui_kit::test]
 fn reconnecting_leaves_home_and_settings_where_they_were(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
