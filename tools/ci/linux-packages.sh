@@ -8,7 +8,8 @@ packages=(
   libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
   # ALSA for cpal and NASM for libvpx
   libasound2-dev nasm
-  # Chrome for Testing, as docs/reference/chrome.md describes.
+  # Chrome for Testing and jq to read the Stable version for its cache key.
+  jq
   libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libgbm1
   libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2
 )

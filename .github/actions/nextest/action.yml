@@ -1,5 +1,5 @@
 name: Nextest
-description: Install the same version of cargo-nextest on Linux and macOS
+description: Install the same version of cargo-nextest on each platform
 inputs:
   version:
     description: Version of cargo-nextest
@@ -8,7 +8,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: runner.os == 'Linux'
+    - if: runner.os != 'macOS'
       uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
       with:
         tool: cargo-nextest@${{ inputs.version }}

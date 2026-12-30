@@ -55,6 +55,8 @@ fn allow_the_hub(ui: &mut Ui<'_>) {
     ui.click("allow-this-hub");
     ui.wait("the switch to be on", |ui| allows(ui, "allow-this-hub"));
     ui.press("escape");
+    // Closing Settings can restore focus while the composer is still waiting for the draft.
+    ui.wait_for_editable_draft();
 }
 
 /// Has the agent find the one computer there is and run `commands` on it, one after another.

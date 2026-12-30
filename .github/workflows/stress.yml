@@ -1,0 +1,79 @@
+name: Stress tests
+run-name: Stress tests · ${{ inputs.platform }} · ${{ github.ref_name }} · ${{ inputs.repetitions }} × ${{ inputs.filter || 'all()' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to stress
+        type: choice
+        required: true
+        default: linux
+        options: [linux, macos, windows, all]
+      repetitions:
+        description: Number of passes (2–100)
+        type: number
+        required: true
+        default: 10
+      filter:
+        description: Nextest filter, e.g. package(daemon). Leave blank for the platform's CI selection.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Check repetition count
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          REPETITIONS: ${{ inputs.repetitions }}
+        run: |
+          if ! [[ $REPETITIONS =~ ^([2-9]|[1-9][0-9]|100)$ ]]; then
+            echo "::error::Choose a whole number of passes from 2 to 100."
+            exit 1
+          fi
+
+  linux:
+    name: Stress tests
+    needs: validate
+    if: inputs.platform == 'linux' || inputs.platform == 'all'
+    uses: ./.github/workflows/ci-linux.yml
+    with:
+      sha: ${{ github.sha }}
+      workspace: false
+      shipping: false
+      kit: false
+      libvpx: false
+      # gh workflow run -f sends text even for a number input. Reusable workflows require a number.
+      repetitions: &count ${{ fromJSON(inputs.repetitions) }}
+      filter: ${{ inputs.filter }}
+
+  macos:
+    name: Stress tests
+    needs: validate
+    if: inputs.platform == 'macos' || inputs.platform == 'all'
+    permissions: &homelab
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      sha: ${{ github.sha }}
+      workspace: true
+      apps: false
+      repetitions: *count
+      filter: ${{ inputs.filter }}
+
+  windows:
+    name: Stress tests
+    needs: validate
+    if: inputs.platform == 'windows' || inputs.platform == 'all'
+    permissions: *homelab
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      sha: ${{ github.sha }}
+      repetitions: *count
+      filter: ${{ inputs.filter }}

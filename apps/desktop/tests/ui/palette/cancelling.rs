@@ -55,15 +55,15 @@ fn reconnecting_refreshes_a_preview_without_carrying_over_a_pending_jump(cx: &mu
     ui.wait("the first preview", |_| held.held() == 1);
     ui.press("enter");
 
-    let next = hub.connector_with_seven()(&"desktop".into()).unwrap();
-    ui.view().hub().carry_on_to(&next);
+    let ready = ui.view().connect_directly(hub.connector_with_seven());
+    ready.recv_timeout(waiting::LIMIT).expect("the new connection to catch up");
     held.let_go();
     ui.wait("a fresh preview", |ui| ui.has("go-to-message"));
     assert_eq!(hub.asked().count("Transcripts.preview"), 2);
     assert!(ui.has_dialog());
 
-    let other = hub.connector_with_seven_as("other")(&"desktop".into()).unwrap();
-    ui.view().hub().carry_on_to(&other);
+    let ready = ui.view().connect_directly(hub.connector_with_seven_as("other"));
+    ready.recv_timeout(waiting::LIMIT).expect("the new device to catch up");
     ui.press("enter");
     assert!(ui.has_dialog(), "the new device cannot open the previous device's preview");
     assert!(!ui.has("go-to-message"));
