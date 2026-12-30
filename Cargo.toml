@@ -431,7 +431,7 @@ hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = "1.1.1"
-jsonschema = { version = "0.46.10", default-features = false }
+jsonschema = { version = "0.68.0", default-features = false }
 lambda_http = { version = "1.3.3", default-features = false, features = ["apigw_http"] }
 libc = "0.2.192"
 log = "0.4.35"
