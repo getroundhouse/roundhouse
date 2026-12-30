@@ -232,9 +232,10 @@ impl Bench {
 
     /// Returns once the hub has recorded all the worker reported and decided what to do about it.
     pub(super) async fn caught_up(&self) -> ChatControlState {
-        self.settled().await;
         let mut work = self.owners.observe_work(&"s".into()).unwrap();
         for_signal("the hub to catch up", work.wait_for(|work| work.fresh)).await.unwrap();
+        // The replay can be current before the scheduler decides what it means for an uncertain handoff.
+        self.settled().await;
         self.controls()
     }
 

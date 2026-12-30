@@ -125,7 +125,7 @@ fn opened_by<'a>(
     hub.set_worktree_file(path, contents);
     hub.set_worktree_video(path, bytes.to_vec());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    ui.wait("the All files tab", |ui| ui.view().selected() == Some(&workspace) && ui.has("sidebar-tab-all-files"));
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has(format!("all-file-{path}")));
     ui.click(format!("all-file-{path}"));
@@ -281,7 +281,7 @@ fn a_video_a_markdown_file_points_to_plays_where_it_is(cx: &mut TestAppContext) 
     hub.set_worktree_file("media/demo.webm", video);
     hub.set_worktree_video("media/demo.webm", TWO_SECONDS.to_vec());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    ui.wait("the All files tab", |ui| ui.view().selected() == Some(&workspace) && ui.has("sidebar-tab-all-files"));
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-demo.md"));
     ui.click("all-file-demo.md");

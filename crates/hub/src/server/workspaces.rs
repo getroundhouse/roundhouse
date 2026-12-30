@@ -40,6 +40,8 @@ impl Workspaces for Service {
     }
 
     async fn archive(&self, cx: Context, request: WorkspaceArchive) -> HandlerResult<Outcome<()>> {
+        #[cfg(feature = "testing")]
+        self.wait_reply(cx.method().name).await;
         self.change_workspace(cx, async { self.hub.workspace_archive(request.id, request.force).await.map(drop) }).await
     }
 

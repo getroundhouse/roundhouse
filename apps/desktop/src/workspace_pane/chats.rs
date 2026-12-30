@@ -41,7 +41,8 @@ impl WorkspacePane {
         let agent = tabs.models.default_agent(&self.workspace().provider, self.records.snapshot().agents());
         let finding = self.linked.send(|api: ChatsClient| api.ensure_open(self.workspace().id.clone(), agent));
         cx.spawn(async move |this, cx| {
-            let found = edited(finding.await);
+            // The list selects the initial chat. Its arrival must leave a file or terminal opened meanwhile in front.
+            let found = edited(finding.await).map(|_| None);
             let _ = this.update(cx, |pane, cx| pane.chat_created(found, cx));
         })
         .detach();
@@ -60,16 +61,17 @@ impl WorkspacePane {
         self.creating_chat = true;
         let creating = self.linked.create_chat(request);
         cx.spawn(async move |this, cx| {
-            let created = creating.await;
+            let created = creating.await.map(Some);
             let _ = this.update(cx, |pane, cx| pane.chat_created(created, cx));
         })
         .detach();
     }
 
-    fn chat_created(&mut self, created: Result<ChatId, client_core::ClientError>, cx: &mut Context<Self>) {
+    fn chat_created(&mut self, created: Result<Option<ChatId>, client_core::ClientError>, cx: &mut Context<Self>) {
         self.creating_chat = false;
         match created {
-            Ok(id) => self.show_chat_once_open(id, None, cx),
+            Ok(Some(id)) => self.show_chat_once_open(id, None, cx),
+            Ok(None) => {}
             Err(e) => cx.emit(PaneEvent::Error(couldnt("start a chat", &e))),
         }
         if let Some(request) = self.chats_asked_for.pop_front() {
@@ -102,10 +104,13 @@ impl WorkspacePane {
     }
 
     pub fn activate(&mut self, id: ChatId, cx: &mut Context<Self>) {
-        if self.active.as_ref() == Some(&id) {
-            self.show_chat(cx);
-            return;
+        if self.active.as_ref() != Some(&id) {
+            self.select_chat(id, cx);
         }
+        self.show_chat(cx);
+    }
+
+    fn select_chat(&mut self, id: ChatId, cx: &mut Context<Self>) {
         self.end_dictation(cx);
         if let Some(current) = self.active.take() {
             let text = self.composer.text(cx);
@@ -119,7 +124,6 @@ impl WorkspacePane {
         self.active = Some(id);
         self.wind_cache_clock(cx);
         self.show_draft(cx);
-        self.show_chat(cx);
     }
 
     pub(super) fn show_chat(&mut self, cx: &mut Context<Self>) {
@@ -348,12 +352,16 @@ impl WorkspacePane {
             }
         }
         if let Some(id) = next {
-            self.activate(id, cx);
+            self.select_chat(id, cx);
         } else {
             self.reads.clear_selection();
             self.show_draft(cx);
-            self.show_chat(cx);
             self.ensure_chat(cx);
+        }
+        if self.showing() == Showing::Chat {
+            self.show_chat(cx);
+        } else {
+            self.showing_changed(cx);
         }
     }
 }

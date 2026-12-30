@@ -180,6 +180,7 @@ fn failures_with_the_same_name_stay_with_the_chat_and_dismiss_separately(cx: &mu
     ui.show_chat(&second);
     assert!(ui.labelled(dismiss).is_empty());
     ui.show_chat(&first);
+    ui.wait("the first chat's draft to be editable", |ui| ui.on("send"));
     ui.press("enter");
     assert_eq!(ui.labelled(dismiss).len(), 2);
     ui.click_labelled(dismiss, 0);

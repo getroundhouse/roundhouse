@@ -237,9 +237,12 @@ fn an_archive_that_force_cant_help_shows_the_error_rather_than_offering_force(cx
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&id) && ui.pane().is_some());
 
-    // Archived from elsewhere, so what the app asks for can no longer work.
-    hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&id, false).unwrap();
+    // The other client archives it while the app's request is in flight.
+    let archive = hub.wire().hold_next_seven_handler("Workspaces.archive");
     ui.cx.update_entity(&ui.view.clone(), |v, cx| v.archive(id.clone(), false, cx));
+    ui.wait("the archive request", |_| archive.held() == 1);
+    hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&id, false).unwrap();
+    archive.let_go();
     ui.wait("the error", |ui| ui.view().latest_error().is_some());
     assert!(ui.view().latest_error().unwrap().contains("Couldn't archive"));
     assert!(ui.asked().is_none());

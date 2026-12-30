@@ -41,6 +41,23 @@ pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (TestHub, Ui<'
     (hub, ui)
 }
 
+#[gpui_kit::test]
+fn opening_a_terminal_before_the_chat_list_arrives_keeps_it_in_front(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let tab = SharedString::from(format!("terminal-{}", hub.terminal(&workspace, SIZE, SHOWS)));
+    let chats = hub.wire().hold_seven_requests("Chats.list");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the terminal's tab", |ui| ui.has(tab.clone()) && chats.held() == 1);
+    ui.click(tab);
+    ui.wait("the terminal", |ui| ui.has(terminal_view::SHOWN_ID));
+
+    chats.let_go();
+    ui.wait("the chat tab", |ui| ui.open_chats().contains(&chat));
+    assert_eq!(showing(&ui), Showing::Terminal);
+}
+
 fn row_of(ui: &Ui<'_>, text: &str) -> u16 {
     u16::try_from(rows(ui).iter().position(|row| row.trim_end() == text).unwrap()).unwrap()
 }

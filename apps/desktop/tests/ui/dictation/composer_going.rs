@@ -13,6 +13,7 @@ use crate::support::{TestDaemon, Ui, id, one_chat, open_on_the_chat};
 fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
+    ui.wait("the Dictate button", |ui| ui.on("dictate"));
     ui.click("dictate");
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
@@ -21,6 +22,7 @@ fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestApp
     ui.press("escape");
 
     assert_eq!(live(&mut ui), None);
+    ui.wait("the Dictate button", |ui| ui.on("dictate"));
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
