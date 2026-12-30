@@ -4,6 +4,7 @@ use protocol::prompt::Prompt;
 
 use super::titling::Named;
 use crate::store::View;
+use crate::store::tests::chat_meta;
 
 /// Here the agent gives no title, so each keeps its first line.
 #[tokio::test]
@@ -33,7 +34,8 @@ async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
     let named = Named::new(dir.path()).await;
     named.refuses();
     let mut feed = named.hub.subscribe_feed();
-    let changed = named.hub.store.watch(View::Controls(named.chat.id.clone()));
+    let store = &named.hub.store;
+    let changed = store.watch(View::Meta(named.chat.id.clone()));
 
     named.prompt(&named.chat.id, Prompt::new("fix the login")).await;
 
@@ -41,7 +43,7 @@ async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
     let titled = |title: Option<&str>| title == Some("fix the login");
     let workspace =
         told.iter().any(|notice| matches!(&**notice, HubNotice::Workspace(it) if titled(it.title.as_deref())));
-    let chat = changed.has_changed().unwrap() && titled(named.chat(&named.chat.id).title.as_deref());
+    let chat = changed.has_changed().unwrap() && titled(chat_meta(store, &named.chat.id).title.as_deref());
     assert_eq!((workspace, chat), (true, true), "the workspace's and the chat's: {told:?}");
 }
 
